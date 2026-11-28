@@ -302,6 +302,7 @@ public struct ScheduleAgendaView: View {
                     EventCardView(
                         event: event,
                         onSelect: { onSelectEvent(event) },
+                        onJoinCall: onJoinCall,
                         onOpenUrl: onOpenUrl,
                         onDelete: onDeleteEvent,
                         onComplete: onCompleteTask,

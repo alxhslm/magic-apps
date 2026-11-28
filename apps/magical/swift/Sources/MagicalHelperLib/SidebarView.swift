@@ -764,6 +764,7 @@ public struct DayFocusedEventsList: View {
                 EventCardView(
                     event: event,
                     onSelect: { onAction?("sidebarOpenEvent", event.id) },
+                    onJoinCall: { url, accountId in onAction?("sidebarJoinCall", "\(accountId)|\(url)") },
                     onOpenUrl: { url, accountId in onAction?("sidebarOpenUrl", "\(accountId)|\(url)") },
                     onDelete: { onAction?("sidebarDeleteEvent", "\($0.accountId):\($0.id)") },
                     onComplete: { onAction?("sidebarCompleteTask", "\($0.accountId):\($0.id):\($1)") },
