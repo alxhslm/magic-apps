@@ -248,6 +248,69 @@ const CORPUS: CorpusTestCase[] = [
     from: '1Password <hello@1password.com>',
     expected: null,
   },
+  {
+    // The code sits in the sentence after the one that mentions it, with no colon.
+    name: "Sainsbury's Groceries code in the following sentence",
+    subject: "Here's your code",
+    snippet:
+      "Sainsbury's Here's your code Please use this code to continue logging in to Sainsbury's Groceries. 298234 For security purposes, this unique code will expire in ten minutes.",
+    from: '"Sainsbury\'s Groceries" <no-reply@mail.sainsburys.co.uk>',
+    expected: { code: '298234', service: "Sainsbury's Groceries" },
+  },
+  {
+    // "Account ending: 12345" and the £19.99 amount must not win over the real code.
+    name: 'Amex SafeKey code after card ending and decimal amount',
+    subject: 'Your SafeKey Verification Code',
+    snippet:
+      'Your SafeKey Verification CodeDo not share this code with anyoneMR J DOEAccount ending: 12345Your verification code for a £19.99 transaction at WWW.EXAMPLE.COM is:839201',
+    from: 'American Express <AmericanExpress@welcome.americanexpress.com>',
+    expected: { code: '839201', service: 'American Express' },
+  },
+  {
+    name: 'Code in the following sentence, ended by punctuation',
+    subject: 'Your verification code',
+    snippet: 'Please use this code to continue. 771234, which expires in 10 minutes.',
+    from: 'Service <no-reply@service.com>',
+    expected: { code: '771234', service: 'Service' },
+  },
+  {
+    name: 'Five-digit code in the following sentence',
+    subject: 'Your code',
+    snippet: 'Use this code to reset your password. 51294 Do not share it.',
+    from: 'Service <no-reply@service.com>',
+    expected: { code: '51294', service: 'Service' },
+  },
+  // --- Guards against the sentence-break rule swallowing quantities ---
+  {
+    // Four digits before a capitalised noun is a count, not a code.
+    name: 'Settings-change notice with a four-digit count',
+    subject: 'Security code settings changed',
+    snippet: 'Your security code settings changed. 3000 Accounts reviewed.',
+    from: 'Bank <no-reply@bank.com>',
+    expected: null,
+  },
+  {
+    name: 'Code-used notice with a four-digit device count',
+    subject: 'Your code has been used',
+    snippet: 'Your code has been used. 1200 Devices synced.',
+    from: 'Store <news@store.com>',
+    expected: null,
+  },
+  {
+    // Five digits, but followed by a lowercase noun, so it is a quantity.
+    name: 'Discount code email with a five-digit order count',
+    subject: 'Your discount code is ready',
+    snippet: 'Your discount code is ready. 50000 orders shipped this week.',
+    from: 'Store <news@store.com>',
+    expected: null,
+  },
+  {
+    name: 'Sentence-break rule does not truncate a longer alphanumeric token',
+    subject: 'Your code',
+    snippet: 'Your code is ready. 12345ABC is not a code.',
+    from: 'Service <no-reply@service.com>',
+    expected: null,
+  },
 ];
 
 describe('verification code corpus', () => {
