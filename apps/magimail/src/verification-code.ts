@@ -13,9 +13,27 @@ export interface ExtractedVerificationCode {
 const VERIFICATION_CONTEXT_REGEX =
   /\b(?:verification\s+code|security\s+code|confirmation\s+code|login\s+code|sign[- ]in\s+code|access\s+code|auth(?:entication)?\s+code|one[- ]time\s+(?:passcode|password|code)|passcode|otp|pin|guard\s+code|verify\s+your\s+(?:account|identity|email)|to\s+verify\s+your|use\s+(?:this\s+)?code|your\s+code\s+is|enter\s+(?:this\s+)?code|(?:is\s+your|your|here\s+is\s+the|the)\s+(?:[A-Za-z0-9-]+\s+)?code)\b/i;
 
-/** Phrases that indicate the code is right after. */
+/** Phrases that indicate the code follows in the same sentence. */
 const CODE_AFTER_REGEX =
-  /(?:verification\s+code|security\s+code|confirmation\s+code|login\s+code|sign[- ]in\s+code|access\s+code|auth(?:entication)?\s+code|one[- ]time\s+(?:passcode|password|code)|passcode|otp|pin|your\s+code|enter\s+(?:this\s+)?code|code)(?:[^\n\r]{0,80}?(?:is\s*:?|:\s*|[-–—]\s*))?\s*[:\s#]*([A-Z]{1,3}-[0-9]{4,8}|[0-9]{3,4}[-\s][0-9]{3,4}|[0-9]{4,8}|[A-Z0-9]{5,8})\b/i;
+  /(?:verification\s+code|security\s+code|confirmation\s+code|login\s+code|sign[- ]in\s+code|access\s+code|auth(?:entication)?\s+code|one[- ]time\s+(?:passcode|password|code)|passcode|otp|pin|your\s+code|enter\s+(?:this\s+)?code|code)(?:[^\n\r]{0,80}?(?:is\s*:?|:\s*|[-–—]\s*))?\s*[:\s#]*([A-Z]{1,3}-[0-9]{4,8}|[0-9]{3,4}[-\s][0-9]{3,4}|[0-9]{4,8}|[A-Z0-9]{5,8})\b/gi;
+
+/**
+ * Codes in the sentence after the trigger (e.g. "logging in. 298234").
+ * Requires at least five digits and a fragment boundary to avoid matching
+ * counts like "3000 Accounts" or "50000 orders".
+ */
+const CODE_AFTER_SENTENCE_REGEX =
+  /(?:verification\s+code|security\s+code|confirmation\s+code|login\s+code|sign[- ]in\s+code|access\s+code|auth(?:entication)?\s+code|one[- ]time\s+(?:passcode|password|code)|passcode|otp|pin|your\s+code|enter\s+(?:this\s+)?code|code)[^\n\r]{0,80}?\.\s+([A-Z]{1,3}-[0-9]{4,8}|[0-9]{5,8})\b/gi;
+
+/** Returns true when `after` ends the fragment rather than continuing a phrase. */
+function endsFragment(after: string): boolean {
+  if (/^[ \t]*[\r\n]/.test(after)) {
+    return true;
+  }
+  const next = after.replace(/^[ \t]+/, '');
+  // Checked here rather than in the regex because /i makes [A-Z] case-insensitive.
+  return next === '' || /^[.,;:!?)\]"'*`]/.test(next) || /^[A-Z]/.test(next);
+}
 
 /** Phrases that indicate the code is right before (e.g. "849201 is your GitHub verification code"). */
 const CODE_BEFORE_REGEX =
@@ -80,6 +98,29 @@ function cleanCandidateCode(raw: string): string | null {
     if (hasDigit && hasLetter) {
       return cleaned;
     }
+  }
+
+  return null;
+}
+
+/** Returns the first regex match in `text` that passes cleaning and disqualification checks. */
+function firstUsableCode(
+  text: string,
+  regex: RegExp,
+  accept?: (after: string) => boolean,
+): string | null {
+  for (const match of text.matchAll(regex)) {
+    const raw = match[1];
+    if (!raw) continue;
+
+    const code = cleanCandidateCode(raw);
+    if (!code) continue;
+
+    const index = (match.index ?? 0) + match[0].lastIndexOf(raw);
+    if (isDisqualified(text, index, raw.length)) continue;
+    if (accept && !accept(text.slice(index + raw.length))) continue;
+
+    return code;
   }
 
   return null;
@@ -159,13 +200,14 @@ export function extractVerificationCode(
     }
 
     // Check CODE_AFTER_REGEX in subject (e.g. "Your verification code: 849201")
-    const afterMatch = CODE_AFTER_REGEX.exec(subj);
-    if (afterMatch && afterMatch[1]) {
-      const code = cleanCandidateCode(afterMatch[1]);
-      const matchIndex = afterMatch.index + afterMatch[0].lastIndexOf(afterMatch[1]);
-      if (code && !isDisqualified(subj, matchIndex, afterMatch[1].length)) {
-        return { code, service };
-      }
+    const afterCode = firstUsableCode(subj, CODE_AFTER_REGEX);
+    if (afterCode) {
+      return { code: afterCode, service };
+    }
+
+    const sentenceCode = firstUsableCode(subj, CODE_AFTER_SENTENCE_REGEX, endsFragment);
+    if (sentenceCode) {
+      return { code: sentenceCode, service };
     }
 
     // Check PREFIXED_CODE_REGEX in subject (e.g. "G-123456")
@@ -192,13 +234,14 @@ export function extractVerificationCode(
 
   // 2. Check snippet
   if (snip) {
-    const afterMatch = CODE_AFTER_REGEX.exec(snip);
-    if (afterMatch && afterMatch[1]) {
-      const code = cleanCandidateCode(afterMatch[1]);
-      const matchIndex = afterMatch.index + afterMatch[0].lastIndexOf(afterMatch[1]);
-      if (code && !isDisqualified(snip, matchIndex, afterMatch[1].length)) {
-        return { code, service };
-      }
+    const afterCode = firstUsableCode(snip, CODE_AFTER_REGEX);
+    if (afterCode) {
+      return { code: afterCode, service };
+    }
+
+    const sentenceCode = firstUsableCode(snip, CODE_AFTER_SENTENCE_REGEX, endsFragment);
+    if (sentenceCode) {
+      return { code: sentenceCode, service };
     }
 
     const beforeMatch = CODE_BEFORE_REGEX.exec(snip);
