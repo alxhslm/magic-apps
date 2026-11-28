@@ -116,16 +116,24 @@ public struct EventCardView: View {
             VStack(alignment: .leading, spacing: contentSpacing) {
                 if style == .agenda {
                     titleRow
-                } else {
-                    timeRow
-                }
-
-                if style == .agenda {
                     metaRow
                 } else {
-                    title
-                    if showsCalendar {
+                    compactTitleRow
+                    if style == .compact {
+                        compactTimeLine
                         calendarLine
+                    } else if showsGridMeta {
+                        gridMetaRow
+                        if showsGridLocation, let loc = event.trimmedLocation, let mapsUrl = event.locationMapsUrl {
+                            EventLocationButton(
+                                location: loc,
+                                mapsUrl: mapsUrl,
+                                accountId: event.accountId,
+                                iconSize: 8,
+                                textSize: calendarSize,
+                                onOpenUrl: onOpenUrl
+                            )
+                        }
                     }
                 }
             }
@@ -171,33 +179,33 @@ public struct EventCardView: View {
             // A monochrome SF Symbol, not the service's own mark. A row this dense has one
             // thing the eye should land on, the title, and a brand logo in full colour
             // outranks it.
-            if let service = event.conferenceServiceName, event.conferenceUrl != nil {
-                HStack(spacing: 3) {
-                    Image(systemName: "video.fill")
-                        .font(.system(size: 10))
-                    Text(service)
-                        .font(.system(size: 10))
-                }
-                .foregroundStyle(.secondary)
+            if let conferenceUrl = event.conferenceUrl, !conferenceUrl.isEmpty {
+                EventConferenceButton(
+                    url: conferenceUrl,
+                    serviceName: event.conferenceServiceName,
+                    accountId: event.accountId,
+                    iconSize: 10,
+                    textSize: event.conferenceServiceName != nil ? 10 : nil,
+                    onJoinCall: onJoinCall
+                )
             }
         }
     }
 
-    /// The narrow column: the time needs its own line, or the title has nowhere to go.
-    private var timeRow: some View {
-        HStack(spacing: 3) {
+    /// Title-first header for `.compact` and `.grid` cards, keeping trailing icons aligned
+    /// with the first line of the title.
+    private var compactTitleRow: some View {
+        HStack(alignment: .top, spacing: 3) {
             if style != .grid || height > 30 {
                 EventKindBadge(event: event, size: glyphSize)
+                    .padding(.top, 1.5)
             }
 
-            Text(timeText)
-                .font(.system(size: timeSize, design: .rounded).monospacedDigit())
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+            title
 
             Spacer(minLength: 2)
 
-            if let loc = event.trimmedLocation, let mapsUrl = event.locationMapsUrl {
+            if !showsGridLocation, let loc = event.trimmedLocation, let mapsUrl = event.locationMapsUrl {
                 EventLocationButton(
                     location: loc,
                     mapsUrl: mapsUrl,
@@ -207,10 +215,44 @@ public struct EventCardView: View {
                 )
             }
 
-            if event.conferenceUrl != nil {
-                Image(systemName: "video.fill")
-                    .font(.system(size: style == .grid ? 8 : 8.5))
-                    .foregroundStyle(.secondary)
+            if let conferenceUrl = event.conferenceUrl, !conferenceUrl.isEmpty {
+                EventConferenceButton(
+                    url: conferenceUrl,
+                    serviceName: event.conferenceServiceName,
+                    accountId: event.accountId,
+                    iconSize: style == .grid ? 8 : 8.5,
+                    onJoinCall: onJoinCall
+                )
+            }
+        }
+    }
+
+    private var compactTimeLine: some View {
+        Text(timeText)
+            .font(.system(size: timeSize, design: .rounded).monospacedDigit())
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+    }
+
+    /// Shown on `.grid` cards only when the block is tall enough (~1 hr+) to hold a second
+    /// line without cramping the title.
+    private var gridMetaRow: some View {
+        HStack(spacing: 4) {
+            Text(timeText)
+                .font(.system(size: timeSize, design: .rounded).monospacedDigit())
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .layoutPriority(1)
+
+            if let name = event.calendarName, !name.isEmpty {
+                Text(verbatim: "·")
+                    .font(.system(size: calendarSize))
+                    .foregroundStyle(.tertiary)
+                Text(name)
+                    .font(.system(size: calendarSize))
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
             }
         }
     }
@@ -269,20 +311,7 @@ public struct EventCardView: View {
                 )
             }
 
-            Spacer(minLength: 4)
-
-            // Laid out on every row that has a call, and only revealed under the pointer.
-            // A mini prominent button is taller than the meta text beside it, so a button
-            // that came and went with the hover would grow the row and shuffle the list
-            // under the pointer that summoned it. Opacity keeps it reachable by keyboard
-            // and VoiceOver, neither of which can hover.
-            if let url = event.conferenceUrl, let onJoinCall {
-                Button("Join") { onJoinCall(url, event.accountId) }
-                    .modifier(TrayProminentButton())
-                    .controlSize(.mini)
-                    .font(.system(size: 10, weight: .semibold))
-                    .opacity(isHovering ? 1 : 0)
-            }
+            Spacer(minLength: 0)
         }
     }
 
@@ -320,10 +349,14 @@ public struct EventCardView: View {
                 )
             }
 
-            if event.conferenceUrl != nil {
-                Image(systemName: "video.fill")
-                    .font(.system(size: 8.5))
-                    .foregroundStyle(.secondary)
+            if let conferenceUrl = event.conferenceUrl, !conferenceUrl.isEmpty {
+                EventConferenceButton(
+                    url: conferenceUrl,
+                    serviceName: event.conferenceServiceName,
+                    accountId: event.accountId,
+                    iconSize: 8.5,
+                    onJoinCall: onJoinCall
+                )
             }
 
             Text("All day")
@@ -387,13 +420,12 @@ public struct EventCardView: View {
         }
     }
 
-    private var showsCalendar: Bool {
-        switch style {
-        case .agenda: true
-        case .compact: true
-        case .grid: height >= 46
-        case .allDay: true
-        }
+    private var showsGridMeta: Bool {
+        style == .grid && height >= 46
+    }
+
+    private var showsGridLocation: Bool {
+        style == .grid && height >= 64
     }
 
     private var barWidth: CGFloat {
@@ -540,5 +572,56 @@ struct EventLocationButton: View {
         .onHover { isHovering = $0 }
         .help(String(localized: "Open “\(location)” in Google Maps"))
         .accessibilityLabel(String(localized: "Open \(location) in Google Maps"))
+    }
+}
+
+/// Camera SF Symbol (with optional service name) that joins the event's conference call.
+struct EventConferenceButton: View {
+    let url: String
+    let serviceName: String?
+    let accountId: String
+    let iconSize: CGFloat
+    var textSize: CGFloat?
+    var onJoinCall: ((String, String) -> Void)?
+
+    @State private var isHovering = false
+
+    private var label: String {
+        if let serviceName, !serviceName.isEmpty {
+            return String(localized: "Join \(serviceName)")
+        }
+        return String(localized: "Join video call")
+    }
+
+    var body: some View {
+        Button {
+            if let onJoinCall {
+                onJoinCall(url, accountId)
+            } else if let parsed = URL(string: url) {
+                NSWorkspace.shared.open(parsed)
+            }
+        } label: {
+            HStack(spacing: 3) {
+                Image(systemName: "video.fill")
+                    .font(.system(size: iconSize))
+                if let textSize, let serviceName, !serviceName.isEmpty {
+                    Text(serviceName)
+                        .font(.system(size: textSize))
+                        .lineLimit(1)
+                }
+            }
+            .padding(.horizontal, textSize == nil ? 2 : 5)
+            .padding(.vertical, textSize == nil ? 1 : 2)
+            .background(
+                Capsule()
+                    .fill(Color.primary.opacity(isHovering ? 0.08 : 0))
+            )
+            .contentShape(Rectangle())
+            .foregroundStyle(isHovering ? .primary : .secondary)
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovering = $0 }
+        .help(label)
+        .accessibilityLabel(label)
     }
 }
