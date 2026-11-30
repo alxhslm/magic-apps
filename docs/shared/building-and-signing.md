@@ -20,12 +20,15 @@ Or, from `apps/magimail/`:
 ./scripts/build-app.sh --help
 ```
 
-`--install` quits a running Magimail first, moves the old bundle to
-`/tmp/Magimail-rollback-<timestamp>.app`, and copies the new bundle to `/Applications/`. It then
-unregisters and removes the staging bundle under `release/` (and unregisters the rollback copy) via
-`lsregister -u` so LaunchServices does not route URLs, notifications or file opens to a stale
-worktree copy. Accounts, settings and Gmail sessions live in
-`~/Library/Application Support/Magimail`, so replacing the bundle never touches them.
+`--install` keeps `/Applications/` as the single copy in charge—whether it currently holds a dev
+build or a production release. It quits a running Magimail, moves the previous `/Applications/`
+bundle to `/tmp/Magimail-rollback-<timestamp>.app`, and copies the new build into `/Applications/`.
+It then unregisters and deletes the staging bundle under `release/`, unregisters the rollback copy
+via `lsregister -u`, and registers `/Applications/Magimail.app` with `lsregister -f` so macOS
+routes URLs, notifications and file opens only to `/Applications/` rather than to a stale worktree
+copy. Accounts, settings and Gmail sessions live in `~/Library/Application Support/Magimail`, so
+replacing the bundle never touches them; move the rollback copy back to `/Applications/` to restore
+the previous build.
 
 `--fast` reuses the existing Swift helper, native dylib, N-API addon and the Share and Widget
 extensions, which skips roughly two minutes of SwiftPM, node-gyp and xcodebuild work. Use it when
