@@ -502,10 +502,14 @@ describe('AccountsManager', () => {
     expect(script).toContain('location.hash');
   });
 
-  it('waits for Gmail chrome before assigning the thread hash', async () => {
+  it('waits for Gmail chrome before assigning the thread hash when not yet on Gmail', async () => {
     const wc = accountsManager.getActiveWebContentsView()!.webContents;
     const run = wc.executeJavaScript as unknown as Mock;
     run.mockClear();
+
+    (wc.once as unknown as Mock).mockImplementation((event: string, cb: () => void) => {
+      if (event === 'did-stop-loading') queueMicrotask(cb);
+    });
 
     let resolveGmailReady: (() => void) | undefined;
     let gmailReady = false;
@@ -528,11 +532,12 @@ describe('AccountsManager', () => {
       }
       return Promise.resolve(undefined);
     });
-    (wc.getURL as unknown as Mock).mockImplementation(() =>
-      routed
+    (wc.getURL as unknown as Mock).mockImplementation(() => {
+      if (!gmailReady) return 'https://accounts.google.com/ServiceLogin';
+      return routed
         ? 'https://mail.google.com/mail/u/0/#inbox/FMfcgzGmockThreadId00000000000001'
-        : 'https://mail.google.com/mail/u/0/#inbox',
-    );
+        : 'https://mail.google.com/mail/u/0/#inbox';
+    });
     (wc.getTitle as unknown as Mock).mockImplementation(() => (routed ? 'A Thread' : 'Inbox'));
 
     const opening = accountsManager.performThreadAction('account_personal', 'msg_123', 'open');
@@ -548,6 +553,29 @@ describe('AccountsManager', () => {
     );
   });
 
+  it('wakes a suspended account straight to the thread URL without waiting or hash routing', async () => {
+    const work = accountsManager.addAccount('Work', '#3b82f6');
+    const wc = accountsManager.getActiveWebContentsView()!.webContents;
+    const run = wc.executeJavaScript as unknown as Mock;
+    run.mockClear();
+    (wc.loadURL as unknown as Mock).mockClear();
+
+    const opened = await accountsManager.performThreadAction(work.id, 'msg_suspended_1', 'open');
+    expect(opened).toBe(true);
+    expect(accountsManager.getActiveAccountId()).toBe(work.id);
+    expect(wc.loadURL).toHaveBeenCalledWith(
+      'https://mail.google.com/mail/u/0/#inbox/msg_suspended_1',
+    );
+    const scripts = run.mock.calls.map(([s]) => String(s));
+    expect(scripts.some((s) => s.includes('gmail-ready'))).toBe(false);
+    expect(scripts.some((s) => s.includes('location.hash ='))).toBe(false);
+    expect(logInfo).toHaveBeenCalledWith(
+      expect.stringMatching(
+        new RegExp(`Opened thread on ${work.id} in \\d+ ms \\(woken directly\\)`),
+      ),
+    );
+  });
+
   it('holds the opening account active until the route lands', async () => {
     const work = accountsManager.addAccount('Work', '#3b82f6');
     const wc = accountsManager.getActiveWebContentsView()!.webContents;
@@ -558,14 +586,12 @@ describe('AccountsManager', () => {
     let routed = false;
     run.mockImplementation((script: string) => {
       const s = String(script);
-      if (s.includes('gmail-ready')) return Promise.resolve(true);
       if (s.includes('location.hash =')) {
-        routed = true;
-        return Promise.resolve(true);
-      }
-      if (s.includes('thread-route')) {
-        return new Promise<string>((resolve) => {
-          releaseRoute = () => resolve('A Thread');
+        return new Promise<boolean>((resolve) => {
+          releaseRoute = () => {
+            routed = true;
+            resolve(true);
+          };
         });
       }
       return Promise.resolve(undefined);
@@ -1634,6 +1660,44 @@ describe('calendar event source resolution', () => {
         'account_personal',
         'https://mail.google.com/mail?extsrc=cal&plid=ACUX6DNwTK67PHrtKuZt6DrTTz3oL-Ztw6XYr8A',
       );
+    });
+
+    it('observes the resolver DOM via waitUntil on did-finish-load rather than fixed retry timers', async () => {
+      const perform = vi.spyOn(manager, 'performThreadAction').mockResolvedValue(true);
+      const { BrowserWindow } = await import('electron');
+      const handlers = new Map<string, () => void>();
+      const protoWc = new BrowserWindow().webContents;
+      const origOn = protoWc.on;
+      const origExec = protoWc.executeJavaScript;
+      const origGetUrl = protoWc.getURL;
+      const scripts: string[] = [];
+
+      (protoWc.on as unknown as Mock).mockImplementation((event: string, cb: () => void) => {
+        handlers.set(event, cb);
+      });
+      (protoWc.getURL as unknown as Mock).mockReturnValue(
+        'https://mail.google.com/mail?extsrc=cal&plid=ACUX6DNwTK67PHrtKuZt6DrTTz3oL-Ztw6XYr8A',
+      );
+      (protoWc.executeJavaScript as unknown as Mock).mockImplementation(async (script: string) => {
+        scripts.push(script);
+        return '18fa24b91ac051';
+      });
+
+      try {
+        await manager.resolveCalendarEventSource(
+          'account_personal',
+          'https://mail.google.com/mail?extsrc=cal&plid=ACUX6DNwTK67PHrtKuZt6DrTTz3oL-Ztw6XYr8A',
+        );
+        handlers.get('did-finish-load')?.();
+        await vi.waitFor(() =>
+          expect(perform).toHaveBeenCalledWith('account_personal', '18fa24b91ac051', 'open'),
+        );
+        expect(scripts.some((s) => s.includes("label: 'cal-source'"))).toBe(true);
+      } finally {
+        protoWc.on = origOn;
+        protoWc.executeJavaScript = origExec;
+        protoWc.getURL = origGetUrl;
+      }
     });
   });
 });

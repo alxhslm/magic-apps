@@ -194,11 +194,19 @@ export class DomThreadActionDriver implements ThreadActionDriver {
 
       if (moved === false || wc.isDestroyed()) return false;
       if (this.isThreadUrl(wc.getURL())) {
+        const targetIdJson = JSON.stringify(JSON.stringify(threadId));
         await wc
           .executeJavaScript(
             `
           ${DOM_DRIVE_PREAMBLE}
-          waitUntil(() => true, { quietMs: 250, timeoutMs: 5000, label: 'thread-settle' })
+          waitUntil(
+            () => document.querySelector(
+              'h2[data-thread-perm-id], [data-legacy-thread-id] h2, ' +
+              '[data-legacy-thread-id=' + ${targetIdJson} + '], ' +
+              '[data-legacy-message-id=' + ${targetIdJson} + ']'
+            ) !== null,
+            { quietMs: 0, timeoutMs: ${Math.max(100, deadline - Date.now())}, label: 'thread-dom' },
+          )
         `,
           )
           .catch(() => {});
