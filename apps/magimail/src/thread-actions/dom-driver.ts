@@ -142,6 +142,7 @@ export class DomThreadActionDriver implements ThreadActionDriver {
     const wc = view.webContents;
     const beforeTitle = wc.getTitle();
 
+    let beforePermId: string | null;
     try {
       const routed = await wc.executeJavaScript(`
         (() => {
@@ -161,12 +162,15 @@ export class DomThreadActionDriver implements ThreadActionDriver {
             if ((box.textContent || '').trim().length > 0) return false;
           }
 
+          const h2 = document.querySelector('h2[data-thread-perm-id]');
+          const prevPermId = h2 ? h2.getAttribute('data-thread-perm-id') : null;
           window.__magimailPrevHash = location.hash;
           location.hash = '#inbox/' + ${JSON.stringify(threadId)};
-          return true;
+          return prevPermId || '';
         })();
       `);
       if (routed === false) return false;
+      beforePermId = typeof routed === 'string' && routed.length > 0 ? routed : null;
     } catch {
       return false;
     }
@@ -195,16 +199,25 @@ export class DomThreadActionDriver implements ThreadActionDriver {
       if (moved === false || wc.isDestroyed()) return false;
       if (this.isThreadUrl(wc.getURL())) {
         const targetIdJson = JSON.stringify(JSON.stringify(threadId));
+        const prevPermJson = JSON.stringify(beforePermId);
         await wc
           .executeJavaScript(
             `
           ${DOM_DRIVE_PREAMBLE}
           waitUntil(
-            () => document.querySelector(
-              'h2[data-thread-perm-id], [data-legacy-thread-id] h2, ' +
-              '[data-legacy-thread-id=' + ${targetIdJson} + '], ' +
-              '[data-legacy-message-id=' + ${targetIdJson} + ']'
-            ) !== null,
+            () => {
+              const targetH2 = document.querySelector(
+                '[data-legacy-thread-id=' + ${targetIdJson} + '] h2, ' +
+                '[data-legacy-message-id=' + ${targetIdJson} + '] h2'
+              );
+              if (targetH2) return true;
+              const h2 = resolveOrdered(['h2[data-thread-perm-id]', '[data-legacy-thread-id] h2']);
+              if (!h2) return false;
+              const prevPermId = ${prevPermJson};
+              if (!prevPermId) return true;
+              const permId = h2.getAttribute('data-thread-perm-id');
+              return Boolean(permId && permId !== prevPermId);
+            },
             { quietMs: 0, timeoutMs: ${Math.max(100, deadline - Date.now())}, label: 'thread-dom' },
           )
         `,

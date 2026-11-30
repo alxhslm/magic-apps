@@ -1,10 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
+import vm from 'node:vm';
 import type { WebContentsView } from 'electron';
 import {
   toThreadReference,
   buildSyncPayload,
   syncEndpoint,
   SyncThreadActionDriver,
+  DomThreadActionDriver,
   FallbackThreadActionDriver,
   createDefaultThreadActionDriver,
   type ThreadActionDriver,
@@ -285,5 +287,188 @@ describe('createDefaultThreadActionDriver factory', () => {
       { getAccountContext: () => undefined },
     );
     expect(driver).toBeInstanceOf(FallbackThreadActionDriver);
+  });
+});
+
+describe('DomThreadActionDriver', () => {
+  function createDriverView(options: {
+    initialUrl?: string;
+    initialTitle?: string;
+    routeGuardAllows?: boolean;
+  }) {
+    let url = options.initialUrl ?? 'https://mail.google.com/mail/u/0/#inbox';
+    let title = options.initialTitle ?? 'Inbox';
+    const scripts: string[] = [];
+    const executeJavaScript = vi.fn(async (script: string) => {
+      scripts.push(script);
+      if (script.includes('__magimailPrevHash = location.hash')) {
+        if (options.routeGuardAllows === false) return false;
+        url = 'https://mail.google.com/mail/u/0/#inbox/FMfcgzGcanonicalThread001';
+        title = 'Target Subject - user@example.com - Gmail';
+        return '';
+      }
+      if (script.includes("label: 'thread-route'")) {
+        return title;
+      }
+      if (script.includes("label: 'thread-dom'")) {
+        return true;
+      }
+      if (script.includes("label: 'thread-control'")) {
+        return { ok: true, reason: 'confirmed', selector: 'act=7', elapsedMs: 12 };
+      }
+      if (script.includes('__magimailPrevHash')) {
+        url = options.initialUrl ?? 'https://mail.google.com/mail/u/0/#inbox';
+        return undefined;
+      }
+      return false;
+    });
+
+    const view = {
+      webContents: {
+        isDestroyed: () => false,
+        getURL: () => url,
+        getTitle: () => title,
+        executeJavaScript,
+      },
+    } as unknown as WebContentsView;
+
+    return { view, scripts, executeJavaScript, getUrl: () => url };
+  }
+
+  it('returns false when wake yields no view', async () => {
+    const driver = new DomThreadActionDriver({
+      wake: async () => undefined,
+    });
+    await expect(
+      driver.perform(undefined, 'account_personal', THREAD_HEX, 'archive'),
+    ).resolves.toBe(false);
+  });
+
+  it('routes to the thread, waits for thread-dom without thread-settle, clicks, and restores', async () => {
+    const { view, scripts, getUrl } = createDriverView({});
+    const release = vi.fn();
+    const driver = new DomThreadActionDriver({
+      wake: async () => ({ view, release }),
+    });
+
+    const ok = await driver.perform(undefined, 'account_personal', THREAD_HEX, 'archive');
+
+    expect(ok).toBe(true);
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(scripts.some((s) => s.includes("label: 'thread-dom'"))).toBe(true);
+    expect(scripts.some((s) => s.includes("label: 'thread-settle'"))).toBe(false);
+    expect(scripts.some((s) => s.includes("label: 'thread-control'"))).toBe(true);
+    expect(scripts.some((s) => s.includes('delete window.__magimailPrevHash'))).toBe(true);
+    expect(getUrl()).toBe('https://mail.google.com/mail/u/0/#inbox');
+  });
+
+  it('clicks directly without routing or restoring when already showing the thread', async () => {
+    const { view, scripts } = createDriverView({
+      initialUrl: `https://mail.google.com/mail/u/0/#inbox/${THREAD_HEX}`,
+    });
+    const driver = new DomThreadActionDriver({
+      wake: async () => ({ view, release: vi.fn() }),
+    });
+
+    expect(await driver.perform(undefined, 'account_personal', THREAD_HEX, 'markRead')).toBe(true);
+    expect(scripts).toHaveLength(0);
+
+    expect(await driver.perform(undefined, 'account_personal', THREAD_HEX, 'trash')).toBe(true);
+    expect(scripts.some((s) => s.includes("label: 'thread-route'"))).toBe(false);
+    expect(scripts.some((s) => s.includes("label: 'thread-control'"))).toBe(true);
+    expect(scripts.some((s) => s.includes('delete window.__magimailPrevHash'))).toBe(false);
+  });
+
+  it('holds the action and restores route when the editor guard refuses routing', async () => {
+    const { view, scripts } = createDriverView({ routeGuardAllows: false });
+    const onActionHeld = vi.fn();
+    const release = vi.fn();
+    const driver = new DomThreadActionDriver({
+      wake: async () => ({ view, release }),
+      onActionHeld,
+    });
+
+    const ok = await driver.perform(undefined, 'account_personal', THREAD_HEX, 'archive');
+
+    expect(ok).toBe(false);
+    expect(onActionHeld).toHaveBeenCalledWith('account_personal', THREAD_HEX, 'archive');
+    expect(scripts.some((s) => s.includes('delete window.__magimailPrevHash'))).toBe(true);
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it('evaluates the injected thread-dom check in a VM context and ignores inbox list rows', async () => {
+    let capturedDomScript = '';
+    const view = {
+      webContents: {
+        isDestroyed: () => false,
+        getURL: () => 'https://mail.google.com/mail/u/0/#inbox/FMfcgzGcanonicalThread001',
+        getTitle: () => 'Target Subject',
+        executeJavaScript: vi.fn(async (script: string) => {
+          if (script.includes('__magimailPrevHash = location.hash')) return '';
+          if (script.includes("label: 'thread-route'")) return 'Target Subject';
+          if (script.includes("label: 'thread-dom'")) {
+            capturedDomScript = script;
+            return true;
+          }
+          if (script.includes("label: 'thread-control'")) return { ok: true };
+          return undefined;
+        }),
+      },
+    } as unknown as WebContentsView;
+
+    const driver = new DomThreadActionDriver({
+      wake: async () => ({ view, release: vi.fn() }),
+    });
+    await driver.perform(undefined, 'account_personal', THREAD_HEX, 'markRead');
+
+    expect(capturedDomScript).not.toBe('');
+
+    const listeners: Array<() => void> = [];
+    let threadMounted = false;
+    const h2Node = {
+      getAttribute: (name: string) => (name === 'data-thread-perm-id' ? 'thread-f:123' : null),
+    };
+    const doc = {
+      body: {},
+      querySelector: (selector: string) => {
+        if (!threadMounted) return null;
+        if (selector.includes('h2[data-thread-perm-id]') || selector.includes('h2')) {
+          return h2Node;
+        }
+        return null;
+      },
+    };
+    class MockMutationObserver {
+      constructor(private cb: () => void) {}
+      observe() {
+        listeners.push(this.cb);
+      }
+      disconnect() {}
+    }
+
+    const resultPromise = vm.runInNewContext(capturedDomScript, {
+      document: doc,
+      window: {},
+      Date,
+      setTimeout,
+      clearTimeout,
+      Promise,
+      Array,
+      TypeError,
+      MutationObserver: MockMutationObserver,
+      MouseEvent: class {},
+      console: { debug: () => {}, warn: () => {}, error: () => {} },
+    }) as Promise<boolean>;
+
+    let settled = false;
+    void resultPromise.then(() => {
+      settled = true;
+    });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+
+    threadMounted = true;
+    for (const cb of listeners) cb();
+    await expect(resultPromise).resolves.toBe(true);
   });
 });
