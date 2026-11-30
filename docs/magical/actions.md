@@ -275,11 +275,17 @@ Delete and complete routes follow the same pattern. For recurring events and rec
 resulting scope dialog ("This event" / "This task") is confirmed by explicitly selecting the first
 radio option (the single instance) before submitting OK.
 
-The chip is clicked as an element, not a point. `clickEventChip` scrolls the chip into view, checks
-that `elementFromPoint` returns the chip, focuses the view, and sends mouse events through
-`sendInputEvent`. Calendar acts on trusted input only, so `button.click()` is ignored. A point outside
-the viewport is refused rather than clicked, because a grid that scrolls puts chips at coordinates no
-click could reach. `[data-eventid]` is a wrapper in day view and carries `role="button"` itself in
+The chip is clicked as an element. `clickEventChip` waits for the chip, finds the `role="button"` inside
+it and calls `button.click()`. Measured over CDP on 2026-11-30, Calendar acts on that: the click that
+opened the panel reported `isTrusted === false`, and an untrusted click closed the dialog too. An element
+click also cannot land on something else if the grid moves underneath it, and it needs neither the chip
+inside the viewport nor the view to hold focus, both of which a point click does. A chip in a grid that
+scrolls is routinely outside the viewport while the element itself is perfectly addressable.
+
+The trusted click survives on the controls whose effect cannot be undone. RSVP, delete and complete click
+a point through `sendInputEvent`, because a coordinate that has scrolled out from under one of those is
+worse than a click that does nothing. None of the three has been tested with an element click, so each
+keeps the trusted one until it is. `[data-eventid]` is a wrapper in day view and carries `role="button"` itself in
 week view, so the button is looked for in both positions. A task's chip is prefixed `ttb_` or named
 `tasks_<taskId>`, and a working location's is composed from `_WL_` and the entry's times and ids;
 `chipSelector` matches every form.
@@ -314,9 +320,25 @@ Calendar view resumes straight to the event's date URL instead of reloading its 
 event's chip, so the detail panel opens over the view the user already works in. `/r/eventedit/<eid>`
 is never used for a reveal.
 
+Year and schedule are answered differently. Neither draws event chips, so a route inside one arrives with
+nothing to click, and `revealEvent` loads `/r/<mode>?eid=<eid>` instead. Calendar reads that eid while the
+document boots, opens the panel from it and drops it from the URL; a `pushState` carrying the same eid
+opens nothing, measured in six shapes. The load costs about a second against a hundred milliseconds for a
+route and a click, which is why it is confined to the two views that would otherwise show nothing at all.
+Year keeps its mode, because year is a grid mode. Schedule is not, so the view comes back in whichever
+grid mode the account last used: measured landing in day, week and year across runs, depending on what was
+open before. An eid Google no longer resolves lands on the user's default view with no panel, so that is
+reported as `failed` rather than `revealed`.
+
 How far it got is reported rather than reduced to success or failure. `revealed` means the panel
 opened; `routed` means the view is on the event's day but the panel did not open; `busy` means an
-editor is open. An event with no `at` names the event but not where it sits; the cache is asked, and
+editor is open.
+
+An open editor is held rather than followed, and the reason is Calendar's, not Magical's. Calendar keeps
+an unsaved event draft across a document load: a typed title survived a load to the grid, and the page
+came back to `/r/eventedit` with it. So a load neither loses the draft nor opens the event, because
+Calendar returns to the editor instead of showing the panel. Nothing is at risk either way, and the link
+is reported `busy` rather than spent on a page that will bounce back. An event with no `at` names the event but not where it sits; the cache is asked, and
 asking it is what keeps such a link working rather than dropping the user on today.
 
 Open, by contrast, raises the main window and nothing else: `tray.openApp` shows and focuses the

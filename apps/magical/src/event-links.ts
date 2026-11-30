@@ -318,6 +318,12 @@ function parseAt(raw: string | null): Date | undefined {
  * would leave the user in an editor they never asked for, one stray keystroke from
  * changing a meeting. Opening the event is the reveal path's job, and when that does
  * not work the honest answer is the day it is on, not a form.
+ *
+ * `/r?eid=<eid>` is the third option: it opens the detail panel rather than the editor.
+ * It is not a fallback this can use, because Calendar acts on the eid only while loading
+ * the document, so it costs a reload where a day route costs nothing. See
+ * [`actions.md`](../../docs/magical/actions.md) for the measurement and for the two views
+ * that use it because they draw no chip to click.
  */
 export function resolveToCalendarUrl(target: EventLinkTarget, accountIndex = 0): string {
   const base = `https://calendar.google.com/calendar/u/${accountIndex}/r`;
