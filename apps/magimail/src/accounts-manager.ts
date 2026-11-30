@@ -2214,10 +2214,15 @@ export class AccountsManager {
           )))()
         `);
       } catch {
-        await new Promise((resolve) => {
-          const timer = setTimeout(resolve, 100);
-          timer.unref?.();
-        });
+        if (wc.isDestroyed()) return false;
+        if (wc.isLoading()) {
+          await this.waitForViewReady(view, Math.max(0, deadline - Date.now()));
+        } else {
+          await new Promise((resolve) => {
+            const timer = setTimeout(resolve, 100);
+            timer.unref?.();
+          });
+        }
       }
     }
     return false;
