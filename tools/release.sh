@@ -361,7 +361,9 @@ release_build() {
         [ -f "$DMG_FILE" ] || die "Missing release artefact: $DMG_FILE"
         [ -f "$ZIP_FILE" ] || die "Missing release artefact: $ZIP_FILE"
         [ -f "$MANIFEST_FILE" ] || die "Missing release manifest: $MANIFEST_FILE"
-        ok "Artefacts verified on disk"
+        node "$REPO_ROOT/tools/release-manifest.mjs" verify "$MANIFEST_FILE" "$DMG_FILE" "$ZIP_FILE" ||
+            die "Release manifest $MANIFEST_FILE disagrees with artefacts on disk."
+        ok "Artefacts and manifest verified on disk"
     fi
 }
 
@@ -388,6 +390,17 @@ release_notarise() {
     step "Stapling the notarisation ticket"
     xcrun stapler staple "$DMG_FILE" || die "Stapling the notarisation ticket failed."
     ok "Ticket stapled"
+
+    if [ -f "$MANIFEST_FILE" ]; then
+        step "Updating $MANIFEST_FILE with stapled DMG hash and size"
+        node "$REPO_ROOT/tools/release-manifest.mjs" update "$MANIFEST_FILE" "$DMG_FILE" ||
+            die "Failed to update $MANIFEST_FILE from stapled DMG."
+        local verify_files=("$DMG_FILE")
+        [ -f "$ZIP_FILE" ] && verify_files+=("$ZIP_FILE")
+        node "$REPO_ROOT/tools/release-manifest.mjs" verify "$MANIFEST_FILE" "${verify_files[@]}" ||
+            die "Release manifest $MANIFEST_FILE disagrees with artefacts on disk after stapling."
+        ok "Manifest updated and verified against stapled DMG"
+    fi
 }
 
 # release_create_tag
@@ -421,6 +434,12 @@ release_upload() {
 
     local dest="s3://$R2_BUCKET/$BUCKET_PREFIX"
 
+    [ -f "$DMG_FILE" ] || die "Missing release artefact: $DMG_FILE"
+    [ -f "$ZIP_FILE" ] || die "Missing release artefact: $ZIP_FILE"
+    [ -f "$MANIFEST_FILE" ] || die "Missing release manifest: $MANIFEST_FILE"
+    node "$REPO_ROOT/tools/release-manifest.mjs" verify "$MANIFEST_FILE" "$DMG_FILE" "$ZIP_FILE" ||
+        die "Release manifest $MANIFEST_FILE disagrees with artefacts on disk."
+
     # Binaries first, manifest last. latest-mac.yml is the file that says a
     # version exists, so publishing it before its .zip has landed offers an
     # update that 404s for as long as the upload takes.
@@ -428,9 +447,9 @@ release_upload() {
     "${AWS_CMD[@]}" s3 cp "$RELEASE_DIR/" "$dest/" \
         --recursive \
         --exclude "*" \
-        --include "*.dmg" \
-        --include "*.zip" \
-        --include "*.blockmap" \
+        --include "${RELEASE_APP_NAME}-${TARGET_VERSION}-*.dmg" \
+        --include "${RELEASE_APP_NAME}-${TARGET_VERSION}-*.zip" \
+        --include "${RELEASE_APP_NAME}-${TARGET_VERSION}-*.blockmap" \
         --cache-control "max-age=31536000, immutable"
     ok "Binaries uploaded"
 

@@ -278,6 +278,14 @@ bundle signed with the paid grade but never submitted opens only where the certi
 trusted, which is the machine that built it. Nothing exports a raw `.p12` to a third-party CI
 runner: the certificate stays on the machine holding its private key.
 
+`tools/release.sh` submits and staples the `.dmg` after `electron-builder` finishes rather than
+notarising only the `.app` in an `afterSign` hook, so the disk image itself carries the ticket for
+direct downloads. Because stapling appends the ticket to the `.dmg` and changes its size and
+digest, `release_notarise` runs `tools/release-manifest.mjs` to update the DMG entry in
+`latest-mac.yml` from the stapled file and verify the manifest against the files on disk before
+`release_upload` pushes the target version's binaries (`${RELEASE_APP_NAME}-${TARGET_VERSION}-*`)
+and manifest.
+
 ## Packaging in CI
 
 The packaging jobs go through this script, so a bundle missing the Swift helper, the native addon or
