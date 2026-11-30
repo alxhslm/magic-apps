@@ -104,14 +104,12 @@ describe('release-manifest', () => {
 
     // Simulate stapling changing the DMG bytes.
     writeFileSync(dmgPath, 'dmg-payload-unstapled+notary-ticket');
-    await expect(verifyManifestAgainstFiles(manifestPath, [dmgPath, zipPath])).rejects.toThrow(
+    expect(() => verifyManifestAgainstFiles(manifestPath, [dmgPath, zipPath])).toThrow(
       /size mismatch/i,
     );
 
-    await updateManifestFromFile(manifestPath, dmgPath);
-    await expect(
-      verifyManifestAgainstFiles(manifestPath, [dmgPath, zipPath]),
-    ).resolves.toBeUndefined();
+    updateManifestFromFile(manifestPath, dmgPath);
+    expect(() => verifyManifestAgainstFiles(manifestPath, [dmgPath, zipPath])).not.toThrow();
   });
 });
 
@@ -251,9 +249,7 @@ exit 1
       { encoding: 'utf8' },
     );
 
-    await expect(
-      verifyManifestAgainstFiles(manifestPath, [dmgPath, zipPath]),
-    ).resolves.toBeUndefined();
+    expect(() => verifyManifestAgainstFiles(manifestPath, [dmgPath, zipPath])).not.toThrow();
   });
 
   it('release_notarise with SKIP_NOTARIZE=1 keeps the unstapled DMG manifest consistent', async () => {
@@ -282,9 +278,7 @@ exit 1
       { encoding: 'utf8' },
     );
 
-    await expect(
-      verifyManifestAgainstFiles(manifestPath, [dmgPath, zipPath]),
-    ).resolves.toBeUndefined();
+    expect(() => verifyManifestAgainstFiles(manifestPath, [dmgPath, zipPath])).not.toThrow();
   });
 
   it('release_build fails when latest-mac.yml disagrees with the DMG on disk', async () => {
@@ -346,6 +340,8 @@ EOF
       join(REPO_ROOT, 'tools/release-manifest.mjs'),
       join(repo, 'tools/release-manifest.mjs'),
     ]);
+    writeFileSync(join(repo, '.gitignore'), 'node_modules\n');
+    execFileSync('ln', ['-s', join(REPO_ROOT, 'node_modules'), join(repo, 'node_modules')]);
 
     writeFileSync(
       join(repo, 'apps/magical/scripts/build-app.sh'),
