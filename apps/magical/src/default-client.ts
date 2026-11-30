@@ -1,5 +1,5 @@
 import { dialog, type BaseWindow } from 'electron';
-import { createLogger } from '@magimail/core/logger';
+import { createLogger } from '@magic-apps/core/logger';
 import { isHelperAvailable, sendToHelper } from './swift-helper.js';
 import { loadSettings, saveSetting } from './settings-store.js';
 import { uiString } from './strings.js';

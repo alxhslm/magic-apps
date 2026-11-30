@@ -1,7 +1,7 @@
 import type { WebContentsView, WebFrameMain } from 'electron';
 import { CALENDAR_APP_URL } from '../constants.js';
-import { DOM_DRIVE_PREAMBLE, viewIsAlive } from '@magimail/core';
-import { createLogger } from '@magimail/core/logger';
+import { DOM_DRIVE_PREAMBLE, viewIsAlive } from '@magic-apps/core';
+import { createLogger } from '@magic-apps/core/logger';
 import { decodeEid } from '../event-links.js';
 import { domAction, domSelector } from '../dom-labels.js';
 import { calendarRoot, pathnameOf, viewModeForPath, type ViewMode } from '../calendar-routes.js';

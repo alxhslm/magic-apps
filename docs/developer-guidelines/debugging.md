@@ -75,7 +75,7 @@ initialisation, so the window opens with no Gmail view and no CDP page target ev
 
 ```bash
 pnpm install
-pnpm --filter @magimail/core run build   # else: "Cannot find module '@magimail/core'"
+pnpm --filter @magic-apps/core run build   # else: "Cannot find module '@magic-apps/core'"
 pnpm --filter magimail run build:native  # N-API addon and libMagimailNative.dylib
 ```
 

@@ -1,7 +1,7 @@
 import { app } from 'electron';
 import path from 'node:path';
-import { type AccountConfig, readSecretFile, writeSecretFile } from '@magimail/core';
-import { createLogger } from '@magimail/core/logger';
+import { type AccountConfig, readSecretFile, writeSecretFile } from '@magic-apps/core';
+import { createLogger } from '@magic-apps/core/logger';
 
 const log = createLogger('UnreadCounts');
 

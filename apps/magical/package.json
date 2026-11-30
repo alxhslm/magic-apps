@@ -28,7 +28,7 @@
     "release": "./scripts/release.sh"
   },
   "dependencies": {
-    "@magimail/core": "workspace:*"
+    "@magic-apps/core": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

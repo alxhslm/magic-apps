@@ -1,4 +1,4 @@
-import { validateDomActionMap, type DomAction, type DomActionMap } from '@magimail/core';
+import { validateDomActionMap, type DomAction, type DomActionMap } from '@magic-apps/core';
 import rawMap from '../dom-labels.json';
 
 /**

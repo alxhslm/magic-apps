@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { BaseWindow } from 'electron';
-import { TOOLBAR_HEIGHT } from '@magimail/core';
+import { TOOLBAR_HEIGHT } from '@magic-apps/core';
 import { attachNativeToolbar, onNativeToolbarAction } from '../src/native-toolbar.js';
 import { setActionHandler, toolbarManager } from '../src/native-addon.js';
 

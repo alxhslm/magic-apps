@@ -1,6 +1,6 @@
 import { loadAddon } from './native-addon.js';
-import { isDemoMode } from '@magimail/core';
-import { createLogger } from '@magimail/core/logger';
+import { isDemoMode } from '@magic-apps/core';
+import { createLogger } from '@magic-apps/core/logger';
 
 const log = createLogger('Widgets');
 

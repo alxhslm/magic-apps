@@ -11,7 +11,7 @@ adding to it.
   logic belong in `apps/`; core holds only what both apps use unchanged.
 - **Core runs in plain Node and in preloads, so it cannot import Electron.** Where a module needs to
   log, take an injected `LogSink`; the `logging` rule covers the call-site rules.
-- **Browser identity is defined once, in `@magimail/core`.** Both apps use it rather than redefining a
+- **Browser identity is defined once, in `@magic-apps/core`.** Both apps use it rather than redefining a
   User-Agent or a brand list of their own. It is derived from `process.versions.chrome`, because a
   pinned string once sent Chrome 132 headers while running Chromium 152.
 - **A function shipped to a page is serialised.** `applyMainWorldIdentity` reaches the main world

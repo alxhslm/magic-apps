@@ -6,7 +6,7 @@ vi.mock('../src/native-addon.js', () => ({
   loadAddon: vi.fn(),
 }));
 
-vi.mock('@magimail/core/logger', () => ({
+vi.mock('@magic-apps/core/logger', () => ({
   createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
 }));
 

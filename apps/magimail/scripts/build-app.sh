@@ -217,8 +217,8 @@ step "Building as version $BUILD_VERSION"
 
 # MARK: - Build
 
-step "Building @magimail/core"
-(cd "$REPO_ROOT" && pnpm --filter @magimail/core build)
+step "Building @magic-apps/core"
+(cd "$REPO_ROOT" && pnpm --filter @magic-apps/core build)
 
 step "Building Electron main process"
 (cd "$APP_DIR" && pnpm build)

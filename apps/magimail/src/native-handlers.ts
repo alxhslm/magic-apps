@@ -1,4 +1,4 @@
-import { createNativeHandlerRegistry } from '@magimail/core';
+import { createNativeHandlerRegistry } from '@magic-apps/core';
 import { loadAddon } from './native-addon.js';
 
 const registry = createNativeHandlerRegistry(() => loadAddon().hasApplicationForUrl);

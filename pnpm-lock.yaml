@@ -59,7 +59,7 @@ importers:
 
   apps/magical:
     dependencies:
-      '@magimail/core':
+      '@magic-apps/core':
         specifier: workspace:*
         version: link:../../packages/core
     devDependencies:
@@ -90,7 +90,7 @@ importers:
 
   apps/magimail:
     dependencies:
-      '@magimail/core':
+      '@magic-apps/core':
         specifier: workspace:*
         version: link:../../packages/core
       zod:

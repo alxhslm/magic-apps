@@ -1,7 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { validateStringCatalog, appIntentsMetadataKeys, type StringCatalog } from '@magimail/core';
+import {
+  validateStringCatalog,
+  appIntentsMetadataKeys,
+  type StringCatalog,
+} from '@magic-apps/core';
 
 const APP_DIR = path.resolve(__dirname, '..');
 

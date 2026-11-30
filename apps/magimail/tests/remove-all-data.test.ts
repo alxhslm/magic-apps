@@ -6,7 +6,7 @@ import {
   removeAllAppDataAndQuit,
   REMOVE_ALL_ENV_VAR,
 } from '../src/remove-all-data.js';
-import { isDemoMode, scheduleRemoval, setOpenAtLogin } from '@magimail/core';
+import { isDemoMode, scheduleRemoval, setOpenAtLogin } from '@magic-apps/core';
 import { sendToHelper } from '../src/swift-helper.js';
 import { appGroupContainerPath } from '../src/native-widgets.js';
 
@@ -24,13 +24,13 @@ vi.mock('electron', () => ({
 
 // The whole of core is replaced: only these three functions are reached, and the
 // real `scheduleRemoval` would spawn a shell that waits for this test process.
-vi.mock('@magimail/core', () => ({
+vi.mock('@magic-apps/core', () => ({
   isDemoMode: vi.fn(() => false),
   scheduleRemoval: vi.fn(),
   setOpenAtLogin: vi.fn(),
 }));
 
-vi.mock('@magimail/core/logger', () => ({
+vi.mock('@magic-apps/core/logger', () => ({
   createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
 }));
 

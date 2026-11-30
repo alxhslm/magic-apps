@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterAll, type Mock } from 'vites
 import fs from 'node:fs';
 import path from 'node:path';
 import { BaseWindow, shell } from 'electron';
-import { DOM_DRIVE_PREAMBLE } from '@magimail/core';
+import { DOM_DRIVE_PREAMBLE } from '@magic-apps/core';
 import {
   AccountsManager,
   asThreadAction,
@@ -31,9 +31,9 @@ const hasApplicationForUrl = vi.hoisted(() => vi.fn((_url: string) => true));
 vi.mock('../src/native-handlers.js', () => ({
   hasApplicationForUrl: (url: string) => hasApplicationForUrl(url),
 }));
-vi.mock('@magimail/core/logger', async () => {
+vi.mock('@magic-apps/core/logger', async () => {
   const actual =
-    await vi.importActual<typeof import('@magimail/core/logger')>('@magimail/core/logger');
+    await vi.importActual<typeof import('@magic-apps/core/logger')>('@magic-apps/core/logger');
   return {
     ...actual,
     createLogger: () => ({ info: logInfo, warn: logWarn, error: vi.fn(), debug: vi.fn() }),
@@ -49,10 +49,10 @@ vi.mock('../src/native-toolbar.js', () => ({
   showNativeSharingPicker: vi.fn(),
 }));
 
-// Mock @magimail/core — configureGoogleSession imports `session` from electron
+// Mock @magic-apps/core — configureGoogleSession imports `session` from electron
 // internally and the test-level electron mock doesn't reach into the core package
-vi.mock('@magimail/core', async () => {
-  const actual = await vi.importActual<typeof import('@magimail/core')>('@magimail/core');
+vi.mock('@magic-apps/core', async () => {
+  const actual = await vi.importActual<typeof import('@magic-apps/core')>('@magic-apps/core');
   return {
     ...actual,
     configureGoogleSession: vi.fn(),

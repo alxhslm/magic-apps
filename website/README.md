@@ -7,8 +7,8 @@ Built with [Astro](https://astro.build/). Produces a clean static build into `_s
 ## Commands
 
 ```sh
-pnpm --filter @magimail/website run dev     # Local dev server with live reload
-pnpm --filter @magimail/website run build   # Build production assets into _site/
+pnpm --filter @magic-apps/website run dev     # Local dev server with live reload
+pnpm --filter @magic-apps/website run build   # Build production assets into _site/
 pnpm run site                               # Shortcut from the repository root
 ```
 

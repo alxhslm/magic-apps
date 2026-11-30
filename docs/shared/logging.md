@@ -253,7 +253,7 @@ Once assembled, the app presents an interactive dialog offering:
 ## Adding a call site
 
 ```ts
-import { createLogger, redactUrl } from '@magimail/core/logger';
+import { createLogger, redactUrl } from '@magic-apps/core/logger';
 
 const log = createLogger('Share');
 
@@ -261,8 +261,8 @@ log.info('Handling share URL:', redactUrl(url));
 ```
 
 The scope is the subsystem name and renders as `(Share)` in the line, so it does **not** belong in
-the message too. Import from `@magimail/core/logger`, never the barrel: the logger pulls in Electron,
-and `@magimail/core` is loaded in plain Node contexts where that fails.
+the message too. Import from `@magic-apps/core/logger`, never the barrel: the logger pulls in Electron,
+and `@magic-apps/core` is loaded in plain Node contexts where that fails.
 
 Code inside `packages/core` cannot import the logger for the same reason. Those modules take an
 injected `LogSink` (`SwiftHelper`, `NativeToolbarManager`) and fall back to `console`, which is what a

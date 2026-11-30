@@ -53,7 +53,7 @@ flowchart TD
     Intents -->|"distributed notification and state file"| Helper
 ```
 
-Magical imports the shared infrastructure from [`@magimail/core`](../../packages/core): the Chrome
+Magical imports the shared infrastructure from [`@magic-apps/core`](../../packages/core): the Chrome
 identity, the session partition configuration, the `BaseWindow` options and the encrypted local cache
 files (`secret-file.ts`; see
 [`sessions-and-security.md`'s Local cache files at rest](../shared/sessions-and-security.md#local-cache-files)).
@@ -97,7 +97,7 @@ reads an active partition fails with silent `LOCK` errors.
 
 A view whose load fails for want of a network shows Chromium's error page, which names a `net::` code,
 offers a reload that fails the same way, and never mentions Magical. `accounts-manager.ts` replaces
-it on `did-fail-load` with the page in `@magimail/core`'s `offline-page.ts`. That page names the app
+it on `did-fail-load` with the page in `@magic-apps/core`'s `offline-page.ts`. That page names the app
 and the service it cannot reach, retries the URL that actually failed rather than reloading itself,
 and retries again on its own once the connection returns.
 
@@ -116,7 +116,7 @@ the view mode live in the path, so a resumed view still lands where the user lef
 ## Sessions and browser identity
 
 Each account uses an isolated Chromium profile partition named `persist:magical_<id>`, configured via
-`configureGoogleSession` from `@magimail/core`. The shared session configuration and browser identity
+`configureGoogleSession` from `@magic-apps/core`. The shared session configuration and browser identity
 are in [`../shared/sessions-and-security.md`](../shared/sessions-and-security.md).
 
 - **The two apps use different partition prefixes**, `persist:magical_` and `persist:magimail_`, so

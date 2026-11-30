@@ -1,5 +1,5 @@
 import { loadAddon } from './native-addon.js';
-import { createLogger } from '@magimail/core/logger';
+import { createLogger } from '@magic-apps/core/logger';
 
 const log = createLogger('Widgets');
 

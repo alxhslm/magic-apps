@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import vm from 'node:vm';
-import { DOM_DRIVE_PREAMBLE, labelSelectors, validateDomActionMap } from '@magimail/core';
+import { DOM_DRIVE_PREAMBLE, labelSelectors, validateDomActionMap } from '@magic-apps/core';
 import { DOM_ACTION_MAP, domAction } from '../src/dom-labels.js';
 
 /** Every action the map defines, and the band it is expected to resolve through. */

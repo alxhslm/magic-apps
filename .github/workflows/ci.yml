@@ -142,7 +142,7 @@ jobs:
         continue-on-error: true
 
       - name: Build core package (required for typecheck)
-        run: pnpm --filter @magimail/core build
+        run: pnpm --filter @magic-apps/core build
 
       - name: Typecheck TypeScript
         run: pnpm typecheck

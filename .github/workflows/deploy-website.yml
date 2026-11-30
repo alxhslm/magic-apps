@@ -45,7 +45,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build website
-        run: pnpm --filter @magimail/website build
+        run: pnpm --filter @magic-apps/website build
 
       # Dependabot-triggered runs are treated like fork PRs: they cannot see
       # Actions secrets, only Dependabot secrets. Both Cloudflare values exist
@@ -113,7 +113,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build website
-        run: pnpm --filter @magimail/website build
+        run: pnpm --filter @magic-apps/website build
 
       - name: Deploy to Cloudflare Workers
         uses: cloudflare/wrangler-action@v4

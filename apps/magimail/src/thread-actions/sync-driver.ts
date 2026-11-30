@@ -1,6 +1,6 @@
 import type { WebContentsView } from 'electron';
 import { session } from 'electron';
-import { createLogger } from '@magimail/core/logger';
+import { createLogger } from '@magic-apps/core/logger';
 import { DOM_ACTION_MAP } from '../dom-labels.js';
 import { gmailSyncStateFor, headerNames } from '../gmail-sync-state.js';
 import type { ThreadActionDriver, TriageAction } from './types.js';

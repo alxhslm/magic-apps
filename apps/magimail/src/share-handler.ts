@@ -12,9 +12,9 @@ import {
   removeShareTempDir,
   removeStagedShareFiles,
 } from './share-staging.js';
-import { DOM_DRIVE_PREAMBLE, findAccountByIdOrEmail } from '@magimail/core';
+import { DOM_DRIVE_PREAMBLE, findAccountByIdOrEmail } from '@magic-apps/core';
 import { domAction } from './dom-labels.js';
-import { createLogger, redactText, redactUrl } from '@magimail/core/logger';
+import { createLogger, redactText, redactUrl } from '@magic-apps/core/logger';
 
 const log = createLogger('Share');
 

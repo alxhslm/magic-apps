@@ -1,8 +1,8 @@
 import { app } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-import { type AccountConfig, DEFAULT_ACCOUNTS, newAccountId } from '@magimail/core';
-import { createLogger } from '@magimail/core/logger';
+import { type AccountConfig, DEFAULT_ACCOUNTS, newAccountId } from '@magic-apps/core';
+import { createLogger } from '@magic-apps/core/logger';
 import { appGroupContainerPath } from './native-widgets.js';
 
 const log = createLogger('Accounts');

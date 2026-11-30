@@ -232,6 +232,6 @@ app does with the filter: which surfaces drop an excluded account, and which onl
    polling loops and timers; `powerMonitor.on('resume')` refreshes every account view at once, wakes
    the Swift helper and polls the mailbox straight away.
 
-A failure is recorded through `@magimail/core/logger` into `~/Library/Logs/<AppName>/main.log`, and
+A failure is recorded through `@magic-apps/core/logger` into `~/Library/Logs/<AppName>/main.log`, and
 helper-side diagnostics go to stderr rather than the JSON-RPC stdout. What is captured, at what
 level, and what is redacted out is in [`../shared/logging.md`](../shared/logging.md).

@@ -1,5 +1,5 @@
 import { app, Menu, shell, type MenuItemConstructorOptions } from 'electron';
-import { GITHUB_REPOSITORY_URL, MAGICAL_HELP_URL } from '@magimail/core';
+import { GITHUB_REPOSITORY_URL, MAGICAL_HELP_URL } from '@magic-apps/core';
 import { CALENDAR_HELP_URL } from './constants.js';
 import { uiString } from './strings.js';
 

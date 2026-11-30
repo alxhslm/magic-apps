@@ -9,15 +9,15 @@ vi.mock('../src/native-addon.js', () => ({
 // Hoisted: `vi.mock` is lifted above the file's other statements, so a plain
 // `const` would not exist yet when the factory runs.
 const { logError } = vi.hoisted(() => ({ logError: vi.fn() }));
-vi.mock('@magimail/core/logger', () => ({
+vi.mock('@magic-apps/core/logger', () => ({
   createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: logError }),
 }));
 
 // A demo run is the case where userData and the App Group disagree: `--profile` moves
 // the first and not the second, which is keyed to the bundle id and its signature.
 const demoState = vi.hoisted(() => ({ demo: false }));
-vi.mock('@magimail/core', async () => {
-  const actual = await vi.importActual<typeof import('@magimail/core')>('@magimail/core');
+vi.mock('@magic-apps/core', async () => {
+  const actual = await vi.importActual<typeof import('@magic-apps/core')>('@magic-apps/core');
   return { ...actual, isDemoMode: () => demoState.demo };
 });
 

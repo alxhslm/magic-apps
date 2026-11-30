@@ -1,5 +1,5 @@
 import { dialog, type BaseWindow } from 'electron';
-import type { AccountConfig } from '@magimail/core';
+import type { AccountConfig } from '@magic-apps/core';
 import { type AccountsManager } from './accounts-manager.js';
 import { loadSettings } from './settings-store.js';
 import { uiString } from './strings.js';

@@ -1,7 +1,7 @@
-import { type AccountConfig, RetryScheduler } from '@magimail/core';
+import { type AccountConfig, RetryScheduler } from '@magic-apps/core';
 import { loadSettings } from './settings-store.js';
 import { sendToHelper, isHelperRunning } from './swift-helper.js';
-import { createLogger } from '@magimail/core/logger';
+import { createLogger } from '@magic-apps/core/logger';
 import { asThreadAction, TRIAGE_ACTIONS, type ThreadAction } from './accounts-manager.js';
 import type { TriageAction } from './thread-actions/types.js';
 import type { VerificationCodeItem } from './mailbox/types.js';

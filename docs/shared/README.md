@@ -1,6 +1,6 @@
 # Shared documentation
 
-What both apps, or `@magimail/core`, share. A page here states a mechanism or an invariant once;
+What both apps, or `@magic-apps/core`, share. A page here states a mechanism or an invariant once;
 an app page records what is true only of that app and links here for the concept.
 
 | Document                                                     | Covers                                                                       |

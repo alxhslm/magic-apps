@@ -13,7 +13,7 @@ resolves a string _we_ render. The shapes are deliberately the same so the two r
 entries, locale keys with a base and regional overrides, and a schema that validates the data at
 load.
 
-The shapes are defined in `packages/core/src/ui-strings.ts` and exported from `@magimail/core`. The
+The shapes are defined in `packages/core/src/ui-strings.ts` and exported from `@magic-apps/core`. The
 locale keys themselves live in `packages/core/src/locale.ts`, shared with the DOM action map. The
 data lives in a `ui-strings.json` each app authors for itself.
 

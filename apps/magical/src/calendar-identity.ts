@@ -1,5 +1,5 @@
 import { session } from 'electron';
-import { createLogger } from '@magimail/core/logger';
+import { createLogger } from '@magic-apps/core/logger';
 
 /**
  * calendar-identity.ts

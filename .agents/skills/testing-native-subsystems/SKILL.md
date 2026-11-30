@@ -29,11 +29,11 @@ clicking or waiting for live cloud sync.
 ## 0. Before the first run in a fresh worktree
 
 `pnpm run typecheck` and `pnpm run test` both fail in a newly created worktree until
-`@magimail/core` is built, because the apps import its compiled `dist/`:
+`@magic-apps/core` is built, because the apps import its compiled `dist/`:
 
 ```bash
 pnpm install
-pnpm --filter @magimail/core run build
+pnpm --filter @magic-apps/core run build
 ```
 
 If the Electron tests fail with `Electron failed to install correctly`, or a

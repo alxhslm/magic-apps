@@ -4,7 +4,7 @@
  * edited live against a running app via `--css-override=<path>`.
  *
  * The composition here mirrors `AccountsManager.buildFullCss`. It reads from
- * `packages/core/dist`, so run `pnpm --filter @magimail/core build` first if
+ * `packages/core/dist`, so run `pnpm --filter @magic-apps/core build` first if
  * `packages/core/src/css.ts` has changed.
  *
  *   node scripts/dump-gmail-css.mjs --dark -o /tmp/gmail.css

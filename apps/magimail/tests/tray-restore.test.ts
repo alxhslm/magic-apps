@@ -7,7 +7,7 @@ import {
   isTrayCreated,
 } from '../src/menubar-manager.js';
 import { sendToHelper, isHelperRunning } from '../src/swift-helper.js';
-import type { AccountConfig } from '@magimail/core';
+import type { AccountConfig } from '@magic-apps/core';
 
 vi.mock('../src/swift-helper.js', () => ({
   sendToHelper: vi.fn(),

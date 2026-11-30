@@ -1,4 +1,4 @@
-import { sharedToolbarLabels } from '@magimail/core';
+import { sharedToolbarLabels } from '@magic-apps/core';
 import { uiString, uiStringTemplate } from './strings.js';
 
 /**

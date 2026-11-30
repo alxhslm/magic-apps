@@ -27,7 +27,7 @@ import {
   viewIsAlive,
   WindowRebuilder,
   findAccountByIdOrEmail,
-} from '@magimail/core';
+} from '@magic-apps/core';
 import { localCacheKey } from './native-addon.js';
 import { AccountsManager, calendarPreloadPath } from './accounts-manager.js';
 import { loadSettings, saveSetting, type MagicalSettings } from './settings-store.js';
@@ -65,7 +65,7 @@ import {
   logDisplayEnvironment,
   logStartupBanner,
   redactUrl,
-} from '@magimail/core/logger';
+} from '@magic-apps/core/logger';
 import { CalendarService } from './calendar-service.js';
 import type { SourceHealth } from './calendar-poller.js';
 import {
@@ -98,7 +98,7 @@ import { loadAccounts, type CalendarAccount } from './accounts.js';
 import { canonicaliseCalendarId } from './calendars.js';
 
 // Replaced by tsup at build time with the Unix milliseconds the bundle was
-// compiled at; see `prerelease-build-expiry.ts` in @magimail/core.
+// compiled at; see `prerelease-build-expiry.ts` in @magic-apps/core.
 declare const __BUILD_TIMESTAMP__: number;
 
 // A stable userData path across dev and packaged runs, so a signed-in account

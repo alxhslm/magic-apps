@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { createLogger, redactText } from '@magimail/core/logger';
+import { createLogger, redactText } from '@magic-apps/core/logger';
 import { allDayLastInstant, allDayLocalDate } from './all-day.js';
 import { conferenceLabel } from './notification-manager.js';
 import { toNativeMeetingUrl } from './calendar-service.js';

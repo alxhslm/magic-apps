@@ -1,6 +1,6 @@
 import { app, type BaseWindow } from 'electron';
-import { isDemoMode, RetryScheduler } from '@magimail/core';
-import { createLogger } from '@magimail/core/logger';
+import { isDemoMode, RetryScheduler } from '@magic-apps/core';
+import { createLogger } from '@magic-apps/core/logger';
 import type { CalendarAccount } from './accounts.js';
 import type { AccountsManager } from './accounts-manager.js';
 import type { SourceHealth } from './calendar-poller.js';

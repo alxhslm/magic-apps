@@ -32,7 +32,7 @@ vi.mock('../src/settings-store.js', () => ({
 
 const mockLog = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 
-vi.mock('@magimail/core/logger', () => ({ createLogger: () => mockLog }));
+vi.mock('@magic-apps/core/logger', () => ({ createLogger: () => mockLog }));
 
 const mockBuildWidgetCache = vi.fn().mockReturnValue({ updatedAt: 0, events: [], densityDots: {} });
 

@@ -1,5 +1,5 @@
 import { BaseWindow } from 'electron';
-import { createLogger } from '@magimail/core/logger';
+import { createLogger } from '@magic-apps/core/logger';
 import { loadAddon } from './native-addon.js';
 import { loadSettings, saveSetting, type CalendarRef } from './settings-store.js';
 import { loadAccounts, type CalendarAccount } from './accounts.js';
