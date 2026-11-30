@@ -61,6 +61,9 @@ export interface WakeForActionOptions<View> {
   /** Where a view with no page behind it is pointed: the app's own sign-in page. */
   loginUrl: string;
 
+  /** URL to load when waking a suspended view, overriding any remembered URL. */
+  initialUrl?: string;
+
   /** Attaches the view for the length of the action, and returns the undo. */
   attachForAction: (view: View) => () => void;
 
@@ -401,8 +404,9 @@ export class RendererPool<Account, View extends WebContentsView> {
     }
 
     if (!wasLoaded) {
+      const remembered = this.takeSuspendedUrl(accountId);
       this.loadedAccounts.add(accountId);
-      view.webContents.loadURL(this.takeSuspendedUrl(accountId) ?? options.loginUrl);
+      view.webContents.loadURL(options.initialUrl ?? remembered ?? options.loginUrl);
     }
 
     const detach = options.attachForAction(view);
