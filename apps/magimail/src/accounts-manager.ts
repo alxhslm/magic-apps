@@ -252,6 +252,10 @@ export class AccountsManager {
   private activeAccountId: string = this.accounts[0]?.id ?? '';
   /** The account a cold-launch link named, resolved in `initialize()`. */
   private requestedInitialAccountId?: string;
+  /** Thread URL a cold-launch `open` link targets before the first view builds. */
+  private requestedInitialThread?: { threadId: string; url: string };
+  private pendingInitialUrl?: { accountId: string; url: string };
+  private pendingInitialThread?: { accountId: string; threadId: string };
   /**
    * The account a thread open is keeping on screen until its route lands.
    *
@@ -617,8 +621,12 @@ export class AccountsManager {
    * resolves it, so an id that is no longer configured falls through to the last
    * active account.
    */
-  public setInitialAccountId(accountId: string | undefined): void {
+  public setInitialAccountId(
+    accountId: string | undefined,
+    initialThread?: { threadId: string; url: string },
+  ): void {
     this.requestedInitialAccountId = accountId;
+    this.requestedInitialThread = initialThread;
   }
 
   /**
@@ -696,6 +704,15 @@ export class AccountsManager {
 
     // Only the active account gets a view. The rest are created on first
     // switch — see ensureAccountView.
+    const initialThread = this.requestedInitialThread;
+    this.requestedInitialThread = undefined;
+    if (initialThread && (initial.source === 'launch link' || this.accounts.length === 1)) {
+      this.pendingInitialUrl = { accountId: this.activeAccountId, url: initialThread.url };
+      this.pendingInitialThread = {
+        accountId: this.activeAccountId,
+        threadId: initialThread.threadId,
+      };
+    }
     this.switchAccount(this.activeAccountId);
 
     // No drag WebContentsView: the NSToolbar attached above sits over the
@@ -1126,9 +1143,18 @@ export class AccountsManager {
     this.updateLayout();
 
     // Load URL only after view is attached and has full window bounds. A
-    // resumed account returns to where it was rather than to the inbox.
+    // resumed account returns to where it was rather than to the inbox, unless
+    // a cold-launch thread link asked for a specific thread directly.
     if (activeView) {
-      const firstLoad = this.pool.firstLoadUrl(resolvedAccountId, GMAIL_LOGIN_URL);
+      const pendingUrl =
+        this.pendingInitialUrl?.accountId === resolvedAccountId
+          ? this.pendingInitialUrl.url
+          : undefined;
+      if (pendingUrl) {
+        this.pendingInitialUrl = undefined;
+        this.pool.forgetSuspendedUrl(resolvedAccountId);
+      }
+      const firstLoad = this.pool.firstLoadUrl(resolvedAccountId, pendingUrl ?? GMAIL_LOGIN_URL);
       if (firstLoad) activeView.webContents.loadURL(firstLoad);
     }
 
@@ -2356,6 +2382,16 @@ export class AccountsManager {
       this.switchAccount(accountId);
       const view = this.pool.view(accountId);
       if (!viewIsAlive(view)) return false;
+
+      if (
+        this.pendingInitialThread?.accountId === accountId &&
+        this.pendingInitialThread?.threadId === messageId
+      ) {
+        this.pendingInitialThread = undefined;
+        log.info(`Opened thread on ${accountId} in ${Date.now() - startedAt} ms (cold launch)`);
+        this.observeThreadRenderTiming(view, accountId, startedAt);
+        return true;
+      }
 
       await this.waitForViewReady(view);
 

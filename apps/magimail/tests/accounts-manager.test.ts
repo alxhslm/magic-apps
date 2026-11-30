@@ -553,6 +553,30 @@ describe('AccountsManager', () => {
     );
   });
 
+  it('loads a cold-launch thread URL straight into the first view without waiting to hash-route', async () => {
+    const coldManager = new AccountsManager(new BaseWindow(), '/path/to/preload.js');
+    const wc = new (await import('electron')).WebContentsView().webContents;
+    (wc.loadURL as unknown as Mock).mockClear();
+    (wc.executeJavaScript as unknown as Mock).mockClear();
+
+    coldManager.setInitialAccountId('account_personal', {
+      threadId: 'msg_cold_1',
+      url: 'https://mail.google.com/mail/u/0/#inbox/msg_cold_1',
+    });
+    coldManager.initialize();
+
+    expect(wc.loadURL).toHaveBeenCalledWith('https://mail.google.com/mail/u/0/#inbox/msg_cold_1');
+
+    const opened = await coldManager.performThreadAction('account_personal', 'msg_cold_1', 'open');
+    expect(opened).toBe(true);
+    expect(wc.loadURL).toHaveBeenCalledTimes(1);
+    const scripts = (wc.executeJavaScript as unknown as Mock).mock.calls.map(([s]) => String(s));
+    expect(scripts.some((s) => s.includes('location.hash ='))).toBe(false);
+    expect(logInfo).toHaveBeenCalledWith(
+      expect.stringMatching(/Opened thread on account_personal in \d+ ms \(cold launch\)/),
+    );
+  });
+
   it('wakes a suspended account straight to the thread URL without waiting or hash routing', async () => {
     const work = accountsManager.addAccount('Work', '#3b82f6');
     const wc = accountsManager.getActiveWebContentsView()!.webContents;

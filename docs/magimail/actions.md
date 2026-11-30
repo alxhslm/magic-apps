@@ -216,10 +216,11 @@ rather than applied, because detaching the view mid-route loses the hash. Opens 
 time for the same reason, and the last deferred switch runs as soon as the hold lifts.
 
 A successful open logs `Opened thread on <account> in <n> ms`, marked `(woken directly)` on a
-suspended wake or `(already on screen)` when it did not need to route. A one-shot
-`page-title-updated` observer logs `Thread rendered on <account> in <n> ms` when Gmail updates the
-thread's title without blocking the open. A dropped open keeps its own line, so a report carries
-both the elapsed time and the reason.
+suspended wake, `(cold launch)` when a cold-launch link loaded the thread URL into the first view,
+or `(already on screen)` when it did not need to route. A one-shot `page-title-updated` observer
+logs `Thread rendered on <account> in <n> ms` when Gmail updates the thread's title without
+blocking the open. A dropped open keeps its own line, so a report carries both the elapsed time
+and the reason.
 
 Triage does not wake the account for the direct write. It needs no view, and the DOM fallback wakes one
 inside the driver, so a triage the direct write lands never builds a renderer at all; one it cannot do

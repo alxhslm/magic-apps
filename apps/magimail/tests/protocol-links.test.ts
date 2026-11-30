@@ -23,7 +23,11 @@ vi.mock('electron', () => ({
   shell: {},
 }));
 
-import { accountIdFromLink, isAllowedGmailNavigationUrl } from '../src/protocol-links.js';
+import {
+  accountIdFromLink,
+  initialThreadFromLink,
+  isAllowedGmailNavigationUrl,
+} from '../src/protocol-links.js';
 import { dispatchProtocolUrl, MAILBOX_ROUTES } from '../src/main.js';
 
 describe('accountIdFromLink', () => {
@@ -104,5 +108,28 @@ describe('dispatchProtocolUrl', () => {
 
   it('includes snoozed in MAILBOX_ROUTES', () => {
     expect(MAILBOX_ROUTES.snoozed).toBe('#snoozed');
+  });
+});
+
+describe('initialThreadFromLink', () => {
+  it('extracts threadId and target Gmail URL for thread open links', () => {
+    expect(initialThreadFromLink('magimail://thread/1a227a8772aca690?account=work')).toEqual({
+      threadId: '1a227a8772aca690',
+      url: 'https://mail.google.com/mail/u/0/#inbox/1a227a8772aca690',
+    });
+    expect(
+      initialThreadFromLink('magimail://thread/1a227a8772aca690?account=work&action=open'),
+    ).toEqual({
+      threadId: '1a227a8772aca690',
+      url: 'https://mail.google.com/mail/u/0/#inbox/1a227a8772aca690',
+    });
+  });
+
+  it('ignores triage actions and non-thread links', () => {
+    expect(
+      initialThreadFromLink('magimail://thread/1a227a8772aca690?account=work&action=archive'),
+    ).toBeUndefined();
+    expect(initialThreadFromLink('magimail://inbox?account=work')).toBeUndefined();
+    expect(initialThreadFromLink('mailto:someone@example.com')).toBeUndefined();
   });
 });
