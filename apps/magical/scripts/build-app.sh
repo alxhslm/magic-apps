@@ -318,6 +318,18 @@ if [ "$DO_INSTALL" = "1" ]; then
     cp -R "$BUILT_APP" "$INSTALL_PATH"
     xattr -dr com.apple.quarantine "$INSTALL_PATH" 2>/dev/null || true
 
+    # Unregister and remove the staging bundle (and any rollback copy) so
+    # LaunchServices only routes URLs, notifications and file opens to /Applications/.
+    LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+    if [ -x "$LSREGISTER" ]; then
+        "$LSREGISTER" -u -R "$BUILT_APP" >/dev/null 2>&1 || true
+        if [ -n "${BACKUP:-}" ] && [ -d "$BACKUP" ]; then
+            "$LSREGISTER" -u -R "$BACKUP" >/dev/null 2>&1 || true
+        fi
+        "$LSREGISTER" -f "$INSTALL_PATH" >/dev/null 2>&1 || true
+    fi
+    rm -rf "$BUILT_APP"
+
     echo "  Installed. User data in ~/Library/Application Support/Magical is untouched."
 fi
 
