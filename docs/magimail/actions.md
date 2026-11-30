@@ -151,12 +151,10 @@ row is not already in, then Delete under a divider.
 
 ## Routing an account's view to a thread
 
-`open` and the DOM triage fallback reach a thread differently. When `open` wakes a suspended account,
-it boots the new view straight to `https://mail.google.com/mail/u/0/#inbox/<id>` and switches it onto
-screen immediately; when the account already has a view, `open` assigns `location.hash` through
-`assignThreadHash` and lets Gmail render without waiting on arrival or settling. Only
-`DomThreadActionDriver` waits for arrival and a quiet DOM through `routeToThread`, because it has to
-click a toolbar control and then restore the previous hash.
+`open` loads the thread URL directly for a fresh launch or a suspended account, and otherwise sets
+`location.hash` and lets Gmail render. Only `DomThreadActionDriver` waits for arrival and a quiet DOM
+through `routeToThread`, because it has to click a toolbar control and then restore the previous
+hash.
 
 ### Navigating by hash
 
@@ -165,9 +163,7 @@ the current document by more than its fragment and reloads the page, which tears
 compose. Assigning `location.hash` in an already-loaded page is always a same-document route, and
 Gmail merges the two states itself: the hash becomes `#inbox/<thread>?compose=<draft>`, leaving a
 docked compose or an inline reply untouched. Measured: text typed into either survives the route,
-including inside Gmail's autosave debounce. A suspended account has no live compose, so `open` passes
-the thread URL straight into `wakeAccountForAction` as `initialUrl` and avoids loading the inbox
-first.
+including inside Gmail's autosave debounce.
 
 ### Detecting arrival for DOM triage
 
@@ -182,17 +178,15 @@ the right thread is up, and acting on button visibility alone archives or delete
 was showing before.
 
 Before `DomThreadActionDriver` runs `routeToThread` on a woken view, `wakeAccountForAction` waits for
-Gmail's chrome (`[role="main"]` or `[gh="cm"]`). Arrival is then a thread route plus a title that
-has moved, checked against the `webContents` in the main process rather than inside the page, which
-lets it reuse `isThreadUrl` instead of restating that pattern in injected script. `routeToThread`
-sets the hash and waits inside the page for `document.title` to leave what it was, through
-`waitUntil`. The thread id is deliberately not part of the test. The title is re-baselined on each
-pass, so a render landing somewhere that is not a thread waits for the next move rather than
-returning, and cannot spin, because every pass needs a fresh title. Once the URL names a thread,
-`routeToThread` waits for the thread's heading (`h2[data-thread-perm-id]` or
-`[data-legacy-thread-id] h2`) or target id node to mount so toolbar clicks hit the thread rather
-than the list it replaced. A route that never lands performs no action and restores the previous
-hash.
+Gmail's chrome (`[role="main"]` or `[gh="cm"]`). Arrival is a thread route plus a title that has
+moved, checked against the `webContents` in the main process so it reuses `isThreadUrl` rather than
+restating that pattern in injected script. `routeToThread` sets the hash and waits inside the page for
+`document.title` to leave what it was. The thread id is deliberately not part of the test: the title
+is re-baselined on each pass, so a render that lands somewhere other than a thread waits for the next
+move and cannot spin. Once the URL names a thread, `routeToThread` waits for the thread's heading
+(`h2[data-thread-perm-id]` or `[data-legacy-thread-id] h2`) or target id node to mount, so toolbar
+clicks hit the thread rather than the list it replaced. A route that never lands performs no action
+and restores the previous hash.
 
 ### Acting on an account that is not on screen
 
@@ -203,12 +197,10 @@ window would drive a view that was never attached and never loaded a page.
 
 Every background entry point that drives a view goes through `wakeAccountForAction`, which hands the
 pool Magimail's own sign-in page and waits for Gmail's chrome (`[role="main"]` or `[gh="cm"]`), and
-its `release` re-arms the inactivity timer. A `triggerMailAction`, a read toggle, a search focus and
-a compose pop-out wake with that wait; `reloadActiveViewOnResume` passes `waitForLoad = false`
-because the reload replaces the page. On a suspended account, `open` also passes `waitForLoad = false`
-alongside `initialUrl` so the view loads the thread URL once and `switchAccount` puts it on screen
-immediately without background throttling. An already-loaded `open` switches the account onto screen
-first, waits for `waitForViewReady`, and only calls `waitForGmail` if the view is not yet on
+whose `release` re-arms the inactivity timer. A `triggerMailAction`, a read toggle, a search focus and
+a compose pop-out wake with that wait. `reloadActiveViewOnResume` and a suspended `open` pass
+`waitForLoad = false`, because each loads a page rather than reusing one. An already-loaded `open`
+switches the account on screen first, and waits for Gmail only if the view is not yet on
 `mail.google.com`.
 
 An open holds its account active while it runs. A switch asked for during that time is deferred
