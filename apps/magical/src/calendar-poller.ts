@@ -260,6 +260,7 @@ export class CalendarPoller {
 
   private lastSuccessAt: Date | null = null;
   private lastFailure: ReadFailure | null = null;
+  private lastLoggedSummary: string | null = null;
   private cachedCalendarIds: string[] | null = null;
   private listeners = new Set<() => void>();
 
@@ -342,9 +343,13 @@ export class CalendarPoller {
       const result = parsePrefetchEventRangeResponse(raw, this.accountEmail);
       this.lastSuccessAt = new Date();
       this.lastFailure = null;
-      log.info(
-        `${this.id}: ${result.events.length} event(s) across ${calendarIds.length} calendar(s)`,
-      );
+      const summary = `${this.id}: ${result.events.length} event(s) across ${calendarIds.length} calendar(s)`;
+      if (this.lastLoggedSummary !== summary) {
+        this.lastLoggedSummary = summary;
+        log.info(summary);
+      } else {
+        log.debug?.(summary);
+      }
       for (const listener of this.listeners) listener();
       return result.events;
     } catch (err) {

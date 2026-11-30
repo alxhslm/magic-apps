@@ -1076,7 +1076,7 @@ export function parsePrefetchEventRangeResponse(
   }
 
   const events = [...merged.values()];
-  log.info(
+  log.debug?.(
     `Decoded ${events.length} event(s) across ${calendars.length} calendar(s)` +
       (copies > events.length ? `, from ${copies} copies` : ''),
   );

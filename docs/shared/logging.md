@@ -74,6 +74,7 @@ throws before the app is ready and the module loads before then.
 
 `display-metrics-changed` fires hundreds of times while a display settles, so a burst logs its first
 event and its last, with a count and how long it spanned. A lone event keeps the single line.
+`workArea`-only changes (from Dock or menu bar animations) are logged at `debug` rather than `info`.
 
 A `clean-exit` reason is logged at `info`. Ordinary teardown must not read as a crash, or the level
 stops meaning anything.

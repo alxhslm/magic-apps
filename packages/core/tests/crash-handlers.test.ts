@@ -155,4 +155,16 @@ describe('display changes', () => {
     expect(logInfo).toHaveBeenCalledTimes(1);
     expect(logInfo).toHaveBeenCalledWith('Display metrics changed');
   });
+
+  it('ignores workArea-only changes at info level', async () => {
+    await Promise.resolve();
+    const handler = displayHandlers.get('display-metrics-changed');
+    if (!handler) throw new Error('no display handler registered for display-metrics-changed');
+
+    handler({}, {}, ['workArea']);
+    expect(logInfo).not.toHaveBeenCalled();
+
+    handler({}, {}, ['workArea', 'bounds']);
+    expect(logInfo).toHaveBeenCalledWith('Display metrics changed');
+  });
 });

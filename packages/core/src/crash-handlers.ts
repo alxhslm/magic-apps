@@ -82,19 +82,32 @@ export function installCrashHandlers(options: CrashHandlerOptions = {}): void {
       }
     };
 
-    screen.on('display-metrics-changed', () => {
-      const now = Date.now();
-      if (burst) {
-        if (burst.timer) clearTimeout(burst.timer);
-        burst.count += 1;
-        burst.lastAt = now;
-      } else {
-        log.info('Display metrics changed');
-        burst = { count: 1, startedAt: now, lastAt: now };
-      }
-      burst.timer = setTimeout(endBurst, DISPLAY_SETTLE_QUIET_MS);
-      // A pending summary must not hold the app open on quit.
-      burst.timer.unref?.();
-    });
+    screen.on(
+      'display-metrics-changed',
+      (_event?: unknown, _display?: unknown, changedMetrics?: string[]) => {
+        // Dock and menu bar animations fire bursts of workArea-only changes; keep
+        // resolution, scale and bounds changes at info as the crash breadcrumb.
+        if (
+          Array.isArray(changedMetrics) &&
+          changedMetrics.length > 0 &&
+          changedMetrics.every((m) => m === 'workArea')
+        ) {
+          log.debug?.('Display workArea changed');
+          return;
+        }
+        const now = Date.now();
+        if (burst) {
+          if (burst.timer) clearTimeout(burst.timer);
+          burst.count += 1;
+          burst.lastAt = now;
+        } else {
+          log.info('Display metrics changed');
+          burst = { count: 1, startedAt: now, lastAt: now };
+        }
+        burst.timer = setTimeout(endBurst, DISPLAY_SETTLE_QUIET_MS);
+        // A pending summary must not hold the app open on quit.
+        burst.timer.unref?.();
+      },
+    );
   });
 }

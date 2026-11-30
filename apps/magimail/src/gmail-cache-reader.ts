@@ -4,6 +4,7 @@ import type { TrayMessageItem } from './menubar-manager.js';
 import type { NotificationCategory } from './atom-poller.js';
 
 const log = createLogger('GmailCacheReader');
+const lastLoggedCacheSummary = new Map<string, string>();
 
 /**
  * Reads Gmail's local cache from inside the
@@ -377,10 +378,16 @@ export async function readCachedInboxData(
     };
   }
 
-  log.info(
+  const cacheSummary =
     `Gmail cache: kept ${payload.messages.length} of ${stats.scanned ?? 0} decoded records ` +
-      `(${stats.inbox ?? 0} in Inbox, ${payload.inboxUnreadTotal ?? 0} unread)`,
-  );
+    `(${stats.inbox ?? 0} in Inbox, ${payload.inboxUnreadTotal ?? 0} unread)`;
+  const viewKey = `${typeof webContents.id === 'number' ? webContents.id : 0}:${maxResults}`;
+  if (lastLoggedCacheSummary.get(viewKey) !== cacheSummary) {
+    lastLoggedCacheSummary.set(viewKey, cacheSummary);
+    log.info(cacheSummary);
+  } else {
+    log.debug?.(cacheSummary);
+  }
 
   const items: TrayMessageItem[] = [];
   for (const entry of payload.messages as RawCacheMessage[]) {
