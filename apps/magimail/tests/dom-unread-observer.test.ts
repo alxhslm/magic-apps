@@ -21,8 +21,8 @@ vi.mock('../src/dock.js', () => ({
   getCurrentBadgeCount: vi.fn().mockReturnValue(0),
 }));
 
-vi.mock('@magimail/core', async () => {
-  const actual = await vi.importActual<typeof import('@magimail/core')>('@magimail/core');
+vi.mock('@magic-apps/core', async () => {
+  const actual = await vi.importActual<typeof import('@magic-apps/core')>('@magic-apps/core');
   return {
     ...actual,
     configureGoogleSession: vi.fn(),

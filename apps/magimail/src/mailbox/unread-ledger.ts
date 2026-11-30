@@ -1,4 +1,4 @@
-import { createLogger } from '@magimail/core/logger';
+import { createLogger } from '@magic-apps/core/logger';
 import { extractVerificationCode } from '../verification-code.js';
 import type {
   AtomMessage,

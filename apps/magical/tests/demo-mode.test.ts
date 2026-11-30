@@ -16,7 +16,7 @@ vi.mock('electron', () => ({
   app: { getPath: vi.fn(() => state.userData) },
 }));
 
-vi.mock('@magimail/core', () => ({
+vi.mock('@magic-apps/core', () => ({
   isDemoMode: () => state.demo,
 }));
 

@@ -76,6 +76,6 @@ A triage that arrives with no window runs through `routeAcrossWindow`, `WindowRo
 ## Outbound links
 
 Outbound links clicked inside email bodies, event descriptions and tasks are unwrapped via
-`@magimail/core` to strip Google tracking prefixes, then opened in the chosen browser and account
+`@magic-apps/core` to strip Google tracking prefixes, then opened in the chosen browser and account
 profile. Magical rewrites Zoom, Teams and Todoist links to their desktop schemes. See
 [`third-party-links.md`](third-party-links.md).

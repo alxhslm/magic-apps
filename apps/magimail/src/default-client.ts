@@ -1,8 +1,8 @@
 import { app, dialog, BaseWindow } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-import { readSecretFile, writeSecretFile } from '@magimail/core';
-import { createLogger } from '@magimail/core/logger';
+import { readSecretFile, writeSecretFile } from '@magic-apps/core';
+import { createLogger } from '@magic-apps/core/logger';
 import { uiString } from './strings.js';
 
 const log = createLogger('DefaultClient');

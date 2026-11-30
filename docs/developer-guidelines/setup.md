@@ -25,7 +25,7 @@ pnpm install
 pnpm run dev
 ```
 
-This builds `@magimail/core` and boots Magimail with Electron. It builds no native artefact, so
+This builds `@magic-apps/core` and boots Magimail with Electron. It builds no native artefact, so
 notifications and widgets are unavailable; see [Build the Swift helper](#build-the-swift-helper).
 
 ## Build the Swift helper

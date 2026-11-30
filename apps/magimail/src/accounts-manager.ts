@@ -32,7 +32,7 @@ import {
   type OpenExternalUrlOptions,
   ACCOUNT_EMAIL_SCRIPT,
   readAccountEmail,
-} from '@magimail/core';
+} from '@magic-apps/core';
 import { openExternalUrl } from './links.js';
 import {
   GMAIL_LOGIN_URL,
@@ -80,7 +80,7 @@ import { DOM_ACTION_MAP, domAction } from './dom-labels.js';
 import { createShareTempDir, removeShareTempDir, writeIntoShareTempDir } from './share-staging.js';
 import { observeGmailSyncState } from './gmail-sync-state.js';
 import { type FocusFilterState } from './focus-filter-manager.js';
-import { createLogger, redactUrl } from '@magimail/core/logger';
+import { createLogger, redactUrl } from '@magic-apps/core/logger';
 import { type ThreadActionDriver, type TriageAction } from './thread-actions/index.js';
 
 const composeLog = createLogger('Compose');

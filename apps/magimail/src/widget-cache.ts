@@ -1,8 +1,8 @@
-import type { AccountConfig } from '@magimail/core';
+import type { AccountConfig } from '@magic-apps/core';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { TrayMessageItem } from './menubar-manager.js';
-import { createLogger, redactText } from '@magimail/core/logger';
+import { createLogger, redactText } from '@magic-apps/core/logger';
 import { uiString } from './strings.js';
 
 const log = createLogger('WidgetCache');

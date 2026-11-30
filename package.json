@@ -1,14 +1,14 @@
 {
-  "name": "magimail-suite",
+  "name": "magic-apps",
   "version": "0.0.0",
   "private": true,
-  "description": "Magimail Monorepo - High-performance native macOS desktop suite for Google Workspace",
+  "description": "Magic Apps Monorepo - High-performance native macOS desktop apps for Google Workspace",
   "license": "MPL-2.0",
   "packageManager": "pnpm@11.24.0",
   "scripts": {
     "dev": "pnpm --filter magimail dev",
     "dev:demo": "pnpm --filter magimail dev:demo",
-    "site": "pnpm --filter @magimail/website dev",
+    "site": "pnpm --filter @magic-apps/website dev",
     "build": "pnpm -r run build",
     "test": "install-electron && vitest run",
     "test:e2e": "install-electron && vitest run --config vitest.e2e.config.ts",

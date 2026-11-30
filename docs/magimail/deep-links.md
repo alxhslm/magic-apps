@@ -94,7 +94,7 @@ or times out, the resolver window is cleanly destroyed without popping up extra 
 
 External links clicked in email bodies, detached thread views, and compose popouts are intercepted by
 `setWindowOpenHandler` and `will-navigate` in `accounts-manager.ts` and `compose.ts`. Magimail unwraps
-Google tracking redirectors via `@magimail/core`, rewrites Zoom and Microsoft Teams meeting links to
+Google tracking redirectors via `@magic-apps/core`, rewrites Zoom and Microsoft Teams meeting links to
 native desktop schemes (`toNativeMeetingUrl`), and checks LaunchServices via `hasApplicationForUrl`.
 When the client is installed it opens in the desktop app directly; otherwise it opens in the chosen
 browser and account profile without the system's "no application is set" dialog. See

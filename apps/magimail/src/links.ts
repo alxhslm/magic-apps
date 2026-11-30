@@ -2,12 +2,12 @@ import {
   openExternalUrl as coreOpenExternalUrl,
   type AccountConfig,
   type OpenExternalUrlOptions,
-} from '@magimail/core';
-import { createLogger, redactUrl } from '@magimail/core/logger';
+} from '@magic-apps/core';
+import { createLogger, redactUrl } from '@magic-apps/core/logger';
 import { hasApplicationForUrl } from './native-handlers.js';
 import { loadSettings } from './settings-store.js';
 
-export { unwrapRedirectors, toNativeMeetingUrl } from '@magimail/core';
+export { unwrapRedirectors, toNativeMeetingUrl } from '@magic-apps/core';
 
 const log = createLogger('Links');
 

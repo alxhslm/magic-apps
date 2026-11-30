@@ -1,6 +1,6 @@
 import { session } from 'electron';
 import type { WebContentsView } from 'electron';
-import { createLogger } from '@magimail/core/logger';
+import { createLogger } from '@magic-apps/core/logger';
 import { decodeEid } from '../event-links.js';
 import { syncStateFor, type SyncState } from '../calendar-sync-state.js';
 import { taskIdFromChip, writeTaskMutation, type TaskMutation } from './tasks-write.js';

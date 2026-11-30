@@ -1,5 +1,5 @@
 import type { WebContents } from 'electron';
-import { labelSelectors } from '@magimail/core';
+import { labelSelectors } from '@magic-apps/core';
 import { getDarkModeCss, getLightModeCss } from './dark-mode.js';
 import { domAction, domSelector } from './dom-labels.js';
 

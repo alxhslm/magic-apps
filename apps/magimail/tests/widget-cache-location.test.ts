@@ -5,7 +5,7 @@ import * as path from 'node:path';
 
 const warn = vi.fn();
 
-vi.mock('@magimail/core/logger', () => ({
+vi.mock('@magic-apps/core/logger', () => ({
   createLogger: () => ({ info: vi.fn(), warn, error: vi.fn() }),
   redactText: (s: string) => s,
 }));

@@ -15,9 +15,9 @@ vi.mock('../src/native-toolbar.js', () => ({
   showNativeSharingPicker: vi.fn(),
 }));
 
-// Mock @magimail/core
-vi.mock('@magimail/core', async () => {
-  const actual = await vi.importActual<typeof import('@magimail/core')>('@magimail/core');
+// Mock @magic-apps/core
+vi.mock('@magic-apps/core', async () => {
+  const actual = await vi.importActual<typeof import('@magic-apps/core')>('@magic-apps/core');
   return {
     ...actual,
     configureGoogleSession: vi.fn(),

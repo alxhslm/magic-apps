@@ -1,5 +1,5 @@
 import type { WebContentsView } from 'electron';
-import { createLogger } from '@magimail/core/logger';
+import { createLogger } from '@magic-apps/core/logger';
 import type {
   CalendarActionDriver,
   CalendarActionOutcome,

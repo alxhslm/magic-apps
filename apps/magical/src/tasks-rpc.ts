@@ -9,7 +9,7 @@
  */
 import { session } from 'electron';
 import crypto from 'node:crypto';
-import { createLogger } from '@magimail/core/logger';
+import { createLogger } from '@magic-apps/core/logger';
 
 const log = createLogger('TasksRpc');
 

@@ -1,6 +1,6 @@
 import { app } from 'electron';
-import { createLogger } from '@magimail/core/logger';
-import { getDefaultBrowser, readSecretFile, writeSecretFile } from '@magimail/core';
+import { createLogger } from '@magic-apps/core/logger';
+import { getDefaultBrowser, readSecretFile, writeSecretFile } from '@magic-apps/core';
 import fs from 'node:fs';
 import path from 'node:path';
 

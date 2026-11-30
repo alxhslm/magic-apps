@@ -19,9 +19,9 @@ import {
   SUSPEND_NEVER,
   viewIsAlive,
   findAccountByIdOrEmail,
-} from '@magimail/core';
-import { ACCOUNT_EMAIL_SCRIPT, readAccountEmail } from '@magimail/core';
-import { createLogger, redactUrl } from '@magimail/core/logger';
+} from '@magic-apps/core';
+import { ACCOUNT_EMAIL_SCRIPT, readAccountEmail } from '@magic-apps/core';
+import { createLogger, redactUrl } from '@magic-apps/core/logger';
 import {
   CALENDAR_BASE_URL,
   CALENDAR_LIST_CHANNEL,

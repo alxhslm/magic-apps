@@ -5,8 +5,8 @@ import {
   buildSupportEmailUrl,
   buildGitHubIssueUrl,
   type DiagnosticBundleResult,
-} from '@magimail/core';
-import { logDirectory, createLogger } from '@magimail/core/logger';
+} from '@magic-apps/core';
+import { logDirectory, createLogger } from '@magic-apps/core/logger';
 import { syncExtensionLogs } from './extension-logs.js';
 import { isHelperRunning, getHelperPid } from './swift-helper.js';
 import type { AccountsManager } from './accounts-manager.js';

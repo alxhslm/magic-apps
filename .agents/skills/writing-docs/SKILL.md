@@ -27,7 +27,7 @@ topology, and every later section is about a part that diagram has already estab
 yet, and the choice the design settles on. [`specs/README.md`](../../../specs/README.md) indexes
 them, and the app's `README.md` links to its own.
 
-`docs/shared/` holds what both apps or `@magimail/core` share: design, native UI, the menu bar,
+`docs/shared/` holds what both apps or `@magic-apps/core` share: design, native UI, the menu bar,
 notifications, widgets, Focus filters, sessions, building, logging, licensing, performance.
 A shared document may be a spec, which is what its `Status` line marks.
 

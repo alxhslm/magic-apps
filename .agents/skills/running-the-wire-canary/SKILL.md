@@ -27,7 +27,7 @@ Everything below is load-bearing:
 - **The core and Magical built**, because the decoder is loaded from the package build:
 
   ```bash
-  pnpm --filter @magimail/core run build
+  pnpm --filter @magic-apps/core run build
   pnpm --filter magical run build
   ```
 

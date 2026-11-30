@@ -1,8 +1,8 @@
 import { app, dialog } from 'electron';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { isDemoMode, scheduleRemoval, setOpenAtLogin } from '@magimail/core';
-import { createLogger } from '@magimail/core/logger';
+import { isDemoMode, scheduleRemoval, setOpenAtLogin } from '@magic-apps/core';
+import { createLogger } from '@magic-apps/core/logger';
 import { sendToHelper } from './swift-helper.js';
 import { appGroupContainerPath } from './native-widgets.js';
 import { uiString } from './strings.js';

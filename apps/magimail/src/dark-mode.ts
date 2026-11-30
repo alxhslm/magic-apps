@@ -1,4 +1,4 @@
-import { labelSelectors } from '@magimail/core';
+import { labelSelectors } from '@magic-apps/core';
 import { z } from 'zod';
 import raw from '../dark-mode.json';
 import { DOM_ACTION_MAP, domAction } from './dom-labels.js';

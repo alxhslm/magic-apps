@@ -1,8 +1,8 @@
 import { app, dialog, powerMonitor, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createLogger, redactUrl } from '@magimail/core/logger';
-import { readSecretFile, writeSecretFile, findAccountByIdOrEmail } from '@magimail/core';
+import { createLogger, redactUrl } from '@magic-apps/core/logger';
+import { readSecretFile, writeSecretFile, findAccountByIdOrEmail } from '@magic-apps/core';
 
 import { collapseWorkingLocations } from './working-locations.js';
 import { CalendarPoller, classifyFailure, type SourceHealth } from './calendar-poller.js';

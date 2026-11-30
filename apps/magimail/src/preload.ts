@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webFrame } from 'electron';
-import { applyMainWorldIdentity, chromeBrands, chromeFullVersionBrands } from '@magimail/core';
+import { applyMainWorldIdentity, chromeBrands, chromeFullVersionBrands } from '@magic-apps/core';
 import { IPC_CHANNELS } from './constants.js';
 import { derivePresentCategories, extractTabText, type PresentCategory } from './category-tabs.js';
 import { installMainWorldPrintOpenStub } from './print-window-open.js';

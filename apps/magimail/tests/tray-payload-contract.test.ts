@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import type { AccountConfig } from '@magimail/core';
+import type { AccountConfig } from '@magic-apps/core';
 
 const mockSendToHelper = vi.fn();
 const mockIsHelperRunning = vi.fn().mockReturnValue(true);

@@ -16,7 +16,7 @@ The log is written to be attached to a bug report, so it leaves the machine. Rea
 - **Do not over-redact.** Account index, partition name, error codes, HTTP statuses, counts and
   timings stay, because they are the diagnosis. The test for a field is whether it identifies a
   person or their mail.
-- **Import the logger from `@magimail/core/logger`, never the barrel.** The barrel pulls in Electron
+- **Import the logger from `@magic-apps/core/logger`, never the barrel.** The barrel pulls in Electron
   and fails in plain Node. Code inside `packages/core` takes an injected `LogSink` instead.
 - **The Swift side logs four ways.** The helper writes `LEVEL|Category|message` to stderr through
   `HelperLog`; the N-API addon writes OSLog; the appexes write an App Group file that Main folds in;

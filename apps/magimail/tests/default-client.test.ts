@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { configureSecretFiles, resetSecretFiles, writeSecretFile } from '@magimail/core';
+import { configureSecretFiles, resetSecretFiles, writeSecretFile } from '@magic-apps/core';
 import { DefaultClientManager } from '../src/default-client.js';
 import { app, dialog } from 'electron';
 

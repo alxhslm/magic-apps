@@ -6,7 +6,7 @@ matches them quietly does nothing. This document defines the vocabulary that rep
 matching: a map of named actions, each resolved either by a strong hook or by a set of localised
 labels.
 
-The shapes are defined in `packages/core/src/dom-labels.ts` and exported from `@magimail/core`. The
+The shapes are defined in `packages/core/src/dom-labels.ts` and exported from `@magic-apps/core`. The
 page-side resolver is `findAction`, carried by `DOM_DRIVE_PREAMBLE` in `packages/core/src/dom.ts`.
 The data lives in a `dom-labels.json` each app authors for itself.
 
@@ -199,7 +199,7 @@ It never activates a control it is checking, never creates or edits an event and
 and a state the page does not offer — no event chip, or no invitation among them — stays a skip. It
 checks the Calendar day arrows in day and week view, routing the view itself, because their names
 change with the view and a check in one view says nothing about the other. It needs `pnpm --filter
-@magimail/core run build` for the shared preamble.
+@magic-apps/core run build` for the shared preamble.
 
 The tool is a manual or CI-local canary. A red run means Google moved something a person has to look
 at, which is not a job for blocking CI.

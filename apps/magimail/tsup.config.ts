@@ -2,7 +2,7 @@ import { defineConfig } from 'tsup';
 
 // Stamped into the main bundle at compile time so the main process can refuse
 // to start a packaged pre-release build once it is more than 90 days old; see
-// `prerelease-build-expiry.ts` in @magimail/core. MAGIC_BUILD_TIMESTAMP pins the
+// `prerelease-build-expiry.ts` in @magic-apps/core. MAGIC_BUILD_TIMESTAMP pins the
 // stamp, so a packaged build can be made to look old and the refusal verified.
 const BUILD_TIMESTAMP = Number(process.env.MAGIC_BUILD_TIMESTAMP) || Date.now();
 

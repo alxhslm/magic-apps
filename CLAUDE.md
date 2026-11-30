@@ -6,7 +6,7 @@
 
 - **`apps/magimail`**: Native macOS client for Gmail (AppKit vibrancy, multi-account session isolation, native `NSToolbar`, SwiftUI settings, Gmail Atom feed notifications, and Share Sheet and WidgetKit extensions).
 - **`apps/magical`**: Native menu bar and desktop client for Google Calendar (natural language scheduling, global shortcuts).
-- **`packages/core` (`@magimail/core`)**: Shared engine providing session partition isolation, themes, a consistent browser identity, and IPC constants.
+- **`packages/core` (`@magic-apps/core`)**: Shared engine providing session partition isolation, themes, a consistent browser identity, and IPC constants.
 
 ## Documentation & Knowledge Base
 

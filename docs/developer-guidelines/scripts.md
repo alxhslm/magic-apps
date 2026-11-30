@@ -8,7 +8,7 @@ Run every workflow with `pnpm` from the workspace root:
 | `pnpm run dev:demo`          | The same, against the isolated `Magimail-demo` profile: no real accounts, and no sharing a Chromium profile with the installed app. |
 | `pnpm run magimail:dev:demo` | The same, in Magimail's own name.                                                                                                   |
 | `pnpm run magical:dev:demo`  | Starts Magical in dev mode against the isolated `Magical-demo` profile.                                                             |
-| `pnpm run build`             | Recursively builds `@magimail/core` and all app targets via `tsup`.                                                                 |
+| `pnpm run build`             | Recursively builds `@magic-apps/core` and all app targets via `tsup`.                                                               |
 | `pnpm run test:e2e`          | CDP-driven end-to-end tests (`apps/magimail/tests/e2e/`) against the unpackaged Electron binary. See below.                         |
 | `pnpm run test`              | Runs all Vitest unit tests across packages.                                                                                         |
 | `pnpm run test:watch`        | Runs Vitest in interactive watch mode.                                                                                              |

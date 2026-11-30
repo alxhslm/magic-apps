@@ -3,10 +3,10 @@ import { readFileSync } from 'node:fs';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import type { AccountConfig } from '@magimail/core';
+import type { AccountConfig } from '@magic-apps/core';
 import type { TrayMessageItem } from '../src/menubar-manager.js';
 
-vi.mock('@magimail/core/logger', () => ({
+vi.mock('@magic-apps/core/logger', () => ({
   createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
   redactText: (s: string) => s,
 }));

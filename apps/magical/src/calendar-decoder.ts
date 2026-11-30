@@ -8,7 +8,7 @@
  * prefixed with the standard Google anti-XSSI guard `)]}'\n\n`.
  */
 
-import { createLogger } from '@magimail/core/logger';
+import { createLogger } from '@magic-apps/core/logger';
 import { colourForId } from './google-colours.js';
 import { unwrapRedirectors } from './links.js';
 import { canonicaliseCalendarId } from './calendars.js';

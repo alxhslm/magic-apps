@@ -8,14 +8,14 @@ Google wraps outbound links in tracking redirectors (`https://www.google.com/url
 invitations or emails forwarded through Microsoft 365 carry Outlook Safelinks. Both hide the
 destination from anything that tries to recognise it.
 
-Both Magimail and Magical unwrap tracking redirectors via `@magimail/core` before routing a link.
+Both Magimail and Magical unwrap tracking redirectors via `@magic-apps/core` before routing a link.
 
 ```mermaid
 flowchart TD
-  Trigger["External link click<br/>(email body, event description, task)"] --> Unwrap["unwrapRedirectors(url)<br/>(@magimail/core)"]
+  Trigger["External link click<br/>(email body, event description, task)"] --> Unwrap["unwrapRedirectors(url)<br/>(@magic-apps/core)"]
   Unwrap --> Native{"Zoom or Teams link,<br/>or Todoist in Magical?"}
   Native -->|yes| App["Native app via custom scheme<br/>(browser when no client)"]
-  Native -->|no| Route["openExternalUrl(url, account)<br/>(@magimail/core)"]
+  Native -->|no| Route["openExternalUrl(url, account)<br/>(@magic-apps/core)"]
   Route --> Cross{"Sister app installed,<br/>and a link to it?"}
   Cross -->|yes| Sister["Sister app via custom scheme<br/>(magimail:// or magical://)"]
   Cross -->|no| Choice{"browser set<br/>and not system?"}
@@ -26,9 +26,9 @@ flowchart TD
   Direct --> Browser
 ```
 
-## Redirector unwrapping in `@magimail/core`
+## Redirector unwrapping in `@magic-apps/core`
 
-`unwrapRedirectors` in `@magimail/core` (`packages/core/src/links.ts`) recursively strips known
+`unwrapRedirectors` in `@magic-apps/core` (`packages/core/src/links.ts`) recursively strips known
 tracking and protection wrappers up to three hops:
 
 - **Google outbound redirectors**: URLs matching `google.com/url` or `*.google.com/url` extract the
@@ -56,7 +56,7 @@ Instead the default is the browser, and the desktop app is reached one of two wa
   web page.
 - **We rewrite the scheme.** Both apps rewrite meeting links that appear in messages or
   calendar events and have a documented desktop scheme: Zoom (`zoommtg://`) and Microsoft
-  Teams (`msteams://`), via `toNativeMeetingUrl` in `@magimail/core`. Magical also rewrites
+  Teams (`msteams://`), via `toNativeMeetingUrl` in `@magic-apps/core`. Magical also rewrites
   Todoist tasks and projects (`app.todoist.com/app/task/<id>` to `todoist://task?id=<id>`,
   and the same for projects). Each app asks LaunchServices via its native addon
   (`hasApplicationForUrl`) whether the scheme has a registered handler and falls back to
@@ -66,7 +66,7 @@ Instead the default is the browser, and the desktop app is reached one of two wa
 ## The other app's own links
 
 A Gmail address in a calendar event and a Calendar address in an email belong in the app that
-already shows that data. `crossAppLink` in `@magimail/core` maps one app's web addresses to the
+already shows that data. `crossAppLink` in `@magic-apps/core` maps one app's web addresses to the
 other's deep link:
 
 | Link                                                            | Deep link                                                                     |

@@ -12,7 +12,7 @@ import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vites
 import fs from 'node:fs';
 import path from 'node:path';
 import { BaseWindow } from 'electron';
-import { configureGoogleSession } from '@magimail/core';
+import { configureGoogleSession } from '@magic-apps/core';
 import { AccountsManager, SUSPEND_NEVER } from '../src/accounts-manager.js';
 import { saveSetting } from '../src/settings-store.js';
 
@@ -39,8 +39,8 @@ interface MockView {
   webContents: MockWebContents;
 }
 
-vi.mock('@magimail/core', async () => {
-  const actual = await vi.importActual<typeof import('@magimail/core')>('@magimail/core');
+vi.mock('@magic-apps/core', async () => {
+  const actual = await vi.importActual<typeof import('@magic-apps/core')>('@magic-apps/core');
   return { ...actual, configureGoogleSession: vi.fn() };
 });
 

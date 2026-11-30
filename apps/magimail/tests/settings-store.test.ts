@@ -7,7 +7,7 @@ import {
   readSecretFile,
   resetSecretFiles,
   writeSecretFile,
-} from '@magimail/core';
+} from '@magic-apps/core';
 
 /**
  * Run against real files in a temporary userData directory. The thing under
@@ -69,7 +69,7 @@ afterEach(() => {
 async function launch(key?: Buffer) {
   vi.resetModules();
   if (key) {
-    const core = await import('@magimail/core');
+    const core = await import('@magic-apps/core');
     core.configureSecretFiles({ isPackaged: true, fetchKey: () => key, logger: silentLogger() });
   }
   return await import('../src/settings-store.js');

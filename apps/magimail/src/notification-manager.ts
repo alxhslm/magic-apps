@@ -1,7 +1,7 @@
 import { loadSettings } from './settings-store.js';
 import { type AtomMessage } from './atom-poller.js';
 import { sendToHelper, isHelperRunning } from './swift-helper.js';
-import { createLogger } from '@magimail/core/logger';
+import { createLogger } from '@magic-apps/core/logger';
 import { extractVerificationCode } from './verification-code.js';
 import { uiString } from './strings.js';
 
