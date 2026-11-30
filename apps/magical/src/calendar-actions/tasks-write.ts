@@ -19,7 +19,7 @@
  * a live account the mutation lands with the task record alone, so the list id and its
  * version counter are not reconstructed here. See `docs/magical/google-tasks.md`.
  */
-import { createLogger } from '@magimail/core/logger';
+import { createLogger } from '@magic-apps/core/logger';
 import { TASK_CHIP_PREFIX } from '../calendar-decoder.js';
 import { parseTasksSyncResponse } from '../tasks-decoder.js';
 import {

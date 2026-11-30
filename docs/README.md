@@ -1,6 +1,6 @@
 # Documentation
 
-Technical documentation for `magimail`, `magical` and `@magimail/core`. Each app folder and
+Technical documentation for `magimail`, `magical` and `@magic-apps/core`. Each app folder and
 `shared/` carries its own README.
 
 ## What's in this folder
@@ -9,7 +9,7 @@ Technical documentation for `magimail`, `magical` and `@magimail/core`. Each app
 | :-------------------------------------------------------- | :-------------------------------------------------------- |
 | [`magimail/`](magimail/README.md)                         | How the Gmail client works, subsystem by subsystem.       |
 | [`magical/`](magical/README.md)                           | How the calendar client works today.                      |
-| [`shared/`](shared/README.md)                             | Concerns belonging to both apps or to `@magimail/core`.   |
+| [`shared/`](shared/README.md)                             | Concerns belonging to both apps or to `@magic-apps/core`. |
 | [`developer-guidelines/`](developer-guidelines/README.md) | How to set the project up, build it, test it and ship it. |
 
 ## What belongs in the docs

@@ -1,4 +1,4 @@
-import { createLogger } from '@magimail/core/logger';
+import { createLogger } from '@magic-apps/core/logger';
 import { RESPONSE_DECLINED, type NormalizedCalendarEvent } from './calendar-decoder.js';
 
 const log = createLogger('AlertScheduler');

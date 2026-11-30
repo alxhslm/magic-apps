@@ -53,7 +53,7 @@ pnpm --filter magimail run build:swift
 pnpm run dev
 ```
 
-This compiles `@magimail/core`, watches TypeScript sources, and launches Magimail with Electron.
+This compiles `@magic-apps/core`, watches TypeScript sources, and launches Magimail with Electron.
 
 ## 📦 Compiling a Complete Standalone App (`.app`)
 

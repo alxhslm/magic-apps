@@ -7,7 +7,7 @@ auto-declines, working locations, focus time) and adds Mac ergonomics for power 
 that live-renders today's date, a menu bar tray, a native toolbar, desktop widgets and macOS Focus
 Filters.
 
-It shares [`@magimail/core`](../../packages/core) with Magimail for session partition isolation, a
+It shares [`@magic-apps/core`](../../packages/core) with Magimail for session partition isolation, a
 consistent browser identity, theming, and window configuration; it is the same foundation pointed at
 Google Calendar instead of Gmail.
 

@@ -6,7 +6,7 @@ import * as syncDriverModule from '../src/thread-actions/sync-driver.js';
 
 const { logInfo, logWarn } = vi.hoisted(() => ({ logInfo: vi.fn(), logWarn: vi.fn() }));
 
-vi.mock('@magimail/core/logger', () => ({
+vi.mock('@magic-apps/core/logger', () => ({
   createLogger: () => ({ info: logInfo, warn: logWarn, error: vi.fn(), debug: vi.fn() }),
 }));
 

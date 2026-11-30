@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { DiagnosticBundleResult } from '@magimail/core';
+import type { DiagnosticBundleResult } from '@magic-apps/core';
 
 const { showMessageBox } = vi.hoisted(() => ({
   showMessageBox: vi.fn(),
@@ -37,7 +37,7 @@ vi.mock('electron', () => ({
   clipboard: { writeText },
 }));
 
-vi.mock('@magimail/core/logger', () => ({
+vi.mock('@magic-apps/core/logger', () => ({
   logDirectory: () => '/fake/logs',
   createLogger: () => ({
     info: vi.fn(),
@@ -48,8 +48,8 @@ vi.mock('@magimail/core/logger', () => ({
 
 vi.mock('../src/extension-logs.js', () => ({ syncExtensionLogs }));
 vi.mock('../src/swift-helper.js', () => ({ isHelperRunning, getHelperPid }));
-vi.mock('@magimail/core', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@magimail/core')>();
+vi.mock('@magic-apps/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@magic-apps/core')>();
   return {
     ...actual,
     collectDiagnosticBundle,

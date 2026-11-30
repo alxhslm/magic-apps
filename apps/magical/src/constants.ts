@@ -1,4 +1,4 @@
-import { TOOLBAR_HEIGHT } from '@magimail/core';
+import { TOOLBAR_HEIGHT } from '@magic-apps/core';
 
 /** Google Calendar endpoints and the window metrics the layout is built from. */
 

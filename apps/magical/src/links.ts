@@ -2,14 +2,14 @@ import {
   unwrapRedirectors,
   toNativeMeetingUrl,
   openExternalUrl as openBrowserUrl,
-} from '@magimail/core';
-import { createLogger, redactUrl } from '@magimail/core/logger';
+} from '@magic-apps/core';
+import { createLogger, redactUrl } from '@magic-apps/core/logger';
 import { INTERNAL_ORIGINS } from './constants.js';
 import { hasApplicationForUrl } from './native-handlers.js';
 import { loadSettings } from './settings-store.js';
 import type { CalendarAccount } from './accounts.js';
 
-export { unwrapRedirectors, toNativeMeetingUrl } from '@magimail/core';
+export { unwrapRedirectors, toNativeMeetingUrl } from '@magic-apps/core';
 
 const log = createLogger('Links');
 

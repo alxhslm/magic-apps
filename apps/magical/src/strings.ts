@@ -4,7 +4,7 @@ import {
   validateUiStringsMap,
   type UiStringsMap,
   type UiTranslator,
-} from '@magimail/core/ui-strings';
+} from '@magic-apps/core/ui-strings';
 import rawMap from '../ui-strings.json';
 
 /**

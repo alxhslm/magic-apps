@@ -1,5 +1,5 @@
 import type { WebContents } from 'electron';
-import { createLogger } from '@magimail/core/logger';
+import { createLogger } from '@magic-apps/core/logger';
 import type { TrayMessageItem } from './menubar-manager.js';
 import type { NotificationCategory } from './atom-poller.js';
 

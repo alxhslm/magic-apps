@@ -1,5 +1,5 @@
 import type { WebContentsView } from 'electron';
-import { viewIsAlive } from '@magimail/core';
+import { viewIsAlive } from '@magic-apps/core';
 import type { CalendarMeta } from './accounts.js';
 import type { NormalizedCalendarEvent } from './calendar-decoder.js';
 

@@ -33,7 +33,7 @@ import {
   type WindowActionTarget,
   viewIsAlive,
   WindowRebuilder,
-} from '@magimail/core';
+} from '@magic-apps/core';
 import { DEFAULT_PARTITION, IPC_CHANNELS } from './constants.js';
 import {
   createLogger,
@@ -43,7 +43,7 @@ import {
   logDisplayEnvironment,
   logStartupBanner,
   redactUrl,
-} from '@magimail/core/logger';
+} from '@magic-apps/core/logger';
 import { buildAppMenu } from './menu.js';
 import { setUiLocale, uiString } from './strings.js';
 import { AccountsManager, asThreadAction, TRIAGE_ACTIONS } from './accounts-manager.js';
@@ -53,7 +53,7 @@ import { accountIdFromLink, isAllowedGmailNavigationUrl } from './protocol-links
 import { type ThreadActionOutcome, type TriageAction } from './thread-actions/index.js';
 
 // Replaced by tsup at build time with the Unix milliseconds the bundle was
-// compiled at; see `prerelease-build-expiry.ts` in @magimail/core.
+// compiled at; see `prerelease-build-expiry.ts` in @magic-apps/core.
 declare const __BUILD_TIMESTAMP__: number;
 
 // 1. Ensure stable userData path across dev and production, with support for custom profiles/flags

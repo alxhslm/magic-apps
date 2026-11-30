@@ -262,7 +262,7 @@ page mutates not at all.
 ### Driving Calendar's controls
 
 Synthetic clicks without feedback risk racing route restoration while network requests are in flight.
-Shared driving primitives live in `@magimail/core` through `DOM_DRIVE_PREAMBLE`: `resolveOrdered`,
+Shared driving primitives live in `@magic-apps/core` through `DOM_DRIVE_PREAMBLE`: `resolveOrdered`,
 `waitUntil`, `clickAndConfirm` and `findAction`, which resolves a named action from the locale map
 (see [`../shared/dom-labels.md`](../shared/dom-labels.md)). `triggerCalendarAction` drives Create, the Event and Task menu items, Search, Today, the day arrows,
 Back and the event-dialog Close through map actions, so no control is found by an English label or

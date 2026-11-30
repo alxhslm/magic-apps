@@ -1,4 +1,4 @@
-import { labelSelectors } from '@magimail/core';
+import { labelSelectors } from '@magic-apps/core';
 import { domAction, domSelector } from './dom-labels.js';
 
 /**

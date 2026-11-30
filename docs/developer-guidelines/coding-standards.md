@@ -17,7 +17,7 @@
 ```mermaid
 graph TD
   subgraph "packages/"
-    core["@magimail/core"]
+    core["@magic-apps/core"]
   end
 
   subgraph "apps/"

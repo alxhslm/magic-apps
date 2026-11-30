@@ -1,6 +1,6 @@
 import type { WebContentsView } from 'electron';
-import { DOM_DRIVE_PREAMBLE } from '@magimail/core';
-import { createLogger, redactUrl } from '@magimail/core/logger';
+import { DOM_DRIVE_PREAMBLE } from '@magic-apps/core';
+import { createLogger, redactUrl } from '@magic-apps/core/logger';
 import { CALENDAR_BASE_URL } from './constants.js';
 import { uiString } from './strings.js';
 

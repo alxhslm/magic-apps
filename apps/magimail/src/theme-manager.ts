@@ -1,7 +1,7 @@
 import { nativeTheme, app } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-import { type AppTheme, readSecretFile, writeSecretFile } from '@magimail/core';
+import { type AppTheme, readSecretFile, writeSecretFile } from '@magic-apps/core';
 
 export class ThemeManager {
   private currentTheme: AppTheme = 'system';

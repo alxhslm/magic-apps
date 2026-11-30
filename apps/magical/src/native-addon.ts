@@ -1,6 +1,10 @@
 import * as path from 'node:path';
-import { NativeToolbarManager, type NativeToolbarAddon, type ActionHandler } from '@magimail/core';
-import { createLogger } from '@magimail/core/logger';
+import {
+  NativeToolbarManager,
+  type NativeToolbarAddon,
+  type ActionHandler,
+} from '@magic-apps/core';
+import { createLogger } from '@magic-apps/core/logger';
 
 export type { ActionHandler };
 

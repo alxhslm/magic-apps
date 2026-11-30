@@ -1,5 +1,5 @@
-import { reconcileOpenAtLogin, setOpenAtLogin } from '@magimail/core';
-import { createLogger } from '@magimail/core/logger';
+import { reconcileOpenAtLogin, setOpenAtLogin } from '@magic-apps/core';
+import { createLogger } from '@magic-apps/core/logger';
 import { loadSettings, saveSetting } from './settings-store.js';
 
 /**
@@ -7,7 +7,7 @@ import { loadSettings, saveSetting } from './settings-store.js';
  * the OS wins on startup — lives in core; only the storage is local.
  */
 
-export { isOpenAtLogin } from '@magimail/core';
+export { isOpenAtLogin } from '@magic-apps/core';
 
 const log = createLogger('LoginItem');
 

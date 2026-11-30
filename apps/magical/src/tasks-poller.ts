@@ -1,4 +1,4 @@
-import { createLogger } from '@magimail/core/logger';
+import { createLogger } from '@magic-apps/core/logger';
 import { postTasksSync, readSapisidCookie, tasksReadBody, tasksSyncHeaders } from './tasks-rpc.js';
 import {
   parseTasksSyncResponse,

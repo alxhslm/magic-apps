@@ -9,7 +9,7 @@ import {
   QUICK_COMPOSE_CHORDS,
   type QuickComposeChord,
 } from './settings-store.js';
-import { createLogger } from '@magimail/core/logger';
+import { createLogger } from '@magic-apps/core/logger';
 import { uiString } from './strings.js';
 
 const log = createLogger('QuickCompose');

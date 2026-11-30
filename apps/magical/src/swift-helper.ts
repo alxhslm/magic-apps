@@ -1,6 +1,6 @@
 import * as path from 'node:path';
-import { SwiftHelper, type HelperEventCallback } from '@magimail/core';
-import { createLogger } from '@magimail/core/logger';
+import { SwiftHelper, type HelperEventCallback } from '@magic-apps/core';
+import { createLogger } from '@magic-apps/core/logger';
 
 /**
  * `MagicalHelper` — the settings window's process.

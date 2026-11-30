@@ -258,7 +258,7 @@ thread you are reading works while you are writing a reply to it.
 ### Confirming Gmail accepted the click
 
 Restoring the previous hash immediately after clicking an action button aborts in-flight network
-requests. `clickThreadControl` drives the toolbar via `@magimail/core`'s `DOM_DRIVE_PREAMBLE`:
+requests. `clickThreadControl` drives the toolbar via `@magic-apps/core`'s `DOM_DRIVE_PREAMBLE`:
 `resolveOrdered` finds the candidate button, and `clickAndConfirm` dispatches input events and waits
 for evidence that Gmail accepted the mutation (the button is removed or hidden, or the combined text
 of live regions changes from its pre-click snapshot). Once confirmed, `waitUntil` requires DOM

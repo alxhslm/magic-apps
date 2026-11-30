@@ -1,6 +1,6 @@
 import { BrowserWindow } from 'electron';
-import { DOM_DRIVE_PREAMBLE } from '@magimail/core';
-import { createLogger } from '@magimail/core/logger';
+import { DOM_DRIVE_PREAMBLE } from '@magic-apps/core';
+import { createLogger } from '@magic-apps/core/logger';
 import { domAction } from './dom-labels.js';
 
 const log = createLogger('Compose');

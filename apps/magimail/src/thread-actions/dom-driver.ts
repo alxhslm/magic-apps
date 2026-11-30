@@ -1,6 +1,6 @@
 import type { WebContentsView } from 'electron';
-import { DOM_DRIVE_PREAMBLE, type DomClickResult } from '@magimail/core';
-import { createLogger } from '@magimail/core/logger';
+import { DOM_DRIVE_PREAMBLE, type DomClickResult } from '@magic-apps/core';
+import { createLogger } from '@magic-apps/core/logger';
 import { DOM_ACTION_MAP } from '../dom-labels.js';
 import type { ThreadActionDriver, TriageAction } from './types.js';
 

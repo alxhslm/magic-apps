@@ -9,7 +9,7 @@ import {
   stopCssOverride,
 } from '../src/css-override.js';
 
-vi.mock('@magimail/core/logger', () => ({
+vi.mock('@magic-apps/core/logger', () => ({
   createLogger: () => ({ info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }),
 }));
 

@@ -1,5 +1,5 @@
 import type { Session } from 'electron';
-import { createLogger } from '@magimail/core/logger';
+import { createLogger } from '@magic-apps/core/logger';
 
 const log = createLogger('GmailSyncState');
 

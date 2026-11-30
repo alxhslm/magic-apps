@@ -130,7 +130,7 @@ enabled by that `change` handler, so `attachFileToPane` waits until the button i
 enabled button is proof the file reached the form.
 
 The three waits (the pane rendering its file field, the button becoming enabled, the verdict
-appearing) run inside the page through `waitUntil` from `@magimail/core`'s `DOM_DRIVE_PREAMBLE`, so
+appearing) run inside the page through `waitUntil` from `@magic-apps/core`'s `DOM_DRIVE_PREAMBLE`, so
 the pane is watched as it changes rather than re-read from the main process every 250 ms.
 `waitInPage` carries the predicate across as a string, and the predicate has to yield a boolean or a
 string: a DOM node does not survive the trip back.

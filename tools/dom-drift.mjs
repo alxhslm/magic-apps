@@ -35,7 +35,7 @@
  * The tool is a manual or CI-local canary. A red run means Google moved something a
  * person has to look at, which is not a job for blocking CI.
  *
- * Requires `pnpm --filter @magimail/core run build`, because the shared preamble is
+ * Requires `pnpm --filter @magic-apps/core run build`, because the shared preamble is
  * loaded from the package's built entry (whose own entry imports electron).
  */
 import { Buffer } from 'node:buffer';
@@ -75,7 +75,7 @@ function loadPreamble() {
   const require = createRequire(import.meta.url);
   const Module = require('node:module');
   const realLoad = Module._load;
-  // @magimail/core's entry imports electron at load, which a plain-Node tool cannot
+  // @magic-apps/core's entry imports electron at load, which a plain-Node tool cannot
   // resolve; only DOM_DRIVE_PREAMBLE is read, so electron is stubbed for the require.
   Module._load = function (request, ...rest) {
     if (request === 'electron') return new Proxy({}, { get: () => function electronStub() {} });
@@ -84,8 +84,8 @@ function loadPreamble() {
   try {
     return require('../packages/core/dist/index.js').DOM_DRIVE_PREAMBLE;
   } catch (err) {
-    console.error('✗ Cannot load @magimail/core.');
-    console.error('  Build it first: pnpm --filter @magimail/core run build');
+    console.error('✗ Cannot load @magic-apps/core.');
+    console.error('  Build it first: pnpm --filter @magic-apps/core run build');
     console.error(`  ${err.message}`);
     process.exit(1);
   } finally {

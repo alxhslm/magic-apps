@@ -9,7 +9,7 @@ import {
   FIND_IN_PAGE_KEYS,
   SHARED_TOOLBAR_LABEL_KEYS,
   SHARED_TOOLBAR_TEMPLATE_KEYS,
-} from '@magimail/core';
+} from '@magic-apps/core';
 import { UI_STRINGS, uiString, setUiLocale } from '../src/strings.js';
 
 const SRC_DIR = path.resolve(__dirname, '../src');

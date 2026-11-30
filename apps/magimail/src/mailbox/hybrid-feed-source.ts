@@ -1,6 +1,6 @@
 import type { WebContentsView } from 'electron';
-import { viewIsAlive } from '@magimail/core';
-import { createLogger } from '@magimail/core/logger';
+import { viewIsAlive } from '@magic-apps/core';
+import { createLogger } from '@magic-apps/core/logger';
 import {
   AtomFeedPoller,
   atomMessageToTrayMessageItem,

@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { createLogger } from '@magimail/core/logger';
+import { createLogger } from '@magic-apps/core/logger';
 import { appGroupContainerPath } from './native-widgets.js';
 
 const log = createLogger('ExtensionLogs');

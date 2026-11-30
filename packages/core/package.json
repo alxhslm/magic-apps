@@ -1,7 +1,7 @@
 {
-  "name": "@magimail/core",
+  "name": "@magic-apps/core",
   "version": "0.0.0",
-  "description": "Shared core engine for Magimail and Mac Google apps suite",
+  "description": "Shared core engine for Magimail and Magical",
   "license": "MPL-2.0",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",

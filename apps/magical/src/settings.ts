@@ -1,6 +1,6 @@
 import { app } from 'electron';
-import { getAllChromiumProfiles, getDefaultBrowser, SUPPORTED_BROWSERS } from '@magimail/core';
-import { createLogger } from '@magimail/core/logger';
+import { getAllChromiumProfiles, getDefaultBrowser, SUPPORTED_BROWSERS } from '@magic-apps/core';
+import { createLogger } from '@magic-apps/core/logger';
 import { sendToHelper } from './swift-helper.js';
 import { loadSettings } from './settings-store.js';
 

@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { applyMainWorldIdentity, chromeBrands, chromeFullVersionBrands } from '@magimail/core';
+import { applyMainWorldIdentity, chromeBrands, chromeFullVersionBrands } from '@magic-apps/core';
 import { extractRawCalendarList, extractGaiaId, extractGoogleApiKey } from './calendar-list.js';
 import { resolveAnchorDate, visibleWeekStartWeekday } from './calendar-visible-range.js';
 import {
@@ -18,7 +18,7 @@ import {
  * value — headers claiming Chrome over a navigator that says Chromium is what
  * produces "This browser or app may not be secure" at sign-in.
  *
- * Magical does not load `@magimail/core/preload`: that one also installs Gmail's
+ * Magical does not load `@magic-apps/core/preload`: that one also installs Gmail's
  * mailbox-change observer, the `magimailBridge` API and the Gmail print-view
  * suppression, none of which mean anything here. Only the identity is shared,
  * from the same brand lists `session.ts` puts on the headers.

@@ -1,5 +1,5 @@
 import { BaseWindow } from 'electron';
-import { type ToolbarAccount, TOOLBAR_HEIGHT } from '@magimail/core';
+import { type ToolbarAccount, TOOLBAR_HEIGHT } from '@magic-apps/core';
 import {
   type ActionHandler,
   loadAddon,
@@ -8,7 +8,7 @@ import {
   toolbarManager,
 } from './native-addon.js';
 import { toolbarLabels } from './toolbar-labels.js';
-import { createLogger } from '@magimail/core/logger';
+import { createLogger } from '@magic-apps/core/logger';
 
 const log = createLogger('NativeToolbar');
 

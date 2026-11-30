@@ -10,7 +10,7 @@ import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { BaseWindow } from 'electron';
-import { configureGoogleSession } from '@magimail/core';
+import { configureGoogleSession } from '@magic-apps/core';
 import { AccountsManager } from '../src/accounts-manager.js';
 
 const TEST_USER_DATA = vi.hoisted(() => `/tmp/magical-view-mode-${process.pid}-${Date.now()}`);
@@ -51,8 +51,8 @@ interface MockWebContentsViewCtor {
 
 const constructedViews = vi.hoisted(() => [] as MockView[]);
 
-vi.mock('@magimail/core', async () => {
-  const actual = await vi.importActual<typeof import('@magimail/core')>('@magimail/core');
+vi.mock('@magic-apps/core', async () => {
+  const actual = await vi.importActual<typeof import('@magic-apps/core')>('@magic-apps/core');
   return { ...actual, configureGoogleSession: vi.fn() };
 });
 

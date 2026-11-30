@@ -1,9 +1,9 @@
 import * as electron from 'electron';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { DEFAULT_CLEAN_USER_AGENT, readSecretFile, writeSecretFile } from '@magimail/core';
+import { DEFAULT_CLEAN_USER_AGENT, readSecretFile, writeSecretFile } from '@magic-apps/core';
 import { GMAIL_ATOM_FEED_URL } from './constants.js';
-import { createLogger } from '@magimail/core/logger';
+import { createLogger } from '@magic-apps/core/logger';
 import type { TrayMessageItem } from './menubar-manager.js';
 
 function getSession(): typeof electron.session | undefined {

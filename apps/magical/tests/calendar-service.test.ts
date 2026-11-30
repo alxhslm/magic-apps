@@ -88,7 +88,7 @@ vi.mock('../src/calendar-poller', () => ({
 const { toNativeMeetingUrl, openExternalUrl, truncateTitle, formatInviteWhen, CalendarService } =
   await import('../src/calendar-service');
 // Imported the same way, so the service and these tests share one configuration.
-const { configureSecretFiles, readSecretFile, resetSecretFiles } = await import('@magimail/core');
+const { configureSecretFiles, readSecretFile, resetSecretFiles } = await import('@magic-apps/core');
 
 // Each test starts with no persisted state. The service writes fired alerts and seen
 // invitations to disk, and a test that inherits them is testing the previous test.

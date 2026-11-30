@@ -1,5 +1,5 @@
 import { app } from 'electron';
-import { formatDockBadge } from '@magimail/core';
+import { formatDockBadge } from '@magic-apps/core';
 import { loadSettings } from './settings-store.js';
 
 let currentBadgeCount = 0;

@@ -8,7 +8,7 @@ import {
 } from '../src/menubar-manager.js';
 import { sendToHelper, isHelperRunning } from '../src/swift-helper.js';
 import { loadSettings } from '../src/settings-store.js';
-import type { AccountConfig } from '@magimail/core';
+import type { AccountConfig } from '@magic-apps/core';
 import type { VerificationCodeItem } from '../src/mailbox/types.js';
 
 vi.mock('../src/swift-helper.js', () => ({

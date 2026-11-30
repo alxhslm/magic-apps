@@ -39,9 +39,9 @@ vi.mock('electron', () => ({
 
 // Capture warnings so the action-diagnostic test can assert them.
 const logWarn = vi.hoisted(() => vi.fn());
-vi.mock('@magimail/core/logger', async () => {
+vi.mock('@magic-apps/core/logger', async () => {
   const actual =
-    await vi.importActual<typeof import('@magimail/core/logger')>('@magimail/core/logger');
+    await vi.importActual<typeof import('@magic-apps/core/logger')>('@magic-apps/core/logger');
   return {
     ...actual,
     createLogger: () => ({ info: vi.fn(), warn: logWarn, error: vi.fn(), debug: vi.fn() }),

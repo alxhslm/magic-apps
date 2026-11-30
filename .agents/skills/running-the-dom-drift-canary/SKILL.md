@@ -22,7 +22,7 @@ to give it a page, read a red run, and reach the states it cannot reach itself.
 Everything below is load-bearing:
 
 - **The core built**, because the preamble is loaded from the package's built entry:
-  `pnpm --filter @magimail/core run build`.
+  `pnpm --filter @magic-apps/core run build`.
 - **The app running in demo mode, with its debug port.** Start it by running the executable
   directly, **not** `open -a … --args`: `open` goes through LaunchServices, which activates or
   reuses a running copy of the same app and can drop the flags, so you end up driving the real

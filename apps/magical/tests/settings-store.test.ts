@@ -147,7 +147,7 @@ describe('settings.json on disk', () => {
    */
   async function relaunch(options: { key: Buffer | null; isPackaged?: boolean }) {
     vi.resetModules();
-    const core = await import('@magimail/core');
+    const core = await import('@magic-apps/core');
     core.configureSecretFiles({
       isPackaged: options.isPackaged ?? true,
       fetchKey: () => options.key,
@@ -161,7 +161,7 @@ describe('settings.json on disk', () => {
   });
 
   afterEach(async () => {
-    const core = await import('@magimail/core');
+    const core = await import('@magic-apps/core');
     core.resetSecretFiles();
     fs.rmSync(userData.dir, { recursive: true, force: true });
   });
