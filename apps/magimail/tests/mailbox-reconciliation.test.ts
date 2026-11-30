@@ -1342,7 +1342,9 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
     // No captured /sync/ headers for the partition, so the direct write returns false.
     const ok = await source.triageThread('th-1', 'archive');
 
-    expect(wake).toHaveBeenCalledWith('acc-fallback');
+    expect(wake).toHaveBeenCalledWith('acc-fallback', {
+      initialUrl: 'https://mail.google.com/mail/u/0/#inbox/th-1',
+    });
     expect(ok).toBe(false);
     source.destroy();
   });

@@ -422,6 +422,28 @@ describe('RendererPool', () => {
       expect(children).toContain(woken!.view);
     });
 
+    it('uses initialUrl instead of the remembered URL when provided', async () => {
+      show(ACCOUNT_A);
+      viewOf(ACCOUNT_A).url = 'https://example.test/inbox';
+      show(ACCOUNT_B);
+      vi.advanceTimersByTime(DEFAULT_SUSPEND_DELAY_MS);
+
+      const woken = await pool.wakeForAction(ACCOUNT_A, {
+        loginUrl: 'https://example.test/signin',
+        initialUrl: 'https://example.test/inbox/thread/99',
+        attachForAction: (view) => {
+          if (!children.includes(view)) children.push(view);
+          return () => {
+            const index = children.indexOf(view);
+            if (index >= 0) children.splice(index, 1);
+          };
+        },
+      });
+
+      expect(woken).toBeDefined();
+      expect(viewOf(ACCOUNT_A).loaded).toEqual(['https://example.test/inbox/thread/99']);
+    });
+
     it('hands a woken account back to the timer when the action releases it', async () => {
       show(ACCOUNT_A);
       show(ACCOUNT_B);
@@ -483,6 +505,23 @@ describe('RendererPool', () => {
       expect(woken).toBeUndefined();
       expect(children).toHaveLength(1);
       // The account was woken for an action that could not run, so it goes back to the timer.
+      vi.advanceTimersByTime(DEFAULT_SUSPEND_DELAY_MS);
+      expect(pool.isAccountLoaded(ACCOUNT_A)).toBe(false);
+    });
+
+    it('releases and re-arms suspend timer if waitForLoad throws', async () => {
+      show(ACCOUNT_A);
+      show(ACCOUNT_B);
+      vi.advanceTimersByTime(DEFAULT_SUSPEND_DELAY_MS);
+      expect(pool.isAccountLoaded(ACCOUNT_A)).toBe(false);
+
+      await expect(
+        wake(ACCOUNT_A, async () => {
+          throw new Error('navigation failed');
+        }),
+      ).rejects.toThrow('navigation failed');
+
+      expect(children).toHaveLength(1);
       vi.advanceTimersByTime(DEFAULT_SUSPEND_DELAY_MS);
       expect(pool.isAccountLoaded(ACCOUNT_A)).toBe(false);
     });

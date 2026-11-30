@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterAll, type Mock } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, afterAll, type Mock } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { BaseWindow, shell } from 'electron';
@@ -71,59 +71,59 @@ vi.mock('@magic-apps/core', async () => {
 
 // Mock Electron components
 vi.mock('electron', () => {
-  const mockWebContents = {
-    loadURL: vi.fn().mockResolvedValue(undefined),
-    reload: vi.fn(),
-    loadFile: vi.fn().mockResolvedValue(undefined),
-    on: vi.fn(),
-    once: vi.fn(),
-    off: vi.fn(),
-    close: vi.fn(),
-    isLoading: vi.fn().mockReturnValue(false),
-    setBackgroundThrottling: vi.fn(),
-    setWindowOpenHandler: vi.fn(),
-    send: vi.fn(),
-    sendInputEvent: vi.fn(),
-    insertCSS: vi.fn().mockResolvedValue(''),
-    isDestroyed: vi.fn().mockReturnValue(false),
-    executeJavaScript: vi.fn().mockResolvedValue(false),
-    getURL: vi.fn().mockReturnValue('https://mail.google.com/mail/u/0/#inbox'),
-    getTitle: vi.fn().mockReturnValue('Test Subject'),
-    mainFrame: {
-      frames: [],
-    },
-    print: vi.fn(),
-    printToPDF: vi.fn().mockResolvedValue(Buffer.from('%PDF-1.4 test')),
-    navigationHistory: {
-      canGoBack: vi.fn().mockReturnValue(true),
-      goBack: vi.fn(),
-      canGoForward: vi.fn().mockReturnValue(true),
-      goForward: vi.fn(),
-    },
+  const createMockWebContents = () => {
+    const handlers = new Map<string, (...args: unknown[]) => void>();
+    return {
+      loadURL: vi.fn().mockResolvedValue(undefined),
+      reload: vi.fn(),
+      loadFile: vi.fn().mockResolvedValue(undefined),
+      on: vi.fn((event: string, cb: (...args: unknown[]) => void) => {
+        handlers.set(event, cb);
+      }),
+      once: vi.fn(),
+      off: vi.fn(),
+      __handlers: handlers,
+      close: vi.fn(),
+      isLoading: vi.fn().mockReturnValue(false),
+      setBackgroundThrottling: vi.fn(),
+      setWindowOpenHandler: vi.fn(),
+      send: vi.fn(),
+      sendInputEvent: vi.fn(),
+      insertCSS: vi.fn().mockResolvedValue(''),
+      isDestroyed: vi.fn().mockReturnValue(false),
+      executeJavaScript: vi.fn().mockResolvedValue(false),
+      getURL: vi.fn().mockReturnValue('https://mail.google.com/mail/u/0/#inbox'),
+      getTitle: vi.fn().mockReturnValue('Test Subject'),
+      mainFrame: {
+        frames: [],
+      },
+      print: vi.fn(),
+      printToPDF: vi.fn().mockResolvedValue(Buffer.from('%PDF-1.4 test')),
+      navigationHistory: {
+        canGoBack: vi.fn().mockReturnValue(true),
+        goBack: vi.fn(),
+        canGoForward: vi.fn().mockReturnValue(true),
+        goForward: vi.fn(),
+      },
+    };
   };
 
   class MockWebContentsView {
-    webContents = { ...mockWebContents };
+    static __onCreate: ((view: MockWebContentsView) => void) | undefined;
+    webContents = createMockWebContents();
     setBounds = vi.fn();
     setBackgroundColor = vi.fn();
+
+    constructor() {
+      MockWebContentsView.__onCreate?.(this);
+    }
   }
 
-  const mockChildren: unknown[] = [];
   const windowHandlers = new Map<string, (...args: unknown[]) => void>();
-
-  const mockContentView = {
-    children: mockChildren,
-    addChildView: vi.fn((view: unknown) => {
-      mockChildren.push(view);
-    }),
-    removeChildView: vi.fn((view: unknown) => {
-      const idx = mockChildren.indexOf(view);
-      if (idx >= 0) mockChildren.splice(idx, 1);
-    }),
-  };
 
   class MockBrowserWindow {
     static __handlers = windowHandlers;
+    static __lastCreated: MockBrowserWindow | undefined;
     isDestroyed = vi.fn().mockReturnValue(false);
     isMinimized = vi.fn().mockReturnValue(false);
     restore = vi.fn();
@@ -131,13 +131,32 @@ vi.mock('electron', () => {
     focus = vi.fn();
     destroy = vi.fn();
     loadURL = vi.fn().mockResolvedValue(undefined);
-    contentView = mockContentView;
-    webContents = { ...mockWebContents };
+    contentView: {
+      children: unknown[];
+      addChildView: Mock;
+      removeChildView: Mock;
+    };
+    webContents = createMockWebContents();
     on = vi.fn((event: string, cb: (...args: unknown[]) => void) => {
       windowHandlers.set(event, cb);
     });
     getContentSize = vi.fn().mockReturnValue([1200, 800]);
     getNativeWindowHandle = vi.fn().mockReturnValue(Buffer.alloc(8));
+
+    constructor() {
+      const children: unknown[] = [];
+      this.contentView = {
+        children,
+        addChildView: vi.fn((view: unknown) => {
+          children.push(view);
+        }),
+        removeChildView: vi.fn((view: unknown) => {
+          const idx = children.indexOf(view);
+          if (idx >= 0) children.splice(idx, 1);
+        }),
+      };
+      MockBrowserWindow.__lastCreated = this;
+    }
   }
 
   return {
@@ -193,6 +212,8 @@ describe('AccountsManager', () => {
   });
 
   beforeEach(() => {
+    logInfo.mockClear();
+    logWarn.mockClear();
     mockWin = new BaseWindow();
     accountsManager = new AccountsManager(mockWin, '/path/to/preload.js');
     accountsManager.initialize();
@@ -502,10 +523,14 @@ describe('AccountsManager', () => {
     expect(script).toContain('location.hash');
   });
 
-  it('waits for Gmail chrome before assigning the thread hash', async () => {
+  it('waits for Gmail chrome before assigning the thread hash when not yet on Gmail', async () => {
     const wc = accountsManager.getActiveWebContentsView()!.webContents;
     const run = wc.executeJavaScript as unknown as Mock;
     run.mockClear();
+
+    (wc.once as unknown as Mock).mockImplementation((event: string, cb: () => void) => {
+      if (event === 'did-stop-loading') queueMicrotask(cb);
+    });
 
     let resolveGmailReady: (() => void) | undefined;
     let gmailReady = false;
@@ -528,11 +553,12 @@ describe('AccountsManager', () => {
       }
       return Promise.resolve(undefined);
     });
-    (wc.getURL as unknown as Mock).mockImplementation(() =>
-      routed
+    (wc.getURL as unknown as Mock).mockImplementation(() => {
+      if (!gmailReady) return 'https://accounts.google.com/ServiceLogin';
+      return routed
         ? 'https://mail.google.com/mail/u/0/#inbox/FMfcgzGmockThreadId00000000000001'
-        : 'https://mail.google.com/mail/u/0/#inbox',
-    );
+        : 'https://mail.google.com/mail/u/0/#inbox';
+    });
     (wc.getTitle as unknown as Mock).mockImplementation(() => (routed ? 'A Thread' : 'Inbox'));
 
     const opening = accountsManager.performThreadAction('account_personal', 'msg_123', 'open');
@@ -548,6 +574,131 @@ describe('AccountsManager', () => {
     );
   });
 
+  it('loads a cold-launch thread URL straight into the first view without waiting to hash-route', async () => {
+    const coldManager = new AccountsManager(new BaseWindow(), '/path/to/preload.js');
+    coldManager.setInitialAccountId('account_personal', {
+      threadId: 'msg_cold_1',
+      url: 'https://mail.google.com/mail/u/0/#inbox/msg_cold_1',
+    });
+    coldManager.initialize();
+
+    const wc = coldManager.getActiveWebContentsView()!.webContents;
+    expect(wc.loadURL).toHaveBeenCalledWith('https://mail.google.com/mail/u/0/#inbox/msg_cold_1');
+
+    const opened = await coldManager.performThreadAction('account_personal', 'msg_cold_1', 'open');
+    expect(opened).toBe(true);
+    expect(wc.loadURL).toHaveBeenCalledTimes(1);
+    const scripts = (wc.executeJavaScript as unknown as Mock).mock.calls.map(([s]) => String(s));
+    expect(scripts.some((s) => s.includes('location.hash ='))).toBe(false);
+    expect(logInfo).toHaveBeenCalledWith(
+      expect.stringMatching(/Opened thread on account_personal in \d+ ms \(cold launch\)/),
+    );
+  });
+
+  it('clears pendingInitialThread if a different thread is opened first', async () => {
+    const coldManager = new AccountsManager(new BaseWindow(), '/path/to/preload.js');
+    coldManager.setInitialAccountId('account_personal', {
+      threadId: 'msg_cold_1',
+      url: 'https://mail.google.com/mail/u/0/#inbox/msg_cold_1',
+    });
+    coldManager.initialize();
+
+    const wc = coldManager.getActiveWebContentsView()!.webContents;
+    (wc.executeJavaScript as unknown as Mock).mockResolvedValue(true);
+
+    // Opening a different thread clears the pending cold-launch marker.
+    await coldManager.performThreadAction('account_personal', 'msg_other_2', 'open');
+    (wc.executeJavaScript as unknown as Mock).mockClear();
+    logInfo.mockClear();
+
+    // A later open for msg_cold_1 must route normally rather than claiming (cold launch).
+    await coldManager.performThreadAction('account_personal', 'msg_cold_1', 'open');
+    const scripts = (wc.executeJavaScript as unknown as Mock).mock.calls.map(([s]) => String(s));
+    expect(scripts.some((s) => s.includes('location.hash ='))).toBe(true);
+    expect(logInfo).not.toHaveBeenCalledWith(expect.stringContaining('(cold launch)'));
+  });
+
+  it('does not load initialThread when a single-account cold launch names an unknown account', async () => {
+    const coldManager = new AccountsManager(new BaseWindow(), '/path/to/preload.js');
+    coldManager.setInitialAccountId('account_deleted', {
+      threadId: 'msg_cold_1',
+      url: 'https://mail.google.com/mail/u/0/#inbox/msg_cold_1',
+    });
+    coldManager.initialize();
+
+    const wc = coldManager.getActiveWebContentsView()!.webContents;
+    expect(wc.loadURL).not.toHaveBeenCalledWith(
+      'https://mail.google.com/mail/u/0/#inbox/msg_cold_1',
+    );
+  });
+
+  it('wakes a suspended account straight to the thread URL without waiting or hash routing', async () => {
+    const work = accountsManager.addAccount('Work', '#3b82f6');
+
+    const opened = await accountsManager.performThreadAction(work.id, 'msg_suspended_1', 'open');
+    expect(opened).toBe(true);
+    expect(accountsManager.getActiveAccountId()).toBe(work.id);
+
+    const workWc = accountsManager.getWebContentsViewForAccount(work.id)!.webContents;
+    expect(workWc.loadURL).toHaveBeenCalledWith(
+      'https://mail.google.com/mail/u/0/#inbox/msg_suspended_1',
+    );
+    const scripts = (workWc.executeJavaScript as unknown as Mock).mock.calls.map(([s]) =>
+      String(s),
+    );
+    expect(scripts.some((s) => s.includes('gmail-ready'))).toBe(false);
+    expect(scripts.some((s) => s.includes('location.hash ='))).toBe(false);
+    expect(logInfo).toHaveBeenCalledWith(
+      expect.stringMatching(
+        new RegExp(`Opened thread on ${work.id} in \\d+ ms \\(woken directly\\)`),
+      ),
+    );
+  });
+
+  it('routes an already-loaded Gmail hash view immediately even when wc.isLoading() is true', async () => {
+    const wc = accountsManager.getActiveWebContentsView()!.webContents;
+    const run = wc.executeJavaScript as unknown as Mock;
+    run.mockClear();
+
+    // Background sync fetches keep isLoading() true for seconds after Gmail mounts #inbox.
+    // Waiting on did-stop-loading would block thread opens for 10s; it must resolve immediately.
+    (wc.isLoading as unknown as Mock).mockReturnValue(true);
+    (wc.getURL as unknown as Mock).mockReturnValue('https://mail.google.com/mail/u/0/?pli=1#inbox');
+    run.mockResolvedValue(true);
+
+    const opened = await accountsManager.performThreadAction(
+      'account_personal',
+      'msg_bg_load',
+      'open',
+    );
+    expect(opened).toBe(true);
+
+    const scripts = run.mock.calls.map(([s]) => String(s));
+    expect(scripts.some((s) => s.includes('location.hash ='))).toBe(true);
+    expect(scripts.some((s) => s.includes('gmail-ready'))).toBe(false);
+    expect(wc.once).not.toHaveBeenCalledWith('did-stop-loading', expect.any(Function));
+  });
+
+  it('requires a non-empty hash before declaring Gmail ready for routing', async () => {
+    const wc = accountsManager.getActiveWebContentsView()!.webContents;
+    const run = wc.executeJavaScript as unknown as Mock;
+    run.mockClear();
+
+    let gmailReadyScript = '';
+    run.mockImplementation((script: string) => {
+      const s = String(script);
+      if (s.includes('gmail-ready')) {
+        gmailReadyScript = s;
+        return Promise.resolve(true);
+      }
+      return Promise.resolve(true);
+    });
+    (wc.getURL as unknown as Mock).mockReturnValue('https://mail.google.com/mail/u/0/?pli=1');
+
+    await accountsManager.performThreadAction('account_personal', 'msg_no_hash', 'open');
+    expect(gmailReadyScript).toContain('location.hash.length > 1');
+  });
+
   it('holds the opening account active until the route lands', async () => {
     const work = accountsManager.addAccount('Work', '#3b82f6');
     const wc = accountsManager.getActiveWebContentsView()!.webContents;
@@ -558,14 +709,12 @@ describe('AccountsManager', () => {
     let routed = false;
     run.mockImplementation((script: string) => {
       const s = String(script);
-      if (s.includes('gmail-ready')) return Promise.resolve(true);
       if (s.includes('location.hash =')) {
-        routed = true;
-        return Promise.resolve(true);
-      }
-      if (s.includes('thread-route')) {
-        return new Promise<string>((resolve) => {
-          releaseRoute = () => resolve('A Thread');
+        return new Promise<boolean>((resolve) => {
+          releaseRoute = () => {
+            routed = true;
+            resolve(true);
+          };
         });
       }
       return Promise.resolve(undefined);
@@ -1184,9 +1333,16 @@ function emitWindowEvent(event: 'hide' | 'show'): void {
 describe('action diagnostics', () => {
   let manager: AccountsManager;
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    const { WebContentsView } = await import('electron');
+    (WebContentsView as unknown as { __onCreate?: unknown }).__onCreate = undefined;
     manager = new AccountsManager(new BaseWindow(), '/path/to/preload.js');
     manager.initialize();
+  });
+
+  afterEach(async () => {
+    const { WebContentsView } = await import('electron');
+    (WebContentsView as unknown as { __onCreate?: unknown }).__onCreate = undefined;
   });
 
   it('warns when a mailbox action finds no control', async () => {
@@ -1203,62 +1359,83 @@ describe('action diagnostics', () => {
   });
 
   it('wakes a suspended account to toggle read state', async () => {
-    const wc = manager.getActiveWebContentsView()!.webContents;
-    const run = wc.executeJavaScript as unknown as Mock;
-    const load = wc.loadURL as unknown as Mock;
-    (wc.getURL as unknown as Mock).mockReturnValue('https://mail.google.com/mail/u/0/#inbox');
-    run.mockClear();
-    run.mockResolvedValue(true);
-    load.mockClear();
+    const { WebContentsView } = await import('electron');
+    const prevWc = manager.getActiveWebContentsView()!.webContents;
+    (prevWc.getURL as unknown as Mock).mockReturnValue('https://mail.google.com/mail/u/0/#inbox');
     manager.suspendAllAccounts();
+
+    (
+      WebContentsView as unknown as {
+        __onCreate?: (v: { webContents: { executeJavaScript: Mock } }) => void;
+      }
+    ).__onCreate = (v) => {
+      v.webContents.executeJavaScript.mockResolvedValue(true);
+    };
 
     manager.toggleReadState();
 
     // The suspended active account is rebuilt and pointed back at where it was,
     // rather than the toggle being dropped for want of a view.
     await vi.waitFor(() => {
-      expect(load).toHaveBeenCalledWith('https://mail.google.com/mail/u/0/#inbox');
-      expect(run).toHaveBeenCalledWith(expect.stringMatching(/act=\\?"2\\?"/));
+      const wokenWc = manager.getWebContentsViewForAccount('account_personal')!.webContents;
+      expect(wokenWc.loadURL).toHaveBeenCalledWith('https://mail.google.com/mail/u/0/#inbox');
+      expect(wokenWc.executeJavaScript).toHaveBeenCalledWith(
+        expect.stringMatching(/act=\\?"2\\?"/),
+      );
     });
   });
 
   it('wakes a suspended account to focus search', async () => {
-    const wc = manager.getActiveWebContentsView()!.webContents;
-    const run = wc.executeJavaScript as unknown as Mock;
-    const load = wc.loadURL as unknown as Mock;
-    (wc.getURL as unknown as Mock).mockReturnValue('https://mail.google.com/mail/u/0/#inbox');
-    run.mockClear();
-    run.mockResolvedValue(true);
-    load.mockClear();
+    const { WebContentsView } = await import('electron');
+    const prevWc = manager.getActiveWebContentsView()!.webContents;
+    (prevWc.getURL as unknown as Mock).mockReturnValue('https://mail.google.com/mail/u/0/#inbox');
     manager.suspendAllAccounts();
+
+    (
+      WebContentsView as unknown as {
+        __onCreate?: (v: { webContents: { executeJavaScript: Mock } }) => void;
+      }
+    ).__onCreate = (v) => {
+      v.webContents.executeJavaScript.mockResolvedValue(true);
+    };
 
     manager.focusSearchInActiveView();
 
     await vi.waitFor(() => {
-      expect(load).toHaveBeenCalledWith('https://mail.google.com/mail/u/0/#inbox');
-      expect(run).toHaveBeenCalledWith(expect.stringMatching(/input\[name=\\?"q\\?"\]/));
+      const wokenWc = manager.getWebContentsViewForAccount('account_personal')!.webContents;
+      expect(wokenWc.loadURL).toHaveBeenCalledWith('https://mail.google.com/mail/u/0/#inbox');
+      expect(wokenWc.executeJavaScript).toHaveBeenCalledWith(
+        expect.stringMatching(/input\[name=\\?"q\\?"\]/),
+      );
     });
   });
 
   it('wakes a suspended account for a compose pop-out', async () => {
-    const wc = manager.getActiveWebContentsView()!.webContents;
-    const run = wc.executeJavaScript as unknown as Mock;
-    const load = wc.loadURL as unknown as Mock;
-    (wc.getURL as unknown as Mock).mockReturnValue('https://mail.google.com/mail/u/0/#inbox');
-    run.mockClear();
-    run.mockResolvedValue(true);
-    load.mockClear();
+    const { WebContentsView } = await import('electron');
+    const prevWc = manager.getActiveWebContentsView()!.webContents;
+    (prevWc.getURL as unknown as Mock).mockReturnValue('https://mail.google.com/mail/u/0/#inbox');
     manager.suspendAllAccounts();
 
+    (
+      WebContentsView as unknown as {
+        __onCreate?: (v: { webContents: { executeJavaScript: Mock } }) => void;
+      }
+    ).__onCreate = (v) => {
+      v.webContents.executeJavaScript.mockResolvedValue(true);
+    };
+
     const pending = manager.triggerComposePopout();
+    const wokenWc = manager.getWebContentsViewForAccount('account_personal')!.webContents;
 
     await vi.waitFor(() => {
-      expect(run.mock.calls.length).toBeGreaterThanOrEqual(2);
+      expect(
+        (wokenWc.executeJavaScript as unknown as Mock).mock.calls.length,
+      ).toBeGreaterThanOrEqual(2);
     });
 
     // Gmail creates the window through `did-create-window`, which the mock never
     // fires on its own; stand in for it so the call does not sit on its timeout.
-    const handler = (wc.on as unknown as Mock).mock.calls
+    const handler = (wokenWc.on as unknown as Mock).mock.calls
       .filter(([event]) => event === 'did-create-window')
       .pop()?.[1] as (win: unknown) => void;
     const composeWin = {
@@ -1271,15 +1448,8 @@ describe('action diagnostics', () => {
   });
 
   it('wakes a suspended account when the system resumes', async () => {
-    const wc = manager.getActiveWebContentsView()!.webContents;
-    const run = wc.executeJavaScript as unknown as Mock;
-    const load = wc.loadURL as unknown as Mock;
-    const reload = wc.reload as unknown as Mock;
-    (wc.getURL as unknown as Mock).mockReturnValue('https://mail.google.com/mail/u/0/#inbox');
-    run.mockClear();
-    run.mockResolvedValue(true);
-    load.mockClear();
-    reload.mockClear();
+    const prevWc = manager.getActiveWebContentsView()!.webContents;
+    (prevWc.getURL as unknown as Mock).mockReturnValue('https://mail.google.com/mail/u/0/#inbox');
     manager.suspendAllAccounts();
 
     manager.reloadActiveViewOnResume();
@@ -1287,8 +1457,9 @@ describe('action diagnostics', () => {
     // 18 of 27 resume wakes in the logs reloaded nothing because the active
     // account had no renderer; the wake is what makes the reload land.
     await vi.waitFor(() => {
-      expect(load).toHaveBeenCalledWith('https://mail.google.com/mail/u/0/#inbox');
-      expect(reload).toHaveBeenCalled();
+      const wokenWc = manager.getWebContentsViewForAccount('account_personal')!.webContents;
+      expect(wokenWc.loadURL).toHaveBeenCalledWith('https://mail.google.com/mail/u/0/#inbox');
+      expect(wokenWc.reload).toHaveBeenCalled();
     });
   });
 
@@ -1308,13 +1479,8 @@ describe('action diagnostics', () => {
   });
 
   it('wakes a suspended account to run a tray search', async () => {
-    const wc = manager.getActiveWebContentsView()!.webContents;
-    const load = wc.loadURL as unknown as Mock;
-    const run = wc.executeJavaScript as unknown as Mock;
-    (wc.getURL as unknown as Mock).mockReturnValue('https://mail.google.com/mail/u/0/#inbox');
-    run.mockClear();
-    run.mockResolvedValue(true);
-    load.mockClear();
+    const prevWc = manager.getActiveWebContentsView()!.webContents;
+    (prevWc.getURL as unknown as Mock).mockReturnValue('https://mail.google.com/mail/u/0/#inbox');
     manager.suspendAllAccounts();
 
     manager.openInAccount(undefined, 'https://mail.google.com/mail/u/0/#search/invoice');
@@ -1322,7 +1488,10 @@ describe('action diagnostics', () => {
     // The search field may name no account, and the one it runs in may be suspended
     // with the window hidden. One call has to switch it awake and then navigate it.
     await vi.waitFor(() => {
-      expect(load).toHaveBeenCalledWith('https://mail.google.com/mail/u/0/#search/invoice');
+      const wokenWc = manager.getWebContentsViewForAccount('account_personal')!.webContents;
+      expect(wokenWc.loadURL).toHaveBeenCalledWith(
+        'https://mail.google.com/mail/u/0/#search/invoice',
+      );
     });
   });
 
@@ -1634,6 +1803,49 @@ describe('calendar event source resolution', () => {
         'account_personal',
         'https://mail.google.com/mail?extsrc=cal&plid=ACUX6DNwTK67PHrtKuZt6DrTTz3oL-Ztw6XYr8A',
       );
+    });
+
+    it('observes the resolver DOM via waitUntil on did-finish-load rather than fixed retry timers', async () => {
+      const perform = vi.spyOn(manager, 'performThreadAction').mockResolvedValue(true);
+      const { BrowserWindow } = await import('electron');
+      const scripts: string[] = [];
+
+      const resolvePromise = manager.resolveCalendarEventSource(
+        'account_personal',
+        'https://mail.google.com/mail?extsrc=cal&plid=ACUX6DNwTK67PHrtKuZt6DrTTz3oL-Ztw6XYr8A',
+      );
+      const resolverWin = (
+        BrowserWindow as unknown as {
+          __lastCreated?: {
+            webContents: {
+              __handlers: Map<string, () => void>;
+              getURL: Mock;
+              executeJavaScript: Mock;
+            };
+          };
+        }
+      ).__lastCreated;
+      expect(resolverWin).toBeDefined();
+
+      const wc = resolverWin!.webContents as unknown as {
+        __handlers: Map<string, () => void>;
+        getURL: Mock;
+        executeJavaScript: Mock;
+      };
+      wc.getURL.mockReturnValue(
+        'https://mail.google.com/mail?extsrc=cal&plid=ACUX6DNwTK67PHrtKuZt6DrTTz3oL-Ztw6XYr8A',
+      );
+      wc.executeJavaScript.mockImplementation(async (script: string) => {
+        scripts.push(script);
+        return '18fa24b91ac051';
+      });
+
+      await resolvePromise;
+      wc.__handlers.get('did-finish-load')?.();
+      await vi.waitFor(() =>
+        expect(perform).toHaveBeenCalledWith('account_personal', '18fa24b91ac051', 'open'),
+      );
+      expect(scripts.some((s) => s.includes("label: 'cal-source'"))).toBe(true);
     });
   });
 });

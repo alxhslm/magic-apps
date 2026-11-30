@@ -12,7 +12,10 @@ export interface DomThreadActionHost {
    * Wakes the account's view for the action and hands back the release that puts it
    * back to sleep. Undefined when the account is unknown or Gmail never became ready.
    */
-  wake: (accountId: string) => Promise<{ view: WebContentsView; release: () => void } | undefined>;
+  wake: (
+    accountId: string,
+    options?: { initialUrl?: string },
+  ) => Promise<{ view: WebContentsView; release: () => void } | undefined>;
   /** A press the view refused, to retry once the editor is free. */
   onActionHeld?: (accountId: string, threadId: string, action: TriageAction) => void;
 }
@@ -32,7 +35,9 @@ export class DomThreadActionDriver implements ThreadActionDriver {
     threadId: string,
     action: TriageAction,
   ): Promise<boolean> {
-    const woken = await this.host.wake(accountId);
+    const woken = await this.host.wake(accountId, {
+      initialUrl: `https://mail.google.com/mail/u/0/#inbox/${threadId}`,
+    });
     if (!woken) return false;
     const { view, release } = woken;
 
@@ -142,6 +147,7 @@ export class DomThreadActionDriver implements ThreadActionDriver {
     const wc = view.webContents;
     const beforeTitle = wc.getTitle();
 
+    let beforePermId: string | null;
     try {
       const routed = await wc.executeJavaScript(`
         (() => {
@@ -161,12 +167,15 @@ export class DomThreadActionDriver implements ThreadActionDriver {
             if ((box.textContent || '').trim().length > 0) return false;
           }
 
+          const h2 = document.querySelector('h2[data-thread-perm-id]');
+          const prevPermId = h2 ? h2.getAttribute('data-thread-perm-id') : null;
           window.__magimailPrevHash = location.hash;
           location.hash = '#inbox/' + ${JSON.stringify(threadId)};
-          return true;
+          return prevPermId || '';
         })();
       `);
       if (routed === false) return false;
+      beforePermId = typeof routed === 'string' && routed.length > 0 ? routed : null;
     } catch {
       return false;
     }
@@ -194,15 +203,40 @@ export class DomThreadActionDriver implements ThreadActionDriver {
 
       if (moved === false || wc.isDestroyed()) return false;
       if (this.isThreadUrl(wc.getURL())) {
-        await wc
+        const targetIdJson = JSON.stringify(JSON.stringify(threadId));
+        const prevPermJson = JSON.stringify(beforePermId);
+        const domReady = await wc
           .executeJavaScript(
             `
           ${DOM_DRIVE_PREAMBLE}
-          waitUntil(() => true, { quietMs: 250, timeoutMs: 5000, label: 'thread-settle' })
+          waitUntil(
+            () => {
+              const isVisible = (node) =>
+                typeof node.checkVisibility === 'function'
+                  ? node.checkVisibility()
+                  : node.offsetParent !== null ||
+                    (node.offsetWidth || 0) > 0 ||
+                    (node.offsetHeight || 0) > 0;
+              const targetH2 = Array.from(document.querySelectorAll(
+                '[data-legacy-thread-id=' + ${targetIdJson} + '] h2, ' +
+                '[data-legacy-message-id=' + ${targetIdJson} + '] h2'
+              )).some(isVisible);
+              if (targetH2) return true;
+              const prevPermId = ${prevPermJson};
+              return Array.from(
+                document.querySelectorAll('h2[data-thread-perm-id], [data-legacy-thread-id] h2')
+              ).some((h2) => {
+                if (!isVisible(h2)) return false;
+                if (!prevPermId) return true;
+                return h2.getAttribute('data-thread-perm-id') !== prevPermId;
+              });
+            },
+            { quietMs: 0, timeoutMs: ${Math.max(100, deadline - Date.now())}, label: 'thread-dom' },
+          )
         `,
           )
-          .catch(() => {});
-        return true;
+          .catch(() => false);
+        return Boolean(domReady);
       }
       baseline = typeof moved === 'string' ? moved : baseline;
     }

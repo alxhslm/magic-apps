@@ -49,7 +49,11 @@ import { setUiLocale, uiString } from './strings.js';
 import { AccountsManager, asThreadAction, TRIAGE_ACTIONS } from './accounts-manager.js';
 import { updateDockBadge, refreshDockBadge } from './dock.js';
 import { localCacheKey } from './native-addon.js';
-import { accountIdFromLink, isAllowedGmailNavigationUrl } from './protocol-links.js';
+import {
+  accountIdFromLink,
+  initialThreadFromLink,
+  isAllowedGmailNavigationUrl,
+} from './protocol-links.js';
 import { type ThreadActionOutcome, type TriageAction } from './thread-actions/index.js';
 
 // Replaced by tsup at build time with the Unix milliseconds the bundle was
@@ -231,6 +235,7 @@ let accountsManager: AccountsManager | null = null;
 let themeManager: ThemeManager | null = null;
 let defaultClientManager: DefaultClientManager | null = null;
 let pendingMailtoUrl: string | null = null;
+let pendingInitialThread: { threadId: string; url: string } | undefined;
 /**
  * Accounts whose Atom feed a Workspace administrator is refusing.
  *
@@ -654,7 +659,14 @@ export async function dispatchProtocolUrl(
 
   // Every other link asks to look at something, and resolving an account, composing through one or
   // opening a thread all need the manager the window owns, so a window is built for it.
-  if (!manager) openWindowForAction(windowActionTarget, accountIdFromLink(url), { show: false });
+  if (!manager) {
+    pendingInitialThread = initialThreadFromLink(url);
+    try {
+      openWindowForAction(windowActionTarget, accountIdFromLink(url), { show: false });
+    } finally {
+      pendingInitialThread = undefined;
+    }
+  }
   const activeManager = manager ?? accountsManager;
   if (!activeManager) return;
 
@@ -812,7 +824,15 @@ async function routeThreadAction(
 
 function createMainWindow(
   initialAccountId?: string,
-  { show = true, bounds }: { show?: boolean; bounds?: Rectangle } = {},
+  {
+    show = true,
+    bounds,
+    initialThread,
+  }: {
+    show?: boolean;
+    bounds?: Rectangle;
+    initialThread?: { threadId: string; url: string };
+  } = {},
 ): BaseWindow {
   log.info('Creating main window');
   const preloadPath = getPreloadPath();
@@ -852,8 +872,10 @@ function createMainWindow(
   // the window closed would be lost when the next window is built.
   accountsManager.setFocusFilter(getActiveFocusFilter());
   // Named before `initialize()` builds the first view, so a cold launch from a widget
-  // or notification opens on the account the link named.
-  accountsManager.setInitialAccountId(initialAccountId);
+  // or notification opens on the account and thread the link named.
+  const launchThread = initialThread ?? pendingInitialThread;
+  pendingInitialThread = undefined;
+  accountsManager.setInitialAccountId(initialAccountId, launchThread);
   findInPageController = new FindInPageController(
     win,
     () => accountsManager?.getActiveWebContentsView()?.webContents,
@@ -1615,7 +1637,9 @@ if (!hasLock) {
       );
     }
 
-    mainWindow = createMainWindow(startupAccountId);
+    mainWindow = createMainWindow(startupAccountId, {
+      initialThread: startupUrl ? initialThreadFromLink(startupUrl) : undefined,
+    });
 
     // 4b. Hold ⌥⌘C if the setting says so. After the window, because the
     // handler composes through the managers it creates.
@@ -1638,11 +1662,19 @@ if (!hasLock) {
     // tapping it asks to look at the message and raises the window, and a button is triage and
     // takes the direct write first, the same rule the links and the popover hold to.
     setNotificationClickHandler(({ accountId, messageId }) => {
-      openWindowForAction(windowActionTarget, accountId)?.performThreadAction(
-        accountId,
-        messageId,
-        'open',
-      );
+      pendingInitialThread = {
+        threadId: messageId,
+        url: `https://mail.google.com/mail/u/0/#inbox/${messageId}`,
+      };
+      try {
+        openWindowForAction(windowActionTarget, accountId)?.performThreadAction(
+          accountId,
+          messageId,
+          'open',
+        );
+      } finally {
+        pendingInitialThread = undefined;
+      }
     });
     setNotificationActionHandler(({ accountId, messageId, action }) => {
       if (action === 'copyCode') {

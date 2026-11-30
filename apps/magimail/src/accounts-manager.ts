@@ -252,6 +252,10 @@ export class AccountsManager {
   private activeAccountId: string = this.accounts[0]?.id ?? '';
   /** The account a cold-launch link named, resolved in `initialize()`. */
   private requestedInitialAccountId?: string;
+  /** Thread URL a cold-launch `open` link targets before the first view builds. */
+  private requestedInitialThread?: { threadId: string; url: string };
+  private pendingInitialUrl?: { accountId: string; url: string };
+  private pendingInitialThread?: { accountId: string; threadId: string };
   /**
    * The account a thread open is keeping on screen until its route lands.
    *
@@ -264,6 +268,8 @@ export class AccountsManager {
   private deferredSwitchAccountId: string | null = null;
   /** Opens run one at a time, so a second cannot take the first one's hold. */
   private openThreadQueue: Promise<void> = Promise.resolve();
+  /** Active `observeThreadRenderTiming` cleanup per view, so rapid opens don't stack listeners. */
+  private renderTimingCleanups = new WeakMap<WebContentsView, () => void>();
   private readonly pool: RendererPool<AccountConfig, WebContentsView>;
   private mainWindow: BaseWindow;
   private preloadPath: string;
@@ -370,6 +376,13 @@ export class AccountsManager {
         onRelease: (accountId, view) => {
           this.earlyCssKeys.delete(view);
           this.domReports.delete(accountId);
+          this.renderTimingCleanups.get(view)?.();
+          if (this.pendingInitialThread?.accountId === accountId) {
+            this.pendingInitialThread = undefined;
+          }
+          if (this.pendingInitialUrl?.accountId === accountId) {
+            this.pendingInitialUrl = undefined;
+          }
         },
         rememberUrl: (url) => (url.startsWith('https://mail.google.com') ? url : undefined),
       },
@@ -397,7 +410,7 @@ export class AccountsManager {
       pollIntervalSeconds: settings.pollIntervalSeconds,
       pollIntervalBatterySeconds: settings.pollIntervalBatterySeconds,
       threadActionDriver: this.threadActionDriver,
-      wake: (accId) => this.wakeAccountForAction(accId),
+      wake: (accId, options) => this.wakeAccountForAction(accId, true, options),
       onActionHeld: (accId, threadId, action) => {
         this.queueMailAction({
           accountId: accId,
@@ -617,8 +630,12 @@ export class AccountsManager {
    * resolves it, so an id that is no longer configured falls through to the last
    * active account.
    */
-  public setInitialAccountId(accountId: string | undefined): void {
+  public setInitialAccountId(
+    accountId: string | undefined,
+    initialThread?: { threadId: string; url: string },
+  ): void {
     this.requestedInitialAccountId = accountId;
+    this.requestedInitialThread = initialThread;
   }
 
   /**
@@ -696,6 +713,19 @@ export class AccountsManager {
 
     // Only the active account gets a view. The rest are created on first
     // switch — see ensureAccountView.
+    const initialThread = this.requestedInitialThread;
+    const requestedAccountId = this.requestedInitialAccountId;
+    this.requestedInitialThread = undefined;
+    if (
+      initialThread &&
+      (initial.source === 'launch link' || (!requestedAccountId && this.accounts.length === 1))
+    ) {
+      this.pendingInitialUrl = { accountId: this.activeAccountId, url: initialThread.url };
+      this.pendingInitialThread = {
+        accountId: this.activeAccountId,
+        threadId: initialThread.threadId,
+      };
+    }
     this.switchAccount(this.activeAccountId);
 
     // No drag WebContentsView: the NSToolbar attached above sits over the
@@ -1126,9 +1156,18 @@ export class AccountsManager {
     this.updateLayout();
 
     // Load URL only after view is attached and has full window bounds. A
-    // resumed account returns to where it was rather than to the inbox.
+    // resumed account returns to where it was rather than to the inbox, unless
+    // a cold-launch thread link asked for a specific thread directly.
     if (activeView) {
-      const firstLoad = this.pool.firstLoadUrl(resolvedAccountId, GMAIL_LOGIN_URL);
+      const pendingUrl =
+        this.pendingInitialUrl?.accountId === resolvedAccountId
+          ? this.pendingInitialUrl.url
+          : undefined;
+      if (pendingUrl) {
+        this.pendingInitialUrl = undefined;
+        this.pool.forgetSuspendedUrl(resolvedAccountId);
+      }
+      const firstLoad = this.pool.firstLoadUrl(resolvedAccountId, pendingUrl ?? GMAIL_LOGIN_URL);
       if (firstLoad) activeView.webContents.loadURL(firstLoad);
     }
 
@@ -1159,6 +1198,8 @@ export class AccountsManager {
    * search on a suspended account reading an active view that is not there.
    */
   public openInAccount(accountId: string | undefined, url: string): void {
+    this.pendingInitialThread = undefined;
+    this.pendingInitialUrl = undefined;
     if (url.includes('extsrc=cal') || url.includes('plid=')) {
       void this.resolveCalendarEventSource(accountId, url);
       return;
@@ -2168,15 +2209,20 @@ export class AccountsManager {
         return await wc.executeJavaScript(`
           ${DOM_DRIVE_PREAMBLE}
           (async () => Boolean(await waitUntil(
-            () => resolveOrdered(['[role="main"]', '[gh="cm"]']) !== null,
-            { timeoutMs: ${remaining}, quietMs: 250, label: 'gmail-ready' },
+            () => location.hash.length > 1 && resolveOrdered(['[role="main"]', '[gh="cm"]']) !== null,
+            { timeoutMs: ${remaining}, quietMs: 0, label: 'gmail-ready' },
           )))()
         `);
       } catch {
-        await new Promise((resolve) => {
-          const timer = setTimeout(resolve, 100);
-          timer.unref?.();
-        });
+        if (wc.isDestroyed()) return false;
+        if (wc.isLoading()) {
+          await this.waitForViewReady(view, Math.max(0, deadline - Date.now()));
+        } else {
+          await new Promise((resolve) => {
+            const timer = setTimeout(resolve, 100);
+            timer.unref?.();
+          });
+        }
       }
     }
     return false;
@@ -2256,12 +2302,20 @@ export class AccountsManager {
   private wakeAccountForAction(
     accountId: string,
     waitForLoad = true,
+    options?: { initialUrl?: string },
   ): Promise<{ view: WebContentsView; release: () => void } | undefined> {
     return this.pool.wakeForAction(accountId, {
       loginUrl: GMAIL_LOGIN_URL,
+      initialUrl: options?.initialUrl,
       attachForAction: (view) => this.sizeForBackgroundAction(view, accountId),
       waitForLoad: waitForLoad ? (view) => this.waitForGmail(view) : undefined,
-      waitForReady: (view) => this.waitForViewReady(view),
+      waitForReady: (view) => {
+        const currentUrl = view.webContents.getURL();
+        if (currentUrl.includes('mail.google.com') && currentUrl.includes('#')) {
+          return Promise.resolve();
+        }
+        return this.waitForViewReady(view);
+      },
     });
   }
 
@@ -2318,12 +2372,8 @@ export class AccountsManager {
   }
 
   /**
-   * Open one thread, holding its account active until the route lands.
-   *
-   * A view that has loaded is not necessarily showing Gmail: it may still be
-   * navigating after a wake, and a hash assigned during that navigation is lost
-   * to Gmail's own route. `waitForGmail` waits for the app's chrome, not for the
-   * load event, so the hash lands on the page that will keep it.
+   * Open one thread, waking a suspended view straight to the thread URL or
+   * hash-routing an already-loaded view so open composes stay intact.
    */
   private async openThread(
     accountId: string,
@@ -2333,38 +2383,70 @@ export class AccountsManager {
     this.mainWindow.show();
     this.mainWindow.focus();
 
+    const wasLoaded = this.pool.isAccountLoaded(accountId);
+    const threadUrl = `https://mail.google.com/mail/u/0/#inbox/${messageId}`;
+    const matchedInitialThread =
+      this.pendingInitialThread?.accountId === accountId &&
+      this.pendingInitialThread?.threadId === messageId;
+    // Always consume any pending cold-launch thread marker on the first open so a
+    // different open cannot leave it armed for a later unrelated navigation.
+    this.pendingInitialThread = undefined;
+
     this.routeHoldAccountId = accountId;
     try {
-      const woken = await this.wakeAccountForAction(accountId);
-      if (!woken) return false;
-      const { view, release } = woken;
-
-      try {
-        this.switchAccount(accountId);
-
-        if (await this.isShowingThread(view, messageId)) {
+      if (!wasLoaded) {
+        const woken = await this.wakeAccountForAction(accountId, false, {
+          initialUrl: threadUrl,
+        });
+        if (!woken) return false;
+        try {
+          this.switchAccount(accountId);
           log.info(
-            `Opened thread on ${accountId} in ${Date.now() - startedAt} ms (already on screen)`,
+            `Opened thread on ${accountId} in ${Date.now() - startedAt} ms (woken directly)`,
           );
+          this.observeThreadRenderTiming(woken.view, accountId, startedAt);
           return true;
+        } finally {
+          woken.release();
         }
+      }
 
+      this.switchAccount(accountId);
+      const view = this.pool.view(accountId);
+      if (!viewIsAlive(view)) return false;
+
+      if (matchedInitialThread) {
+        log.info(`Opened thread on ${accountId} in ${Date.now() - startedAt} ms (cold launch)`);
+        this.observeThreadRenderTiming(view, accountId, startedAt);
+        return true;
+      }
+
+      if (await this.isShowingThread(view, messageId)) {
+        log.info(
+          `Opened thread on ${accountId} in ${Date.now() - startedAt} ms (already on screen)`,
+        );
+        return true;
+      }
+
+      // Only wait for Gmail's shell and hash router when the page has not reached a routed
+      // Gmail URL yet. Once on mail.google.com/#..., wc.isLoading() can stay true for
+      // 10+ seconds during background XHR/sync fetches even while location.hash routing works.
+      const currentUrl = view.webContents.getURL();
+      if (!currentUrl.includes('mail.google.com') || !currentUrl.includes('#')) {
         if (!(await this.waitForGmail(view))) {
           log.info(`Dropped open on ${accountId}: Gmail was not showing when the route was due`);
           return false;
         }
-
-        const routed = await this.routeToThread(view, messageId);
-        if (!routed) {
-          log.info(`Dropped open on ${accountId}: the view would not leave what it is showing`);
-          await this.restorePreviousRoute(view, messageId);
-          return false;
-        }
-        log.info(`Opened thread on ${accountId} in ${Date.now() - startedAt} ms`);
-        return true;
-      } finally {
-        release();
       }
+
+      const routed = await this.assignThreadHash(view, messageId);
+      if (!routed) {
+        log.info(`Dropped open on ${accountId}: editor or dialog is active`);
+        return false;
+      }
+      log.info(`Opened thread on ${accountId} in ${Date.now() - startedAt} ms`);
+      this.observeThreadRenderTiming(view, accountId, startedAt);
+      return true;
     } finally {
       this.releaseRouteHold();
     }
@@ -2496,14 +2578,13 @@ export class AccountsManager {
     }
   }
 
-  private async routeToThread(view: WebContentsView, threadId: string): Promise<boolean> {
+  /**
+   * Hash-navigates an already-loaded Gmail view to a thread without reloading,
+   * refusing to clobber an active compose, reply, or settings view.
+   */
+  private async assignThreadHash(view: WebContentsView, threadId: string): Promise<boolean> {
     const wc = view.webContents;
-    // The caller has already established the view is not showing this thread, which is
-    // what decides whether to route at all; asking again is a second round trip into
-    // the page for an answer that cannot have changed.
-
-    const beforeTitle = wc.getTitle();
-
+    if (wc.isDestroyed()) return false;
     try {
       const routed = await wc.executeJavaScript(`
         (() => {
@@ -2524,110 +2605,58 @@ export class AccountsManager {
             if ((box.textContent || '').trim().length > 0) return false;
           }
 
-          window.__magimailPrevHash = location.hash;
           location.hash = '#inbox/' + ${JSON.stringify(threadId)};
           return true;
         })();
       `);
-      if (routed === false) return false;
+      return routed !== false;
     } catch {
       return false;
     }
-
-    // Arrival is the title moving off what came before while the URL names a thread,
-    // the same pair the old fifty-attempt loop watched; only the sampling is gone,
-    // because the title is now waited for in the page rather than read every 100 ms.
-    //
-    // The thread id is deliberately not part of the test. Gmail rewrites the hash to
-    // its own canonical id as the thread renders, so a notification's legacy id stops
-    // matching at exactly the moment the route succeeds; `restorePreviousRoute` works
-    // around the same rewrite. `isThreadUrl` asks the question that survives it.
-    //
-    // The title is the baseline for each pass, so a render that lands somewhere that
-    // is not a thread — Gmail bouncing back to the list — waits for the next move
-    // instead of returning, and cannot spin: every pass needs a fresh title.
-    const deadline = Date.now() + 5000;
-    let baseline = beforeTitle;
-    while (!wc.isDestroyed()) {
-      const remaining = deadline - Date.now();
-      if (remaining <= 0) return false;
-
-      const moved = await wc
-        .executeJavaScript(
-          `
-        ${DOM_DRIVE_PREAMBLE}
-        (async () => {
-          const there = await waitUntil(() => document.title !== ${JSON.stringify(baseline)}, {
-            timeoutMs: ${remaining},
-            label: 'thread-route',
-          });
-          return there ? document.title : false;
-        })()
-      `,
-        )
-        .catch(() => false);
-
-      if (moved === false || wc.isDestroyed()) return false;
-      if (this.isThreadUrl(wc.getURL())) {
-        // Settling is best-effort: a route that arrives and then keeps redrawing is
-        // still a route that arrived, and failing it would report a thread the caller
-        // had in fact reached as one it never got to.
-        await wc
-          .executeJavaScript(
-            `
-          ${DOM_DRIVE_PREAMBLE}
-          waitUntil(() => true, { quietMs: 250, timeoutMs: 5000, label: 'thread-settle' })
-        `,
-          )
-          .catch(() => {});
-        return true;
-      }
-      baseline = typeof moved === 'string' ? moved : baseline;
-    }
-    return false;
   }
 
   /**
-   * Put the view back where it was before a notification action routed it.
-   *
-   * Only restores if the view is still showing the target thread. If the user
-   * navigated elsewhere or switched accounts while the action ran, do not
-   * overwrite their active route.
+   * Logs when Gmail updates the page title on a thread route without blocking `openThread`.
    */
-  private async restorePreviousRoute(
+  private observeThreadRenderTiming(
     view: WebContentsView,
-    targetThreadId?: string,
-  ): Promise<void> {
-    const target = JSON.stringify(targetThreadId ?? null);
-    try {
-      await view.webContents.executeJavaScript(`
-        (() => {
-          const prev = window.__magimailPrevHash;
-          delete window.__magimailPrevHash;
+    accountId: string,
+    startedAt: number,
+  ): void {
+    const wc = view.webContents;
+    if (wc.isDestroyed()) return;
 
-          // Whether the view is still on the thread the action routed it to. The hash
-          // alone cannot say: Gmail rewrites it to its own canonical id, so a
-          // notification's legacy id stops matching the moment the thread renders, and
-          // comparing hashes reads every restore as "the user moved" and abandons it.
-          // The rendered thread still carries the id we were given.
-          const target = ${target};
-          if (target) {
-            const onTarget =
-              location.hash.includes(target) ||
-              document.querySelector(
-                '[data-legacy-thread-id=' + JSON.stringify(target) + '],' +
-                '[data-legacy-message-id=' + JSON.stringify(target) + ']'
-              ) !== null;
-            // The user navigated away while the action ran; leave them where they are.
-            if (!onTarget) return;
-          }
+    this.renderTimingCleanups.get(view)?.();
 
-          if (prev && prev !== location.hash) location.hash = prev;
-        })();
-      `);
-    } catch {
-      // The view may have been suspended out from under us.
-    }
+    let done = false;
+    const cleanup = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (this.renderTimingCleanups.get(view) === cleanup) {
+        this.renderTimingCleanups.delete(view);
+      }
+      wc.off('page-title-updated', onTitle);
+      wc.off('destroyed', cleanup);
+    };
+    const onTitle = (_event: Electron.Event, title?: string) => {
+      if (wc.isDestroyed() || !this.isThreadUrl(wc.getURL())) return;
+      const effectiveTitle = title || wc.getTitle();
+      if (
+        !effectiveTitle ||
+        effectiveTitle === 'Gmail' ||
+        /^Inbox(?:\s*\(\d+\))?(?:\s*-|$)/i.test(effectiveTitle)
+      ) {
+        return;
+      }
+      log.info(`Thread rendered on ${accountId} in ${Date.now() - startedAt} ms`);
+      cleanup();
+    };
+    const timer = setTimeout(cleanup, 15000);
+    timer.unref?.();
+    this.renderTimingCleanups.set(view, cleanup);
+    wc.on('page-title-updated', onTitle);
+    wc.once('destroyed', cleanup);
   }
 
   public triggerArchiveInActiveView(): void {
@@ -2787,6 +2816,12 @@ export class AccountsManager {
     if (index === -1) return false;
 
     log.info(`Removing account ${accountId}`);
+    if (this.pendingInitialThread?.accountId === accountId) {
+      this.pendingInitialThread = undefined;
+    }
+    if (this.pendingInitialUrl?.accountId === accountId) {
+      this.pendingInitialUrl = undefined;
+    }
     const source = this.mailboxSources.get(accountId);
     if (source) {
       source.forget();
@@ -3021,6 +3056,7 @@ export class AccountsManager {
     let resolverWin: BrowserWindow | null = null;
     let resolved = false;
     let cleanupTimer: NodeJS.Timeout | null = null;
+    const deadline = Date.now() + 5000;
 
     const cleanup = () => {
       if (cleanupTimer) {
@@ -3039,7 +3075,49 @@ export class AccountsManager {
       }
     };
 
-    const extractThreadIdFromPage = async (): Promise<string | null> => {
+    const extractThreadIdScript = `(() => {
+      const hash = (location.hash || '').replace(/^#/, '').split('?')[0];
+      const parts = hash.split('/');
+      if (parts.length >= 2) {
+        const last = parts[parts.length - 1];
+        if (last && !/^p\\d+$/i.test(last) && last.length >= 10) return last;
+      }
+
+      const searchParams = new URLSearchParams(location.search);
+      const paramTh = searchParams.get('th') || searchParams.get('permthid');
+      if (paramTh && paramTh.trim().length >= 10) return paramTh.trim();
+
+      const selectors = [
+        '[data-legacy-thread-id]',
+        '[data-thread-id]',
+        '[data-legacy-message-id]',
+        '[data-message-id]',
+      ];
+      for (const sel of selectors) {
+        const el = document.querySelector(sel);
+        if (el) {
+          const val =
+            el.getAttribute('data-legacy-thread-id') ||
+            el.getAttribute('data-thread-id') ||
+            el.getAttribute('data-legacy-message-id') ||
+            el.getAttribute('data-message-id');
+          if (val && val.trim().length >= 10) return val.trim();
+        }
+      }
+
+      const links = Array.from(document.querySelectorAll('a[href]'));
+      for (const a of links) {
+        const href = a.getAttribute('href') || '';
+        const m = /(?:#inbox\\/|#all\\/|#thread\\/|#sent\\/)([a-zA-Z0-9_-]{10,})/.exec(href);
+        if (m) return m[1];
+        const thMatch = /[?&](?:th|permthid)=([a-zA-Z0-9_-]{10,})/.exec(href);
+        if (thMatch) return thMatch[1];
+      }
+
+      return null;
+    })`;
+
+    const extractThreadIdFromPage = async (waitForDom = false): Promise<string | null> => {
       if (!resolverWin) return null;
       if (typeof resolverWin.isDestroyed === 'function' && resolverWin.isDestroyed()) return null;
       try {
@@ -3051,49 +3129,15 @@ export class AccountsManager {
         if (urlId) return urlId;
 
         if (typeof resolverWin.webContents?.executeJavaScript === 'function') {
-          const domId = await resolverWin.webContents.executeJavaScript(`
-            (() => {
-              const hash = (location.hash || '').replace(/^#/, '').split('?')[0];
-              const parts = hash.split('/');
-              if (parts.length >= 2) {
-                const last = parts[parts.length - 1];
-                if (last && !/^p\\d+$/i.test(last) && last.length >= 10) return last;
-              }
-
-              const searchParams = new URLSearchParams(location.search);
-              const paramTh = searchParams.get('th') || searchParams.get('permthid');
-              if (paramTh && paramTh.trim().length >= 10) return paramTh.trim();
-
-              const selectors = [
-                '[data-legacy-thread-id]',
-                '[data-thread-id]',
-                '[data-legacy-message-id]',
-                '[data-message-id]',
-              ];
-              for (const sel of selectors) {
-                const el = document.querySelector(sel);
-                if (el) {
-                  const val =
-                    el.getAttribute('data-legacy-thread-id') ||
-                    el.getAttribute('data-thread-id') ||
-                    el.getAttribute('data-legacy-message-id') ||
-                    el.getAttribute('data-message-id');
-                  if (val && val.trim().length >= 10) return val.trim();
-                }
-              }
-
-              const links = Array.from(document.querySelectorAll('a[href]'));
-              for (const a of links) {
-                const href = a.getAttribute('href') || '';
-                const m = /(?:#inbox\\/|#all\\/|#thread\\/|#sent\\/)([a-zA-Z0-9_-]{10,})/.exec(href);
-                if (m) return m[1];
-                const thMatch = /[?&](?:th|permthid)=([a-zA-Z0-9_-]{10,})/.exec(href);
-                if (thMatch) return thMatch[1];
-              }
-
-              return null;
-            })()
-          `);
+          const script = waitForDom
+            ? `${DOM_DRIVE_PREAMBLE}
+               (async () => await waitUntil(${extractThreadIdScript}, {
+                 quietMs: 0,
+                 timeoutMs: ${Math.max(100, deadline - Date.now())},
+                 label: 'cal-source',
+               }))()`
+            : `${extractThreadIdScript}()`;
+          const domId = await resolverWin.webContents.executeJavaScript(script);
 
           if (domId && typeof domId === 'string' && domId.trim().length >= 10) {
             return domId.trim();
@@ -3105,9 +3149,9 @@ export class AccountsManager {
       return null;
     };
 
-    const tryResolve = async () => {
+    const tryResolve = async (waitForDom = false) => {
       if (resolved) return;
-      const threadId = await extractThreadIdFromPage();
+      const threadId = await extractThreadIdFromPage(waitForDom);
       if (threadId && !resolved) {
         resolved = true;
         cleanup();
@@ -3138,9 +3182,7 @@ export class AccountsManager {
           void tryResolve();
         });
         resolverWin.webContents.on('did-finish-load', () => {
-          void tryResolve();
-          setTimeout(() => void tryResolve(), 500);
-          setTimeout(() => void tryResolve(), 1200);
+          void tryResolve(true);
         });
       }
 
@@ -3153,6 +3195,7 @@ export class AccountsManager {
           );
         }
       }, 5000);
+      cleanupTimer.unref?.();
 
       if (typeof resolverWin.loadURL === 'function') {
         await resolverWin.loadURL(sourceUrl);
@@ -3161,6 +3204,7 @@ export class AccountsManager {
       }
       return true;
     } catch (err) {
+      if (resolved) return true;
       log.warn(`Failed to initialize resolver window for ${redactUrl(sourceUrl)}:`, err);
       cleanup();
       return false;

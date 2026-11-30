@@ -151,19 +151,21 @@ row is not already in, then Delete under a divider.
 
 ## Routing an account's view to a thread
 
-`performThreadAction` routes the view to the thread before it clicks — for `open`, and for triage when
-the sync request is unavailable and the DOM fallback takes over. The route carries most of the care.
+`open` loads the thread URL directly for a fresh launch or a suspended account, and otherwise sets
+`location.hash` and lets Gmail render. Only `DomThreadActionDriver` waits for arrival and a quiet DOM
+through `routeToThread`, because it has to click a toolbar control and then restore the previous
+hash.
 
 ### Navigating by hash
 
 Gmail's live URL carries a query (`?pli=1`) that the thread URL does not, so `loadURL` differs from
 the current document by more than its fragment and reloads the page, which tears down any open
-compose. Assigning `location.hash` in the page is always a same-document route, and Gmail merges the
-two states itself: the hash becomes `#inbox/<thread>?compose=<draft>`, leaving a docked compose or an
-inline reply untouched. Measured: text typed into either survives the route, including inside Gmail's
-autosave debounce.
+compose. Assigning `location.hash` in an already-loaded page is always a same-document route, and
+Gmail merges the two states itself: the hash becomes `#inbox/<thread>?compose=<draft>`, leaving a
+docked compose or an inline reply untouched. Measured: text typed into either survives the route,
+including inside Gmail's autosave debounce.
 
-### Detecting arrival
+### Detecting arrival for DOM triage
 
 Gmail's legacy hex thread id cannot confirm arrival. Gmail resolves the id and rewrites the
 hash to its own canonical form (`#inbox/FMfcgz…`) about 100ms later, so the id asked for stops
@@ -175,21 +177,16 @@ list is still on screen and the toolbar is still laid out, so a visible Archive 
 the right thread is up, and acting on button visibility alone archives or deletes whatever the view
 was showing before.
 
-The hash is assigned only once the view is showing Gmail, not once it has loaded. A view that has
-finished loading can still be navigating after a wake, and a hash assigned during that navigation is
-lost to Gmail's own route. Before `routeToThread` runs, an open waits for the same chrome
-(`[role="main"]` or `[gh="cm"]`) that waking uses, with a short settle so a page still redrawing does
-not count as ready.
-
-Arrival is therefore a thread route plus a title that has moved, checked against the `webContents` in
-the main process rather than inside the page, which lets it reuse `isThreadUrl` instead of restating
-that pattern in injected script. `routeToThread` sets the hash and then waits inside the page for
-`document.title` to leave what it was, through `waitUntil`. The thread id is deliberately not part of
-the test. The title is re-baselined on each pass, so a render landing somewhere that is not a thread
-waits for the next move rather than returning, and cannot spin, because every pass needs a fresh
-title. A route that never lands performs no action and restores the previous hash. Settling is kept
-separate and best-effort: a route that arrives and then keeps redrawing is still a route that
-arrived, and failing it would report a thread the caller had reached as one it never got to.
+Before `DomThreadActionDriver` runs `routeToThread` on a woken view, `wakeAccountForAction` waits for
+Gmail's chrome (`[role="main"]` or `[gh="cm"]`). Arrival is a thread route plus a title that has
+moved, checked against the `webContents` in the main process so it reuses `isThreadUrl` rather than
+restating that pattern in injected script. `routeToThread` sets the hash and waits inside the page for
+`document.title` to leave what it was. The thread id is deliberately not part of the test: the title
+is re-baselined on each pass, so a render that lands somewhere other than a thread waits for the next
+move and cannot spin. Once the URL names a thread, `routeToThread` waits for the thread's heading
+(`h2[data-thread-perm-id]` or `[data-legacy-thread-id] h2`) or target id node to mount, so toolbar
+clicks hit the thread rather than the list it replaced. A route that never lands performs no action
+and restores the previous hash.
 
 ### Acting on an account that is not on screen
 
@@ -198,20 +195,24 @@ Hiding the window releases the account on screen too (see
 Without that, a toolbar button or a menu command after `inactiveAccountSuspendMinutes` of a tray-only
 window would drive a view that was never attached and never loaded a page.
 
-Every entry point that drives a view therefore goes through `wakeAccountForAction`, which is the
-contract `performThreadAction` and its siblings use. It hands the pool Magimail's own sign-in page and
-its wait for Gmail's chrome (`[role="main"]` or `[gh="cm"]`), and its `release` re-arms the
-inactivity timer. A `triggerMailAction`, a read toggle, a search focus, a compose pop-out and a
-`magimail://thread/` link all wake the same way; `reloadActiveViewOnResume` does too, so a system
-resume reloads a renderer rather than silently doing nothing.
+Every background entry point that drives a view goes through `wakeAccountForAction`. It gives the
+pool Magimail's own sign-in page, waits for Gmail's chrome (`[role="main"]` or `[gh="cm"]`), and
+re-arms the inactivity timer when the view is released. A `triggerMailAction`, a read toggle, a
+search focus and a compose pop-out wake that way. `reloadActiveViewOnResume` and a suspended `open`
+skip the wait for Gmail, because they load a page rather than reuse one. An already-loaded `open`
+switches the account on screen first, and waits for Gmail only if the view is not yet on
+`mail.google.com`.
 
-An open also holds its account active from the moment it starts until the route lands or is dropped.
-A switch asked for during that time is deferred rather than applied, because detaching the view
-mid-route loses the hash. Opens are queued one at a time for the same reason, and the last deferred
-switch runs as soon as the hold lifts.
+An open keeps its account active until it finishes, so the view is not suspended halfway through.
+If another account is selected while an open is running, the switch waits for the open to finish
+rather than detaching the view and losing the thread it was routing to. Opens run one at a time for
+the same reason, and the last switch asked for during one runs when it ends.
 
-A successful open logs `Opened thread on <account> in <n> ms`, marked `(already on screen)` when it
-did not need to route. A dropped open keeps its own line, so a report carries both the elapsed time
+A successful open logs `Opened thread on <account> in <n> ms`, marked `(woken directly)` on a
+suspended wake, `(cold launch)` when a cold-launch link loaded the thread URL into the first view,
+or `(already on screen)` when it did not need to route. A one-shot `page-title-updated` observer
+logs `Thread rendered on <account> in <n> ms` when Gmail updates the thread's title without
+blocking the open. A dropped open keeps its own line, so a report carries both the elapsed time
 and the reason.
 
 Triage does not wake the account for the direct write. It needs no view, and the DOM fallback wakes one
@@ -233,17 +234,18 @@ toolbar click directly: it does not assign `location.hash` and does not restore 
 Opening or marking read an already-visible thread returns immediately.
 
 Which thread is on screen cannot be read from the URL alone, for the id rewrite
-[Detecting arrival](#detecting-arrival) covers. `isShowingThread` therefore asks the document as well,
+[Detecting arrival for DOM triage](#detecting-arrival-for-dom-triage) covers. `isShowingThread`
+therefore asks the document as well,
 where the rendered thread still carries `data-legacy-thread-id` and `data-legacy-message-id`. The DOM
 alone is not enough either, because a message listed in the inbox carries those same attributes on
 its row; the DOM only counts when the view is on a thread route to begin with.
 
 ### Refusing to route over unsaved work
 
-`routeToThread` verifies that the view is not holding unsaved work before mutating the hash. It
-refuses to route if the URL is in settings (`location.hash.startsWith('#settings')`), if a modal
-dialog is open (`[role="dialog"]`), or if any input, textarea, or contenteditable element has focus
-or holds text.
+Both `assignThreadHash` (for `open`) and `DomThreadActionDriver`'s `routeToThread` verify that the
+view is not holding unsaved work before mutating the hash. Each refuses to route if the URL is in
+settings (`location.hash.startsWith('#settings')`), if a modal dialog is open (`[role="dialog"]`), or
+if any input, textarea, or contenteditable element has focus or holds text.
 
 Routing is refused whenever the view holds something a route would interrupt, and an open compose is
 the common case rather than the exception, so a dropped press would make triage silently do nothing

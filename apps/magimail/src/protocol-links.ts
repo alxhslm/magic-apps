@@ -26,6 +26,29 @@ export function accountIdFromLink(rawUrl: string): string | undefined {
 }
 
 /**
+ * The Gmail thread URL a cold-launch `magimail://thread/<id>` open link targets,
+ * so the first view loads straight into the thread instead of loading the inbox first.
+ */
+export function initialThreadFromLink(
+  rawUrl: string,
+): { threadId: string; url: string } | undefined {
+  try {
+    const url = new URL(rawUrl);
+    if (url.protocol !== `${MAGIMAIL_PROTOCOL}:` || url.hostname !== 'thread') return undefined;
+    const action = url.searchParams.get('action') ?? 'open';
+    if (action !== 'open') return undefined;
+    const threadId = url.pathname.replace(/^\//, '');
+    if (!threadId) return undefined;
+    return {
+      threadId,
+      url: `https://mail.google.com/mail/u/0/#inbox/${threadId}`,
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Whether a target URL points to a Gmail route that Magimail is built to render
  * inside an account's WebContentsView.
  *
