@@ -310,7 +310,7 @@ export class SidebarManager {
         for (const [accountId, events] of this.cachedEvents.entries()) {
           const evt = events.find((e) => e.id === eventId);
           if (evt) {
-            manager.switchAccount(accountId);
+            manager.switchAccount(accountId, evt.startTime);
             if (service) {
               service.openDeepLink(buildEventLink(evt, accountId));
             } else {

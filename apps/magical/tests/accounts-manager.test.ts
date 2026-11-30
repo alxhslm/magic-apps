@@ -232,6 +232,43 @@ describe('AccountsManager in Magical', () => {
       );
     });
 
+    it('wakes a previously suspended Calendar view straight to the target day URL', async () => {
+      // Load Account B, browse a week in September, then let it suspend.
+      manager.switchAccount(ACCOUNT_B);
+      const firstViewB = viewFor('persist:magical_work')!;
+      firstViewB.webContents.getURL.mockReturnValue(
+        'https://calendar.google.com/calendar/u/0/r/week/2026/9/7',
+      );
+      manager.switchAccount(ACCOUNT_A);
+      vi.advanceTimersByTime(DEFAULT_SUSPEND_DELAY_MS);
+      expect(manager.isAccountLoaded(ACCOUNT_B)).toBe(false);
+
+      // Revealing an event on 2026-09-17 should wake straight to that week rather than 2026-09-07.
+      manager.switchAccount(ACCOUNT_B, new Date(2026, 8, 17));
+      const wokenViewB = constructedViews
+        .filter((v) => v.webContents.partition === 'persist:magical_work')
+        .at(-1)!;
+      expect(wokenViewB.webContents.loadURL).toHaveBeenCalledWith(
+        'https://calendar.google.com/calendar/u/0/r/week/2026/9/17',
+      );
+    });
+
+    it('short-circuits switchAccount when the target account is already active and attached', () => {
+      const switched = vi.fn();
+      const changed = vi.fn();
+      manager.onAccountSwitched = switched;
+      manager.onAccountsChanged = changed;
+      const viewA = viewFor('persist:magical_personal') as unknown as {
+        setVisible: ReturnType<typeof vi.fn>;
+      };
+
+      manager.switchAccount(ACCOUNT_A);
+
+      expect(switched).not.toHaveBeenCalled();
+      expect(changed).not.toHaveBeenCalled();
+      expect(viewA.setVisible).toHaveBeenCalledWith(true);
+    });
+
     it('wakes a suspended account on performRsvp and schedules suspension after action', async () => {
       expect(manager.isAccountLoaded(ACCOUNT_B)).toBe(false);
 

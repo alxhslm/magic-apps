@@ -337,7 +337,10 @@ describe('SidebarManager', () => {
     ]);
     manager.updateEvents(events);
     manager.handleSidebarAction('sidebarOpenEvent', 'evt_special');
-    expect(mockAccountsManager.switchAccount).toHaveBeenCalledWith('acc_personal');
+    expect(mockAccountsManager.switchAccount).toHaveBeenCalledWith(
+      'acc_personal',
+      new Date('2026-10-14T10:00:00Z'),
+    );
     expect(mockCalendarService.openDeepLink).toHaveBeenCalled();
 
     // 3. Join call

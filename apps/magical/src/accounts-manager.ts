@@ -54,6 +54,8 @@ import {
   type RsvpTiming,
 } from './calendar-actions/index.js';
 import {
+  calendarDatePath,
+  isChipTimeframe,
   pathnameOf,
   viewModeForPath,
   parseCalendarRoute,
@@ -146,6 +148,7 @@ export class AccountsManager {
    * it from the URL the view comes back on rather than needing its own persistence.
    */
   private viewModes = new Map<string, ViewMode>();
+  private lastChipTimeframes = new Map<string, string>();
 
   /** Fired whenever the list, its order or an account's fields change, so the
    *  menu and the settings window can be rebuilt from one place. */
@@ -255,7 +258,8 @@ export class AccountsManager {
         viewFor: (accountId) => this.pool.view(accountId),
         withActionLock: (accountId, label, run) =>
           this.withAccountActionLock(accountId, label, run),
-        wake: (accountId, waitForLoad) => this.wakeAccountForAction(accountId, waitForLoad),
+        wake: (accountId, waitForLoad, destinationDate) =>
+          this.wakeAccountForAction(accountId, waitForLoad, destinationDate),
         waitForPage: (view, timeoutMs) => this.waitForPage(view, timeoutMs),
       },
       {
@@ -867,12 +871,26 @@ export class AccountsManager {
   private wakeAccountForAction(
     accountId: string,
     waitForLoad = true,
+    destinationDate?: Date,
   ): Promise<{ view: WebContentsView; release: () => void } | undefined> {
     return this.pool.wakeForAction(accountId, {
       loginUrl: CALENDAR_LOGIN_URL,
+      transformSuspendedUrl: destinationDate
+        ? (url) => this.resolveResumeUrl(accountId, url, destinationDate)
+        : undefined,
       attachForAction: (view) => this.attachForBackgroundAction(view, accountId),
       waitForLoad: waitForLoad ? (view) => this.waitForPage(view) : undefined,
     });
+  }
+
+  private resolveResumeUrl(accountId: string, url: string, destinationDate?: Date): string {
+    if (!destinationDate || !url.startsWith(`${CALENDAR_BASE_URL}/calendar/`)) return url;
+    const targetPath = calendarDatePath(
+      pathnameOf(url),
+      destinationDate,
+      this.lastChipTimeframes.get(accountId),
+    );
+    return `${CALENDAR_BASE_URL}${targetPath}`;
   }
 
   /**
@@ -968,8 +986,13 @@ export class AccountsManager {
    */
   private updateViewMode(accountId: string, url: string): void {
     const routeInfo = parseCalendarRoute(url);
-    if (routeInfo && accountId === this.activeAccountId) {
-      this.onTimeframeChanged?.(routeInfo.timeframe, routeInfo.dateStr);
+    if (routeInfo) {
+      if (isChipTimeframe(routeInfo.timeframe)) {
+        this.lastChipTimeframes.set(accountId, routeInfo.timeframe);
+      }
+      if (accountId === this.activeAccountId) {
+        this.onTimeframeChanged?.(routeInfo.timeframe, routeInfo.dateStr);
+      }
     }
     const next = viewModeForPath(pathnameOf(url));
     const previous = this.viewModes.get(accountId) ?? 'calendar';
@@ -1046,10 +1069,23 @@ export class AccountsManager {
     saveSetting('lastActiveAccountId', this.activeAccountId);
   }
 
-  public switchAccount(accountId: string): void {
+  public switchAccount(accountId: string, destinationDate?: Date): void {
     const targetAccount = findAccountByIdOrEmail(this.accounts, accountId);
     if (!targetAccount) return;
     const resolvedAccountId = targetAccount.id;
+
+    const existingView = this.pool.view(resolvedAccountId);
+    if (
+      resolvedAccountId === this.activeAccountId &&
+      this.pool.isAccountLoaded(resolvedAccountId) &&
+      viewIsAlive(existingView) &&
+      this.mainWindow.contentView.children.includes(existingView)
+    ) {
+      if (typeof existingView.setVisible === 'function') {
+        existingView.setVisible(true);
+      }
+      return;
+    }
 
     log.info(`Switching active account to ${resolvedAccountId}`);
     this.activeAccountId = resolvedAccountId;
@@ -1060,16 +1096,21 @@ export class AccountsManager {
 
     const currentUrl = activeView.webContents.getURL();
     if (currentUrl) {
-      this.updateViewMode(accountId, currentUrl);
+      this.updateViewMode(resolvedAccountId, currentUrl);
     }
 
     // Load URL only after view is attached and has full window bounds. A
-    // resumed account returns to where it was rather than to the default view.
-    const firstLoad = this.pool.firstLoadUrl(accountId, CALENDAR_LOGIN_URL);
-    if (firstLoad) activeView.webContents.loadURL(firstLoad);
+    // resumed account returns to where it was rather than to the default view,
+    // or straight to the target day when woken for a reveal link.
+    const firstLoad = this.pool.firstLoadUrl(resolvedAccountId, CALENDAR_LOGIN_URL);
+    if (firstLoad) {
+      activeView.webContents.loadURL(
+        this.resolveResumeUrl(resolvedAccountId, firstLoad, destinationDate),
+      );
+    }
 
     this.onAccountsChanged?.();
-    this.onAccountSwitched?.(accountId);
+    this.onAccountSwitched?.(resolvedAccountId);
   }
 
   public switchToIndex(index: number): void {
@@ -1111,6 +1152,7 @@ export class AccountsManager {
     // A mode belongs to the account record; an entry left behind would be read back if
     // the same id were ever reused.
     this.viewModes.delete(accountId);
+    this.lastChipTimeframes.delete(accountId);
     // The partition and its cookies stay on disk deliberately, but the observer does not:
     // it belongs to a record that no longer exists.
     this.calendarObservers.get(accountId)?.();
@@ -1194,6 +1236,9 @@ export class AccountsManager {
         );
         if (!entry) return;
         const [accountId] = entry;
+        if (isChipTimeframe(payload?.timeframe)) {
+          this.lastChipTimeframes.set(accountId, payload.timeframe);
+        }
         if (accountId === this.activeAccountId && payload?.timeframe) {
           log.info(
             `Received GCAL_VIEW_MODE_CHANNEL: ${payload.timeframe} (date: ${payload.dateStr}, first weekday: ${payload.firstWeekday})`,

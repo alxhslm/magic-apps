@@ -308,9 +308,11 @@ their new location.
 A reveal puts the event in front of the user inside its account's view. `tray.focusEvent` builds the
 event's `magical://` link and hands it to `CalendarService.openDeepLink`, which routes to
 `AccountsManager.revealEvent`. The account is switched and the window raised before revealing, because
-a background view is not laid out at the size its own rects describe. `revealEvent` preserves the view
-mode, routes the document with `pushState` and clicks the event's chip, so the detail panel opens over
-the view the user already works in. `/r/eventedit/<eid>` is never used for a reveal.
+a background view is not laid out at the size its own rects describe; a previously suspended
+Calendar view resumes straight to the event's date URL instead of reloading its old route first.
+`revealEvent` preserves the view mode, routes the document with `pushState` and clicks the
+event's chip, so the detail panel opens over the view the user already works in. `/r/eventedit/<eid>`
+is never used for a reveal.
 
 How far it got is reported rather than reduced to success or failure. `revealed` means the panel
 opened; `routed` means the view is on the event's day but the panel did not open; `busy` means an

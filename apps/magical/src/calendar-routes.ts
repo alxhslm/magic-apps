@@ -33,6 +33,35 @@ export function pathnameOf(url: string): string | null {
   }
 }
 
+/** The timeframes whose grid draws event chips, so a date path in one can reveal an event. */
+const CHIP_TIMEFRAMES = new Set(['day', 'week', 'month', 'customday', 'customweek']);
+
+export function isChipTimeframe(timeframe: string | undefined): timeframe is string {
+  return Boolean(timeframe && CHIP_TIMEFRAMES.has(timeframe));
+}
+
+/**
+ * The route path for `at`, keeping `currentPath`'s account prefix (`/calendar/u/<n>/r`)
+ * and view mode when it names a chip-bearing grid, or falling back to `fallbackMode` / `'day'`.
+ *
+ * Year, Agenda and Schedule draw no chips, so a link to an event on one of those views
+ * lands on the day grid instead of a view that cannot show it.
+ */
+export function calendarDatePath(
+  currentPath: string | null,
+  at: Date,
+  fallbackMode?: string,
+): string {
+  const mode =
+    /\/r\/(day|week|month|year|customday|customweek|agenda|schedule)\b/.exec(
+      currentPath ?? '',
+    )?.[1] ??
+    fallbackMode ??
+    'day';
+  const resolvedMode = isChipTimeframe(mode) ? mode : 'day';
+  return `${calendarRoot(currentPath)}/${resolvedMode}/${at.getFullYear()}/${at.getMonth() + 1}/${at.getDate()}`;
+}
+
 /**
  * The mode a path names, from the path alone.
  *

@@ -4,7 +4,13 @@ import { DOM_DRIVE_PREAMBLE, viewIsAlive } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
 import { decodeEid } from '../event-links.js';
 import { domAction, domSelector } from '../dom-labels.js';
-import { calendarRoot, pathnameOf, viewModeForPath, type ViewMode } from '../calendar-routes.js';
+import {
+  calendarDatePath,
+  calendarRoot,
+  pathnameOf,
+  viewModeForPath,
+  type ViewMode,
+} from '../calendar-routes.js';
 import type { RevealOutcome } from '../accounts-manager.js';
 import type {
   CalendarActionDriver,
@@ -47,6 +53,7 @@ export interface DomActionHost {
   wake(
     accountId: string,
     waitForLoad?: boolean,
+    destinationDate?: Date,
   ): Promise<{ view: WebContentsView; release: () => void } | undefined>;
 
   /** The view's document has finished loading. */
@@ -298,7 +305,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
       return 'failed';
     }
 
-    const woken = await this.host.wake(accountId, false);
+    const woken = await this.host.wake(accountId, false, at);
     if (!woken) {
       log.warn(`No view to reveal ${accountId} in`);
       return 'failed';
@@ -386,13 +393,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
    * to show them one event.
    */
   private pathForDate(currentPath: string | null, at: Date, fallbackMode?: string): string {
-    const mode =
-      /\/r\/(day|week|month|year|customday|customweek|agenda|schedule)\b/.exec(
-        currentPath ?? '',
-      )?.[1] ??
-      fallbackMode ??
-      'day';
-    return `${calendarRoot(currentPath)}/${mode}/${at.getFullYear()}/${at.getMonth() + 1}/${at.getDate()}`;
+    return calendarDatePath(currentPath, at, fallbackMode);
   }
 
   /**
@@ -994,38 +995,34 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
     let point: { x: number; y: number } | null;
     try {
       point = await view.webContents.executeJavaScript(`
-        new Promise((resolve) => {
+        (() => {
           for (const chip of document.querySelectorAll(${JSON.stringify(selector)})) {
             const button = chip.matches('[role="button"]')
               ? chip
               : chip.querySelector('[role="button"]') ?? chip.closest('[role="button"]');
             if (!button) continue;
 
+            // No frame or timer wait after this: the default scroll is synchronous, so
+            // layout is settled by the time getBoundingClientRect() is asked.
             button.scrollIntoView({ block: 'center', inline: 'nearest' });
-            // A timer rather than requestAnimationFrame, which never fires in a view
-            // that is not on screen: an account woken for a link is exactly that, and
-            // a frame callback there leaves this promise pending for ever.
-            setTimeout(() => {
-              const rect = button.getBoundingClientRect();
-              const x = Math.round(rect.left + rect.width / 2);
-              const y = Math.round(rect.top + rect.height / 2);
-              const onScreen =
-                rect.width > 0 && rect.height > 0 &&
-                x >= 0 && y >= 0 && x <= window.innerWidth && y <= window.innerHeight;
+            const rect = button.getBoundingClientRect();
+            const x = Math.round(rect.left + rect.width / 2);
+            const y = Math.round(rect.top + rect.height / 2);
+            const onScreen =
+              rect.width > 0 && rect.height > 0 &&
+              x >= 0 && y >= 0 && x <= window.innerWidth && y <= window.innerHeight;
 
-              // What is actually drawn at that point. A rect inside the viewport is
-              // not proof the chip is what a click there would reach: another chip,
-              // an overlay or a popup can sit on top, and this event's own panel is
-              // the one thing a click must never land on by accident.
-              const hit = onScreen ? document.elementFromPoint(x, y) : null;
-              const hitsChip = hit !== null && (button.contains(hit) || hit.contains(button));
+            // What is actually drawn at that point. A rect inside the viewport is
+            // not proof the chip is what a click there would reach: another chip,
+            // an overlay or a popup can sit on top, and this event's own panel is
+            // the one thing a click must never land on by accident.
+            const hit = onScreen ? document.elementFromPoint(x, y) : null;
+            const hitsChip = hit !== null && (button.contains(hit) || hit.contains(button));
 
-              resolve(onScreen && hitsChip ? { x, y } : null);
-            }, 50);
-            return;
+            return onScreen && hitsChip ? { x, y } : null;
           }
-          resolve(null);
-        });
+          return null;
+        })();
       `);
     } catch {
       return false;
@@ -1291,7 +1288,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
             const item = await waitUntil(() => {
               const r = resolve(menuItem);
               return r.el || null;
-            }, { quietMs: 250, timeoutMs: 5000, label: 'create-menu' });
+            }, { quietMs: 0, timeoutMs: 5000, label: 'create-menu' });
             if (item) {
               click(item);
             }
@@ -1359,7 +1356,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
               const today = await waitUntil(() => {
                 const r = resolve(ACTIONS.today);
                 return r.el || null;
-              }, { quietMs: 250, timeoutMs: 5000, label: 'today-after-back' });
+              }, { quietMs: 0, timeoutMs: 5000, label: 'today-after-back' });
               if (today) click(today);
             }
             return 'went-back';
@@ -1529,7 +1526,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
         const button = await waitUntil(() => {
           const r = resolve(ACTIONS.addTaskButton);
           return r.el || null;
-        }, { quietMs: 250, timeoutMs: 10000, label: 'add-task-button' });
+        }, { quietMs: 0, timeoutMs: 10000, label: 'add-task-button' });
         if (!button) return false;
         button.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
         button.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
@@ -1537,7 +1534,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
 
         const field = await waitUntil(() => {
           return asField(resolve(ACTIONS.addTaskField).el);
-        }, { quietMs: 250, timeoutMs: 5000, label: 'task-entry' });
+        }, { quietMs: 0, timeoutMs: 5000, label: 'task-entry' });
         if (!field) return false;
         field.focus();
         field.select?.();

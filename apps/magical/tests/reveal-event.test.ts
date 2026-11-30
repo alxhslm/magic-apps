@@ -231,6 +231,26 @@ describe('revealEvent', () => {
     expect(pushedPath(scripts)).toBe('/calendar/u/0/r/day/2026/9/17');
   });
 
+  it('does not route via year or schedule paths in the current URL', async () => {
+    const { manager, accountId, scripts } = harness({
+      currentPath: '/calendar/u/0/r/year/2026/1/1',
+    });
+
+    await manager.revealEvent(accountId, 'EID', new Date(2026, 8, 17));
+
+    expect(pushedPath(scripts)).toBe('/calendar/u/0/r/day/2026/9/17');
+  });
+
+  it('reads chip coordinates synchronously after scrollIntoView', async () => {
+    const { manager, accountId, scripts } = harness();
+
+    await manager.revealEvent(accountId, 'EID', new Date(2026, 8, 17));
+
+    const chipScript = scripts.find((s) => s.includes('elementFromPoint'));
+    expect(chipScript).toContain('scrollIntoView');
+    expect(chipScript).not.toContain('setTimeout');
+  });
+
   it('reports a failed route rather than clicking into a view that never rendered', async () => {
     // Calendar keeps the outgoing view's chips for a moment after the route, so a
     // click sent before the new view renders lands on a node about to be discarded.
