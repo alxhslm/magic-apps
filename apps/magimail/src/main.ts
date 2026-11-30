@@ -239,6 +239,7 @@ let pendingMailtoUrl: string | null = null;
  * because no credential the user can enter lifts an administrator's block.
  */
 const restrictedAccounts = new Set<string>();
+const lastLoggedPollApplied = new Map<string, number | undefined>();
 
 /** Magimail's window handles, for the shared action policy. */
 const windowActionTarget: WindowActionTarget<AccountsManager> = {
@@ -320,7 +321,16 @@ function handlePollResult(result: MailboxPollEvent): void {
     // It is the ledger's applied total rather than the feed's, because that is
     // what the surfaces show.
     const applied = accountsManager.getMailboxSource(result.accountId)?.getUnreadCounts().total;
-    log.info(`(AtomPoller) Poll ok for ${result.accountId}: applied=${applied ?? 'unknown'}`);
+    const pollMsg = `(AtomPoller) Poll ok for ${result.accountId}: applied=${applied ?? 'unknown'}`;
+    if (
+      !lastLoggedPollApplied.has(result.accountId) ||
+      lastLoggedPollApplied.get(result.accountId) !== applied
+    ) {
+      lastLoggedPollApplied.set(result.accountId, applied);
+      log.info(pollMsg);
+    } else {
+      log.debug?.(pollMsg);
+    }
     restrictedAccounts.delete(result.accountId);
 
     // Menu bar and widgets show only what the Focus Filter includes -- their

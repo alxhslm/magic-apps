@@ -897,6 +897,7 @@ export class UnreadLedger {
    */
   private pruneAbsentFromCache(keys: Set<string>, oldestTs?: number): void {
     if (keys.size === 0) return;
+    let dropped = 0;
     for (const [key, item] of this.recent) {
       if (keys.has(key) || keys.has(item.id) || keys.has(item.threadId)) continue;
       if (item.unread) continue;
@@ -904,8 +905,12 @@ export class UnreadLedger {
       if (this.recentlyMarkedUnread.get(key) || this.recentlyMarkedUnread.get(item.id)) continue;
       const timestamp = item.timestampMs ?? item.observedAt;
       if (oldestTs !== undefined && timestamp < oldestTs) continue;
-      log.info(`Cache dropped absent row id=${item.id}`);
+      log.debug?.(`Cache dropped absent row id=${item.id}`);
       this.recent.delete(key);
+      dropped += 1;
+    }
+    if (dropped > 0) {
+      log.info(`Cache dropped ${dropped} absent row(s)`);
     }
   }
 
