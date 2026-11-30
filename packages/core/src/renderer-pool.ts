@@ -420,16 +420,21 @@ export class RendererPool<Account, View extends WebContentsView> {
 
     // Only when the account was woken: an action that navigates or reloads anyway does not
     // need the page it is replacing to finish first.
-    if (!wasLoaded) {
-      if (options.waitForLoad && !(await options.waitForLoad(view))) {
-        this.log.warn(
-          `The account did not finish loading for ${accountId}; the action cannot proceed`,
-        );
-        release();
-        return undefined;
+    try {
+      if (!wasLoaded) {
+        if (options.waitForLoad && !(await options.waitForLoad(view))) {
+          this.log.warn(
+            `The account did not finish loading for ${accountId}; the action cannot proceed`,
+          );
+          release();
+          return undefined;
+        }
+      } else if (options.waitForReady) {
+        await options.waitForReady(view);
       }
-    } else if (options.waitForReady) {
-      await options.waitForReady(view);
+    } catch (err) {
+      release();
+      throw err;
     }
 
     return { view, release };

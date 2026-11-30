@@ -396,6 +396,42 @@ describe('DomThreadActionDriver', () => {
     expect(release).toHaveBeenCalledTimes(1);
   });
 
+  it('returns false when thread-dom times out instead of clicking or marking read', async () => {
+    let url = 'https://mail.google.com/mail/u/0/#inbox';
+    let title = 'Inbox';
+    const scripts: string[] = [];
+    const view = {
+      webContents: {
+        isDestroyed: () => false,
+        getURL: () => url,
+        getTitle: () => title,
+        executeJavaScript: vi.fn(async (script: string) => {
+          scripts.push(script);
+          if (script.includes('__magimailPrevHash = location.hash')) {
+            url = 'https://mail.google.com/mail/u/0/#inbox/FMfcgzGcanonicalThread001';
+            title = 'Target Subject';
+            return '';
+          }
+          if (script.includes("label: 'thread-route'")) return title;
+          if (script.includes("label: 'thread-dom'")) return false;
+          return undefined;
+        }),
+      },
+    } as unknown as WebContentsView;
+
+    const onActionHeld = vi.fn();
+    const driver = new DomThreadActionDriver({
+      wake: async () => ({ view, release: vi.fn() }),
+      onActionHeld,
+    });
+
+    const ok = await driver.perform(undefined, 'account_personal', THREAD_HEX, 'archive');
+
+    expect(ok).toBe(false);
+    expect(onActionHeld).toHaveBeenCalledWith('account_personal', THREAD_HEX, 'archive');
+    expect(scripts.some((s) => s.includes("label: 'thread-control'"))).toBe(false);
+  });
+
   it('evaluates the injected thread-dom check in a VM context and ignores inbox list rows', async () => {
     let capturedDomScript = '';
     const view = {
@@ -425,17 +461,33 @@ describe('DomThreadActionDriver', () => {
 
     const listeners: Array<() => void> = [];
     let threadMounted = false;
+    const inboxRowNode = {
+      getAttribute: (name: string) => (name === 'data-legacy-thread-id' ? THREAD_HEX : null),
+      checkVisibility: () => true,
+    };
     const h2Node = {
       getAttribute: (name: string) => (name === 'data-thread-perm-id' ? 'thread-f:123' : null),
+      checkVisibility: () => true,
     };
     const doc = {
       body: {},
       querySelector: (selector: string) => {
-        if (!threadMounted) return null;
+        if (!threadMounted) {
+          if (selector.includes(THREAD_HEX) && !selector.includes('h2')) return inboxRowNode;
+          return null;
+        }
         if (selector.includes('h2[data-thread-perm-id]') || selector.includes('h2')) {
           return h2Node;
         }
         return null;
+      },
+      querySelectorAll: (selector: string) => {
+        if (!threadMounted) {
+          // Simulate an inbox row carrying data-legacy-thread-id, with no h2 heading yet.
+          return selector.includes(THREAD_HEX) && !selector.includes('h2') ? [inboxRowNode] : [];
+        }
+        if (selector.includes('h2')) return [h2Node];
+        return [];
       },
     };
     class MockMutationObserver {

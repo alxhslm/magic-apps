@@ -241,7 +241,8 @@ toolbar click directly: it does not assign `location.hash` and does not restore 
 Opening or marking read an already-visible thread returns immediately.
 
 Which thread is on screen cannot be read from the URL alone, for the id rewrite
-[Detecting arrival](#detecting-arrival) covers. `isShowingThread` therefore asks the document as well,
+[Detecting arrival for DOM triage](#detecting-arrival-for-dom-triage) covers. `isShowingThread`
+therefore asks the document as well,
 where the rendered thread still carries `data-legacy-thread-id` and `data-legacy-message-id`. The DOM
 alone is not enough either, because a message listed in the inbox carries those same attributes on
 its row; the DOM only counts when the view is on a thread route to begin with.

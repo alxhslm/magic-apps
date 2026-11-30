@@ -509,6 +509,23 @@ describe('RendererPool', () => {
       expect(pool.isAccountLoaded(ACCOUNT_A)).toBe(false);
     });
 
+    it('releases and re-arms suspend timer if waitForLoad throws', async () => {
+      show(ACCOUNT_A);
+      show(ACCOUNT_B);
+      vi.advanceTimersByTime(DEFAULT_SUSPEND_DELAY_MS);
+      expect(pool.isAccountLoaded(ACCOUNT_A)).toBe(false);
+
+      await expect(
+        wake(ACCOUNT_A, async () => {
+          throw new Error('navigation failed');
+        }),
+      ).rejects.toThrow('navigation failed');
+
+      expect(children).toHaveLength(1);
+      vi.advanceTimersByTime(DEFAULT_SUSPEND_DELAY_MS);
+      expect(pool.isAccountLoaded(ACCOUNT_A)).toBe(false);
+    });
+
     it('has no view to hand over for an account that is not configured', async () => {
       expect(await wake('account_removed')).toBeUndefined();
     });

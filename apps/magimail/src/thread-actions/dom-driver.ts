@@ -200,30 +200,38 @@ export class DomThreadActionDriver implements ThreadActionDriver {
       if (this.isThreadUrl(wc.getURL())) {
         const targetIdJson = JSON.stringify(JSON.stringify(threadId));
         const prevPermJson = JSON.stringify(beforePermId);
-        await wc
+        const domReady = await wc
           .executeJavaScript(
             `
           ${DOM_DRIVE_PREAMBLE}
           waitUntil(
             () => {
-              const targetH2 = document.querySelector(
+              const isVisible = (node) =>
+                typeof node.checkVisibility === 'function'
+                  ? node.checkVisibility()
+                  : node.offsetParent !== null ||
+                    (node.offsetWidth || 0) > 0 ||
+                    (node.offsetHeight || 0) > 0;
+              const targetH2 = Array.from(document.querySelectorAll(
                 '[data-legacy-thread-id=' + ${targetIdJson} + '] h2, ' +
                 '[data-legacy-message-id=' + ${targetIdJson} + '] h2'
-              );
+              )).some(isVisible);
               if (targetH2) return true;
-              const h2 = resolveOrdered(['h2[data-thread-perm-id]', '[data-legacy-thread-id] h2']);
-              if (!h2) return false;
               const prevPermId = ${prevPermJson};
-              if (!prevPermId) return true;
-              const permId = h2.getAttribute('data-thread-perm-id');
-              return Boolean(permId && permId !== prevPermId);
+              return Array.from(
+                document.querySelectorAll('h2[data-thread-perm-id], [data-legacy-thread-id] h2')
+              ).some((h2) => {
+                if (!isVisible(h2)) return false;
+                if (!prevPermId) return true;
+                return h2.getAttribute('data-thread-perm-id') !== prevPermId;
+              });
             },
             { quietMs: 0, timeoutMs: ${Math.max(100, deadline - Date.now())}, label: 'thread-dom' },
           )
         `,
           )
-          .catch(() => {});
-        return true;
+          .catch(() => false);
+        return Boolean(domReady);
       }
       baseline = typeof moved === 'string' ? moved : baseline;
     }

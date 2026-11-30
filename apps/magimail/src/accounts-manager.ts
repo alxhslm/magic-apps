@@ -268,6 +268,8 @@ export class AccountsManager {
   private deferredSwitchAccountId: string | null = null;
   /** Opens run one at a time, so a second cannot take the first one's hold. */
   private openThreadQueue: Promise<void> = Promise.resolve();
+  /** Active `observeThreadRenderTiming` cleanup per view, so rapid opens don't stack listeners. */
+  private renderTimingCleanups = new WeakMap<WebContentsView, () => void>();
   private readonly pool: RendererPool<AccountConfig, WebContentsView>;
   private mainWindow: BaseWindow;
   private preloadPath: string;
@@ -374,6 +376,13 @@ export class AccountsManager {
         onRelease: (accountId, view) => {
           this.earlyCssKeys.delete(view);
           this.domReports.delete(accountId);
+          this.renderTimingCleanups.get(view)?.();
+          if (this.pendingInitialThread?.accountId === accountId) {
+            this.pendingInitialThread = undefined;
+          }
+          if (this.pendingInitialUrl?.accountId === accountId) {
+            this.pendingInitialUrl = undefined;
+          }
         },
         rememberUrl: (url) => (url.startsWith('https://mail.google.com') ? url : undefined),
       },
@@ -705,8 +714,12 @@ export class AccountsManager {
     // Only the active account gets a view. The rest are created on first
     // switch — see ensureAccountView.
     const initialThread = this.requestedInitialThread;
+    const requestedAccountId = this.requestedInitialAccountId;
     this.requestedInitialThread = undefined;
-    if (initialThread && (initial.source === 'launch link' || this.accounts.length === 1)) {
+    if (
+      initialThread &&
+      (initial.source === 'launch link' || (!requestedAccountId && this.accounts.length === 1))
+    ) {
       this.pendingInitialUrl = { accountId: this.activeAccountId, url: initialThread.url };
       this.pendingInitialThread = {
         accountId: this.activeAccountId,
@@ -1185,6 +1198,8 @@ export class AccountsManager {
    * search on a suspended account reading an active view that is not there.
    */
   public openInAccount(accountId: string | undefined, url: string): void {
+    this.pendingInitialThread = undefined;
+    this.pendingInitialUrl = undefined;
     if (url.includes('extsrc=cal') || url.includes('plid=')) {
       void this.resolveCalendarEventSource(accountId, url);
       return;
@@ -2359,6 +2374,12 @@ export class AccountsManager {
 
     const wasLoaded = this.pool.isAccountLoaded(accountId);
     const threadUrl = `https://mail.google.com/mail/u/0/#inbox/${messageId}`;
+    const matchedInitialThread =
+      this.pendingInitialThread?.accountId === accountId &&
+      this.pendingInitialThread?.threadId === messageId;
+    // Always consume any pending cold-launch thread marker on the first open so a
+    // different open cannot leave it armed for a later unrelated navigation.
+    this.pendingInitialThread = undefined;
 
     this.routeHoldAccountId = accountId;
     try {
@@ -2383,11 +2404,7 @@ export class AccountsManager {
       const view = this.pool.view(accountId);
       if (!viewIsAlive(view)) return false;
 
-      if (
-        this.pendingInitialThread?.accountId === accountId &&
-        this.pendingInitialThread?.threadId === messageId
-      ) {
-        this.pendingInitialThread = undefined;
+      if (matchedInitialThread) {
         log.info(`Opened thread on ${accountId} in ${Date.now() - startedAt} ms (cold launch)`);
         this.observeThreadRenderTiming(view, accountId, startedAt);
         return true;
@@ -2596,23 +2613,35 @@ export class AccountsManager {
     const wc = view.webContents;
     if (wc.isDestroyed()) return;
 
+    this.renderTimingCleanups.get(view)?.();
+
     let done = false;
     const cleanup = () => {
       if (done) return;
       done = true;
       clearTimeout(timer);
+      if (this.renderTimingCleanups.get(view) === cleanup) {
+        this.renderTimingCleanups.delete(view);
+      }
       wc.off('page-title-updated', onTitle);
       wc.off('destroyed', cleanup);
     };
     const onTitle = (_event: Electron.Event, title?: string) => {
       if (wc.isDestroyed() || !this.isThreadUrl(wc.getURL())) return;
       const effectiveTitle = title || wc.getTitle();
-      if (!effectiveTitle || effectiveTitle === 'Gmail') return;
+      if (
+        !effectiveTitle ||
+        effectiveTitle === 'Gmail' ||
+        /^Inbox(?:\s*\(\d+\))?(?:\s*-|$)/i.test(effectiveTitle)
+      ) {
+        return;
+      }
       log.info(`Thread rendered on ${accountId} in ${Date.now() - startedAt} ms`);
       cleanup();
     };
     const timer = setTimeout(cleanup, 15000);
     timer.unref?.();
+    this.renderTimingCleanups.set(view, cleanup);
     wc.on('page-title-updated', onTitle);
     wc.once('destroyed', cleanup);
   }
@@ -2774,6 +2803,12 @@ export class AccountsManager {
     if (index === -1) return false;
 
     log.info(`Removing account ${accountId}`);
+    if (this.pendingInitialThread?.accountId === accountId) {
+      this.pendingInitialThread = undefined;
+    }
+    if (this.pendingInitialUrl?.accountId === accountId) {
+      this.pendingInitialUrl = undefined;
+    }
     const source = this.mailboxSources.get(accountId);
     if (source) {
       source.forget();
@@ -3008,6 +3043,7 @@ export class AccountsManager {
     let resolverWin: BrowserWindow | null = null;
     let resolved = false;
     let cleanupTimer: NodeJS.Timeout | null = null;
+    const deadline = Date.now() + 5000;
 
     const cleanup = () => {
       if (cleanupTimer) {
@@ -3084,7 +3120,7 @@ export class AccountsManager {
             ? `${DOM_DRIVE_PREAMBLE}
                (async () => await waitUntil(${extractThreadIdScript}, {
                  quietMs: 0,
-                 timeoutMs: 5000,
+                 timeoutMs: ${Math.max(100, deadline - Date.now())},
                  label: 'cal-source',
                }))()`
             : `${extractThreadIdScript}()`;
@@ -3146,6 +3182,7 @@ export class AccountsManager {
           );
         }
       }, 5000);
+      cleanupTimer.unref?.();
 
       if (typeof resolverWin.loadURL === 'function') {
         await resolverWin.loadURL(sourceUrl);
@@ -3154,6 +3191,7 @@ export class AccountsManager {
       }
       return true;
     } catch (err) {
+      if (resolved) return true;
       log.warn(`Failed to initialize resolver window for ${redactUrl(sourceUrl)}:`, err);
       cleanup();
       return false;
