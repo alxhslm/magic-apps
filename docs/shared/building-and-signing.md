@@ -26,9 +26,11 @@ bundle to `/tmp/Magimail-rollback-<timestamp>.app`, and copies the new build int
 It then unregisters and deletes the staging bundle under `release/`, unregisters the rollback copy
 via `lsregister -u`, and registers `/Applications/Magimail.app` with `lsregister -f` so macOS
 routes URLs, notifications and file opens only to `/Applications/` rather than to a stale worktree
-copy. Accounts, settings and Gmail sessions live in `~/Library/Application Support/Magimail`, so
-replacing the bundle never touches them; move the rollback copy back to `/Applications/` to restore
-the previous build.
+copy. Move the rollback copy back to `/Applications/` to restore the previous build.
+
+> [!NOTE]
+> Replacing or rolling back the app bundle does not affect accounts, settings or Chromium sessions,
+> as these live in `~/Library/Application Support/`.
 
 `--fast` reuses the existing Swift helper, native dylib, N-API addon and the Share and Widget
 extensions, which skips roughly two minutes of SwiftPM, node-gyp and xcodebuild work. Use it when
