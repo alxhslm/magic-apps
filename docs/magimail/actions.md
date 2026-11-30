@@ -195,17 +195,18 @@ Hiding the window releases the account on screen too (see
 Without that, a toolbar button or a menu command after `inactiveAccountSuspendMinutes` of a tray-only
 window would drive a view that was never attached and never loaded a page.
 
-Every background entry point that drives a view goes through `wakeAccountForAction`, which hands the
-pool Magimail's own sign-in page and waits for Gmail's chrome (`[role="main"]` or `[gh="cm"]`), and
-whose `release` re-arms the inactivity timer. A `triggerMailAction`, a read toggle, a search focus and
-a compose pop-out wake with that wait. `reloadActiveViewOnResume` and a suspended `open` pass
-`waitForLoad = false`, because each loads a page rather than reusing one. An already-loaded `open`
+Every background entry point that drives a view goes through `wakeAccountForAction`. It gives the
+pool Magimail's own sign-in page, waits for Gmail's chrome (`[role="main"]` or `[gh="cm"]`), and
+re-arms the inactivity timer when the view is released. A `triggerMailAction`, a read toggle, a
+search focus and a compose pop-out wake that way. `reloadActiveViewOnResume` and a suspended `open`
+skip the wait for Gmail, because they load a page rather than reuse one. An already-loaded `open`
 switches the account on screen first, and waits for Gmail only if the view is not yet on
 `mail.google.com`.
 
-An open holds its account active while it runs. A switch asked for during that time is deferred
-rather than applied, because detaching the view mid-route loses the hash. Opens are queued one at a
-time for the same reason, and the last deferred switch runs as soon as the hold lifts.
+An open keeps its account active until it finishes, so the view is not suspended halfway through.
+If another account is selected while an open is running, the switch waits for the open to finish
+rather than detaching the view and losing the thread it was routing to. Opens run one at a time for
+the same reason, and the last switch asked for during one runs when it ends.
 
 A successful open logs `Opened thread on <account> in <n> ms`, marked `(woken directly)` on a
 suspended wake, `(cold launch)` when a cold-launch link loaded the thread URL into the first view,
