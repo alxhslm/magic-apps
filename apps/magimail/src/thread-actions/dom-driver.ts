@@ -12,7 +12,10 @@ export interface DomThreadActionHost {
    * Wakes the account's view for the action and hands back the release that puts it
    * back to sleep. Undefined when the account is unknown or Gmail never became ready.
    */
-  wake: (accountId: string) => Promise<{ view: WebContentsView; release: () => void } | undefined>;
+  wake: (
+    accountId: string,
+    options?: { initialUrl?: string },
+  ) => Promise<{ view: WebContentsView; release: () => void } | undefined>;
   /** A press the view refused, to retry once the editor is free. */
   onActionHeld?: (accountId: string, threadId: string, action: TriageAction) => void;
 }
@@ -32,7 +35,9 @@ export class DomThreadActionDriver implements ThreadActionDriver {
     threadId: string,
     action: TriageAction,
   ): Promise<boolean> {
-    const woken = await this.host.wake(accountId);
+    const woken = await this.host.wake(accountId, {
+      initialUrl: `https://mail.google.com/mail/u/0/#inbox/${threadId}`,
+    });
     if (!woken) return false;
     const { view, release } = woken;
 

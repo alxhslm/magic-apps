@@ -60,7 +60,10 @@ export interface HybridFeedSourceOptions {
   /** Overrides the direct-then-DOM driver, used by tests. */
   threadActionDriver?: ThreadActionDriver;
   /** Wakes the account's view for the DOM fallback. */
-  wake?: (accountId: string) => Promise<{ view: WebContentsView; release: () => void } | undefined>;
+  wake?: (
+    accountId: string,
+    options?: { initialUrl?: string },
+  ) => Promise<{ view: WebContentsView; release: () => void } | undefined>;
   /** A press the view refused, to retry once the editor is free. */
   onActionHeld?: (accountId: string, threadId: string, action: TriageAction) => void;
   /** Reports whether the account has a usable offline cache. */

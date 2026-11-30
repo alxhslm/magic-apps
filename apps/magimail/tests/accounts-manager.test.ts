@@ -655,6 +655,50 @@ describe('AccountsManager', () => {
     );
   });
 
+  it('routes an already-loaded Gmail hash view immediately even when wc.isLoading() is true', async () => {
+    const wc = accountsManager.getActiveWebContentsView()!.webContents;
+    const run = wc.executeJavaScript as unknown as Mock;
+    run.mockClear();
+
+    // Background sync fetches keep isLoading() true for seconds after Gmail mounts #inbox.
+    // Waiting on did-stop-loading would block thread opens for 10s; it must resolve immediately.
+    (wc.isLoading as unknown as Mock).mockReturnValue(true);
+    (wc.getURL as unknown as Mock).mockReturnValue('https://mail.google.com/mail/u/0/?pli=1#inbox');
+    run.mockResolvedValue(true);
+
+    const opened = await accountsManager.performThreadAction(
+      'account_personal',
+      'msg_bg_load',
+      'open',
+    );
+    expect(opened).toBe(true);
+
+    const scripts = run.mock.calls.map(([s]) => String(s));
+    expect(scripts.some((s) => s.includes('location.hash ='))).toBe(true);
+    expect(scripts.some((s) => s.includes('gmail-ready'))).toBe(false);
+    expect(wc.once).not.toHaveBeenCalledWith('did-stop-loading', expect.any(Function));
+  });
+
+  it('requires a non-empty hash before declaring Gmail ready for routing', async () => {
+    const wc = accountsManager.getActiveWebContentsView()!.webContents;
+    const run = wc.executeJavaScript as unknown as Mock;
+    run.mockClear();
+
+    let gmailReadyScript = '';
+    run.mockImplementation((script: string) => {
+      const s = String(script);
+      if (s.includes('gmail-ready')) {
+        gmailReadyScript = s;
+        return Promise.resolve(true);
+      }
+      return Promise.resolve(true);
+    });
+    (wc.getURL as unknown as Mock).mockReturnValue('https://mail.google.com/mail/u/0/?pli=1');
+
+    await accountsManager.performThreadAction('account_personal', 'msg_no_hash', 'open');
+    expect(gmailReadyScript).toContain('location.hash.length > 1');
+  });
+
   it('holds the opening account active until the route lands', async () => {
     const work = accountsManager.addAccount('Work', '#3b82f6');
     const wc = accountsManager.getActiveWebContentsView()!.webContents;

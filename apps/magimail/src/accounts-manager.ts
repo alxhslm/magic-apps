@@ -410,7 +410,7 @@ export class AccountsManager {
       pollIntervalSeconds: settings.pollIntervalSeconds,
       pollIntervalBatterySeconds: settings.pollIntervalBatterySeconds,
       threadActionDriver: this.threadActionDriver,
-      wake: (accId) => this.wakeAccountForAction(accId),
+      wake: (accId, options) => this.wakeAccountForAction(accId, true, options),
       onActionHeld: (accId, threadId, action) => {
         this.queueMailAction({
           accountId: accId,
@@ -2209,7 +2209,7 @@ export class AccountsManager {
         return await wc.executeJavaScript(`
           ${DOM_DRIVE_PREAMBLE}
           (async () => Boolean(await waitUntil(
-            () => resolveOrdered(['[role="main"]', '[gh="cm"]']) !== null,
+            () => location.hash.length > 1 && resolveOrdered(['[role="main"]', '[gh="cm"]']) !== null,
             { timeoutMs: ${remaining}, quietMs: 0, label: 'gmail-ready' },
           )))()
         `);
@@ -2309,7 +2309,13 @@ export class AccountsManager {
       initialUrl: options?.initialUrl,
       attachForAction: (view) => this.sizeForBackgroundAction(view, accountId),
       waitForLoad: waitForLoad ? (view) => this.waitForGmail(view) : undefined,
-      waitForReady: (view) => this.waitForViewReady(view),
+      waitForReady: (view) => {
+        const currentUrl = view.webContents.getURL();
+        if (currentUrl.includes('mail.google.com') && currentUrl.includes('#')) {
+          return Promise.resolve();
+        }
+        return this.waitForViewReady(view);
+      },
     });
   }
 
@@ -2415,8 +2421,6 @@ export class AccountsManager {
         return true;
       }
 
-      await this.waitForViewReady(view);
-
       if (await this.isShowingThread(view, messageId)) {
         log.info(
           `Opened thread on ${accountId} in ${Date.now() - startedAt} ms (already on screen)`,
@@ -2424,7 +2428,11 @@ export class AccountsManager {
         return true;
       }
 
-      if (!view.webContents.getURL().includes('mail.google.com')) {
+      // Only wait for Gmail's shell and hash router when the page has not reached a routed
+      // Gmail URL yet. Once on mail.google.com/#..., wc.isLoading() can stay true for
+      // 10+ seconds during background XHR/sync fetches even while location.hash routing works.
+      const currentUrl = view.webContents.getURL();
+      if (!currentUrl.includes('mail.google.com') || !currentUrl.includes('#')) {
         if (!(await this.waitForGmail(view))) {
           log.info(`Dropped open on ${accountId}: Gmail was not showing when the route was due`);
           return false;

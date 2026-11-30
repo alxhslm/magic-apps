@@ -523,4 +523,18 @@ describe('DomThreadActionDriver', () => {
     for (const cb of listeners) cb();
     await expect(resultPromise).resolves.toBe(true);
   });
+
+  it('passes the direct thread initialUrl when waking an account for triage', async () => {
+    const { view } = createDriverView({
+      initialUrl: `https://mail.google.com/mail/u/0/#inbox/${THREAD_HEX}`,
+    });
+    const wake = vi.fn(async () => ({ view, release: vi.fn() }));
+    const driver = new DomThreadActionDriver({ wake });
+
+    const ok = await driver.perform(undefined, 'account_personal', THREAD_HEX, 'markRead');
+    expect(ok).toBe(true);
+    expect(wake).toHaveBeenCalledWith('account_personal', {
+      initialUrl: `https://mail.google.com/mail/u/0/#inbox/${THREAD_HEX}`,
+    });
+  });
 });
