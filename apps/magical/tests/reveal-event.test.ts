@@ -73,8 +73,8 @@ function harness({
   hasChip = true,
   viewKey = null as string | null,
   arrives = true,
-  chipAtPoint = true,
   panelOpen = false,
+  panelAppearsAfterLoad = true,
   taskCompleted = false,
   btnRect = { x: 100, y: 100, width: 50, height: 30 },
 } = {}) {
@@ -99,10 +99,15 @@ function harness({
     if (script.includes('button.dataset.completed')) return Promise.resolve(true);
     if (script.includes('?.dataset.completed'))
       return Promise.resolve(taskCompleted ? 'true' : 'false');
-    if (script.includes('elementFromPoint')) {
-      return Promise.resolve(chipAtPoint ? { x: 120, y: 80 } : null);
+    // A chip is clicked as an element now, so what decides whether one could be clicked
+    // is whether the click script found a button inside it.
+    if (script.includes('button.click()')) return Promise.resolve(hasChip);
+    if (script.includes('getBoundingClientRect')) {
+      // The only rect that matters once a page is loading is the panel's, and a page
+      // that opened none never reports one.
+      if (script.includes('dialog') && !panelAppearsAfterLoad) return Promise.resolve(null);
+      return Promise.resolve(btnRect);
     }
-    if (script.includes('getBoundingClientRect')) return Promise.resolve(btnRect);
     if (script.includes('Boolean(document.querySelector') && script.includes('data-eventid')) {
       return Promise.resolve(hasChip);
     }
@@ -205,6 +210,21 @@ describe('revealEvent', () => {
     expect(scripts.some((s) => s.includes('pushState'))).toBe(false);
   });
 
+  it('holds a reveal from a chipless view while an editor is open', async () => {
+    // The chipless path is a document load, so it takes a draft with it where a route
+    // would have left it alone. The guard has to run before the load, not after it.
+    const { manager, accountId, view } = harness({
+      currentPath: '/calendar/u/0/r/year/2026/9/14',
+      editing: true,
+    });
+
+    expect(await manager.revealEvent(accountId, 'EID', new Date(2026, 8, 17))).toBe('busy');
+
+    // Waking the account loads its own resume URL, so what must not happen is the eid load.
+    const loads = vi.mocked(view.webContents.loadURL).mock.calls.map(([url]) => String(url));
+    expect(loads.some((url) => url.includes('eid='))).toBe(false);
+  });
+
   it('keeps the view Calendar reports when the path does not name one', async () => {
     // An account woken by a link resumes at `/calendar/u/<n>/r`, where the view on
     // screen is a user setting the URL never mentions.
@@ -218,37 +238,81 @@ describe('revealEvent', () => {
     expect(pushedPath(scripts)).toBe('/calendar/u/0/r/week/2026/9/17');
   });
 
-  it('falls back to day view from a view that draws no event chips', async () => {
-    // Year and schedule render no `data-eventid` at all, so staying in one leaves
-    // nothing to open.
-    const { manager, accountId, scripts } = harness({
+  it('loads the eid URL from a view that draws no event chips', async () => {
+    // Year and schedule render no `data-eventid` at all, so a route inside one leaves
+    // nothing to open. The eid URL opens the panel as the document loads and keeps the
+    // mode, which is the only way to show the event without moving the user's view.
+    const { manager, accountId, scripts, view } = harness({
       currentPath: '/calendar/u/0/r',
       viewKey: 'YEAR',
     });
 
-    await manager.revealEvent(accountId, 'EID', new Date(2026, 8, 17));
+    expect(await manager.revealEvent(accountId, 'EID', new Date(2026, 8, 17))).toBe('revealed');
 
-    expect(pushedPath(scripts)).toBe('/calendar/u/0/r/day/2026/9/17');
+    expect(vi.mocked(view.webContents.loadURL)).toHaveBeenCalledWith(
+      'https://calendar.google.com/calendar/u/0/r/year?eid=EID',
+    );
+    expect(scripts.some((s) => s.includes('pushState'))).toBe(false);
   });
 
-  it('does not route via year or schedule paths in the current URL', async () => {
-    const { manager, accountId, scripts } = harness({
-      currentPath: '/calendar/u/0/r/year/2026/1/1',
+  it('loads the eid URL from a schedule path, which draws no chips either', async () => {
+    const { manager, accountId, view } = harness({
+      currentPath: '/calendar/u/0/r/schedule/2026/9/14',
+    });
+
+    expect(await manager.revealEvent(accountId, 'EID', new Date(2026, 8, 17))).toBe('revealed');
+
+    expect(vi.mocked(view.webContents.loadURL)).toHaveBeenCalledWith(
+      'https://calendar.google.com/calendar/u/0/r/schedule?eid=EID',
+    );
+  });
+
+  it('keeps the account index on the eid URL', async () => {
+    const { manager, accountId, view } = harness({
+      currentPath: '/calendar/u/1/r/year/2026/9/14',
     });
 
     await manager.revealEvent(accountId, 'EID', new Date(2026, 8, 17));
 
-    expect(pushedPath(scripts)).toBe('/calendar/u/0/r/day/2026/9/17');
+    expect(vi.mocked(view.webContents.loadURL)).toHaveBeenCalledWith(
+      'https://calendar.google.com/calendar/u/1/r/year?eid=EID',
+    );
   });
 
-  it('reads chip coordinates synchronously after scrollIntoView', async () => {
-    const { manager, accountId, scripts } = harness();
+  it('reports a failed reveal when the eid URL opens no panel', async () => {
+    // An eid Google no longer resolves lands on the user's default view with no panel,
+    // so the load arriving is not the same as the event having been shown.
+    const { manager, accountId } = harness({
+      currentPath: '/calendar/u/0/r/year/2026/9/14',
+      panelAppearsAfterLoad: false,
+    });
 
-    await manager.revealEvent(accountId, 'EID', new Date(2026, 8, 17));
+    expect(await manager.revealEvent(accountId, 'EID', new Date(2026, 8, 17))).toBe('failed');
+  });
 
-    const chipScript = scripts.find((s) => s.includes('elementFromPoint'));
-    expect(chipScript).toContain('scrollIntoView');
-    expect(chipScript).not.toContain('setTimeout');
+  it('clicks the chip as an element, with no point on screen and no input event', async () => {
+    const { manager, accountId, scripts, view } = harness();
+
+    expect(await manager.revealEvent(accountId, 'EID', new Date(2026, 8, 17))).toBe('revealed');
+
+    expect(scripts.some((s) => s.includes('button.click()'))).toBe(true);
+    expect(scripts.some((s) => s.includes('elementFromPoint'))).toBe(false);
+    expect(vi.mocked(view.webContents.sendInputEvent)).not.toHaveBeenCalled();
+  });
+
+  it('loads the eid URL from a year path rather than routing inside it', async () => {
+    // Year draws no chips, so a route that stays inside one arrives with nothing to open.
+    // The eid URL opens the panel as the document loads and keeps the mode.
+    const { manager, accountId, scripts, view } = harness({
+      currentPath: '/calendar/u/0/r/year/2026/1/1',
+    });
+
+    expect(await manager.revealEvent(accountId, 'EID', new Date(2026, 8, 17))).toBe('revealed');
+
+    expect(vi.mocked(view.webContents.loadURL)).toHaveBeenCalledWith(
+      'https://calendar.google.com/calendar/u/0/r/year?eid=EID',
+    );
+    expect(scripts.some((s) => s.includes('pushState'))).toBe(false);
   });
 
   it('stops waiting for a page that failed to load and leaves no listener behind', async () => {
@@ -491,11 +555,12 @@ describe('performRsvp', () => {
       .map((s) => /history\.pushState\(\{\}, '', "([^"]+)"\)/.exec(s)?.[1]);
     expect(pushed).toEqual(['/calendar/u/0/r/week/2026/9/17', '/calendar/u/0/r/week/2026/9/14']);
 
-    // Two real clicks: the chip that opens the panel, then the reply inside it.
+    // One real click: the reply inside the panel. The chip that opens it is clicked as
+    // an element, which needs no point and sends no input event.
     const downs = vi
       .mocked(view!.webContents.sendInputEvent)
       .mock.calls.filter(([e]) => (e as { type: string }).type === 'mouseDown');
-    expect(downs).toHaveLength(2);
+    expect(downs).toHaveLength(1);
     const reply = downs[downs.length - 1][0] as unknown as { x?: number; y?: number };
     expect(reply.x).toBe(120);
     expect(reply.y).toBe(80);
@@ -523,9 +588,9 @@ describe('performRsvp', () => {
     // afterwards and a comparison made after the click has nothing left to compare to.
     const clicks = scripts.flatMap((s, i) => (s === 'CLICK' ? [i] : []));
     const snapshot = scripts.findIndex((s) => s.includes('dialogWasOpen: document'));
-    expect(clicks).toHaveLength(2);
-    expect(snapshot).toBeGreaterThan(clicks[0]);
-    expect(snapshot).toBeLessThan(clicks[1]);
+    // One click, the reply: the chip that opens the panel is clicked as an element.
+    expect(clicks).toHaveLength(1);
+    expect(snapshot).toBeLessThan(clicks[0]);
   });
 
   it('skips day routing when the event chip is already present in the active view', async () => {
@@ -588,19 +653,18 @@ describe('performRsvp', () => {
 });
 
 describe('deleteEvent', () => {
-  it('refuses to click a chip that is not the thing drawn at its own centre', async () => {
-    // Clicking a point is what Calendar's chip handler requires, and it is also how a
-    // scrolling grid deletes the wrong event: the coordinate keeps pointing at a spot
-    // after something else has moved into it. The chip is only clicked when
-    // `elementFromPoint` says the chip is what a click there would reach.
-    const { manager, accountId, view } = harness({ chipAtPoint: false });
+  it('opens the panel by clicking the chip as an element, with no point involved', async () => {
+    // A point is how a scrolling grid deletes the wrong event: the coordinate keeps
+    // pointing at a spot after something else has moved into it. The chip is addressed as
+    // an element, so the only click that needs a point is the delete control inside the
+    // panel, and that one is on a page the click itself just settled.
+    const { manager, accountId, scripts, view } = harness();
 
-    expect(await manager.deleteEvent(accountId, 'EID', new Date(2026, 8, 17))).toBe('failed');
+    expect(await manager.deleteEvent(accountId, 'EID', new Date(2026, 8, 17))).toBe('ok');
 
-    const downs = vi
-      .mocked(view.webContents.sendInputEvent)
-      .mock.calls.filter(([e]) => (e as { type: string }).type === 'mouseDown');
-    expect(downs).toHaveLength(0);
+    const chipScript = scripts.find((s) => s.includes('button.click()')) ?? '';
+    expect(chipScript).not.toBe('');
+    expect(chipScript).not.toContain('elementFromPoint');
   });
 
   it('clicks the chip and then the delete control inside the panel it opens', async () => {
@@ -608,12 +672,12 @@ describe('deleteEvent', () => {
 
     expect(await manager.deleteEvent(accountId, 'EID', new Date(2026, 8, 17))).toBe('ok');
 
-    // Two real clicks: the chip that opens the panel, then Delete inside it. Both have
-    // to be trusted input, because Calendar ignores a synthetic `click()` on either.
+    // One real click: Delete inside the panel. The chip that opens it is clicked as an
+    // element, which Calendar acts on and which cannot land on the wrong event.
     const downs = vi
       .mocked(view.webContents.sendInputEvent)
       .mock.calls.filter(([e]) => (e as { type: string }).type === 'mouseDown');
-    expect(downs).toHaveLength(2);
+    expect(downs).toHaveLength(1);
   });
 
   it('reports a delete as failed when the control never stops moving', async () => {
@@ -671,8 +735,8 @@ describe('deleteEvent', () => {
     vi.mocked(view.webContents.sendInputEvent).mockImplementation((event) => {
       if ((event as { type: string }).type !== 'mouseDown') return;
       downs += 1;
-      // The trusted delete click is the second one: chip, then Delete.
-      if (downs === 2) {
+      // The trusted delete click is the only one: the chip is clicked as an element.
+      if (downs === 1) {
         page.dialogOpen = false;
         page.announcement = 'Event deleted';
       }
@@ -758,7 +822,7 @@ describe('deleteEvent', () => {
   });
 
   it('does not fall back to the editor route for a task, which has none', async () => {
-    const { manager, accountId, scripts } = harness({ hasChip: false, chipAtPoint: false });
+    const { manager, accountId, scripts } = harness({ hasChip: false });
 
     expect(await manager.deleteEvent(accountId, 'EID', new Date(2026, 8, 17), true)).toBe('failed');
 
@@ -768,7 +832,7 @@ describe('deleteEvent', () => {
   it('does not route to the editor when the day view cannot delete', async () => {
     // The day view is the only route: `/r/eventedit` opened an editor the user never
     // asked for and left them one keystroke from changing a meeting.
-    const { manager, accountId, scripts } = harness({ hasChip: false, chipAtPoint: false });
+    const { manager, accountId, scripts } = harness({ hasChip: false });
 
     expect(await manager.deleteEvent(accountId, 'EID', new Date(2026, 8, 17))).toBe('failed');
 
@@ -785,7 +849,7 @@ describe('the chip a task is drawn as', () => {
 
     await manager.revealEvent(accountId, 'EID', new Date(2026, 8, 17));
 
-    const chipScript = scripts.find((s) => s.includes('elementFromPoint'));
+    const chipScript = scripts.find((s) => s.includes('button.click()'));
     expect(chipScript).toContain('[data-eventid=\\"EID\\"]');
     expect(chipScript).toContain('[data-eventid=\\"ttb_EID\\"]');
   });
@@ -799,10 +863,11 @@ describe('setTaskCompleted', () => {
       'ok',
     );
 
+    // One real click: the completion control. The chip is clicked as an element.
     const downs = vi
       .mocked(view.webContents.sendInputEvent)
       .mock.calls.filter(([e]) => (e as { type: string }).type === 'mouseDown');
-    expect(downs).toHaveLength(2);
+    expect(downs).toHaveLength(1);
   });
 
   it('leaves a task already in the wanted state alone, since the same control unticks it', async () => {
@@ -812,11 +877,12 @@ describe('setTaskCompleted', () => {
       'ok',
     );
 
-    // One click, the chip's. Clicking the control again would reopen the task.
+    // No trusted clicks. Clicking the control again would reopen the task, and the chip
+    // that opens the panel is clicked as an element.
     const downs = vi
       .mocked(view.webContents.sendInputEvent)
       .mock.calls.filter(([e]) => (e as { type: string }).type === 'mouseDown');
-    expect(downs).toHaveLength(1);
+    expect(downs).toHaveLength(0);
   });
 
   it('clicks the control to reopen a completed task', async () => {
@@ -829,7 +895,7 @@ describe('setTaskCompleted', () => {
     const downs = vi
       .mocked(view.webContents.sendInputEvent)
       .mock.calls.filter(([e]) => (e as { type: string }).type === 'mouseDown');
-    expect(downs).toHaveLength(2);
+    expect(downs).toHaveLength(1);
   });
 
   it('leaves an open task alone when asked to reopen it', async () => {
@@ -842,7 +908,7 @@ describe('setTaskCompleted', () => {
     const downs = vi
       .mocked(view.webContents.sendInputEvent)
       .mock.calls.filter(([e]) => (e as { type: string }).type === 'mouseDown');
-    expect(downs).toHaveLength(1);
+    expect(downs).toHaveLength(0);
   });
 
   it('leaves an open editor alone rather than completing behind it', async () => {
