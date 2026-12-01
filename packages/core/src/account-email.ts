@@ -35,9 +35,18 @@ export interface ReadAccountEmailOptions {
    *
    * A settled document is not a painted one: Google's chrome arrives after
    * `did-stop-loading`, so the chip is often missing on the first look and present a moment
-   * later. Four over six seconds covers a slow first paint without leaving a timer behind.
+   * later. Eight looks, backing off, reach past six seconds for a slow first paint without
+   * leaving a timer behind.
    */
   attempts?: number;
+  /**
+   * The wait after the first look; every later wait doubles.
+   *
+   * The chip is usually there within a few hundred milliseconds of the document settling, so
+   * a flat wait spent the whole interval on the common case to keep the same reach on the
+   * slow one. Backing off answers early when the page is quick and still looks at six
+   * seconds when it is not.
+   */
   delayMs?: number;
   /** The wait, injectable so a test does not spend the delay. */
   sleep?: (ms: number) => Promise<void>;
@@ -48,8 +57,8 @@ export interface ReadAccountEmailOptions {
  * one, whether it is signed out, still loading or not a Google page.
  */
 export async function readAccountEmail(options: ReadAccountEmailOptions): Promise<string | null> {
-  const attempts = options.attempts ?? 4;
-  const delayMs = options.delayMs ?? 1500;
+  const attempts = options.attempts ?? 8;
+  let delayMs = options.delayMs ?? 50;
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
 
   for (let attempt = 0; attempt < attempts; attempt += 1) {
@@ -60,7 +69,10 @@ export async function readAccountEmail(options: ReadAccountEmailOptions): Promis
     const value = await options.read().catch(() => undefined);
     if (isAccountEmail(value)) return value.trim();
 
-    if (attempt < attempts - 1) await sleep(delayMs);
+    if (attempt < attempts - 1) {
+      await sleep(delayMs);
+      delayMs *= 2;
+    }
   }
 
   return null;

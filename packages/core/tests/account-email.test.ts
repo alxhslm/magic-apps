@@ -52,6 +52,17 @@ describe('readAccountEmail', () => {
     expect(sleep).toHaveBeenCalledTimes(2);
   });
 
+  it('backs the waits off so a page that paints quickly is answered quickly', async () => {
+    const read = vi.fn().mockResolvedValue('');
+    const sleep = vi.fn().mockResolvedValue(undefined);
+
+    await readAccountEmail({ read, sleep });
+
+    // A flat wait would have spent the whole window on a page that had nothing to say, and
+    // made the common case wait as long as the slow one.
+    expect(sleep.mock.calls.map(([ms]) => ms)).toEqual([50, 100, 200, 400, 800, 1600, 3200]);
+  });
+
   it('keeps looking when a read throws, which is what a navigation mid-script does', async () => {
     const read = vi
       .fn()
