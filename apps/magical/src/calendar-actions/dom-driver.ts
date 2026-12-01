@@ -1051,13 +1051,30 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
    * `did-finish-load` is what proves the app booted, not merely that a document arrived.
    */
   private async waitForCalendar(view: WebContentsView): Promise<boolean> {
-    if (!view.webContents.getURL().includes('/calendar/')) {
+    const wc = view.webContents;
+    if (!wc.getURL().includes('/calendar/')) {
+      // Three ways out, and every one of them removes the others. A view destroyed
+      // mid-load used to leave a live listener on a dead renderer and its 15s timer
+      // behind it, and a load that failed had nothing left to wait for.
       const loaded = await new Promise<boolean>((resolve) => {
-        const timer = setTimeout(() => resolve(false), 15_000);
-        view.webContents.once('did-finish-load', () => {
+        function finish(result: boolean): void {
           clearTimeout(timer);
-          resolve(true);
-        });
+          wc.off('did-finish-load', onLoaded);
+          wc.off('did-fail-load', onGone);
+          wc.off('destroyed', onGone);
+          resolve(result);
+        }
+        function onLoaded(): void {
+          finish(!wc.isDestroyed());
+        }
+        function onGone(): void {
+          finish(false);
+        }
+        const timer = setTimeout(() => finish(false), 15_000);
+        timer.unref?.();
+        wc.once('did-finish-load', onLoaded);
+        wc.once('did-fail-load', onGone);
+        wc.once('destroyed', onGone);
       });
       if (!loaded) return false;
     }

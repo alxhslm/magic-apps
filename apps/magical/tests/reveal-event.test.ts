@@ -251,6 +251,25 @@ describe('revealEvent', () => {
     expect(chipScript).not.toContain('setTimeout');
   });
 
+  it('stops waiting for a page that failed to load and leaves no listener behind', async () => {
+    vi.useFakeTimers();
+    const { manager, accountId, view } = harness();
+    // A view woken onto a page that never arrives, which is what a failed navigation
+    // leaves: no document, and a load that has already given up.
+    vi.mocked(view.webContents.getURL).mockReturnValue('about:blank');
+
+    const outcome = manager.revealEvent(accountId, 'EID', new Date(2026, 8, 17));
+    await vi.advanceTimersByTimeAsync(16_000);
+
+    expect(await outcome).toBe('failed');
+    // The other two waits are what would otherwise outlive the page: a listener on a
+    // renderer that is gone, and a 15s timer that fires against it.
+    expect(vi.mocked(view.webContents.off).mock.calls.map(([event]) => event)).toEqual(
+      expect.arrayContaining(['did-finish-load', 'did-fail-load', 'destroyed']),
+    );
+    vi.useRealTimers();
+  });
+
   it('reports a failed route rather than clicking into a view that never rendered', async () => {
     // Calendar keeps the outgoing view's chips for a moment after the route, so a
     // click sent before the new view renders lands on a node about to be discarded.

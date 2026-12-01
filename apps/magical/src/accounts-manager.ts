@@ -496,9 +496,16 @@ export class AccountsManager {
     );
 
     view.webContents.on('did-finish-load', () => {
-      setTimeout(() => {
+      // Only a Calendar page has the sidebar this reads. An offline page or a failed
+      // navigation drew none of it, so a timer there bought a scrape of the wrong
+      // document 2.5s later.
+      if (!view.webContents.getURL().startsWith('https://calendar.google.com/')) return;
+      // The sidebar arrives after the document settles, so this is a wait for a paint
+      // rather than for a load, and there is no event to hang it on.
+      const timer = setTimeout(() => {
         void this.syncCalendarMetadata(account.id);
       }, 2500);
+      timer.unref?.();
     });
 
     return view;
