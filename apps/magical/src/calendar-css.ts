@@ -63,6 +63,10 @@ div[role="banner"] > div {
   min-width: 0 !important;
   max-width: 100% !important;
 }
+/* Branding cluster: stay fixed-width so Today and < > remain left-aligned */
+header[role="banner"] > div > div:first-child {
+  flex-grow: 0 !important;
+}
 /* Middle container: allow flexing while preserving tool clusters */
 header[role="banner"] > div > div:nth-child(2) {
   min-width: 0 !important;
@@ -76,19 +80,26 @@ header[role="banner"] > div > div:nth-child(2) > div:first-child {
   display: flex !important;
   overflow: hidden !important;
 }
-/* Allow containers inside the nav cluster to shrink */
-header[role="banner"] > div > div:nth-child(2) > div:first-child div {
+/* Allow wrapper containers inside the nav cluster to shrink, except the Today / < / > group */
+header[role="banner"] > div > div:nth-child(2) > div:first-child div:not(:has(> div > span[data-is-tooltip-wrapper] button)) {
   min-width: 0 !important;
 }
-/* Date picker button: allow shrinking and text truncation when space is tight */
+header[role="banner"] > div > div:nth-child(2) > div:first-child div:has(> div > span[data-is-tooltip-wrapper] button) {
+  flex-shrink: 0 !important;
+}
+/* Date heading: allow shrinking and text truncation when space is tight
+ * (plain div sibling of the Today / < / > group on current Calendar; button[aria-haspopup="menu"] on older builds) */
+header[role="banner"] > div > div:nth-child(2) > div:first-child div:has(> div > span[data-is-tooltip-wrapper] button) + div,
 header[role="banner"] > div > div:nth-child(2) > div:first-child button[aria-haspopup="menu"] {
   min-width: 0 !important;
-  flex-shrink: 1 !important;
+  flex: 0 1 auto !important;
   overflow: hidden !important;
 }
+header[role="banner"] > div > div:nth-child(2) > div:first-child div:has(> div > span[data-is-tooltip-wrapper] button) + div div,
 header[role="banner"] > div > div:nth-child(2) > div:first-child button[aria-haspopup="menu"] div,
 header[role="banner"] > div > div:nth-child(2) > div:first-child button[aria-haspopup="menu"] span {
   min-width: 0 !important;
+  max-width: 100% !important;
   overflow: hidden !important;
   text-overflow: ellipsis !important;
   white-space: nowrap !important;
