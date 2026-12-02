@@ -1,6 +1,7 @@
 import { BrowserWindow, nativeTheme } from 'electron';
 import { getGoogleSurfaceColor } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
+import type { CalendarAccount } from './accounts.js';
 import { CALENDAR_BASE_URL } from './constants.js';
 import { getEditorCss } from './calendar-css.js';
 import { domSelector } from './dom-labels.js';
@@ -20,6 +21,14 @@ const TITLE_FIELD = domSelector('eventTitle');
 
 /** The windows that are open, so a second request for the same event focuses the first. */
 const openWindows = new Map<string, BrowserWindow>();
+
+/**
+ * The new-event windows, which have no id to key them by.
+ *
+ * They are not deduped, because two Create gestures are two drafts, but they are still held:
+ * a window nothing references is one the collector may close.
+ */
+const untitledWindows = new Set<BrowserWindow>();
 
 /**
  * What this window adds to the shared editor text.
@@ -52,16 +61,19 @@ export interface EventEditWindowOptions {
   accountIndex: number;
   /** The account's address, for the window title. */
   email?: string;
+  /** The account, so an external link opens in its browser profile. */
+  account?: CalendarAccount;
 }
 
 /**
- * The event ids Google's editor will not load.
+ * The ids Google's editor will not load.
  *
- * A task reaches the grid as `ttb_<id>` and a working location as `_WL_<id>`, and the
- * editor answers both with an error page. They are dropped rather than opened into a window
- * that cannot show anything.
+ * A task carries `ttb_<id>` from the grid chip and `tasks_<id>` from the detail panel and
+ * the event cache, and a working location carries `_WL_<id>`. The editor answers all three
+ * with an error page, so they are dropped rather than opened into a window that cannot show
+ * anything.
  */
-const UNEDITABLE_EID = /^(?:ttb_|_WL_)/;
+const UNEDITABLE_EID = /^(?:ttb_|_WL_|tasks_)/;
 
 /** Whether this event can be edited at all. */
 export function isEditableEid(eid: string | undefined): boolean {
@@ -121,11 +133,12 @@ const CLOSE_WITH_EDITOR_SCRIPT = `(() => {
   const observe = () => {
     const observer = new MutationObserver(() => {
       if (document.querySelector(FIELD)) return;
+      // Longer than the 488ms Calendar's own route redraw was measured at, so a redraw
+      // cannot be mistaken for the editor closing.
       setTimeout(() => {
         if (document.querySelector(FIELD)) return;
-        observer.disconnect();
         window.close();
-      }, 500);
+      }, 1500);
     });
     observer.observe(document.documentElement, { childList: true, subtree: true });
   };
@@ -160,7 +173,7 @@ const CLOSE_WITH_EDITOR_SCRIPT = `(() => {
  * its next pass, which is the same path a change made on another device takes.
  */
 export function openEventEditWindow(options: EventEditWindowOptions): BrowserWindow {
-  const { eid, partition, accountIndex, email } = options;
+  const { eid, partition, accountIndex, email, account } = options;
   const base = `${CALENDAR_BASE_URL}/calendar/u/${accountIndex}/r/eventedit`;
   const url = eid ? `${base}/${encodeURIComponent(eid)}` : base;
 
@@ -192,7 +205,9 @@ export function openEventEditWindow(options: EventEditWindowOptions): BrowserWin
   });
 
   if (key) openWindows.set(key, window);
+  else untitledWindows.add(window);
   window.on('closed', () => {
+    untitledWindows.delete(window);
     if (key && openWindows.get(key) === window) openWindows.delete(key);
   });
 
@@ -223,13 +238,13 @@ export function openEventEditWindow(options: EventEditWindowOptions): BrowserWin
   // editor with a page it cannot show.
   window.webContents.setWindowOpenHandler(({ url: target }) => {
     if (isInternalUrl(target)) return { action: 'allow' };
-    void openExternalUrl(target);
+    void openExternalUrl(target, account);
     return { action: 'deny' };
   });
   window.webContents.on('will-navigate', (event, target) => {
     if (isInternalUrl(target)) return;
     event.preventDefault();
-    void openExternalUrl(target);
+    void openExternalUrl(target, account);
     log.info('Edit window sent a navigation to the browser');
   });
 

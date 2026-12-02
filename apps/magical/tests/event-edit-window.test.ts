@@ -96,6 +96,28 @@ describe('openEventEditWindow', () => {
     expect(first.restore).toHaveBeenCalled();
   });
 
+  it('opens a fresh window when the one on record has gone', async () => {
+    const { openEventEditWindow } = await load();
+    const options = { eid: 'abc', partition: 'persist:one', accountIndex: 0 };
+
+    const first = openEventEditWindow(options);
+    first.isDestroyed = vi.fn(() => true);
+    openEventEditWindow(options);
+
+    expect(constructed).toHaveLength(2);
+  });
+
+  it('stops following the theme once the window is closed', async () => {
+    const electron = await import('electron');
+    const { openEventEditWindow } = await load();
+    const window = openEventEditWindow({ eid: 'abc', partition: 'persist:one', accountIndex: 0 });
+
+    const handler = (electron.nativeTheme.on as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[1];
+    window.emit('closed');
+
+    expect(electron.nativeTheme.off).toHaveBeenCalledWith('updated', handler);
+  });
+
   it('opens a second window for a different event', async () => {
     const { openEventEditWindow } = await load();
 
@@ -173,7 +195,7 @@ describe('openEventEditWindow', () => {
     const external = { preventDefault: vi.fn() };
     window.webContents.emit('will-navigate', external, 'https://example.com/maps');
     expect(external.preventDefault).toHaveBeenCalled();
-    expect(openExternalUrl).toHaveBeenCalledWith('https://example.com/maps');
+    expect(openExternalUrl).toHaveBeenCalledWith('https://example.com/maps', undefined);
   });
 
   it('answers a window.open the same way', async () => {
@@ -186,7 +208,7 @@ describe('openEventEditWindow', () => {
 
     expect(handler({ url: `${BASE}/calendar/u/0/r/week` })).toEqual({ action: 'allow' });
     expect(handler({ url: 'https://example.com/attachment' })).toEqual({ action: 'deny' });
-    expect(openExternalUrl).toHaveBeenCalledWith('https://example.com/attachment');
+    expect(openExternalUrl).toHaveBeenCalledWith('https://example.com/attachment', undefined);
   });
 
   it('repaints the window when the theme changes', async () => {
@@ -210,6 +232,8 @@ describe('isEditableEid', () => {
 
     expect(isEditableEid('ttb_abc')).toBe(false);
     expect(isEditableEid('_WL_abc')).toBe(false);
+    // The form a task carries out of the detail panel and the event cache.
+    expect(isEditableEid('tasks_occurrence-1')).toBe(false);
   });
 
   it('accepts an event id and a new event', async () => {
