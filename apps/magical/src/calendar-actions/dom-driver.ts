@@ -954,6 +954,11 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
       return await view.webContents.executeJavaScript(`
         (() => {
           if (/\\/r\\/eventedit/.test(location.pathname)) return true;
+          // The editor also opens without its route and without a dialog wrapper: measured,
+          // it renders as a plain subtree over the view, so neither the path nor the roles
+          // above find it. Its title field is the one thing that is always there.
+          const title = document.querySelector('#xTiIn');
+          if (title && title.getClientRects().length > 0) return true;
           if (document.querySelector('[role="alertdialog"]')) return true;
           return Array.from(document.querySelectorAll('[role="dialog"]')).some(
             (d) => d.querySelector('input,textarea,[contenteditable="true"]') !== null,
