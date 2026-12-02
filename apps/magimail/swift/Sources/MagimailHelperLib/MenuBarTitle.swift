@@ -53,6 +53,30 @@ enum MenuBarTitle {
         attributed(display: display, accounts: accounts).size().width
     }
 
+    /// The whole status item as one image: the glyph, then the marks.
+    ///
+    /// The marks stay in the attributed title's own layout, so the widths above
+    /// are still the widths on screen; drawing them into an image is what lets
+    /// the system dim them on an inactive display.
+    static func image(
+        display: MenuBarUnreadDisplay,
+        accounts: [MenuBarAccount],
+        glyph: NSImage?,
+        glyphSize: NSSize,
+        scale: CGFloat,
+        appearance: NSAppearance?
+    ) -> NSImage? {
+        StatusItemImage.compose(
+            title: attributed(display: display, accounts: accounts),
+            glyph: glyph,
+            glyphSize: glyphSize,
+            // The marks carry their own 3pt gap from the glyph.
+            gap: 0,
+            scale: scale,
+            appearance: appearance
+        )
+    }
+
     /// The glyph may be the only thing with an accessibility label, because the
     /// title is meant to be read at a glance rather than by VoiceOver. Name the
     /// accounts that are waiting, and say when one is waiting for a sign-in

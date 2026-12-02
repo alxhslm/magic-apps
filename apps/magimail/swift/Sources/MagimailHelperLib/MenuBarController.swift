@@ -26,19 +26,26 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         HelperLog.info("Tray", "Status item attached to system menu bar")
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = item.button {
-            button.image = BrandArtwork.mark.menuBarGlyph.statusItemImage()
-                ?? NSImage(systemSymbolName: "envelope", accessibilityDescription: "Magimail")
-            // Sized by the glyph itself: its box is taller than the envelope, and a
-            // fixed size here would squash it.
-            button.image?.size = BrandArtwork.mark.menuBarGlyph.size
-            button.image?.isTemplate = true
-            button.image?.accessibilityDescription = "Magimail"
-            // The title sits tight against the glyph; the dots and cells are
-            // their own spacing rather than AppKit's image-title gap.
-            button.imageHugsTitle = true
             button.action = #selector(StatusItemTarget.togglePopover)
             button.target = StatusItemTarget.shared
             button.sendAction(on: [.leftMouseDown, .rightMouseDown])
+        }
+        // The image carries the menu bar's own colour, so it is redrawn when the
+        // appearance or the screen's scale changes. A template glyph got both for
+        // free; a bitmap has to ask.
+        DistributedNotificationCenter.default.addObserver(
+            forName: NSNotification.Name("AppleInterfaceThemeChangedNotification"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateTitle() }
+        }
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateTitle() }
         }
         statusItem = item
         StatusItemTarget.shared.controller = self
@@ -92,13 +99,24 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         // anchored to it. Emoji were replaced by attachments and coloured text
         // because an account's hex colour had no exact glyph, and a colour
         // outside the emoji set had no glyph at all.
-        button.attributedTitle = MenuBarTitle.attributed(
+        //
+        // The whole item is drawn as one image. Left in the attributed title, the
+        // marks keep their colour on a display that does not own the active menu
+        // bar, because macOS dims only what it draws itself; as an image the item
+        // greys with the rest of the bar.
+        let glyph = BrandArtwork.mark.menuBarGlyph.statusItemImage()
+            ?? NSImage(systemSymbolName: "envelope", accessibilityDescription: "Magimail")
+        let image = MenuBarTitle.image(
             display: model.unreadDisplay,
-            accounts: accounts
+            accounts: accounts,
+            glyph: glyph,
+            glyphSize: BrandArtwork.mark.menuBarGlyph.size,
+            scale: button.window?.backingScaleFactor ?? 2,
+            appearance: button.effectiveAppearance
         )
-        button.image?.accessibilityDescription = MenuBarTitle.accessibilityDescription(
-            accounts: accounts
-        )
+        image?.accessibilityDescription = MenuBarTitle.accessibilityDescription(accounts: accounts)
+        button.image = image
+        button.attributedTitle = NSAttributedString()
     }
 
     func togglePopover() {
