@@ -165,6 +165,11 @@ Across all modes, the sidebar keeps the user anchored in time:
 
 ## Navigation and actions
 
+An event's context menu carries **Edit in New Window**, which opens Google's editor for that event in a
+window of its own and leaves the account's view where it is. It is not offered on a task, whose id the
+editor answers with an error page. The modifier gestures that open the same window from the web view are in
+[`actions.md`](actions.md#editing-an-event-in-its-own-window).
+
 Google Calendar chooses the range; the sidebar follows it. Nothing in the sidebar navigates the web
 view to another date.
 

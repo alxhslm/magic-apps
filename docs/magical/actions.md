@@ -320,7 +320,13 @@ editor lays itself out at about 1035 and clips below that.
 
 Cancel, Save and the editor's ✕ end the editor without closing the window, so the window watches the
 editor's title field and closes when it goes. That is a script rather than a navigation handler because the
-editor also closes without changing the route.
+editor also closes without changing the route. Two details are deliberate: the wait for the field is
+bounded, so an id Google no longer resolves closes the window instead of leaving it polling, and the field's
+absence is re-checked after a delay, so a redraw that drops it for a moment cannot discard a draft.
+
+The window follows the system theme, and an external link in the editor opens in the browser on the
+account's own profile rather than in the window. Two windows are never opened for the same event: the second
+request focuses the first. An id the editor refuses, a task's or a working location's, is not opened at all.
 
 Command-clicking **Create** opens the same window for a new event, skipping the menu that control raises:
 the menu exists to choose between an event and a task, and the gesture asks for the window. The edit

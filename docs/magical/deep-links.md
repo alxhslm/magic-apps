@@ -38,7 +38,8 @@ magical://event?account=work-account&eid=c3RhdHVzX21lZXRpbmc=&at=2026-10-12T10:0
   (`yes`, `no`, `maybe`) and `delete` execute silently against the view without focusing the window, matching
   notification triage semantics.
 - **Blocked reveals**: when the account's view holds an unsaved draft, Calendar will not leave the editor,
-  so the event opens in an editor window of its own instead and the reveal reports `popped`. Year and
+  so the event opens in an editor window of its own instead and the reveal reports `popped`. An id the
+  editor will not load, a task's or a working location's, reports `failed` instead. Year and
   schedule draw no chips, so there the event is revealed by loading `/r/<mode>?eid=<eid>`; see
   [`actions.md`](actions.md#revealing-an-event).
 - An unknown action is rejected rather than silently opening the event.
