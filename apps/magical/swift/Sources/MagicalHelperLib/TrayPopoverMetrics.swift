@@ -108,6 +108,31 @@ public enum MenuBarTitle {
         NSAttributedString(string: string, attributes: textAttributes)
     }
 
+    /// The whole status item as one image: the glyph, then the title's runs.
+    ///
+    /// The runs keep their own layout, so the widths above are still the widths on
+    /// screen; drawing them into an image is what lets the system dim the account
+    /// bar on an inactive display. A run without a colour takes the menu bar's,
+    /// which is how the countdown greys with everything else.
+    public static func image(
+        title: NSAttributedString,
+        glyph: NSImage?,
+        glyphSize: NSSize,
+        scale: CGFloat,
+        appearance: NSAppearance?
+    ) -> NSImage? {
+        StatusItemImage.compose(
+            title: title,
+            glyph: glyph,
+            glyphSize: glyphSize,
+            // AppKit used to hold the glyph off the title; the bar and the words
+            // keep their own spaces either side of it.
+            gap: 3,
+            scale: scale,
+            appearance: appearance
+        )
+    }
+
     /// An image inlined in the title, centred on the capitals of the words beside it.
     ///
     /// An attachment is placed from the baseline up, so a bar taller than the

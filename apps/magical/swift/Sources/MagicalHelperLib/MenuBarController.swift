@@ -27,18 +27,27 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
 
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = item.button {
-            button.image = BrandArtwork.mark.menuBarGlyph.statusItemImage()
-                ?? NSImage(systemSymbolName: "calendar", accessibilityDescription: "Magical")
-            // Sized by the glyph itself: its box is taller than it is wide, and a
-            // square size here would squash the calendar.
-            button.image?.size = BrandArtwork.mark.menuBarGlyph.size
             button.imageScaling = .scaleProportionallyDown
-            button.imagePosition = .imageLeading
-            button.image?.isTemplate = true
-            button.image?.accessibilityDescription = "Magical"
             button.action = #selector(StatusItemTarget.handleClick)
             button.target = StatusItemTarget.shared
             button.sendAction(on: [.leftMouseDown, .rightMouseDown])
+        }
+        // The image carries the menu bar's own colour, so it is redrawn when the
+        // appearance or the screen's scale changes. A template glyph got both for
+        // free; a bitmap has to ask.
+        DistributedNotificationCenter.default.addObserver(
+            forName: NSNotification.Name("AppleInterfaceThemeChangedNotification"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateTitle() }
+        }
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateTitle() }
         }
         statusItem = item
         StatusItemTarget.shared.controller = self
@@ -277,7 +286,20 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
             break
         }
 
-        button.attributedTitle = title
+        // The whole item is drawn as one image. Left in the attributed title, the
+        // account bar and any run with its own colour keep that colour on a display
+        // that does not own the active menu bar, because macOS dims only what it
+        // draws itself; as an image the item greys with the rest of the bar.
+        let image = MenuBarTitle.image(
+            title: title,
+            glyph: BrandArtwork.mark.menuBarGlyph.statusItemImage(),
+            glyphSize: BrandArtwork.mark.menuBarGlyph.size,
+            scale: button.window?.backingScaleFactor ?? 2,
+            appearance: button.effectiveAppearance
+        )
+        image?.accessibilityDescription = "Magical"
+        button.image = image
+        button.attributedTitle = NSAttributedString()
     }
 
     func togglePopover() {
