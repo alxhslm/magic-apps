@@ -514,6 +514,15 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
                     "eventId": event.id,
                     "completed": completed,
                 ])
+            },
+            // Dismissed like Open in Magical: the pop-out is a window of its own, so
+            // leaving the popover over it would only be in the way.
+            onPopOut: { [weak self] event in
+                self?.send(method: "tray.popOutEvent", params: [
+                    "accountId": event.accountId,
+                    "eventId": event.id,
+                ])
+                self?.dismissPopover()
             }
         )
     }

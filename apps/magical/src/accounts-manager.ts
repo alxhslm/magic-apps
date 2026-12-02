@@ -948,6 +948,27 @@ export class AccountsManager {
   }
 
   /**
+   * Shows one event in a window of its own.
+   *
+   * For the surfaces that name an event directly, the sidebar and the menu bar, rather
+   * than the reveal path a link takes. The account decides the session and the index, the
+   * same way the in-panel control's request does.
+   */
+  public popOutEvent(accountId: string, eid: string): void {
+    const account = this.accounts.find((a) => a.id === accountId);
+    if (!account) {
+      log.warn(`No account ${accountId} to pop an event out of`);
+      return;
+    }
+    const index = this.accounts.indexOf(account);
+    openEventPopout({
+      eid,
+      partition: account.partition,
+      accountIndex: index >= 0 ? index : 0,
+    });
+  }
+
+  /**
    * Shows one event in its own account's view, with its detail panel open.
    *
    * What a banner does when the user clicks its body.

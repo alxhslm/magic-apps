@@ -55,6 +55,7 @@ public struct EventCardView: View {
     public let onRsvp: ((String) -> Void)?
     public let onDelete: ((TrayEvent) -> Void)?
     public let onComplete: ((TrayEvent, Bool) -> Void)?
+    public let onPopOut: ((TrayEvent) -> Void)?
 
     @State private var isHovering = false
 
@@ -66,6 +67,7 @@ public struct EventCardView: View {
         onRsvp: ((String) -> Void)? = nil,
         onDelete: ((TrayEvent) -> Void)? = nil,
         onComplete: ((TrayEvent, Bool) -> Void)? = nil,
+        onPopOut: ((TrayEvent) -> Void)? = nil,
         style: EventCardStyle = .agenda,
         date: Date? = nil,
         height: CGFloat = .infinity
@@ -77,6 +79,7 @@ public struct EventCardView: View {
         self.onRsvp = onRsvp
         self.onDelete = onDelete
         self.onComplete = onComplete
+        self.onPopOut = onPopOut
         self.style = style
         self.date = date
         self.height = height
@@ -100,7 +103,8 @@ public struct EventCardView: View {
             onOpenUrl: onOpenUrl,
             onRsvp: onRsvp,
             onDelete: onDelete,
-            onComplete: onComplete
+            onComplete: onComplete,
+            onPopOut: onPopOut
         )
     }
 

@@ -10,6 +10,7 @@ public struct ScheduleAgendaView: View {
     public let onRsvp: (TrayEvent, String) -> Void
     public let onDeleteEvent: ((TrayEvent) -> Void)?
     public let onCompleteTask: ((TrayEvent, Bool) -> Void)?
+    public let onPopOut: ((TrayEvent) -> Void)?
     public let onDayScrolledIntoView: ((Date) -> Void)?
     public let onHoverDate: ((Date?) -> Void)?
     public let onScrolledNearEnd: ((Date) -> Void)?
@@ -60,6 +61,7 @@ public struct ScheduleAgendaView: View {
         onRsvp: @escaping (TrayEvent, String) -> Void,
         onDeleteEvent: ((TrayEvent) -> Void)? = nil,
         onCompleteTask: ((TrayEvent, Bool) -> Void)? = nil,
+        onPopOut: ((TrayEvent) -> Void)? = nil,
         onDayScrolledIntoView: ((Date) -> Void)? = nil,
         onHoverDate: ((Date?) -> Void)? = nil,
         onScrolledNearEnd: ((Date) -> Void)? = nil,
@@ -74,6 +76,7 @@ public struct ScheduleAgendaView: View {
         self.onRsvp = onRsvp
         self.onDeleteEvent = onDeleteEvent
         self.onCompleteTask = onCompleteTask
+        self.onPopOut = onPopOut
         self.onDayScrolledIntoView = onDayScrolledIntoView
         self.onHoverDate = onHoverDate
         self.onScrolledNearEnd = onScrolledNearEnd
@@ -306,6 +309,7 @@ public struct ScheduleAgendaView: View {
                         onOpenUrl: onOpenUrl,
                         onDelete: onDeleteEvent,
                         onComplete: onCompleteTask,
+                        onPopOut: onPopOut,
                         style: .allDay
                     )
                 }

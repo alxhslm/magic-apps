@@ -331,6 +331,11 @@ The window is created hidden and shown only once the panel is drawn, so the cale
 first, and its title is the event's summary, read from the dialog's own accessible label. Its background
 is Google's surface colour for the current theme, for the moment before the card paints.
 
+The same window is on the context menu of an event in the companion sidebar and in the menu bar
+popover, as **Open in New Window**, beside **Open in Magical**. A plain click on either surface keeps
+doing what it did: reveal the event in the account's own view. The menu item is the only way to ask for
+the separate window, because popping one out is the exception rather than the way to read an event.
+
 The window closes itself when the card is dismissed. The panel's own close control shuts the panel rather
 than the window, and behind the panel there is nothing but the hidden grid, so without that the user has
 to close a blank window as well.

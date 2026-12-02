@@ -323,6 +323,20 @@ export class SidebarManager {
         break;
       }
 
+      case 'sidebarPopOutEvent': {
+        const eventId = value;
+        const manager = this.getAccountsManager();
+        if (!manager) return;
+        for (const [accountId, events] of this.cachedEvents.entries()) {
+          const evt = events.find((e) => e.id === eventId);
+          if (evt) {
+            manager.popOutEvent(accountId, extractEid(evt) ?? evt.chipEid ?? evt.id);
+            break;
+          }
+        }
+        break;
+      }
+
       case 'sidebarJoinCall': {
         // Through the service, so the call is opened the way every other Join is: native client
         // where there is one, and the account's own browser profile otherwise. The view sends the

@@ -59,6 +59,7 @@ public struct TrayPopoverView: View {
     let onRefresh: () -> Void
     let onDeleteEvent: ((TrayEvent) -> Void)?
     let onCompleteTask: ((TrayEvent, Bool) -> Void)?
+    let onPopOut: ((TrayEvent) -> Void)?
 
     public init(
         onOpenApp: @escaping () -> Void,
@@ -73,7 +74,8 @@ public struct TrayPopoverView: View {
         onShowAccount: @escaping (String) -> Void,
         onRefresh: @escaping () -> Void,
         onDeleteEvent: ((TrayEvent) -> Void)? = nil,
-        onCompleteTask: ((TrayEvent, Bool) -> Void)? = nil
+        onCompleteTask: ((TrayEvent, Bool) -> Void)? = nil,
+        onPopOut: ((TrayEvent) -> Void)? = nil
     ) {
         self.onOpenApp = onOpenApp
         self.onSearch = onSearch
@@ -88,6 +90,7 @@ public struct TrayPopoverView: View {
         self.onRefresh = onRefresh
         self.onDeleteEvent = onDeleteEvent
         self.onCompleteTask = onCompleteTask
+        self.onPopOut = onPopOut
     }
 
     public var body: some View {
@@ -264,7 +267,8 @@ public struct TrayPopoverView: View {
                         onSelectEvent: onSelectEvent,
                         onRsvp: { response in onRsvp(hero.event, response) },
                         onDeleteEvent: onDeleteEvent,
-                        onCompleteTask: onCompleteTask
+                        onCompleteTask: onCompleteTask,
+                        onPopOut: onPopOut
                     )
 
                     Divider()
@@ -326,6 +330,7 @@ public struct TrayPopoverView: View {
                 onRsvp: onRsvp,
                 onDeleteEvent: onDeleteEvent,
                 onCompleteTask: onCompleteTask,
+                onPopOut: onPopOut,
                 onDayScrolledIntoView: { date in
                     withAnimation(.easeInOut(duration: 0.2)) {
                         model.selectDate(date)

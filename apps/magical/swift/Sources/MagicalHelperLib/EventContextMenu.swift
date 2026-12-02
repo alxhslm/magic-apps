@@ -9,13 +9,25 @@ public extension View {
         onOpenUrl: ((String, String) -> Void)? = nil,
         onRsvp: ((String) -> Void)? = nil,
         onDelete: ((TrayEvent) -> Void)? = nil,
-        onComplete: ((TrayEvent, Bool) -> Void)? = nil
+        onComplete: ((TrayEvent, Bool) -> Void)? = nil,
+        onPopOut: ((TrayEvent) -> Void)? = nil
     ) -> some View {
         contextMenu {
             Button {
                 onSelect()
             } label: {
                 Label("Open in Magical", systemImage: "arrow.up.forward.app")
+            }
+
+            // The card in a window of its own, the way a Gmail thread pops out. Separate
+            // from Open in Magical because it leaves the main window as it is, which is
+            // the point when the calendar is mid-edit.
+            if let onPopOut {
+                Button {
+                    onPopOut(event)
+                } label: {
+                    Label("Open in New Window", systemImage: "arrow.up.right.square")
+                }
             }
 
             // Completing is what a task is for, so it sits first, where Google's own task

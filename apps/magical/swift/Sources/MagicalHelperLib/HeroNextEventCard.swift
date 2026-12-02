@@ -18,6 +18,7 @@ public struct HeroNextEventCard: View {
     public let onRsvp: ((String) -> Void)?
     public let onDeleteEvent: ((TrayEvent) -> Void)?
     public let onCompleteTask: ((TrayEvent, Bool) -> Void)?
+    public let onPopOut: ((TrayEvent) -> Void)?
 
     @State private var isHovering = false
 
@@ -30,7 +31,8 @@ public struct HeroNextEventCard: View {
         onSelectEvent: @escaping (TrayEvent) -> Void,
         onRsvp: ((String) -> Void)? = nil,
         onDeleteEvent: ((TrayEvent) -> Void)? = nil,
-        onCompleteTask: ((TrayEvent, Bool) -> Void)? = nil
+        onCompleteTask: ((TrayEvent, Bool) -> Void)? = nil,
+        onPopOut: ((TrayEvent) -> Void)? = nil
     ) {
         self.event = event
         self.minutesUntil = minutesUntil
@@ -41,6 +43,7 @@ public struct HeroNextEventCard: View {
         self.onRsvp = onRsvp
         self.onDeleteEvent = onDeleteEvent
         self.onCompleteTask = onCompleteTask
+        self.onPopOut = onPopOut
     }
 
     public var body: some View {
@@ -164,7 +167,8 @@ public struct HeroNextEventCard: View {
             onOpenUrl: onOpenUrl,
             onRsvp: onRsvp,
             onDelete: onDeleteEvent,
-            onComplete: onCompleteTask
+            onComplete: onCompleteTask,
+            onPopOut: onPopOut
         )
     }
 

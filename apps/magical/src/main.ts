@@ -1562,6 +1562,7 @@ function handleToolbarAction(action: string, value: string): void {
 
     case 'sidebarSelectDate':
     case 'sidebarOpenEvent':
+    case 'sidebarPopOutEvent':
     case 'sidebarJoinCall':
     case 'sidebarDeleteEvent':
     case 'sidebarCompleteTask':
