@@ -315,6 +315,11 @@ scopes it.
 bar popover, beside **Open in Magical**. A plain click on either surface still reveals the event in the
 account's own view.
 
+The window is titled after what it holds, in the shape Gmail's compose window uses: the event's name, the
+account's address, then Google Calendar. A new event has no name yet, so it reads **Create event** until one
+is typed. The name comes from the editor's own title field and is re-read on every keystroke, so renaming
+the event renames the window.
+
 A save in the window does not refresh the account's view: the poll picks the change up on its next pass,
 the same way a change made on another device arrives.
 

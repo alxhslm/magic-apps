@@ -10,6 +10,35 @@ export interface EventEditWindowOptions {
   eid?: string;
   partition: string;
   accountIndex: number;
+  /** The account's address, for the window title. */
+  email?: string;
+}
+
+/**
+ * Names the window after what is being edited, in the shape Gmail's compose window uses:
+ * the name, the account, the product.
+ *
+ * The name is read from the editor's own title field and re-read on every keystroke, so
+ * the window follows the event as it is renamed rather than freezing on what it was
+ * called when it opened. The timer is there because Google rewrites the page title itself
+ * as the editor settles, and the last writer wins.
+ */
+function titleScript(fallback: string, email: string | undefined): string {
+  const suffix = email ? ` - ${email} - Google Calendar` : ' - Google Calendar';
+  return `
+    (() => {
+      const SUFFIX = ${JSON.stringify(suffix)};
+      const FALLBACK = ${JSON.stringify(fallback)};
+      const apply = () => {
+        const name = (document.querySelector('#xTiIn')?.value ?? '').trim() || FALLBACK;
+        const next = name + SUFFIX;
+        if (document.title !== next) document.title = next;
+      };
+      apply();
+      document.addEventListener('input', apply, true);
+      setInterval(apply, 1000);
+    })();
+  `;
 }
 
 /**
@@ -32,7 +61,7 @@ export interface EventEditWindowOptions {
  * its next pass, which is the same path a change made on another device takes.
  */
 export function openEventEditWindow(options: EventEditWindowOptions): BrowserWindow {
-  const { eid, partition, accountIndex } = options;
+  const { eid, partition, accountIndex, email } = options;
   const base = `${CALENDAR_BASE_URL}/calendar/u/${accountIndex}/r/eventedit`;
   const url = eid ? `${base}/${encodeURIComponent(eid)}` : base;
 
@@ -47,6 +76,11 @@ export function openEventEditWindow(options: EventEditWindowOptions): BrowserWin
       contextIsolation: true,
       nodeIntegration: false,
     },
+  });
+
+  window.webContents.on('did-finish-load', () => {
+    const fallback = eid ? 'Event' : 'Create event';
+    void window.webContents.executeJavaScript(titleScript(fallback, email)).catch(() => {});
   });
 
   // The editor's own links are not this window's job: a page that leaves Calendar would

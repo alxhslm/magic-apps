@@ -965,6 +965,7 @@ export class AccountsManager {
       eid,
       partition: account.partition,
       accountIndex: index >= 0 ? index : 0,
+      email: account.email,
     });
   }
 
@@ -1279,6 +1280,7 @@ export class AccountsManager {
         eid,
         partition: account.partition,
         accountIndex: index >= 0 ? index : 0,
+        email: account.email,
       });
     });
   }
