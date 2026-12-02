@@ -231,12 +231,17 @@ div:has(> span[data-is-tooltip-wrapper] > button:is(${labelUnion('tasksTab')})) 
  * window. Both windows inject this same text, so there is one definition rather than two
  * that drift.
  *
- * The surface is not set here. The account's view keeps the editor transparent like the
- * views around it, because repainting the window when the editor opens is visible as a
- * flash; the window `event-edit-window.ts` opens paints Google's own surface instead, as
- * it has no vibrancy behind it to show.
+ * The editor also paints Google's own surface. The views' transparency clears the page
+ * behind it, and the editor's form is drawn in the theme's colours, so without this the
+ * cards float as dark blocks on the window's vibrancy. The rule matches only while the
+ * editor is open, so the calendar views keep the transparency they had.
  */
 const EDITOR_CSS = `
+html:has(#xTiIn),
+body:has(#xTiIn),
+body:has(#xTiIn) > div:has([role="main"]) {
+  background-color: var(--gm3-sys-color-surface, #fff) !important;
+}
 html:has(#xTiIn) header[role="banner"] > div > div {
   justify-content: flex-start !important;
   gap: 10px !important;
