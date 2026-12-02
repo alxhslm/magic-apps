@@ -19,17 +19,15 @@ const log = createLogger('AlertScheduler');
  *    before" must not mean "some time in the five minutes before".
  * 2. **An alert fires once.** Not once per poll, not again after a restart, and not
  *    again when the same event arrives from a second source.
- * 3. **An alert it has seen is never lost to the poll cadence.** A poll can be an hour
- *    away, which is long enough to miss the window; far alerts are held rather than
- *    left to the next poll.
+ * 3. **An alert it has seen is never lost to a slow poll.** The next poll can be an hour
+ *    away, so far alerts are held rather than left to it.
  */
 
 /**
  * Longest a single timer may run.
  *
- * Longer is at the mercy of sleep and clock changes, so the callback re-checks the clock
- * and arms the next stretch. Alerts further out are held in `waiting`; this must not
- * decide whether one survives.
+ * A longer timer drifts when the machine sleeps or the clock changes, so the callback
+ * checks the clock and waits again. Alerts further out are held in `waiting`.
  */
 const MAX_TIMER_MS = 10 * 60 * 1000;
 
@@ -134,12 +132,11 @@ export class AlertScheduler {
    */
   private recentlyFired = new Map<string, ScheduledAlert>();
   /**
-   * Alerts too far out for one timer, per source.
+   * Alerts further out than one timer can reach, per source.
    *
-   * The scheduler holds these itself rather than leaving them to the next poll, because a
-   * poll can be an hour away and an alert can come due and go stale between two of them.
-   * Exactly one of them per source carries a capped timer; when it fires or is dropped the
-   * next is promoted, so a year of events costs one timer rather than one each.
+   * The next poll can be an hour away, so it cannot be trusted to arm these. There is one
+   * timer per source, for the earliest alert in the set. When that alert fires, the next
+   * one gets the timer. A year of events costs one timer per source, not one per event.
    */
   private waiting = new Map<string, Map<string, ScheduledAlert>>();
   private notified: Set<string>;
@@ -192,7 +189,7 @@ export class AlertScheduler {
     // moments after a wake.
     this.clearTimers();
     this.armed.clear();
-    // Their keys carry the old lead too, so they are no more reusable than the armed ones.
+    // Cleared for the same reason: their keys carry the old lead.
     this.waiting.clear();
   }
 
@@ -208,8 +205,7 @@ export class AlertScheduler {
     let alertable = 0;
     let soonest: { id: string; fireAt: Date; delayMs: number } | null = null;
 
-    // The waiting set is rebuilt from this poll's events, and its timer with it, so the
-    // one re-check always belongs to the nearest alert the scheduler currently knows of.
+    // Rebuilt from this poll, so the one timer always belongs to the earliest alert.
     this.clearWaiting(sourceId);
     const waiting = new Map<string, ScheduledAlert>();
 
@@ -373,7 +369,7 @@ export class AlertScheduler {
     this.recentlyFired.clear();
   }
 
-  /** Drops the timers for a source's waiting alerts, so `schedule()` can re-derive them. */
+  /** Drops a source's waiting timers, so `schedule()` can rebuild them. */
   private clearWaiting(sourceId: string): void {
     const waiting = this.waiting.get(sourceId);
     if (!waiting) return;
@@ -382,11 +378,11 @@ export class AlertScheduler {
   }
 
   /**
-   * Arms the nearest alert that is still beyond the timer horizon.
+   * Arms the earliest alert that is still beyond the timer horizon.
    *
-   * One timer per source, whatever the number of events: the rest stay in `waiting` and
-   * are promoted as this one fires. Anything that has gone stale while waiting is dropped
-   * here rather than being carried for ever.
+   * There is one timer per source, however many alerts are waiting. The rest stay in
+   * `waiting` until this one fires. An alert that went stale while waiting is dropped
+   * here.
    */
   private armNextWaiting(sourceId: string): void {
     const waiting = this.waiting.get(sourceId);
@@ -410,7 +406,7 @@ export class AlertScheduler {
     }
   }
 
-  /** Arms for `delay`, never for longer than one horizon; the timer re-checks itself. */
+  /** Arms for `delay`, capped at one horizon. */
   private armCapped(alert: ScheduledAlert, delay: number): void {
     this.arm(alert, Math.min(Math.max(0, delay), MAX_TIMER_MS));
   }
@@ -463,10 +459,10 @@ export class AlertScheduler {
   }
 
   /**
-   * Takes an alert out of its source's waiting set and promotes the next one.
+   * Removes a fired alert from `waiting` and arms the next one.
    *
-   * Called before dispatch, so a throwing handler does not leave a source with no timer
-   * until the next poll.
+   * Runs before the handler, so a handler that throws does not leave the source with no
+   * timer until the next poll.
    */
   private consume(alert: ScheduledAlert): void {
     const waiting = this.waiting.get(alert.sourceId);
