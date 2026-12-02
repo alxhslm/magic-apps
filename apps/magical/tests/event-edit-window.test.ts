@@ -226,6 +226,138 @@ describe('openEventEditWindow', () => {
   });
 });
 
+/**
+ * A page the close watcher can run against.
+ *
+ * The script is the highest-risk code in the window and it never runs in the fake window, so
+ * the test runs the text the window would execute, against a stand-in document and timers it
+ * controls. That is the same approach `reveal-event.test.ts` takes for the busy check.
+ */
+function standInPage({ startsWithField = true } = {}) {
+  let hasField = startsWithField;
+  const observers: Array<{ fire: () => void; disconnected: () => boolean }> = [];
+  const timers: Array<{ at: number; run: () => void }> = [];
+  let now = 0;
+
+  const document = {
+    querySelector: (selector: string) => (hasField ? { selector } : null),
+    documentElement: {},
+  };
+  class StandInObserver {
+    private active = true;
+    constructor(private readonly callback: () => void) {
+      observers.push({
+        fire: () => this.active && this.callback(),
+        disconnected: () => !this.active,
+      });
+    }
+    observe() {}
+    disconnect() {
+      this.active = false;
+    }
+  }
+  const window = { close: vi.fn() } as { close: () => void; [key: string]: unknown };
+  const setTimeoutFake = (fn: () => void, ms: number) => {
+    timers.push({ at: now + ms, run: fn });
+    return timers.length as unknown as ReturnType<typeof setTimeout>;
+  };
+
+  return {
+    window,
+    document,
+    observers,
+    setField(present: boolean) {
+      hasField = present;
+    },
+    /** Runs every timer due within the window, in order, as the browser would. */
+    advance(ms: number) {
+      const until = now + ms;
+      for (;;) {
+        const due = timers
+          .filter((timer) => timer.at <= until)
+          .sort((a, b) => a.at - b.at)
+          .at(0);
+        if (!due) break;
+        timers.splice(timers.indexOf(due), 1);
+        now = due.at;
+        due.run();
+      }
+      now = until;
+    },
+    run(script: string) {
+      new Function('document', 'MutationObserver', 'window', 'setTimeout', script)(
+        document,
+        StandInObserver,
+        window,
+        setTimeoutFake,
+      );
+    },
+  };
+}
+
+/** The close-watcher script exactly as the window would execute it. */
+async function closeWatcherScript(): Promise<string> {
+  const { openEventEditWindow } = await load();
+  const window = openEventEditWindow({ eid: 'abc', partition: 'persist:one', accountIndex: 0 });
+  window.webContents.emit('did-finish-load');
+  const scripts = window.webContents.executeJavaScript.mock.calls.map((call) => call[0] as string);
+  return scripts[1];
+}
+
+describe('the editor window close watcher', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    constructed.length = 0;
+  });
+
+  it('closes the window when the editor goes, once the absence has settled', async () => {
+    const page = standInPage();
+    page.run(await closeWatcherScript());
+
+    page.setField(false);
+    page.observers[0].fire();
+    // Nothing yet: a redraw can drop the field for a moment.
+    expect(page.window.close).not.toHaveBeenCalled();
+
+    page.advance(1500);
+    expect(page.window.close).toHaveBeenCalled();
+  });
+
+  it('keeps the window when the field comes back', async () => {
+    const page = standInPage();
+    page.run(await closeWatcherScript());
+
+    page.setField(false);
+    page.observers[0].fire();
+    page.setField(true);
+    page.advance(1500);
+
+    expect(page.window.close).not.toHaveBeenCalled();
+  });
+
+  it('closes the window when the editor never appears at all', async () => {
+    // A stale eid or a refused sign-in: the window would otherwise poll forever.
+    const page = standInPage({ startsWithField: false });
+    page.run(await closeWatcherScript());
+
+    page.advance(300 * 10);
+    expect(page.window.close).not.toHaveBeenCalled();
+
+    page.advance(300 * 31);
+    expect(page.window.close).toHaveBeenCalled();
+  });
+
+  it('watches once per document, however often the script runs', async () => {
+    const page = standInPage();
+    const script = await closeWatcherScript();
+
+    page.run(script);
+    page.run(script);
+
+    expect(page.observers).toHaveLength(1);
+  });
+});
+
 describe('isEditableEid', () => {
   it('refuses the ids Google answers with an error page', async () => {
     const { isEditableEid } = await load();
