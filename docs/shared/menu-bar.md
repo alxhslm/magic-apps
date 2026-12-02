@@ -50,6 +50,18 @@ with each other.
 baseline up instead of centring it. The attachment drops it below the baseline by half the difference
 between the bar's height and the font's cap height.
 
+## Colour, and the inactive display
+
+macOS dims the menu bar on a display that does not own the active one, but only for the content it
+draws itself: template images, and title runs that carry no colour. A run with an explicit colour, and
+a non-template attachment, are drawn verbatim and stay at full strength there.
+
+So neither app sets a foreground colour on its title text. The button supplies the colour, and the
+words grey with the rest of the bar. Anything that carries information in its colour keeps that colour
+and stays bright on an inactive display: Magimail's unread numbers and account dots, and Magical's
+account-colour bar. No supported signal says which display owns the menu bar, so an app cannot dim
+that content itself without dimming it on the active display as well.
+
 ## Sizing the status item
 
 The status item is `variableLength`, so every item to the left of it moves whenever the title's width

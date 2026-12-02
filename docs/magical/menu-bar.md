@@ -43,6 +43,11 @@ shortens the popover. Both the popover's `contentSize` and the view's own frame 
 The glyph is `MenuBarGlyph.statusItemImage()`, a template image so macOS tints it for the menu bar's
 own appearance.
 
+The words carry no foreground colour of their own, so the button supplies one and the menu bar dims
+them along with the glyph on a display that does not own the active one. The account-colour bar is an
+image, so it keeps its colour there and stays bright; see
+[`../shared/menu-bar.md#colour-and-the-inactive-display`](../shared/menu-bar.md#colour-and-the-inactive-display).
+
 ### Next event and the account-colour bar
 
 `TrayModel.nextEvent(within:)` returns the meeting under way, or the next one left today, skipping

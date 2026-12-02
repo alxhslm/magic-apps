@@ -230,10 +230,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         }
 
         func appendText(_ string: String) {
-            title.append(NSAttributedString(string: string, attributes: [
-                .foregroundColor: NSColor.labelColor,
-                .font: MenuBarTitle.font,
-            ]))
+            title.append(MenuBarTitle.text(string))
         }
 
         switch model.menuBarDisplayMode {

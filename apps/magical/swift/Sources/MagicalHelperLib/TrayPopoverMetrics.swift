@@ -94,6 +94,20 @@ public enum MenuBarTitle {
         (string as NSString).size(withAttributes: [.font: font]).width
     }
 
+    /// Attributes for the words in the title.
+    ///
+    /// There is deliberately no foreground colour. macOS dims the menu bar on a
+    /// display that does not own the active one, but only for content it draws
+    /// itself: a run with an explicit colour is drawn verbatim and stays at full
+    /// strength, which left the title bright while the glyph beside it greyed.
+    /// With the attribute left out, the button supplies its own colour, which is
+    /// the one that dims.
+    public static let textAttributes: [NSAttributedString.Key: Any] = [.font: font]
+
+    public static func text(_ string: String) -> NSAttributedString {
+        NSAttributedString(string: string, attributes: textAttributes)
+    }
+
     /// An image inlined in the title, centred on the capitals of the words beside it.
     ///
     /// An attachment is placed from the baseline up, so a bar taller than the
