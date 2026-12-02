@@ -486,23 +486,45 @@ window.addEventListener('magical:navigation', debouncedCheckViewMode);
  * every later reveal into it is held until the draft is finished or discarded.
  */
 function installEditInWindow(): void {
-  const labels = new Set(
+  const editLabels = new Set(
     Object.values(domAction('editEvent').labels ?? {})
       .flat()
       .map((label) => label.trim()),
   );
-  if (labels.size === 0) return;
+  // The create control has no label of its own, so it is matched through the hook the rest
+  // of the app already drives it by, and only inside the drawer that scopes it.
+  const create = domAction('create');
+  const createSelector = create.selectors?.[0] ?? null;
+  const createScope = create.scope ?? null;
+  if (editLabels.size === 0 && !createSelector) return;
 
   document.addEventListener(
     'click',
     (event) => {
       if (!event.metaKey || event.defaultPrevented) return;
       const target =
-        event.target instanceof Element ? event.target.closest('button, [role="button"]') : null;
-      const label = target?.getAttribute('aria-label')?.trim();
-      if (!label || !labels.has(label)) return;
+        event.target instanceof Element
+          ? event.target.closest('button, [role="button"], [aria-haspopup]')
+          : null;
+      if (!target) return;
 
-      const dialog = target?.closest('div[role="dialog"]');
+      // Create: a new event in a window, skipping the menu it would open. That menu exists
+      // to choose between an event and a task, and the gesture asks for the window.
+      if (
+        createSelector &&
+        target.matches(createSelector) &&
+        (!createScope || target.closest(createScope))
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        ipcRenderer.send(GCAL_EDIT_WINDOW_CHANNEL, {});
+        return;
+      }
+
+      const label = target.getAttribute('aria-label')?.trim();
+      if (!label || !editLabels.has(label)) return;
+
+      const dialog = target.closest('div[role="dialog"]');
       const eid = dialog?.querySelector('[data-eventid]')?.getAttribute('data-eventid');
       if (!eid) return;
 

@@ -6,7 +6,8 @@ import { CALENDAR_BASE_URL } from './constants.js';
 const log = createLogger('EventEditWindow');
 
 export interface EventEditWindowOptions {
-  eid: string;
+  /** The event to edit, or nothing for a new one. */
+  eid?: string;
   partition: string;
   accountIndex: number;
 }
@@ -23,12 +24,17 @@ export interface EventEditWindowOptions {
  * none of the app's injected controls, and the modifier-click that opens one cannot fire
  * inside it.
  *
+ * With no eid it is the new-event editor, which is what Command-clicking Create opens: the
+ * menu that control normally raises exists to choose between an event and a task, and the
+ * gesture names the window rather than the kind.
+ *
  * A save here does not refresh the account's own view; the poll picks the change up on
  * its next pass, which is the same path a change made on another device takes.
  */
 export function openEventEditWindow(options: EventEditWindowOptions): BrowserWindow {
   const { eid, partition, accountIndex } = options;
-  const url = `${CALENDAR_BASE_URL}/calendar/u/${accountIndex}/r/eventedit/${encodeURIComponent(eid)}`;
+  const base = `${CALENDAR_BASE_URL}/calendar/u/${accountIndex}/r/eventedit`;
+  const url = eid ? `${base}/${encodeURIComponent(eid)}` : base;
 
   const window = new BrowserWindow({
     width: 720,

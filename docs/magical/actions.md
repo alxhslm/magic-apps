@@ -317,6 +317,11 @@ and every reveal that arrives while it is open is held until the draft is finish
 Calendar refuses to leave the draft and bounces a load straight back to the editor. Editing in a window
 leaves the view free for the things that read it.
 
+Command-clicking **Create** does the same for a new event: it opens the editor in a window and skips the
+menu that control normally raises, because that menu exists to choose between an event and a task and
+the gesture asks for the window. Create has no label of its own, so it is matched through the `create`
+hook the app already drives it by, inside the drawer that scopes it.
+
 The edit control has no id, so it is found through `dom-labels.json` as `editEvent` rather than by
 matching English in code. That entry carries English labels only, so the modifier works on an English
 Calendar UI and not yet on others.

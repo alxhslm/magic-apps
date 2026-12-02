@@ -954,7 +954,7 @@ export class AccountsManager {
    * panel's own edit control, rather than the reveal path a link takes. The account
    * decides the session and the index, as it does for every other request here.
    */
-  public editEventInWindow(accountId: string, eid: string): void {
+  public editEventInWindow(accountId: string, eid?: string): void {
     const account = this.accounts.find((a) => a.id === accountId);
     if (!account) {
       log.warn(`No account ${accountId} to pop an event out of`);
@@ -1265,7 +1265,6 @@ export class AccountsManager {
   private receivePopoutRequests(): void {
     ipcMain.on(GCAL_EDIT_WINDOW_CHANNEL, (event, payload: { eid?: string }) => {
       const eid = payload?.eid;
-      if (!eid) return;
 
       const entry = [...this.pool.entries()].find(
         ([, view]) => viewIsAlive(view) && view.webContents === event.sender,
