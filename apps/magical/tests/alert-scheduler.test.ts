@@ -403,6 +403,20 @@ describe('AlertScheduler', () => {
     expect(fired.map((a) => a.event.id)).toEqual(['b1']);
   });
 
+  it('stops a waiting alert ringing for an account that has been removed', () => {
+    const { scheduler, fired } = makeScheduler();
+    scheduler.schedule('google:a', [
+      event({ id: 'a1', startTime: new Date(T0 + 6 * 60 * 60_000) }),
+    ]);
+    expect(vi.getTimerCount()).toBe(1);
+
+    scheduler.forget('google:a');
+    expect(vi.getTimerCount()).toBe(0);
+
+    vi.advanceTimersByTime(6 * 60 * 60_000);
+    expect(fired).toHaveLength(0);
+  });
+
   it('cannot snooze an alert belonging to a removed account', () => {
     const { scheduler } = makeScheduler();
     scheduler.schedule('google:a', [event({ id: 'a1' })]);
