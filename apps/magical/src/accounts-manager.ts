@@ -1405,11 +1405,11 @@ export class AccountsManager {
    * Reads the sidebar's calendar rows once it has drawn them.
    *
    * `did-finish-load` is the document settling, not the sidebar painting, and the rows this
-   * needs arrive some time after. A single wait has to guess: too short and a slow paint
-   * loses Birthdays and Tasks for the whole session, because an empty read returns early
-   * and nothing looks again; too long and every load pays it. Measured against the live
-   * app the rows are there within a few hundred milliseconds, so this looks at once and
-   * then backs off, reaching further than the fixed wait did while spending far less of it.
+   * needs arrive some time after. A single wait has to guess, and both guesses are wrong:
+   * too short and a slow paint loses Birthdays and Tasks for the whole session, because an
+   * empty read returns early and nothing looks again; too long and every load pays it. So
+   * we look at once and then back off, which reaches further than the fixed wait did while
+   * spending far less of it.
    */
   private async syncCalendarMetadataAfterPaint(accountId: string): Promise<void> {
     if (this.metadataSyncsInFlight.has(accountId)) return;

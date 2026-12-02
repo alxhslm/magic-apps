@@ -1263,8 +1263,8 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
    * The centre of a control, once a click there would land on it.
    *
    * A rectangle read while the panel is still sliding names a point the control has already
-   * left, and a click there closes the panel, which the confirmation reads as success. So
-   * the point is only returned once two consecutive checks agree and a click there would
+   * left, and a click there closes the panel, which the confirmation then reads as success.
+   * So we only return a point once two consecutive checks agree and a click there would
    * reach the control.
    */
   private async waitForClickablePoint(

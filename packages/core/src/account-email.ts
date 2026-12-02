@@ -35,16 +35,16 @@ export interface ReadAccountEmailOptions {
    *
    * A document that has finished loading has not necessarily drawn anything yet. Google's
    * account chip appears a moment after `did-stop-loading`, so the first look often finds
-   * nothing and a later one finds the address. Looking several times covers a slow first
-   * paint, and leaves no timer behind once the answer is found.
+   * nothing and a later one finds the address. We look several times to cover a slow first
+   * paint, and stop as soon as we have the answer so nothing is left running.
    */
   attempts?: number;
   /**
    * The wait after the first look; every later wait doubles.
    *
    * The chip is usually there shortly after the document settles, so one flat wait would
-   * make every load pay for the slowest. Waiting longer each time answers quickly when the
-   * page is quick, and still waits long enough when it is not.
+   * make every load pay for the slowest. We wait longer after each look: quick to answer
+   * when the page is quick, and still long enough when it is not.
    */
   delayMs?: number;
   /** The wait, injectable so a test does not spend the delay. */
