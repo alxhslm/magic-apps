@@ -37,6 +37,10 @@ magical://event?account=work-account&eid=c3RhdHVzX21lZXRpbmc=&at=2026-10-12T10:0
 - **Focus behaviour**: `reveal` raises and focuses the window before clicking the event chip. RSVP actions
   (`yes`, `no`, `maybe`) and `delete` execute silently against the view without focusing the window, matching
   notification triage semantics.
+- **Blocked reveals**: when the account's view holds an unsaved draft, Calendar will not leave the editor,
+  so the event opens in an editor window of its own instead and the reveal reports `popped`. Year and
+  schedule draw no chips, so there the event is revealed by loading `/r/<mode>?eid=<eid>`; see
+  [`actions.md`](actions.md#revealing-an-event).
 - An unknown action is rejected rather than silently opening the event.
 
 #### Which occurrence the `eid` names

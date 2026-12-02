@@ -243,8 +243,9 @@ failed rather than clicked into.
 The path is `/calendar/u/<n>/r/<mode>/<y>/<m>/<d>`, and the mode is reused from what the view already
 shows, so a link moves the user in time rather than out of their view. `pathForDate` reads the mode
 from the current path, or from `data-viewkey` when the path names none, which is how an account woken
-by a link resumes (`/calendar/u/<n>/r`). Year and schedule are the exception and fall back to a day:
-both render no `data-eventid` chips at all.
+by a link resumes (`/calendar/u/<n>/r`). A path that names no mode still falls back to a day. Year and
+schedule render no `data-eventid` chips at all, so they are answered by loading the eid instead; see
+[Revealing an event](#revealing-an-event).
 
 Full-screen Tasks draws no chip either, and no RSVP, delete or complete control. Reveal, RSVP, delete,
 complete and the toolbar's New Event therefore read the route first and leave `/r/tasks` for the
@@ -300,9 +301,9 @@ account's view. `calendar-preload.ts` catches the click in the capture phase and
 `data-eventid` to the main process, which opens `event-edit-window.ts`: a window on the account's session
 partition, with no preload, loading `/calendar/u/<n>/r/eventedit/<eid>`.
 
-The editor is a full-page route rather than a popover, so it fills the window and there is nothing to
-maintain: no injected controls and no styling. Editing happens in a window so an open editor never takes
-the account's view, which every reveal needs.
+The editor is a full-page route rather than a popover, so it fills the window: there is no control to
+inject and no layout to maintain. Editing happens in a window so an open editor never takes the account's
+view, which every reveal needs.
 
 The transparency that lets the calendar views show the window's vibrancy includes a rule for the Tasks
 route, which clears every ancestor of a tab panel. The editor's form and guests cards hold the Event
@@ -340,7 +341,7 @@ the event renames the window.
 A save in the window does not refresh the account's view: the poll picks the change up on its next pass,
 the same way a change made on another device arrives.
 
-### Serialising actions per account
+## Serialising actions per account
 
 `withAccountActionLock` queues background actions (`performRsvp`, `deleteEvent`, `completeTask`) per
 account id, so concurrent responses or deep links on the same account run in order rather than
@@ -356,8 +357,8 @@ event's `magical://` link and hands it to `CalendarService.openDeepLink`, which 
 background view is not laid out at the size its own rects describe, and a suspended view resumes straight
 to the event's date URL rather than reloading its old route first. `revealEvent` preserves the view mode,
 routes the document with `pushState` and clicks the event's chip, so the detail panel opens over the view
-the user already works in. `/r/eventedit/<eid>` is never used for a reveal, because that URL is the
-editor.
+the user already works in. A reveal never loads the editor's own URL into the view; when the view cannot
+be moved, the editor opens in a window of its own.
 
 Year and schedule are answered differently: neither draws event chips, so `revealEvent` loads
 `/r/<mode>?eid=<eid>` instead of routing. Calendar reads that eid while the document boots, opens the
@@ -371,12 +372,14 @@ The outcome says how far the reveal got:
 | Outcome    | Meaning                                                                           |
 | :--------- | :-------------------------------------------------------------------------------- |
 | `revealed` | the panel opened                                                                  |
+| `popped`   | the view held unsaved work, so the editor opened in a window of its own           |
 | `routed`   | the view is on the event's day and no panel opened                                |
-| `busy`     | the view holds unsaved work, so nothing was attempted                             |
 | `failed`   | no view, no grid, a route that never rendered, or an eid that resolves to nothing |
 
-A draft blocks the reveal: Calendar will not leave an editor, and a load returns to it with the draft
-intact, so the reveal is refused as `busy` rather than spent on a page that bounces back to the editor.
+A draft cannot be moved: Calendar will not leave an editor, and a load returns to it with the draft
+intact. The reveal therefore opens the event in a window of its own and reports `popped`, which leaves the
+draft alone and still shows the event. A link to the event already open in the editor reports `popped` too,
+and the second request focuses the window that is already open rather than opening another.
 
 An event with no `at` names the event but not where it sits, so `openDeepLink` asks the event cache;
 without that the link would drop the user on today.
