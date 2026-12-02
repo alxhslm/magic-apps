@@ -56,6 +56,21 @@ live instance is running, and will not launch anything: start the demo profile y
 once, and record. A take is a video of whatever is in that window, and it is a very easy file to
 publish by accident.
 
+It also moves the app's Space to the front before recording, and refuses unless the process is
+frontmost and the window is main. `screencapture -R` photographs whichever Space is on screen, so a
+window on another desktop records as whatever is there instead.
+
+### Launch clip
+
+`tools/video` is a Remotion timeline that composes those takes into the launch clip, together with
+the website's own renders where a still is enough. It is a separate npm project inside the repo, run
+from its own directory: `npm install`, then `npm run studio` to preview or `npm run render` to write
+`out/magimail.mp4`. Takes and panel images are copied into `tools/video/public/media/` by hand and
+gitignored, because they are tens of megabytes of input.
+
+Render stills of each beat before the full render. A layout fault costs seconds to fix in a still and
+a full pass to find otherwise.
+
 ### End-to-end tests
 
 `pnpm run test:e2e` spawns the unpackaged Electron binary, so the run shares the default userData

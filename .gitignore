@@ -57,3 +57,8 @@ website/src/assets/shot-*-magical.png
 # Real names, addresses and client strings the privacy gate refuses to commit.
 # The list itself must never be committed, or it leaks what it protects.
 .sensitive-terms
+
+# Launch clip: takes and renders are inputs, not artefacts.
+tools/video/node_modules/
+tools/video/public/media/
+tools/video/out/

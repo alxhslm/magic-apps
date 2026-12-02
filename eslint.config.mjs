@@ -16,6 +16,9 @@ export default tseslint.config(
       '**/coverage/**',
       '**/resources/extensions/**',
       '**/resources/**',
+      // Subagent workflow scripts run inside the agent harness, not under Node:
+      // their globals (`runs`, `emit`) are injected and `return` is top level.
+      'tools/video/review.js',
       // Agent worktrees are whole clones of the repo. Linting them reports
       // every finding twice and pins them to paths that are not the checkout.
       '.claude/worktrees/**',
