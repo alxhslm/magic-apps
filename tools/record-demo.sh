@@ -104,7 +104,36 @@ EOF
     exit 1
   fi
 
-  osascript -e "tell application \"System Events\" to tell process \"${process}\" to set frontmost to true" >/dev/null
+  # `screencapture -R` photographs the Space that is on screen, so a window on
+  # another Space records as whatever is there instead: a take of the editor
+  # rather than the app. Activating the app is what moves the Space; setting
+  # `frontmost` alone does not, and AXRaise is what makes the window key, which
+  # is what colours the traffic lights.
+  osascript <<EOF >/dev/null 2>&1 || true
+tell application "${process}" to activate
+delay 0.4
+tell application "System Events" to tell process "${process}"
+  set frontmost to true
+  perform action "AXRaise" of window 1
+end tell
+EOF
+
+  focused=false
+  for _ in 1 2 3 4 5 6; do
+    frontmost=$(osascript -e 'tell application "System Events" to get name of first process whose frontmost is true' 2>/dev/null || true)
+    key_window=$(osascript -e "tell application \"System Events\" to tell process \"${process}\" to get value of attribute \"AXMain\" of window 1" 2>/dev/null || true)
+    if [[ "$frontmost" == "$process" && "$key_window" == "true" ]]; then
+      focused=true
+      break
+    fi
+    sleep 0.5
+  done
+
+  if [[ "$focused" != true ]]; then
+    echo "${process} did not come to the front (frontmost: ${frontmost:-none}, window is main: ${key_window:-unknown})." >&2
+    echo "Bring it forward by hand, then run again: a take of a window behind another app records the other app." >&2
+    exit 1
+  fi
 
   bounds=$(osascript -e "tell application \"System Events\" to tell process \"${process}\" to get {position, size} of window 1" 2>/dev/null || true)
   if [[ -z "$bounds" ]]; then
