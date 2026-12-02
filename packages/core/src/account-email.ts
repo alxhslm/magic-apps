@@ -33,18 +33,18 @@ export interface ReadAccountEmailOptions {
   /**
    * How many looks before giving up until the next page load.
    *
-   * A settled document is not a painted one: Google's chrome arrives after
-   * `did-stop-loading`, so the chip is often missing on the first look and present a moment
-   * later. Enough looks, backing off, reach past a slow first paint without leaving a timer
-   * behind.
+   * A document that has finished loading has not necessarily drawn anything yet. Google's
+   * account chip appears a moment after `did-stop-loading`, so the first look often finds
+   * nothing and a later one finds the address. Looking several times covers a slow first
+   * paint, and leaves no timer behind once the answer is found.
    */
   attempts?: number;
   /**
    * The wait after the first look; every later wait doubles.
    *
-   * The chip is usually there shortly after the document settles, so a flat wait spent the
-   * whole interval on the common case to keep the same reach on the slow one. Backing off
-   * answers early when the page is quick and still reaches as far when it is not.
+   * The chip is usually there shortly after the document settles, so one flat wait would
+   * make every load pay for the slowest. Waiting longer each time answers quickly when the
+   * page is quick, and still waits long enough when it is not.
    */
   delayMs?: number;
   /** The wait, injectable so a test does not spend the delay. */
