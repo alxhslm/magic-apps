@@ -121,15 +121,44 @@ function titleScript(fallback: string, email: string | undefined): string {
  * produces the field at all, and an unbounded wait would leave a window on an error page
  * polling with nothing to dismiss it. After the bound the window closes.
  *
- * The absence is re-checked before closing, because a re-render can drop the field for a
+ * Leaving the editor's route is watched as well, and closes the window at once: Cancel, Save
+ * and the ✕ all navigate back to the calendar, and waiting for the field to disappear instead
+ * would paint the grid behind the closing window for the length of the re-check.
+ *
+ * The field's absence is re-checked before closing, because a re-render can drop it for a
  * frame; closing on that would throw away a draft.
  */
 const CLOSE_WITH_EDITOR_SCRIPT = `(() => {
   if (window.__magicalCloseWatch) return;
   window.__magicalCloseWatch = true;
   const FIELD = ${JSON.stringify(TITLE_FIELD)};
+  const ROUTE = '/r/eventedit';
   const MAX_TICKS = 40;
   let ticks = 0;
+  const leftTheEditor = () => !location.pathname.includes(ROUTE);
+  const closeOnRoute = () => {
+    if (leftTheEditor()) window.close();
+  };
+  // Google closes the editor with pushState, which fires no event, so the call itself is
+  // wrapped: the window closes in the same turn as the route change rather than a frame
+  // later with the calendar painted behind it.
+  const wrapHistory = (name) => {
+    const original = history[name];
+    if (typeof original !== 'function' || original.magicalWrapped) return;
+    const wrapped = function (...args) {
+      const result = original.apply(this, args);
+      closeOnRoute();
+      return result;
+    };
+    wrapped.magicalWrapped = true;
+    history[name] = wrapped;
+  };
+  wrapHistory('pushState');
+  wrapHistory('replaceState');
+  window.addEventListener('popstate', closeOnRoute);
+  window.addEventListener('hashchange', closeOnRoute);
+  // A backstop for a route change that goes through neither, cheap enough to leave running.
+  setInterval(closeOnRoute, 250);
   const observe = () => {
     const observer = new MutationObserver(() => {
       if (document.querySelector(FIELD)) return;

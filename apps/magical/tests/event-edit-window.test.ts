@@ -256,7 +256,21 @@ function standInPage({ startsWithField = true } = {}) {
       this.active = false;
     }
   }
-  const window = { close: vi.fn() } as { close: () => void; [key: string]: unknown };
+  const intervals: Array<() => void> = [];
+  let pathname = '/calendar/u/0/r/eventedit/abc';
+  const location = {
+    get pathname() {
+      return pathname;
+    },
+  };
+  const history = {
+    pushState: vi.fn(),
+    replaceState: vi.fn(),
+  };
+  const window = {
+    close: vi.fn(),
+    addEventListener: vi.fn(),
+  } as { close: () => void; [key: string]: unknown };
   const setTimeoutFake = (fn: () => void, ms: number) => {
     timers.push({ at: now + ms, run: fn });
     return timers.length as unknown as ReturnType<typeof setTimeout>;
@@ -266,6 +280,12 @@ function standInPage({ startsWithField = true } = {}) {
     window,
     document,
     observers,
+    intervals,
+    /** Moves the page to another route the way Google does, through history.pushState. */
+    navigateTo(path: string) {
+      pathname = path;
+      history.pushState({}, '', path);
+    },
     setField(present: boolean) {
       hasField = present;
     },
@@ -285,11 +305,23 @@ function standInPage({ startsWithField = true } = {}) {
       now = until;
     },
     run(script: string) {
-      new Function('document', 'MutationObserver', 'window', 'setTimeout', script)(
+      new Function(
+        'document',
+        'MutationObserver',
+        'window',
+        'setTimeout',
+        'setInterval',
+        'location',
+        'history',
+        script,
+      )(
         document,
         StandInObserver,
         window,
         setTimeoutFake,
+        (fn: () => void) => intervals.push(fn),
+        location,
+        history,
       );
     },
   };
@@ -321,6 +353,26 @@ describe('the editor window close watcher', () => {
 
     page.advance(1500);
     expect(page.window.close).toHaveBeenCalled();
+  });
+
+  it('closes the window the moment the route leaves the editor', async () => {
+    // Save, Cancel and the ✕ all navigate back to the calendar. Waiting for the field to go
+    // instead painted the grid behind the closing window.
+    const page = standInPage();
+    page.run(await closeWatcherScript());
+
+    page.navigateTo('/calendar/u/0/r/week');
+
+    expect(page.window.close).toHaveBeenCalled();
+  });
+
+  it('keeps the window while the route is still the editor', async () => {
+    const page = standInPage();
+    page.run(await closeWatcherScript());
+
+    page.navigateTo('/calendar/u/0/r/eventedit/abc');
+
+    expect(page.window.close).not.toHaveBeenCalled();
   });
 
   it('keeps the window when the field comes back', async () => {
