@@ -275,20 +275,12 @@ Delete and complete routes follow the same pattern. For recurring events and rec
 resulting scope dialog ("This event" / "This task") is confirmed by explicitly selecting the first
 radio option (the single instance) before submitting OK.
 
-The chip is clicked as an element. `clickEventChip` waits for the chip, finds the `role="button"` inside
-it and calls `button.click()`. Measured over CDP on 2026-11-30, Calendar acts on that: the click that
-opened the panel reported `isTrusted === false`, and an untrusted click closed the dialog too. An element
-click also cannot land on something else if the grid moves underneath it, and it needs neither the chip
-inside the viewport nor the view to hold focus, both of which a point click does. A chip in a grid that
-scrolls is routinely outside the viewport while the element itself is perfectly addressable.
-
-The trusted click survives on the controls whose effect cannot be undone. RSVP, delete and complete click
-a point through `sendInputEvent`, because a coordinate that has scrolled out from under one of those is
-worse than a click that does nothing. None of the three has been tested with an element click, so each
-keeps the trusted one until it is. `[data-eventid]` is a wrapper in day view and carries `role="button"` itself in
-week view, so the button is looked for in both positions. A task's chip is prefixed `ttb_` or named
-`tasks_<taskId>`, and a working location's is composed from `_WL_` and the entry's times and ids;
-`chipSelector` matches every form.
+The chip is clicked as an element: `clickEventChip` finds the `role="button"` inside it and calls
+`button.click()`, which Calendar acts on and which cannot land on something else when the grid moves
+underneath it. RSVP, delete and complete keep a trusted point click through `sendInputEvent`: a coordinate
+that has scrolled out from under one of those answers or deletes the wrong event, and none of the three has
+been tested with an element click. `chipSelector` covers the id forms a chip carries, including the `ttb_`
+prefix a task adds and the working-location form.
 
 An event's own detail panel carries its id too, so the panel answers a chip lookup as well as the chip
 does — and it sits over the chip it belongs to, where `elementFromPoint` returns the panel and the click
@@ -303,37 +295,28 @@ panel was open to begin with.
 
 ## Editing an event in its own window
 
-Command-clicking the pencil in an event's panel opens the editor in a window instead of in the account's
-view. `calendar-preload.ts` catches the click in the capture phase, checks for the modifier, and sends the
-panel's own `data-eventid` to the main process, which opens `event-edit-window.ts`: a window on the
-account's session partition with no preload, loading `/calendar/u/<n>/r/eventedit/<eid>`.
+Command-clicking an event panel's edit control opens Google's editor in a window instead of in the
+account's view. `calendar-preload.ts` catches the click in the capture phase and sends the panel's own
+`data-eventid` to the main process, which opens `event-edit-window.ts`: a window on the account's session
+partition, with no preload, loading `/calendar/u/<n>/r/eventedit/<eid>`.
 
-The window hosts Google's editor and nothing else. The editor is a full-page route rather than a popover,
-so it fills the window on its own and there is no view of ours to maintain: no injected controls, no
-styling, no lifting a panel out of the grid it is positioned against.
+The editor is a full-page route rather than a popover, so it fills the window and there is nothing to
+maintain: no injected controls and no styling. Editing happens in a window so an open editor never takes
+the account's view, which every reveal needs.
 
-The point is to keep editing out of the account's view. An editor opened there takes the whole document,
-and every reveal that arrives while it is open is held until the draft is finished or discarded, because
-Calendar refuses to leave the draft and bounces a load straight back to the editor. Editing in a window
-leaves the view free for the things that read it.
-
-Command-clicking **Create** does the same for a new event: it opens the editor in a window and skips the
-menu that control normally raises, because that menu exists to choose between an event and a task and
-the gesture asks for the window. Create has no label of its own, so it is matched through the `create`
-hook the app already drives it by, inside the drawer that scopes it.
-
-The edit control has no id, so it is found through `dom-labels.json` as `editEvent` rather than by
-matching English in code. That entry carries English labels only, so the modifier works on an English
-Calendar UI and not yet on others.
+Command-clicking **Create** opens the same window for a new event, skipping the menu that control raises:
+the menu exists to choose between an event and a task, and the gesture asks for the window. The edit
+control has no id, so it is found through `dom-labels.json` as `editEvent`. That entry carries English
+labels only, so the modifier works on an English Calendar UI and not yet on others. Create has no label
+at all, so it is matched through the `create` hook the app already drives it by, inside the drawer that
+scopes it.
 
 **Edit in New Window** is also on the context menu of an event in the companion sidebar and in the menu
 bar popover, beside **Open in Magical**. A plain click on either surface still reveals the event in the
-account's own view, which stays the default.
+account's own view.
 
-Two consequences worth knowing. There is no read-only window: the only pop-out is the editor, so a reveal
-that arrives mid-edit is still held rather than shown somewhere else. And a save in the window does not
-refresh the account's view; the poll picks the change up on its next pass, the same way a change made on
-another device arrives.
+A save in the window does not refresh the account's view: the poll picks the change up on its next pass,
+the same way a change made on another device arrives.
 
 ### Serialising actions per account
 
@@ -347,39 +330,38 @@ their new location.
 
 A reveal puts the event in front of the user inside its account's view. `tray.focusEvent` builds the
 event's `magical://` link and hands it to `CalendarService.openDeepLink`, which routes to
-`AccountsManager.revealEvent`. The account is switched and the window raised before revealing, because
-a background view is not laid out at the size its own rects describe; a previously suspended
-Calendar view resumes straight to the event's date URL instead of reloading its old route first.
-`revealEvent` preserves the view mode, routes the document with `pushState` and clicks the
-event's chip, so the detail panel opens over the view the user already works in. `/r/eventedit/<eid>`
-is never used for a reveal.
+`AccountsManager.revealEvent`. The account is switched and the window raised before revealing, because a
+background view is not laid out at the size its own rects describe, and a suspended view resumes straight
+to the event's date URL rather than reloading its old route first. `revealEvent` preserves the view mode,
+routes the document with `pushState` and clicks the event's chip, so the detail panel opens over the view
+the user already works in. `/r/eventedit/<eid>` is never used for a reveal, because that URL is the
+editor.
 
-Year and schedule are answered differently. Neither draws event chips, so a route inside one arrives with
-nothing to click, and `revealEvent` loads `/r/<mode>?eid=<eid>` instead. Calendar reads that eid while the
-document boots, opens the panel from it and drops it from the URL; a `pushState` carrying the same eid
-opens nothing, measured in six shapes. The load costs about a second against a hundred milliseconds for a
-route and a click, which is why it is confined to the two views that would otherwise show nothing at all.
-Year keeps its mode, because year is a grid mode. Schedule is not, so the view comes back in whichever
-grid mode the account last used: measured landing in day, week and year across runs, depending on what was
-open before. An eid Google no longer resolves lands on the user's default view with no panel, so that is
-reported as `failed` rather than `revealed`.
+Year and schedule are answered differently: neither draws event chips, so `revealEvent` loads
+`/r/<mode>?eid=<eid>` instead of routing. Calendar reads that eid while the document boots, opens the
+panel from it and drops it from the URL, and a `pushState` carrying the same eid opens nothing. The load
+costs about a second against a hundred milliseconds for a route and a click, which is why only these two
+views pay it. Year keeps its mode, because year is a grid mode. Schedule is not, so the view comes back
+in whichever grid mode the account last used.
 
-How far it got is reported rather than reduced to success or failure. `revealed` means the panel
-opened; `routed` means the view is on the event's day but the panel did not open; `busy` means an
-editor is open.
+The outcome says how far the reveal got:
 
-An open editor is held rather than followed, and the reason is Calendar's, not Magical's. Calendar keeps
-an unsaved event draft across a document load: a typed title survived a load to the grid, and the page
-came back to `/r/eventedit` with it. So a load neither loses the draft nor opens the event, because
-Calendar returns to the editor instead of showing the panel. Nothing is at risk either way, and the link
-is reported `busy` rather than spent on a page that will bounce back. An event with no `at` names the event but not where it sits; the cache is asked, and
-asking it is what keeps such a link working rather than dropping the user on today.
+| Outcome    | Meaning                                                                           |
+| :--------- | :-------------------------------------------------------------------------------- |
+| `revealed` | the panel opened                                                                  |
+| `routed`   | the view is on the event's day and no panel opened                                |
+| `busy`     | the view holds unsaved work, so nothing was attempted                             |
+| `failed`   | no view, no grid, a route that never rendered, or an eid that resolves to nothing |
 
-Open, by contrast, raises the main window and nothing else: `tray.openApp` shows and focuses the
-window, creating it if the app has none. Revealing from the tray raises the window too:
-`tray.focusEvent` hands the link over and then calls `app.focus({ steal: true })` with `show()` and
-`focus()`, because those two alone order windows within Magical and do not take focus from the app
-that has it.
+A draft blocks the reveal: Calendar will not leave an editor, and a load returns to it with the draft
+intact, so the reveal is refused as `busy` rather than spent on a page that bounces back to the editor.
+
+An event with no `at` names the event but not where it sits, so `openDeepLink` asks the event cache;
+without that the link would drop the user on today.
+
+`tray.openApp` shows and focuses the main window, creating it if the app has none. `tray.focusEvent`
+raises it as well and adds `app.focus({ steal: true })`, because `show()` and `focus()` alone order
+windows within Magical without taking focus from the app that has it.
 
 ## Reconciling the event cache
 
