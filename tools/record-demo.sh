@@ -166,6 +166,11 @@ if (( delay > 0 )); then
   printf '\n'
 fi
 
+# A cue the operator can hear, because the countdown is in a terminal they are
+# not looking at once the app has the focus. `screencapture -v` records no audio
+# unless asked, so the cue cannot end up in the take.
+afplay /System/Library/Sounds/Tink.aiff >/dev/null 2>&1 &
+
 screencapture -x -v -V"$seconds" -R"$region" -C -k "$out" || true
 
 if [[ ! -s "$out" ]]; then
