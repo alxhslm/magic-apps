@@ -2142,6 +2142,13 @@ export class CalendarService {
       void this.revealEvent(account.id, eid, at).then((outcome) => {
         if (outcome === 'revealed') return;
 
+        // The view was mid-edit, so the event opened in a window of its own. Nothing was
+        // dropped and the draft is untouched, which is what the press asked for.
+        if (outcome === 'popped') {
+          log.info(`Deep link opened ${account.id} in a window; the view was mid-edit`);
+          return;
+        }
+
         // Everything below is the link not working. Said out loud with the outcome
         // named, because from the outside they look identical -- the user pressed a
         // banner and the event did not open -- and the outcome is what says which of

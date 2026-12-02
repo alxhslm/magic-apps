@@ -79,7 +79,7 @@ export type RsvpOutcome = 'ok' | 'busy' | 'failed';
  * `routed` is the useful middle: the view is on the event's day, which is most of what
  * the user wanted, so it is worth leaving them there rather than loading a URL over it.
  */
-export type RevealOutcome = 'revealed' | 'routed' | 'busy' | 'failed';
+export type RevealOutcome = 'revealed' | 'routed' | 'popped' | 'busy' | 'failed';
 
 /**
  * Deletes partition directories no configured account uses.
@@ -265,6 +265,7 @@ export class AccountsManager {
         wake: (accountId, waitForLoad, destinationDate) =>
           this.wakeAccountForAction(accountId, waitForLoad, destinationDate),
         waitForPage: (view, timeoutMs) => this.waitForPage(view, timeoutMs),
+        openEditorWindow: (accountId, eid) => this.editEventInWindow(accountId, eid),
       },
       {
         getAccountContext: (accountId) => {

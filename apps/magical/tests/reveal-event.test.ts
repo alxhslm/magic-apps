@@ -203,26 +203,33 @@ describe('revealEvent', () => {
     expect(pushedPath(scripts)).toBe('/calendar/u/1/r/week/2026/9/17');
   });
 
-  it('leaves an open editor alone rather than routing out from under it', async () => {
+  it('opens the event in a window when the view is mid-edit, rather than routing out from under it', async () => {
     const { manager, accountId, scripts } = harness({ editing: true });
+    const opened = vi.spyOn(manager, 'editEventInWindow').mockReturnValue(undefined);
 
-    expect(await manager.revealEvent(accountId, 'EID', new Date(2026, 8, 17))).toBe('busy');
+    expect(await manager.revealEvent(accountId, 'EID', new Date(2026, 8, 17))).toBe('popped');
+
+    // The draft is left alone: nothing routed, and the event was shown somewhere else.
     expect(scripts.some((s) => s.includes('pushState'))).toBe(false);
+    expect(opened).toHaveBeenCalledWith(accountId, 'EID');
   });
 
-  it('holds a reveal from a chipless view while an editor is open', async () => {
-    // The chipless path is a document load, so it takes a draft with it where a route
-    // would have left it alone. The guard has to run before the load, not after it.
+  it('opens the event in a window from a chipless view while an editor is open', async () => {
+    // The chipless path is a document load, so it would take the draft with it. The guard
+    // has to run before the load, not after it, and the event goes to a window instead.
     const { manager, accountId, view } = harness({
       currentPath: '/calendar/u/0/r/year/2026/9/14',
       editing: true,
     });
+    const opened = vi.spyOn(manager, 'editEventInWindow').mockReturnValue(undefined);
 
-    expect(await manager.revealEvent(accountId, 'EID', new Date(2026, 8, 17))).toBe('busy');
+    expect(await manager.revealEvent(accountId, 'EID', new Date(2026, 8, 17))).toBe('popped');
 
-    // Waking the account loads its own resume URL, so what must not happen is the eid load.
+    // Waking the account loads its own resume URL, so what must not happen is the eid load
+    // into the view that holds the draft.
     const loads = vi.mocked(view.webContents.loadURL).mock.calls.map(([url]) => String(url));
     expect(loads.some((url) => url.includes('eid='))).toBe(false);
+    expect(opened).toHaveBeenCalledWith(accountId, 'EID');
   });
 
   it('keeps the view Calendar reports when the path does not name one', async () => {

@@ -2,8 +2,23 @@ import { BrowserWindow, nativeTheme } from 'electron';
 import { getGoogleSurfaceColor } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
 import { CALENDAR_BASE_URL } from './constants.js';
+import { domSelector } from './dom-labels.js';
 
 const log = createLogger('EventEditWindow');
+
+/**
+ * The chrome an editor window does not need.
+ *
+ * The app launcher and the companion rail belong to a window that browses a calendar;
+ * this one edits a single event. Both are hidden by the same hooks the account's own view
+ * uses, so the two windows agree about what Google's chrome is. Nothing here touches a
+ * background: the editor paints the surface it paints in the app's own view.
+ */
+const EDITOR_CHROME_CSS = `
+  #gbwa { display: none !important; }
+  ${domSelector('sidePanel')}:not(:has(iframe)) { display: none !important; }
+  div[role="navigation"] { display: none !important; }
+`;
 
 export interface EventEditWindowOptions {
   /** The event to edit, or nothing for a new one. */
@@ -64,10 +79,12 @@ export function openEventEditWindow(options: EventEditWindowOptions): BrowserWin
   const url = eid ? `${base}/${encodeURIComponent(eid)}` : base;
 
   const window = new BrowserWindow({
-    width: 720,
-    height: 820,
-    minWidth: 520,
-    minHeight: 480,
+    // The editor lays itself out at about 1035 wide and clips below that, measured on a
+    // live account, so the floor is that width rather than a comfortable guess.
+    width: 1080,
+    height: 880,
+    minWidth: 1040,
+    minHeight: 600,
     backgroundColor: getGoogleSurfaceColor(nativeTheme.shouldUseDarkColors),
     webPreferences: {
       partition,
@@ -77,6 +94,7 @@ export function openEventEditWindow(options: EventEditWindowOptions): BrowserWin
   });
 
   window.webContents.on('did-finish-load', () => {
+    void window.webContents.insertCSS(EDITOR_CHROME_CSS);
     const fallback = eid ? 'Event' : 'Create event';
     void window.webContents.executeJavaScript(titleScript(fallback, email)).catch(() => {});
   });

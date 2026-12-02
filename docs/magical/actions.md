@@ -304,6 +304,11 @@ The editor is a full-page route rather than a popover, so it fills the window an
 maintain: no injected controls and no styling. Editing happens in a window so an open editor never takes
 the account's view, which every reveal needs.
 
+Two things the window does do. It hides the app launcher and the companion rail, through the same hooks
+the account's own view uses, because they belong to a window that browses a calendar rather than one that
+edits a single event; it changes no background, so the editor paints what it paints in place. And its
+floor width is 1040, because the editor lays itself out at about 1035 and clips below that.
+
 Command-clicking **Create** opens the same window for a new event, skipping the menu that control raises:
 the menu exists to choose between an event and a task, and the gesture asks for the window. The edit
 control has no id, so it is found through `dom-labels.json` as `editEvent`. That entry carries English

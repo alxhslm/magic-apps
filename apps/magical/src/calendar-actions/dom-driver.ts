@@ -59,6 +59,9 @@ export interface DomActionHost {
   /** The view's document has finished loading. */
   waitForPage(view: WebContentsView, timeoutMs?: number): Promise<boolean>;
 
+  /** Opens an event's editor in a window of its own. */
+  openEditorWindow(accountId: string, eid: string): void;
+
   /** Follows a navigation and reports whether the view arrived. */
   onNavigated?(accountId: string, url: string): void;
 }
@@ -324,9 +327,10 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
       // on this failure path: a blank view answers the editor question with "unreadable",
       // which reads as busy, and that would strand every link to a sleeping account.
       if (await this.isBusyEditing(view)) {
-        log.info(`Reveal event on ${accountId} held: view is busy editing`);
+        log.info(`Reveal event on ${accountId}: view is mid-edit, opening it in a window`);
+        this.host.openEditorWindow(accountId, eid);
         release();
-        return 'busy';
+        return 'popped';
       }
       log.warn('Calendar did not finish loading; nothing to reveal into');
       release();
@@ -334,15 +338,19 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
     }
 
     // Same reasoning as an RSVP: a route change behind an open editor leaves the user
-    // with a discard prompt over a page that has already moved. A load does not get round
-    // it either. Measured, Calendar keeps an unsaved draft across a document load and
-    // returns to the editor, so an eid URL loaded while one is open bounces straight back
-    // to `/r/eventedit` with the draft intact and no panel. Nothing is at risk either way;
-    // the event simply cannot be shown until the draft is finished or discarded.
+    // with a discard prompt over a page that has already moved, and a load does not get
+    // round it either. Measured, Calendar keeps an unsaved draft across a document load
+    // and returns to the editor, so an eid URL loaded while one is open bounces straight
+    // back to `/r/eventedit` with the draft intact and no panel.
+    //
+    // The event is therefore opened in a window instead, which is the one place it can be
+    // shown without touching the draft. The user asked to see this event; refusing because
+    // something else is being edited answers a question they did not ask.
     if (await this.isBusyEditing(view)) {
-      log.info(`Reveal event on ${accountId} held: view is busy editing`);
+      log.info(`Reveal event on ${accountId}: view is mid-edit, opening it in a window`);
+      this.host.openEditorWindow(accountId, eid);
       release();
-      return 'busy';
+      return 'popped';
     }
 
     try {
