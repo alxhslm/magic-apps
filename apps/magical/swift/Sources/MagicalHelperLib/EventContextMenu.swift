@@ -22,7 +22,11 @@ public extension View {
             // Google's editor in a window of its own. Separate from Open in Magical
             // because it leaves the account's view as it is, which is the point when the
             // calendar is mid-edit and every reveal into it would be held.
-            if let onPopOut {
+            //
+            // Not offered on a task: the id a task carries is the `ttb_` form the grid chip
+            // uses, and Google answers that with an HTTP 500 rather than an editor. Measured,
+            // and the same reason Copy Event Link below skips tasks.
+            if !event.isTask, let onPopOut {
                 Button {
                     onPopOut(event)
                 } label: {
