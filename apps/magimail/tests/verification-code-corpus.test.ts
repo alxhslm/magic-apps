@@ -186,6 +186,21 @@ const CORPUS: CorpusTestCase[] = [
     from: 'Airbnb <automated@airbnb.com>',
     expected: { code: '492019', service: 'Airbnb' },
   },
+  {
+    name: 'G2A email verification token',
+    subject: 'Email verification',
+    snippet:
+      "World's Largest Marketplace for Digital Entertainment Email verification Email verification token is: 482910 Best wishes, G2A Team",
+    from: '"G2A.COM" <no-reply@g2a.com>',
+    expected: { code: '482910', service: 'G2A.COM' },
+  },
+  {
+    name: 'Verification token before trigger phrase',
+    subject: '482910 is your email verification token',
+    snippet: 'Enter this token to verify your email address.',
+    from: 'Example <no-reply@example.com>',
+    expected: { code: '482910', service: 'Example' },
+  },
 
   // --- Adversarial negatives (must return null) ---
   {
