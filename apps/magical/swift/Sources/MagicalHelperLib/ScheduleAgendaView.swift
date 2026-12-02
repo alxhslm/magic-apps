@@ -332,7 +332,8 @@ public struct ScheduleAgendaView: View {
                         onOpenUrl: onOpenUrl,
                         onRsvp: onRsvp,
                         onDeleteEvent: onDeleteEvent,
-                        onCompleteTask: onCompleteTask
+                        onCompleteTask: onCompleteTask,
+                        onPopOut: onPopOut
                     )
                 }
 

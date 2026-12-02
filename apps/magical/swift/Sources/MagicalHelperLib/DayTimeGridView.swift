@@ -17,6 +17,7 @@ public struct DayTimeGridView: View {
     public let onRsvp: ((TrayEvent, String) -> Void)?
     public let onDeleteEvent: ((TrayEvent) -> Void)?
     public let onCompleteTask: ((TrayEvent, Bool) -> Void)?
+    public let onPopOut: ((TrayEvent) -> Void)?
 
     @ObservedObject private var sidebarModel = SidebarModel.shared
     private var hourHeight: CGFloat {
@@ -34,7 +35,8 @@ public struct DayTimeGridView: View {
         onOpenUrl: ((String, String) -> Void)? = nil,
         onRsvp: ((TrayEvent, String) -> Void)? = nil,
         onDeleteEvent: ((TrayEvent) -> Void)? = nil,
-        onCompleteTask: ((TrayEvent, Bool) -> Void)? = nil
+        onCompleteTask: ((TrayEvent, Bool) -> Void)? = nil,
+        onPopOut: ((TrayEvent) -> Void)? = nil
     ) {
         self.date = date
         self.events = events
@@ -44,6 +46,7 @@ public struct DayTimeGridView: View {
         self.onRsvp = onRsvp
         self.onDeleteEvent = onDeleteEvent
         self.onCompleteTask = onCompleteTask
+        self.onPopOut = onPopOut
     }
 
     private var dayStart: Date {
@@ -144,6 +147,7 @@ public struct DayTimeGridView: View {
                                 onRsvp: onRsvp != nil ? { onRsvp?(item.event, $0) } : nil,
                                 onDelete: onDeleteEvent,
                                 onComplete: onCompleteTask,
+                                onPopOut: onPopOut,
                                 style: .grid,
                                 date: date,
                                 height: item.height

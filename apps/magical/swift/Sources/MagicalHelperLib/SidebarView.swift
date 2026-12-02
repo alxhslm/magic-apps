@@ -820,7 +820,8 @@ public struct DayFocusedEventsList: View {
                 onOpenUrl: { url, accountId in onAction?("sidebarOpenUrl", "\(accountId)|\(url)") },
                 onRsvp: { onAction?("sidebarRsvp", "\($0.accountId):\($0.id):\($1)") },
                 onDeleteEvent: { onAction?("sidebarDeleteEvent", "\($0.accountId):\($0.id)") },
-                onCompleteTask: { onAction?("sidebarCompleteTask", "\($0.accountId):\($0.id):\($1)") }
+                onCompleteTask: { onAction?("sidebarCompleteTask", "\($0.accountId):\($0.id):\($1)") },
+                onPopOut: { onAction?("sidebarPopOutEvent", $0.id) }
             )
             .frame(height: sidebarModel.gcalGridHeight > 100 ? sidebarModel.gcalGridHeight : nil)
             .frame(maxWidth: .infinity)
