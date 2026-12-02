@@ -34,7 +34,7 @@ import {
 import { layoutCalendarView, SIDEBAR_WIDTH } from './window-layout.js';
 import { uiString } from './strings.js';
 import { getCalendarCss, getCalendarSubframeCss } from './calendar-css.js';
-import { openEventEditWindow } from './event-edit-window.js';
+import { isEditableEid, openEventEditWindow } from './event-edit-window.js';
 import { isInternalUrl, openExternalUrl, withoutQuery } from './links.js';
 import { createAccount, loadAccounts, saveAccounts, type CalendarAccount } from './accounts.js';
 import { DOMCalendarMetadataProvider } from './calendar-provider.js';
@@ -912,16 +912,19 @@ export class AccountsManager {
     if (!wc.isLoading()) return true;
 
     return new Promise<boolean>((resolve) => {
-      const timer = setTimeout(() => resolve(false), timeoutMs);
-      timer.unref?.();
-      const finish = () => {
+      const done = (loaded: boolean) => {
         clearTimeout(timer);
-        wc.off('did-stop-loading', finish);
-        wc.off('destroyed', finish);
-        resolve(!wc.isDestroyed());
+        wc.off('did-stop-loading', onStop);
+        wc.off('destroyed', onStop);
+        resolve(loaded && !wc.isDestroyed());
       };
-      wc.once('did-stop-loading', finish);
-      wc.once('destroyed', finish);
+      const onStop = () => done(true);
+      // The timeout path detaches too, or a view that never loads keeps both listeners for
+      // the life of the window.
+      const timer = setTimeout(() => done(false), timeoutMs);
+      timer.unref?.();
+      wc.once('did-stop-loading', onStop);
+      wc.once('destroyed', onStop);
     });
   }
 
@@ -959,6 +962,10 @@ export class AccountsManager {
     const account = this.accounts.find((a) => a.id === accountId);
     if (!account) {
       log.warn(`No account ${accountId} to pop an event out of`);
+      return;
+    }
+    if (!isEditableEid(eid)) {
+      log.info('Event editor skipped an id Google will not load:', eid);
       return;
     }
     const index = this.accounts.indexOf(account);
@@ -1261,8 +1268,8 @@ export class AccountsManager {
    *
    * The sender decides which account this is, as with every other channel here: the view
    * is the account, and a renderer naming its own could name somebody else's. The
-   * partition comes from the account so the window is already signed in, and the index
-   * so it loads the same `/u/<n>` the view is on.
+   * partition comes from the account so the window is already signed in. The index is the
+   * account's position in the list, the same convention the pollers use.
    */
   private receivePopoutRequests(): void {
     ipcMain.on(GCAL_EDIT_WINDOW_CHANNEL, (event, payload: { eid?: string }) => {
@@ -1275,6 +1282,10 @@ export class AccountsManager {
 
       const account = this.accounts.find((a) => a.id === entry[0]);
       if (!account) return;
+      if (!isEditableEid(eid)) {
+        log.info('Event editor skipped an id Google will not load:', eid);
+        return;
+      }
 
       const index = this.accounts.indexOf(account);
       openEventEditWindow({

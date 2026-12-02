@@ -1,5 +1,5 @@
 import type { WebContentsView, WebFrameMain } from 'electron';
-import { CALENDAR_APP_URL } from '../constants.js';
+import { CALENDAR_APP_URL, CALENDAR_BASE_URL } from '../constants.js';
 import { DOM_DRIVE_PREAMBLE, viewIsAlive } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
 import { decodeEid } from '../event-links.js';
@@ -407,7 +407,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
     currentPath: string | null,
     mode: 'year' | 'schedule',
   ): Promise<RevealOutcome> {
-    const url = `https://calendar.google.com${calendarRoot(currentPath)}/${mode}?eid=${encodeURIComponent(eid)}`;
+    const url = `${CALENDAR_BASE_URL}${calendarRoot(currentPath)}/${mode}?eid=${encodeURIComponent(eid)}`;
     try {
       await view.webContents.loadURL(url);
     } catch (err) {
