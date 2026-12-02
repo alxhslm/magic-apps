@@ -160,9 +160,9 @@ div[role="navigation"] {
    The editor is excluded. Its form and guests cards hold the Event details tabs,
    so they are ancestors of a tab panel too, and clearing them left the form
    pasted onto the desktop. */
-body:not(:has(#xTiIn)) div[role="tabpanel"],
-body:not(:has(#xTiIn)) div:has([role="tabpanel"]),
-body:not(:has(#xTiIn)) div[role="tabpanel"] div:has(> iframe) {
+body:not(:has(${domSelector('eventTitle')})) div[role="tabpanel"],
+body:not(:has(${domSelector('eventTitle')})) div:has([role="tabpanel"]),
+body:not(:has(${domSelector('eventTitle')})) div[role="tabpanel"] div:has(> iframe) {
   background-color: transparent !important;
 }
 
@@ -241,7 +241,7 @@ div:has(> span[data-is-tooltip-wrapper] > button:is(${labelUnion('tasksTab')})) 
  * instead, because it has no vibrancy behind it.
  */
 const EDITOR_CSS = `
-html:has(#xTiIn) header[role="banner"] > div > div {
+html:has(${domSelector('eventTitle')}) header[role="banner"] > div > div {
   justify-content: flex-start !important;
   gap: 10px !important;
 }

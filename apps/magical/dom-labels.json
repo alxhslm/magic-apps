@@ -126,6 +126,10 @@
       "attrs": ["aria-label"],
       "match": "startsWith",
       "order": "first"
+    },
+    "eventTitle": {
+      "selectors": ["#xTiIn"],
+      "order": "first"
     }
   }
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getCalendarCss, getCalendarSubframeCss } from '../src/calendar-css.js';
+import { getCalendarCss, getCalendarSubframeCss, getEditorCss } from '../src/calendar-css.js';
 
 describe('getCalendarCss', () => {
   it('uses no Google class names', () => {
@@ -53,6 +53,12 @@ describe('getCalendarCss', () => {
     const css = getCalendarCss({ transparent: true });
     expect(css).toMatch(/div\[role="tabpanel"\][\s\S]*?background-color: transparent/);
     expect(css).toContain('body:not(:has(#xTiIn)) div:has([role="tabpanel"])');
+  });
+
+  it('hands the window the same editor text the account view injects', () => {
+    // Both windows read one definition, so the editor cannot look different in each.
+    expect(getEditorCss()).toContain('justify-content: flex-start');
+    expect(getCalendarCss({ transparent: true })).toContain(getEditorCss().trim());
   });
 
   it('leaves the editor alone, whose cards hold the Event details tabs', () => {
