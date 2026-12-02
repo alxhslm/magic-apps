@@ -8,14 +8,22 @@ import { domSelector } from './dom-labels.js';
 const log = createLogger('EventEditWindow');
 
 /**
- * The chrome this window does not need.
+ * What this window adds to the shared editor text.
  *
- * The account's own view carries the app's stylesheet, which hides the app launcher and
- * the companion rail according to the user's settings. This window carries no preload and
- * no stylesheet, so it hides them itself: they belong to a window that browses a calendar
- * rather than one that edits a single event.
+ * It paints Google's surface, because it has no vibrancy behind it to show: the window is
+ * an opaque panel and the desktop is not part of what it displays. The account's own view
+ * keeps the editor transparent, so moving between its grid and its editor does not repaint.
+ *
+ * It also hides the app launcher and the companion rail. The account's view hides those
+ * through the app's stylesheet and its settings; this window carries no preload and no
+ * stylesheet, so it hides them itself.
  */
 const POPOUT_CHROME_CSS = `
+  html,
+  body,
+  body > div:has([role="main"]) {
+    background-color: var(--gm3-sys-color-surface, #fff) !important;
+  }
   #gbwa { display: none !important; }
   ${domSelector('sidePanel')}:not(:has(iframe)) { display: none !important; }
   div[role="navigation"] { display: none !important; }

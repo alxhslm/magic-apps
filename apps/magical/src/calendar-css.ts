@@ -140,13 +140,10 @@ form[role="search"] {
  * near-white text over the desktop.
  */
 const TRANSPARENT_CSS = `
-/* The editor is excluded: it is a form, not a view, and it paints Google's own surface
-   so that it looks the same in the account's view as in its own window. */
-html:not(:has(#xTiIn)),
-body:not(:has(#xTiIn)) {
+html, body {
   background: transparent !important;
 }
-body:not(:has(#xTiIn)) > div:has([role="main"]) {
+body > div:has([role="main"]) {
   background-color: transparent !important;
 }
 header[role="banner"],
@@ -227,23 +224,19 @@ div:has(> span[data-is-tooltip-wrapper] > button:is(${labelUnion('tasksTab')})) 
 `;
 
 /**
- * How the event editor looks, in the account's view and in its own window alike.
+ * The event editor's header, in the account's view and in its own window alike.
  *
- * The surface is Google's own rather than the vibrancy the calendar views show: the editor
- * is a form, and a form over a blurred desktop reads as a mistake. Both windows inject this
- * same text, so there is one definition of the editor's appearance rather than two that
- * drift.
+ * In the editor the row is one group of controls, and Google lays it out `space-between`,
+ * which leaves about 270px of dead air between Save and the help icon at a full-width
+ * window. Both windows inject this same text, so there is one definition rather than two
+ * that drift.
  *
- * The header's icon cluster is pulled up against Save. In the editor that row is one group
- * of controls, and Google lays it out `space-between`, which leaves about 270px of dead air
- * between Save and the help icon at a full-width window.
+ * The surface is not set here. The account's view keeps the editor transparent like the
+ * views around it, because repainting the window when the editor opens is visible as a
+ * flash; the window `event-edit-window.ts` opens paints Google's own surface instead, as
+ * it has no vibrancy behind it to show.
  */
 const EDITOR_CSS = `
-html:has(#xTiIn),
-body:has(#xTiIn),
-body:has(#xTiIn) > div:has([role="main"]) {
-  background-color: var(--gm3-sys-color-surface, #fff) !important;
-}
 html:has(#xTiIn) header[role="banner"] > div > div {
   justify-content: flex-start !important;
   gap: 10px !important;

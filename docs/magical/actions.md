@@ -304,16 +304,15 @@ The editor is a full-page route rather than a popover, so it fills the window an
 maintain: no injected controls and no styling. Editing happens in a window so an open editor never takes
 the account's view, which every reveal needs.
 
-The editor looks the same in the window as it does in the account's view, because both inject the same
-`EDITOR_CSS` from `calendar-css.ts`. That text matches only while the editor is open, on the title field's
-`#xTiIn`, so the calendar views keep the vibrancy and the header layout they had: the editor is a form
-rather than a view, and it takes Google's own surface instead of the blurred desktop behind it. The same
-rule pulls the header's icon cluster up against Save, where Google's `space-between` layout leaves about
-270px of dead air at a full-width window.
+The window paints Google's own surface rather than the vibrancy behind the account's view: it is an opaque
+panel, and the desktop is not part of what it displays. The editor in the account's view stays transparent
+like the views around it, because repainting the window as the editor opens reads as a flash.
 
-The window also hides the app launcher and the companion rail, which the account's own view hides through
-its settings. Its floor width is 1040, because the editor lays itself out at about 1035 and clips below
-that.
+Both windows inject the same `EDITOR_CSS` from `calendar-css.ts` for the header, which pulls the icon
+cluster up against Save where Google's `space-between` layout leaves about 270px of dead air at a
+full-width window. The window adds what only it needs: the surface, and hiding the app launcher and the
+companion rail, which the account's view hides through the app's stylesheet and its settings. Its floor
+width is 1040, because the editor lays itself out at about 1035 and clips below that.
 
 Command-clicking **Create** opens the same window for a new event, skipping the menu that control raises:
 the menu exists to choose between an event and a task, and the gesture asks for the window. The edit
