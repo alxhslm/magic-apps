@@ -181,10 +181,71 @@ describe('AlertScheduler', () => {
     expect(fired).toHaveLength(0);
   });
 
-  it('leaves distant events unarmed for a later poll to pick up', () => {
-    const { scheduler } = makeScheduler();
+  it('fires a distant event on time without waiting for another poll', () => {
+    const { scheduler, fired } = makeScheduler();
     scheduler.schedule('src', [event({ startTime: new Date(T0 + 6 * 60 * 60_000) })]);
-    expect(scheduler.pending()).toHaveLength(0);
+
+    vi.advanceTimersByTime(6 * 60 * 60_000 - 5 * 60_000 - 1);
+    expect(fired).toHaveLength(0);
+    vi.advanceTimersByTime(1);
+    expect(fired).toHaveLength(1);
+    expect(fired[0].fireAt.getTime()).toBe(T0 + 6 * 60 * 60_000 - 5 * 60_000);
+  });
+
+  it('fires an alert that was beyond the horizon when the last poll saw it', () => {
+    // The battery cadence is fifteen minutes, so an alert due in eleven would be past its
+    // late tolerance by the next poll. Nothing polls in between here.
+    const { scheduler, fired } = makeScheduler();
+    const due = event({ startTime: new Date(T0 + 16 * 60_000) });
+    scheduler.schedule('src', [due]);
+
+    vi.advanceTimersByTime(11 * 60_000);
+    expect(fired).toHaveLength(1);
+    expect(fired[0].fireAt.getTime()).toBe(T0 + 11 * 60_000);
+
+    // The poll that follows finds it already fired, and does not ring it again.
+    vi.advanceTimersByTime(4 * 60_000);
+    scheduler.schedule('src', [due]);
+    expect(fired).toHaveLength(1);
+  });
+
+  it('promotes the next alert beyond the horizon when the first one fires', () => {
+    // Both are due between the last poll and the next, so only promoting the second keeps
+    // it on time; leaving it to the poll would drop it as late.
+    const { scheduler, fired } = makeScheduler();
+    scheduler.schedule('src', [
+      event({ id: 'a', startTime: new Date(T0 + 16 * 60_000) }),
+      event({ id: 'b', startTime: new Date(T0 + 17 * 60_000) }),
+    ]);
+
+    vi.advanceTimersByTime(12 * 60_000);
+    expect(fired.map((f) => f.event.id)).toEqual(['a', 'b']);
+    expect(fired.map((f) => f.fireAt.getTime())).toEqual([T0 + 11 * 60_000, T0 + 12 * 60_000]);
+  });
+
+  it('drops a waiting alert when the meeting leaves the window', () => {
+    const { scheduler, fired } = makeScheduler();
+    const far = event({ startTime: new Date(T0 + 6 * 60 * 60_000) });
+    scheduler.schedule('src', [far]);
+    expect(vi.getTimerCount()).toBe(1);
+
+    // Cancelled in Google, so it is absent from the next poll.
+    scheduler.schedule('src', []);
+    expect(vi.getTimerCount()).toBe(0);
+
+    vi.advanceTimersByTime(6 * 60 * 60_000);
+    expect(fired).toHaveLength(0);
+  });
+
+  it('carries a year of events on one timer per source', () => {
+    // The window reaches a year ahead. A re-check per event would be a wake-up per event
+    // every ten minutes, so only the nearest one is timed.
+    const { scheduler } = makeScheduler();
+    const events = Array.from({ length: 200 }, (_, i) =>
+      event({ id: `e${i}`, startTime: new Date(T0 + (i + 1) * 60 * 60_000) }),
+    );
+    scheduler.schedule('src', events);
+    expect(vi.getTimerCount()).toBe(1);
   });
 
   it('fires immediately for a meeting whose moment passed while asleep', () => {

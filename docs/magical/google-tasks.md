@@ -213,5 +213,5 @@ from there, reveal and the completion control alike.
 `reminders: [0]`, which is what a one-off task carries from the calendar wire: a task is due at a
 moment rather than starting at one, and the account's global lead would warn some minutes before
 that. Nothing else is needed, because an occurrence is an ordinary event to `AlertScheduler` from
-there, and `MAX_TIMER_MS` keeps the far ones unarmed until a later poll, exactly as it does for the
-occurrences of a recurring meeting.
+there, and a far one is held by `AlertScheduler` with a re-check timer rather than left to a later
+poll, exactly as the occurrences of a recurring meeting are.
