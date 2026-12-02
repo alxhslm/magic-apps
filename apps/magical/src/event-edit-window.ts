@@ -102,6 +102,30 @@ export function openEventEditWindow(options: EventEditWindowOptions): BrowserWin
     },
   });
 
+  /**
+   * Closes the window when the editor goes away.
+   *
+   * Cancel, Save and the editor's ✕ all end the editor without closing the window, which
+   * would leave a Calendar page behind in a window opened for one event. The title field is
+   * the one node always present while the editor is open, so its removal is the signal. It
+   * is watched rather than the route, because the editor also closes without navigating.
+   *
+   * The first tick waits for the field, so the window is not closed while the editor is
+   * still loading.
+   */
+  const CLOSE_WITH_EDITOR_SCRIPT = `(() => {
+  const watch = () => {
+    if (!document.querySelector('#xTiIn')) return setTimeout(watch, 300);
+    const observer = new MutationObserver(() => {
+      if (document.querySelector('#xTiIn')) return;
+      observer.disconnect();
+      window.close();
+    });
+    observer.observe(document.documentElement, { childList: true, subtree: true });
+  };
+  watch();
+})();`;
+
   window.webContents.on('did-finish-load', () => {
     // The same editor text the account's view injects, plus this window's own chrome.
     void window.webContents.insertCSS(`${POPOUT_CHROME_CSS}\n${getEditorCss()}`, {
@@ -109,6 +133,7 @@ export function openEventEditWindow(options: EventEditWindowOptions): BrowserWin
     });
     const fallback = eid ? 'Event' : 'Create event';
     void window.webContents.executeJavaScript(titleScript(fallback, email)).catch(() => {});
+    void window.webContents.executeJavaScript(CLOSE_WITH_EDITOR_SCRIPT).catch(() => {});
   });
 
   // The editor's own links are not this window's job: a page that leaves Calendar would
