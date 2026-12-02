@@ -28,9 +28,7 @@ describe('getCalendarCss', () => {
     // Measured on the live page: `html, body` are already transparent, and the
     // two elements painting opaque full-window are the shell (rgb(27,27,27))
     // and the grid. Clearing html/body alone changed nothing.
-    expect(getCalendarCss({ transparent: true })).toContain(
-      'body:not(:has(#xTiIn)) > div:has([role="main"])',
-    );
+    expect(getCalendarCss({ transparent: true })).toContain('body > div:has([role="main"])');
   });
 
   it('leaves the week grid opaque', () => {
@@ -54,7 +52,14 @@ describe('getCalendarCss', () => {
     // which carries no semantic attribute.
     const css = getCalendarCss({ transparent: true });
     expect(css).toMatch(/div\[role="tabpanel"\][\s\S]*?background-color: transparent/);
-    expect(css).toContain('div:has([role="tabpanel"])');
+    expect(css).toContain('body:not(:has(#xTiIn)) div:has([role="tabpanel"])');
+  });
+
+  it('leaves the editor alone, whose cards hold the Event details tabs', () => {
+    // Both cards behind the editor's form are ancestors of a tab panel, so an
+    // unscoped rule cleared them and the form looked pasted onto the desktop.
+    const css = getCalendarCss({ transparent: true });
+    expect(css).not.toMatch(/^div(\[role="tabpanel"\]|:has\(\[role="tabpanel"\]\))/m);
   });
 
   it('does not force an opaque background on the main region', () => {

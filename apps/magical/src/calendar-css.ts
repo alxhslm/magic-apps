@@ -143,10 +143,7 @@ const TRANSPARENT_CSS = `
 html, body {
   background: transparent !important;
 }
-/* The editor's form card is also a body-level div holding [role="main"], and clearing
-   it leaves the card invisible. The editor is excluded; the views are what this rule is
-   for. */
-body:not(:has(#xTiIn)) > div:has([role="main"]) {
+body > div:has([role="main"]) {
   background-color: transparent !important;
 }
 header[role="banner"],
@@ -158,10 +155,14 @@ div[role="navigation"] {
 /* Full-screen Tasks renders in a tab panel, not the week grid, so the shells
    above do not reach it. Google paints the panel, a class-named host around it
    and the iframe wrapper opaque; clearing all three lets vibrancy through. The
-   host carries no role or data attribute, hence :has. */
-div[role="tabpanel"],
-div:has([role="tabpanel"]),
-div[role="tabpanel"] div:has(> iframe) {
+   host carries no role or data attribute, hence :has.
+ 
+   The editor is excluded. Its form and guests cards hold the Event details tabs,
+   so they are ancestors of a tab panel too, and clearing them left the form
+   pasted onto the desktop. */
+body:not(:has(#xTiIn)) div[role="tabpanel"],
+body:not(:has(#xTiIn)) div:has([role="tabpanel"]),
+body:not(:has(#xTiIn)) div[role="tabpanel"] div:has(> iframe) {
   background-color: transparent !important;
 }
 

@@ -304,11 +304,11 @@ The editor is a full-page route rather than a popover, so it fills the window an
 maintain: no injected controls and no styling. Editing happens in a window so an open editor never takes
 the account's view, which every reveal needs.
 
-The transparency that lets the calendar views show the window's vibrancy is written for the app shell,
-which is a body-level div holding `[role="main"]`. The editor's form card is the same shape, so the rule
-skipped the editor while it is open; otherwise the card behind the form's tabs is cleared and the form
-looks pasted onto the desktop. The page behind the editor stays transparent, so the window never turns
-opaque on the way in and out of the grid.
+The transparency that lets the calendar views show the window's vibrancy includes a rule for the Tasks
+route, which clears every ancestor of a tab panel. The editor's form and guests cards hold the Event
+details tabs, so that rule reached them too and cleared their backgrounds, leaving the form pasted onto the
+desktop. It now skips the editor while the editor is open. The page behind the editor stays transparent, so
+the window does not turn opaque on the way in and out of the grid.
 
 The window that hosts the editor alone paints Google's own surface, because it has no vibrancy behind it to
 show. Both windows inject the same `EDITOR_CSS` for the header, which pulls the icon cluster up against
