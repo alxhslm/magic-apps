@@ -128,7 +128,7 @@ Join is drawn as the hero band draws it, `Label("Join", systemImage: "video.fill
 rounded rect, so the glyph leads the verb. **Only the hero carries one.** The popover puts a Join on
 an agenda row too, but only while the pointer is over it, and a widget has no hover.
 
-**Quick Add is `magical://quick-add`**, and it draws `calendar.badge.plus`, unfilled, which is the
+**Quick Add is `magical://create`**, and it draws `calendar.badge.plus`, unfilled, which is the
 icon and the presentation the popover's header already uses. A bare `+` names an action that could add
 anything, and a widget header has no other label to say what.
 
@@ -138,7 +138,7 @@ carries its `eid`, so each event reaches the snapshot with `buildEventLink`'s an
 where it did not. A day cell in the grid uses the second shape with the snapshot's `activeAccountId`,
 because a day belongs to no account and `magical://date` needs one.
 
-`magical://quick-add` and `magical://open` name no event and carry no account, so `parseEventLink`
+`magical://create` and `magical://open` name no event and carry no account, so `parseEventLink`
 refuses them by design. `main.ts` answers both in `handleWidgetLink` before the link reaches
 `openDeepLink`.
 

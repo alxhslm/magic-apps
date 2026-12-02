@@ -9,13 +9,29 @@ public extension View {
         onOpenUrl: ((String, String) -> Void)? = nil,
         onRsvp: ((String) -> Void)? = nil,
         onDelete: ((TrayEvent) -> Void)? = nil,
-        onComplete: ((TrayEvent, Bool) -> Void)? = nil
+        onComplete: ((TrayEvent, Bool) -> Void)? = nil,
+        onPopOut: ((TrayEvent) -> Void)? = nil
     ) -> some View {
         contextMenu {
             Button {
                 onSelect()
             } label: {
                 Label("Open in Magical", systemImage: "arrow.up.forward.app")
+            }
+
+            // Google's editor in a window of its own. Separate from Open in Magical
+            // because it leaves the account's view as it is, which is the point when the
+            // calendar is mid-edit and every reveal into it would be held.
+            //
+            // Not offered on a task: the id a task carries is the `ttb_` form the grid chip
+            // uses, and Google answers that with an HTTP 500 rather than an editor. Measured,
+            // and the same reason Copy Event Link below skips tasks.
+            if !event.isTask, let onPopOut {
+                Button {
+                    onPopOut(event)
+                } label: {
+                    Label("Edit in New Window", systemImage: "square.and.pencil")
+                }
             }
 
             // Completing is what a task is for, so it sits first, where Google's own task

@@ -87,7 +87,7 @@ other's deep link:
 | `calendar.google.com/…?eid=<eid>`                               | `magical://event?eid=<eid>&action=reveal`                                     |
 | `calendar.google.com/calendar/event?action=RESPOND&eid=…&rst=1` | `magical://event?eid=…&action=yes` (also `rst=2` -> `no`, `rst=3` -> `maybe`) |
 | `calendar.google.com/…/r/search?q=<query>`                      | `magical://search?q=<query>`                                                  |
-| `calendar.google.com/calendar/render?action=TEMPLATE…`          | `magical://quick-add?text=…&dates=…`                                          |
+| `calendar.google.com/calendar/render?action=TEMPLATE…`          | `magical://create?text=…&dates=…`                                             |
 | `tasks.google.com/…`                                            | `magical://tasks`                                                             |
 | Other Calendar URLs (settings, etc.)                            | `magical://navigate?url=…`                                                    |
 
@@ -96,8 +96,8 @@ When the originating account's email is known, `openExternalUrl` passes `account
 deep link. Both apps resolve `account` by internal id or verified email, activating the matching
 account. When multiple accounts exist and `account` is omitted for a specific thread
 (`magimail://thread/<id>`), event (`magical://event?eid=...`), calendar-source link
-(`magimail://navigate?url=...extsrc=cal...`), or external template quick-add
-(`magical://quick-add`), the app prompts with an account selector dialog rather than guessing
+(`magimail://navigate?url=...extsrc=cal...`), or external template create
+(`magical://create`), the app prompts with an account selector dialog rather than guessing
 the active account. Generic routes (`open`, `inbox`, `search`, `tasks`, `date`, `snoozed`) fall back to the
 active account.
 

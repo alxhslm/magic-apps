@@ -18,6 +18,7 @@ const HOOK_ACTIONS = [
   'rsvpNo',
   'rsvpMaybe',
   'sidePanel',
+  'eventTitle',
 ] as const;
 
 /** Every action the map defines that resolves through a localised label. */
@@ -30,6 +31,7 @@ const LABEL_ACTIONS = [
   'back',
   'settings',
   'tasksTab',
+  'editEvent',
 ] as const;
 
 /**
@@ -41,6 +43,7 @@ const LABEL_ACTIONS = [
  */
 const AUTHORED_IDS = [
   '#xDetDlgCloseBu',
+  '#xTiIn',
   '#xDetDlgDelBu',
   '#xRsvpYesBu',
   '#xRsvpNoBu',
@@ -165,6 +168,7 @@ describe('dom-labels.json', () => {
       searchInput: 'only',
       back: 'only',
       closeEventDialog: 'only',
+      editEvent: 'only',
       deleteEvent: 'only',
       confirmScope: 'only',
       scopeInstance: 'first',
@@ -178,6 +182,7 @@ describe('dom-labels.json', () => {
       settings: 'first',
       sidePanel: 'first',
       tasksTab: 'first',
+      eventTitle: 'first',
     };
     for (const [name, action] of Object.entries(DOM_ACTION_MAP.actions)) {
       expect(action.order, name).toBe(expected[name]);

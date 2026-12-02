@@ -11,7 +11,7 @@ Magical registers the native macOS `magical://` URL scheme, allowing you to trig
 | :-------------------- | :------------------------------------------------ | :-------------------------------------------------------------------------------------- |
 | `magical://open`      | `account`                                         | Brings the main Magical calendar window to the front.                                   |
 | `magical://navigate`  | `url`, `account`                                  | Navigates the calendar view to a specific Google Calendar or Tasks URL.                 |
-| `magical://quick-add` | `text`, `dates`, `details`, `location`, `account` | Opens the event creation modal, prefilled when event fields are present.                |
+| `magical://create`    | `text`, `dates`, `details`, `location`, `account` | Opens the new event in its own window, prefilled when event fields are present.         |
 | `magical://tasks`     | `account`                                         | Opens the full-screen Tasks view.                                                       |
 | `magical://date`      | `at`, `account`                                   | Navigates the calendar to a specific date (e.g. `2026-11-01`).                          |
 | `magical://search`    | `q` or `query`, `account`                         | Searches events and meetings across your schedules.                                     |
@@ -32,13 +32,13 @@ When a meeting link carries an RSVP action (`action=yes`, `action=no` or `action
 ### Open New Event Composer
 
 ```sh
-open "magical://quick-add"
+open "magical://create"
 ```
 
 With event fields, the composer opens prefilled:
 
 ```sh
-open "magical://quick-add?text=Standup&dates=20261105T090000Z/20261105T091500Z&location=Room"
+open "magical://create?text=Standup&dates=20261105T090000Z/20261105T091500Z&location=Room"
 ```
 
 ### Open Google Tasks
@@ -89,13 +89,13 @@ open "magical://import?file=%2FUsers%2Falex%2FDownloads%2Fmeeting.ics&account=wo
 
 1. Open the **Shortcuts** app on macOS.
 2. Create a new shortcut and add the **Open URL** action.
-3. Enter your formatted `magical://` link (such as `magical://quick-add`).
+3. Enter your formatted `magical://` link (such as `magical://create`).
 4. Bind this shortcut to a global hotkey or macOS menu bar item.
 
 ### Raycast & Alfred
 
 - In **Raycast**, create a **Quicklink** with the URL `magical://search?q={query}` to query Google Calendar instantly from your launcher.
-- In **Alfred**, create a keyword trigger to launch `magical://quick-add`.
+- In **Alfred**, create a keyword trigger to launch `magical://create`.
 
 ## Opening Links
 

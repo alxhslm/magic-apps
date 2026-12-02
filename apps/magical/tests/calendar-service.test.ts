@@ -257,7 +257,7 @@ describe('openDeepLink', () => {
   const account = { id: 'acct', name: 'Work', partition: 'p', color: '#000' };
   const link = 'magical://event?account=acct&eid=ABC&at=2026-09-15T09%3A00%3A00.000Z';
 
-  function serviceWithReveal(outcome: 'revealed' | 'routed' | 'busy' | 'failed') {
+  function serviceWithReveal(outcome: 'revealed' | 'popped' | 'routed' | 'failed') {
     const navigate = vi.fn();
     const reveal = vi.fn(() => Promise.resolve(outcome));
     const service = new CalendarService(
@@ -279,12 +279,13 @@ describe('openDeepLink', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
-  it('leaves an open editor alone rather than navigating out from under it', async () => {
-    const { service, navigate, reveal } = serviceWithReveal('busy');
+  it('opens the event in a window when the view is mid-edit, without navigating', async () => {
+    const { service, navigate, reveal } = serviceWithReveal('popped');
 
     service.openDeepLink(link);
     await vi.waitFor(() => expect(reveal).toHaveBeenCalled());
 
+    // The draft is untouched and the window is the answer, so nothing moves the view.
     expect(navigate).not.toHaveBeenCalled();
   });
 

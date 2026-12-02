@@ -1,5 +1,5 @@
 import type { WebContentsView, WebFrameMain } from 'electron';
-import { CALENDAR_APP_URL } from '../constants.js';
+import { CALENDAR_APP_URL, CALENDAR_BASE_URL } from '../constants.js';
 import { DOM_DRIVE_PREAMBLE, viewIsAlive } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
 import { decodeEid } from '../event-links.js';
@@ -58,6 +58,9 @@ export interface DomActionHost {
 
   /** The view's document has finished loading. */
   waitForPage(view: WebContentsView, timeoutMs?: number): Promise<boolean>;
+
+  /** Opens an event's editor in a window of its own, and says whether it opened. */
+  openEditorWindow(accountId: string, eid: string): boolean;
 
   /** Follows a navigation and reports whether the view arrived. */
   onNavigated?(accountId: string, url: string): void;
@@ -292,6 +295,9 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
    * user works in week view is a worse answer than arriving in the week that contains
    * the event. The path is left where the event is, unlike `performRsvp`, which restores
    * it: being taken to the event is the whole point of following the link.
+   *
+   * Year and schedule are the exception, and are answered by the eid URL instead: they
+   * draw no chips, so the route-then-click path would arrive with nothing to click.
    */
   public async revealEvent(
     _view: WebContentsView | undefined,
@@ -316,25 +322,45 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
     // from a banner, which is exactly when the user has not been looking at the account.
     // Routing a blank document succeeds and then finds nothing.
     if (!(await this.waitForCalendarGrid(view, accountId))) {
+      // A view sitting in the editor has no grid to wait for either, and calling that a
+      // page that never loaded sends the user looking for the wrong problem. Asked only
+      // on this failure path: a blank view answers the editor question with "unreadable",
+      // which reads as busy, and that would strand every link to a sleeping account.
+      if (await this.isBusyEditing(view)) {
+        log.info(`Reveal event on ${accountId}: view is mid-edit, opening it in a window`);
+        release();
+        // An id Google's editor refuses opens nothing, so the link failed rather
+        // than being answered.
+        return this.host.openEditorWindow(accountId, eid) ? 'popped' : 'failed';
+      }
       log.warn('Calendar did not finish loading; nothing to reveal into');
       release();
       return 'failed';
     }
 
     // Same reasoning as an RSVP: a route change behind an open editor leaves the user
-    // with a discard prompt over a page that has already moved.
+    // with a discard prompt over a page that has already moved, and a load does not get
+    // round it either. Measured, Calendar keeps an unsaved draft across a document load
+    // and returns to the editor, so an eid URL loaded while one is open bounces straight
+    // back to `/r/eventedit` with the draft intact and no panel.
+    //
+    // The event is therefore opened in a window instead, which is the one place it can be
+    // shown without touching the draft. The user asked to see this event; refusing because
+    // something else is being edited answers a question they did not ask.
     if (await this.isBusyEditing(view)) {
-      log.info(`Reveal event on ${accountId} held: view is busy editing`);
+      log.info(`Reveal event on ${accountId}: view is mid-edit, opening it in a window`);
       release();
-      return 'busy';
+      // An id Google's editor refuses opens nothing, so the link failed rather
+      // than being answered.
+      return this.host.openEditorWindow(accountId, eid) ? 'popped' : 'failed';
     }
 
     try {
-      const path = this.pathForDate(
-        await this.currentPath(view),
-        at,
-        await this.currentViewMode(view),
-      );
+      const currentPath = await this.currentPath(view);
+      const chipless = await this.chiplessMode(view, currentPath);
+      if (chipless) return await this.revealByEidUrl(view, accountId, eid, currentPath, chipless);
+
+      const path = this.pathForDate(currentPath, at, await this.currentViewMode(view));
       if (!(await this.routeTo(view, path))) {
         log.warn(`Could not route to ${path}`);
         return 'failed';
@@ -359,6 +385,45 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
     } finally {
       release();
     }
+  }
+
+  /**
+   * Opens an event's panel by loading the eid URL, for the views that draw no chips.
+   *
+   * Calendar reads `?eid=` while the document boots, opens the panel from it and then
+   * drops it from the URL, so this is a document load and nothing else: `pushState` with
+   * the same eid opens nothing, measured in six shapes. That makes it worth its cost only
+   * where there is no chip to click, and there the alternative is not showing the event
+   * at all. Measured at about a second, against a hundred milliseconds for a route and a
+   * click, and it keeps the mode where the mode is a grid one: year view stays year.
+   * Schedule is not a grid mode, so the view comes back in whichever grid mode the
+   * account last used, measured landing in week and in year from two different runs.
+   *
+   * An eid that no longer resolves lands on the user's default view with no panel, which
+   * is why the outcome is reported rather than assumed.
+   */
+  private async revealByEidUrl(
+    view: WebContentsView,
+    accountId: string,
+    eid: string,
+    currentPath: string | null,
+    mode: 'year' | 'schedule',
+  ): Promise<RevealOutcome> {
+    const url = `${CALENDAR_BASE_URL}${calendarRoot(currentPath)}/${mode}?eid=${encodeURIComponent(eid)}`;
+    try {
+      await view.webContents.loadURL(url);
+    } catch (err) {
+      log.error(`Reveal event on ${accountId}: loading the eid URL failed`, err);
+      return 'failed';
+    }
+
+    if (await this.waitFor(view, '[role="dialog"]')) {
+      log.info(`Reveal event on ${accountId}: revealed dialog from the eid URL`);
+      return 'revealed';
+    }
+
+    log.warn(`Reveal event on ${accountId}: the eid URL opened no panel`);
+    return 'failed';
   }
 
   /**
@@ -407,6 +472,19 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
   }
 
   /**
+   * The raw `data-viewkey` Calendar reports, or null when it reports none.
+   */
+  private async viewKey(view: WebContentsView): Promise<string | null> {
+    try {
+      return await view.webContents.executeJavaScript(`
+        (document.querySelector('[data-viewkey]') || {}).dataset?.viewkey ?? null
+      `);
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * The view Calendar is rendering, as a route segment.
    *
    * Read from `data-viewkey` rather than from the title, which is a localised date
@@ -415,14 +493,33 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
    * rather than to one where there is nothing to click.
    */
   private async currentViewMode(view: WebContentsView): Promise<string | undefined> {
-    try {
-      const key: string | null = await view.webContents.executeJavaScript(`
-        (document.querySelector('[data-viewkey]') || {}).dataset?.viewkey ?? null
-      `);
-      return key ? VIEW_KEY_PATHS[key] : undefined;
-    } catch {
-      return undefined;
-    }
+    const key = await this.viewKey(view);
+    return key ? VIEW_KEY_PATHS[key] : undefined;
+  }
+
+  /**
+   * The chipless view the account is in, if it is in one.
+   *
+   * Year draws marks on a density map and schedule draws rows, so neither has a
+   * `[data-eventid]` to click and a route inside one leaves nothing to open. A reveal
+   * answers them with the `?eid=` URL instead, which opens the panel as the document
+   * loads and keeps the mode the user was in.
+   *
+   * The path is read first because it is ground truth and costs no round trip. The view
+   * key answers for the view an account resumes into, whose path names no mode and whose
+   * default view is a user setting.
+   */
+  private async chiplessMode(
+    view: WebContentsView,
+    currentPath: string | null,
+  ): Promise<'year' | 'schedule' | null> {
+    const fromPath = /\/r\/(year|schedule)\b/.exec(currentPath ?? '')?.[1];
+    if (fromPath === 'year' || fromPath === 'schedule') return fromPath;
+
+    const key = await this.viewKey(view);
+    if (key === 'YEAR') return 'year';
+    if (key === 'SCHEDULE') return 'schedule';
+    return null;
   }
 
   /**
@@ -960,29 +1057,22 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
   }
 
   /**
-   * Clicks an event's chip, reporting whether the chip was there at all.
+   * Opens an event by clicking its chip, reporting whether the chip was there at all.
    *
-   * Finding the chip and the panel opening are separate failures with separate causes —
-   * the wrong day versus a click Calendar ignored — so the caller is told which.
-   */
-  /**
-   * Opens an event by clicking its chip.
-   *
-   * The click is a real input event, the same way an RSVP reply and a delete are sent.
-   * `button.click()` is ignored: Calendar's chip handler acts on trusted input only,
-   * so a synthetic click leaves the page exactly as it was, and the caller reports a
-   * panel that never opened.
-   *
-   * Clicking a point rather than an element means the point has to be the right one.
-   * Calendar draws an event as several nodes in a grid that scrolls independently, so
-   * a chip's coordinates are routinely outside the viewport while the element itself
-   * is perfectly addressable, and a click landing there opens whatever is drawn at
-   * that spot instead. The chip is scrolled into view first, and a centre still
-   * outside the viewport is refused rather than clicked.
+   * Clicked as an element rather than at a point. Calendar acts on a synthetic click
+   * here: the click that opened the panel in a live test reported `isTrusted === false`,
+   * so the trusted-input rule this used to follow does not hold for the chip. An element
+   * click also cannot land on something else if the grid moves underneath it, which is
+   * what makes a coordinate click dangerous in a view that scrolls, and it needs neither
+   * the chip inside the viewport nor the view to hold focus, both of which a point click
+   * does.
    *
    * Where the role sits depends on the view, so all three positions are tried. In day
-   * view the chip is a wrapper and the button is inside it; in week view the chip
-   * carries `role="button"` itself.
+   * view the chip is a wrapper and the button is inside it; in week view the chip carries
+   * `role="button"` itself.
+   *
+   * Finding the chip and the panel opening are separate failures with separate causes,
+   * the wrong day versus a click Calendar ignored, so the caller is told which.
    */
   private async clickEventChip(view: WebContentsView, eid: string): Promise<boolean> {
     const selector = chipSelector(eid);
@@ -992,54 +1082,25 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
       return false;
     }
 
-    let point: { x: number; y: number } | null;
     try {
-      point = await view.webContents.executeJavaScript(`
+      const clicked: boolean = await view.webContents.executeJavaScript(`
         (() => {
           for (const chip of document.querySelectorAll(${JSON.stringify(selector)})) {
             const button = chip.matches('[role="button"]')
               ? chip
               : chip.querySelector('[role="button"]') ?? chip.closest('[role="button"]');
             if (!button) continue;
-
-            // No frame or timer wait after this: the default scroll is synchronous, so
-            // layout is settled by the time getBoundingClientRect() is asked.
-            button.scrollIntoView({ block: 'center', inline: 'nearest' });
-            const rect = button.getBoundingClientRect();
-            const x = Math.round(rect.left + rect.width / 2);
-            const y = Math.round(rect.top + rect.height / 2);
-            const onScreen =
-              rect.width > 0 && rect.height > 0 &&
-              x >= 0 && y >= 0 && x <= window.innerWidth && y <= window.innerHeight;
-
-            // What is actually drawn at that point. A rect inside the viewport is
-            // not proof the chip is what a click there would reach: another chip,
-            // an overlay or a popup can sit on top, and this event's own panel is
-            // the one thing a click must never land on by accident.
-            const hit = onScreen ? document.elementFromPoint(x, y) : null;
-            const hitsChip = hit !== null && (button.contains(hit) || hit.contains(button));
-
-            return onScreen && hitsChip ? { x, y } : null;
+            button.click();
+            return true;
           }
-          return null;
+          return false;
         })();
       `);
+      if (!clicked) log.warn('Found no button inside the event chip to click');
+      return Boolean(clicked);
     } catch {
       return false;
     }
-
-    if (!point) {
-      log.warn('No event chip on screen to click');
-      return false;
-    }
-
-    // A click into an unfocused view is spent focusing it and never reaches the page,
-    // so the view has to be focused first or the chip swallows exactly the click that
-    // matters. A view woken for a link is never focused, which is why this shows up
-    // there and not when the same event is opened from a calendar already in use.
-    view.webContents.focus();
-    this.sendTrustedClick(view, point.x, point.y);
-    return true;
   }
 
   /**

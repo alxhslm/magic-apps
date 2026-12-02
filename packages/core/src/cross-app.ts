@@ -226,7 +226,7 @@ function calendarDeepLink(url: URL): string {
       const value = url.searchParams.get(key);
       if (value) fields.set(key, value);
     }
-    return `magical://quick-add?${fields.toString()}`;
+    return `magical://create?${fields.toString()}`;
   }
 
   const query = url.searchParams.get('q');

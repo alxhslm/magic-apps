@@ -88,7 +88,7 @@ Shortcut can act on a named event without one. Clicking an event in the popover 
 it builds the event's link and hands it to `CalendarService.openDeepLink`.
 
 `event-links.ts` builds the event forms (`magical://event` and fallback `magical://date`), while `main.ts`
-dispatches search (`magical://search`) and widget shortcuts (`magical://quick-add`, `magical://open`).
+dispatches search (`magical://search`) and widget shortcuts (`magical://create`, `magical://open`).
 The full route taxonomy, parameters and cold-launch queueing are documented in [`deep-links.md`](deep-links.md).
 
 `action` names what to do with the event, and defaults to `reveal`. An event link also takes `yes`,
@@ -243,8 +243,9 @@ failed rather than clicked into.
 The path is `/calendar/u/<n>/r/<mode>/<y>/<m>/<d>`, and the mode is reused from what the view already
 shows, so a link moves the user in time rather than out of their view. `pathForDate` reads the mode
 from the current path, or from `data-viewkey` when the path names none, which is how an account woken
-by a link resumes (`/calendar/u/<n>/r`). Year and schedule are the exception and fall back to a day:
-both render no `data-eventid` chips at all.
+by a link resumes (`/calendar/u/<n>/r`). A path that names no mode still falls back to a day. Year and
+schedule render no `data-eventid` chips at all, so they are answered by loading the eid instead; see
+[Revealing an event](#revealing-an-event).
 
 Full-screen Tasks draws no chip either, and no RSVP, delete or complete control. Reveal, RSVP, delete,
 complete and the toolbar's New Event therefore read the route first and leave `/r/tasks` for the
@@ -275,14 +276,12 @@ Delete and complete routes follow the same pattern. For recurring events and rec
 resulting scope dialog ("This event" / "This task") is confirmed by explicitly selecting the first
 radio option (the single instance) before submitting OK.
 
-The chip is clicked as an element, not a point. `clickEventChip` scrolls the chip into view, checks
-that `elementFromPoint` returns the chip, focuses the view, and sends mouse events through
-`sendInputEvent`. Calendar acts on trusted input only, so `button.click()` is ignored. A point outside
-the viewport is refused rather than clicked, because a grid that scrolls puts chips at coordinates no
-click could reach. `[data-eventid]` is a wrapper in day view and carries `role="button"` itself in
-week view, so the button is looked for in both positions. A task's chip is prefixed `ttb_` or named
-`tasks_<taskId>`, and a working location's is composed from `_WL_` and the entry's times and ids;
-`chipSelector` matches every form.
+The chip is clicked as an element: `clickEventChip` finds the `role="button"` inside it and calls
+`button.click()`, which Calendar acts on and which cannot land on something else when the grid moves
+underneath it. RSVP, delete and complete keep a trusted point click through `sendInputEvent`: a coordinate
+that has scrolled out from under one of those answers or deletes the wrong event, and none of the three has
+been tested with an element click. `chipSelector` covers the id forms a chip carries, including the `ttb_`
+prefix a task adds and the working-location form.
 
 An event's own detail panel carries its id too, so the panel answers a chip lookup as well as the chip
 does — and it sits over the chip it belongs to, where `elementFromPoint` returns the panel and the click
@@ -295,7 +294,60 @@ Both confirmation checks are compared against what was true before the click. Ca
 holds text answers yes on an idle page; and asking whether no dialog is open answers yes wherever no
 panel was open to begin with.
 
-### Serialising actions per account
+## Editing an event in its own window
+
+Command-clicking an event panel's edit control opens Google's editor in a window instead of in the
+account's view. `calendar-preload.ts` catches the click in the capture phase and sends the panel's own
+`data-eventid` to the main process, which opens `event-edit-window.ts`: a window on the account's session
+partition, with no preload, loading `/calendar/u/<n>/r/eventedit/<eid>`.
+
+The editor is a full-page route rather than a popover, so it fills the window: there is no control to
+inject and no layout to maintain. Editing happens in a window so an open editor never takes the account's
+view, which every reveal needs.
+
+The transparency that lets the calendar views show the window's vibrancy includes a rule for the Tasks
+route, which clears every ancestor of a tab panel. The editor's form and guests cards hold the Event
+details tabs, so that rule reached them too and cleared their backgrounds, leaving the form pasted onto the
+desktop. It now skips the editor while the editor is open. The page behind the editor stays transparent, so
+the window does not turn opaque on the way in and out of the grid.
+
+The window that hosts the editor alone paints Google's own surface, because it has no vibrancy behind it to
+show. Both windows inject the same `EDITOR_CSS` for the header, which pulls the icon cluster up against
+Save where Google's `space-between` layout leaves about 270px of dead air at a full-width window. The
+window adds what only it needs: the surface, and hiding the app launcher and the companion rail, which the
+account's view hides through the app's stylesheet and its settings. Its floor width is 1040, because the
+editor lays itself out at about 1035 and clips below that.
+
+Cancel, Save and the editor's ✕ end the editor without closing the window, so the window watches the
+editor's title field and closes when it goes. That is a script rather than a navigation handler because the
+editor also closes without changing the route. Two details are deliberate: the wait for the field is
+bounded, so an id Google no longer resolves closes the window instead of leaving it polling, and the field's
+absence is re-checked after a delay, so a redraw that drops it for a moment cannot discard a draft.
+
+The window follows the system theme, and an external link in the editor opens in the browser on the
+account's own profile rather than in the window. Two windows are never opened for the same event: the second
+request focuses the first. An id the editor refuses, a task's or a working location's, is not opened at all.
+
+Command-clicking **Create** opens the same window for a new event, skipping the menu that control raises:
+the menu exists to choose between an event and a task, and the gesture asks for the window. The edit
+control has no id, so it is found through `dom-labels.json` as `editEvent`. That entry carries English
+labels only, so the modifier works on an English Calendar UI and not yet on others. Create has no label
+at all, so it is matched through the `create` hook the app already drives it by, inside the drawer that
+scopes it.
+
+**Edit in New Window** is also on the context menu of an event in the companion sidebar and in the menu
+bar popover, beside **Open in Magical**. A plain click on either surface still reveals the event in the
+account's own view.
+
+The window is titled after what it holds, in the shape Gmail's compose window uses: the event's name, the
+account's address, then Google Calendar. A new event has no name yet, so it reads **Create event** until one
+is typed. The name comes from the editor's own title field and is re-read on every keystroke, so renaming
+the event renames the window.
+
+A save in the window does not refresh the account's view: the poll picks the change up on its next pass,
+the same way a change made on another device arrives.
+
+## Serialising actions per account
 
 `withAccountActionLock` queues background actions (`performRsvp`, `deleteEvent`, `completeTask`) per
 account id, so concurrent responses or deep links on the same account run in order rather than
@@ -307,23 +359,40 @@ their new location.
 
 A reveal puts the event in front of the user inside its account's view. `tray.focusEvent` builds the
 event's `magical://` link and hands it to `CalendarService.openDeepLink`, which routes to
-`AccountsManager.revealEvent`. The account is switched and the window raised before revealing, because
-a background view is not laid out at the size its own rects describe; a previously suspended
-Calendar view resumes straight to the event's date URL instead of reloading its old route first.
-`revealEvent` preserves the view mode, routes the document with `pushState` and clicks the
-event's chip, so the detail panel opens over the view the user already works in. `/r/eventedit/<eid>`
-is never used for a reveal.
+`AccountsManager.revealEvent`. The account is switched and the window raised before revealing, because a
+background view is not laid out at the size its own rects describe, and a suspended view resumes straight
+to the event's date URL rather than reloading its old route first. `revealEvent` preserves the view mode,
+routes the document with `pushState` and clicks the event's chip, so the detail panel opens over the view
+the user already works in. A reveal never loads the editor's own URL into the view; when the view cannot
+be moved, the editor opens in a window of its own.
 
-How far it got is reported rather than reduced to success or failure. `revealed` means the panel
-opened; `routed` means the view is on the event's day but the panel did not open; `busy` means an
-editor is open. An event with no `at` names the event but not where it sits; the cache is asked, and
-asking it is what keeps such a link working rather than dropping the user on today.
+Year and schedule are answered differently: neither draws event chips, so `revealEvent` loads
+`/r/<mode>?eid=<eid>` instead of routing. Calendar reads that eid while the document boots, opens the
+panel from it and drops it from the URL, and a `pushState` carrying the same eid opens nothing. The load
+costs about a second against a hundred milliseconds for a route and a click, which is why only these two
+views pay it. Year keeps its mode, because year is a grid mode. Schedule is not, so the view comes back
+in whichever grid mode the account last used.
 
-Open, by contrast, raises the main window and nothing else: `tray.openApp` shows and focuses the
-window, creating it if the app has none. Revealing from the tray raises the window too:
-`tray.focusEvent` hands the link over and then calls `app.focus({ steal: true })` with `show()` and
-`focus()`, because those two alone order windows within Magical and do not take focus from the app
-that has it.
+The outcome says how far the reveal got:
+
+| Outcome    | Meaning                                                                           |
+| :--------- | :-------------------------------------------------------------------------------- |
+| `revealed` | the panel opened                                                                  |
+| `popped`   | the view held unsaved work, so the editor opened in a window of its own           |
+| `routed`   | the view is on the event's day and no panel opened                                |
+| `failed`   | no view, no grid, a route that never rendered, or an eid that resolves to nothing |
+
+A draft cannot be moved: Calendar will not leave an editor, and a load returns to it with the draft
+intact. The reveal therefore opens the event in a window of its own and reports `popped`, which leaves the
+draft alone and still shows the event. A link to the event already open in the editor reports `popped` too,
+and the second request focuses the window that is already open rather than opening another.
+
+An event with no `at` names the event but not where it sits, so `openDeepLink` asks the event cache;
+without that the link would drop the user on today.
+
+`tray.openApp` shows and focuses the main window, creating it if the app has none. `tray.focusEvent`
+raises it as well and adds `app.focus({ steal: true })`, because `show()` and `focus()` alone order
+windows within Magical without taking focus from the app that has it.
 
 ## Reconciling the event cache
 

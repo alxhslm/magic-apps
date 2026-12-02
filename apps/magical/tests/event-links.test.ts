@@ -245,7 +245,7 @@ describe('accountIdFromLink', () => {
   });
 
   it('leaves the choice alone for a widget link that names no account', () => {
-    expect(accountIdFromLink('magical://quick-add')).toBeUndefined();
+    expect(accountIdFromLink('magical://create')).toBeUndefined();
     expect(accountIdFromLink('magical://open')).toBeUndefined();
     expect(accountIdFromLink('magical://event?eid=ABC')).toBeUndefined();
   });

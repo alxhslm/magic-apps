@@ -768,6 +768,7 @@ public struct DayFocusedEventsList: View {
                     onOpenUrl: { url, accountId in onAction?("sidebarOpenUrl", "\(accountId)|\(url)") },
                     onDelete: { onAction?("sidebarDeleteEvent", "\($0.accountId):\($0.id)") },
                     onComplete: { onAction?("sidebarCompleteTask", "\($0.accountId):\($0.id):\($1)") },
+                    onPopOut: { onAction?("sidebarPopOutEvent", $0.id) },
                     style: .allDay
                 )
             }
@@ -819,7 +820,8 @@ public struct DayFocusedEventsList: View {
                 onOpenUrl: { url, accountId in onAction?("sidebarOpenUrl", "\(accountId)|\(url)") },
                 onRsvp: { onAction?("sidebarRsvp", "\($0.accountId):\($0.id):\($1)") },
                 onDeleteEvent: { onAction?("sidebarDeleteEvent", "\($0.accountId):\($0.id)") },
-                onCompleteTask: { onAction?("sidebarCompleteTask", "\($0.accountId):\($0.id):\($1)") }
+                onCompleteTask: { onAction?("sidebarCompleteTask", "\($0.accountId):\($0.id):\($1)") },
+                onPopOut: { onAction?("sidebarPopOutEvent", $0.id) }
             )
             .frame(height: sidebarModel.gcalGridHeight > 100 ? sidebarModel.gcalGridHeight : nil)
             .frame(maxWidth: .infinity)
@@ -1040,6 +1042,7 @@ public struct SidebarRootView: View {
                 onRsvp: { event, reply in model.onAction?("sidebarRsvp", "\(event.accountId):\(event.id):\(reply)") },
                 onDeleteEvent: { event in model.onAction?("sidebarDeleteEvent", "\(event.accountId):\(event.id)") },
                 onCompleteTask: { event, completed in model.onAction?("sidebarCompleteTask", "\(event.accountId):\(event.id):\(completed)") },
+                onPopOut: { event in model.onAction?("sidebarPopOutEvent", event.id) },
                 onDayScrolledIntoView: { date in
                     model.agendaDidScroll(to: date)
                 },

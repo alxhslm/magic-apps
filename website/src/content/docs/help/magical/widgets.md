@@ -18,7 +18,7 @@ Magical provides three widget layouts, showing the same agenda the [menu bar pop
 2. **Agenda (Medium & Large)**:
    - Provides a multi-day schedule grouped chronologically by date.
    - Displays start and end times, event titles, calendar colour indicators, and video call icons.
-   - Carries an inline <span class="sym sym-calendar-badge-plus" aria-hidden="true"></span> **Add Event** button, which opens the event composer through `magical://quick-add`.
+   - Carries an inline <span class="sym sym-calendar-badge-plus" aria-hidden="true"></span> **Add Event** button, which opens the new event in a window through `magical://create`.
 3. **Month (Medium & Large)**:
    - Displays a monthly calendar grid with coloured density dots on days containing scheduled events.
    - Displays today's upcoming agenda alongside the calendar grid.

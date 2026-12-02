@@ -81,6 +81,7 @@ public struct ClusterEventRowView: View {
     public let onRsvp: ((TrayEvent, String) -> Void)?
     public let onDeleteEvent: ((TrayEvent) -> Void)?
     public let onCompleteTask: ((TrayEvent, Bool) -> Void)?
+    public let onPopOut: ((TrayEvent) -> Void)?
 
     public init(
         cluster: TimedEventCluster,
@@ -89,7 +90,8 @@ public struct ClusterEventRowView: View {
         onOpenUrl: ((String, String) -> Void)? = nil,
         onRsvp: ((TrayEvent, String) -> Void)? = nil,
         onDeleteEvent: ((TrayEvent) -> Void)? = nil,
-        onCompleteTask: ((TrayEvent, Bool) -> Void)? = nil
+        onCompleteTask: ((TrayEvent, Bool) -> Void)? = nil,
+        onPopOut: ((TrayEvent) -> Void)? = nil
     ) {
         self.cluster = cluster
         self.onSelectEvent = onSelectEvent
@@ -98,6 +100,7 @@ public struct ClusterEventRowView: View {
         self.onRsvp = onRsvp
         self.onDeleteEvent = onDeleteEvent
         self.onCompleteTask = onCompleteTask
+        self.onPopOut = onPopOut
     }
 
     public var body: some View {
@@ -111,6 +114,7 @@ public struct ClusterEventRowView: View {
                     onRsvp: { status in onRsvp?(cluster.events[0], status) },
                     onDelete: onDeleteEvent,
                     onComplete: onCompleteTask,
+                    onPopOut: onPopOut,
                     style: .compact
                 )
                 .padding(.top, cluster.topOffset(for: 0))
@@ -123,6 +127,7 @@ public struct ClusterEventRowView: View {
                     onRsvp: { status in onRsvp?(cluster.events[1], status) },
                     onDelete: onDeleteEvent,
                     onComplete: onCompleteTask,
+                    onPopOut: onPopOut,
                     style: .compact
                 )
                 .padding(.top, cluster.topOffset(for: 1))
@@ -137,7 +142,8 @@ public struct ClusterEventRowView: View {
                         onOpenUrl: onOpenUrl,
                         onRsvp: { status in onRsvp?(event, status) },
                         onDelete: onDeleteEvent,
-                        onComplete: onCompleteTask
+                        onComplete: onCompleteTask,
+                        onPopOut: onPopOut
                     )
                 }
             }

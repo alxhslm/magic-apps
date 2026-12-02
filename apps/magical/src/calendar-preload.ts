@@ -4,10 +4,12 @@ import { extractRawCalendarList, extractGaiaId, extractGoogleApiKey } from './ca
 import { resolveAnchorDate, visibleWeekStartWeekday } from './calendar-visible-range.js';
 import {
   CALENDAR_LIST_CHANNEL,
+  GCAL_EDIT_WINDOW_CHANNEL,
   GCAL_GRID_SCROLL_CHANNEL,
   GCAL_SCROLL_TO_HOUR_CHANNEL,
   GCAL_VIEW_MODE_CHANNEL,
 } from './constants.js';
+import { domAction } from './dom-labels.js';
 
 /**
  * Completes the Chrome identity inside the Google Calendar page.
@@ -459,8 +461,84 @@ window.addEventListener('popstate', debouncedCheckViewMode);
 window.addEventListener('hashchange', debouncedCheckViewMode);
 window.addEventListener('magical:navigation', debouncedCheckViewMode);
 
+/**
+ * A pop-out control in the event panel's icon row.
+ *
+ * Inserted into the row rather than floated over it, so it takes Google's own spacing,
+ * and re-inserted whenever the panel is rebuilt, which happens on every event change.
+ * The click is stopped before it reaches the toolbar: their handlers read a press by
+ * position, and a button they did not draw would be read as whichever control sits there.
+ *
+ * The event is named by the panel itself. Its own subtree carries the `data-eventid` that
+ * was clicked to open it, so the control needs no lookup of its own and cannot drift from
+ * what is on screen.
+ */
+/**
+ * Opens the event editor in a window when the panel's edit control is clicked with Command.
+ *
+ * The control has no id, so it is found through the label map the rest of the app uses
+ * rather than by matching English text here. Every translation the map carries is matched,
+ * not the one this machine is set to: the page's language is Google's setting rather than
+ * the system's, and the map is the app's record of the languages it has been taught.
+ *
+ * The click is stopped before Google sees it. Left alone it opens the editor in this
+ * document, which is the thing being avoided: an editor here holds the whole view, and
+ * every later reveal into it is held until the draft is finished or discarded.
+ */
+function installEditInWindow(): void {
+  const editLabels = new Set(
+    Object.values(domAction('editEvent').labels ?? {})
+      .flat()
+      .map((label) => label.trim()),
+  );
+  // The create control has no label of its own, so it is matched through the hook the rest
+  // of the app already drives it by, and only inside the drawer that scopes it.
+  const create = domAction('create');
+  const createSelector = create.selectors?.[0] ?? null;
+  const createScope = create.scope ?? null;
+  if (editLabels.size === 0 && !createSelector) return;
+
+  document.addEventListener(
+    'click',
+    (event) => {
+      if (!event.metaKey || event.defaultPrevented) return;
+      const target =
+        event.target instanceof Element
+          ? event.target.closest('button, [role="button"], [aria-haspopup]')
+          : null;
+      if (!target) return;
+
+      // Create: a new event in a window, skipping the menu it would open. That menu exists
+      // to choose between an event and a task, and the gesture asks for the window.
+      if (
+        createSelector &&
+        target.matches(createSelector) &&
+        (!createScope || target.closest(createScope))
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        ipcRenderer.send(GCAL_EDIT_WINDOW_CHANNEL, {});
+        return;
+      }
+
+      const label = target.getAttribute('aria-label')?.trim();
+      if (!label || !editLabels.has(label)) return;
+
+      const dialog = target.closest('div[role="dialog"]');
+      const eid = dialog?.querySelector('[data-eventid]')?.getAttribute('data-eventid');
+      if (!eid) return;
+
+      event.preventDefault();
+      event.stopPropagation();
+      ipcRenderer.send(GCAL_EDIT_WINDOW_CHANNEL, { eid });
+    },
+    true,
+  );
+}
+
 function attachViewObservers(): void {
   checkViewMode();
+  installEditInWindow();
 
   const observer = new MutationObserver(debouncedCheckViewMode);
   if (document.body) {

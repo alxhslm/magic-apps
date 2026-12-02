@@ -176,7 +176,7 @@ describe('crossAppLink', () => {
     ).toEqual({
       scheme: 'magical',
       deepLink:
-        'magical://quick-add?action=TEMPLATE&text=Standup&dates=20261105T090000Z%2F20261105T091500Z&location=Room&add=colleague%40example.com',
+        'magical://create?action=TEMPLATE&text=Standup&dates=20261105T090000Z%2F20261105T091500Z&location=Room&add=colleague%40example.com',
     });
   });
 
@@ -188,7 +188,7 @@ describe('crossAppLink', () => {
     ).toEqual({
       scheme: 'magical',
       deepLink:
-        'magical://quick-add?action=TEMPLATE&text=Standup&dates=20261105T090000Z%2F20261105T091500Z',
+        'magical://create?action=TEMPLATE&text=Standup&dates=20261105T090000Z%2F20261105T091500Z',
     });
   });
 

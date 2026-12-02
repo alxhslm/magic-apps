@@ -40,10 +40,22 @@ The toolbar's own search field, and the mouse and trackpad navigation in full, a
 
 A task is completed and deleted through controls of its own, which [Google Tasks](/help/magical/tasks/) covers.
 
-| Action                      | Shortcut                                  | Description                                                        |
-| :-------------------------- | :---------------------------------------- | :----------------------------------------------------------------- |
-| Create Event                | <kbd>⌘N</kbd> or <kbd>C</kbd>             | Opens the event creation modal.                                    |
-| Import Calendar File…       | <kbd>⇧⌘I</kbd>                            | Opens file picker to import `.ics` / iCalendar files.              |
-| Subscribe to Calendar Feed… | <kbd>⌥⌘S</kbd>                            | Subscribes to calendar feed from clipboard or opens From URL pane. |
-| View Event Details          | <kbd>E</kbd>                              | Opens details card for the currently selected meeting.             |
-| Delete Event                | <kbd>Backspace</kbd> or <kbd>Delete</kbd> | Removes the selected event, or the occurrence of a recurring one.  |
+| Action                      | Shortcut                                  | Description                                                         |
+| :-------------------------- | :---------------------------------------- | :------------------------------------------------------------------ |
+| Create Event                | <kbd>⌘N</kbd> or <kbd>C</kbd>             | Opens the event creation modal.                                     |
+| Create Event in a Window    | <kbd>⌘</kbd>-click **Create**             | Opens the new event in its own window instead of in the calendar.   |
+| Edit Event in a Window      | <kbd>⌘</kbd>-click the pencil on an event | Opens that event in its own window, leaving the calendar untouched. |
+| Import Calendar File…       | <kbd>⇧⌘I</kbd>                            | Opens file picker to import `.ics` / iCalendar files.               |
+| Subscribe to Calendar Feed… | <kbd>⌥⌘S</kbd>                            | Subscribes to calendar feed from clipboard or opens From URL pane.  |
+| View Event Details          | <kbd>E</kbd>                              | Opens details card for the currently selected meeting.              |
+| Delete Event                | <kbd>Backspace</kbd> or <kbd>Delete</kbd> | Removes the selected event, or the occurrence of a recurring one.   |
+
+An editor opened in a window is Google's own editor, signed in to the account the event belongs to. Saving there updates the calendar on its next sync, and closing the editor closes the window. [Editing in a Window](#editing-in-a-window) below has the details.
+
+## Editing in a Window
+
+<kbd>⌘</kbd>-clicking **Create**, or the pencil on an event's details card, opens Google's editor in a window of its own. **Edit in New Window**, on an event's menu in the sidebar and in the menu bar, opens the same window.
+
+The window is Google's own editor, signed in to the account the event belongs to, so it offers everything the editor does in place. It is titled after the event and the account, follows the system appearance, and a link in it opens in your browser. Saving reaches Google Calendar on its next sync, and **Save**, **Cancel** and the ✕ all close the window.
+
+The window is also what opens when the calendar cannot be moved: a link to an event that arrives while an editor is open shows the event in a window rather than interrupting what you are writing.

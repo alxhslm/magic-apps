@@ -6,7 +6,7 @@ import type { AccountsManager } from './accounts-manager.js';
 import type { SourceHealth } from './calendar-poller.js';
 import { uiString } from './strings.js';
 import type { CalendarService, NormalizedCalendarEvent } from './calendar-service.js';
-import { buildEventLink } from './event-links.js';
+import { buildEventLink, extractEid } from './event-links.js';
 import type { RsvpResponse } from './invite-watcher.js';
 import { loadSettings, saveSetting, type CalendarRef } from './settings-store.js';
 import { isHelperAvailable, sendToHelper } from './swift-helper.js';
@@ -577,6 +577,20 @@ export class MenuBarManager {
           app.focus({ steal: true });
           win.show();
           win.focus();
+        }
+        return true;
+      }
+
+      case 'tray.popOutEvent': {
+        const accountId = typeof params.accountId === 'string' ? params.accountId : '';
+        const eventId = typeof params.eventId === 'string' ? params.eventId : '';
+        const event = (this.cachedEvents.get(accountId) ?? []).find((e) => e.id === eventId);
+        if (accountId && event) {
+          log.info(`Popping ${eventId} out from ${accountId}`);
+          this.getAccountsManager()?.editEventInWindow(
+            accountId,
+            extractEid(event) ?? event.chipEid ?? event.id,
+          );
         }
         return true;
       }

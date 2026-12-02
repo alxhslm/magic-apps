@@ -26,6 +26,7 @@ import {
   CALENDAR_BASE_URL,
   CALENDAR_LIST_CHANNEL,
   GCAL_GRID_SCROLL_CHANNEL,
+  GCAL_EDIT_WINDOW_CHANNEL,
   GCAL_VIEW_MODE_CHANNEL,
   CALENDAR_LOGIN_URL,
   TITLEBAR_HEIGHT,
@@ -33,6 +34,8 @@ import {
 import { layoutCalendarView, SIDEBAR_WIDTH } from './window-layout.js';
 import { uiString } from './strings.js';
 import { getCalendarCss, getCalendarSubframeCss } from './calendar-css.js';
+import { decodeEid } from './event-links.js';
+import { isEditableEid, openEventEditWindow } from './event-edit-window.js';
 import { isInternalUrl, openExternalUrl, withoutQuery } from './links.js';
 import { createAccount, loadAccounts, saveAccounts, type CalendarAccount } from './accounts.js';
 import { DOMCalendarMetadataProvider } from './calendar-provider.js';
@@ -77,7 +80,12 @@ export type RsvpOutcome = 'ok' | 'busy' | 'failed';
  * `routed` is the useful middle: the view is on the event's day, which is most of what
  * the user wanted, so it is worth leaving them there rather than loading a URL over it.
  */
-export type RevealOutcome = 'revealed' | 'routed' | 'busy' | 'failed';
+export type RevealOutcome = 'revealed' | 'routed' | 'popped' | 'failed';
+
+/** The event id inside an eid, for a log line: an eid also carries the calendar id. */
+function decodedEventId(eid: string | undefined): string {
+  return (eid && decodeEid(eid)?.eventId) || 'unresolved';
+}
 
 /**
  * Deletes partition directories no configured account uses.
@@ -263,6 +271,7 @@ export class AccountsManager {
         wake: (accountId, waitForLoad, destinationDate) =>
           this.wakeAccountForAction(accountId, waitForLoad, destinationDate),
         waitForPage: (view, timeoutMs) => this.waitForPage(view, timeoutMs),
+        openEditorWindow: (accountId, eid) => this.editEventInWindow(accountId, eid),
       },
       {
         getAccountContext: (accountId) => {
@@ -298,6 +307,7 @@ export class AccountsManager {
       this.observeCalendars(account);
     }
     this.receiveCalendarLists();
+    this.receivePopoutRequests();
 
     this.mainWindow.on('resize', () => this.updateLayout());
     this.mainWindow.on('hide', () => this.handleWindowHidden());
@@ -908,16 +918,24 @@ export class AccountsManager {
     if (!wc.isLoading()) return true;
 
     return new Promise<boolean>((resolve) => {
-      const timer = setTimeout(() => resolve(false), timeoutMs);
-      timer.unref?.();
-      const finish = () => {
+      const done = (loaded: boolean) => {
         clearTimeout(timer);
-        wc.off('did-stop-loading', finish);
-        wc.off('destroyed', finish);
-        resolve(!wc.isDestroyed());
+        wc.off('did-stop-loading', onStop);
+        wc.off('did-fail-load', onFail);
+        wc.off('destroyed', onStop);
+        resolve(loaded && !wc.isDestroyed());
       };
-      wc.once('did-stop-loading', finish);
-      wc.once('destroyed', finish);
+      const onStop = () => done(true);
+      // A failed load stops loading too, so it needs its own answer rather than waiting out
+      // the DOM poll behind it.
+      const onFail = () => done(false);
+      // The timeout path detaches as well, or a view that never loads keeps all three
+      // listeners for the life of the window.
+      const timer = setTimeout(() => done(false), timeoutMs);
+      timer.unref?.();
+      wc.once('did-stop-loading', onStop);
+      wc.once('did-fail-load', onFail);
+      wc.once('destroyed', onStop);
     });
   }
 
@@ -942,6 +960,36 @@ export class AccountsManager {
     const view = this.getActiveView();
     if (!view || !viewIsAlive(view)) return false;
     return this.dom.navigateToDate(view, date, mode);
+  }
+
+  /**
+   * Opens one event's editor in a window of its own.
+   *
+   * For the surfaces that name an event directly, the sidebar, the menu bar and the
+   * panel's own edit control, rather than the reveal path a link takes. The account
+   * decides the session and the index, as it does for every other request here.
+   */
+  public editEventInWindow(accountId: string, eid?: string): boolean {
+    const account = this.accounts.find((a) => a.id === accountId);
+    if (!account) {
+      log.warn(`No account ${accountId} to pop an event out of`);
+      return false;
+    }
+    if (!isEditableEid(eid)) {
+      // Only the decoded event id is logged: an eid carries the calendar id, which is the
+      // account's own address on a primary calendar.
+      log.info('Event editor skipped an id Google will not load:', decodedEventId(eid));
+      return false;
+    }
+    const index = this.accounts.indexOf(account);
+    openEventEditWindow({
+      eid,
+      partition: account.partition,
+      accountIndex: index >= 0 ? index : 0,
+      email: account.email,
+      account,
+    });
+    return true;
   }
 
   /**
@@ -1230,6 +1278,41 @@ export class AccountsManager {
    * stays for the window before a view has been served a full sync, which is the only
    * response carrying the list -- later ones are deltas.
    */
+  /**
+   * Opens an event's editor in a window when a view's panel asks for it.
+   *
+   * The sender decides which account this is, as with every other channel here: the view
+   * is the account, and a renderer naming its own could name somebody else's. The
+   * partition comes from the account so the window is already signed in. The index is the
+   * account's position in the list, the same convention the pollers use.
+   */
+  private receivePopoutRequests(): void {
+    ipcMain.on(GCAL_EDIT_WINDOW_CHANNEL, (event, payload: { eid?: string }) => {
+      const eid = payload?.eid;
+
+      const entry = [...this.pool.entries()].find(
+        ([, view]) => viewIsAlive(view) && view.webContents === event.sender,
+      );
+      if (!entry) return;
+
+      const account = this.accounts.find((a) => a.id === entry[0]);
+      if (!account) return;
+      if (!isEditableEid(eid)) {
+        log.info('Event editor skipped an id Google will not load:', decodedEventId(eid));
+        return;
+      }
+
+      const index = this.accounts.indexOf(account);
+      openEventEditWindow({
+        eid,
+        partition: account.partition,
+        accountIndex: index >= 0 ? index : 0,
+        email: account.email,
+        account,
+      });
+    });
+  }
+
   private receiveCalendarLists(): void {
     ipcMain.on(
       GCAL_VIEW_MODE_CHANNEL,

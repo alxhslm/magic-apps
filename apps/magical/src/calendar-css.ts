@@ -155,10 +155,14 @@ div[role="navigation"] {
 /* Full-screen Tasks renders in a tab panel, not the week grid, so the shells
    above do not reach it. Google paints the panel, a class-named host around it
    and the iframe wrapper opaque; clearing all three lets vibrancy through. The
-   host carries no role or data attribute, hence :has. */
-div[role="tabpanel"],
-div:has([role="tabpanel"]),
-div[role="tabpanel"] div:has(> iframe) {
+   host carries no role or data attribute, hence :has.
+ 
+   The editor is excluded. Its form and guests cards hold the Event details tabs,
+   so they are ancestors of a tab panel too, and clearing them left the form
+   pasted onto the desktop. */
+body:not(:has(${domSelector('eventTitle')})) div[role="tabpanel"],
+body:not(:has(${domSelector('eventTitle')})) div:has([role="tabpanel"]),
+body:not(:has(${domSelector('eventTitle')})) div[role="tabpanel"] div:has(> iframe) {
   background-color: transparent !important;
 }
 
@@ -223,10 +227,35 @@ div:has(> span[data-is-tooltip-wrapper] > button:is(${labelUnion('tasksTab')})) 
 }
 `;
 
+/**
+ * The event editor's header, in the account's view and in its own window alike.
+ *
+ * In the editor the row is one group of controls, and Google lays it out `space-between`,
+ * which leaves about 270px of dead air between Save and the help icon at a full-width
+ * window. Both windows inject this same text, so there is one definition rather than two
+ * that drift.
+ *
+ * The page behind the editor is left alone. Painting it would turn the whole window opaque
+ * for as long as the editor is open, and it turns opaque and transparent again on the way
+ * in and out of the grid. The window that hosts the editor alone paints its own surface
+ * instead, because it has no vibrancy behind it.
+ */
+const EDITOR_CSS = `
+html:has(${domSelector('eventTitle')}) header[role="banner"] > div > div {
+  justify-content: flex-start !important;
+  gap: 10px !important;
+}
+`;
+
+/** The editor's own appearance, for the window that hosts it. */
+export function getEditorCss(): string {
+  return EDITOR_CSS;
+}
+
 export function getCalendarCss(options: CalendarCssOptions = {}): string {
   const { transparent = true, hideSidebar = false, hideTasksTab = false } = options;
 
-  const parts = [BASE_CSS];
+  const parts = [BASE_CSS, EDITOR_CSS];
   if (transparent) parts.push(TRANSPARENT_CSS);
   if (hideSidebar) parts.push(HIDE_SIDEBAR_CSS);
   if (hideTasksTab) parts.push(HIDE_TASKS_TAB_CSS);

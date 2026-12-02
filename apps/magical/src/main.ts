@@ -832,7 +832,7 @@ function handleHelperEvent(method: string, params: Record<string, unknown>): voi
     return;
   }
 
-  // Menu bar tray events (opening app, settings, quick-add, calls, rsvps, etc.)
+  // Menu bar tray events (opening app, settings, create, calls, rsvps, etc.)
   if (menuBarManager?.handleEvent(method, params)) return;
 
   // Settings come from the helper's own window, which outlives the main one; the helper holds only
@@ -948,7 +948,7 @@ async function dispatchProtocolUrl(rawUrl: string): Promise<void> {
       return;
     }
 
-    if (parsed.hostname === 'quick-add') {
+    if (parsed.hostname === 'create') {
       const templateUrl = eventTemplateUrl(parsed);
       const title = parsed.searchParams.get('text') || undefined;
       void handleNewEvent(
@@ -1029,7 +1029,7 @@ async function dispatchProtocolUrl(rawUrl: string): Promise<void> {
  * purpose, and would have to gain an account-less shape to take these.
  */
 function handleWidgetLink(rawUrl: string): boolean {
-  if (rawUrl === 'magical://quick-add') {
+  if (rawUrl === 'magical://create') {
     log.info('Widget asked for a new event');
     void handleNewEvent(undefined, true);
     return true;
@@ -1081,6 +1081,14 @@ async function handleNewEvent(
 
   if (templateUrl) {
     manager.openInAccount(account.id, templateUrl);
+    return;
+  }
+
+  // A link or a widget asks for an event to be written, not for the account's view to move
+  // to its Create form, so it opens the editor in a window. Magimail's compose link answers
+  // the same way. The menu's New Event still opens the editor in place.
+  if (external) {
+    manager.editEventInWindow(account.id);
     return;
   }
 
@@ -1562,6 +1570,7 @@ function handleToolbarAction(action: string, value: string): void {
 
     case 'sidebarSelectDate':
     case 'sidebarOpenEvent':
+    case 'sidebarPopOutEvent':
     case 'sidebarJoinCall':
     case 'sidebarDeleteEvent':
     case 'sidebarCompleteTask':
