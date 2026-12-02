@@ -205,13 +205,25 @@ describe('revealEvent', () => {
 
   it('opens the event in a window when the view is mid-edit, rather than routing out from under it', async () => {
     const { manager, accountId, scripts } = harness({ editing: true });
-    const opened = vi.spyOn(manager, 'editEventInWindow').mockReturnValue(undefined);
+    const opened = vi.spyOn(manager, 'editEventInWindow').mockReturnValue(true);
 
     expect(await manager.revealEvent(accountId, 'EID', new Date(2026, 8, 17))).toBe('popped');
 
     // The draft is left alone: nothing routed, and the event was shown somewhere else.
     expect(scripts.some((s) => s.includes('pushState'))).toBe(false);
     expect(opened).toHaveBeenCalledWith(accountId, 'EID');
+  });
+
+  it('reports a failed reveal when the editor will not load the id', async () => {
+    // A task's id reaches here from the detail panel. Opening a window on it would show an
+    // error page, so the gate refuses and the reveal is reported as what it is.
+    const { manager, accountId, scripts } = harness({ editing: true });
+
+    expect(await manager.revealEvent(accountId, 'ttb_task-1', new Date(2026, 8, 17))).toBe(
+      'failed',
+    );
+
+    expect(scripts.some((s) => s.includes('pushState'))).toBe(false);
   });
 
   it('opens the event in a window from a chipless view while an editor is open', async () => {
@@ -221,7 +233,7 @@ describe('revealEvent', () => {
       currentPath: '/calendar/u/0/r/year/2026/9/14',
       editing: true,
     });
-    const opened = vi.spyOn(manager, 'editEventInWindow').mockReturnValue(undefined);
+    const opened = vi.spyOn(manager, 'editEventInWindow').mockReturnValue(true);
 
     expect(await manager.revealEvent(accountId, 'EID', new Date(2026, 8, 17))).toBe('popped');
 

@@ -59,8 +59,8 @@ export interface DomActionHost {
   /** The view's document has finished loading. */
   waitForPage(view: WebContentsView, timeoutMs?: number): Promise<boolean>;
 
-  /** Opens an event's editor in a window of its own. */
-  openEditorWindow(accountId: string, eid: string): void;
+  /** Opens an event's editor in a window of its own, and says whether it opened. */
+  openEditorWindow(accountId: string, eid: string): boolean;
 
   /** Follows a navigation and reports whether the view arrived. */
   onNavigated?(accountId: string, url: string): void;
@@ -328,9 +328,10 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
       // which reads as busy, and that would strand every link to a sleeping account.
       if (await this.isBusyEditing(view)) {
         log.info(`Reveal event on ${accountId}: view is mid-edit, opening it in a window`);
-        this.host.openEditorWindow(accountId, eid);
         release();
-        return 'popped';
+        // An id Google's editor refuses opens nothing, so the link failed rather
+        // than being answered.
+        return this.host.openEditorWindow(accountId, eid) ? 'popped' : 'failed';
       }
       log.warn('Calendar did not finish loading; nothing to reveal into');
       release();
@@ -348,9 +349,10 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
     // something else is being edited answers a question they did not ask.
     if (await this.isBusyEditing(view)) {
       log.info(`Reveal event on ${accountId}: view is mid-edit, opening it in a window`);
-      this.host.openEditorWindow(accountId, eid);
       release();
-      return 'popped';
+      // An id Google's editor refuses opens nothing, so the link failed rather
+      // than being answered.
+      return this.host.openEditorWindow(accountId, eid) ? 'popped' : 'failed';
     }
 
     try {

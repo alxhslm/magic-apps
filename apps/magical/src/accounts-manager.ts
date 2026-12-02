@@ -34,6 +34,7 @@ import {
 import { layoutCalendarView, SIDEBAR_WIDTH } from './window-layout.js';
 import { uiString } from './strings.js';
 import { getCalendarCss, getCalendarSubframeCss } from './calendar-css.js';
+import { decodeEid } from './event-links.js';
 import { isEditableEid, openEventEditWindow } from './event-edit-window.js';
 import { isInternalUrl, openExternalUrl, withoutQuery } from './links.js';
 import { createAccount, loadAccounts, saveAccounts, type CalendarAccount } from './accounts.js';
@@ -79,7 +80,12 @@ export type RsvpOutcome = 'ok' | 'busy' | 'failed';
  * `routed` is the useful middle: the view is on the event's day, which is most of what
  * the user wanted, so it is worth leaving them there rather than loading a URL over it.
  */
-export type RevealOutcome = 'revealed' | 'routed' | 'popped' | 'busy' | 'failed';
+export type RevealOutcome = 'revealed' | 'routed' | 'popped' | 'failed';
+
+/** The event id inside an eid, for a log line: an eid also carries the calendar id. */
+function decodedEventId(eid: string | undefined): string {
+  return (eid && decodeEid(eid)?.eventId) || 'unresolved';
+}
 
 /**
  * Deletes partition directories no configured account uses.
@@ -915,15 +921,20 @@ export class AccountsManager {
       const done = (loaded: boolean) => {
         clearTimeout(timer);
         wc.off('did-stop-loading', onStop);
+        wc.off('did-fail-load', onFail);
         wc.off('destroyed', onStop);
         resolve(loaded && !wc.isDestroyed());
       };
       const onStop = () => done(true);
-      // The timeout path detaches too, or a view that never loads keeps both listeners for
-      // the life of the window.
+      // A failed load stops loading too, so it needs its own answer rather than waiting out
+      // the DOM poll behind it.
+      const onFail = () => done(false);
+      // The timeout path detaches as well, or a view that never loads keeps all three
+      // listeners for the life of the window.
       const timer = setTimeout(() => done(false), timeoutMs);
       timer.unref?.();
       wc.once('did-stop-loading', onStop);
+      wc.once('did-fail-load', onFail);
       wc.once('destroyed', onStop);
     });
   }
@@ -958,15 +969,17 @@ export class AccountsManager {
    * panel's own edit control, rather than the reveal path a link takes. The account
    * decides the session and the index, as it does for every other request here.
    */
-  public editEventInWindow(accountId: string, eid?: string): void {
+  public editEventInWindow(accountId: string, eid?: string): boolean {
     const account = this.accounts.find((a) => a.id === accountId);
     if (!account) {
       log.warn(`No account ${accountId} to pop an event out of`);
-      return;
+      return false;
     }
     if (!isEditableEid(eid)) {
-      log.info('Event editor skipped an id Google will not load:', eid);
-      return;
+      // Only the decoded event id is logged: an eid carries the calendar id, which is the
+      // account's own address on a primary calendar.
+      log.info('Event editor skipped an id Google will not load:', decodedEventId(eid));
+      return false;
     }
     const index = this.accounts.indexOf(account);
     openEventEditWindow({
@@ -974,7 +987,9 @@ export class AccountsManager {
       partition: account.partition,
       accountIndex: index >= 0 ? index : 0,
       email: account.email,
+      account,
     });
+    return true;
   }
 
   /**
@@ -1283,7 +1298,7 @@ export class AccountsManager {
       const account = this.accounts.find((a) => a.id === entry[0]);
       if (!account) return;
       if (!isEditableEid(eid)) {
-        log.info('Event editor skipped an id Google will not load:', eid);
+        log.info('Event editor skipped an id Google will not load:', decodedEventId(eid));
         return;
       }
 
@@ -1293,6 +1308,7 @@ export class AccountsManager {
         partition: account.partition,
         accountIndex: index >= 0 ? index : 0,
         email: account.email,
+        account,
       });
     });
   }

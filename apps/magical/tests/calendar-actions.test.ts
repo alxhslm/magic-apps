@@ -181,7 +181,7 @@ describe('DomCalendarActionDriver', () => {
     withActionLock: (_accountId, _label, run) => run(),
     wake: async () => ({ view: fakeView, release: () => {} }),
     waitForPage: async () => true,
-    openEditorWindow: () => {},
+    openEditorWindow: () => true,
     ...overrides,
   });
 
