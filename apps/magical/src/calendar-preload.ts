@@ -461,17 +461,6 @@ window.addEventListener('magical:navigation', debouncedCheckViewMode);
 
 function attachViewObservers(): void {
   checkViewMode();
-  let initialRetryCount = 0;
-  const initialRetryTimer = setInterval(() => {
-    initialRetryCount++;
-    checkViewMode();
-    if (initialRetryCount > 20) {
-      clearInterval(initialRetryTimer);
-    }
-  }, 250);
-
-  // Periodic check to capture view transitions that do not trigger DOM mutations or history events
-  setInterval(checkViewMode, 1000);
 
   const observer = new MutationObserver(debouncedCheckViewMode);
   if (document.body) {
@@ -479,7 +468,7 @@ function attachViewObservers(): void {
       subtree: true,
       childList: true,
       attributes: true,
-      attributeFilter: ['data-viewkey', 'data-view-key', 'data-view'],
+      attributeFilter: ['data-viewkey', 'data-view-key', 'data-view', 'data-datekey'],
     });
   }
 

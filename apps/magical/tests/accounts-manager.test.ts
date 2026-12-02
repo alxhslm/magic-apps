@@ -232,6 +232,43 @@ describe('AccountsManager in Magical', () => {
       );
     });
 
+    it('wakes a previously suspended Calendar view straight to the target day URL', async () => {
+      // Load Account B, browse a week in September, then let it suspend.
+      manager.switchAccount(ACCOUNT_B);
+      const firstViewB = viewFor('persist:magical_work')!;
+      firstViewB.webContents.getURL.mockReturnValue(
+        'https://calendar.google.com/calendar/u/0/r/week/2026/9/7',
+      );
+      manager.switchAccount(ACCOUNT_A);
+      vi.advanceTimersByTime(DEFAULT_SUSPEND_DELAY_MS);
+      expect(manager.isAccountLoaded(ACCOUNT_B)).toBe(false);
+
+      // Revealing an event on 2026-09-17 should wake straight to that week rather than 2026-09-07.
+      manager.switchAccount(ACCOUNT_B, new Date(2026, 8, 17));
+      const wokenViewB = constructedViews
+        .filter((v) => v.webContents.partition === 'persist:magical_work')
+        .at(-1)!;
+      expect(wokenViewB.webContents.loadURL).toHaveBeenCalledWith(
+        'https://calendar.google.com/calendar/u/0/r/week/2026/9/17',
+      );
+    });
+
+    it('short-circuits switchAccount when the target account is already active and attached', () => {
+      const switched = vi.fn();
+      const changed = vi.fn();
+      manager.onAccountSwitched = switched;
+      manager.onAccountsChanged = changed;
+      const viewA = viewFor('persist:magical_personal') as unknown as {
+        setVisible: ReturnType<typeof vi.fn>;
+      };
+
+      manager.switchAccount(ACCOUNT_A);
+
+      expect(switched).not.toHaveBeenCalled();
+      expect(changed).not.toHaveBeenCalled();
+      expect(viewA.setVisible).toHaveBeenCalledWith(true);
+    });
+
     it('wakes a suspended account on performRsvp and schedules suspension after action', async () => {
       expect(manager.isAccountLoaded(ACCOUNT_B)).toBe(false);
 
@@ -482,6 +519,76 @@ describe('AccountsManager in Magical', () => {
       manager.persistActiveAccount();
 
       expect(loadSettings().lastActiveAccountId).toBe(ACCOUNT_B);
+    });
+  });
+
+  // `did-finish-load` is the document settling, not the sidebar painting. A read that finds
+  // no rows is a sidebar that has not drawn yet, and an empty read used to return early and
+  // never look again, which lost Birthdays and Tasks for the whole session.
+  describe('waiting for the sidebar to paint before reading it', () => {
+    const afterPaint = (m: AccountsManager, id = ACCOUNT_A) =>
+      (
+        m as unknown as { syncCalendarMetadataAfterPaint(id: string): Promise<void> }
+      ).syncCalendarMetadataAfterPaint(id);
+    const birthdays = [
+      { id: 'cal-birthdays@group.calendar.google.com', name: 'Birthdays', color: '#123456' },
+    ];
+
+    it('keeps looking until the sidebar has drawn its rows', async () => {
+      vi.useFakeTimers();
+      const view = viewFor('persist:magical_personal')!;
+      let reads = 0;
+      vi.mocked(view.webContents.executeJavaScript).mockImplementation(() => {
+        reads += 1;
+        return Promise.resolve(reads < 3 ? [] : birthdays);
+      });
+      vi.mocked(view.webContents.getURL).mockReturnValue(
+        'https://calendar.google.com/calendar/u/0/r/day/2026/12/5',
+      );
+      const changed = vi.fn();
+      manager.onAccountsChanged = changed;
+
+      const done = afterPaint(manager);
+      await vi.advanceTimersByTimeAsync(2000);
+      await done;
+
+      expect(reads).toBe(3);
+      expect(changed).toHaveBeenCalled();
+      vi.useRealTimers();
+    });
+
+    it('gives up on a sidebar that never draws rather than reading forever', async () => {
+      vi.useFakeTimers();
+      const view = viewFor('persist:magical_personal')!;
+      const read = vi.mocked(view.webContents.executeJavaScript);
+      read.mockResolvedValue([]);
+      vi.mocked(view.webContents.getURL).mockReturnValue(
+        'https://calendar.google.com/calendar/u/0/r/day/2026/12/5',
+      );
+
+      const done = afterPaint(manager);
+      await vi.advanceTimersByTimeAsync(5000);
+      await done;
+
+      // Five looks over 3.75s: further than the single 2.5s wait reached, and it stops.
+      expect(read).toHaveBeenCalledTimes(5);
+      vi.useRealTimers();
+    });
+
+    it('stops once the page is no longer a Calendar page', async () => {
+      vi.useFakeTimers();
+      const view = viewFor('persist:magical_personal')!;
+      const read = vi.mocked(view.webContents.executeJavaScript);
+      read.mockResolvedValue([]);
+      vi.mocked(view.webContents.getURL).mockReturnValue('https://calendar.google.com/');
+
+      const done = afterPaint(manager);
+      await vi.advanceTimersByTimeAsync(5000);
+      await done;
+
+      // One look, then the URL says there is no sidebar to wait for.
+      expect(read).toHaveBeenCalledTimes(1);
+      vi.useRealTimers();
     });
   });
 

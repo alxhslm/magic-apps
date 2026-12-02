@@ -337,7 +337,10 @@ describe('SidebarManager', () => {
     ]);
     manager.updateEvents(events);
     manager.handleSidebarAction('sidebarOpenEvent', 'evt_special');
-    expect(mockAccountsManager.switchAccount).toHaveBeenCalledWith('acc_personal');
+    expect(mockAccountsManager.switchAccount).toHaveBeenCalledWith(
+      'acc_personal',
+      new Date('2026-10-14T10:00:00Z'),
+    );
     expect(mockCalendarService.openDeepLink).toHaveBeenCalled();
 
     // 3. Join call
@@ -390,6 +393,12 @@ describe('SidebarManager', () => {
   });
 
   it('assigns authentic calendar colors rather than account fallback colors to events', () => {
+    // Dated off the clock. The payload drops anything outside a window that starts 30 days
+    // back, so a written-out date stops being inside it a month later and the events these
+    // assertions look for are filtered out of the payload.
+    const day = new Date(Date.now() - 86_400_000);
+    day.setUTCHours(0, 0, 0, 0);
+    const at = (hour: number): Date => new Date(day.getTime() + hour * 3_600_000);
     const manager = new SidebarManager(
       () => mockMainWindow as any,
       () => mockAccountsManager as any,
@@ -411,8 +420,8 @@ describe('SidebarManager', () => {
     const event1: NormalizedCalendarEvent = {
       id: 'evt_personal',
       summary: 'Personal Item',
-      startTime: new Date('2026-11-01T10:00:00Z'),
-      endTime: new Date('2026-11-01T11:00:00Z'),
+      startTime: at(10),
+      endTime: at(11),
       isAllDay: false,
       calendarIds: ['alex@example.com'],
       attendees: [],
@@ -425,8 +434,8 @@ describe('SidebarManager', () => {
     const event2: NormalizedCalendarEvent = {
       id: 'evt_work',
       summary: 'Work Meeting',
-      startTime: new Date('2026-11-01T14:00:00Z'),
-      endTime: new Date('2026-11-01T15:00:00Z'),
+      startTime: at(14),
+      endTime: at(15),
       isAllDay: false,
       calendarIds: ['work@example.com'],
       attendees: [],

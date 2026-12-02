@@ -4,7 +4,13 @@ import { DOM_DRIVE_PREAMBLE, viewIsAlive } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
 import { decodeEid } from '../event-links.js';
 import { domAction, domSelector } from '../dom-labels.js';
-import { calendarRoot, pathnameOf, viewModeForPath, type ViewMode } from '../calendar-routes.js';
+import {
+  calendarDatePath,
+  calendarRoot,
+  pathnameOf,
+  viewModeForPath,
+  type ViewMode,
+} from '../calendar-routes.js';
 import type { RevealOutcome } from '../accounts-manager.js';
 import type {
   CalendarActionDriver,
@@ -47,6 +53,7 @@ export interface DomActionHost {
   wake(
     accountId: string,
     waitForLoad?: boolean,
+    destinationDate?: Date,
   ): Promise<{ view: WebContentsView; release: () => void } | undefined>;
 
   /** The view's document has finished loading. */
@@ -298,7 +305,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
       return 'failed';
     }
 
-    const woken = await this.host.wake(accountId, false);
+    const woken = await this.host.wake(accountId, false, at);
     if (!woken) {
       log.warn(`No view to reveal ${accountId} in`);
       return 'failed';
@@ -386,13 +393,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
    * to show them one event.
    */
   private pathForDate(currentPath: string | null, at: Date, fallbackMode?: string): string {
-    const mode =
-      /\/r\/(day|week|month|year|customday|customweek|agenda|schedule)\b/.exec(
-        currentPath ?? '',
-      )?.[1] ??
-      fallbackMode ??
-      'day';
-    return `${calendarRoot(currentPath)}/${mode}/${at.getFullYear()}/${at.getMonth() + 1}/${at.getDate()}`;
+    return calendarDatePath(currentPath, at, fallbackMode);
   }
 
   /**
@@ -607,7 +608,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
       return true;
     }
 
-    const rect = await this.waitForRect(view, COMPLETE_CONTROL);
+    const rect = await this.waitForClickablePoint(view, COMPLETE_CONTROL);
     if (!rect) {
       log.warn('Complete control never became visible');
       return false;
@@ -743,7 +744,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
 
   /** The control inside the open panel, clicked the way `clickRsvpControl` clicks its own. */
   private async clickDeleteControl(view: WebContentsView): Promise<boolean> {
-    const rect = await this.waitForRect(view, DELETE_CONTROL);
+    const rect = await this.waitForClickablePoint(view, DELETE_CONTROL);
     if (!rect) {
       log.warn('Delete control never became visible in the open event');
       return false;
@@ -994,38 +995,34 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
     let point: { x: number; y: number } | null;
     try {
       point = await view.webContents.executeJavaScript(`
-        new Promise((resolve) => {
+        (() => {
           for (const chip of document.querySelectorAll(${JSON.stringify(selector)})) {
             const button = chip.matches('[role="button"]')
               ? chip
               : chip.querySelector('[role="button"]') ?? chip.closest('[role="button"]');
             if (!button) continue;
 
+            // No frame or timer wait after this: the default scroll is synchronous, so
+            // layout is settled by the time getBoundingClientRect() is asked.
             button.scrollIntoView({ block: 'center', inline: 'nearest' });
-            // A timer rather than requestAnimationFrame, which never fires in a view
-            // that is not on screen: an account woken for a link is exactly that, and
-            // a frame callback there leaves this promise pending for ever.
-            setTimeout(() => {
-              const rect = button.getBoundingClientRect();
-              const x = Math.round(rect.left + rect.width / 2);
-              const y = Math.round(rect.top + rect.height / 2);
-              const onScreen =
-                rect.width > 0 && rect.height > 0 &&
-                x >= 0 && y >= 0 && x <= window.innerWidth && y <= window.innerHeight;
+            const rect = button.getBoundingClientRect();
+            const x = Math.round(rect.left + rect.width / 2);
+            const y = Math.round(rect.top + rect.height / 2);
+            const onScreen =
+              rect.width > 0 && rect.height > 0 &&
+              x >= 0 && y >= 0 && x <= window.innerWidth && y <= window.innerHeight;
 
-              // What is actually drawn at that point. A rect inside the viewport is
-              // not proof the chip is what a click there would reach: another chip,
-              // an overlay or a popup can sit on top, and this event's own panel is
-              // the one thing a click must never land on by accident.
-              const hit = onScreen ? document.elementFromPoint(x, y) : null;
-              const hitsChip = hit !== null && (button.contains(hit) || hit.contains(button));
+            // What is actually drawn at that point. A rect inside the viewport is
+            // not proof the chip is what a click there would reach: another chip,
+            // an overlay or a popup can sit on top, and this event's own panel is
+            // the one thing a click must never land on by accident.
+            const hit = onScreen ? document.elementFromPoint(x, y) : null;
+            const hitsChip = hit !== null && (button.contains(hit) || hit.contains(button));
 
-              resolve(onScreen && hitsChip ? { x, y } : null);
-            }, 50);
-            return;
+            return onScreen && hitsChip ? { x, y } : null;
           }
-          resolve(null);
-        });
+          return null;
+        })();
       `);
     } catch {
       return false;
@@ -1054,13 +1051,27 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
    * `did-finish-load` is what proves the app booted, not merely that a document arrived.
    */
   private async waitForCalendar(view: WebContentsView): Promise<boolean> {
-    if (!view.webContents.getURL().includes('/calendar/')) {
+    const wc = view.webContents;
+    if (!wc.getURL().includes('/calendar/')) {
       const loaded = await new Promise<boolean>((resolve) => {
-        const timer = setTimeout(() => resolve(false), 15_000);
-        view.webContents.once('did-finish-load', () => {
+        function finish(result: boolean): void {
           clearTimeout(timer);
-          resolve(true);
-        });
+          wc.off('did-finish-load', onLoaded);
+          wc.off('did-fail-load', onGone);
+          wc.off('destroyed', onGone);
+          resolve(result);
+        }
+        function onLoaded(): void {
+          finish(!wc.isDestroyed());
+        }
+        function onGone(): void {
+          finish(false);
+        }
+        const timer = setTimeout(() => finish(false), 15_000);
+        timer.unref?.();
+        wc.once('did-finish-load', onLoaded);
+        wc.once('did-fail-load', onGone);
+        wc.once('destroyed', onGone);
       });
       if (!loaded) return false;
     }
@@ -1121,7 +1132,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
     // `#xRsvpMaybeBu`) that only render on an invitation; see `docs/magical/actions.md`.
     const actionName = response === 'yes' ? 'rsvpYes' : response === 'no' ? 'rsvpNo' : 'rsvpMaybe';
     const selector = domSelector(actionName);
-    const rect = await this.waitForRect(view, selector);
+    const rect = await this.waitForClickablePoint(view, selector);
     if (!rect) {
       log.warn(`RSVP ${actionName} control (${selector}) never became visible in the open event`);
       return false;
@@ -1248,6 +1259,63 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
     }
   }
 
+  /**
+   * The centre of a control, once a click there would land on it.
+   *
+   * A rectangle read while the panel is still sliding names a point the control has already
+   * left, and a click there closes the panel, which the confirmation then reads as success.
+   * So we only return a point once two consecutive checks agree and a click there would
+   * reach the control.
+   */
+  private async waitForClickablePoint(
+    view: WebContentsView,
+    selector: string | string[],
+    timeoutMs = 5000,
+  ): Promise<{ x: number; y: number } | null> {
+    const selectors = Array.isArray(selector) ? selector : [selector];
+    const script = `
+      ${DOM_DRIVE_PREAMBLE}
+      (async () => {
+        const deadline = Date.now() + ${timeoutMs};
+        let previous = null;
+        let agreed = 0;
+        while (Date.now() < deadline) {
+          const node = resolveOrdered(${JSON.stringify(selectors)});
+          const r = node && node.getBoundingClientRect();
+          if (r && r.width > 0 && r.height > 0) {
+            const x = Math.round(r.left + r.width / 2);
+            const y = Math.round(r.top + r.height / 2);
+            const key = x + ',' + y;
+            if (key === previous) agreed += 1;
+            else {
+              previous = key;
+              agreed = 0;
+            }
+            if (agreed >= 1) {
+              const hit = document.elementFromPoint(x, y);
+              if (hit && (node === hit || node.contains(hit) || hit.contains(node))) {
+                return { x, y };
+              }
+            }
+          } else {
+            previous = null;
+            agreed = 0;
+          }
+          // A timer rather than requestAnimationFrame, which never fires in a view that is
+          // not on screen: an account woken for a link is exactly that, and a frame
+          // callback there leaves this loop spinning until the deadline.
+          await new Promise((resolve) => setTimeout(resolve, 25));
+        }
+        return null;
+      })()
+    `;
+    try {
+      return await view.webContents.executeJavaScript(script);
+    } catch {
+      return null;
+    }
+  }
+
   private async waitFor(view: WebContentsView, selector: string | string[]): Promise<boolean> {
     return (await this.waitForRect(view, selector)) !== null;
   }
@@ -1291,7 +1359,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
             const item = await waitUntil(() => {
               const r = resolve(menuItem);
               return r.el || null;
-            }, { quietMs: 250, timeoutMs: 5000, label: 'create-menu' });
+            }, { quietMs: 0, timeoutMs: 5000, label: 'create-menu' });
             if (item) {
               click(item);
             }
@@ -1359,7 +1427,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
               const today = await waitUntil(() => {
                 const r = resolve(ACTIONS.today);
                 return r.el || null;
-              }, { quietMs: 250, timeoutMs: 5000, label: 'today-after-back' });
+              }, { quietMs: 0, timeoutMs: 5000, label: 'today-after-back' });
               if (today) click(today);
             }
             return 'went-back';
@@ -1529,7 +1597,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
         const button = await waitUntil(() => {
           const r = resolve(ACTIONS.addTaskButton);
           return r.el || null;
-        }, { quietMs: 250, timeoutMs: 10000, label: 'add-task-button' });
+        }, { quietMs: 0, timeoutMs: 10000, label: 'add-task-button' });
         if (!button) return false;
         button.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
         button.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
@@ -1537,7 +1605,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
 
         const field = await waitUntil(() => {
           return asField(resolve(ACTIONS.addTaskField).el);
-        }, { quietMs: 250, timeoutMs: 5000, label: 'task-entry' });
+        }, { quietMs: 0, timeoutMs: 5000, label: 'task-entry' });
         if (!field) return false;
         field.focus();
         field.select?.();

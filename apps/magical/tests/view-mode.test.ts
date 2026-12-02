@@ -393,5 +393,11 @@ describe('Calendar vs Tasks view mode', () => {
       .mocked(view.webContents.mainFrame.executeJavaScript)
       .mock.calls.map(([s]) => s);
     expect(scripts.some((s) => s.includes('task-entry'))).toBe(true);
+    expect(
+      scripts.some((s) => s.includes("quietMs: 0, timeoutMs: 10000, label: 'add-task-button'")),
+    ).toBe(true);
+    expect(
+      scripts.some((s) => s.includes("quietMs: 0, timeoutMs: 5000, label: 'task-entry'")),
+    ).toBe(true);
   });
 });

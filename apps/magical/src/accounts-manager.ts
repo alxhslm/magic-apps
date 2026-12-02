@@ -54,6 +54,8 @@ import {
   type RsvpTiming,
 } from './calendar-actions/index.js';
 import {
+  calendarDatePath,
+  isChipTimeframe,
   pathnameOf,
   viewModeForPath,
   parseCalendarRoute,
@@ -146,6 +148,9 @@ export class AccountsManager {
    * it from the URL the view comes back on rather than needing its own persistence.
    */
   private viewModes = new Map<string, ViewMode>();
+  private lastChipTimeframes = new Map<string, string>();
+  /** Accounts whose sidebar read is already waiting for a paint, so a reload cannot stack them. */
+  private metadataSyncsInFlight = new Set<string>();
 
   /** Fired whenever the list, its order or an account's fields change, so the
    *  menu and the settings window can be rebuilt from one place. */
@@ -255,7 +260,8 @@ export class AccountsManager {
         viewFor: (accountId) => this.pool.view(accountId),
         withActionLock: (accountId, label, run) =>
           this.withAccountActionLock(accountId, label, run),
-        wake: (accountId, waitForLoad) => this.wakeAccountForAction(accountId, waitForLoad),
+        wake: (accountId, waitForLoad, destinationDate) =>
+          this.wakeAccountForAction(accountId, waitForLoad, destinationDate),
         waitForPage: (view, timeoutMs) => this.waitForPage(view, timeoutMs),
       },
       {
@@ -492,9 +498,10 @@ export class AccountsManager {
     );
 
     view.webContents.on('did-finish-load', () => {
-      setTimeout(() => {
-        void this.syncCalendarMetadata(account.id);
-      }, 2500);
+      // Only a Calendar page has the sidebar this reads. An offline page or a failed
+      // navigation drew none of it, and there is nothing there to wait for.
+      if (!view.webContents.getURL().startsWith(`${CALENDAR_BASE_URL}/calendar/`)) return;
+      void this.syncCalendarMetadataAfterPaint(account.id);
     });
 
     return view;
@@ -867,12 +874,26 @@ export class AccountsManager {
   private wakeAccountForAction(
     accountId: string,
     waitForLoad = true,
+    destinationDate?: Date,
   ): Promise<{ view: WebContentsView; release: () => void } | undefined> {
     return this.pool.wakeForAction(accountId, {
       loginUrl: CALENDAR_LOGIN_URL,
+      transformSuspendedUrl: destinationDate
+        ? (url) => this.resolveResumeUrl(accountId, url, destinationDate)
+        : undefined,
       attachForAction: (view) => this.attachForBackgroundAction(view, accountId),
       waitForLoad: waitForLoad ? (view) => this.waitForPage(view) : undefined,
     });
+  }
+
+  private resolveResumeUrl(accountId: string, url: string, destinationDate?: Date): string {
+    if (!destinationDate || !url.startsWith(`${CALENDAR_BASE_URL}/calendar/`)) return url;
+    const targetPath = calendarDatePath(
+      pathnameOf(url),
+      destinationDate,
+      this.lastChipTimeframes.get(accountId),
+    );
+    return `${CALENDAR_BASE_URL}${targetPath}`;
   }
 
   /**
@@ -968,8 +989,13 @@ export class AccountsManager {
    */
   private updateViewMode(accountId: string, url: string): void {
     const routeInfo = parseCalendarRoute(url);
-    if (routeInfo && accountId === this.activeAccountId) {
-      this.onTimeframeChanged?.(routeInfo.timeframe, routeInfo.dateStr);
+    if (routeInfo) {
+      if (isChipTimeframe(routeInfo.timeframe)) {
+        this.lastChipTimeframes.set(accountId, routeInfo.timeframe);
+      }
+      if (accountId === this.activeAccountId) {
+        this.onTimeframeChanged?.(routeInfo.timeframe, routeInfo.dateStr);
+      }
     }
     const next = viewModeForPath(pathnameOf(url));
     const previous = this.viewModes.get(accountId) ?? 'calendar';
@@ -1046,10 +1072,23 @@ export class AccountsManager {
     saveSetting('lastActiveAccountId', this.activeAccountId);
   }
 
-  public switchAccount(accountId: string): void {
+  public switchAccount(accountId: string, destinationDate?: Date): void {
     const targetAccount = findAccountByIdOrEmail(this.accounts, accountId);
     if (!targetAccount) return;
     const resolvedAccountId = targetAccount.id;
+
+    const existingView = this.pool.view(resolvedAccountId);
+    if (
+      resolvedAccountId === this.activeAccountId &&
+      this.pool.isAccountLoaded(resolvedAccountId) &&
+      viewIsAlive(existingView) &&
+      this.mainWindow.contentView.children.includes(existingView)
+    ) {
+      if (typeof existingView.setVisible === 'function') {
+        existingView.setVisible(true);
+      }
+      return;
+    }
 
     log.info(`Switching active account to ${resolvedAccountId}`);
     this.activeAccountId = resolvedAccountId;
@@ -1060,16 +1099,21 @@ export class AccountsManager {
 
     const currentUrl = activeView.webContents.getURL();
     if (currentUrl) {
-      this.updateViewMode(accountId, currentUrl);
+      this.updateViewMode(resolvedAccountId, currentUrl);
     }
 
     // Load URL only after view is attached and has full window bounds. A
-    // resumed account returns to where it was rather than to the default view.
-    const firstLoad = this.pool.firstLoadUrl(accountId, CALENDAR_LOGIN_URL);
-    if (firstLoad) activeView.webContents.loadURL(firstLoad);
+    // resumed account returns to where it was rather than to the default view,
+    // or straight to the target day when woken for a reveal link.
+    const firstLoad = this.pool.firstLoadUrl(resolvedAccountId, CALENDAR_LOGIN_URL);
+    if (firstLoad) {
+      activeView.webContents.loadURL(
+        this.resolveResumeUrl(resolvedAccountId, firstLoad, destinationDate),
+      );
+    }
 
     this.onAccountsChanged?.();
-    this.onAccountSwitched?.(accountId);
+    this.onAccountSwitched?.(resolvedAccountId);
   }
 
   public switchToIndex(index: number): void {
@@ -1111,6 +1155,7 @@ export class AccountsManager {
     // A mode belongs to the account record; an entry left behind would be read back if
     // the same id were ever reused.
     this.viewModes.delete(accountId);
+    this.lastChipTimeframes.delete(accountId);
     // The partition and its cookies stay on disk deliberately, but the observer does not:
     // it belongs to a record that no longer exists.
     this.calendarObservers.get(accountId)?.();
@@ -1194,6 +1239,9 @@ export class AccountsManager {
         );
         if (!entry) return;
         const [accountId] = entry;
+        if (isChipTimeframe(payload?.timeframe)) {
+          this.lastChipTimeframes.set(accountId, payload.timeframe);
+        }
         if (accountId === this.activeAccountId && payload?.timeframe) {
           log.info(
             `Received GCAL_VIEW_MODE_CHANNEL: ${payload.timeframe} (date: ${payload.dateStr}, first weekday: ${payload.firstWeekday})`,
@@ -1295,21 +1343,25 @@ export class AccountsManager {
    * the account's own colour.
    *
    * It adds and never updates. Everything else comes from the page's own data, which
-   * states the name Google shows and the colour it paints; this runs 2.5 seconds later,
+   * states the name Google shows and the colour it paints; this runs after the paint,
    * and overwriting from the sidebar put a calendar's colour back to a value measured to
    * differ from what Google paints.
+   *
+   * Returns whether the page had drawn any rows to read. A read that finds none is a
+   * sidebar that has not painted yet rather than an account with no calendars, which is
+   * what `syncCalendarMetadataAfterPaint` waits on.
    */
-  public async syncCalendarMetadata(accountId: string): Promise<void> {
-    if (this.mainWindow.isDestroyed?.()) return;
+  public async syncCalendarMetadata(accountId: string): Promise<boolean> {
+    if (this.mainWindow.isDestroyed?.()) return false;
     const account = this.accounts.find((a) => a.id === accountId);
     const view = this.pool.view(accountId);
-    if (!account || !viewIsAlive(view)) return;
+    if (!account || !viewIsAlive(view)) return false;
 
     try {
       const provider = new DOMCalendarMetadataProvider(view);
       const calendars = await provider.fetchCalendars();
-      if (this.mainWindow.isDestroyed?.() || !viewIsAlive(view)) return;
-      if (!calendars || calendars.length === 0) return;
+      if (this.mainWindow.isDestroyed?.() || !viewIsAlive(view)) return false;
+      if (!calendars || calendars.length === 0) return false;
 
       const current = account.calendars ?? [];
       const updatedMap = new Map(current.map((c) => [c.id, c]));
@@ -1341,9 +1393,45 @@ export class AccountsManager {
         saveAccounts(this.accounts);
         this.onAccountsChanged?.();
       }
+      return true;
     } catch (e) {
       // Settings then lists calendars by raw id instead of by name.
       log.warn(`Could not sync calendar metadata for ${accountId}:`, e);
+      return false;
+    }
+  }
+
+  /**
+   * Reads the sidebar's calendar rows once it has drawn them.
+   *
+   * `did-finish-load` is the document settling, not the sidebar painting, and the rows this
+   * needs arrive some time after. A single wait has to guess, and both guesses are wrong:
+   * too short and a slow paint loses Birthdays and Tasks for the whole session, because an
+   * empty read returns early and nothing looks again; too long and every load pays it. So
+   * we look at once and then back off, which reaches further than the fixed wait did while
+   * spending far less of it.
+   */
+  private async syncCalendarMetadataAfterPaint(accountId: string): Promise<void> {
+    if (this.metadataSyncsInFlight.has(accountId)) return;
+    this.metadataSyncsInFlight.add(accountId);
+    try {
+      let delay = 250;
+      for (;;) {
+        if (await this.syncCalendarMetadata(accountId)) return;
+        if (this.mainWindow.isDestroyed?.()) return;
+        const view = this.pool.view(accountId);
+        // A page that has left Calendar, or gone entirely, has no sidebar to wait for.
+        if (!viewIsAlive(view)) return;
+        if (!view.webContents.getURL().startsWith(`${CALENDAR_BASE_URL}/calendar/`)) return;
+        if (delay > 2000) return;
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, delay);
+          timer.unref?.();
+        });
+        delay *= 2;
+      }
+    } finally {
+      this.metadataSyncsInFlight.delete(accountId);
     }
   }
 
