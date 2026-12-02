@@ -40,8 +40,8 @@ shortens the popover. Both the popover's `contentSize` and the view's own frame 
 | `dayAndMonth` | `Wed 16 Sep`         |                                                 |
 | `nextEvent`   | `▌ 14m: Design Sync` | Nothing once the day's meetings are done.       |
 
-The glyph is `MenuBarGlyph.statusItemImage()`, a template image so macOS tints it for the menu bar's
-own appearance.
+The glyph is `MenuBarGlyph.statusItemImage()`, a template image. Because it is drawn into the item's
+image rather than handed to the button, the compositor tints it through the menu bar's own colour.
 
 The words and the account-colour bar are drawn into the button's image with the glyph, so the menu bar
 dims all of them, colours included, on a display that does not own the active one. The words carry no

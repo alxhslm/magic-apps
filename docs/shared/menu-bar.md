@@ -63,12 +63,14 @@ included. Two consequences:
 
 - The system no longer tints the glyph, so it is drawn through the menu bar's own colour, resolved in
   the button's appearance. The image is redrawn when the system appearance or a screen's scale
-  changes, and on each title update.
+  changes, and on each title update, so a bar whose colour follows the wallpaper catches up on the
+  next update.
 - A run with no colour takes the menu bar's colour at drawing time, so neutral words dim with
   everything else. Account colours are fixed and keep their value.
 
-The item's width is the glyph plus the gap plus the title's own width, which is the width AppKit
-composed before, so the button's frame and the popover anchored to it do not move.
+The item's width is the glyph plus the gap plus the title's own width, so it depends on the account
+count and the reading and never on the mail. The button's frame, and the popover anchored to it, stay
+put as counts change.
 
 ## Sizing the status item
 

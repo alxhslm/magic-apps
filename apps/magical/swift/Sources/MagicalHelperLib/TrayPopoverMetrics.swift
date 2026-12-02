@@ -96,12 +96,9 @@ public enum MenuBarTitle {
 
     /// Attributes for the words in the title.
     ///
-    /// There is deliberately no foreground colour. macOS dims the menu bar on a
-    /// display that does not own the active one, but only for content it draws
-    /// itself: a run with an explicit colour is drawn verbatim and stays at full
-    /// strength, which left the title bright while the glyph beside it greyed.
-    /// With the attribute left out, the button supplies its own colour, which is
-    /// the one that dims.
+    /// There is deliberately no foreground colour. `StatusItemImage` gives the run
+    /// the menu bar's own colour at drawing time, which is the colour the bar
+    /// dims; an explicit one would be drawn verbatim and keep its strength.
     public static let textAttributes: [NSAttributedString.Key: Any] = [.font: font]
 
     public static func text(_ string: String) -> NSAttributedString {
@@ -110,10 +107,8 @@ public enum MenuBarTitle {
 
     /// The whole status item as one image: the glyph, then the title's runs.
     ///
-    /// The runs keep their own layout, so the widths above are still the widths on
-    /// screen; drawing them into an image is what lets the system dim the account
-    /// bar on an inactive display. A run without a colour takes the menu bar's,
-    /// which is how the countdown greys with everything else.
+    /// The runs keep their own layout, so the widths above are the widths on
+    /// screen. A run without a colour takes the menu bar's.
     public static func image(
         title: NSAttributedString,
         glyph: NSImage?,
@@ -125,8 +120,7 @@ public enum MenuBarTitle {
             title: title,
             glyph: glyph,
             glyphSize: glyphSize,
-            // AppKit used to hold the glyph off the title; the bar and the words
-            // keep their own spaces either side of it.
+            // The bar and the words hold their own spaces either side of it.
             gap: 3,
             scale: scale,
             appearance: appearance
