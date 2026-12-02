@@ -97,33 +97,6 @@ const CONFIRM_SCOPE_CONTROL = domSelector('confirmScope');
 const SCOPE_INSTANCE_CONTROL = domSelector('scopeInstance');
 
 /**
- * The page-side reads of "has Calendar already said this happened".
- *
- * Three waits use these: the one that decides whether a recurring-event modal is coming,
- * and the two that wait for an action to be confirmed. Sharing the definitions is what
- * makes them provably about the same evidence, so one can stand in for another.
- */
-const CONFIRMATION_PROBE = `
-  const LIVE = '[role="status"], [role="alert"], [aria-live="polite"]';
-  // Calendar parks "Loading..." in one of these and leaves it there, so a non-empty
-  // check is true before anything has happened. What moves is the combined text.
-  const announcement = () =>
-    Array.from(document.querySelectorAll(LIVE)).map((el) => el.textContent || '').join('\\u0000');
-  const spoke = (before) => before !== null && announcement() !== before.announcement;
-  // The panel is itself a dialog, and a recurring-event modal is added beside it rather
-  // than replacing it, so no dialog at all means the panel is gone and nothing took its
-  // place. Gated on the panel having been open, or its absence means nothing.
-  const panelGone = (before) =>
-    before !== null &&
-    Boolean(before.dialogWasOpen) &&
-    document.querySelector('[role="dialog"]') === null;
-  const controlGone = (selector) =>
-    selector !== null && document.querySelector(selector) === null;
-  const confirmed = (before, goneSelector) =>
-    before !== null && (spoke(before) || panelGone(before) || controlGone(goneSelector));
-`;
-
-/**
  * The control that ticks a task off, inside its open detail panel.
  *
  * `data-completed` is the attribute Google's own button carries, and it holds the state
@@ -742,39 +715,22 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
    * caller that stops at the click has done nothing and has no way to tell, which is what
    * a reply on a recurring invitation did.
    *
-   * The wait is what separates the two cases, so it has to outlast the modal appearing.
-   * Waiting out the full timeout on every non-recurring event is what made each one sit
-   * for 800ms, so the wait ends early on the evidence that no modal is coming: the panel
-   * leaving the DOM, or the RSVP control disappearing. Measured against a live recurring
-   * event, the modal is added 49ms after the click with the panel untouched and the live
-   * region byte-identical, so neither of those can fire while one is on its way. The
-   * announcement is deliberately not one of them: it is the only signal that could move
-   * as a modal opens, and it buys nothing here.
+   * The wait is what separates the two cases, so it has to outlast the modal appearing but
+   * not the action: the modal is raised on the click, and by 800ms a page that was going to
+   * raise one has.
    */
-  private async confirmScopeDialog(
-    view: WebContentsView,
-    before: { announcement: string; dialogWasOpen: boolean } | null,
-    goneSelector: string | null = null,
-  ): Promise<void> {
+  private async confirmScopeDialog(view: WebContentsView): Promise<void> {
     await view.webContents
       .executeJavaScript(
         `
         ${DOM_DRIVE_PREAMBLE}
         (async () => {
-          ${CONFIRMATION_PROBE}
-          const before = ${JSON.stringify(before)};
-          const goneSelector = ${JSON.stringify(goneSelector)};
-          const found = await waitUntil(
-            () => {
-              const instance = document.querySelector(${JSON.stringify(SCOPE_INSTANCE_CONTROL)});
-              if (instance) return { instance };
-              return panelGone(before) || controlGone(goneSelector) ? 'settled' : null;
-            },
+          const instance = await waitUntil(
+            () => document.querySelector(${JSON.stringify(SCOPE_INSTANCE_CONTROL)}),
             { quietMs: 0, timeoutMs: 800 },
           );
-          // Settled, or nothing by the timeout, means the click was the whole action.
-          if (!found || found === 'settled') return;
-          const instance = found.instance;
+          // No modal by the time the page settled means the click was the whole action.
+          if (!instance) return;
           // The dialog opens on the occurrence, but Google remembers the last answer, so
           // the narrower option is chosen rather than assumed.
           if (!instance.checked) instance.click();
@@ -804,7 +760,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
 
     this.sendTrustedClick(view, rect.x, rect.y);
 
-    await this.confirmScopeDialog(view, before);
+    await this.confirmScopeDialog(view);
 
     // Wait for evidence Calendar deleted it: the detail panel closing, or a live
     // region changing from what it held before the click. Both compare against the
@@ -815,16 +771,25 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
       result = await view.webContents.executeJavaScript(`
         ${DOM_DRIVE_PREAMBLE}
         (async () => {
-          ${CONFIRMATION_PROBE}
+          const LIVE = '[role="status"], [role="alert"], [aria-live="polite"]';
+          // Calendar parks "Loading..." in one of these and leaves it there, so a
+          // non-empty check is true before anything has happened. What moves when
+          // Calendar speaks is the combined text.
+          const announcement = () =>
+            Array.from(document.querySelectorAll(LIVE)).map((el) => el.textContent || '').join('\\u0000');
+
           const before = ${JSON.stringify(before)};
           const startTime = Date.now();
 
-          // No snapshot means no evidence either way: report unconfirmed rather than
-          // assume the delete landed.
-          const ok = await waitUntil(() => confirmed(before, null), {
-            quietMs: 250,
-            timeoutMs: 5000,
-          });
+          const ok = await waitUntil(() => {
+            // No snapshot means no evidence either way: report unconfirmed rather than
+            // assume the delete landed.
+            const spoke = before !== null && announcement() !== before.announcement;
+            const dialogClosed =
+              Boolean(before && before.dialogWasOpen) &&
+              document.querySelector('[role="dialog"]') === null;
+            return Boolean(spoke || dialogClosed);
+          }, { quietMs: 250, timeoutMs: 5000 });
 
           return {
             ok: Boolean(ok),
@@ -1186,7 +1151,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
     // A recurring invitation is not answered by that click. Calendar raises the "RSVP to
     // recurring event" modal first, and its OK is what sends the change, so a caller that
     // stops at the click has sent nothing and has no way to tell.
-    await this.confirmScopeDialog(view, before, selector);
+    await this.confirmScopeDialog(view);
 
     // Wait for evidence Calendar took the response: the three controls disappear, the
     // panel closes, or something is announced that was not being announced before.
@@ -1196,22 +1161,31 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
       result = await view.webContents.executeJavaScript(`
         ${DOM_DRIVE_PREAMBLE}
         (async () => {
-          ${CONFIRMATION_PROBE}
+          const LIVE = '[role="status"], [role="alert"], [aria-live="polite"]';
+          // Calendar parks the text "Loading..." in the first of these and leaves it
+          // there, so a non-empty check is true before anything has happened. What
+          // moves when Calendar speaks is the combined text.
+          const announcement = () =>
+            Array.from(document.querySelectorAll(LIVE)).map((el) => el.textContent || '').join('\\u0000');
+
           const before = ${JSON.stringify(before)};
           const startTime = Date.now();
 
           const ok = await waitUntil(() => {
             const btn = document.querySelector(${JSON.stringify(selector)});
-            // A successful response takes all three controls out of the panel, which is
-            // the controlGone half of confirmed. aria-checked and aria-selected are read
-            // as well, in case Calendar ever reports the state on the control rather than
-            // by removing it.
-            const isSelected = Boolean(
-              btn &&
-                (btn.getAttribute('aria-checked') === 'true' ||
-                  btn.getAttribute('aria-selected') === 'true'),
+            // A successful response takes all three controls out of the panel, so their
+            // absence is the signal. aria-checked and aria-selected are kept in case
+            // Calendar ever reports the state there.
+            const controlGone = btn === null;
+            const isSelected = btn && (
+              btn.getAttribute('aria-checked') === 'true' ||
+              btn.getAttribute('aria-selected') === 'true'
             );
-            return isSelected || confirmed(before, ${JSON.stringify(selector)});
+            const spoke = before !== null && announcement() !== before.announcement;
+            const dialogClosed =
+              Boolean(before && before.dialogWasOpen) &&
+              document.querySelector('[role="dialog"]') === null;
+            return Boolean(controlGone || isSelected || spoke || dialogClosed);
           }, { quietMs: 250, timeoutMs: 5000 });
 
           return {
