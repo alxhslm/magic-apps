@@ -15,6 +15,12 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     private var transitionTimer: Timer?
     private var lastActiveEventId: String?
     private var lastUpcomingEventId: String?
+    private var themeObservers: [NSObjectProtocol] = []
+    private var screenObservers: [NSObjectProtocol] = []
+    /// The brand glyph, rasterised once. Every title update needs it, and the SVG
+    /// costs a parse each time it is asked for.
+    private lazy var glyphImage: NSImage? = BrandArtwork.mark.menuBarGlyph.statusItemImage()
+        ?? NSImage(systemSymbolName: "calendar", accessibilityDescription: "Magical")
     public private(set) var popoverClosedTimestamp: CFAbsoluteTime = 0
 
     override public init() {
@@ -27,19 +33,28 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
 
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = item.button {
-            button.image = BrandArtwork.mark.menuBarGlyph.statusItemImage()
-                ?? NSImage(systemSymbolName: "calendar", accessibilityDescription: "Magical")
-            // Sized by the glyph itself: its box is taller than it is wide, and a
-            // square size here would squash the calendar.
-            button.image?.size = BrandArtwork.mark.menuBarGlyph.size
             button.imageScaling = .scaleProportionallyDown
-            button.imagePosition = .imageLeading
-            button.image?.isTemplate = true
-            button.image?.accessibilityDescription = "Magical"
             button.action = #selector(StatusItemTarget.handleClick)
             button.target = StatusItemTarget.shared
             button.sendAction(on: [.leftMouseDown, .rightMouseDown])
         }
+        // The image is a bitmap tinted with the menu bar's colour, so it is redrawn
+        // when that colour changes with the system appearance, and when a screen's
+        // scale changes.
+        themeObservers.append(DistributedNotificationCenter.default.addObserver(
+            forName: NSNotification.Name("AppleInterfaceThemeChangedNotification"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateTitle() }
+        })
+        screenObservers.append(NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateTitle() }
+        })
         statusItem = item
         StatusItemTarget.shared.controller = self
 
@@ -83,6 +98,10 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     public func destroy() {
+        themeObservers.forEach(DistributedNotificationCenter.default.removeObserver)
+        screenObservers.forEach(NotificationCenter.default.removeObserver)
+        themeObservers.removeAll()
+        screenObservers.removeAll()
         dismissPopover()
         popover = nil
         tickTimer?.invalidate()
@@ -230,10 +249,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         }
 
         func appendText(_ string: String) {
-            title.append(NSAttributedString(string: string, attributes: [
-                .foregroundColor: NSColor.labelColor,
-                .font: MenuBarTitle.font,
-            ]))
+            title.append(MenuBarTitle.text(string))
         }
 
         switch model.menuBarDisplayMode {
@@ -280,7 +296,25 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
             break
         }
 
-        button.attributedTitle = title
+        // One image, so the system dims the account bar and the words with the
+        // glyph on a display that does not own the active menu bar.
+        let image = MenuBarTitle.image(
+            title: title,
+            glyph: glyphImage,
+            glyphSize: BrandArtwork.mark.menuBarGlyph.size,
+            scale: button.window?.backingScaleFactor ?? 2,
+            appearance: button.effectiveAppearance
+        )
+        if let image {
+            image.accessibilityDescription = "Magical"
+            button.image = image
+            button.attributedTitle = NSAttributedString()
+        } else {
+            // No bitmap to draw: the glyph and the live title are still correct,
+            // they just keep their strength on an inactive display.
+            button.image = glyphImage
+            button.attributedTitle = title
+        }
     }
 
     func togglePopover() {

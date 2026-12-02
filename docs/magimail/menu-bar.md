@@ -80,8 +80,9 @@ Unread count reserves two digits. `9+` was two characters too, so an exact count
 it passes 99; that crossing grows the cell once by one digit width, about 7.6pt, rather than
 truncating the number. The 15pt jump at ten unread that the old dot-plus-count title had is gone.
 
-The dots and spacers are `NSTextAttachment`s and the words are coloured runs, so AppKit keeps the
-glyph a template image over a light desktop, a dark desktop and a fullscreen menu bar. The popover
+The dots and spacers are `NSTextAttachment`s and the words are coloured runs; the whole item is then
+drawn into one image with the glyph, which is what lets macOS dim it on an inactive display. See
+[`../shared/menu-bar.md#dimming-on-an-inactive-display`](../shared/menu-bar.md#dimming-on-an-inactive-display). The popover
 anchors to the status item button, which grows with the title, so the arrow follows the item while
 the item itself no longer moves. The glyph's accessibility description names the accounts waiting
 and their counts, or says that an account needs sign-in, because the title is built to be read at a

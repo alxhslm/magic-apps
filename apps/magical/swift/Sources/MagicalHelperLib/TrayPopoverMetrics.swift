@@ -94,6 +94,39 @@ public enum MenuBarTitle {
         (string as NSString).size(withAttributes: [.font: font]).width
     }
 
+    /// Attributes for the words in the title.
+    ///
+    /// There is deliberately no foreground colour. `StatusItemImage` gives the run
+    /// the menu bar's own colour at drawing time, which is the colour the bar
+    /// dims; an explicit one would be drawn verbatim and keep its strength.
+    public static let textAttributes: [NSAttributedString.Key: Any] = [.font: font]
+
+    public static func text(_ string: String) -> NSAttributedString {
+        NSAttributedString(string: string, attributes: textAttributes)
+    }
+
+    /// The whole status item as one image: the glyph, then the title's runs.
+    ///
+    /// The runs keep their own layout, so the widths above are the widths on
+    /// screen. A run without a colour takes the menu bar's.
+    public static func image(
+        title: NSAttributedString,
+        glyph: NSImage?,
+        glyphSize: NSSize,
+        scale: CGFloat,
+        appearance: NSAppearance?
+    ) -> NSImage? {
+        StatusItemImage.compose(
+            title: title,
+            glyph: glyph,
+            glyphSize: glyphSize,
+            // The bar and the words hold their own spaces either side of it.
+            gap: 3,
+            scale: scale,
+            appearance: appearance
+        )
+    }
+
     /// An image inlined in the title, centred on the capitals of the words beside it.
     ///
     /// An attachment is placed from the baseline up, so a bar taller than the
