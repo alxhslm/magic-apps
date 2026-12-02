@@ -472,6 +472,46 @@ window.addEventListener('magical:navigation', debouncedCheckViewMode);
  * was clicked to open it, so the control needs no lookup of its own and cannot drift from
  * what is on screen.
  */
+/**
+ * The control's own styling, which has to match a row it does not belong to.
+ *
+ * Measured from the buttons beside it: a 40px circle with a 20px glyph, and a state layer
+ * at the 8% the Material buttons beside it use. The layer is mixed from `currentColor`
+ * rather than a fixed grey or one of Google's tokens: `color: inherit` takes the row's own
+ * colour, so the glyph and its hover both follow whichever theme the calendar is in.
+ * Their tokens were tried first and do not move with `prefers-color-scheme`, so they are
+ * no use to a control that is not inside their components.
+ */
+const POPOUT_STYLE_ID = 'magical-popout-style';
+
+function ensurePopoutStyle(): void {
+  if (document.getElementById(POPOUT_STYLE_ID)) return;
+  const style = document.createElement('style');
+  style.id = POPOUT_STYLE_ID;
+  style.textContent = `
+    [data-magical-popout] {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      cursor: pointer;
+      color: inherit;
+      background: transparent;
+      user-select: none;
+    }
+    [data-magical-popout]:hover {
+      background: color-mix(in srgb, currentColor 8%, transparent);
+    }
+    [data-magical-popout]:active {
+      background: color-mix(in srgb, currentColor 12%, transparent);
+    }
+    [data-magical-popout] .google-material-icons { font-size: 20px; }
+  `;
+  document.head.appendChild(style);
+}
+
 function installPopoutButton(): void {
   let control: HTMLElement | null = null;
   let scheduled = false;
@@ -490,30 +530,30 @@ function installPopoutButton(): void {
     if (control && row.contains(control)) return;
     control?.remove();
 
+    ensurePopoutStyle();
+
     const button = document.createElement('div');
     button.setAttribute('role', 'button');
     button.setAttribute('tabindex', '0');
     button.setAttribute('aria-label', 'Open event in a new window');
-    button.textContent = '\u29C9';
-    Object.assign(button.style, {
-      display: 'inline-flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      width: '36px',
-      height: '36px',
-      marginRight: '2px',
-      borderRadius: '50%',
-      cursor: 'pointer',
-      fontSize: '18px',
-      lineHeight: '1',
-      color: 'inherit',
-      userSelect: 'none',
-    });
-    button.addEventListener('click', (event) => {
+    button.setAttribute('data-magical-popout', '');
+
+    // Google's own icon font, not a drawn glyph: the family, the weight and the colour
+    // all come from the page, so the icon follows the theme the calendar is in.
+    const glyph = document.createElement('span');
+    glyph.className = 'google-material-icons notransl';
+    glyph.textContent = 'open_in_new';
+    button.appendChild(glyph);
+
+    const open = (event: Event) => {
       event.preventDefault();
       event.stopPropagation();
       const eid = dialog.querySelector('[data-eventid]')?.getAttribute('data-eventid');
       if (eid) ipcRenderer.send(GCAL_POPOUT_CHANNEL, { eid });
+    };
+    button.addEventListener('click', open);
+    button.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') open(event);
     });
 
     row.insertBefore(button, row.firstElementChild);

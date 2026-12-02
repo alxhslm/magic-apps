@@ -309,10 +309,20 @@ panel's icon row. Clicking it sends the panel's own `data-eventid` to the main p
 `/calendar/u/<n>/r?eid=<eid>` and hiding everything but the panel. The card is Calendar's own, not a
 re-rendering of it, so it stays in step with whatever Google draws.
 
+The control borrows Google's styling rather than imitating it. The glyph is the ligature `open_in_new` in
+their own `google-material-icons` font, sized to the 20px their icons use inside a 40px circle, and both
+its colour and its hover layer come from `currentColor`, so it follows the theme the calendar is in. Their
+`--gm3-*` tokens were tried first and do not move with `prefers-color-scheme`, which makes them no use to
+a control that is not one of their components.
+
 Two details are load-bearing. The grid stays in the document and is hidden with `visibility`, because the
 panel is a popover positioned against the grid's layout and taking the grid out of flow moves the panel.
 And the panel's children are capped at `max-width: 100%`, because its content is about 500px wide and
 overflows a narrower window, which clips the close control.
+
+The window is created hidden and shown only once the panel is drawn, so the calendar does not flash past
+first, and its title is the event's summary, read from the dialog's own accessible label. Its background
+is Google's surface colour for the current theme, for the moment before the card paints.
 
 The window closes itself when the card is dismissed. The panel's own close control shuts the panel rather
 than the window, and behind the panel there is nothing but the hidden grid, so without that the user has

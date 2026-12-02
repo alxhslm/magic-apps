@@ -1,4 +1,5 @@
-import { BrowserWindow } from 'electron';
+import { BrowserWindow, nativeTheme } from 'electron';
+import { getGoogleSurfaceColor } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
 import { CALENDAR_BASE_URL } from './constants.js';
 
@@ -9,9 +10,12 @@ const log = createLogger('EventPopout');
  *
  * The card is Calendar's own detail panel, and it is a popover positioned against the
  * grid, so the grid stays in the document and is hidden with `visibility` rather than
- * removed: taking it out of flow moves the panel with it. Forcing `inset: 0` with
- * `width: auto` fills the window without pushing the panel's own toolbar off the edge,
- * which `100vw` does.
+ * removed: taking it out of flow moves the panel with it. Nothing here sets a colour, so
+ * the card keeps whatever Google paints for the theme it is in.
+ *
+ * `inset: 0` with `width: auto` fills the window without pushing the panel's own toolbar
+ * off the edge, which `100vw` does. The children are capped because the panel's content is
+ * about 500px wide and overflows a narrower window, which clips its close control.
  */
 const CARD_CSS = `
   html, body { overflow: hidden !important; }
@@ -29,6 +33,33 @@ const CARD_CSS = `
     box-shadow: none !important;
   }
   div[role="dialog"] > * { max-width: 100% !important; box-sizing: border-box !important; }
+`;
+
+/**
+ * Waits for the card to be drawn, and reports what it calls itself.
+ *
+ * The window is created hidden, so this is what stands between the user and the full
+ * calendar flashing past: until the panel exists there is a grid on screen, and showing
+ * the window before then shows the wrong thing. The name comes from the dialog's own
+ * accessible label, which is the event's summary, so the title needs no second lookup.
+ *
+ * The wait is bounded: a card that never arrives shows the window anyway, because a
+ * window that never appears is worse than one that appears empty.
+ */
+const PANEL_READY_SCRIPT = `
+  (async () => {
+    const started = Date.now();
+    while (Date.now() - started < 8000) {
+      const dialog = document.querySelector('div[role="dialog"]');
+      if (dialog) {
+        const id = dialog.getAttribute('aria-labelledby');
+        const label = id ? (document.getElementById(id)?.textContent ?? '') : '';
+        return (label || dialog.getAttribute('aria-label') || '').trim();
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    return '';
+  })();
 `;
 
 /**
@@ -78,6 +109,10 @@ export function openEventPopout(options: EventPopoutOptions): BrowserWindow {
     height: 680,
     minWidth: 360,
     minHeight: 420,
+    show: false,
+    // Behind the card, for the moment before it paints. Google's own surface colour, so
+    // the frame does not flash white in dark mode or dark in light mode.
+    backgroundColor: getGoogleSurfaceColor(nativeTheme.shouldUseDarkColors),
     title: 'Event',
     webPreferences: {
       partition,
@@ -86,9 +121,24 @@ export function openEventPopout(options: EventPopoutOptions): BrowserWindow {
     },
   });
 
+  // The page names itself after the calendar; the window is named after the event.
+  window.on('page-title-updated', (event) => event.preventDefault());
+
   window.webContents.on('did-finish-load', () => {
     void window.webContents.insertCSS(CARD_CSS);
     void window.webContents.executeJavaScript(CLOSE_WITH_PANEL_SCRIPT).catch(() => {});
+
+    void window.webContents
+      .executeJavaScript(PANEL_READY_SCRIPT)
+      .then((title: unknown) => {
+        if (window.isDestroyed()) return;
+        const name = typeof title === 'string' ? title.trim() : '';
+        if (name) window.setTitle(name);
+        window.show();
+      })
+      .catch(() => {
+        if (!window.isDestroyed()) window.show();
+      });
   });
 
   // The card's own links are the point of it; a page that leaves Calendar is not
