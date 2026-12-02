@@ -182,14 +182,6 @@ banner's button promises. The dialog opens on whichever option was answered last
 selected rather than assumed. The modal's absence is what tells a one-off event from a recurring one,
 so the wait is sized to the modal appearing rather than to the action.
 
-Waiting that out on every one-off event cost 800ms each time, so the wait also ends early once the
-detail panel has left the DOM: on a live recurring event the modal is added beside the open panel 49ms
-after the click, so a panel that has gone means nothing is coming. Nothing else is read for that
-early exit. The live region and the RSVP controls were both candidates and both were left alone, the
-first because it could move as a modal opens and the second because a control's absence is already
-the signal that a reply was sent, so either would end the wait before the modal could be answered and
-send nothing.
-
 Deleting one occurrence of a recurring event raises the same modal, and both paths reach the one
 helper. So does the read of the live region and the detail panel that the confirmation is measured
 against, which has to happen before the click: read afterwards, the panel has already gone and the
