@@ -10,12 +10,19 @@ const log = createLogger('EventEditWindow');
 /**
  * What this window adds to the shared editor text.
  *
- * It hides the app launcher and the companion rail. The account's view hides those through
- * the app's stylesheet and its settings; this window carries no preload and no stylesheet,
- * so it hides them itself. The surface is not set here: it comes from the shared editor
- * text, so both windows paint the same colour.
+ * It paints Google's surface, because it has no vibrancy behind it to show: the window is
+ * an opaque panel and the desktop is not part of what it displays.
+ *
+ * It also hides the app launcher and the companion rail. The account's view hides those
+ * through the app's stylesheet and its settings; this window carries no preload and no
+ * stylesheet, so it hides them itself.
  */
 const POPOUT_CHROME_CSS = `
+  html,
+  body,
+  body > div:has([role="main"]) {
+    background-color: var(--gm3-sys-color-surface, #fff) !important;
+  }
   #gbwa { display: none !important; }
   ${domSelector('sidePanel')}:not(:has(iframe)) { display: none !important; }
   div[role="navigation"] { display: none !important; }

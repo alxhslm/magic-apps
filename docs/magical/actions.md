@@ -304,16 +304,18 @@ The editor is a full-page route rather than a popover, so it fills the window an
 maintain: no injected controls and no styling. Editing happens in a window so an open editor never takes
 the account's view, which every reveal needs.
 
-Both windows inject the same `EDITOR_CSS` from `calendar-css.ts`, so the editor looks the same in each.
-It paints Google's own surface, because the transparency that lets the calendar views show the window's
-vibrancy otherwise strips the page behind the form, leaving its cards as blocks on the desktop; and it
-pulls the header's icon cluster up against Save, where Google's `space-between` layout leaves about 270px
-of dead air at a full-width window. Both rules match only while the editor is open, so the views are
-untouched.
+The transparency that lets the calendar views show the window's vibrancy is written for the app shell,
+which is a body-level div holding `[role="main"]`. The editor's form card is the same shape, so the rule
+skipped the editor while it is open; otherwise the card behind the form's tabs is cleared and the form
+looks pasted onto the desktop. The page behind the editor stays transparent, so the window never turns
+opaque on the way in and out of the grid.
 
-The window adds what only it needs: hiding the app launcher and the companion rail, which the account's
-view hides through the app's stylesheet and its settings. Its floor width is 1040, because the editor lays
-itself out at about 1035 and clips below that.
+The window that hosts the editor alone paints Google's own surface, because it has no vibrancy behind it to
+show. Both windows inject the same `EDITOR_CSS` for the header, which pulls the icon cluster up against
+Save where Google's `space-between` layout leaves about 270px of dead air at a full-width window. The
+window adds what only it needs: the surface, and hiding the app launcher and the companion rail, which the
+account's view hides through the app's stylesheet and its settings. Its floor width is 1040, because the
+editor lays itself out at about 1035 and clips below that.
 
 Command-clicking **Create** opens the same window for a new event, skipping the menu that control raises:
 the menu exists to choose between an event and a task, and the gesture asks for the window. The edit

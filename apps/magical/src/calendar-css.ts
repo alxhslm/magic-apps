@@ -143,7 +143,10 @@ const TRANSPARENT_CSS = `
 html, body {
   background: transparent !important;
 }
-body > div:has([role="main"]) {
+/* The editor's form card is also a body-level div holding [role="main"], and clearing
+   it leaves the card invisible. The editor is excluded; the views are what this rule is
+   for. */
+body:not(:has(#xTiIn)) > div:has([role="main"]) {
   background-color: transparent !important;
 }
 header[role="banner"],
@@ -231,17 +234,12 @@ div:has(> span[data-is-tooltip-wrapper] > button:is(${labelUnion('tasksTab')})) 
  * window. Both windows inject this same text, so there is one definition rather than two
  * that drift.
  *
- * The editor also paints Google's own surface. The views' transparency clears the page
- * behind it, and the editor's form is drawn in the theme's colours, so without this the
- * cards float as dark blocks on the window's vibrancy. The rule matches only while the
- * editor is open, so the calendar views keep the transparency they had.
+ * The page behind the editor is left alone. Painting it would turn the whole window opaque
+ * for as long as the editor is open, and it turns opaque and transparent again on the way
+ * in and out of the grid. The window that hosts the editor alone paints its own surface
+ * instead, because it has no vibrancy behind it.
  */
 const EDITOR_CSS = `
-html:has(#xTiIn),
-body:has(#xTiIn),
-body:has(#xTiIn) > div:has([role="main"]) {
-  background-color: var(--gm3-sys-color-surface, #fff) !important;
-}
 html:has(#xTiIn) header[role="banner"] > div > div {
   justify-content: flex-start !important;
   gap: 10px !important;
