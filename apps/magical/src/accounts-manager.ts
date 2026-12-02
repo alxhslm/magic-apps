@@ -26,7 +26,7 @@ import {
   CALENDAR_BASE_URL,
   CALENDAR_LIST_CHANNEL,
   GCAL_GRID_SCROLL_CHANNEL,
-  GCAL_POPOUT_CHANNEL,
+  GCAL_EDIT_WINDOW_CHANNEL,
   GCAL_VIEW_MODE_CHANNEL,
   CALENDAR_LOGIN_URL,
   TITLEBAR_HEIGHT,
@@ -34,7 +34,7 @@ import {
 import { layoutCalendarView, SIDEBAR_WIDTH } from './window-layout.js';
 import { uiString } from './strings.js';
 import { getCalendarCss, getCalendarSubframeCss } from './calendar-css.js';
-import { openEventPopout } from './event-popout.js';
+import { openEventEditWindow } from './event-edit-window.js';
 import { isInternalUrl, openExternalUrl, withoutQuery } from './links.js';
 import { createAccount, loadAccounts, saveAccounts, type CalendarAccount } from './accounts.js';
 import { DOMCalendarMetadataProvider } from './calendar-provider.js';
@@ -948,20 +948,20 @@ export class AccountsManager {
   }
 
   /**
-   * Shows one event in a window of its own.
+   * Opens one event's editor in a window of its own.
    *
-   * For the surfaces that name an event directly, the sidebar and the menu bar, rather
-   * than the reveal path a link takes. The account decides the session and the index, the
-   * same way the in-panel control's request does.
+   * For the surfaces that name an event directly, the sidebar, the menu bar and the
+   * panel's own edit control, rather than the reveal path a link takes. The account
+   * decides the session and the index, as it does for every other request here.
    */
-  public popOutEvent(accountId: string, eid: string): void {
+  public editEventInWindow(accountId: string, eid: string): void {
     const account = this.accounts.find((a) => a.id === accountId);
     if (!account) {
       log.warn(`No account ${accountId} to pop an event out of`);
       return;
     }
     const index = this.accounts.indexOf(account);
-    openEventPopout({
+    openEventEditWindow({
       eid,
       partition: account.partition,
       accountIndex: index >= 0 ? index : 0,
@@ -1255,7 +1255,7 @@ export class AccountsManager {
    * response carrying the list -- later ones are deltas.
    */
   /**
-   * Opens an event in its own window when a view's panel asks for it.
+   * Opens an event's editor in a window when a view's panel asks for it.
    *
    * The sender decides which account this is, as with every other channel here: the view
    * is the account, and a renderer naming its own could name somebody else's. The
@@ -1263,7 +1263,7 @@ export class AccountsManager {
    * so it loads the same `/u/<n>` the view is on.
    */
   private receivePopoutRequests(): void {
-    ipcMain.on(GCAL_POPOUT_CHANNEL, (event, payload: { eid?: string }) => {
+    ipcMain.on(GCAL_EDIT_WINDOW_CHANNEL, (event, payload: { eid?: string }) => {
       const eid = payload?.eid;
       if (!eid) return;
 
@@ -1276,7 +1276,7 @@ export class AccountsManager {
       if (!account) return;
 
       const index = this.accounts.indexOf(account);
-      openEventPopout({
+      openEventEditWindow({
         eid,
         partition: account.partition,
         accountIndex: index >= 0 ? index : 0,

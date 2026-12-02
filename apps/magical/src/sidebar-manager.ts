@@ -330,7 +330,7 @@ export class SidebarManager {
         for (const [accountId, events] of this.cachedEvents.entries()) {
           const evt = events.find((e) => e.id === eventId);
           if (evt) {
-            manager.popOutEvent(accountId, extractEid(evt) ?? evt.chipEid ?? evt.id);
+            manager.editEventInWindow(accountId, extractEid(evt) ?? evt.chipEid ?? evt.id);
             break;
           }
         }

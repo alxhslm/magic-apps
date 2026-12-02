@@ -19,14 +19,14 @@ public extension View {
                 Label("Open in Magical", systemImage: "arrow.up.forward.app")
             }
 
-            // The card in a window of its own, the way a Gmail thread pops out. Separate
-            // from Open in Magical because it leaves the main window as it is, which is
-            // the point when the calendar is mid-edit.
+            // Google's editor in a window of its own. Separate from Open in Magical
+            // because it leaves the account's view as it is, which is the point when the
+            // calendar is mid-edit and every reveal into it would be held.
             if let onPopOut {
                 Button {
                     onPopOut(event)
                 } label: {
-                    Label("Open in New Window", systemImage: "arrow.up.right.square")
+                    Label("Edit in New Window", systemImage: "square.and.pencil")
                 }
             }
 

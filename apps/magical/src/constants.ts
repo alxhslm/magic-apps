@@ -41,12 +41,12 @@ export const GCAL_VIEW_MODE_CHANNEL = 'magical:gcal-view-mode';
 export const GCAL_GRID_SCROLL_CHANNEL = 'magical:gcal-grid-scroll';
 
 /**
- * How a view asks for one event to be shown in its own window.
+ * How a view asks for one event's editor to be opened in a window of its own.
  *
- * Sent by the pop-out control the preload adds to the event panel's icon row. The account
- * is not named: the main process knows which view sent it, as with every other channel.
+ * Sent when the panel's edit control is clicked with Command held. The account is not
+ * named: the main process knows which view sent it, as with every other channel.
  */
-export const GCAL_POPOUT_CHANNEL = 'magical:gcal-popout';
+export const GCAL_EDIT_WINDOW_CHANNEL = 'magical:gcal-edit-window';
 
 /**
  * How the main process asks a calendar view to scroll its 24-hour time grid to a target hour.

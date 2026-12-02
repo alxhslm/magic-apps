@@ -301,44 +301,34 @@ Both confirmation checks are compared against what was true before the click. Ca
 holds text answers yes on an idle page; and asking whether no dialog is open answers yes wherever no
 panel was open to begin with.
 
-## Popping an event out
+## Editing an event in its own window
 
-The event panel carries a pop-out control, added by `calendar-preload.ts` as the first button in the
-panel's icon row. Clicking it sends the panel's own `data-eventid` to the main process, which opens
-`event-popout.ts`: a window on the account's session partition with no preload, loading
-`/calendar/u/<n>/r?eid=<eid>` and hiding everything but the panel. The card is Calendar's own, not a
-re-rendering of it, so it stays in step with whatever Google draws.
+Command-clicking the pencil in an event's panel opens the editor in a window instead of in the account's
+view. `calendar-preload.ts` catches the click in the capture phase, checks for the modifier, and sends the
+panel's own `data-eventid` to the main process, which opens `event-edit-window.ts`: a window on the
+account's session partition with no preload, loading `/calendar/u/<n>/r/eventedit/<eid>`.
 
-Two things about the header it lives in are not stable, and both were found by an event with a
-cover image. Google wraps each icon in a tooltip span in some headers and not others, so the control is
-placed immediately before the delete button's own wrapper rather than into a row found by position. And
-the image is drawn over the header, so the control is positioned with a `z-index` that puts it above the
-image; without that it is present and invisible. That panel also builds its header in stages, which the
-mutation observer can finish between, so a timer and a press both run the same check.
+The window hosts Google's editor and nothing else. The editor is a full-page route rather than a popover,
+so it fills the window on its own and there is no view of ours to maintain: no injected controls, no
+styling, no lifting a panel out of the grid it is positioned against.
 
-The control borrows Google's styling rather than imitating it. The glyph is the ligature `open_in_new` in
-their own `google-material-icons` font, sized to the 20px their icons use inside a 40px circle, and both
-its colour and its hover layer come from `currentColor`, so it follows the theme the calendar is in. Their
-`--gm3-*` tokens were tried first and do not move with `prefers-color-scheme`, which makes them no use to
-a control that is not one of their components.
+The point is to keep editing out of the account's view. An editor opened there takes the whole document,
+and every reveal that arrives while it is open is held until the draft is finished or discarded, because
+Calendar refuses to leave the draft and bounces a load straight back to the editor. Editing in a window
+leaves the view free for the things that read it.
 
-Two details are load-bearing. The grid stays in the document and is hidden with `visibility`, because the
-panel is a popover positioned against the grid's layout and taking the grid out of flow moves the panel.
-And the panel's children are capped at `max-width: 100%`, because its content is about 500px wide and
-overflows a narrower window, which clips the close control.
+The edit control has no id, so it is found through `dom-labels.json` as `editEvent` rather than by
+matching English in code. That entry carries English labels only, so the modifier works on an English
+Calendar UI and not yet on others.
 
-The window is created hidden and shown only once the panel is drawn, so the calendar does not flash past
-first, and its title is the event's summary, read from the dialog's own accessible label. Its background
-is Google's surface colour for the current theme, for the moment before the card paints.
+**Edit in New Window** is also on the context menu of an event in the companion sidebar and in the menu
+bar popover, beside **Open in Magical**. A plain click on either surface still reveals the event in the
+account's own view, which stays the default.
 
-The same window is on the context menu of an event in the companion sidebar and in the menu bar
-popover, as **Open in New Window**, beside **Open in Magical**. A plain click on either surface keeps
-doing what it did: reveal the event in the account's own view. The menu item is the only way to ask for
-the separate window, because popping one out is the exception rather than the way to read an event.
-
-The window closes itself when the card is dismissed. The panel's own close control shuts the panel rather
-than the window, and behind the panel there is nothing but the hidden grid, so without that the user has
-to close a blank window as well.
+Two consequences worth knowing. There is no read-only window: the only pop-out is the editor, so a reveal
+that arrives mid-edit is still held rather than shown somewhere else. And a save in the window does not
+refresh the account's view; the poll picks the change up on its next pass, the same way a change made on
+another device arrives.
 
 ### Serialising actions per account
 

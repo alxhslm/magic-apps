@@ -30,6 +30,7 @@ const LABEL_ACTIONS = [
   'back',
   'settings',
   'tasksTab',
+  'editEvent',
 ] as const;
 
 /**
@@ -165,6 +166,7 @@ describe('dom-labels.json', () => {
       searchInput: 'only',
       back: 'only',
       closeEventDialog: 'only',
+      editEvent: 'only',
       deleteEvent: 'only',
       confirmScope: 'only',
       scopeInstance: 'first',

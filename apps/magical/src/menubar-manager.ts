@@ -587,7 +587,7 @@ export class MenuBarManager {
         const event = (this.cachedEvents.get(accountId) ?? []).find((e) => e.id === eventId);
         if (accountId && event) {
           log.info(`Popping ${eventId} out from ${accountId}`);
-          this.getAccountsManager()?.popOutEvent(
+          this.getAccountsManager()?.editEventInWindow(
             accountId,
             extractEid(event) ?? event.chipEid ?? event.id,
           );
