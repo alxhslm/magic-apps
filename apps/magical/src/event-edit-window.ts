@@ -11,14 +11,15 @@ const log = createLogger('EventEditWindow');
  * What this window adds to the shared editor text.
  *
  * It paints Google's surface, because it has no vibrancy behind it to show: the window is
- * an opaque panel and the desktop is not part of what it displays.
+ * an opaque panel and the desktop is not part of what it displays. Not `html`: Google's
+ * surface token is defined lower down, so the fallback would paint the canvas white behind
+ * a dark form. The window's own background colour covers what `body` does not.
  *
  * It also hides the app launcher and the companion rail. The account's view hides those
  * through the app's stylesheet and its settings; this window carries no preload and no
  * stylesheet, so it hides them itself.
  */
 const POPOUT_CHROME_CSS = `
-  html,
   body,
   body > div:has([role="main"]) {
     background-color: var(--gm3-sys-color-surface, #fff) !important;
