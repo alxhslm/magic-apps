@@ -88,7 +88,7 @@ Shortcut can act on a named event without one. Clicking an event in the popover 
 it builds the event's link and hands it to `CalendarService.openDeepLink`.
 
 `event-links.ts` builds the event forms (`magical://event` and fallback `magical://date`), while `main.ts`
-dispatches search (`magical://search`) and widget shortcuts (`magical://quick-add`, `magical://open`).
+dispatches search (`magical://search`) and widget shortcuts (`magical://create`, `magical://open`).
 The full route taxonomy, parameters and cold-launch queueing are documented in [`deep-links.md`](deep-links.md).
 
 `action` names what to do with the event, and defaults to `reveal`. An event link also takes `yes`,
