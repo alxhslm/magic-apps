@@ -193,6 +193,7 @@ describe('triggerCalendarAction', () => {
 
     await manager.triggerCalendarAction('createEvent');
     expect(executedScript).toContain('create-menu');
+    expect(executedScript).toContain("quietMs: 0, timeoutMs: 5000, label: 'create-menu'");
     expect(executedScript).not.toContain('}, 60)');
   });
 
@@ -227,6 +228,7 @@ describe('triggerCalendarAction', () => {
 
     await manager.triggerCalendarAction('navToday');
     expect(executedScript).toContain('today-after-back');
+    expect(executedScript).toContain("quietMs: 0, timeoutMs: 5000, label: 'today-after-back'");
     expect(executedScript).not.toContain('}, 100)');
   });
 

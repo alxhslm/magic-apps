@@ -716,7 +716,7 @@ function startCalendarService(): void {
     // is not laid out at the size its own rects describe, so a click computed against it
     // lands outside the viewport.
     async (accountId, eid, at) => {
-      accounts?.switchAccount(accountId);
+      accounts?.switchAccount(accountId, at);
       app.focus({ steal: true });
       mainWindow?.show();
       mainWindow?.focus();

@@ -64,6 +64,9 @@ export interface WakeForActionOptions<View> {
   /** URL to load when waking a suspended view, overriding any remembered URL. */
   initialUrl?: string;
 
+  /** Rewrites a remembered suspended URL before it is loaded, to point at the action's target. */
+  transformSuspendedUrl?: (suspendedUrl: string) => string;
+
   /** Attaches the view for the length of the action, and returns the undo. */
   attachForAction: (view: View) => () => void;
 
@@ -405,8 +408,11 @@ export class RendererPool<Account, View extends WebContentsView> {
 
     if (!wasLoaded) {
       const remembered = this.takeSuspendedUrl(accountId);
+      const transformed = remembered
+        ? (options.transformSuspendedUrl?.(remembered) ?? remembered)
+        : undefined;
       this.loadedAccounts.add(accountId);
-      view.webContents.loadURL(options.initialUrl ?? remembered ?? options.loginUrl);
+      view.webContents.loadURL(options.initialUrl ?? transformed ?? options.loginUrl);
     }
 
     const detach = options.attachForAction(view);

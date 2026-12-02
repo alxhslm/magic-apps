@@ -33,11 +33,19 @@ export interface ReadAccountEmailOptions {
   /**
    * How many looks before giving up until the next page load.
    *
-   * A settled document is not a painted one: Google's chrome arrives after
-   * `did-stop-loading`, so the chip is often missing on the first look and present a moment
-   * later. Four over six seconds covers a slow first paint without leaving a timer behind.
+   * A document that has finished loading has not necessarily drawn anything yet. Google's
+   * account chip appears a moment after `did-stop-loading`, so the first look often finds
+   * nothing and a later one finds the address. We look several times to cover a slow first
+   * paint, and stop as soon as we have the answer so nothing is left running.
    */
   attempts?: number;
+  /**
+   * The wait after the first look; every later wait doubles.
+   *
+   * The chip is usually there shortly after the document settles, so one flat wait would
+   * make every load pay for the slowest. We wait longer after each look: quick to answer
+   * when the page is quick, and still long enough when it is not.
+   */
   delayMs?: number;
   /** The wait, injectable so a test does not spend the delay. */
   sleep?: (ms: number) => Promise<void>;
@@ -48,8 +56,8 @@ export interface ReadAccountEmailOptions {
  * one, whether it is signed out, still loading or not a Google page.
  */
 export async function readAccountEmail(options: ReadAccountEmailOptions): Promise<string | null> {
-  const attempts = options.attempts ?? 4;
-  const delayMs = options.delayMs ?? 1500;
+  const attempts = options.attempts ?? 8;
+  let delayMs = options.delayMs ?? 50;
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
 
   for (let attempt = 0; attempt < attempts; attempt += 1) {
@@ -60,7 +68,10 @@ export async function readAccountEmail(options: ReadAccountEmailOptions): Promis
     const value = await options.read().catch(() => undefined);
     if (isAccountEmail(value)) return value.trim();
 
-    if (attempt < attempts - 1) await sleep(delayMs);
+    if (attempt < attempts - 1) {
+      await sleep(delayMs);
+      delayMs *= 2;
+    }
   }
 
   return null;

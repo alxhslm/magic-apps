@@ -231,6 +231,45 @@ describe('revealEvent', () => {
     expect(pushedPath(scripts)).toBe('/calendar/u/0/r/day/2026/9/17');
   });
 
+  it('does not route via year or schedule paths in the current URL', async () => {
+    const { manager, accountId, scripts } = harness({
+      currentPath: '/calendar/u/0/r/year/2026/1/1',
+    });
+
+    await manager.revealEvent(accountId, 'EID', new Date(2026, 8, 17));
+
+    expect(pushedPath(scripts)).toBe('/calendar/u/0/r/day/2026/9/17');
+  });
+
+  it('reads chip coordinates synchronously after scrollIntoView', async () => {
+    const { manager, accountId, scripts } = harness();
+
+    await manager.revealEvent(accountId, 'EID', new Date(2026, 8, 17));
+
+    const chipScript = scripts.find((s) => s.includes('elementFromPoint'));
+    expect(chipScript).toContain('scrollIntoView');
+    expect(chipScript).not.toContain('setTimeout');
+  });
+
+  it('stops waiting for a page that failed to load and leaves no listener behind', async () => {
+    vi.useFakeTimers();
+    const { manager, accountId, view } = harness();
+    // A view woken onto a page that never arrives, which is what a failed navigation
+    // leaves: no document, and a load that has already given up.
+    vi.mocked(view.webContents.getURL).mockReturnValue('about:blank');
+
+    const outcome = manager.revealEvent(accountId, 'EID', new Date(2026, 8, 17));
+    await vi.advanceTimersByTimeAsync(16_000);
+
+    expect(await outcome).toBe('failed');
+    // The other two waits are what would otherwise outlive the page: a listener on a
+    // renderer that is gone, and a 15s timer that fires against it.
+    expect(vi.mocked(view.webContents.off).mock.calls.map(([event]) => event)).toEqual(
+      expect.arrayContaining(['did-finish-load', 'did-fail-load', 'destroyed']),
+    );
+    vi.useRealTimers();
+  });
+
   it('reports a failed route rather than clicking into a view that never rendered', async () => {
     // Calendar keeps the outgoing view's chips for a moment after the route, so a
     // click sent before the new view renders lands on a node about to be discarded.
@@ -575,6 +614,29 @@ describe('deleteEvent', () => {
       .mocked(view.webContents.sendInputEvent)
       .mock.calls.filter(([e]) => (e as { type: string }).type === 'mouseDown');
     expect(downs).toHaveLength(2);
+  });
+
+  it('reports a delete as failed when the control never stops moving', async () => {
+    // The detail panel slides open over about 265ms, and a point read mid-slide is one the
+    // control has already left — 32px out on a live event. The click then lands on the
+    // panel behind it, which closes it, and the confirmation reads that closure as a
+    // delete that worked. So no point is named until two looks agree, and when none ever
+    // does the action fails rather than guessing.
+    const { manager, accountId, view } = harness({ panelOpen: true });
+    const original = vi.mocked(view.webContents.executeJavaScript).getMockImplementation()!;
+    vi.mocked(view.webContents.executeJavaScript).mockImplementation((script: string) =>
+      typeof script === 'string' && script.includes('agreed')
+        ? Promise.resolve(null)
+        : original(script),
+    );
+
+    expect(await manager.deleteEvent(accountId, 'EID', new Date(2026, 8, 17))).toBe('failed');
+
+    // Nothing was clicked, so nothing was reported as deleted either.
+    const downs = vi
+      .mocked(view.webContents.sendInputEvent)
+      .mock.calls.filter(([e]) => (e as { type: string }).type === 'mouseDown');
+    expect(downs).toHaveLength(0);
   });
 
   it('uses the panel that is already open rather than the chip underneath it', async () => {
