@@ -50,6 +50,28 @@ with each other.
 baseline up instead of centring it. The attachment drops it below the baseline by half the difference
 between the bar's height and the font's cap height.
 
+## Dimming on an inactive display
+
+macOS dims the menu bar on a display that does not own the active one, but only for the content it
+draws itself: a template image, or a title run that carries no colour. A run with an explicit colour,
+and an inline image attachment, are drawn verbatim and stay at full strength. That is why an item whose
+marks carried account colours stayed bright there while the glyph beside it greyed.
+
+A coloured image assigned to the button does dim, so both apps draw the whole item, glyph included,
+into one non-template image and leave the title empty. The system then dims all of it, colours
+included. Two consequences:
+
+- The system no longer tints the glyph, so it is drawn through the menu bar's own colour, resolved in
+  the button's appearance. The image is redrawn when the system appearance or a screen's scale
+  changes, and on each title update, so a bar whose colour follows the wallpaper catches up on the
+  next update.
+- A run with no colour takes the menu bar's colour at drawing time, so neutral words dim with
+  everything else. Account colours are fixed and keep their value.
+
+The item's width is the glyph plus the gap plus the title's own width, so it depends on the account
+count and the reading and never on the mail. The button's frame, and the popover anchored to it, stay
+put as counts change.
+
 ## Sizing the status item
 
 The status item is `variableLength`, so every item to the left of it moves whenever the title's width

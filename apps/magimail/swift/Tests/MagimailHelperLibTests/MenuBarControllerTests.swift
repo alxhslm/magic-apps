@@ -222,6 +222,40 @@ struct MenuBarControllerTests {
         )
     }
 
+    private func composedImage(
+        display: MenuBarUnreadDisplay,
+        accounts: [MenuBarAccount],
+        scale: CGFloat = 2
+    ) -> NSImage? {
+        MenuBarTitle.image(
+            display: display,
+            accounts: accounts,
+            glyph: NSImage(size: NSSize(width: 18, height: 15)),
+            glyphSize: NSSize(width: 18, height: 15),
+            scale: scale,
+            appearance: NSAppearance(named: .darkAqua)
+        )
+    }
+
+    /// The marks are drawn into the button's image so macOS dims them on an
+    /// inactive display; the width on screen must not move because of it.
+    @Test func theComposedItemIsTheGlyphPlusTheTitle() throws {
+        let accounts = accounts([3, 4])
+        for display in MenuBarUnreadDisplay.allCases {
+            let image = try #require(composedImage(display: display, accounts: accounts))
+            let expected = 18 + MenuBarTitle.width(display: display, accounts: accounts)
+            #expect(abs(image.size.width - expected) < 0.001)
+            #expect(image.isTemplate == false)
+        }
+    }
+
+    @Test func theComposedItemIsDrawnAtTheScreensScale() throws {
+        let image = try #require(composedImage(display: .numbers, accounts: accounts([3]), scale: 2))
+        let rep = try #require(image.representations.first as? NSBitmapImageRep)
+        #expect(rep.pixelsWide == Int((image.size.width * 2).rounded()))
+        #expect(rep.pixelsHigh == Int((image.size.height * 2).rounded()))
+    }
+
     @Test func numbersReserveTwoDigitsAndGrowOncePast99() {
         #expect(
             MenuBarTitle.width(display: .numbers, accounts: [account("Work", 9)])
