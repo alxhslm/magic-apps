@@ -35,17 +35,16 @@ export interface ReadAccountEmailOptions {
    *
    * A settled document is not a painted one: Google's chrome arrives after
    * `did-stop-loading`, so the chip is often missing on the first look and present a moment
-   * later. Eight looks, backing off, reach past six seconds for a slow first paint without
-   * leaving a timer behind.
+   * later. Enough looks, backing off, reach past a slow first paint without leaving a timer
+   * behind.
    */
   attempts?: number;
   /**
    * The wait after the first look; every later wait doubles.
    *
-   * The chip is usually there within a few hundred milliseconds of the document settling, so
-   * a flat wait spent the whole interval on the common case to keep the same reach on the
-   * slow one. Backing off answers early when the page is quick and still looks at six
-   * seconds when it is not.
+   * The chip is usually there shortly after the document settles, so a flat wait spent the
+   * whole interval on the common case to keep the same reach on the slow one. Backing off
+   * answers early when the page is quick and still reaches as far when it is not.
    */
   delayMs?: number;
   /** The wait, injectable so a test does not spend the delay. */

@@ -1053,9 +1053,6 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
   private async waitForCalendar(view: WebContentsView): Promise<boolean> {
     const wc = view.webContents;
     if (!wc.getURL().includes('/calendar/')) {
-      // Three ways out, and every one of them removes the others. A view destroyed
-      // mid-load used to leave a live listener on a dead renderer and its 15s timer
-      // behind it, and a load that failed had nothing left to wait for.
       const loaded = await new Promise<boolean>((resolve) => {
         function finish(result: boolean): void {
           clearTimeout(timer);
@@ -1265,14 +1262,9 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
   /**
    * The centre of a control, once a click there would land on it.
    *
-   * `waitForRect` answers whether a control is on screen, which is a different question.
-   * The detail panel slides open over about 265ms, and a rectangle read the moment the
-   * control exists names a point it has already left — measured 32px out on a live event.
-   * A click at that point closes the panel rather than pressing the control, and a closed
-   * panel is exactly what the confirmation reads as success, so the action was reported
-   * done with nothing sent. The point is therefore only returned once two consecutive
-   * looks agree and a click there would reach the control; a control that never settles is
-   * reported absent rather than clicked somewhere else.
+   * A rectangle read while the panel is still sliding names a point the control has left;
+   * a click there closes the panel, which the confirmation reads as success. So the point
+   * is only returned once two looks agree and a click there would reach the control.
    */
   private async waitForClickablePoint(
     view: WebContentsView,
