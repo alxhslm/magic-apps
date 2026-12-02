@@ -37,13 +37,21 @@ changed and drops timers for meetings that were cancelled or moved out of range.
 
 ### Alert window
 
-The scheduler arms a timer only for a moment inside the alert window, which reaches ten minutes ahead
-and two minutes behind.
+An alert inside the ten-minute timer horizon is armed for its exact moment. One further out is held in
+the scheduler's per-source waiting set, with a single capped timer on the nearest of them; when that
+timer elapses early it arms the next stretch, and when the alert fires or is dropped the next waiting
+one is promoted. `MAX_TIMER_MS` therefore bounds how long one timer runs, not which alerts survive.
 
 | Constant            | Value  | Bound                                                                                                                                      |
 | :------------------ | :----- | :----------------------------------------------------------------------------------------------------------------------------------------- |
-| `MAX_TIMER_MS`      | 10 min | A longer timer is at the mercy of sleep and clock changes, so the scheduler leaves it unarmed and the next poll arms it accurately.        |
+| `MAX_TIMER_MS`      | 10 min | Longest a single timer runs. A longer one is at the mercy of sleep and clock changes, so the callback re-checks the clock and re-arms.     |
 | `LATE_TOLERANCE_MS` | 2 min  | A machine asleep through an alert wakes with the moment already past; ninety seconds late is still worth a banner, forty minutes is noise. |
+
+The waiting set is why the poll cadence cannot lose an alert. Polls are fifteen minutes apart on
+battery and up to an hour apart in backoff, so leaving a far alert to the next poll could carry it
+from beyond the horizon to past the late tolerance with no poll in between. Holding it instead means
+an alert the scheduler has seen fires on time however long the gap, and a year of events still costs
+one timer per source rather than one per event.
 
 `setTimeout` measures elapsed time rather than wall-clock time, so a machine that sleeps for an hour
 wakes with its timers an hour behind. `reconcile()` re-evaluates every armed timer against the clock
@@ -149,7 +157,7 @@ the subsystem work without waiting for a banner:
 (CalendarService)      Alerts on, lead 10 min; re-arming
 (AlertScheduler)       Lead time 5 -> 10 min; dropping 2 armed alert(s)
 (CalendarPoller)       google:account_1: 34 event(s) across 3 calendar(s)
-(AlertScheduler)       google:account_1: 34 event(s), 30 alertable, armed 2, dropped 0, 2 pending (lead 10 min); soonest abc123 fires 2025-09-01T14:25:00.000Z in 300s
+(AlertScheduler)       google:account_1: 34 event(s), 30 alertable, armed 2, dropped 0, 2 pending, 0 waiting (lead 10 min); soonest abc123 fires 2025-09-01T14:25:00.000Z in 300s
 (AlertScheduler)       Firing abc123 from google:account_1, 10 min before start
 (NotificationManager)  Posting banner for abc123, join button yes
 ```
@@ -157,7 +165,8 @@ the subsystem work without waiting for a banner:
 Event titles are never logged. A meeting title is calendar content and the log exists to be attached to
 a bug report; the event id follows the occurrence from the poller to the banner without carrying any of
 it. `schedule()` logs one line per source per poll, which distinguishes a source that saw nothing from
-one whose nearest alert is still beyond the timer horizon.
+one whose alerts are all still beyond the timer horizon; the `waiting` count is the latter, and it is
+non-zero while one of those alerts carries the re-check timer.
 
 ## Invite watcher
 

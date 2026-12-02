@@ -201,9 +201,10 @@ one account, and the app usually has several.
 
 ### 5.1 Live calendar alert recipe (Magical)
 
-1. **Calculate start time**: `AlertScheduler` ignores events whose fire moment is further out
-   than `MAX_TIMER_MS` (10 minutes). With a default 5-minute lead time, create the event
-   `7` to `9` minutes in the future so `fireAt` lands `2` to `4` minutes from now.
+1. **Calculate start time**: with a default 5-minute lead time, create the event `7` to `9`
+   minutes in the future so `fireAt` lands `2` to `4` minutes from now. A further out alert
+   would still fire, because the scheduler holds it past `MAX_TIMER_MS`, but the wait would
+   be longer than this recipe needs.
 2. **Create the event**:
    ```json
    {
@@ -221,7 +222,7 @@ one account, and the app usually has several.
    osascript -e 'tell application "System Events" to tell process "MagicalHelper" to tell window "Magical Settings" to tell group 1 of group 1 to click checkbox 1'
    ```
 4. **Verify log signatures in `~/Library/Logs/Magical/main.log`**:
-   - **Arming**: `(AlertScheduler) ... armed 1, dropped 0, 1 pending ... soonest <id> fires <ISO> in <N>s`
+   - **Arming**: `(AlertScheduler) ... armed 1, dropped 0, 1 pending, 0 waiting ... soonest <id> fires <ISO> in <N>s`
    - **Muting**: Click the calendar's checkbox in `scroll area 1`:
      ```bash
      osascript -e 'tell application "System Events" to tell process "MagicalHelper" to tell window "Magical Settings" to tell group 1 of group 1 to tell scroll area 1 to click checkbox 1'

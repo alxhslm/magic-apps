@@ -13,15 +13,22 @@ const log = createLogger('AlertScheduler');
  * feed it, `notification-manager.ts` consumes it. See
  * `docs/magical/notifications.md#alert-scheduler`.
  *
- * Two properties this module exists to guarantee:
+ * Three properties this module exists to guarantee:
  *
  * 1. **Alerts land on the second.** A poll tick is the wrong granularity — "five minutes
  *    before" must not mean "some time in the five minutes before".
  * 2. **An alert fires once.** Not once per poll, not again after a restart, and not
  *    again when the same event arrives from a second source.
+ * 3. **An alert it has seen is never lost to a slow poll.** The next poll can be an hour
+ *    away, so far alerts are held rather than left to it.
  */
 
-/** A timer this far out is left unarmed; the next poll re-evaluates it. */
+/**
+ * Longest a single timer may run.
+ *
+ * A longer timer drifts when the machine sleeps or the clock changes, so the callback
+ * checks the clock and waits again. Alerts further out are held in `waiting`.
+ */
 const MAX_TIMER_MS = 10 * 60 * 1000;
 
 /**
@@ -124,6 +131,14 @@ export class AlertScheduler {
    * the alert has to outlive its own dispatch or the action has nothing to re-arm.
    */
   private recentlyFired = new Map<string, ScheduledAlert>();
+  /**
+   * Alerts further out than one timer can reach, per source.
+   *
+   * The next poll can be an hour away, so it cannot be trusted to arm these. There is one
+   * timer per source, for the earliest alert in the set. When that alert fires, the next
+   * one gets the timer. A year of events costs one timer per source, not one per event.
+   */
+  private waiting = new Map<string, Map<string, ScheduledAlert>>();
   private notified: Set<string>;
   private leadMinutes: number;
   private readonly onFire: (alert: ScheduledAlert) => void;
@@ -174,6 +189,8 @@ export class AlertScheduler {
     // moments after a wake.
     this.clearTimers();
     this.armed.clear();
+    // Cleared for the same reason: their keys carry the old lead.
+    this.waiting.clear();
   }
 
   /**
@@ -187,6 +204,10 @@ export class AlertScheduler {
     const armedBefore = new Set(this.armed.keys());
     let alertable = 0;
     let soonest: { id: string; fireAt: Date; delayMs: number } | null = null;
+
+    // Rebuilt from this poll, so the one timer always belongs to the earliest alert.
+    this.clearWaiting(sourceId);
+    const waiting = new Map<string, ScheduledAlert>();
 
     for (const event of events) {
       if (!isAlertable(event)) continue;
@@ -208,11 +229,12 @@ export class AlertScheduler {
       }
 
       if (delay < -LATE_TOLERANCE_MS) continue;
-      // Beyond the horizon: a timer that long is at the mercy of sleep and clock
-      // changes, and the next poll will arm it accurately.
-      if (delay > MAX_TIMER_MS) continue;
 
       const alert: ScheduledAlert = { key, event, sourceId, fireAt, leadMinutes };
+      if (delay > MAX_TIMER_MS) {
+        waiting.set(key, alert);
+        continue;
+      }
       this.arm(alert, Math.max(0, delay));
     }
 
@@ -221,7 +243,10 @@ export class AlertScheduler {
       if (alert.sourceId === sourceId && !keep.has(key)) this.cancel(key);
     }
 
-    this.logScheduleOutcome(sourceId, events.length, alertable, armedBefore, soonest);
+    this.waiting.set(sourceId, waiting);
+    this.armNextWaiting(sourceId);
+
+    this.logScheduleOutcome(sourceId, events.length, alertable, armedBefore, soonest, waiting.size);
   }
 
   /**
@@ -241,6 +266,7 @@ export class AlertScheduler {
     alertable: number,
     before: Set<string>,
     soonest: { id: string; fireAt: Date; delayMs: number } | null,
+    waiting: number,
   ): void {
     const added = [...this.armed.keys()].filter((key) => !before.has(key)).length;
     const dropped = [...before].filter((key) => !this.armed.has(key)).length;
@@ -249,7 +275,7 @@ export class AlertScheduler {
       ? `; soonest ${soonest.id} fires ${soonest.fireAt.toISOString()} in ${Math.round(soonest.delayMs / 1000)}s`
       : '; nothing upcoming';
     log.info(
-      `${sourceId}: ${eventCount} event(s), ${alertable} alertable, armed ${added}, dropped ${dropped}, ${this.armed.size} pending (lead ${this.leadMinutes} min)${nextPart}`,
+      `${sourceId}: ${eventCount} event(s), ${alertable} alertable, armed ${added}, dropped ${dropped}, ${this.armed.size} pending, ${waiting} waiting (lead ${this.leadMinutes} min)${nextPart}`,
     );
   }
 
@@ -268,6 +294,7 @@ export class AlertScheduler {
     for (const alert of alerts) {
       if (this.notified.has(alert.key)) {
         this.armed.delete(alert.key);
+        this.waiting.get(alert.sourceId)?.delete(alert.key);
         continue;
       }
       const delay = alert.fireAt.getTime() - this.now();
@@ -275,11 +302,15 @@ export class AlertScheduler {
         // Clearing the timer is not enough: left in `armed`, the alert would count as
         // pending for ever, because schedule() keeps every key still in the window.
         this.armed.delete(alert.key);
+        this.waiting.get(alert.sourceId)?.delete(alert.key);
         this.logDrop(alert, -delay);
         continue;
       }
-      this.arm(alert, Math.max(0, delay));
+      this.armCapped(alert, delay);
     }
+
+    // A dropped alert may have been the one carrying its source's horizon.
+    for (const sourceId of [...this.waiting.keys()]) this.armNextWaiting(sourceId);
   }
 
   /**
@@ -320,6 +351,7 @@ export class AlertScheduler {
     for (const [key, alert] of this.armed) {
       if (alert.sourceId === sourceId) this.cancel(key);
     }
+    this.waiting.delete(sourceId);
     for (const [key, alert] of this.recentlyFired) {
       if (alert.sourceId === sourceId) this.recentlyFired.delete(key);
     }
@@ -333,7 +365,50 @@ export class AlertScheduler {
   public dispose(): void {
     this.clearTimers();
     this.armed.clear();
+    this.waiting.clear();
     this.recentlyFired.clear();
+  }
+
+  /** Drops a source's waiting timers, so `schedule()` can rebuild them. */
+  private clearWaiting(sourceId: string): void {
+    const waiting = this.waiting.get(sourceId);
+    if (!waiting) return;
+    for (const key of waiting.keys()) this.cancel(key);
+    this.waiting.delete(sourceId);
+  }
+
+  /**
+   * Arms the earliest alert that is still beyond the timer horizon.
+   *
+   * There is one timer per source, however many alerts are waiting. The rest stay in
+   * `waiting` until this one fires. An alert that went stale while waiting is dropped
+   * here.
+   */
+  private armNextWaiting(sourceId: string): void {
+    const waiting = this.waiting.get(sourceId);
+    if (!waiting) return;
+
+    for (;;) {
+      let next: ScheduledAlert | null = null;
+      for (const alert of waiting.values()) {
+        if (this.notified.has(alert.key)) continue;
+        if (!next || alert.fireAt.getTime() < next.fireAt.getTime()) next = alert;
+      }
+      if (!next) return;
+
+      const delay = next.fireAt.getTime() - this.now();
+      if (delay >= -LATE_TOLERANCE_MS) {
+        this.armCapped(next, delay);
+        return;
+      }
+      waiting.delete(next.key);
+      this.logDrop(next, -delay);
+    }
+  }
+
+  /** Arms for `delay`, capped at one horizon. */
+  private armCapped(alert: ScheduledAlert, delay: number): void {
+    this.arm(alert, Math.min(Math.max(0, delay), MAX_TIMER_MS));
   }
 
   private arm(alert: ScheduledAlert, delay: number): void {
@@ -348,7 +423,10 @@ export class AlertScheduler {
   private fire(alert: ScheduledAlert): void {
     this.timers.delete(alert.key);
     this.armed.delete(alert.key);
-    if (this.notified.has(alert.key)) return;
+    if (this.notified.has(alert.key)) {
+      this.consume(alert);
+      return;
+    }
 
     // A timer left behind by sleep can fire before `powerMonitor`'s resume handler has
     // run, so the callback has to judge itself against the wall clock rather than trust
@@ -356,12 +434,13 @@ export class AlertScheduler {
     // opening it an hour later posts the banner as if nothing had happened.
     const remaining = alert.fireAt.getTime() - this.now();
     if (remaining > 0) {
-      // The clock moved backwards under a timer that had already elapsed. Wait for the
-      // moment again instead of firing early.
-      this.arm(alert, remaining);
+      // The clock moved backwards under a timer that had already elapsed, or this was the
+      // horizon re-check arriving early. Wait for the moment again instead of firing early.
+      this.armCapped(alert, remaining);
       return;
     }
     if (-remaining > LATE_TOLERANCE_MS) {
+      this.consume(alert);
       this.logDrop(alert, -remaining);
       return;
     }
@@ -374,8 +453,20 @@ export class AlertScheduler {
     // eligible to fire again on the next poll.
     this.notified.add(alert.key);
     this.rememberFired(alert);
+    this.consume(alert);
     this.onNotified?.(alert.key);
     this.onFire(alert);
+  }
+
+  /**
+   * Removes a fired alert from `waiting` and arms the next one.
+   *
+   * Runs before the handler, so a handler that throws does not leave the source with no
+   * timer until the next poll.
+   */
+  private consume(alert: ScheduledAlert): void {
+    const waiting = this.waiting.get(alert.sourceId);
+    if (waiting?.delete(alert.key)) this.armNextWaiting(alert.sourceId);
   }
 
   private logDrop(alert: ScheduledAlert, lateMs: number): void {
