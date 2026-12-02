@@ -744,17 +744,17 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
    *
    * The wait is what separates the two cases, so it has to outlast the modal appearing.
    * Waiting out the full timeout on every non-recurring event is what made each one sit
-   * for 800ms, so the wait ends early on the evidence that no modal is coming: the panel
-   * leaving the DOM, or the RSVP control disappearing. Measured against a live recurring
-   * event, the modal is added 49ms after the click with the panel untouched and the live
-   * region byte-identical, so neither of those can fire while one is on its way. The
-   * announcement is deliberately not one of them: it is the only signal that could move
-   * as a modal opens, and it buys nothing here.
+   * for 800ms, so the wait ends early once no modal can be coming. The panel leaving the
+   * DOM is the only signal used, because it is the only one measured: on a live recurring
+   * event the modal is added beside the open panel 49ms after the click, so the panel is
+   * untouched while one is on its way. The announcement is not used, and neither is the
+   * RSVP control's absence, which was never measured against a live invitation and would
+   * be indistinguishable from the click having sent the reply. Either would end the wait
+   * before the modal could be answered, and an unanswered modal sends nothing.
    */
   private async confirmScopeDialog(
     view: WebContentsView,
     before: { announcement: string; dialogWasOpen: boolean } | null,
-    goneSelector: string | null = null,
   ): Promise<void> {
     await view.webContents
       .executeJavaScript(
@@ -763,12 +763,11 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
         (async () => {
           ${CONFIRMATION_PROBE}
           const before = ${JSON.stringify(before)};
-          const goneSelector = ${JSON.stringify(goneSelector)};
           const found = await waitUntil(
             () => {
               const instance = document.querySelector(${JSON.stringify(SCOPE_INSTANCE_CONTROL)});
               if (instance) return { instance };
-              return panelGone(before) || controlGone(goneSelector) ? 'settled' : null;
+              return panelGone(before) ? 'settled' : null;
             },
             { quietMs: 0, timeoutMs: 800 },
           );
@@ -1186,7 +1185,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
     // A recurring invitation is not answered by that click. Calendar raises the "RSVP to
     // recurring event" modal first, and its OK is what sends the change, so a caller that
     // stops at the click has sent nothing and has no way to tell.
-    await this.confirmScopeDialog(view, before, selector);
+    await this.confirmScopeDialog(view, before);
 
     // Wait for evidence Calendar took the response: the three controls disappear, the
     // panel closes, or something is announced that was not being announced before.
