@@ -11,19 +11,26 @@ export interface ExtractedVerificationCode {
 
 /** Trigger terms that indicate an email is conveying a one-time verification code. */
 const VERIFICATION_CONTEXT_REGEX =
-  /\b(?:verification\s+code|security\s+code|confirmation\s+code|login\s+code|sign[- ]in\s+code|access\s+code|auth(?:entication)?\s+code|one[- ]time\s+(?:passcode|password|code)|passcode|otp|pin|guard\s+code|verify\s+your\s+(?:account|identity|email)|to\s+verify\s+your|use\s+(?:this\s+)?code|your\s+code\s+is|enter\s+(?:this\s+)?code|(?:is\s+your|your|here\s+is\s+the|the)\s+(?:[A-Za-z0-9-]+\s+)?code)\b/i;
+  /\b(?:(?:verification|security|confirmation|login|sign[- ]in|auth(?:entication)?)\s+(?:code|token)|access\s+code|one[- ]time\s+(?:passcode|password|code|token)|passcode|otp|pin|guard\s+code|verify\s+your\s+(?:account|identity|email)|to\s+verify\s+your|(?:use|enter)\s+(?:this\s+)?(?:code|token)|your\s+(?:code|token)\s+is|(?:is\s+your|your|here\s+is\s+the|the)\s+(?:[A-Za-z0-9-]+\s+)?code|(?:is\s+your|here\s+is\s+the)\s+(?:[A-Za-z0-9-]+\s+)?token)\b/i;
+
+const CODE_TRIGGER_PHRASE =
+  '\\b(?:(?:verification|security|confirmation|login|sign[- ]in|auth(?:entication)?)\\s+(?:code|token)|access\\s+code|one[- ]time\\s+(?:passcode|password|code|token)|passcode|otp|pin|(?:your|enter\\s+(?:this\\s+)?)\\s*(?:code|token)|code|token)';
 
 /** Phrases that indicate the code follows in the same sentence. */
-const CODE_AFTER_REGEX =
-  /(?:verification\s+code|security\s+code|confirmation\s+code|login\s+code|sign[- ]in\s+code|access\s+code|auth(?:entication)?\s+code|one[- ]time\s+(?:passcode|password|code)|passcode|otp|pin|your\s+code|enter\s+(?:this\s+)?code|code)(?:[^\n\r]{0,80}?(?:is\s*:?|:\s*|[-–—]\s*))?\s*[:\s#]*([A-Z]{1,3}-[0-9]{4,8}|[0-9]{3,4}[-\s][0-9]{3,4}|[0-9]{4,8}|[A-Z0-9]{5,8})\b/gi;
+const CODE_AFTER_REGEX = new RegExp(
+  `${CODE_TRIGGER_PHRASE}(?:[^\\n\\r]{0,80}?(?:is\\s*:?|:\\s*|[-–—]\\s*))?\\s*[:\\s#]*([A-Z]{1,3}-[0-9]{4,8}|[0-9]{3,4}[-\\s][0-9]{3,4}|[0-9]{4,8}|[A-Z0-9]{5,8})\\b`,
+  'gi',
+);
 
 /**
  * Codes in the sentence after the trigger (e.g. "logging in. 298234").
  * Requires at least five digits and a fragment boundary to avoid matching
  * counts like "3000 Accounts" or "50000 orders".
  */
-const CODE_AFTER_SENTENCE_REGEX =
-  /(?:verification\s+code|security\s+code|confirmation\s+code|login\s+code|sign[- ]in\s+code|access\s+code|auth(?:entication)?\s+code|one[- ]time\s+(?:passcode|password|code)|passcode|otp|pin|your\s+code|enter\s+(?:this\s+)?code|code)[^\n\r]{0,80}?\.\s+([A-Z]{1,3}-[0-9]{4,8}|[0-9]{5,8})\b/gi;
+const CODE_AFTER_SENTENCE_REGEX = new RegExp(
+  `${CODE_TRIGGER_PHRASE}[^\\n\\r]{0,80}?\\.\\s+([A-Z]{1,3}-[0-9]{4,8}|[0-9]{5,8})\\b`,
+  'gi',
+);
 
 /** Returns true when `after` ends the fragment rather than continuing a phrase. */
 function endsFragment(after: string): boolean {
@@ -37,7 +44,7 @@ function endsFragment(after: string): boolean {
 
 /** Phrases that indicate the code is right before (e.g. "849201 is your GitHub verification code"). */
 const CODE_BEFORE_REGEX =
-  /\b([A-Z]{1,3}-[0-9]{4,8}|[0-9]{3,4}[-\s][0-9]{3,4}|[0-9]{4,8}|[A-Z0-9]{5,8})\b\s+(?:is\s+your|is\s+the|is\s+a)\s+(?:[A-Za-z0-9\s-]*\s+)?(?:verification|security|confirmation|login|sign[- ]in|access|auth|passcode|otp|code)/i;
+  /\b([A-Z]{1,3}-[0-9]{4,8}|[0-9]{3,4}[-\s][0-9]{3,4}|[0-9]{4,8}|[A-Z0-9]{5,8})\b\s+(?:is\s+your|is\s+the|is\s+a)\s+(?:[A-Za-z0-9\s-]*\s+)?(?:verification|security|confirmation|login|sign[- ]in|access|auth|passcode|otp|code|token)/i;
 
 /** Prefixed codes like G-123456. */
 const PREFIXED_CODE_REGEX = /\b([A-Z]{1,3}-[0-9]{4,8})\b/;
