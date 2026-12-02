@@ -608,7 +608,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
       return true;
     }
 
-    const rect = await this.waitForRect(view, COMPLETE_CONTROL);
+    const rect = await this.waitForClickablePoint(view, COMPLETE_CONTROL);
     if (!rect) {
       log.warn('Complete control never became visible');
       return false;
@@ -744,7 +744,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
 
   /** The control inside the open panel, clicked the way `clickRsvpControl` clicks its own. */
   private async clickDeleteControl(view: WebContentsView): Promise<boolean> {
-    const rect = await this.waitForRect(view, DELETE_CONTROL);
+    const rect = await this.waitForClickablePoint(view, DELETE_CONTROL);
     if (!rect) {
       log.warn('Delete control never became visible in the open event');
       return false;
@@ -1135,7 +1135,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
     // `#xRsvpMaybeBu`) that only render on an invitation; see `docs/magical/actions.md`.
     const actionName = response === 'yes' ? 'rsvpYes' : response === 'no' ? 'rsvpNo' : 'rsvpMaybe';
     const selector = domSelector(actionName);
-    const rect = await this.waitForRect(view, selector);
+    const rect = await this.waitForClickablePoint(view, selector);
     if (!rect) {
       log.warn(`RSVP ${actionName} control (${selector}) never became visible in the open event`);
       return false;
@@ -1253,6 +1253,67 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
           return null;
         }, { quietMs: 0, timeoutMs: ${timeoutMs} });
         return el || null;
+      })()
+    `;
+    try {
+      return await view.webContents.executeJavaScript(script);
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * The centre of a control, once a click there would land on it.
+   *
+   * `waitForRect` answers whether a control is on screen, which is a different question.
+   * The detail panel slides open over about 265ms, and a rectangle read the moment the
+   * control exists names a point it has already left — measured 32px out on a live event.
+   * A click at that point closes the panel rather than pressing the control, and a closed
+   * panel is exactly what the confirmation reads as success, so the action was reported
+   * done with nothing sent. The point is therefore only returned once two consecutive
+   * looks agree and a click there would reach the control; a control that never settles is
+   * reported absent rather than clicked somewhere else.
+   */
+  private async waitForClickablePoint(
+    view: WebContentsView,
+    selector: string | string[],
+    timeoutMs = 5000,
+  ): Promise<{ x: number; y: number } | null> {
+    const selectors = Array.isArray(selector) ? selector : [selector];
+    const script = `
+      ${DOM_DRIVE_PREAMBLE}
+      (async () => {
+        const deadline = Date.now() + ${timeoutMs};
+        let previous = null;
+        let agreed = 0;
+        while (Date.now() < deadline) {
+          const node = resolveOrdered(${JSON.stringify(selectors)});
+          const r = node && node.getBoundingClientRect();
+          if (r && r.width > 0 && r.height > 0) {
+            const x = Math.round(r.left + r.width / 2);
+            const y = Math.round(r.top + r.height / 2);
+            const key = x + ',' + y;
+            if (key === previous) agreed += 1;
+            else {
+              previous = key;
+              agreed = 0;
+            }
+            if (agreed >= 1) {
+              const hit = document.elementFromPoint(x, y);
+              if (hit && (node === hit || node.contains(hit) || hit.contains(node))) {
+                return { x, y };
+              }
+            }
+          } else {
+            previous = null;
+            agreed = 0;
+          }
+          // A timer rather than requestAnimationFrame, which never fires in a view that is
+          // not on screen: an account woken for a link is exactly that, and a frame
+          // callback there leaves this loop spinning until the deadline.
+          await new Promise((resolve) => setTimeout(resolve, 25));
+        }
+        return null;
       })()
     `;
     try {

@@ -616,6 +616,29 @@ describe('deleteEvent', () => {
     expect(downs).toHaveLength(2);
   });
 
+  it('reports a delete as failed when the control never stops moving', async () => {
+    // The detail panel slides open over about 265ms, and a point read mid-slide is one the
+    // control has already left — 32px out on a live event. The click then lands on the
+    // panel behind it, which closes it, and the confirmation reads that closure as a
+    // delete that worked. So no point is named until two looks agree, and when none ever
+    // does the action fails rather than guessing.
+    const { manager, accountId, view } = harness({ panelOpen: true });
+    const original = vi.mocked(view.webContents.executeJavaScript).getMockImplementation()!;
+    vi.mocked(view.webContents.executeJavaScript).mockImplementation((script: string) =>
+      typeof script === 'string' && script.includes('agreed')
+        ? Promise.resolve(null)
+        : original(script),
+    );
+
+    expect(await manager.deleteEvent(accountId, 'EID', new Date(2026, 8, 17))).toBe('failed');
+
+    // Nothing was clicked, so nothing was reported as deleted either.
+    const downs = vi
+      .mocked(view.webContents.sendInputEvent)
+      .mock.calls.filter(([e]) => (e as { type: string }).type === 'mouseDown');
+    expect(downs).toHaveLength(0);
+  });
+
   it('uses the panel that is already open rather than the chip underneath it', async () => {
     // An open panel covers its own chip, and the click check refuses to land on the panel
     // rather than on the chip. The panel carries the event's id, so the chip lookup finds
