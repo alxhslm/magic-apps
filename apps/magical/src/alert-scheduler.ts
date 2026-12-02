@@ -27,13 +27,9 @@ const log = createLogger('AlertScheduler');
 /**
  * Longest a single timer may run.
  *
- * A timer longer than this is at the mercy of sleep and clock changes, so it is only ever
- * a re-check: when it elapses with the moment still ahead, the callback arms the next
- * stretch. It must never decide whether an alert survives, because the poll cadence
- * cannot be relied on to land inside the window. Polls are fifteen minutes apart on
- * battery and up to an hour apart in backoff, which is long enough to carry an alert
- * from beyond this horizon to past `LATE_TOLERANCE_MS` with no poll in between. Alerts
- * further out are held in `waiting` instead.
+ * Longer is at the mercy of sleep and clock changes, so the callback re-checks the clock
+ * and arms the next stretch. Alerts further out are held in `waiting`; this must not
+ * decide whether one survives.
  */
 const MAX_TIMER_MS = 10 * 60 * 1000;
 
