@@ -77,6 +77,37 @@ struct StatusItemImageTests {
         #expect(colour.redComponent > 0.7 && colour.greenComponent > 0.7 && colour.blueComponent > 0.7)
     }
 
+    /// The glyph is a template, and a template drawn into a coloured image comes
+    /// out black; on a dark bar that is an invisible item. The compositor has to
+    /// draw it through the menu bar's colour instead.
+    @Test func theGlyphTakesTheMenuBarColour() throws {
+        let glyph = NSImage(size: NSSize(width: 10, height: 10), flipped: false) { rect in
+            NSColor.black.setFill()
+            rect.fill()
+            return true
+        }
+        glyph.isTemplate = true
+        let image = try #require(
+            compose(title: NSAttributedString(), glyph: glyph, glyphSize: NSSize(width: 10, height: 10))
+        )
+        let rep = try #require(image.representations.first as? NSBitmapImageRep)
+        let centre = try #require(rep.colorAt(x: rep.pixelsWide / 2, y: rep.pixelsHigh / 2)?.usingColorSpace(.sRGB))
+        #expect(centre.redComponent > 0.7 && centre.greenComponent > 0.7 && centre.blueComponent > 0.7)
+    }
+
+    /// A nil appearance is the current one, not a reason to draw nothing.
+    @Test func aMissingAppearanceStillDraws() throws {
+        let title = NSAttributedString(string: "H", attributes: [.font: font])
+        let image = try #require(StatusItemImage.compose(
+            title: title,
+            glyph: nil,
+            glyphSize: .zero,
+            scale: 2,
+            appearance: nil
+        ))
+        #expect(inkBounds(image) != nil)
+    }
+
     @Test func aColouredRunKeepsItsColour() throws {
         let title = NSAttributedString(
             string: "H",

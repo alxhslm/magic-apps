@@ -12,6 +12,12 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     private var statusItem: NSStatusItem?
     private var popover: NSPopover?
     private var eventMonitor: Any?
+    private var themeObservers: [NSObjectProtocol] = []
+    private var screenObservers: [NSObjectProtocol] = []
+    /// The brand glyph, rasterised once. Every title update needs it, and the SVG
+    /// costs a parse each time it is asked for.
+    private lazy var glyphImage: NSImage? = BrandArtwork.mark.menuBarGlyph.statusItemImage()
+        ?? NSImage(systemSymbolName: "envelope", accessibilityDescription: "Magimail")
     var transport: StdioTransport?
     public private(set) var popoverClosedTimestamp: CFAbsoluteTime = 0
 
@@ -30,23 +36,23 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
             button.target = StatusItemTarget.shared
             button.sendAction(on: [.leftMouseDown, .rightMouseDown])
         }
-        // The image carries the menu bar's own colour, so it is redrawn when the
-        // appearance or the screen's scale changes. A template glyph got both for
-        // free; a bitmap has to ask.
-        DistributedNotificationCenter.default.addObserver(
+        // The image is a bitmap tinted with the menu bar's colour, so it is redrawn
+        // when that colour changes with the system appearance, and when a screen's
+        // scale changes.
+        themeObservers.append(DistributedNotificationCenter.default.addObserver(
             forName: NSNotification.Name("AppleInterfaceThemeChangedNotification"),
             object: nil,
             queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.updateTitle() }
-        }
-        NotificationCenter.default.addObserver(
+        })
+        screenObservers.append(NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
             object: nil,
             queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.updateTitle() }
-        }
+        })
         statusItem = item
         StatusItemTarget.shared.controller = self
         updateTitle()
@@ -54,6 +60,10 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
 
     public func destroy() {
         HelperLog.info("Tray", "Status item removed from system menu bar")
+        themeObservers.forEach(DistributedNotificationCenter.default.removeObserver)
+        screenObservers.forEach(NotificationCenter.default.removeObserver)
+        themeObservers.removeAll()
+        screenObservers.removeAll()
         dismissPopover()
         if let item = statusItem {
             NSStatusBar.system.removeStatusItem(item)
@@ -100,23 +110,26 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         // because an account's hex colour had no exact glyph, and a colour
         // outside the emoji set had no glyph at all.
         //
-        // The whole item is drawn as one image. Left in the attributed title, the
-        // marks keep their colour on a display that does not own the active menu
-        // bar, because macOS dims only what it draws itself; as an image the item
-        // greys with the rest of the bar.
-        let glyph = BrandArtwork.mark.menuBarGlyph.statusItemImage()
-            ?? NSImage(systemSymbolName: "envelope", accessibilityDescription: "Magimail")
+        // One image, so the system dims the marks with the glyph on a display that
+        // does not own the active menu bar.
         let image = MenuBarTitle.image(
             display: model.unreadDisplay,
             accounts: accounts,
-            glyph: glyph,
+            glyph: glyphImage,
             glyphSize: BrandArtwork.mark.menuBarGlyph.size,
             scale: button.window?.backingScaleFactor ?? 2,
             appearance: button.effectiveAppearance
         )
-        image?.accessibilityDescription = MenuBarTitle.accessibilityDescription(accounts: accounts)
-        button.image = image
-        button.attributedTitle = NSAttributedString()
+        if let image {
+            image.accessibilityDescription = MenuBarTitle.accessibilityDescription(accounts: accounts)
+            button.image = image
+            button.attributedTitle = NSAttributedString()
+        } else {
+            // No bitmap to draw: the glyph and the live title are still correct,
+            // they just keep their strength on an inactive display.
+            button.image = glyphImage
+            button.attributedTitle = MenuBarTitle.attributed(display: model.unreadDisplay, accounts: accounts)
+        }
     }
 
     func togglePopover() {

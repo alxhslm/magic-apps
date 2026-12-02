@@ -4,22 +4,19 @@ import AppKit
 ///
 /// macOS dims a status item on a display that does not own the active menu bar,
 /// but only the parts it draws itself: a template image, or a title run with no
-/// colour. A run with an explicit colour, and an inline image attachment, are
-/// drawn verbatim and stay at full strength, which is why an item whose marks
-/// carry account colours stayed bright there while the glyph beside it greyed.
+/// colour. An explicit colour, and an inline image attachment, are drawn
+/// verbatim. A coloured image on the button is dimmed, so drawing the item here
+/// puts all of it on that path.
 ///
-/// A coloured image assigned to the button does dim, so drawing the item's
-/// content here puts every part of it on the path the system dims. The cost is
-/// that the system no longer tints the glyph for us: it is a template, and a
-/// template inside a coloured image would come out black, so it is drawn through
-/// the menu bar's own colour instead.
+/// A template image inside a coloured image comes out black, so the glyph is
+/// drawn through the menu bar's own colour rather than left to the system to
+/// tint.
 public enum StatusItemImage {
     /// The item as one non-template image, or `nil` if the bitmap cannot be made.
     ///
-    /// `title` is drawn after the glyph, with the gap its own leading spacer
-    /// holds. Its runs keep their colours; a run without one takes the menu bar's
-    /// colour, resolved in `appearance`, which is what lets the words dim with
-    /// the rest of the bar rather than staying at full strength.
+    /// `title` is drawn `gap` points after the glyph. Its runs keep their
+    /// colours; a run without one takes the menu bar's colour, resolved in
+    /// `appearance`.
     public static func compose(
         title: NSAttributedString,
         glyph: NSImage?,
@@ -34,7 +31,8 @@ public enum StatusItemImage {
         let height = max(glyphSize.height, lineHeight)
         let titleWidth = title.length > 0 ? title.size().width : 0
         let glyphWidth = glyph == nil ? 0 : glyphSize.width
-        let width = glyphWidth + (titleWidth > 0 ? gap : 0) + titleWidth
+        let spacing = glyphWidth > 0 && titleWidth > 0 ? gap : 0
+        let width = glyphWidth + spacing + titleWidth
         guard width > 0, height > 0, scale > 0, let image = bitmap(width: width, height: height, scale: scale),
               let rep = image.representations.first as? NSBitmapImageRep,
               let context = NSGraphicsContext(bitmapImageRep: rep)
@@ -44,12 +42,12 @@ public enum StatusItemImage {
         // The rep's context already maps points to its pixels, so drawing is in
         // points and the scale is carried by the rep.
         NSGraphicsContext.current = context
-        appearance?.performAsCurrentDrawingAppearance {
-            // The glyph box is centred on the item and the title's capitals are
-            // centred on the same line. The artwork's box carries the room that
-            // lifts the mark onto the middle of those capitals, so centring the
-            // box is what aligns the two, exactly as AppKit did when the glyph was
-            // the button's image and the title its own text.
+
+        let draw = {
+            // The glyph box is centred on the item and the title's capitals on
+            // the same line. The artwork's box carries the room that lifts the
+            // mark onto the middle of those capitals, so centring the box is what
+            // aligns the two.
             if let glyph {
                 let glyphRect = NSRect(
                     x: 0,
@@ -65,7 +63,12 @@ public enum StatusItemImage {
             let coloured = withDefaultColour(title, colour: .labelColor)
             // `draw(at:)` puts the bottom of the line box at the point, so the
             // baseline sits one descender above it.
-            coloured.draw(at: NSPoint(x: glyphWidth + gap, y: baseline + font.descender))
+            coloured.draw(at: NSPoint(x: glyphWidth + spacing, y: baseline + font.descender))
+        }
+        if let appearance {
+            appearance.performAsCurrentDrawingAppearance(draw)
+        } else {
+            draw()
         }
         NSGraphicsContext.restoreGraphicsState()
         return image
