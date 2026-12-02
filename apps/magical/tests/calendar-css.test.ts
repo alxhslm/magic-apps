@@ -28,7 +28,9 @@ describe('getCalendarCss', () => {
     // Measured on the live page: `html, body` are already transparent, and the
     // two elements painting opaque full-window are the shell (rgb(27,27,27))
     // and the grid. Clearing html/body alone changed nothing.
-    expect(getCalendarCss({ transparent: true })).toContain('body > div:has([role="main"])');
+    expect(getCalendarCss({ transparent: true })).toContain(
+      'body:not(:has(#xTiIn)) > div:has([role="main"])',
+    );
   });
 
   it('leaves the week grid opaque', () => {

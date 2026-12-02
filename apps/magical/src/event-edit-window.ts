@@ -2,19 +2,20 @@ import { BrowserWindow, nativeTheme } from 'electron';
 import { getGoogleSurfaceColor } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
 import { CALENDAR_BASE_URL } from './constants.js';
+import { getEditorCss } from './calendar-css.js';
 import { domSelector } from './dom-labels.js';
 
 const log = createLogger('EventEditWindow');
 
 /**
- * The chrome an editor window does not need.
+ * The chrome this window does not need.
  *
- * The app launcher and the companion rail belong to a window that browses a calendar;
- * this one edits a single event. Both are hidden by the same hooks the account's own view
- * uses, so the two windows agree about what Google's chrome is. Nothing here touches a
- * background: the editor paints the surface it paints in the app's own view.
+ * The account's own view carries the app's stylesheet, which hides the app launcher and
+ * the companion rail according to the user's settings. This window carries no preload and
+ * no stylesheet, so it hides them itself: they belong to a window that browses a calendar
+ * rather than one that edits a single event.
  */
-const EDITOR_CHROME_CSS = `
+const POPOUT_CHROME_CSS = `
   #gbwa { display: none !important; }
   ${domSelector('sidePanel')}:not(:has(iframe)) { display: none !important; }
   div[role="navigation"] { display: none !important; }
@@ -94,7 +95,10 @@ export function openEventEditWindow(options: EventEditWindowOptions): BrowserWin
   });
 
   window.webContents.on('did-finish-load', () => {
-    void window.webContents.insertCSS(EDITOR_CHROME_CSS);
+    // The same editor text the account's view injects, plus this window's own chrome.
+    void window.webContents.insertCSS(`${POPOUT_CHROME_CSS}\n${getEditorCss()}`, {
+      cssOrigin: 'user',
+    });
     const fallback = eid ? 'Event' : 'Create event';
     void window.webContents.executeJavaScript(titleScript(fallback, email)).catch(() => {});
   });

@@ -140,10 +140,13 @@ form[role="search"] {
  * near-white text over the desktop.
  */
 const TRANSPARENT_CSS = `
-html, body {
+/* The editor is excluded: it is a form, not a view, and it paints Google's own surface
+   so that it looks the same in the account's view as in its own window. */
+html:not(:has(#xTiIn)),
+body:not(:has(#xTiIn)) {
   background: transparent !important;
 }
-body > div:has([role="main"]) {
+body:not(:has(#xTiIn)) > div:has([role="main"]) {
   background-color: transparent !important;
 }
 header[role="banner"],
@@ -223,10 +226,39 @@ div:has(> span[data-is-tooltip-wrapper] > button:is(${labelUnion('tasksTab')})) 
 }
 `;
 
+/**
+ * How the event editor looks, in the account's view and in its own window alike.
+ *
+ * The surface is Google's own rather than the vibrancy the calendar views show: the editor
+ * is a form, and a form over a blurred desktop reads as a mistake. Both windows inject this
+ * same text, so there is one definition of the editor's appearance rather than two that
+ * drift.
+ *
+ * The header's icon cluster is pulled up against Save. In the editor that row is one group
+ * of controls, and Google lays it out `space-between`, which leaves about 270px of dead air
+ * between Save and the help icon at a full-width window.
+ */
+const EDITOR_CSS = `
+html:has(#xTiIn),
+body:has(#xTiIn),
+body:has(#xTiIn) > div:has([role="main"]) {
+  background-color: var(--gm3-sys-color-surface, #fff) !important;
+}
+html:has(#xTiIn) header[role="banner"] > div > div {
+  justify-content: flex-start !important;
+  gap: 10px !important;
+}
+`;
+
+/** The editor's own appearance, for the window that hosts it. */
+export function getEditorCss(): string {
+  return EDITOR_CSS;
+}
+
 export function getCalendarCss(options: CalendarCssOptions = {}): string {
   const { transparent = true, hideSidebar = false, hideTasksTab = false } = options;
 
-  const parts = [BASE_CSS];
+  const parts = [BASE_CSS, EDITOR_CSS];
   if (transparent) parts.push(TRANSPARENT_CSS);
   if (hideSidebar) parts.push(HIDE_SIDEBAR_CSS);
   if (hideTasksTab) parts.push(HIDE_TASKS_TAB_CSS);
