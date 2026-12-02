@@ -26,6 +26,7 @@ import {
   CALENDAR_BASE_URL,
   CALENDAR_LIST_CHANNEL,
   GCAL_GRID_SCROLL_CHANNEL,
+  GCAL_POPOUT_CHANNEL,
   GCAL_VIEW_MODE_CHANNEL,
   CALENDAR_LOGIN_URL,
   TITLEBAR_HEIGHT,
@@ -33,6 +34,7 @@ import {
 import { layoutCalendarView, SIDEBAR_WIDTH } from './window-layout.js';
 import { uiString } from './strings.js';
 import { getCalendarCss, getCalendarSubframeCss } from './calendar-css.js';
+import { openEventPopout } from './event-popout.js';
 import { isInternalUrl, openExternalUrl, withoutQuery } from './links.js';
 import { createAccount, loadAccounts, saveAccounts, type CalendarAccount } from './accounts.js';
 import { DOMCalendarMetadataProvider } from './calendar-provider.js';
@@ -298,6 +300,7 @@ export class AccountsManager {
       this.observeCalendars(account);
     }
     this.receiveCalendarLists();
+    this.receivePopoutRequests();
 
     this.mainWindow.on('resize', () => this.updateLayout());
     this.mainWindow.on('hide', () => this.handleWindowHidden());
@@ -1230,6 +1233,36 @@ export class AccountsManager {
    * stays for the window before a view has been served a full sync, which is the only
    * response carrying the list -- later ones are deltas.
    */
+  /**
+   * Opens an event in its own window when a view's panel asks for it.
+   *
+   * The sender decides which account this is, as with every other channel here: the view
+   * is the account, and a renderer naming its own could name somebody else's. The
+   * partition comes from the account so the window is already signed in, and the index
+   * so it loads the same `/u/<n>` the view is on.
+   */
+  private receivePopoutRequests(): void {
+    ipcMain.on(GCAL_POPOUT_CHANNEL, (event, payload: { eid?: string }) => {
+      const eid = payload?.eid;
+      if (!eid) return;
+
+      const entry = [...this.pool.entries()].find(
+        ([, view]) => viewIsAlive(view) && view.webContents === event.sender,
+      );
+      if (!entry) return;
+
+      const account = this.accounts.find((a) => a.id === entry[0]);
+      if (!account) return;
+
+      const index = this.accounts.indexOf(account);
+      openEventPopout({
+        eid,
+        partition: account.partition,
+        accountIndex: index >= 0 ? index : 0,
+      });
+    });
+  }
+
   private receiveCalendarLists(): void {
     ipcMain.on(
       GCAL_VIEW_MODE_CHANNEL,

@@ -5,6 +5,7 @@ import { resolveAnchorDate, visibleWeekStartWeekday } from './calendar-visible-r
 import {
   CALENDAR_LIST_CHANNEL,
   GCAL_GRID_SCROLL_CHANNEL,
+  GCAL_POPOUT_CHANNEL,
   GCAL_SCROLL_TO_HOUR_CHANNEL,
   GCAL_VIEW_MODE_CHANNEL,
 } from './constants.js';
@@ -459,8 +460,83 @@ window.addEventListener('popstate', debouncedCheckViewMode);
 window.addEventListener('hashchange', debouncedCheckViewMode);
 window.addEventListener('magical:navigation', debouncedCheckViewMode);
 
+/**
+ * A pop-out control in the event panel's icon row.
+ *
+ * Inserted into the row rather than floated over it, so it takes Google's own spacing,
+ * and re-inserted whenever the panel is rebuilt, which happens on every event change.
+ * The click is stopped before it reaches the toolbar: their handlers read a press by
+ * position, and a button they did not draw would be read as whichever control sits there.
+ *
+ * The event is named by the panel itself. Its own subtree carries the `data-eventid` that
+ * was clicked to open it, so the control needs no lookup of its own and cannot drift from
+ * what is on screen.
+ */
+function installPopoutButton(): void {
+  let control: HTMLElement | null = null;
+  let scheduled = false;
+
+  const iconRow = (dialog: Element): Element | null =>
+    dialog.querySelector('#xDetDlgDelBu')?.parentElement ?? null;
+
+  const sync = (): void => {
+    const dialog = document.querySelector('div[role="dialog"]');
+    const row = dialog ? iconRow(dialog) : null;
+    if (!dialog || !row) {
+      control?.remove();
+      control = null;
+      return;
+    }
+    if (control && row.contains(control)) return;
+    control?.remove();
+
+    const button = document.createElement('div');
+    button.setAttribute('role', 'button');
+    button.setAttribute('tabindex', '0');
+    button.setAttribute('aria-label', 'Open event in a new window');
+    button.textContent = '\u29C9';
+    Object.assign(button.style, {
+      display: 'inline-flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      width: '36px',
+      height: '36px',
+      marginRight: '2px',
+      borderRadius: '50%',
+      cursor: 'pointer',
+      fontSize: '18px',
+      lineHeight: '1',
+      color: 'inherit',
+      userSelect: 'none',
+    });
+    button.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const eid = dialog.querySelector('[data-eventid]')?.getAttribute('data-eventid');
+      if (eid) ipcRenderer.send(GCAL_POPOUT_CHANNEL, { eid });
+    });
+
+    row.insertBefore(button, row.firstElementChild);
+    control = button;
+  };
+
+  // Calendar mutates its DOM continuously, so the observer is a trigger rather than a
+  // worker: one pass every quarter second is enough to catch a panel opening.
+  new MutationObserver(() => {
+    if (scheduled) return;
+    scheduled = true;
+    setTimeout(() => {
+      scheduled = false;
+      sync();
+    }, 250);
+  }).observe(document.body, { childList: true, subtree: true });
+
+  sync();
+}
+
 function attachViewObservers(): void {
   checkViewMode();
+  installPopoutButton();
 
   const observer = new MutationObserver(debouncedCheckViewMode);
   if (document.body) {

@@ -301,6 +301,23 @@ Both confirmation checks are compared against what was true before the click. Ca
 holds text answers yes on an idle page; and asking whether no dialog is open answers yes wherever no
 panel was open to begin with.
 
+## Popping an event out
+
+The event panel carries a pop-out control, added by `calendar-preload.ts` as the first button in the
+panel's icon row. Clicking it sends the panel's own `data-eventid` to the main process, which opens
+`event-popout.ts`: a window on the account's session partition with no preload, loading
+`/calendar/u/<n>/r?eid=<eid>` and hiding everything but the panel. The card is Calendar's own, not a
+re-rendering of it, so it stays in step with whatever Google draws.
+
+Two details are load-bearing. The grid stays in the document and is hidden with `visibility`, because the
+panel is a popover positioned against the grid's layout and taking the grid out of flow moves the panel.
+And the panel's children are capped at `max-width: 100%`, because its content is about 500px wide and
+overflows a narrower window, which clips the close control.
+
+The window closes itself when the card is dismissed. The panel's own close control shuts the panel rather
+than the window, and behind the panel there is nothing but the hidden grid, so without that the user has
+to close a blank window as well.
+
 ### Serialising actions per account
 
 `withAccountActionLock` queues background actions (`performRsvp`, `deleteEvent`, `completeTask`) per
