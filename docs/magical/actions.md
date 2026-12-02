@@ -317,6 +317,10 @@ window adds what only it needs: the surface, and hiding the app launcher and the
 account's view hides through the app's stylesheet and its settings. Its floor width is 1040, because the
 editor lays itself out at about 1035 and clips below that.
 
+Cancel, Save and the editor's ✕ end the editor without closing the window, so the window watches the
+editor's title field and closes when it goes. That is a script rather than a navigation handler because the
+editor also closes without changing the route.
+
 Command-clicking **Create** opens the same window for a new event, skipping the menu that control raises:
 the menu exists to choose between an event and a task, and the gesture asks for the window. The edit
 control has no id, so it is found through `dom-labels.json` as `editEvent`. That entry carries English
