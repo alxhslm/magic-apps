@@ -53,9 +53,7 @@ function titleScript(fallback: string, email: string | undefined): string {
  * none of the app's injected controls, and the modifier-click that opens one cannot fire
  * inside it.
  *
- * With no eid it is the new-event editor, which is what Command-clicking Create opens: the
- * menu that control normally raises exists to choose between an event and a task, and the
- * gesture names the window rather than the kind.
+ * With no eid it opens the new-event editor.
  *
  * A save here does not refresh the account's own view; the poll picks the change up on
  * its next pass, which is the same path a change made on another device takes.
