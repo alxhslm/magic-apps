@@ -157,6 +157,20 @@ describe('getCalendarCss', () => {
   it('defaults to leaving the Tasks switcher alone', () => {
     expect(getCalendarCss()).not.toContain('switch to tasks');
   });
+
+  it('keeps the branding and Today/< > button group from shifting or shrinking while truncating the date label', () => {
+    const css = getCalendarCss();
+    expect(css).toMatch(
+      /header\[role="banner"\] > div > div:first-child\s*\{[^}]*flex-grow:\s*0\s*!important/,
+    );
+    expect(css).toContain('div:has(> div > span[data-is-tooltip-wrapper] button)');
+    expect(css).toMatch(
+      /div:has\(> div > span\[data-is-tooltip-wrapper\] button\)\s*\{[^}]*flex-shrink:\s*0\s*!important/,
+    );
+    expect(css).toMatch(
+      /div:has\(> div > span\[data-is-tooltip-wrapper\] button\) \+ div div[\s\S]*?text-overflow:\s*ellipsis\s*!important/,
+    );
+  });
 });
 
 describe('getCalendarSubframeCss', () => {
