@@ -23,6 +23,7 @@
     "audit:dev": "pnpm audit --dev",
     "shots": "./tools/generate-shots.sh website/src/assets",
     "shots:windows": "./tools/capture-window-shots.sh website/src/assets",
+    "record": "./tools/record-demo.sh",
     "magimail": "pnpm --filter magimail app",
     "magimail:install": "pnpm --filter magimail app:install",
     "package:magimail": "pnpm --filter magimail package:dmg",
