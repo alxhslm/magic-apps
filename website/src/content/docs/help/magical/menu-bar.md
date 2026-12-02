@@ -81,6 +81,7 @@ Right-click the card to answer it from the popover. The count of invitations sti
 Right-click any event card in the popover to perform instant actions:
 
 - **Open in Magical**: Jumps directly to the event inside the main calendar window.
+- **Edit in New Window**: Opens the event's editor in a window of its own, leaving the calendar where it is. Not offered on a task.
 - **Join Meeting**: Launches the attached video call directly.
 - **Copy Event Link**: Copies the Google Calendar event URL to your clipboard for sharing with colleagues.
 - **RSVP**: Choose **Yes**, **Maybe**, or **No** from the submenu. A checkmark indicates your current response, and the answer reaches Google Calendar as it lands.
