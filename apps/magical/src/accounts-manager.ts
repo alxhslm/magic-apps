@@ -149,6 +149,8 @@ export class AccountsManager {
    */
   private viewModes = new Map<string, ViewMode>();
   private lastChipTimeframes = new Map<string, string>();
+  /** Accounts whose sidebar read is already waiting for a paint, so a reload cannot stack them. */
+  private metadataSyncsInFlight = new Set<string>();
 
   /** Fired whenever the list, its order or an account's fields change, so the
    *  menu and the settings window can be rebuilt from one place. */
@@ -497,15 +499,9 @@ export class AccountsManager {
 
     view.webContents.on('did-finish-load', () => {
       // Only a Calendar page has the sidebar this reads. An offline page or a failed
-      // navigation drew none of it, so a timer there bought a scrape of the wrong
-      // document 2.5s later.
-      if (!view.webContents.getURL().startsWith('https://calendar.google.com/')) return;
-      // The sidebar arrives after the document settles, so this is a wait for a paint
-      // rather than for a load, and there is no event to hang it on.
-      const timer = setTimeout(() => {
-        void this.syncCalendarMetadata(account.id);
-      }, 2500);
-      timer.unref?.();
+      // navigation drew none of it, and there is nothing there to wait for.
+      if (!view.webContents.getURL().startsWith(`${CALENDAR_BASE_URL}/calendar/`)) return;
+      void this.syncCalendarMetadataAfterPaint(account.id);
     });
 
     return view;
@@ -1347,21 +1343,25 @@ export class AccountsManager {
    * the account's own colour.
    *
    * It adds and never updates. Everything else comes from the page's own data, which
-   * states the name Google shows and the colour it paints; this runs 2.5 seconds later,
+   * states the name Google shows and the colour it paints; this runs after the paint,
    * and overwriting from the sidebar put a calendar's colour back to a value measured to
    * differ from what Google paints.
+   *
+   * Returns whether the page had drawn any rows to read. A read that finds none is a
+   * sidebar that has not painted yet rather than an account with no calendars, which is
+   * what `syncCalendarMetadataAfterPaint` waits on.
    */
-  public async syncCalendarMetadata(accountId: string): Promise<void> {
-    if (this.mainWindow.isDestroyed?.()) return;
+  public async syncCalendarMetadata(accountId: string): Promise<boolean> {
+    if (this.mainWindow.isDestroyed?.()) return false;
     const account = this.accounts.find((a) => a.id === accountId);
     const view = this.pool.view(accountId);
-    if (!account || !viewIsAlive(view)) return;
+    if (!account || !viewIsAlive(view)) return false;
 
     try {
       const provider = new DOMCalendarMetadataProvider(view);
       const calendars = await provider.fetchCalendars();
-      if (this.mainWindow.isDestroyed?.() || !viewIsAlive(view)) return;
-      if (!calendars || calendars.length === 0) return;
+      if (this.mainWindow.isDestroyed?.() || !viewIsAlive(view)) return false;
+      if (!calendars || calendars.length === 0) return false;
 
       const current = account.calendars ?? [];
       const updatedMap = new Map(current.map((c) => [c.id, c]));
@@ -1393,9 +1393,45 @@ export class AccountsManager {
         saveAccounts(this.accounts);
         this.onAccountsChanged?.();
       }
+      return true;
     } catch (e) {
       // Settings then lists calendars by raw id instead of by name.
       log.warn(`Could not sync calendar metadata for ${accountId}:`, e);
+      return false;
+    }
+  }
+
+  /**
+   * Reads the sidebar's calendar rows once it has drawn them.
+   *
+   * `did-finish-load` is the document settling, not the sidebar painting, and the rows this
+   * needs arrive some time after. A single wait has to guess: too short and a slow paint
+   * loses Birthdays and Tasks for the whole session, because an empty read returns early
+   * and nothing looks again; too long and every load pays it. Measured against the live
+   * app the rows are there within a few hundred milliseconds, so this looks at once and
+   * then backs off, reaching further than the fixed wait did while spending far less of it.
+   */
+  private async syncCalendarMetadataAfterPaint(accountId: string): Promise<void> {
+    if (this.metadataSyncsInFlight.has(accountId)) return;
+    this.metadataSyncsInFlight.add(accountId);
+    try {
+      let delay = 250;
+      for (;;) {
+        if (await this.syncCalendarMetadata(accountId)) return;
+        if (this.mainWindow.isDestroyed?.()) return;
+        const view = this.pool.view(accountId);
+        // A page that has left Calendar, or gone entirely, has no sidebar to wait for.
+        if (!viewIsAlive(view)) return;
+        if (!view.webContents.getURL().startsWith(`${CALENDAR_BASE_URL}/calendar/`)) return;
+        if (delay > 2000) return;
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, delay);
+          timer.unref?.();
+        });
+        delay *= 2;
+      }
+    } finally {
+      this.metadataSyncsInFlight.delete(accountId);
     }
   }
 
