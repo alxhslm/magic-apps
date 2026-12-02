@@ -490,6 +490,8 @@ function ensurePopoutStyle(): void {
   style.id = POPOUT_STYLE_ID;
   style.textContent = `
     [data-magical-popout] {
+      position: relative;
+      z-index: 3;
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -516,60 +518,88 @@ function installPopoutButton(): void {
   let control: HTMLElement | null = null;
   let scheduled = false;
 
-  const iconRow = (dialog: Element): Element | null =>
-    dialog.querySelector('#xDetDlgDelBu')?.parentElement ?? null;
+  /**
+   * Where the control goes: immediately before the delete button, in whatever the delete
+   * button is wrapped in.
+   *
+   * Google wraps each icon in a tooltip span in some headers and not others, and an event
+   * with an image gets a different header again, so the row itself is not a stable place
+   * to look for. The delete control is, and sitting beside it is the intent.
+   */
+  const deleteAnchor = (dialog: Element): { anchor: Element; row: Element } | null => {
+    const button = dialog.querySelector('#xDetDlgDelBu');
+    if (!button) return null;
+    const anchor = button.closest('[data-is-tooltip-wrapper="true"]') ?? button;
+    const row = anchor.parentElement;
+    return row ? { anchor, row } : null;
+  };
 
   const sync = (): void => {
-    const dialog = document.querySelector('div[role="dialog"]');
-    const row = dialog ? iconRow(dialog) : null;
-    if (!dialog || !row) {
+    try {
+      const dialog = document.querySelector('div[role="dialog"]');
+      const target = dialog ? deleteAnchor(dialog) : null;
+      if (!dialog || !target) {
+        control?.remove();
+        control = null;
+        return;
+      }
+      const { anchor, row } = target;
+      if (control && row.contains(control)) return;
       control?.remove();
-      control = null;
-      return;
+
+      ensurePopoutStyle();
+
+      const button = document.createElement('div');
+      button.setAttribute('role', 'button');
+      button.setAttribute('tabindex', '0');
+      button.setAttribute('aria-label', 'Open event in a new window');
+      button.setAttribute('data-magical-popout', '');
+
+      // Google's own icon font, not a drawn glyph: the family, the weight and the colour
+      // all come from the page, so the icon follows the theme the calendar is in.
+      const glyph = document.createElement('span');
+      glyph.className = 'google-material-icons notransl';
+      glyph.textContent = 'open_in_new';
+      button.appendChild(glyph);
+
+      const open = (event: Event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const eid = dialog.querySelector('[data-eventid]')?.getAttribute('data-eventid');
+        if (eid) ipcRenderer.send(GCAL_POPOUT_CHANNEL, { eid });
+      };
+      button.addEventListener('click', open);
+      button.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') open(event);
+      });
+
+      row.insertBefore(button, anchor);
+      control = button;
+    } catch {
+      // A header Google is midway through replacing is not worth failing the observer for;
+      // the next pass puts the control back.
     }
-    if (control && row.contains(control)) return;
-    control?.remove();
-
-    ensurePopoutStyle();
-
-    const button = document.createElement('div');
-    button.setAttribute('role', 'button');
-    button.setAttribute('tabindex', '0');
-    button.setAttribute('aria-label', 'Open event in a new window');
-    button.setAttribute('data-magical-popout', '');
-
-    // Google's own icon font, not a drawn glyph: the family, the weight and the colour
-    // all come from the page, so the icon follows the theme the calendar is in.
-    const glyph = document.createElement('span');
-    glyph.className = 'google-material-icons notransl';
-    glyph.textContent = 'open_in_new';
-    button.appendChild(glyph);
-
-    const open = (event: Event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      const eid = dialog.querySelector('[data-eventid]')?.getAttribute('data-eventid');
-      if (eid) ipcRenderer.send(GCAL_POPOUT_CHANNEL, { eid });
-    };
-    button.addEventListener('click', open);
-    button.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter' || event.key === ' ') open(event);
-    });
-
-    row.insertBefore(button, row.firstElementChild);
-    control = button;
   };
 
   // Calendar mutates its DOM continuously, so the observer is a trigger rather than a
-  // worker: one pass every quarter second is enough to catch a panel opening.
-  new MutationObserver(() => {
+  // worker: a pass at most every quarter second, however many mutations arrive.
+  const schedule = (): void => {
     if (scheduled) return;
     scheduled = true;
     setTimeout(() => {
       scheduled = false;
       sync();
     }, 250);
-  }).observe(document.body, { childList: true, subtree: true });
+  };
+
+  new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+
+  // The observer alone is not enough. A panel whose header is built in stages, which is
+  // what an event with an image does, can finish between two passes of it and leave the
+  // control missing entirely; measured, one such panel never got the control at all. The
+  // timer is two lookups a second, and the press is the moment a panel appears.
+  setInterval(sync, 1000);
+  document.addEventListener('click', schedule, true);
 
   sync();
 }

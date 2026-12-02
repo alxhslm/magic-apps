@@ -309,6 +309,13 @@ panel's icon row. Clicking it sends the panel's own `data-eventid` to the main p
 `/calendar/u/<n>/r?eid=<eid>` and hiding everything but the panel. The card is Calendar's own, not a
 re-rendering of it, so it stays in step with whatever Google draws.
 
+Two things about the header it lives in are not stable, and both were found by an event with a
+cover image. Google wraps each icon in a tooltip span in some headers and not others, so the control is
+placed immediately before the delete button's own wrapper rather than into a row found by position. And
+the image is drawn over the header, so the control is positioned with a `z-index` that puts it above the
+image; without that it is present and invisible. That panel also builds its header in stages, which the
+mutation observer can finish between, so a timer and a press both run the same check.
+
 The control borrows Google's styling rather than imitating it. The glyph is the ligature `open_in_new` in
 their own `google-material-icons` font, sized to the 20px their icons use inside a 40px circle, and both
 its colour and its hover layer come from `currentColor`, so it follows the theme the calendar is in. Their
