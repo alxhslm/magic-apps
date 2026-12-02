@@ -290,7 +290,7 @@ export function parseEventLink(rawUrl: string): EventLinkTarget | null {
  *
  * Read before `AccountsManager` exists so a cold launch from a widget, a
  * notification or an external launcher builds its first view for the account the
- * link targets. `event`, `date` and `search` carry `account`; `quick-add` and
+ * link targets. `event`, `date` and `search` carry `account`; `create` and
  * `open` do not, and a link with no account or an unparseable one leaves the choice
  * to the caller.
  */

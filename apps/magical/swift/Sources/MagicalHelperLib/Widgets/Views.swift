@@ -16,7 +16,7 @@ enum WidgetLink {
     // Force-unwrapped deliberately: these are literals, and a nil here would be
     // a typo rather than a condition to handle at runtime.
     static let openApp = URL(string: "magical://open")!
-    static let quickAdd = URL(string: "magical://quick-add")!
+    static let quickAdd = URL(string: "magical://create")!
 }
 
 /// The popover's brand mark, drawn from the same file.

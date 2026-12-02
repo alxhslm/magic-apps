@@ -948,9 +948,7 @@ async function dispatchProtocolUrl(rawUrl: string): Promise<void> {
       return;
     }
 
-    // `quick-add` is what this link was called before it was named for what it does; both
-    // are accepted so a link written by an older build still lands.
-    if (parsed.hostname === 'create' || parsed.hostname === 'quick-add') {
+    if (parsed.hostname === 'create') {
       const templateUrl = eventTemplateUrl(parsed);
       const title = parsed.searchParams.get('text') || undefined;
       void handleNewEvent(
@@ -1031,7 +1029,7 @@ async function dispatchProtocolUrl(rawUrl: string): Promise<void> {
  * purpose, and would have to gain an account-less shape to take these.
  */
 function handleWidgetLink(rawUrl: string): boolean {
-  if (rawUrl === 'magical://create' || rawUrl === 'magical://quick-add') {
+  if (rawUrl === 'magical://create') {
     log.info('Widget asked for a new event');
     void handleNewEvent(undefined, true);
     return true;

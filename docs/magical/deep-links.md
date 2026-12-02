@@ -84,7 +84,7 @@ magical://search?q=dentist&account=personal-account
 
 Emitted by WidgetKit widgets, the menu bar popover and cross-app links:
 
-- **`magical://create`**: Opens the new event editor in a window of its own, as Magimail's compose link does, and prompts for the account when there are several. With `text`, `dates`, `details`, `location` or `ctz` it loads Google's add-to-calendar form in the account's view instead, so the event arrives prefilled. The name was `quick-add` and that form is still accepted, so a link written by an older build still lands.
+- **`magical://create`**: Opens the new event editor in a window of its own, as Magimail's compose link does, and prompts for the account when there are several. With `text`, `dates`, `details`, `location` or `ctz` it loads Google's add-to-calendar form in the account's view instead, so the event arrives prefilled.
 - **`magical://tasks`**: Opens the full-screen Tasks route for the account.
 - **`magical://open`**: Raises and focuses the main window.
 - **`magical://subscribe`** (alias `magical://webcal`): Subscribes to an external feed URL (`url` parameter). Also claims incoming `webcal://` and `ical://` URLs, driving Google Calendar's **From URL** pane (`/settings/addbyurl`) in a background view without CDP.
