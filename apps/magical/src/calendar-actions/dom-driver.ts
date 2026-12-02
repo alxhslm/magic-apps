@@ -167,16 +167,6 @@ const VIEW_KEY_PATHS: Readonly<Record<string, string>> = {
 };
 
 /**
- * The views that draw no event chips at all.
- *
- * Year draws marks on a density map and schedule draws rows, so neither has a
- * `[data-eventid]` to click and a route inside one leaves nothing to open. A reveal
- * answers them with the `?eid=` URL instead, which opens the panel as the document
- * loads and keeps the mode the user was in.
- */
-const CHIPLESS_MODES = new Set(['year', 'schedule']);
-
-/**
  * The map actions `triggerCalendarAction` drives, embedded whole into its page script.
  *
  * The Create button has no `aria-label`: its accessible name is computed from the
@@ -499,6 +489,11 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
 
   /**
    * The chipless view the account is in, if it is in one.
+   *
+   * Year draws marks on a density map and schedule draws rows, so neither has a
+   * `[data-eventid]` to click and a route inside one leaves nothing to open. A reveal
+   * answers them with the `?eid=` URL instead, which opens the panel as the document
+   * loads and keeps the mode the user was in.
    *
    * The path is read first because it is ground truth and costs no round trip. The view
    * key answers for the view an account resumes into, whose path names no mode and whose
