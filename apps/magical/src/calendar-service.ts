@@ -2160,14 +2160,6 @@ export class CalendarService {
           return;
         }
 
-        // An editor is open, and following the link would discard it. The user asked to
-        // go somewhere, so leave them where they are; pressing the banner again once
-        // they are done does what they meant.
-        if (outcome === 'busy') {
-          log.info(`Deep link held: ${account.id} is mid-edit`);
-          return;
-        }
-
         // Deliberately no fallback navigation. The only URL that names an event is the
         // edit form, and dropping someone into an editor because a link failed is worse
         // than the link failing; the day view they are already on is not worth a reload.
