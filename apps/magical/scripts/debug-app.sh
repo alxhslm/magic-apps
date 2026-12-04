@@ -6,6 +6,7 @@
 #   pnpm magical:debug                 # port 9223
 #   pnpm magical:debug --port 9224     # alongside another debug session
 #   pnpm magical:debug --demo          # the isolated Magical-demo profile, not your accounts
+#   pnpm magical:debug --force-dom     # drive Calendar's DOM instead of sync.sync writes
 #
 # `--demo` is the safe way to poke at a real defect: it resolves userData to
 # `Magical-demo` and keeps the run out of the App Group, so it can neither read
@@ -24,18 +25,24 @@ set -euo pipefail
 APP="${MAGICAL_APP:-/Applications/Magical.app}"
 PORT=9223
 DEMO=0
+FORCE_DOM=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --port) PORT="$2"; shift 2 ;;
     --demo) DEMO=1; shift ;;
+    --force-dom) FORCE_DOM=1; shift ;;
     *) echo "Unknown option: $1" >&2; exit 1 ;;
   esac
 done
 
 DEMO_ARGS=()
+FORCE_ARGS=()
 if [[ "$DEMO" -eq 1 ]]; then
     DEMO_ARGS=("--demo")
+fi
+if [[ "$FORCE_DOM" -eq 1 ]]; then
+    FORCE_ARGS=("--force-dom-actions")
 fi
 
 if [[ ! -d "$APP" ]]; then
@@ -58,7 +65,7 @@ if [[ "$DEMO" -eq 1 ]]; then
 else
     echo "==> Launching with --debug-port=$PORT"
 fi
-open -a "$APP" --args "--debug-port=$PORT" ${DEMO_ARGS[@]+"${DEMO_ARGS[@]}"}
+open -a "$APP" --args "--debug-port=$PORT" ${DEMO_ARGS[@]+"${DEMO_ARGS[@]}"} ${FORCE_ARGS[@]+"${FORCE_ARGS[@]}"}
 
 echo "==> Waiting for the Calendar page target"
 for _ in $(seq 1 60); do

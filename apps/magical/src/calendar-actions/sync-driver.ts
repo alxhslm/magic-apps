@@ -1,6 +1,7 @@
 import { session } from 'electron';
 import type { WebContentsView } from 'electron';
 import { createLogger } from '@magic-apps/core/logger';
+import { isDomActionsForced } from '@magic-apps/core/debug-flags';
 import { decodeEid } from '../event-links.js';
 import { syncStateFor, type SyncState } from '../calendar-sync-state.js';
 import { taskIdFromChip, writeTaskMutation, type TaskMutation } from './tasks-write.js';
@@ -59,6 +60,12 @@ export interface SyncCalendarActionDriverOptions {
   /** Test seams: a Tasks write without a live partition. */
   tasksFetchImpl?: (url: string, init: RequestInit) => Promise<Response>;
   getTasksSapisidImpl?: () => Promise<string | null>;
+  /**
+   * Decline every direct write so the fallback driver drives the page. Defaults to
+   * `--force-dom-actions`, which is what makes the DOM path reachable on a signed-in
+   * account whose captured sync state is always present.
+   */
+  forceDom?: boolean;
 }
 
 interface SyncResponse {
@@ -79,7 +86,11 @@ interface SyncResponse {
  * dropped action; it is a decision to drive the view instead.
  */
 export class SyncCalendarActionDriver implements CalendarActionDriver {
-  constructor(private readonly options: SyncCalendarActionDriverOptions) {}
+  private readonly forceDom: boolean;
+
+  constructor(private readonly options: SyncCalendarActionDriverOptions) {
+    this.forceDom = options.forceDom ?? isDomActionsForced();
+  }
 
   public async performRsvp(
     _view: WebContentsView | undefined,
@@ -190,6 +201,11 @@ export class SyncCalendarActionDriver implements CalendarActionDriver {
     eid: string,
     mutation: TaskMutation,
   ): Promise<CalendarActionOutcome> {
+    if (this.forceDom) {
+      log.info(`--force-dom-actions: task ${mutation} goes to the DOM driver`);
+      return 'failed';
+    }
+
     const account = this.options.getAccountContext(accountId);
     if (!account) {
       log.warn(`Account ${accountId} not found for task ${mutation}`);
@@ -234,6 +250,11 @@ export class SyncCalendarActionDriver implements CalendarActionDriver {
     change: unknown[],
     label: string,
   ): Promise<CalendarActionOutcome> {
+    if (this.forceDom) {
+      log.info(`--force-dom-actions: ${label} goes to the DOM driver`);
+      return 'failed';
+    }
+
     const state = syncStateFor(partition);
     if (!state) {
       log.info(`No captured sync.sync state for ${partition}; ${label} cannot go direct`);

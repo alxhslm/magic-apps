@@ -1,6 +1,7 @@
 import type { WebContentsView } from 'electron';
 import { session } from 'electron';
 import { createLogger } from '@magic-apps/core/logger';
+import { isDomActionsForced } from '@magic-apps/core/debug-flags';
 import { DOM_ACTION_MAP } from '../dom-labels.js';
 import { gmailSyncStateFor, headerNames } from '../gmail-sync-state.js';
 import type { ThreadActionDriver, TriageAction } from './types.js';
@@ -151,6 +152,12 @@ export interface SyncThreadActionDriverOptions {
   existingView?: (accountId: string) => WebContentsView | undefined;
   /** Test seam: a main-process fetch without a live partition. */
   fetchImpl?: (partition: string, url: string, init: RequestInit) => Promise<Response>;
+  /**
+   * Decline every direct write so the fallback driver drives the page. Defaults to
+   * `--force-dom-actions`, which is what makes the DOM path reachable on a signed-in
+   * account whose captured `/sync/` headers are always present.
+   */
+  forceDom?: boolean;
 }
 
 /**
@@ -161,7 +168,11 @@ export interface SyncThreadActionDriverOptions {
  * DOM driver instead.
  */
 export class SyncThreadActionDriver implements ThreadActionDriver {
-  constructor(private readonly options: SyncThreadActionDriverOptions) {}
+  private readonly forceDom: boolean;
+
+  constructor(private readonly options: SyncThreadActionDriverOptions) {
+    this.forceDom = options.forceDom ?? isDomActionsForced();
+  }
 
   public async perform(
     _view: WebContentsView | undefined,
@@ -169,6 +180,11 @@ export class SyncThreadActionDriver implements ThreadActionDriver {
     threadId: string,
     action: TriageAction,
   ): Promise<boolean> {
+    if (this.forceDom) {
+      log.info(`--force-dom-actions: ${action} goes to the DOM driver`);
+      return false;
+    }
+
     const refs = toThreadReference(threadId);
     if (!refs) {
       log.warn(`Cannot resolve thread reference for action ${action}`);

@@ -91,6 +91,27 @@ describe('extractToken', () => {
   });
 });
 
+describe('--force-dom-actions', () => {
+  const eid = Buffer.from('evt-1 me@m', 'utf8').toString('base64url');
+  const driver = new SyncCalendarActionDriver({
+    getAccountContext: () => ({ id: 'a', partition: 'persist:test' }),
+    forceDom: true,
+  });
+
+  it('declines an RSVP that has everything a direct write needs', async () => {
+    const outcome = await driver.performRsvp(undefined, 'a', eid, 'yes', new Date(), {
+      endTime: new Date(),
+      timezone: 'Europe/London',
+    });
+    expect(outcome).toBe('failed');
+  });
+
+  it('declines deletes and task writes before reading any captured state', async () => {
+    expect(await driver.deleteEvent(undefined, 'a', eid, new Date())).toBe('failed');
+    expect(await driver.setTaskCompleted(undefined, 'a', eid, new Date(), true)).toBe('failed');
+  });
+});
+
 describe('task actions go through Google Tasks, not the calendar change', () => {
   const noGaia = new SyncCalendarActionDriver({
     getAccountContext: () => ({ id: 'a', partition: 'p' }),

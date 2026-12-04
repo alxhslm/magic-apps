@@ -27,6 +27,25 @@ and if the installed app is also running the two share one Chromium profile and 
 keychain item, which is unsupported and can rewrite the cookie stores and sign the user out. See
 [`scripts.md`'s Demo profiles](scripts.md#demo-profiles).
 
+## Force the DOM action driver
+
+Both apps send an action through Google's own internal write endpoints first and drive the page only
+when that write is declined. On a signed-in account the capture those writes need exists within
+seconds of launch, so the DOM path (the recurring-event scope modal, the click-and-confirm waits,
+the chip click) never runs.
+
+`--force-dom-actions` (or `MAGIC_APPS_FORCE_DOM_ACTIONS=1`) makes the direct driver decline every
+action, so the fallback drives the page as it would after a refused write. Both apps name the switch
+in `main.log` at startup, so a captured log says which driver the run used.
+
+```bash
+pnpm run magimail:debug --force-dom
+pnpm run magical:debug --force-dom
+```
+
+The switch is off unless the argument or environment variable is present. It belongs to a run you
+are testing, not to a setting; leave it off in a build you rely on.
+
 ## Edit the injected CSS without rebuilding
 
 Magimail injects with `cssOrigin: 'user'`, which is what lets its rules beat Gmail's author-origin

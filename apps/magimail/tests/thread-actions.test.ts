@@ -194,6 +194,27 @@ describe('SyncThreadActionDriver', () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
+  it('declines even with a capture when --force-dom-actions is set', async () => {
+    const fetchImpl = vi.fn();
+    const driver = new SyncThreadActionDriver({
+      getAccountContext: () => ({ partition: PARTITION }),
+      fetchImpl,
+      forceDom: true,
+    });
+
+    setGmailSyncStateForTest(PARTITION, {
+      accountIndex: '0',
+      headers: { 'X-Framework-Xsrf-Token': 'token' },
+      capturedAt: Date.now(),
+    });
+
+    const ok = await driver.perform(undefined, 'account_personal', THREAD_HEX, 'archive');
+    expect(ok).toBe(false);
+    expect(fetchImpl).not.toHaveBeenCalled();
+
+    setGmailSyncStateForTest(PARTITION, undefined);
+  });
+
   it('returns false when no /sync/ capture exists for the partition', async () => {
     const fetchImpl = vi.fn();
     const driver = new SyncThreadActionDriver({
