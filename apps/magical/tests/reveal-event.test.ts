@@ -574,23 +574,24 @@ describe('performRsvp', () => {
       .map((s) => /history\.pushState\(\{\}, '', "([^"]+)"\)/.exec(s)?.[1]);
     expect(pushed).toEqual(['/calendar/u/0/r/week/2026/9/17', '/calendar/u/0/r/week/2026/9/14']);
 
-    // One real click: the reply inside the panel. The chip that opens it is clicked as
-    // an element, which needs no point and sends no input event.
-    const downs = vi
-      .mocked(view!.webContents.sendInputEvent)
-      .mock.calls.filter(([e]) => (e as { type: string }).type === 'mouseDown');
-    expect(downs).toHaveLength(1);
-    const reply = downs[downs.length - 1][0] as unknown as { x?: number; y?: number };
-    expect(reply.x).toBe(120);
-    expect(reply.y).toBe(80);
-
-    expect(scripts.some((s) => s.includes('waitUntil') && s.includes('xRsvpYesBu'))).toBe(true);
+    // The reply is clicked as an element inside the panel, and the chip that opens it is
+    // clicked as an element too, so the action sends no input event at all.
+    expect(vi.mocked(view!.webContents.sendInputEvent)).not.toHaveBeenCalled();
+    expect(scripts.some((s) => s.includes('node.click()') && s.includes('xRsvpYesBu'))).toBe(true);
   });
 
   it('answers the recurring scope modal for the occurrence, not the series', async () => {
     const { manager, accountId, scripts, view } = harness({ hasChip: true });
-    vi.mocked(view.webContents.sendInputEvent).mockImplementation((event) => {
-      if ((event as { type: string }).type === 'mouseDown') scripts.push('CLICK');
+    const original = vi.mocked(view.webContents.executeJavaScript).getMockImplementation()!;
+    vi.mocked(view.webContents.executeJavaScript).mockImplementation((script: string) => {
+      if (
+        typeof script === 'string' &&
+        script.includes('node.click()') &&
+        script.includes('xRsvpYesBu')
+      ) {
+        scripts.push('CLICK');
+      }
+      return original(script);
     });
 
     await manager.performRsvp(accountId, 'EID_1', 'yes', new Date(2026, 8, 17));
@@ -675,9 +676,8 @@ describe('deleteEvent', () => {
   it('opens the panel by clicking the chip as an element, with no point involved', async () => {
     // A point is how a scrolling grid deletes the wrong event: the coordinate keeps
     // pointing at a spot after something else has moved into it. The chip is addressed as
-    // an element, so the only click that needs a point is the delete control inside the
-    // panel, and that one is on a page the click itself just settled.
-    const { manager, accountId, scripts, view } = harness();
+    // an element, and so is the delete control inside the panel it opens.
+    const { manager, accountId, scripts } = harness();
 
     expect(await manager.deleteEvent(accountId, 'EID', new Date(2026, 8, 17))).toBe('ok');
 
@@ -687,28 +687,27 @@ describe('deleteEvent', () => {
   });
 
   it('clicks the chip and then the delete control inside the panel it opens', async () => {
-    const { manager, accountId, view } = harness();
+    const { manager, accountId, scripts, view } = harness();
 
     expect(await manager.deleteEvent(accountId, 'EID', new Date(2026, 8, 17))).toBe('ok');
 
-    // One real click: Delete inside the panel. The chip that opens it is clicked as an
-    // element, which Calendar acts on and which cannot land on the wrong event.
-    const downs = vi
-      .mocked(view.webContents.sendInputEvent)
-      .mock.calls.filter(([e]) => (e as { type: string }).type === 'mouseDown');
-    expect(downs).toHaveLength(1);
+    // Both the chip and Delete are clicked as elements, so no point is involved and no
+    // input event is sent.
+    expect(vi.mocked(view.webContents.sendInputEvent)).not.toHaveBeenCalled();
+    expect(scripts.some((s) => s.includes('node.click()') && s.includes('xDetDlgDelBu'))).toBe(
+      true,
+    );
   });
 
-  it('reports a delete as failed when the control never stops moving', async () => {
-    // The detail panel slides open over about 265ms, and a point read mid-slide is one the
-    // control has already left — 32px out on a live event. The click then lands on the
-    // panel behind it, which closes it, and the confirmation reads that closure as a
-    // delete that worked. So no point is named until two looks agree, and when none ever
-    // does the action fails rather than guessing.
-    const { manager, accountId, view } = harness({ panelOpen: true });
+  it('reports a delete as failed when the panel draws no delete control', async () => {
+    // A control that never renders has no element to click, so the action fails rather
+    // than clicking whatever happens to sit where it would have been.
+    const { manager, accountId, scripts, view } = harness({ panelOpen: true });
     const original = vi.mocked(view.webContents.executeJavaScript).getMockImplementation()!;
     vi.mocked(view.webContents.executeJavaScript).mockImplementation((script: string) =>
-      typeof script === 'string' && script.includes('agreed')
+      typeof script === 'string' &&
+      script.includes('xDetDlgDelBu') &&
+      script.includes('getBoundingClientRect')
         ? Promise.resolve(null)
         : original(script),
     );
@@ -716,26 +715,25 @@ describe('deleteEvent', () => {
     expect(await manager.deleteEvent(accountId, 'EID', new Date(2026, 8, 17))).toBe('failed');
 
     // Nothing was clicked, so nothing was reported as deleted either.
-    const downs = vi
-      .mocked(view.webContents.sendInputEvent)
-      .mock.calls.filter(([e]) => (e as { type: string }).type === 'mouseDown');
-    expect(downs).toHaveLength(0);
+    expect(scripts.some((s) => s.includes('node.click()') && s.includes('xDetDlgDelBu'))).toBe(
+      false,
+    );
+    expect(vi.mocked(view.webContents.sendInputEvent)).not.toHaveBeenCalled();
   });
 
   it('uses the panel that is already open rather than the chip underneath it', async () => {
-    // An open panel covers its own chip, and the click check refuses to land on the panel
-    // rather than on the chip. The panel carries the event's id, so the chip lookup finds
-    // it as well as the chip does — without this the delete takes its "a chip is already
-    // on screen" branch and then clicks something that is behind the panel.
-    const { manager, accountId, view } = harness({ panelOpen: true });
+    // An open panel covers its own chip, and the chip lookup finds the panel by the same
+    // id. Without this the delete takes its "a chip is already on screen" branch and
+    // clicks the chip under the panel instead of the panel's own Delete.
+    const { manager, accountId, scripts, view } = harness({ panelOpen: true });
 
     expect(await manager.deleteEvent(accountId, 'EID', new Date(2026, 8, 17))).toBe('ok');
 
-    // One real click: Delete, inside the panel that is already open.
-    const downs = vi
-      .mocked(view.webContents.sendInputEvent)
-      .mock.calls.filter(([e]) => (e as { type: string }).type === 'mouseDown');
-    expect(downs).toHaveLength(1);
+    // Delete is clicked as an element inside the panel that is already open.
+    expect(scripts.some((s) => s.includes('node.click()') && s.includes('xDetDlgDelBu'))).toBe(
+      true,
+    );
+    expect(vi.mocked(view.webContents.sendInputEvent)).not.toHaveBeenCalled();
   });
 
   it('reports a delete as done when the panel closed before the confirmation ran', async () => {
@@ -745,28 +743,21 @@ describe('deleteEvent', () => {
     // already holds its new text, so a delete that happened reports failed. The page
     // here flips on the delete click and the real script is run against it.
     const page = { dialogOpen: true, announcement: 'Loading…' };
-    let downs = 0;
     const manager = new AccountsManager(mockWindow, '/fake/preload.js');
     const view = manager.getActiveView()!;
     let path = '/calendar/u/0/r/week/2026/9/14';
     trackRoute(view, () => path);
-
-    vi.mocked(view.webContents.sendInputEvent).mockImplementation((event) => {
-      if ((event as { type: string }).type !== 'mouseDown') return;
-      downs += 1;
-      // The trusted delete click is the only one: the chip is clicked as an element.
-      if (downs === 1) {
-        page.dialogOpen = false;
-        page.announcement = 'Event deleted';
-      }
-    });
 
     vi.mocked(view.webContents.executeJavaScript).mockImplementation((script: string) => {
       if (script.includes('closest(\'[role="dialog"]\')')) return Promise.resolve(false);
       if (script.includes('location.pathname + location.search')) return Promise.resolve(path);
       if (script.includes('data-viewkey')) return Promise.resolve(null);
       if (script.includes('eventedit')) return Promise.resolve(false);
-      if (script.includes('elementFromPoint')) return Promise.resolve({ x: 120, y: 80 });
+      if (script.includes('node.click()') && script.includes('xDetDlgDelBu')) {
+        page.dialogOpen = false;
+        page.announcement = 'Event deleted';
+        return Promise.resolve(true);
+      }
       if (script.includes('getBoundingClientRect')) {
         return Promise.resolve({ x: 100, y: 100, width: 50, height: 30 });
       }
@@ -876,58 +867,58 @@ describe('the chip a task is drawn as', () => {
 
 describe('setTaskCompleted', () => {
   it('clicks the chip and then the completion control inside the panel', async () => {
-    const { manager, accountId, view } = harness();
+    const { manager, accountId, scripts, view } = harness();
 
     expect(await manager.setTaskCompleted(accountId, 'EID', new Date(2026, 8, 17), true)).toBe(
       'ok',
     );
 
-    // One real click: the completion control. The chip is clicked as an element.
-    const downs = vi
-      .mocked(view.webContents.sendInputEvent)
-      .mock.calls.filter(([e]) => (e as { type: string }).type === 'mouseDown');
-    expect(downs).toHaveLength(1);
+    // Both the chip and the completion control are clicked as elements.
+    expect(scripts.some((s) => s.includes('node.click()') && s.includes('data-completed'))).toBe(
+      true,
+    );
+    expect(vi.mocked(view.webContents.sendInputEvent)).not.toHaveBeenCalled();
   });
 
   it('leaves a task already in the wanted state alone, since the same control unticks it', async () => {
-    const { manager, accountId, view } = harness({ taskCompleted: true });
+    const { manager, accountId, scripts, view } = harness({ taskCompleted: true });
 
     expect(await manager.setTaskCompleted(accountId, 'EID', new Date(2026, 8, 17), true)).toBe(
       'ok',
     );
 
-    // No trusted clicks. Clicking the control again would reopen the task, and the chip
-    // that opens the panel is clicked as an element.
-    const downs = vi
-      .mocked(view.webContents.sendInputEvent)
-      .mock.calls.filter(([e]) => (e as { type: string }).type === 'mouseDown');
-    expect(downs).toHaveLength(0);
+    // Clicking the control again would reopen the task. The chip that opens the panel is
+    // clicked as an element, but the completion control itself is not clicked at all.
+    expect(scripts.some((s) => s.includes('node.click()') && s.includes('data-completed'))).toBe(
+      false,
+    );
+    expect(vi.mocked(view.webContents.sendInputEvent)).not.toHaveBeenCalled();
   });
 
   it('clicks the control to reopen a completed task', async () => {
-    const { manager, accountId, view } = harness({ taskCompleted: true });
+    const { manager, accountId, scripts, view } = harness({ taskCompleted: true });
 
     expect(await manager.setTaskCompleted(accountId, 'EID', new Date(2026, 8, 17), false)).toBe(
       'ok',
     );
 
-    const downs = vi
-      .mocked(view.webContents.sendInputEvent)
-      .mock.calls.filter(([e]) => (e as { type: string }).type === 'mouseDown');
-    expect(downs).toHaveLength(1);
+    expect(scripts.some((s) => s.includes('node.click()') && s.includes('data-completed'))).toBe(
+      true,
+    );
+    expect(vi.mocked(view.webContents.sendInputEvent)).not.toHaveBeenCalled();
   });
 
   it('leaves an open task alone when asked to reopen it', async () => {
-    const { manager, accountId, view } = harness();
+    const { manager, accountId, scripts, view } = harness();
 
     expect(await manager.setTaskCompleted(accountId, 'EID', new Date(2026, 8, 17), false)).toBe(
       'ok',
     );
 
-    const downs = vi
-      .mocked(view.webContents.sendInputEvent)
-      .mock.calls.filter(([e]) => (e as { type: string }).type === 'mouseDown');
-    expect(downs).toHaveLength(0);
+    expect(scripts.some((s) => s.includes('node.click()') && s.includes('data-completed'))).toBe(
+      false,
+    );
+    expect(vi.mocked(view.webContents.sendInputEvent)).not.toHaveBeenCalled();
   });
 
   it('leaves an open editor alone rather than completing behind it', async () => {
@@ -951,7 +942,6 @@ describe('setTaskCompleted', () => {
       if (script.includes('eventedit')) return Promise.resolve(false);
       if (script.includes('button.dataset.completed')) return Promise.resolve(true);
       if (script.includes('?.dataset.completed')) return Promise.resolve('false');
-      if (script.includes('elementFromPoint')) return Promise.resolve({ x: 120, y: 80 });
       if (script.includes('getBoundingClientRect')) {
         return Promise.resolve({ x: 100, y: 100, width: 50, height: 30 });
       }

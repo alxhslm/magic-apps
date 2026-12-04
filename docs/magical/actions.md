@@ -269,25 +269,27 @@ Shared driving primitives live in `@magic-apps/core` through `DOM_DRIVE_PREAMBLE
 Back and the event-dialog Close through map actions, so no control is found by an English label or
 text. `triggerNewTask` reuses the same map for the Tasks page's "Add a task" entry, which is a
 localised label action. `clickRsvpControl` finds the response button through
-the map's `rsvpYes` / `rsvpNo` / `rsvpMaybe` actions, clicks it with a trusted input event, and confirms
+the map's `rsvpYes` / `rsvpNo` / `rsvpMaybe` actions, clicks it as an element, and confirms
 through `waitUntil`: the response controls disappear, `aria-checked` or `aria-selected` reports the
 state, live regions differ from their pre-click state, or the detail panel closes after being open.
 Delete and complete routes follow the same pattern. For recurring events and recurring tasks, any
 resulting scope dialog ("This event" / "This task") is confirmed by explicitly selecting the first
 radio option (the single instance) before submitting OK.
 
-The chip is clicked as an element: `clickEventChip` finds the `role="button"` inside it and calls
-`button.click()`, which Calendar acts on and which cannot land on something else when the grid moves
-underneath it. RSVP, delete and complete keep a trusted point click through `sendInputEvent`: a coordinate
-that has scrolled out from under one of those answers or deletes the wrong event, and none of the three has
-been tested with an element click. `chipSelector` covers the id forms a chip carries, including the `ttb_`
-prefix a task adds and the working-location form.
+Every control is clicked as an element. `clickElement` waits for the selector and calls
+`node.click()`, and `clickEventChip` does the same for the `role="button"` inside a chip. An
+element click cannot land on a different control, needs no point on screen, and works in a view
+that is not on screen. Calendar acts on them: the click that opened a detail panel in a live test
+reported `isTrusted === false`. The effect check after each click is still the only proof Calendar
+acted, because an element click also fires when an overlay covers the control. No control is known
+to need a coordinate click; one that is measured to ignore a synthetic click keeps its
+`sendInputEvent` click with the measurement written beside it. `chipSelector` covers the id forms a
+chip carries, including the `ttb_` prefix a task adds and the working-location form.
 
 An event's own detail panel carries its id too, so the panel answers a chip lookup as well as the chip
-does — and it sits over the chip it belongs to, where `elementFromPoint` returns the panel and the click
-is refused. An event whose panel is already open is therefore acted on through that panel: its controls
-are already the ones the action is about to look for. `openPanelFor` is that decision, and the delete,
-RSVP and task paths all reach the page through it.
+does. An event whose panel is already open is therefore acted on through that panel: its controls
+are already the ones the action is about to look for, and it covers the chip underneath. `openPanelFor`
+is that decision, and the delete, RSVP and task paths all reach the page through it.
 
 Both confirmation checks are compared against what was true before the click. Calendar parks the text
 `Loading...` in its first `[role="status"]` and leaves it there, so asking whether a status region
