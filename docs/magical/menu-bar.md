@@ -19,9 +19,10 @@ cooldown, avoiding redundant polls when opening right after startup or a recent 
 
 ## Where it runs, and how big it is
 
-`MenuBarController` owns the `NSStatusItem` and reuses its `NSPopover` and `NSHostingController`
-across presentations instead of rebuilding them on each click. `showMenuBarIcon` decides whether the
-status item exists at all: turning it off sends `tray.destroy`, and back on sends `tray.create`.
+`MenuBarController` owns a `MenuBarStatusItem`, the shared wrapper that owns the `NSStatusItem`, and
+reuses its `NSPopover` and `NSHostingController` across presentations instead of rebuilding them on
+each click. `showMenuBarIcon` decides whether the status item exists at all: turning it off sends
+`tray.destroy`, and back on sends `tray.create`.
 
 `TrayPopoverMetrics` holds the popover's size so the `NSPopover` and the SwiftUI view inside it cannot
 disagree about it. The width is `defaultWidth`, 340pt. The height is
@@ -30,8 +31,9 @@ shortens the popover. Both the popover's `contentSize` and the view's own frame 
 
 ## Status item title
 
-`MenuBarController.updateTitle()` builds an attributed string from `TrayModel` and redraws it on every
-`tray.update` and on a 30-second timer. `menuBarDisplayMode` picks the content.
+`MenuBarController.content(scale:appearance:)` builds an attributed string from `TrayModel`, and
+`updateTitle()` redraws it on every `tray.update` and on a 30-second timer. `menuBarDisplayMode` picks
+the content.
 
 | Mode          | Draws                | Notes                                           |
 | :------------ | :------------------- | :---------------------------------------------- |
@@ -81,7 +83,7 @@ transition timer at the next boundary where an event starts or ends (`nextSchedu
 back-to-back meetings and newly starting calls advance immediately on schedule rather than waiting for
 the next periodic tick.
 
-`MenuBarTitle.countdownWidth` measures the countdown's longest reading, `00h 00m`, and `updateTitle()`
+`MenuBarTitle.countdownWidth` measures the countdown's longest reading, `00h 00m`, and the renderer
 appends whatever the current reading leaves over as a transparent attachment. The rule that keeps the
 status item's width from moving while it ticks is shared and in
 [`../shared/menu-bar.md`](../shared/menu-bar.md).

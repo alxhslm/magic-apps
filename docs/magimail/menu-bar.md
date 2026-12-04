@@ -22,7 +22,7 @@ flowchart TD
     end
 
     subgraph Swift["MagimailHelper (Native Swift Process)"]
-        Controller["MenuBarController (NSStatusItem)"]
+        Controller["MenuBarController (MenuBarStatusItem)"]
         Popover["NSPopover (AppKit / SwiftUI)"]
         Model["TrayModel (Persistent Feed Cache)"]
     end
