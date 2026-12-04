@@ -118,6 +118,11 @@ stylesheets, `getSubframeDarkModeCss` / `getSubframeLightModeCss`. They follow t
 counter-invert for sprite-bearing spans, which appear far more often in add-on markup than in Gmail's
 own.
 
+Custom Workspace Marketplace add-ons are exempt. They run in a Google-hosted wrapper but paint their
+own UI, and the blanket image counter-invert cannot tell a decorative UI image from a logo or a
+photograph. `getSubframeCssForFrame` returns an empty sheet for `isCustomGSuiteAddOnFrame`, which
+also clears a sheet injected before the frame was recognised.
+
 ## The rules are a data manifest
 
 The selectors, their declarations and the light resets are `apps/magimail/dark-mode.json`, not code.

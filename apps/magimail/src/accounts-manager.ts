@@ -44,8 +44,7 @@ import {
   getGmailCustomCss,
   getGmailLightModeCss,
   getGmailDarkModeCss,
-  getSubframeDarkModeCss,
-  getSubframeLightModeCss,
+  getSubframeCssForFrame,
   getHideAdsCss,
   getHideSidebarCss,
   injectGmailStyles,
@@ -780,17 +779,13 @@ export class AccountsManager {
     }
   }
 
-  private buildSubframeCss(): string {
-    if (this.themeManager?.isDark()) {
-      return getSubframeDarkModeCss();
-    } else {
-      return getSubframeLightModeCss();
-    }
+  private buildSubframeCss(url: string): string {
+    return getSubframeCssForFrame(url, Boolean(this.themeManager?.isDark()));
   }
 
   private async injectSubframeCss(frame: WebFrameMain): Promise<void> {
     if (frame.isDestroyed()) return;
-    const css = this.buildSubframeCss();
+    const css = this.buildSubframeCss(frame.url);
     const code = `(()=>{try{let s=document.getElementById('magimail-subframe-styles');if(!s){s=document.createElement('style');s.id='magimail-subframe-styles';(document.head||document.documentElement).appendChild(s);}s.textContent=${JSON.stringify(css)};}catch(e){}})()`;
     try {
       await frame.executeJavaScript(code);
