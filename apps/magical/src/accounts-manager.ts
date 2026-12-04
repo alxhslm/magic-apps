@@ -614,6 +614,28 @@ export class AccountsManager {
       await frame.executeJavaScript(code);
     } catch {
       // The frame can navigate away between the event and this call.
+    } finally {
+      await this.revealSubframe(frame);
+    }
+  }
+
+  /**
+   * Reveals the iframe that hosts a styled child frame.
+   *
+   * The top-frame sheet hides companion iframes until their own sheet is in, so
+   * without this the panel would stay hidden. The URL before its query and hash is
+   * enough to identify the element: an iframe's `src` is its navigation URL.
+   */
+  private async revealSubframe(frame: WebFrameMain): Promise<void> {
+    const parent = frame.parent;
+    if (!parent || parent.isDestroyed() || frame.isDestroyed()) return;
+    const base = frame.url.split(/[?#]/)[0];
+    if (!base) return;
+    const script = `(()=>{const url=${JSON.stringify(base)};const f=[...document.querySelectorAll('iframe')].find(f=>f.src.split(/[?#]/)[0]===url);if(f)f.dataset.magicalSubframeReady='true';})()`;
+    try {
+      await parent.executeJavaScript(script);
+    } catch {
+      // The parent can navigate away between the injection and this call.
     }
   }
 

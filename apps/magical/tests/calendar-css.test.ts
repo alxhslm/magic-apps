@@ -91,6 +91,19 @@ describe('getCalendarCss', () => {
     expect(css).not.toContain('background: transparent !important');
   });
 
+  it('keeps a companion iframe hidden until its own sheet is in', () => {
+    // The frame is a separate document, so its first paint happens before the
+    // injection can reach it. Revealing it only after the sheet lands turns a
+    // flash of the app's light surface into a brief blank panel.
+    const css = getCalendarCss({ transparent: true });
+    expect(css).toContain('iframe[src*="keep.google.com"]');
+    expect(css).toContain('iframe[src*="contacts.google.com"]');
+    expect(css).toContain('iframe[src*="tasks.google.com"]');
+    expect(css).toContain('iframe[src*="maps.google.com"]');
+    expect(css).toContain('iframe[src*="addons.gsuite.google.com"]');
+    expect(css).toContain('iframe[data-magical-subframe-ready]');
+  });
+
   it('never filters the Calendar page itself', () => {
     // The companion panels are separate documents. A filter here would fight
     // Google Calendar's own dark palette, which is the reason calendar-css.ts

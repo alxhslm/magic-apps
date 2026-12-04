@@ -57,6 +57,23 @@ div[role="dialog"]:has(a[href*="play.google.com"]) {
   display: none !important;
 }
 
+/*
+ * A companion panel is a separate document, so its first paint happens before
+ * the injected sheet can reach it. Keep the frame hidden until the injection
+ * marks it ready, so the first expansion shows the panel's dark surface rather
+ * than a flash of the app's own light one.
+ */
+iframe[src*="keep.google.com"],
+iframe[src*="contacts.google.com"],
+iframe[src*="tasks.google.com"],
+iframe[src*="maps.google.com"],
+iframe[src*="addons.gsuite.google.com"] {
+  visibility: hidden !important;
+}
+iframe[data-magical-subframe-ready] {
+  visibility: visible !important;
+}
+
 /* Responsive Google Calendar banner: keep branding intact while preventing button overlap */
 header[role="banner"] > div,
 div[role="banner"] > div {
