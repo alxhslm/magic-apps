@@ -42,12 +42,9 @@ the content.
 | `dayAndMonth` | `Wed 16 Sep`         |                                                 |
 | `nextEvent`   | `▌ 14m: Design Sync` | Nothing once the day's meetings are done.       |
 
-The glyph is `MenuBarGlyph.statusItemImage()`, a template image. Because it is drawn into the item's
-image rather than handed to the button, the compositor tints it through the menu bar's own colour.
-
-The words and the account-colour bar are drawn into the button's image with the glyph, so the menu bar
-dims all of them, colours included, on a display that does not own the active one. The words carry no
-colour of their own and take the menu bar's at drawing time; see
+`MenuBarTitle.image` draws the glyph, the words and the account-colour bar into one image. The
+shared glyph and dimming rules are in
+[`../shared/menu-bar.md#glyph`](../shared/menu-bar.md#glyph) and
 [`../shared/menu-bar.md#dimming-on-an-inactive-display`](../shared/menu-bar.md#dimming-on-an-inactive-display).
 
 ### Next event and the account-colour bar
@@ -84,9 +81,8 @@ back-to-back meetings and newly starting calls advance immediately on schedule r
 the next periodic tick.
 
 `MenuBarTitle.countdownWidth` measures the countdown's longest reading, `00h 00m`, and the renderer
-appends whatever the current reading leaves over as a transparent attachment. The rule that keeps the
-status item's width from moving while it ticks is shared and in
-[`../shared/menu-bar.md`](../shared/menu-bar.md).
+reserves the difference. The width rule is in
+[`../shared/menu-bar.md#sizing-the-status-item`](../shared/menu-bar.md#sizing-the-status-item).
 
 ## Popover
 
