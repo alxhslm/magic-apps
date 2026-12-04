@@ -262,9 +262,31 @@ export function getCalendarCss(options: CalendarCssOptions = {}): string {
   return parts.join('\n');
 }
 
+/**
+ * The Google apps that load inside Calendar's companion rail. Anything else in a
+ * child frame — the apps launcher, a third-party add-on — is left untouched.
+ * Maps has two hosts because a location click loads a place card rather than the
+ * companion home page.
+ */
+const COMPANION_FRAME_PREFIXES = [
+  'https://tasks.google.com/',
+  'https://keep.google.com/',
+  'https://contacts.google.com/',
+  'https://www.google.com/maps/',
+  'https://maps.google.com/',
+] as const;
+
+export function isCalendarCompanionFrame(url: string): boolean {
+  return COMPANION_FRAME_PREFIXES.some((prefix) => url.startsWith(prefix));
+}
+
 export interface CalendarSubframeCssOptions {
+  /** The child frame's URL, which decides whether it is a companion app at all. */
+  url: string;
   /** Let macOS vibrancy show through the subframe page. */
   transparent?: boolean;
+  /** Whether the app is in dark appearance. */
+  dark?: boolean;
 }
 
 /**
@@ -287,7 +309,61 @@ div[role="navigation"] > div > div {
 }
 `;
 
-export function getCalendarSubframeCss(options: CalendarSubframeCssOptions = {}): string {
-  const { transparent = true } = options;
-  return transparent ? SUBFRAME_TRANSPARENT_CSS : '';
+/**
+ * Counter-invert for media under the companion filter, so photographs, logos
+ * and map tiles keep the colours Google authored.
+ */
+const SUBFRAME_RESTORE_FILTER =
+  'saturate(0.909091) contrast(1.176471) brightness(0.833333) hue-rotate(180deg) invert(1)';
+
+/**
+ * Dark appearance for Keep, Contacts and Maps, none of which serves a dark
+ * palette in its companion embed even though all three report
+ * `prefers-color-scheme: dark`. Tasks is excluded: it declares a colour scheme
+ * and paints its own dark surface, so inverting it would make it light.
+ *
+ * The white background is applied before the invert so a transparent body —
+ * Contacts and Maps both use one — becomes opaque black rather than showing the
+ * light Calendar panel through a filter that only inverted its text.
+ *
+ * SVG joins the counter-invert because Google's app logos are SVG. The
+ * monochrome rule then hands toolbar and control icons back to the page invert,
+ * which is what turns a black glyph light on the dark surface. It is the same
+ * split Magimail's subframe sheet uses.
+ */
+const SUBFRAME_DARK_CSS = `
+html {
+  background: #fff !important;
+  filter: invert(1) hue-rotate(180deg) brightness(1.2) contrast(0.85) saturate(1.1) !important;
+}
+body {
+  background: #fff !important;
+}
+img, video, canvas, svg,
+[style*="background-image"],
+[style*="background:"] {
+  filter: ${SUBFRAME_RESTORE_FILTER} !important;
+}
+[role="toolbar"] svg,
+[role="button"] svg,
+[role="link"] svg,
+[aria-label] svg,
+[data-tooltip] svg,
+button svg,
+a svg,
+img[src*="cleardot"] {
+  filter: none !important;
+}
+`;
+
+export function getCalendarSubframeCss(options: CalendarSubframeCssOptions): string {
+  const { url, transparent = true, dark = false } = options;
+  if (!isCalendarCompanionFrame(url)) return '';
+
+  // Tasks has its own palette; its only injected rule is the transparency one.
+  if (url.startsWith('https://tasks.google.com/')) {
+    return transparent ? SUBFRAME_TRANSPARENT_CSS : '';
+  }
+
+  return dark ? SUBFRAME_DARK_CSS : '';
 }

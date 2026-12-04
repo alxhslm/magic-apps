@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { getCalendarCss, getCalendarSubframeCss, getEditorCss } from '../src/calendar-css.js';
+import {
+  getCalendarCss,
+  getCalendarSubframeCss,
+  getEditorCss,
+  isCalendarCompanionFrame,
+} from '../src/calendar-css.js';
 
 describe('getCalendarCss', () => {
   it('uses no Google class names', () => {
@@ -84,6 +89,15 @@ describe('getCalendarCss', () => {
   it('leaves the page opaque when transparency is off', () => {
     const css = getCalendarCss({ transparent: false });
     expect(css).not.toContain('background: transparent !important');
+  });
+
+  it('never filters the Calendar page itself', () => {
+    // The companion panels are separate documents. A filter here would fight
+    // Google Calendar's own dark palette, which is the reason calendar-css.ts
+    // has no dark mode for the root page.
+    const css = getCalendarCss({ transparent: true });
+    expect(css).not.toContain('filter: invert(1) hue-rotate');
+    expect(css).not.toContain('SUBFRAME_RESTORE_FILTER');
   });
 
   it('never hides the banner, which carries all of the navigation', () => {
@@ -187,17 +201,23 @@ describe('getCalendarCss', () => {
 });
 
 describe('getCalendarSubframeCss', () => {
+  const tasks = 'https://tasks.google.com/embed/?origin=https%3A%2F%2Fcalendar.google.com';
+  const keep = 'https://keep.google.com/u/0/companion?origin=https%3A%2F%2Fcalendar.google.com';
+  const contacts =
+    'https://contacts.google.com/widget/companion?origin=https%3A%2F%2Fcalendar.google.com';
+  const maps = 'https://www.google.com/maps/companion/?origin=https%3A%2F%2Fcalendar.google.com';
+
   it('uses no Google class names', () => {
-    const css = getCalendarSubframeCss({ transparent: true });
+    const css = getCalendarSubframeCss({ url: keep, transparent: true, dark: true });
     const selectors = css.replace(/\/\*[\s\S]*?\*\//g, '');
     expect(selectors).not.toMatch(/(^|[\s,>])\.[a-zA-Z][\w-]*/m);
   });
 
-  it('clears the embed body, its empty wrapper and the navigation panel', () => {
+  it('clears the Tasks embed body, its empty wrapper and the navigation panel', () => {
     // The transparent canvas is white in dark mode until the colour scheme is
     // declared; body, the empty-id wrapper and the navigation panel are the
     // opaque layers.
-    const css = getCalendarSubframeCss({ transparent: true });
+    const css = getCalendarSubframeCss({ url: tasks, transparent: true });
     expect(css).toContain('color-scheme: light dark');
     expect(css).toContain('html, body');
     expect(css).toContain('div[data-task-list-id=""]');
@@ -205,7 +225,54 @@ describe('getCalendarSubframeCss', () => {
     expect(css).not.toMatch(/\[data-task-list-id\]:not/);
   });
 
-  it('returns empty string when transparency is off', () => {
-    expect(getCalendarSubframeCss({ transparent: false })).toBe('');
+  it('returns empty string for Tasks when transparency is off', () => {
+    expect(getCalendarSubframeCss({ url: tasks, transparent: false })).toBe('');
+  });
+
+  it('does not invert Tasks, which already paints its own dark palette', () => {
+    const css = getCalendarSubframeCss({ url: tasks, transparent: true, dark: true });
+    expect(css).not.toContain('filter: invert');
+    expect(css).toContain('color-scheme: light dark');
+  });
+
+  it.each([
+    ['Keep', keep],
+    ['Contacts', contacts],
+    ['Maps', maps],
+  ])('inverts %s in dark appearance', (_name, url) => {
+    const css = getCalendarSubframeCss({ url, transparent: true, dark: true });
+    expect(css).toContain('filter: invert(1) hue-rotate(180deg)');
+    // The white base is what makes a transparent body opaque black after the
+    // invert, rather than letting the light Calendar panel show through.
+    expect(css).toContain('background: #fff !important');
+    expect(css).toContain('img, video, canvas, svg');
+    expect(css).toContain('[style*="background-image"]');
+    expect(css).toContain('filter: none !important');
+  });
+
+  it('leaves the same panels untouched in light appearance', () => {
+    expect(getCalendarSubframeCss({ url: keep, transparent: true, dark: false })).toBe('');
+    expect(getCalendarSubframeCss({ url: contacts, transparent: true, dark: false })).toBe('');
+    expect(getCalendarSubframeCss({ url: maps, transparent: true, dark: false })).toBe('');
+  });
+
+  it('recognises Google companion frames only', () => {
+    expect(isCalendarCompanionFrame(tasks)).toBe(true);
+    expect(isCalendarCompanionFrame(keep)).toBe(true);
+    expect(isCalendarCompanionFrame(contacts)).toBe(true);
+    expect(isCalendarCompanionFrame(maps)).toBe(true);
+    expect(isCalendarCompanionFrame('https://maps.google.com/maps?q=London')).toBe(true);
+
+    // The apps launcher, a third-party add-on and the Calendar page itself are
+    // not companion apps and must not be styled.
+    expect(isCalendarCompanionFrame('https://ogs.google.com/u/0/widget/app')).toBe(false);
+    expect(isCalendarCompanionFrame('https://example.com/addon')).toBe(false);
+    expect(isCalendarCompanionFrame('https://calendar.google.com/calendar/u/0/r')).toBe(false);
+  });
+
+  it('returns empty string for a frame that is not a companion app', () => {
+    expect(
+      getCalendarSubframeCss({ url: 'https://example.com/addon', transparent: true, dark: true }),
+    ).toBe('');
   });
 });
