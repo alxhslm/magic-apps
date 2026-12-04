@@ -223,8 +223,9 @@ The anti-FOUC injection mechanism, the semantic-selector rule and the theming mo
 - The main week and day calendar grid (`[role="grid"]`) keeps a solid background for text contrast.
 - **The full-screen Tasks view (`/calendar/r/tasks`) shows window vibrancy like every other route.** Its
   task list is a cross-origin `tasks.google.com` embed the top frame cannot style, so
-  `getCalendarSubframeCss` is injected into it separately; it clears the embed's own background layers
-  and leaves the task card solid.
+  `getCalendarSubframeCss` is injected into it separately; on the `/embed/fullscreen/` route it clears
+  the embed's own background layers and leaves the task card solid. The Tasks panel in the companion
+  rail keeps its own surface, because clearing that left the panel with no background of its own.
 - Turning vibrancy off removes the transparency from both the CSS and the window: `setVibrancy(null)`,
   with an opaque background of `#1b1b1b` or `#f8fafd`.
 
