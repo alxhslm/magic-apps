@@ -123,20 +123,10 @@ form[role="search"] {
 }
 `;
 
-/**
- * Counter-invert for media under the companion filter, so photographs, logos
- * and map tiles keep the colours Google authored.
- */
-const SUBFRAME_RESTORE_FILTER =
-  'saturate(0.909091) contrast(1.176471) brightness(0.833333) hue-rotate(180deg) invert(1)';
-
 const DARK_SIDE_PANEL_CSS = `
-[data-keeps-details-open] {
+body:not(:has([role="tab"][aria-selected="true"][aria-label="Tasks" i]:lang(en)))
+  [data-keeps-details-open]:not(:has([role="tablist"])) {
   filter: invert(1) hue-rotate(180deg) brightness(1.2) contrast(0.85) saturate(1.1) !important;
-}
-/* Tasks already paints dark; counter-invert its iframe so the sidebar filter leaves it alone. */
-[data-keeps-details-open] iframe[src*="tasks.google.com"] {
-  filter: ${SUBFRAME_RESTORE_FILTER} !important;
 }
 `;
 

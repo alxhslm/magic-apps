@@ -91,13 +91,14 @@ describe('getCalendarCss', () => {
     expect(css).not.toContain('background: transparent !important');
   });
 
-  it('inverts the side-panel region and counter-inverts Tasks', () => {
+  it('inverts only the side-panel content, not the rail or a Tasks panel', () => {
     // The side panel is filtered as one surface, so its loading screen and the
-    // companion app invert together like Magimail. The rail sits outside it.
+    // companion app invert together like Magimail. A container holding the rail
+    // is excluded, as is an open Tasks panel, which already paints dark.
     const dark = getCalendarCss({ dark: true });
-    expect(dark).toContain('[data-keeps-details-open] {');
+    expect(dark).toContain('body:not(:has([role="tab"][aria-selected="true"]');
+    expect(dark).toContain('[data-keeps-details-open]:not(:has([role="tablist"]))');
     expect(dark).toContain('filter: invert(1) hue-rotate(180deg)');
-    expect(dark).toContain('[data-keeps-details-open] iframe[src*="tasks.google.com"]');
     expect(getCalendarCss({ dark: false })).not.toContain('filter: invert(1) hue-rotate');
   });
 
