@@ -42,9 +42,9 @@ magimail://thread/18fa24b91ac051?account=work-account&action=open
 ```
 
 - **`action`**: Defaults to `open`. Accepts `open`, `archive`, `trash`, `markRead`, and `markUnread`.
-- **`popout`**: `1` opens the thread in a detached window on the target account's partition and
-  leaves the account view's route alone. Omitted or `0` opens it in the account view. Triage actions
-  ignore it, because they open nothing.
+- **`popout`**: `1` opens the thread in Gmail's conversation popout, on the target account's
+  partition, and leaves the account view's route alone. Omitted or `0` opens it in the account view.
+  Triage actions ignore it, because they open nothing.
 - **Focus behaviour**: Only `open` focuses a window. Triage actions execute in the target account view
   without raising or focusing the window, allowing non-disruptive background triage from scripts or
   shortcuts.

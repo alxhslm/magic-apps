@@ -34,6 +34,7 @@ import {
   initialThreadFromLink,
   isAllowedGmailNavigationUrl,
   parsePopout,
+  threadPopoutUrl,
 } from '../src/protocol-links.js';
 import { openDetachedThreadWindow } from '../src/compose.js';
 import { dispatchProtocolUrl, MAILBOX_ROUTES } from '../src/main.js';
@@ -126,7 +127,7 @@ describe('dispatchProtocolUrl', () => {
     };
 
     await dispatchProtocolUrl(
-      'magimail://thread/T1?account=work&popout=1',
+      'magimail://thread/1a1450dda5e47153?account=work&popout=1',
       mockAccountsManager,
       null,
     );
@@ -134,7 +135,7 @@ describe('dispatchProtocolUrl', () => {
     expect(openDetachedThreadWindow).toHaveBeenCalledWith(
       expect.any(String),
       'persist:work',
-      'https://mail.google.com/mail/u/0/#inbox/T1',
+      'https://mail.google.com/mail/u/0/popout?search=inbox&th=%23thread-f%3A1879215857421545811&cvid=1',
       undefined,
     );
     expect(mockAccountsManager.performThreadAction).not.toHaveBeenCalled();
@@ -173,6 +174,20 @@ describe('dispatchProtocolUrl', () => {
 
     expect(mockAccountsManager.triggerComposePopout).toHaveBeenCalledTimes(2);
     expect(mockAccountsManager.triggerMailAction).not.toHaveBeenCalled();
+  });
+});
+
+describe('threadPopoutUrl', () => {
+  it('builds Gmail’s conversation popout from a legacy thread id', () => {
+    expect(threadPopoutUrl('1a1450dda5e47153')).toBe(
+      'https://mail.google.com/mail/u/0/popout?search=inbox&th=%23thread-f%3A1879215857421545811&cvid=1',
+    );
+  });
+
+  it('keeps the hash route when the id has no thread-f ref to build', () => {
+    expect(threadPopoutUrl('FMfcgzGxTPQfQcJl')).toBe(
+      'https://mail.google.com/mail/u/0/#inbox/FMfcgzGxTPQfQcJl',
+    );
   });
 });
 

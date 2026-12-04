@@ -55,6 +55,7 @@ import {
   initialThreadFromLink,
   isAllowedGmailNavigationUrl,
   parsePopout,
+  threadPopoutUrl,
 } from './protocol-links.js';
 import { openDetachedThreadWindow } from './compose.js';
 import { type ThreadActionOutcome, type TriageAction } from './thread-actions/index.js';
@@ -804,7 +805,7 @@ export async function dispatchProtocolUrl(
           openDetachedThreadWindow(
             getPreloadPath(),
             account.partition,
-            `https://mail.google.com/mail/u/0/#inbox/${threadId}`,
+            threadPopoutUrl(threadId),
             themeManager ?? undefined,
           );
           return;
