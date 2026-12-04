@@ -601,7 +601,6 @@ export class AccountsManager {
     const css = getCalendarSubframeCss({
       url: frame.url,
       transparent: loadSettings().transparentBackground,
-      dark: nativeTheme.shouldUseDarkColors,
     });
     const code = `(()=>{try{let s=document.getElementById('magical-subframe-styles');if(!s){s=document.createElement('style');s.id='magical-subframe-styles';(document.head||document.documentElement).appendChild(s);}s.textContent=${JSON.stringify(css)};}catch(e){}})()`;
     try {

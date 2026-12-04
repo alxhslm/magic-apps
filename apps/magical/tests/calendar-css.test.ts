@@ -91,23 +91,22 @@ describe('getCalendarCss', () => {
     expect(css).not.toContain('background: transparent !important');
   });
 
-  it('paints the side-panel region dark in dark appearance', () => {
-    // The loading screen belongs to Calendar's own side panel, not the companion
-    // document, so the scoped region is painted dark unconditionally.
+  it('inverts the side-panel region and counter-inverts Tasks', () => {
+    // The side panel is filtered as one surface, so its loading screen and the
+    // companion app invert together like Magimail. The rail sits outside it.
     const dark = getCalendarCss({ dark: true });
-    expect(dark).toContain('[data-keeps-details-open]');
-    expect(dark).toContain('[data-keeps-details-open] div:not([role="tablist"])');
-    expect(dark).toContain('background-color: #202124 !important;');
-    expect(dark).toContain('color-scheme: dark !important;');
-    expect(getCalendarCss({ dark: false })).not.toContain('[data-keeps-details-open] div');
+    expect(dark).toContain('[data-keeps-details-open] {');
+    expect(dark).toContain('filter: invert(1) hue-rotate(180deg)');
+    expect(dark).toContain('[data-keeps-details-open] iframe[src*="tasks.google.com"]');
+    expect(getCalendarCss({ dark: false })).not.toContain('filter: invert(1) hue-rotate');
   });
 
   it('never filters the Calendar page itself', () => {
-    // The companion panels are separate documents. A filter on the page would
-    // fight Google Calendar's own dark palette, which is the reason
-    // calendar-css.ts has no dark mode for the root page.
+    // The side-panel filter is scoped to its container. A filter on the page
+    // would fight Google Calendar's own dark palette.
     const css = getCalendarCss({ dark: true });
-    expect(css).not.toContain('filter: invert(1) hue-rotate');
+    expect(css).not.toMatch(/^html\s*\{[^}]*filter:/m);
+    expect(css).not.toMatch(/^body\s*\{[^}]*filter:/m);
   });
 
   it('never hides the banner, which carries all of the navigation', () => {
@@ -218,25 +217,22 @@ describe('getCalendarSubframeCss', () => {
   const contacts =
     'https://contacts.google.com/widget/companion?origin=https%3A%2F%2Fcalendar.google.com';
   const maps = 'https://www.google.com/maps/companion/?origin=https%3A%2F%2Fcalendar.google.com';
+
   it('uses no Google class names', () => {
-    const css = getCalendarSubframeCss({ url: keep, transparent: true, dark: true });
+    const css = getCalendarSubframeCss({ url: tasksFullscreen, transparent: true });
     const selectors = css.replace(/\/\*[\s\S]*?\*\//g, '');
     expect(selectors).not.toMatch(/(^|[\s,>])\.[a-zA-Z][\w-]*/m);
   });
 
-  it('declares the colour scheme for both Tasks routes', () => {
-    expect(getCalendarSubframeCss({ url: tasks, transparent: true })).toContain(
-      'color-scheme: light dark',
+  it('leaves companion documents to the sidebar filter', () => {
+    // The top-frame filter inverts the whole side panel, so these frames need no
+    // sheet of their own and cannot be double-inverted.
+    expect(getCalendarSubframeCss({ url: keep, transparent: true })).toBe('');
+    expect(getCalendarSubframeCss({ url: contacts, transparent: true })).toBe('');
+    expect(getCalendarSubframeCss({ url: maps, transparent: true })).toBe('');
+    expect(getCalendarSubframeCss({ url: 'https://example.com/addon', transparent: true })).toBe(
+      '',
     );
-    expect(getCalendarSubframeCss({ url: tasksFullscreen, transparent: true })).toContain(
-      'color-scheme: light dark',
-    );
-  });
-
-  it('keeps the side-panel Tasks surface, which clearing left with no background', () => {
-    const css = getCalendarSubframeCss({ url: tasks, transparent: true });
-    expect(css).not.toContain('background: transparent');
-    expect(css).not.toContain('data-task-list-id');
   });
 
   it('clears the full-screen Tasks embed for vibrancy', () => {
@@ -257,40 +253,8 @@ describe('getCalendarSubframeCss', () => {
     expect(css).not.toContain('background: transparent');
   });
 
-  it('does not invert Tasks, which already paints its own dark palette', () => {
-    const css = getCalendarSubframeCss({ url: tasks, transparent: true, dark: true });
-    expect(css).not.toContain('filter: invert');
-    expect(css).toContain('color-scheme: light dark');
-  });
-
-  it.each([
-    ['Keep', keep],
-    ['Contacts', contacts],
-    ['Maps', maps],
-    ['a new Google app', 'https://meet.google.com/companion'],
-    ['a third-party add-on', 'https://example.com/addon'],
-  ])('inverts %s in dark appearance', (_name, url) => {
-    const css = getCalendarSubframeCss({ url, transparent: true, dark: true });
-    expect(css).toContain('filter: invert(1) hue-rotate(180deg)');
-    // The white base is what makes a transparent body opaque black after the
-    // invert, rather than letting the light Calendar panel show through.
-    expect(css).toContain('background: #fff !important');
-    expect(css).toContain('img, video, canvas, svg');
-    expect(css).toContain('[style*="background-image"]');
-    expect(css).toContain('filter: none !important');
-  });
-
-  it('leaves subframes untouched in light appearance', () => {
-    expect(getCalendarSubframeCss({ url: keep, transparent: true, dark: false })).toBe('');
-    expect(getCalendarSubframeCss({ url: contacts, transparent: true, dark: false })).toBe('');
-    expect(getCalendarSubframeCss({ url: maps, transparent: true, dark: false })).toBe('');
-    expect(
-      getCalendarSubframeCss({
-        url: 'https://example.com/addon',
-        transparent: true,
-        dark: false,
-      }),
-    ).toBe('');
+  it('leaves the side-panel Tasks frame to the sidebar filter', () => {
+    expect(getCalendarSubframeCss({ url: tasks, transparent: true })).toBe('');
   });
 
   it('accepts any http(s) document, not a fixed list of Google apps', () => {
@@ -305,6 +269,6 @@ describe('getCalendarSubframeCss', () => {
     expect(isCalendarSubframeUrl('about:blank')).toBe(false);
     expect(isCalendarSubframeUrl('data:text/html,hello')).toBe(false);
     expect(isCalendarSubframeUrl('devtools://devtools/bundled/inspector.html')).toBe(false);
-    expect(getCalendarSubframeCss({ url: 'about:blank', transparent: true, dark: true })).toBe('');
+    expect(getCalendarSubframeCss({ url: 'about:blank', transparent: true })).toBe('');
   });
 });

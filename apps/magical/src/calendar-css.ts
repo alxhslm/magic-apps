@@ -124,20 +124,19 @@ form[role="search"] {
 `;
 
 /**
- * Calendar's side-panel region is a separate surface from the grid and it keeps
- * its light loading chrome even in dark appearance. Paint that region dark and
- * declare a dark colour scheme, so the panel's own loading screen is dark from
- * the first frame. This is scoped to `[data-keeps-details-open]` and does not
- * touch the companion rail or the Calendar page. Tasks is the one app that
- * already paints dark, and its subframe sheet is the transparency rule only.
+ * Counter-invert for media under the companion filter, so photographs, logos
+ * and map tiles keep the colours Google authored.
  */
+const SUBFRAME_RESTORE_FILTER =
+  'saturate(0.909091) contrast(1.176471) brightness(0.833333) hue-rotate(180deg) invert(1)';
+
 const DARK_SIDE_PANEL_CSS = `
 [data-keeps-details-open] {
-  background-color: #202124 !important;
-  color-scheme: dark !important;
+  filter: invert(1) hue-rotate(180deg) brightness(1.2) contrast(0.85) saturate(1.1) !important;
 }
-[data-keeps-details-open] div:not([role="tablist"]):not([role="tablist"] *):not([role="progressbar"]):not([role="progressbar"] *) {
-  background-color: #202124 !important;
+/* Tasks already paints dark; counter-invert its iframe so the sidebar filter leaves it alone. */
+[data-keeps-details-open] iframe[src*="tasks.google.com"] {
+  filter: ${SUBFRAME_RESTORE_FILTER} !important;
 }
 `;
 
@@ -298,8 +297,6 @@ export interface CalendarSubframeCssOptions {
   url: string;
   /** Let macOS vibrancy show through the subframe page. */
   transparent?: boolean;
-  /** Whether the app is in dark appearance. */
-  dark?: boolean;
 }
 
 /**
@@ -330,67 +327,17 @@ div[role="navigation"] > div > div {
 }
 `;
 
-/**
- * Counter-invert for media under the companion filter, so photographs, logos
- * and map tiles keep the colours Google authored.
- */
-const SUBFRAME_RESTORE_FILTER =
-  'saturate(0.909091) contrast(1.176471) brightness(0.833333) hue-rotate(180deg) invert(1)';
-
-/**
- * Dark appearance for a companion frame. Keep, Contacts and Maps are the known
- * examples, but the sheet is not tied to their hosts: a new Google app or a
- * third-party add-on receives the same rules. Tasks is excluded in code because
- * it declares a colour scheme and paints its own dark surface, so inverting it
- * would make it light. The injector also skips any other frame that declares a
- * dark colour scheme.
- *
- * The white background is applied before the invert so a transparent body —
- * Contacts and Maps both use one — becomes opaque black rather than showing the
- * light Calendar panel through a filter that only inverted its text.
- *
- * SVG joins the counter-invert because Google's app logos are SVG. The
- * monochrome rule then hands toolbar and control icons back to the page invert,
- * which is what turns a black glyph light on the dark surface. It is the same
- * split Magimail's subframe sheet uses.
- */
-const SUBFRAME_DARK_CSS = `
-html {
-  background: #fff !important;
-  filter: invert(1) hue-rotate(180deg) brightness(1.2) contrast(0.85) saturate(1.1) !important;
-}
-body {
-  background: #fff !important;
-}
-img, video, canvas, svg,
-[style*="background-image"],
-[style*="background:"] {
-  filter: ${SUBFRAME_RESTORE_FILTER} !important;
-}
-[role="toolbar"] svg,
-[role="button"] svg,
-[role="link"] svg,
-[aria-label] svg,
-[data-tooltip] svg,
-button svg,
-a svg,
-img[src*="cleardot"] {
-  filter: none !important;
-}
-`;
-
 export function getCalendarSubframeCss(options: CalendarSubframeCssOptions): string {
-  const { url, transparent = true, dark = false } = options;
+  const { url, transparent = true } = options;
   if (!isCalendarSubframeUrl(url)) return '';
 
-  // Tasks has its own palette, so it is never inverted. Its full-screen route is
-  // the only one that also wants a transparent canvas.
-  if (url.startsWith('https://tasks.google.com/')) {
-    const fullscreen = url.includes('/embed/fullscreen/');
-    return transparent && fullscreen
+  // The sidebar filter in the top frame inverts every companion document, so a
+  // child frame only needs the full-screen Tasks transparency rules.
+  if (url.startsWith('https://tasks.google.com/') && url.includes('/embed/fullscreen/')) {
+    return transparent
       ? `${SUBFRAME_TASKS_SCHEME_CSS}\n${SUBFRAME_TRANSPARENT_CSS}`
       : SUBFRAME_TASKS_SCHEME_CSS;
   }
 
-  return dark ? SUBFRAME_DARK_CSS : '';
+  return '';
 }
