@@ -233,19 +233,14 @@ Google Calendar has its own dark and light modes, and on the "Device" appearance
 application tracks CSS `prefers-color-scheme`, so Magical only has to drive that media query through
 `nativeTheme.themeSource`. No page reload, and no inversion filter on the Calendar page itself.
 
-The companion rail is the exception. Keep, Contacts and Maps load in their own frames and paint a
-light palette even when they report `prefers-color-scheme: dark`, so `getCalendarSubframeCss` inverts
-their documents and counter-inverts their images, SVGs, sprites and map tiles. The sheet is not tied
-to a list of Google hosts: any http(s) child frame receives it, so a new Google app or a third-party
-add-on is covered without a code change. Tasks is left alone because its embed declares a colour
-scheme and paints its own dark surface, and any other frame that declares a dark colour scheme is
-left to paint itself. The same sheet is re-applied to an open panel when the appearance changes,
-because `reinjectCss` walks the account view's child frames after it re-injects the Calendar page.
-The side-panel loading screen is Calendar's own chrome, not the companion document, so in dark
-appearance the top-frame sheet paints `[data-keeps-details-open]` and its divs dark and declares a
-dark colour scheme. That region is separate from the companion rail and from the Calendar grid, so
-the rule cannot leak into either. The paint is unconditional; Tasks is the one companion app that
-already paints dark, and its subframe sheet is the transparency rule only.
+The companion rail is the exception. Keep, Contacts and Maps paint a light palette even when they
+report `prefers-color-scheme: dark`. The whole side-panel content region is inverted as one surface
+by `[data-keeps-details-open]:not(:has([role="tablist"]))`, so the panel's own loading screen and
+the app invert together, as they do in Magimail. The rule excludes any container that holds the
+companion rail, so the rail icons keep their colours. It also skips the panel while the selected rail
+tab is Tasks, because Tasks already paints dark. The Calendar page and the grid are never filtered.
+The child sheet only carries the full-screen Tasks transparency rules; the sidebar needs no per-frame
+dark sheet.
 
 ## Navigation rules
 
