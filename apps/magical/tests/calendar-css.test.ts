@@ -208,6 +208,8 @@ describe('getCalendarSubframeCss', () => {
   const contacts =
     'https://contacts.google.com/widget/companion?origin=https%3A%2F%2Fcalendar.google.com';
   const maps = 'https://www.google.com/maps/companion/?origin=https%3A%2F%2Fcalendar.google.com';
+  const marketplaceAddOn =
+    'https://addons.gsuite.google.com/u/0/client?origin=https%3A%2F%2Fcalendar.google.com';
 
   it('uses no Google class names', () => {
     const css = getCalendarSubframeCss({ url: keep, transparent: true, dark: true });
@@ -269,6 +271,14 @@ describe('getCalendarSubframeCss', () => {
     expect(css).toContain('img, video, canvas, svg');
     expect(css).toContain('[style*="background-image"]');
     expect(css).toContain('filter: none !important');
+  });
+
+  it('leaves a custom Workspace add-on as its author rendered it', () => {
+    // The Marketplace wrapper holds a third-party app. Inverting it made Zoom's
+    // header a light banner and left its image-based cards white.
+    expect(getCalendarSubframeCss({ url: marketplaceAddOn, transparent: true, dark: true })).toBe(
+      '',
+    );
   });
 
   it('leaves subframes untouched in light appearance', () => {
