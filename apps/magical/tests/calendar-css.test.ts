@@ -95,9 +95,9 @@ describe('getCalendarCss', () => {
     // The loading screen belongs to Calendar's own side panel, not the companion
     // document, so the scoped region is painted dark unconditionally.
     const dark = getCalendarCss({ dark: true });
-    expect(dark).toContain('[data-keeps-details-open],');
-    expect(dark).toContain('[data-keeps-details-open] div');
-    expect(dark).toContain('background-color: #131314 !important;');
+    expect(dark).toContain('[data-keeps-details-open]');
+    expect(dark).toContain('[data-keeps-details-open] div:not([role="tablist"])');
+    expect(dark).toContain('background-color: #202124 !important;');
     expect(dark).toContain('color-scheme: dark !important;');
     expect(getCalendarCss({ dark: false })).not.toContain('[data-keeps-details-open] div');
   });

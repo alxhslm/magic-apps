@@ -132,10 +132,12 @@ form[role="search"] {
  * already paints dark, and its subframe sheet is the transparency rule only.
  */
 const DARK_SIDE_PANEL_CSS = `
-[data-keeps-details-open],
-[data-keeps-details-open] div {
-  background-color: #131314 !important;
+[data-keeps-details-open] {
+  background-color: #202124 !important;
   color-scheme: dark !important;
+}
+[data-keeps-details-open] div:not([role="tablist"]):not([role="tablist"] *):not([role="progressbar"]):not([role="progressbar"] *) {
+  background-color: #202124 !important;
 }
 `;
 
