@@ -9,11 +9,8 @@
 export const MAGIMAIL_PROTOCOL = 'magimail';
 
 /**
- * The `popout` parameter, as a link spells it.
- *
- * `1` asks for a window, `0` for the account's view, and an omitted value leaves the route's
- * own default in place. Anything else is reported as unrecognised so the caller can log it
- * and use that default, rather than failing a link over one bad parameter.
+ * Reads `popout`: `1` means a window and `0` the account's view. Anything else is
+ * unrecognised, so the caller logs it and uses the route default.
  */
 export function parsePopout(
   raw: string | null,

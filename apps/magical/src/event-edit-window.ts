@@ -57,12 +57,7 @@ const POPOUT_CHROME_CSS = `
 export interface EventEditWindowOptions {
   /** The event to edit, or nothing for a new one. */
   eid?: string;
-  /**
-   * A full page to load instead of the eventedit route.
-   *
-   * Used for a prefilled new event, whose fields live in Google's add-to-calendar URL rather
-   * than in an event id. Such a page is not the editor, so it carries no close watcher.
-   */
+  /** A custom URL to load instead of the eventedit route. */
   url?: string;
   partition: string;
   accountIndex: number;
