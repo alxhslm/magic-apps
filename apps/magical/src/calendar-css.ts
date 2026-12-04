@@ -35,6 +35,8 @@ export interface CalendarCssOptions {
   hideSidebar?: boolean;
   /** Hide the top-right Calendar/Tasks switcher. */
   hideTasksTab?: boolean;
+  /** Whether the app is in dark appearance. */
+  dark?: boolean;
 }
 
 const BASE_CSS = `
@@ -118,6 +120,13 @@ header[role="banner"] [role="search"],
 form[role="search"] {
   min-width: 0 !important;
   flex-shrink: 1 !important;
+}
+`;
+
+const DARK_SIDE_PANEL_CSS = `
+body:not(:has([role="tab"][aria-selected="true"][aria-label="Tasks" i]:lang(en)))
+  [data-keeps-details-open]:not(:has([role="tablist"])) {
+  filter: invert(1) hue-rotate(180deg) brightness(1.2) contrast(0.85) saturate(1.1) !important;
 }
 `;
 
@@ -253,31 +262,52 @@ export function getEditorCss(): string {
 }
 
 export function getCalendarCss(options: CalendarCssOptions = {}): string {
-  const { transparent = true, hideSidebar = false, hideTasksTab = false } = options;
+  const { transparent = true, hideSidebar = false, hideTasksTab = false, dark = false } = options;
 
   const parts = [BASE_CSS, EDITOR_CSS];
+  if (dark) parts.push(DARK_SIDE_PANEL_CSS);
   if (transparent) parts.push(TRANSPARENT_CSS);
   if (hideSidebar) parts.push(HIDE_SIDEBAR_CSS);
   if (hideTasksTab) parts.push(HIDE_TASKS_TAB_CSS);
   return parts.join('\n');
 }
 
+/**
+ * Any http(s) document in a child frame can be a companion app. The rail is not
+ * limited to the Google apps that exist today: a new Google app and a
+ * third-party add-on both arrive the same way, so the URL is not an allowlist.
+ * Non-document frames — `about:blank`, `data:`, devtools — are left alone.
+ */
+export function isCalendarSubframeUrl(url: string): boolean {
+  return url.startsWith('https://') || url.startsWith('http://');
+}
+
 export interface CalendarSubframeCssOptions {
+  /** The child frame's URL, which decides whether it is a companion app at all. */
+  url: string;
   /** Let macOS vibrancy show through the subframe page. */
   transparent?: boolean;
 }
 
 /**
- * Subframe stylesheet injected into the Tasks embed (tasks.google.com), which
- * the top-frame rules cannot reach. Its transparent canvas renders white in
- * dark mode until the colour scheme is declared. Clears the three opaque layers
- * (body, the empty data-task-list-id wrapper and the navigation panel) without
- * touching the selected list's highlight or the task card.
+ * The Tasks embed needs the colour scheme declared in every route. Without it
+ * its canvas renders white in dark mode, and the side panel is the route that
+ * is on screen most of the time.
  */
-const SUBFRAME_TRANSPARENT_CSS = `
+const SUBFRAME_TASKS_SCHEME_CSS = `
 html {
   color-scheme: light dark;
 }
+`;
+
+/**
+ * The full-screen Tasks route is the one that shows window vibrancy. Clearing
+ * the embed's opaque layers (body, the empty data-task-list-id wrapper and the
+ * navigation panel) lets the material through without touching the selected
+ * list's highlight or the task card. The side-panel Tasks route keeps its own
+ * surface: clearing it there left the panel with no background of its own.
+ */
+const SUBFRAME_TRANSPARENT_CSS = `
 html, body {
   background: transparent !important;
 }
@@ -287,7 +317,17 @@ div[role="navigation"] > div > div {
 }
 `;
 
-export function getCalendarSubframeCss(options: CalendarSubframeCssOptions = {}): string {
-  const { transparent = true } = options;
-  return transparent ? SUBFRAME_TRANSPARENT_CSS : '';
+export function getCalendarSubframeCss(options: CalendarSubframeCssOptions): string {
+  const { url, transparent = true } = options;
+  if (!isCalendarSubframeUrl(url)) return '';
+
+  // The sidebar filter in the top frame inverts every companion document, so a
+  // child frame only needs the full-screen Tasks transparency rules.
+  if (url.startsWith('https://tasks.google.com/') && url.includes('/embed/fullscreen/')) {
+    return transparent
+      ? `${SUBFRAME_TASKS_SCHEME_CSS}\n${SUBFRAME_TRANSPARENT_CSS}`
+      : SUBFRAME_TASKS_SCHEME_CSS;
+  }
+
+  return '';
 }

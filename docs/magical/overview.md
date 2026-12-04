@@ -223,14 +223,24 @@ The anti-FOUC injection mechanism, the semantic-selector rule and the theming mo
 - The main week and day calendar grid (`[role="grid"]`) keeps a solid background for text contrast.
 - **The full-screen Tasks view (`/calendar/r/tasks`) shows window vibrancy like every other route.** Its
   task list is a cross-origin `tasks.google.com` embed the top frame cannot style, so
-  `getCalendarSubframeCss` is injected into it separately; it clears the embed's own background layers
-  and leaves the task card solid.
+  `getCalendarSubframeCss` is injected into it separately; on the `/embed/fullscreen/` route it clears
+  the embed's own background layers and leaves the task card solid. The Tasks panel in the companion
+  rail keeps its own surface, because clearing that left the panel with no background of its own.
 - Turning vibrancy off removes the transparency from both the CSS and the window: `setVibrancy(null)`,
   with an opaque background of `#1b1b1b` or `#f8fafd`.
 
 Google Calendar has its own dark and light modes, and on the "Device" appearance setting the web
 application tracks CSS `prefers-color-scheme`, so Magical only has to drive that media query through
-`nativeTheme.themeSource`. No page reload, and no third-party CSS inversion filter.
+`nativeTheme.themeSource`. No page reload, and no inversion filter on the Calendar page itself.
+
+The companion rail is the exception. Keep, Contacts and Maps paint a light palette even when they
+report `prefers-color-scheme: dark`. The whole side-panel content region is inverted as one surface
+by `[data-keeps-details-open]:not(:has([role="tablist"]))`, so the panel's own loading screen and
+the app invert together, as they do in Magimail. The rule excludes any container that holds the
+companion rail, so the rail icons keep their colours. It also skips the panel while the selected rail
+tab is Tasks, because Tasks already paints dark. The Calendar page and the grid are never filtered.
+The child sheet only carries the full-screen Tasks transparency rules; the sidebar needs no per-frame
+dark sheet.
 
 ## Navigation rules
 

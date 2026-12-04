@@ -33,7 +33,7 @@ import {
 } from './constants.js';
 import { layoutCalendarView, SIDEBAR_WIDTH } from './window-layout.js';
 import { uiString } from './strings.js';
-import { getCalendarCss, getCalendarSubframeCss } from './calendar-css.js';
+import { getCalendarCss, getCalendarSubframeCss, isCalendarSubframeUrl } from './calendar-css.js';
 import { decodeEid } from './event-links.js';
 import { isEditableEid, openEventEditWindow } from './event-edit-window.js';
 import { isInternalUrl, openExternalUrl, withoutQuery } from './links.js';
@@ -496,14 +496,23 @@ export class AccountsManager {
       void openExternalUrl(url, account);
     });
 
-    // The Tasks embed is a cross-origin document the top-frame stylesheet
-    // cannot reach, and it reloads on its own navigation.
+    // A companion app is a cross-origin document the top-frame stylesheet cannot
+    // reach. At navigation commit rather than finish load, so an opening panel is
+    // styled before its first paint instead of flashing light and then dark.
+    const injectFrame = (frameProcessId: number, frameRoutingId: number): void => {
+      const frame = webFrameMain.fromId(frameProcessId, frameRoutingId);
+      if (frame) void this.injectSubframeCss(frame);
+    };
+    view.webContents.on(
+      'did-frame-navigate',
+      (_event, _url, _httpResponseCode, _httpStatusText, isMainFrame, processId, routingId) => {
+        if (!isMainFrame) injectFrame(processId, routingId);
+      },
+    );
     view.webContents.on(
       'did-frame-finish-load',
       (_event, isMainFrame, frameProcessId, frameRoutingId) => {
-        if (isMainFrame) return;
-        const frame = webFrameMain.fromId(frameProcessId, frameRoutingId);
-        if (frame) void this.injectSubframeCss(frame);
+        if (!isMainFrame) injectFrame(frameProcessId, frameRoutingId);
       },
     );
 
@@ -580,16 +589,19 @@ export class AccountsManager {
   }
 
   /**
-   * Injects the Tasks embed stylesheet into one child frame. Only
-   * tasks.google.com frames are touched; the apps menu and contact hovercard
-   * frames share the event but have no business with this sheet.
+   * Injects the companion stylesheet into one child frame. Any http(s) frame is
+   * fair game, so a new Google app or a third-party add-on is covered without a
+   * list to keep current. Tasks and a frame that declares a dark colour scheme
+   * paint themselves and are left alone. An empty sheet is written rather than
+   * skipped, so switching back to light clears an open panel's dark rules.
    */
   private async injectSubframeCss(frame: WebFrameMain): Promise<void> {
-    if (frame.isDestroyed() || !frame.url.startsWith('https://tasks.google.com/')) return;
+    if (frame.isDestroyed() || !isCalendarSubframeUrl(frame.url)) return;
+
     const css = getCalendarSubframeCss({
+      url: frame.url,
       transparent: loadSettings().transparentBackground,
     });
-    if (!css) return;
     const code = `(()=>{try{let s=document.getElementById('magical-subframe-styles');if(!s){s=document.createElement('style');s.id='magical-subframe-styles';(document.head||document.documentElement).appendChild(s);}s.textContent=${JSON.stringify(css)};}catch(e){}})()`;
     try {
       await frame.executeJavaScript(code);
@@ -619,6 +631,7 @@ export class AccountsManager {
       transparent: settings.transparentBackground,
       hideSidebar: settings.hideSidebar,
       hideTasksTab: settings.hideTasksTab,
+      dark: nativeTheme.shouldUseDarkColors,
     });
 
     // Removed before the new sheet goes in, so toggling a setting replaces the
@@ -631,8 +644,8 @@ export class AccountsManager {
       .insertCSS(css, { cssOrigin: 'user' })
       .then((key) => {
         this.injectedCss.set(view, key);
-        // The Tasks embed is a separate document; re-apply its sheet too, so a
-        // transparency toggle reaches it without a reload.
+        // A companion panel is a separate document; re-apply its sheet too, so
+        // a theme or transparency change reaches it without a reload.
         this.injectAllSubframes(view);
       })
       // Google Calendar then renders on its own canvas under vibrancy, which
