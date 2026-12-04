@@ -23,6 +23,11 @@ Opening the popover never waits on a request, because everything it shows arrive
 helper that is missing or has crashed leaves the status item absent for the run, which is a packaging
 failure rather than a runtime one.
 
+`MenuBarStatusItem` in `HelperUI` owns the `NSStatusItem`. Its renderer returns the button's image and
+the title to use if no image can be made, and takes the scale and appearance as arguments so neither
+controller resolves them. An `NSView` inside the button calls the renderer when the item joins a
+window, when the bar's appearance changes, and when the backing scale changes.
+
 ## Glyph
 
 **AppKit inverts a template image to suit the menu bar it lands in, over a light desktop, a dark
@@ -62,9 +67,11 @@ into one non-template image and leave the title empty. The system then dims all 
 included. Two consequences:
 
 - The system no longer tints the glyph, so it is drawn through the menu bar's own colour, resolved in
-  the button's appearance. The image is redrawn when the system appearance or a screen's scale
-  changes, and on each title update, so a bar whose colour follows the wallpaper catches up on the
-  next update.
+  the appearance of the view inside the button. That view is what notices the three inputs: the item
+  joining a window, the bar's appearance changing, and a move to a display with a different scale.
+  It also redraws on each title update. Before the status bar has given the item a window, the
+  button's appearance is the app's, not the bar's, so `viewDidMoveToWindow` is what corrects the
+  first draw.
 - A run with no colour takes the menu bar's colour at drawing time, so neutral words dim with
   everything else. Account colours are fixed and keep their value.
 

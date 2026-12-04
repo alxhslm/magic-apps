@@ -12,6 +12,9 @@ windows. AppKit and SwiftUI only — no app-specific content:
 - `DefaultHandlerRow.swift` — one claimable file type or scheme, and the button that
   claims it, with the app's name supplied by the caller.
 - `HexColor.swift` — the suite's one `#rrggbb` parser and formatter.
+- `StatusItemImage.swift` — draws a status item's glyph and title into one bitmap.
+- `MenuBarStatusItem.swift` — the `NSStatusItem` and the view inside its button that
+  redraws the bitmap when the bar's appearance or a screen's scale changes.
 
 Before this package existed the window, the tab host, both rows and the colour helpers
 were copies in each app's `SettingsWindow.swift`.

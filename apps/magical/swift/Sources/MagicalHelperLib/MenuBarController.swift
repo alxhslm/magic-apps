@@ -1,5 +1,6 @@
 import AppKit
 import HelperRPC
+import HelperUI
 import SwiftUI
 
 // MARK: - Menu Bar Controller
@@ -8,15 +9,13 @@ import SwiftUI
 public final class MenuBarController: NSObject, NSPopoverDelegate {
     public static let shared = MenuBarController()
 
-    private var statusItem: NSStatusItem?
+    private var statusItem: MenuBarStatusItem?
     private var popover: NSPopover?
     var transport: StdioTransport?
     private var tickTimer: Timer?
     private var transitionTimer: Timer?
     private var lastActiveEventId: String?
     private var lastUpcomingEventId: String?
-    private var themeObservers: [NSObjectProtocol] = []
-    private var screenObservers: [NSObjectProtocol] = []
     /// The brand glyph, rasterised once. Every title update needs it, and the SVG
     /// costs a parse each time it is asked for.
     private lazy var glyphImage: NSImage? = BrandArtwork.mark.menuBarGlyph.statusItemImage()
@@ -31,30 +30,16 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         self.transport = transport
         guard statusItem == nil else { return }
 
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        let item = MenuBarStatusItem { [weak self] scale, appearance in
+            self?.content(scale: scale, appearance: appearance)
+                ?? MenuBarStatusItem.Content(image: nil)
+        }
         if let button = item.button {
             button.imageScaling = .scaleProportionallyDown
             button.action = #selector(StatusItemTarget.handleClick)
             button.target = StatusItemTarget.shared
             button.sendAction(on: [.leftMouseDown, .rightMouseDown])
         }
-        // The image is a bitmap tinted with the menu bar's colour, so it is redrawn
-        // when that colour changes with the system appearance, and when a screen's
-        // scale changes.
-        themeObservers.append(DistributedNotificationCenter.default.addObserver(
-            forName: NSNotification.Name("AppleInterfaceThemeChangedNotification"),
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.updateTitle() }
-        })
-        screenObservers.append(NotificationCenter.default.addObserver(
-            forName: NSApplication.didChangeScreenParametersNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.updateTitle() }
-        })
         statusItem = item
         StatusItemTarget.shared.controller = self
 
@@ -98,19 +83,13 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     public func destroy() {
-        themeObservers.forEach(DistributedNotificationCenter.default.removeObserver)
-        screenObservers.forEach(NotificationCenter.default.removeObserver)
-        themeObservers.removeAll()
-        screenObservers.removeAll()
         dismissPopover()
         popover = nil
         tickTimer?.invalidate()
         tickTimer = nil
         transitionTimer?.invalidate()
         transitionTimer = nil
-        if let item = statusItem {
-            NSStatusBar.system.removeStatusItem(item)
-        }
+        statusItem?.remove()
         statusItem = nil
     }
 
@@ -228,8 +207,10 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
 
     public func updateTitle() {
         checkMeetingTransitions()
-        guard let button = statusItem?.button else { return }
+        statusItem?.redraw()
+    }
 
+    private func content(scale: CGFloat, appearance: NSAppearance?) -> MenuBarStatusItem.Content {
         let model = TrayModel.shared
         let title = NSMutableAttributedString()
 
@@ -302,19 +283,15 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
             title: title,
             glyph: glyphImage,
             glyphSize: BrandArtwork.mark.menuBarGlyph.size,
-            scale: button.window?.backingScaleFactor ?? 2,
-            appearance: button.effectiveAppearance
+            scale: scale,
+            appearance: appearance
         )
         if let image {
-            image.accessibilityDescription = "Magical"
-            button.image = image
-            button.attributedTitle = NSAttributedString()
-        } else {
-            // No bitmap to draw: the glyph and the live title are still correct,
-            // they just keep their strength on an inactive display.
-            button.image = glyphImage
-            button.attributedTitle = title
+            return MenuBarStatusItem.Content(image: image, accessibilityDescription: "Magical")
         }
+        // No bitmap to draw: the glyph and the live title are still correct,
+        // they just keep their strength on an inactive display.
+        return MenuBarStatusItem.Content(image: glyphImage, title: title)
     }
 
     func togglePopover() {
@@ -334,7 +311,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     /// same button. The menu opens over the menu bar and the first item is already under the
     /// pointer.
     func showQuickMenu() {
-        guard let item = statusItem, let button = item.button else { return }
+        guard let item = statusItem?.item, let button = item.button else { return }
         dismissPopover()
 
         let model = TrayModel.shared

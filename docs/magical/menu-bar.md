@@ -1,9 +1,9 @@
 # Menu bar
 
-The status item and the popover both run in the Swift helper, over the mechanism in
-[`../shared/menu-bar.md`](../shared/menu-bar.md): the main process serialises the state into one
-`tray.update` push and the helper renders from it. This page covers Magical's title modes, the data
-the popover draws, its filter and health reporting, and the constraints on rendering it.
+Magical's status item and popover read the state in `tray.update` and send their actions back to
+`menubar-manager.ts`. This page covers Magical's title modes, the data the popover draws, its filter
+and health reporting, and the constraints on rendering it. The shared item and popover mechanism is
+in [`../shared/menu-bar.md`](../shared/menu-bar.md).
 
 ```mermaid
 flowchart LR
@@ -17,11 +17,11 @@ Opening the popover never waits on a request, because everything it shows arrive
 `tray.popoverOpened` asks `CalendarService.refreshIfStale()` for a fresh poll with a one-minute
 cooldown, avoiding redundant polls when opening right after startup or a recent poll.
 
-## Where it runs, and how big it is
+## Popover lifetime and size
 
-`MenuBarController` owns the `NSStatusItem` and reuses its `NSPopover` and `NSHostingController`
-across presentations instead of rebuilding them on each click. `showMenuBarIcon` decides whether the
-status item exists at all: turning it off sends `tray.destroy`, and back on sends `tray.create`.
+`MenuBarController` reuses its `NSPopover` and `NSHostingController` across presentations instead of
+rebuilding them on each click. `showMenuBarIcon` decides whether the status item exists at all:
+turning it off sends `tray.destroy`, and back on sends `tray.create`.
 
 `TrayPopoverMetrics` holds the popover's size so the `NSPopover` and the SwiftUI view inside it cannot
 disagree about it. The width is `defaultWidth`, 340pt. The height is
@@ -30,8 +30,9 @@ shortens the popover. Both the popover's `contentSize` and the view's own frame 
 
 ## Status item title
 
-`MenuBarController.updateTitle()` builds an attributed string from `TrayModel` and redraws it on every
-`tray.update` and on a 30-second timer. `menuBarDisplayMode` picks the content.
+`MenuBarController.content(scale:appearance:)` builds an attributed string from `TrayModel`, and
+`updateTitle()` redraws it on every `tray.update` and on a 30-second timer. `menuBarDisplayMode` picks
+the content.
 
 | Mode          | Draws                | Notes                                           |
 | :------------ | :------------------- | :---------------------------------------------- |
@@ -40,12 +41,9 @@ shortens the popover. Both the popover's `contentSize` and the view's own frame 
 | `dayAndMonth` | `Wed 16 Sep`         |                                                 |
 | `nextEvent`   | `▌ 14m: Design Sync` | Nothing once the day's meetings are done.       |
 
-The glyph is `MenuBarGlyph.statusItemImage()`, a template image. Because it is drawn into the item's
-image rather than handed to the button, the compositor tints it through the menu bar's own colour.
-
-The words and the account-colour bar are drawn into the button's image with the glyph, so the menu bar
-dims all of them, colours included, on a display that does not own the active one. The words carry no
-colour of their own and take the menu bar's at drawing time; see
+`MenuBarTitle.image` draws the glyph, the words and the account-colour bar into one image. The
+shared glyph and dimming rules are in
+[`../shared/menu-bar.md#glyph`](../shared/menu-bar.md#glyph) and
 [`../shared/menu-bar.md#dimming-on-an-inactive-display`](../shared/menu-bar.md#dimming-on-an-inactive-display).
 
 ### Next event and the account-colour bar
@@ -81,10 +79,9 @@ transition timer at the next boundary where an event starts or ends (`nextSchedu
 back-to-back meetings and newly starting calls advance immediately on schedule rather than waiting for
 the next periodic tick.
 
-`MenuBarTitle.countdownWidth` measures the countdown's longest reading, `00h 00m`, and `updateTitle()`
-appends whatever the current reading leaves over as a transparent attachment. The rule that keeps the
-status item's width from moving while it ticks is shared and in
-[`../shared/menu-bar.md`](../shared/menu-bar.md).
+`MenuBarTitle.countdownWidth` measures the countdown's longest reading, `00h 00m`, and the renderer
+reserves the difference. The width rule is in
+[`../shared/menu-bar.md#sizing-the-status-item`](../shared/menu-bar.md#sizing-the-status-item).
 
 ## Popover
 
