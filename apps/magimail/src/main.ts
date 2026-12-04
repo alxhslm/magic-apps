@@ -54,6 +54,7 @@ import {
   accountIdFromLink,
   initialThreadFromLink,
   isAllowedGmailNavigationUrl,
+  parsePopout,
 } from './protocol-links.js';
 import { type ThreadActionOutcome, type TriageAction } from './thread-actions/index.js';
 
@@ -525,7 +526,7 @@ async function composeFromMainWindow({ popout = false } = {}): Promise<void> {
  * button, or the menu bar popover with its filter on "All". Neither has an
  * account on screen, so both ask.
  */
-async function composeWithoutAccount(fields?: string): Promise<void> {
+async function composeWithoutAccount(fields?: string, popout = false): Promise<void> {
   if (!accountsManager) return;
   const picked = await pickAccount(
     accountsManager,
@@ -533,7 +534,12 @@ async function composeWithoutAccount(fields?: string): Promise<void> {
     uiString('dialog.composeAccount.detail'),
   );
   if (!picked) return;
-  await accountsManager.triggerComposePopout(fields);
+  if (popout) {
+    await accountsManager.triggerComposePopout(fields);
+    return;
+  }
+  // `pickAccount` has already switched to the chosen account.
+  await accountsManager.triggerMailAction('compose', accountsManager.getActiveAccountId());
 }
 
 /** Holds or releases the ⌥⌘C global shortcut to match the current setting. */
@@ -681,17 +687,30 @@ export async function dispatchProtocolUrl(
     return;
   }
 
-  // Everything left asks to see something, so the window is raised before the link is followed.
-  if (win) {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch (err) {
+    log.error('Failed to parse protocol URL:', redactUrl(url), err);
+    return;
+  }
+  const targetAccountId = parsed.searchParams.get('account') || undefined;
+  const popoutParam = parsed.searchParams.get('popout');
+  const threadPopout = parsed.hostname === 'thread' ? parsePopout(popoutParam, false) : undefined;
+  const composePopout = parsed.hostname === 'compose' ? parsePopout(popoutParam, false) : undefined;
+  const popout = threadPopout ?? composePopout;
+  if (popout && popoutParam !== null && !popout.recognised) {
+    log.warn(`Ignoring unknown popout value on ${parsed.hostname}: ${popoutParam}`);
+  }
+
+  // A link that asks for a window of its own raises that window instead of this one.
+  if (!(threadPopout?.value || composePopout?.value) && win) {
     if (win.isMinimized()) win.restore();
     win.show();
     win.focus();
   }
 
   try {
-    const parsed = new URL(url);
-    const targetAccountId = parsed.searchParams.get('account') || undefined;
-
     const mailbox = MAILBOX_ROUTES[parsed.hostname];
     if (parsed.hostname === 'open') {
       if (targetAccountId) {
@@ -736,11 +755,16 @@ export async function dispatchProtocolUrl(
       }
     } else if (parsed.hostname === 'compose') {
       const fields = parsed.searchParams.toString();
+      const wantsPopout = composePopout?.value ?? false;
       if (targetAccountId) {
         activeManager.switchAccount(targetAccountId);
-        void activeManager.triggerComposePopout(fields || undefined);
+        if (wantsPopout) {
+          void activeManager.triggerComposePopout(fields || undefined);
+        } else {
+          void activeManager.triggerMailAction('compose', targetAccountId);
+        }
       } else {
-        void composeWithoutAccount(fields || undefined);
+        void composeWithoutAccount(fields || undefined, wantsPopout);
       }
     } else if (parsed.hostname === 'thread') {
       const threadId = parsed.pathname.replace(/^\//, '');
@@ -770,6 +794,12 @@ export async function dispatchProtocolUrl(
           } else {
             accountId = activeManager.getActiveAccountId();
           }
+        }
+        if (threadPopout?.value) {
+          void activeManager.openThreadPopout(accountId, threadId).then((opened: boolean) => {
+            if (!opened) log.warn(`Could not open thread ${threadId} in a popout`);
+          });
+          return;
         }
         // Not getActiveWebContentsView(): account views are loaded lazily, so
         // the target account's view may not exist yet. This is the same path a

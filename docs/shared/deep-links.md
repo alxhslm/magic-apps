@@ -56,6 +56,9 @@ background triage command (marking an email read/archived, replying to an invite
 
 - **Inspection requests**: Bring the application forward (`mainWindow.show()`, `mainWindow.focus()`,
   `app.focus({ steal: true })`) and navigate the requested account's view.
+- **Popped-out inspection requests**: A link carrying `popout=1` is still an inspection request, but
+  it raises and focuses the window it created rather than the account's view. The view's current
+  route is left alone.
 - **Triage actions**: Execute against the target account view without raising or focusing the window.
   Magimail tries the direct write first, so a triage link can land with no window built at all and only
   reach for a background one when the write cannot. External automations (such as a shortcut batch-triaging

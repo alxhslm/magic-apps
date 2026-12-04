@@ -73,6 +73,25 @@ describe('openEventEditWindow', () => {
     expect(window.loadURL).toHaveBeenCalledWith(`${BASE}/calendar/u/0/r/eventedit`);
   });
 
+  it('loads a prefilled create from its own URL without the editor close watcher', async () => {
+    const { openEventEditWindow } = await load();
+    const templateUrl = `${BASE}/render?action=TEMPLATE&text=Standup`;
+
+    const window = openEventEditWindow({
+      url: templateUrl,
+      partition: 'persist:one',
+      accountIndex: 0,
+    });
+
+    expect(window.loadURL).toHaveBeenCalledWith(templateUrl);
+    window.webContents.emit('did-finish-load');
+    const scripts = window.webContents.executeJavaScript.mock.calls.map(
+      (call) => call[0] as string,
+    );
+    expect(scripts).toHaveLength(1);
+    expect(scripts[0]).toContain('Create event');
+  });
+
   it('focuses the window already open for the same event rather than opening another', async () => {
     const { openEventEditWindow } = await load();
     const options = { eid: 'abc', partition: 'persist:one', accountIndex: 0 };

@@ -10,17 +10,17 @@ account is restored. See
 
 ## Route taxonomy
 
-| Route                 | Parameters                                        | Action performed                                                           |
-| :-------------------- | :------------------------------------------------ | :------------------------------------------------------------------------- |
-| `magical://event`     | `account`, `eid`, `at`, `action`                  | Reveals the event in the calendar or executes an action.                   |
-| `magical://date`      | `account`, `at`                                   | Opens Google Calendar on the specified date.                               |
-| `magical://search`    | `q`, `query`, `account`                           | Runs calendar search query or focuses search in target view.               |
-| `magical://create`    | `account`, `text`, `dates`, `details`, `location` | Opens the new event editor in a window, prefilled when fields are present. |
-| `magical://tasks`     | `account`                                         | Opens the full-screen Tasks view.                                          |
-| `magical://navigate`  | `url`, `account`                                  | Navigates the account's view to an arbitrary Google Calendar URL.          |
-| `magical://open`      | `account`                                         | Surfaces and focuses the main calendar window.                             |
-| `magical://subscribe` | `url`, `account`                                  | Subscribes the account to a `webcal` or `ical` calendar feed.              |
-| `magical://import`    | `file`, `account`                                 | Imports a `.ics` calendar file into the account.                           |
+| Route                 | Parameters                                                  | Action performed                                                           |
+| :-------------------- | :---------------------------------------------------------- | :------------------------------------------------------------------------- |
+| `magical://event`     | `account`, `eid`, `at`, `action`, `popout`                  | Reveals the event in the calendar or executes an action.                   |
+| `magical://date`      | `account`, `at`                                             | Opens Google Calendar on the specified date.                               |
+| `magical://search`    | `q`, `query`, `account`                                     | Runs calendar search query or focuses search in target view.               |
+| `magical://create`    | `account`, `text`, `dates`, `details`, `location`, `popout` | Opens the new event editor in a window, prefilled when fields are present. |
+| `magical://tasks`     | `account`                                                   | Opens the full-screen Tasks view.                                          |
+| `magical://navigate`  | `url`, `account`                                            | Navigates the account's view to an arbitrary Google Calendar URL.          |
+| `magical://open`      | `account`                                                   | Surfaces and focuses the main calendar window.                             |
+| `magical://subscribe` | `url`, `account`                                            | Subscribes the account to a `webcal` or `ical` calendar feed.              |
+| `magical://import`    | `file`, `account`                                           | Imports a `.ics` calendar file into the account.                           |
 
 ### Event routing (`magical://event`)
 
@@ -33,8 +33,11 @@ magical://event?account=work-account&eid=c3RhdHVzX21lZXRpbmc=&at=2026-10-12T10:0
 - **`eid`**: Google Calendar event identifier.
 - **`at`**: ISO 8601 timestamp of the occurrence. Carried because an `eid` names an event but not where
   it sits, and revealing one means routing to its day before the chip exists to click.
-- **`action`**: Defaults to `reveal`. Accepts `reveal`, `yes`, `no`, `maybe`, and `delete`.
-- **Focus behaviour**: `reveal` raises and focuses the window before clicking the event chip. RSVP actions
+- **`action`**: Defaults to `reveal`. Accepts `reveal`, `yes`, `no`, `maybe`, `delete`, and `edit`.
+- **`popout`**: For `edit`, `1` opens the editor in a window and `0` or omission opens it in the
+  account's view. Other actions ignore it. An unrecognized value is logged and the default used.
+- **Focus behaviour**: `reveal` raises and focuses the window before clicking the event chip. `edit`
+  raises and focuses the window it opens, or the account's view when it edits in place. RSVP actions
   (`yes`, `no`, `maybe`) and `delete` execute silently against the view without focusing the window, matching
   notification triage semantics.
 - **Blocked reveals**: when the account's view holds an unsaved draft, Calendar will not leave the editor,
@@ -84,7 +87,7 @@ magical://search?q=dentist&account=personal-account
 
 Emitted by WidgetKit widgets, the menu bar popover and cross-app links:
 
-- **`magical://create`**: Opens the new event editor in a window of its own, as Magimail's compose link does, and prompts for the account when there are several. With `text`, `dates`, `details`, `location` or `ctz` it loads Google's add-to-calendar form in the account's view instead, so the event arrives prefilled.
+- **`magical://create`**: Opens the new event editor in the account's view and prompts for the account when there are several. With `text`, `dates`, `details`, `location` or `ctz` it loads Google's add-to-calendar form there instead, so the event arrives prefilled. **`popout`**: `1` opens the editor in a window; omitted or `0` uses the account view. For an existing event, `popout` follows the `edit` action under [Event routing](#event-routing-magicalevent).
 - **`magical://tasks`**: Opens the full-screen Tasks route for the account.
 - **`magical://open`**: Raises and focuses the main window.
 - **`magical://subscribe`** (alias `magical://webcal`): Subscribes to an external feed URL (`url` parameter). Also claims incoming `webcal://` and `ical://` URLs, driving Google Calendar's **From URL** pane (`/settings/addbyurl`) in a background view without CDP.

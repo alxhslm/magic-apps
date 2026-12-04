@@ -318,6 +318,59 @@ describe('openDeepLink', () => {
     expect(navigate).toHaveBeenCalledWith('acct', expect.stringContaining('/r/day/2026/9/15'));
   });
 
+  it('opens an edit link in the account view by default', () => {
+    const navigate = vi.fn();
+    const edit = vi.fn(() => true);
+    const service = new CalendarService(
+      () => [account],
+      navigate,
+      async () => 'ok' as const,
+      vi.fn(async () => 'revealed' as const),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      edit,
+    );
+
+    expect(
+      service.openDeepLink(
+        'magical://event?account=acct&eid=ABC&at=2026-09-15T09%3A00%3A00.000Z&action=edit',
+      ),
+    ).toBe(true);
+
+    expect(navigate).toHaveBeenCalledWith(
+      'acct',
+      'https://calendar.google.com/calendar/u/0/r/eventedit/ABC',
+    );
+    expect(edit).not.toHaveBeenCalled();
+  });
+
+  it('opens an edit link in a window when popout is 1', () => {
+    const navigate = vi.fn();
+    const edit = vi.fn(() => true);
+    const service = new CalendarService(
+      () => [account],
+      navigate,
+      async () => 'ok' as const,
+      vi.fn(async () => 'revealed' as const),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      edit,
+    );
+
+    expect(
+      service.openDeepLink(
+        'magical://event?account=acct&eid=ABC&at=2026-09-15T09%3A00%3A00.000Z&action=edit&popout=1',
+      ),
+    ).toBe(true);
+
+    expect(edit).toHaveBeenCalledWith('acct', 'ABC');
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
   it('resolves the account by its email address in deep links', async () => {
     const accountWithEmail = {
       id: 'acct_123',
