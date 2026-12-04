@@ -242,7 +242,11 @@ scheme and paints its own dark surface, and any other frame that declares a dark
 left to paint itself. The same sheet is re-applied to an open panel when the appearance changes,
 because `reinjectCss` walks the account view's child frames after it re-injects the Calendar page. A
 companion iframe is hidden by the top-frame sheet until the injection marks it ready, so the first
-expansion shows a brief blank panel rather than a flash of the app's own light surface.
+expansion shows a brief blank panel rather than a flash of the app's own light surface. In dark
+appearance the iframe's ancestor container is painted dark too, because the white cold-load panel is
+Calendar's own surface rather than the companion document's. Reveal waits for the whole view to stop
+loading: a Marketplace add-on paints its own loading page after its frame finishes, so revealing on
+the frame's finish alone still shows that page.
 
 ## Navigation rules
 

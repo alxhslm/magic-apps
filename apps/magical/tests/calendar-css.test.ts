@@ -99,9 +99,20 @@ describe('getCalendarCss', () => {
     expect(css).toContain('iframe[src*="keep.google.com"]');
     expect(css).toContain('iframe[src*="contacts.google.com"]');
     expect(css).toContain('iframe[src*="tasks.google.com"]');
+    expect(css).toContain('iframe[src*="www.google.com/maps"]');
     expect(css).toContain('iframe[src*="maps.google.com"]');
     expect(css).toContain('iframe[src*="addons.gsuite.google.com"]');
     expect(css).toContain('iframe[data-magical-subframe-ready]');
+  });
+
+  it('paints the side-panel container dark while a frame is still loading', () => {
+    // The white cold-load panel belongs to Calendar, not the companion frame.
+    // The rule stops once the frame is marked ready, so Google's own surfaces return.
+    const loading = '[data-keeps-details-open]:has(iframe:not([data-magical-subframe-ready]))';
+    const dark = getCalendarCss({ dark: true });
+    expect(dark).toContain(loading);
+    expect(dark).toContain('background-color: #131314');
+    expect(getCalendarCss({ dark: false })).not.toContain(loading);
   });
 
   it('never filters the Calendar page itself', () => {

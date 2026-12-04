@@ -35,6 +35,8 @@ export interface CalendarCssOptions {
   hideSidebar?: boolean;
   /** Hide the top-right Calendar/Tasks switcher. */
   hideTasksTab?: boolean;
+  /** Whether the app is in dark appearance. */
+  dark?: boolean;
 }
 
 const BASE_CSS = `
@@ -66,6 +68,7 @@ div[role="dialog"]:has(a[href*="play.google.com"]) {
 iframe[src*="keep.google.com"],
 iframe[src*="contacts.google.com"],
 iframe[src*="tasks.google.com"],
+iframe[src*="www.google.com/maps"],
 iframe[src*="maps.google.com"],
 iframe[src*="addons.gsuite.google.com"] {
   visibility: hidden !important;
@@ -135,6 +138,21 @@ header[role="banner"] [role="search"],
 form[role="search"] {
   min-width: 0 !important;
   flex-shrink: 1 !important;
+}
+`;
+
+/**
+ * The side-panel container and its loading placeholder keep a white surface
+ * while a companion iframe is still painting. Paint the panel and its divs dark
+ * until the frame is marked ready, then let Google's own surfaces return. Dark
+ * mode only: light appearance wants that surface white.
+ */
+const DARK_SIDE_PANEL_CSS = `
+[data-keeps-details-open]:has(iframe:not([data-magical-subframe-ready])) {
+  background-color: #131314 !important;
+}
+[data-keeps-details-open]:has(iframe:not([data-magical-subframe-ready])) div {
+  background-color: #131314 !important;
 }
 `;
 
@@ -270,9 +288,10 @@ export function getEditorCss(): string {
 }
 
 export function getCalendarCss(options: CalendarCssOptions = {}): string {
-  const { transparent = true, hideSidebar = false, hideTasksTab = false } = options;
+  const { transparent = true, hideSidebar = false, hideTasksTab = false, dark = false } = options;
 
   const parts = [BASE_CSS, EDITOR_CSS];
+  if (dark) parts.push(DARK_SIDE_PANEL_CSS);
   if (transparent) parts.push(TRANSPARENT_CSS);
   if (hideSidebar) parts.push(HIDE_SIDEBAR_CSS);
   if (hideTasksTab) parts.push(HIDE_TASKS_TAB_CSS);

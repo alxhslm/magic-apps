@@ -499,22 +499,35 @@ export class AccountsManager {
     // A companion app is a cross-origin document the top-frame stylesheet cannot
     // reach. At navigation commit rather than finish load, so an opening panel is
     // styled before its first paint instead of flashing light and then dark.
-    const injectFrame = (frameProcessId: number, frameRoutingId: number): void => {
+    const injectFrame = (frameProcessId: number, frameRoutingId: number, reveal: boolean): void => {
       const frame = webFrameMain.fromId(frameProcessId, frameRoutingId);
-      if (frame) void this.injectSubframeCss(frame);
+      if (frame) void this.injectSubframeCss(frame, reveal);
     };
+    view.webContents.on('did-start-navigation', (details) => {
+      if (details.isMainFrame || details.isSameDocument || !details.frame) return;
+      void this.setSubframeReady(details.frame, false, details.url);
+    });
     view.webContents.on(
       'did-frame-navigate',
       (_event, _url, _httpResponseCode, _httpStatusText, isMainFrame, processId, routingId) => {
-        if (!isMainFrame) injectFrame(processId, routingId);
+        if (!isMainFrame) injectFrame(processId, routingId, false);
       },
     );
     view.webContents.on(
       'did-frame-finish-load',
       (_event, isMainFrame, frameProcessId, frameRoutingId) => {
-        if (!isMainFrame) injectFrame(frameProcessId, frameRoutingId);
+        if (!isMainFrame) injectFrame(frameProcessId, frameRoutingId, false);
       },
     );
+
+    // A Marketplace add-on paints a loading page after its frame finishes loading,
+    // so revealing on the frame's own finish still showed that page. Waiting for
+    // the whole view to stop loading covers the add-on's later content load.
+    view.webContents.on('did-stop-loading', () => {
+      for (const frame of view.webContents.mainFrame.framesInSubtree) {
+        if (!frame.isDestroyed()) void this.setSubframeReady(frame, true);
+      }
+    });
 
     view.webContents.on('did-finish-load', () => {
       // Only a Calendar page has the sidebar this reads. An offline page or a failed
@@ -595,8 +608,12 @@ export class AccountsManager {
    * paint themselves and are left alone. An empty sheet is written rather than
    * skipped, so switching back to light clears an open panel's dark rules.
    */
-  private async injectSubframeCss(frame: WebFrameMain): Promise<void> {
-    if (frame.isDestroyed() || !isCalendarSubframeUrl(frame.url)) return;
+  private async injectSubframeCss(frame: WebFrameMain, reveal: boolean): Promise<void> {
+    if (frame.isDestroyed()) return;
+    if (!isCalendarSubframeUrl(frame.url)) {
+      if (reveal) await this.setSubframeReady(frame, true);
+      return;
+    }
 
     const dark = nativeTheme.shouldUseDarkColors;
     const tasks = frame.url.startsWith('https://tasks.google.com/');
@@ -614,24 +631,32 @@ export class AccountsManager {
       await frame.executeJavaScript(code);
     } catch {
       // The frame can navigate away between the event and this call.
-    } finally {
-      await this.revealSubframe(frame);
     }
+    // Revealing waits for `did-frame-finish-load`: the wrapper can paint its own
+    // light loading page after navigation commit even though the sheet is in.
+    if (reveal) await this.setSubframeReady(frame, true);
   }
 
   /**
-   * Reveals the iframe that hosts a styled child frame.
+   * Marks the iframe that hosts a child frame ready, or not ready, for the
+   * top-frame sheet's visibility rule.
    *
-   * The top-frame sheet hides companion iframes until their own sheet is in, so
-   * without this the panel would stay hidden. The URL before its query and hash is
-   * enough to identify the element: an iframe's `src` is its navigation URL.
+   * A navigation that replaces the document after the sheet was injected would
+   * otherwise leave the iframe visible against an unstyled page, so the next
+   * navigation clears the mark until the new document has its sheet too.
    */
-  private async revealSubframe(frame: WebFrameMain): Promise<void> {
+  private async setSubframeReady(
+    frame: WebFrameMain,
+    ready: boolean,
+    nextUrl?: string,
+  ): Promise<void> {
     const parent = frame.parent;
     if (!parent || parent.isDestroyed() || frame.isDestroyed()) return;
-    const base = frame.url.split(/[?#]/)[0];
-    if (!base) return;
-    const script = `(()=>{const url=${JSON.stringify(base)};const f=[...document.querySelectorAll('iframe')].find(f=>f.src.split(/[?#]/)[0]===url);if(f)f.dataset.magicalSubframeReady='true';})()`;
+    const bases = [...new Set([frame.url, nextUrl ?? ''])]
+      .map((url) => url.split(/[?#]/)[0])
+      .filter(Boolean);
+    if (bases.length === 0) return;
+    const script = `(()=>{const urls=${JSON.stringify(bases)};const f=[...document.querySelectorAll('iframe')].find(f=>urls.includes(f.src.split(/[?#]/)[0]));if(!f)return;if(${ready ? 'true' : 'false'})f.dataset.magicalSubframeReady='true';else delete f.dataset.magicalSubframeReady;})()`;
     try {
       await parent.executeJavaScript(script);
     } catch {
@@ -645,7 +670,7 @@ export class AccountsManager {
     const walk = (frame: WebFrameMain): void => {
       if (!frame || frame.isDestroyed()) return;
       for (const child of frame.frames) {
-        void this.injectSubframeCss(child);
+        void this.injectSubframeCss(child, true);
         walk(child);
       }
     };
@@ -660,6 +685,7 @@ export class AccountsManager {
       transparent: settings.transparentBackground,
       hideSidebar: settings.hideSidebar,
       hideTasksTab: settings.hideTasksTab,
+      dark: nativeTheme.shouldUseDarkColors,
     });
 
     // Removed before the new sheet goes in, so toggling a setting replaces the
