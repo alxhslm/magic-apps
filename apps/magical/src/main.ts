@@ -962,7 +962,7 @@ async function dispatchProtocolUrl(rawUrl: string): Promise<void> {
       const popoutParam = parsed.searchParams.get('popout');
       // A prefilled create has to load Google's form, so its default is the account's view;
       // a blank one keeps the window a widget or the menu bar already asks for.
-      const popout = parsePopout(popoutParam, !templateUrl);
+      const popout = parsePopout(popoutParam, false);
       if (popoutParam !== null && !popout.recognised) {
         log.warn(`Ignoring unknown popout value on ${parsed.hostname}: ${popoutParam}`);
       }

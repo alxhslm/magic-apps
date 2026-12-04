@@ -40,24 +40,6 @@ export function accountIdFromLink(rawUrl: string): string | undefined {
 }
 
 /**
- * The Gmail conversation-popout URL for a thread.
- *
- * Gmail's Shift-click path opens `/popout?...th=#thread-f:<id>`, not the `#inbox/<id>`
- * hash. The hash route opens the full Gmail client with the thread selected; the popout
- * route is the conversation-only surface the detached window is for.
- *
- * Atom and the widget cache hand us the legacy 16-hex id, while Gmail's popout names the
- * same thread as the decimal half of `thread-f:`. Anything else keeps the hash route,
- * because there is no ref to build without Gmail's DOM.
- */
-export function threadPopoutUrl(threadId: string): string {
-  const legacy = /^[0-9a-f]{12,16}$/i.exec(threadId);
-  if (!legacy) return `https://mail.google.com/mail/u/0/#inbox/${threadId}`;
-  const ref = `#thread-f:${BigInt(`0x${legacy[0]}`).toString(10)}`;
-  return `https://mail.google.com/mail/u/0/popout?search=inbox&th=${encodeURIComponent(ref)}&cvid=1`;
-}
-
-/**
  * The Gmail thread URL a cold-launch `magimail://thread/<id>` open link targets,
  * so the first view loads straight into the thread instead of loading the inbox first.
  */

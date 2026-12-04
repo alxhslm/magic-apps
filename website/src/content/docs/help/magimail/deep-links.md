@@ -14,7 +14,7 @@ Magimail registers the native macOS `magimail://` URL scheme, allowing you to tr
 | `magimail://sent`            | `account`                                            | Opens Sent. Also `drafts`, `starred`, `snoozed`, `spam`, `trash`, `all`, `important`.           |
 | `magimail://label/<name>`    | `account`                                            | Opens a custom label; nested labels keep their slashes (e.g. `label/Work/Projects`).            |
 | `magimail://category/<name>` | `account`                                            | Opens a Gmail category (e.g. `category/social`, `category/updates`).                            |
-| `magimail://compose`         | `to`, `cc`, `bcc`, `su`, `body`, `account`, `popout` | Opens a compose window pre-filled with recipients, subject, and body text.                      |
+| `magimail://compose`         | `to`, `cc`, `bcc`, `su`, `body`, `account`, `popout` | Opens compose pre-filled with recipients, subject, and body text; a window when `popout=1`.     |
 | `magimail://navigate`        | `url`, `account`                                     | Navigates the Gmail view to an arbitrary Gmail URL (or resolves calendar events to threads).    |
 | `magimail://share`           | `files` (repeated), `text`, `url`, `to`              | Opens a compose window with attached files staged from Finder or external scripts.              |
 | `magimail://search`          | `q` or `query`, `account`                            | Runs a search query directly in Gmail.                                                          |
@@ -25,7 +25,7 @@ The `account` parameter accepts either an internal account identifier (such as `
 :::
 
 :::tip[Opening a window from a link]
-Use `popout=1` to open a thread or compose in its own window, and `popout=0` to use the account view. Omitting `popout` leaves a thread in the account view; on compose it opens the compose window.
+Use `popout=1` to open a thread or compose in its own window. Omitted or `popout=0` uses the account view.
 :::
 
 :::tip[Headless background triage]

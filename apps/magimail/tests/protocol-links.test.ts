@@ -34,7 +34,6 @@ import {
   initialThreadFromLink,
   isAllowedGmailNavigationUrl,
   parsePopout,
-  threadPopoutUrl,
 } from '../src/protocol-links.js';
 import { openDetachedThreadWindow } from '../src/compose.js';
 import { dispatchProtocolUrl, MAILBOX_ROUTES } from '../src/main.js';
@@ -154,7 +153,7 @@ describe('dispatchProtocolUrl', () => {
     expect(mockAccountsManager.triggerComposePopout).not.toHaveBeenCalled();
   });
 
-  it('keeps the compose pop-out when popout is omitted or 1', async () => {
+  it('composes in the account view when popout is omitted, and pops out when 1', async () => {
     const mockAccountsManager = {
       switchAccount: vi.fn(),
       triggerComposePopout: vi.fn(),
@@ -162,28 +161,17 @@ describe('dispatchProtocolUrl', () => {
     };
 
     await dispatchProtocolUrl('magimail://compose?account=work', mockAccountsManager, null);
+
+    expect(mockAccountsManager.triggerMailAction).toHaveBeenCalledWith('compose', 'work');
+    expect(mockAccountsManager.triggerComposePopout).not.toHaveBeenCalled();
+
     await dispatchProtocolUrl(
       'magimail://compose?account=work&popout=1',
       mockAccountsManager,
       null,
     );
 
-    expect(mockAccountsManager.triggerComposePopout).toHaveBeenCalledTimes(2);
-    expect(mockAccountsManager.triggerMailAction).not.toHaveBeenCalled();
-  });
-});
-
-describe('threadPopoutUrl', () => {
-  it('builds Gmail’s conversation popout from a legacy thread id', () => {
-    expect(threadPopoutUrl('1a1450dda5e47153')).toBe(
-      'https://mail.google.com/mail/u/0/popout?search=inbox&th=%23thread-f%3A1879215857421545811&cvid=1',
-    );
-  });
-
-  it('keeps the hash route when the id has no thread-f ref to build', () => {
-    expect(threadPopoutUrl('FMfcgzGxTPQfQcJl')).toBe(
-      'https://mail.google.com/mail/u/0/#inbox/FMfcgzGxTPQfQcJl',
-    );
+    expect(mockAccountsManager.triggerComposePopout).toHaveBeenCalledTimes(1);
   });
 });
 

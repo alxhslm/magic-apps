@@ -526,7 +526,7 @@ async function composeFromMainWindow({ popout = false } = {}): Promise<void> {
  * button, or the menu bar popover with its filter on "All". Neither has an
  * account on screen, so both ask.
  */
-async function composeWithoutAccount(fields?: string, popout = true): Promise<void> {
+async function composeWithoutAccount(fields?: string, popout = false): Promise<void> {
   if (!accountsManager) return;
   const picked = await pickAccount(
     accountsManager,
@@ -697,7 +697,7 @@ export async function dispatchProtocolUrl(
   const targetAccountId = parsed.searchParams.get('account') || undefined;
   const popoutParam = parsed.searchParams.get('popout');
   const threadPopout = parsed.hostname === 'thread' ? parsePopout(popoutParam, false) : undefined;
-  const composePopout = parsed.hostname === 'compose' ? parsePopout(popoutParam, true) : undefined;
+  const composePopout = parsed.hostname === 'compose' ? parsePopout(popoutParam, false) : undefined;
   const popout = threadPopout ?? composePopout;
   if (popout && popoutParam !== null && !popout.recognised) {
     log.warn(`Ignoring unknown popout value on ${parsed.hostname}: ${popoutParam}`);
@@ -755,7 +755,7 @@ export async function dispatchProtocolUrl(
       }
     } else if (parsed.hostname === 'compose') {
       const fields = parsed.searchParams.toString();
-      const wantsPopout = composePopout?.value ?? true;
+      const wantsPopout = composePopout?.value ?? false;
       if (targetAccountId) {
         activeManager.switchAccount(targetAccountId);
         if (wantsPopout) {

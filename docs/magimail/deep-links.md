@@ -69,7 +69,7 @@ Activates email composition:
 
 - With `account`: switches to the account and triggers the in-window compose shortcut or detached compose.
 - Without `account`: prompts with the native compose account picker.
-- **`popout`**: `1` or omitted opens the compose window. `0` composes in the account view.
+- **`popout`**: `1` opens the compose window. Omitted or `0` composes in the account view.
 - Web mailto templates (`mail.google.com/mail/?extsrc=mailto&url=mailto:...`) unpack automatically into pre-filled compose fields (`to`, `subject`, `body`, `cc`, `bcc`).
 
 ### Query permalinks (`?th=...`)

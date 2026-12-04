@@ -11,7 +11,7 @@ Magical registers the native macOS `magical://` URL scheme, allowing you to trig
 | :-------------------- | :---------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------- |
 | `magical://open`      | `account`                                                   | Brings the main Magical calendar window to the front.                                                              |
 | `magical://navigate`  | `url`, `account`                                            | Navigates the calendar view to a specific Google Calendar or Tasks URL.                                            |
-| `magical://create`    | `text`, `dates`, `details`, `location`, `account`, `popout` | Opens the new event in its own window, prefilled when event fields are present.                                    |
+| `magical://create`    | `text`, `dates`, `details`, `location`, `account`, `popout` | Opens the new event in the account view, or in a window with `popout=1`; prefilled when fields are present.        |
 | `magical://tasks`     | `account`                                                   | Opens the full-screen Tasks view.                                                                                  |
 | `magical://date`      | `at`, `account`                                             | Navigates the calendar to a specific date (e.g. `2026-11-01`).                                                     |
 | `magical://search`    | `q` or `query`, `account`                                   | Searches events and meetings across your schedules.                                                                |
@@ -24,7 +24,7 @@ The `account` parameter accepts either an internal account identifier (such as `
 :::
 
 :::tip[Popped-out event editors]
-Use `popout=1` with `magical://create` or an `action=edit` event link to open the editor in its own window. `popout=0` opens it in the account view. Omitting `popout` on an edit link also opens it in the account view.
+Use `popout=1` with `magical://create` or an `action=edit` event link to open the editor in its own window. Omitted or `popout=0` uses the account view.
 :::
 
 :::tip[Headless background RSVPs]
