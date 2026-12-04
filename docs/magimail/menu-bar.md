@@ -1,12 +1,12 @@
 # Menu bar status item and popover
 
-The status item and popover run in the Swift helper. The popover's rows can open a thread or act on
-it; the actions themselves, and how they reach Gmail, are in [`actions.md`](actions.md).
+The popover's rows can open a thread or act on it; the actions themselves, and how they reach Gmail,
+are in [`actions.md`](actions.md). The shared item and popover mechanism is in
+[`../shared/menu-bar.md`](../shared/menu-bar.md).
 
 ## Process boundary and IPC
 
-The menu bar status item and popover live in the Swift helper process (`MagimailHelper`), not in
-Electron:
+`MagimailHelper` is the Swift process behind the status item and popover. Its IPC surface is:
 
 ```mermaid
 flowchart TD
@@ -22,7 +22,7 @@ flowchart TD
     end
 
     subgraph Swift["MagimailHelper (Native Swift Process)"]
-        Controller["MenuBarController (MenuBarStatusItem)"]
+        Controller["MenuBarController"]
         Popover["NSPopover (AppKit / SwiftUI)"]
         Model["TrayModel (Persistent Feed Cache)"]
     end

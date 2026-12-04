@@ -1,9 +1,9 @@
 # Menu bar
 
-The status item and the popover both run in the Swift helper, over the mechanism in
-[`../shared/menu-bar.md`](../shared/menu-bar.md): the main process serialises the state into one
-`tray.update` push and the helper renders from it. This page covers Magical's title modes, the data
-the popover draws, its filter and health reporting, and the constraints on rendering it.
+Magical's status item and popover read the state in `tray.update` and send their actions back to
+`menubar-manager.ts`. This page covers Magical's title modes, the data the popover draws, its filter
+and health reporting, and the constraints on rendering it. The shared item and popover mechanism is
+in [`../shared/menu-bar.md`](../shared/menu-bar.md).
 
 ```mermaid
 flowchart LR
@@ -17,12 +17,11 @@ Opening the popover never waits on a request, because everything it shows arrive
 `tray.popoverOpened` asks `CalendarService.refreshIfStale()` for a fresh poll with a one-minute
 cooldown, avoiding redundant polls when opening right after startup or a recent poll.
 
-## Where it runs, and how big it is
+## Popover lifetime and size
 
-`MenuBarController` owns a `MenuBarStatusItem`, the shared wrapper that owns the `NSStatusItem`, and
-reuses its `NSPopover` and `NSHostingController` across presentations instead of rebuilding them on
-each click. `showMenuBarIcon` decides whether the status item exists at all: turning it off sends
-`tray.destroy`, and back on sends `tray.create`.
+`MenuBarController` reuses its `NSPopover` and `NSHostingController` across presentations instead of
+rebuilding them on each click. `showMenuBarIcon` decides whether the status item exists at all:
+turning it off sends `tray.destroy`, and back on sends `tray.create`.
 
 `TrayPopoverMetrics` holds the popover's size so the `NSPopover` and the SwiftUI view inside it cannot
 disagree about it. The width is `defaultWidth`, 340pt. The height is
