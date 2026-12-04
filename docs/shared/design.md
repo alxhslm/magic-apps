@@ -88,10 +88,12 @@ Calendar directly with `nativeTheme.shouldUseDarkColors`. On `did-navigate` it i
 of structural CSS that clears the redundant Google web headers and makes the body background
 transparent, so AppKit vibrancy shows through while Google Calendar renders its own palette.
 
-That rule stops at the Calendar page. The companion rail's Keep, Contacts and Maps frames do not
-follow the media query and stay light, so their separate documents are inverted and their media
-counter-inverted. Tasks already paints its own dark surface and is not inverted. The frame's URL
-decides which sheet it receives, and the Calendar page itself is never filtered.
+That rule stops at the Calendar page. Companion frames such as Keep, Contacts and Maps do not follow
+the media query and stay light, so their separate documents are inverted and their media
+counter-inverted. Any http(s) child frame receives that sheet, which covers a new Google app or a
+third-party add-on without an allowlist. Tasks already paints its own dark surface and is not
+inverted, and neither is a frame that declares a dark colour scheme. The Calendar page itself is
+never filtered.
 
 ## DOM selection & CSS hygiene
 
