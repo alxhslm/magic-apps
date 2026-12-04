@@ -9,6 +9,20 @@
 export const MAGIMAIL_PROTOCOL = 'magimail';
 
 /**
+ * Reads `popout`: `1` means a window and `0` the account's view. Anything else is
+ * unrecognised, so the caller logs it and uses the route default.
+ */
+export function parsePopout(
+  raw: string | null,
+  fallback: boolean,
+): { value: boolean; recognised: boolean } {
+  if (raw === null) return { value: fallback, recognised: true };
+  if (raw === '1') return { value: true, recognised: true };
+  if (raw === '0') return { value: false, recognised: true };
+  return { value: fallback, recognised: false };
+}
+
+/**
  * The account a `magimail://` link names, if any.
  *
  * Every route (`thread`, `inbox`, `search`, `compose`, `share`) carries an
@@ -37,6 +51,8 @@ export function initialThreadFromLink(
     if (url.protocol !== `${MAGIMAIL_PROTOCOL}:` || url.hostname !== 'thread') return undefined;
     const action = url.searchParams.get('action') ?? 'open';
     if (action !== 'open') return undefined;
+    // A popped-out thread is a window of its own, so the first view must not load it.
+    if (parsePopout(url.searchParams.get('popout'), false).value) return undefined;
     const threadId = url.pathname.replace(/^\//, '');
     if (!threadId) return undefined;
     return {

@@ -2372,6 +2372,100 @@ export class AccountsManager {
   }
 
   /**
+   * Opens Gmail's conversation popout by pressing Gmail's own "In new window" control.
+   *
+   * The popout page is an empty shell that asks the Gmail window which opened it for the
+   * thread, so loading its URL in a window of our own stays blank. This routes the
+   * account's view to the thread just long enough to click the control, then goes back to
+   * the route the view was on. A hash route leaves history behind it, so going back does
+   * not reload the document or disturb an open draft.
+   */
+  public async openThreadPopout(accountId: string, threadId: string): Promise<boolean> {
+    const targetAccount = findAccountByIdOrEmail(this.accounts, accountId);
+    if (!targetAccount) return false;
+    const resolvedAccountId = targetAccount.id;
+    const woken = await this.wakeAccountForAction(resolvedAccountId);
+    if (!woken) return false;
+    const { view, release } = woken;
+
+    try {
+      const wc = view.webContents;
+      if (wc.isDestroyed()) return false;
+
+      const alreadyShowing = await this.isShowingThread(view, threadId);
+      const previousUrl = wc.getURL();
+      if (!alreadyShowing) {
+        const currentUrl = wc.getURL();
+        if (!currentUrl.includes('mail.google.com') || !currentUrl.includes('#')) {
+          if (!(await this.waitForGmail(view))) return false;
+        }
+        if (!(await this.assignThreadHash(view, threadId))) return false;
+      }
+
+      const popupCreated = new Promise<boolean>((resolve) => {
+        let settled = false;
+        const finish = (created: boolean): void => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          wc.off('did-create-window', onCreate);
+          resolve(created);
+        };
+        const onCreate = (): void => finish(true);
+        const timer = setTimeout(() => finish(false), 10000);
+        timer.unref?.();
+        wc.once('did-create-window', onCreate);
+      });
+
+      const clicked = await wc
+        .executeJavaScript(
+          `
+          ${DOM_DRIVE_PREAMBLE}
+          (async () => {
+            const button = await waitUntil(
+              () => [...document.querySelectorAll('button[aria-label]')]
+                .find((el) => el.getAttribute('aria-label') === 'In new window') || null,
+              { timeoutMs: 10000, quietMs: 0, label: 'thread-popout-button' },
+            );
+            if (!button) return false;
+            button.click();
+            return true;
+          })()
+        `,
+        )
+        .catch(() => false);
+
+      const created = clicked ? await popupCreated : false;
+      if (!alreadyShowing) {
+        await this.restoreThreadRoute(wc, previousUrl);
+      }
+      return created;
+    } finally {
+      release();
+    }
+  }
+
+  /** Returns a view to the route it held before a temporary thread route. */
+  private async restoreThreadRoute(wc: WebContents, previousUrl: string): Promise<void> {
+    try {
+      const previousHash = previousUrl.includes('mail.google.com') ? new URL(previousUrl).hash : '';
+      if (previousHash) {
+        // Put the old Gmail hash back directly. Gmail's own history can gain entries
+        // while the thread route settles, so going back is not reliable.
+        await wc.executeJavaScript(`location.hash = ${JSON.stringify(previousHash)}`);
+        return;
+      }
+      if (previousUrl.includes('mail.google.com')) {
+        await wc.loadURL(previousUrl);
+      }
+    } catch {
+      if (!wc.isDestroyed() && previousUrl.includes('mail.google.com')) {
+        await wc.loadURL(previousUrl).catch(() => {});
+      }
+    }
+  }
+
+  /**
    * Open one thread, waking a suspended view straight to the thread URL or
    * hash-routing an already-loaded view so open composes stay intact.
    */

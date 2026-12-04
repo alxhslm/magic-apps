@@ -7,20 +7,24 @@ Magical registers the native macOS `magical://` URL scheme, allowing you to trig
 
 ## Supported Actions & Parameters
 
-| URL Pattern           | Parameters                                        | Description                                                                             |
-| :-------------------- | :------------------------------------------------ | :-------------------------------------------------------------------------------------- |
-| `magical://open`      | `account`                                         | Brings the main Magical calendar window to the front.                                   |
-| `magical://navigate`  | `url`, `account`                                  | Navigates the calendar view to a specific Google Calendar or Tasks URL.                 |
-| `magical://create`    | `text`, `dates`, `details`, `location`, `account` | Opens the new event in its own window, prefilled when event fields are present.         |
-| `magical://tasks`     | `account`                                         | Opens the full-screen Tasks view.                                                       |
-| `magical://date`      | `at`, `account`                                   | Navigates the calendar to a specific date (e.g. `2026-11-01`).                          |
-| `magical://search`    | `q` or `query`, `account`                         | Searches events and meetings across your schedules.                                     |
-| `magical://event`     | `eid`, `account`, `action`, `at`                  | Focuses an event or executes an RSVP action (`reveal`, `yes`, `no`, `maybe`, `delete`). |
-| `magical://subscribe` | `url`, `account`                                  | Subscribes to an external `webcal://` or `ical://` calendar feed in the background.     |
-| `magical://import`    | `file`, `account`                                 | Imports a `.ics` calendar file into the designated account.                             |
+| URL Pattern           | Parameters                                                  | Description                                                                                                        |
+| :-------------------- | :---------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------- |
+| `magical://open`      | `account`                                                   | Brings the main Magical calendar window to the front.                                                              |
+| `magical://navigate`  | `url`, `account`                                            | Navigates the calendar view to a specific Google Calendar or Tasks URL.                                            |
+| `magical://create`    | `text`, `dates`, `details`, `location`, `account`, `popout` | Opens the new event in the account view, or in a window with `popout=1`; prefilled when fields are present.        |
+| `magical://tasks`     | `account`                                                   | Opens the full-screen Tasks view.                                                                                  |
+| `magical://date`      | `at`, `account`                                             | Navigates the calendar to a specific date (e.g. `2026-11-01`).                                                     |
+| `magical://search`    | `q` or `query`, `account`                                   | Searches events and meetings across your schedules.                                                                |
+| `magical://event`     | `eid`, `account`, `action`, `at`, `popout`                  | Focuses an event, opens its editor, or executes an RSVP action (`reveal`, `edit`, `yes`, `no`, `maybe`, `delete`). |
+| `magical://subscribe` | `url`, `account`                                            | Subscribes to an external `webcal://` or `ical://` calendar feed in the background.                                |
+| `magical://import`    | `file`, `account`                                           | Imports a `.ics` calendar file into the designated account.                                                        |
 
 :::tip[Targeting accounts by id or email]
 The `account` parameter accepts either an internal account identifier (such as `account=personal`) or the account's email address (such as `account=alex@company.com`). If omitted or if no account matches, Magical targets the currently active account.
+:::
+
+:::tip[Popped-out event editors]
+Use `popout=1` with `magical://create` or an `action=edit` event link to open the editor in its own window. Omitted or `popout=0` uses the account view.
 :::
 
 :::tip[Headless background RSVPs]
@@ -57,6 +61,18 @@ open "magical://date?at=2026-11-01"
 
 ```sh
 open "magical://event?eid=abc123xyz&action=yes&account=work"
+```
+
+### Edit an Event in Its Own Window
+
+```sh
+open "magical://event?eid=abc123xyz&at=2026-11-05T09:00:00Z&action=edit&account=work&popout=1"
+```
+
+### Open a Prefilled Event in a Window
+
+```sh
+open "magical://create?text=Standup&dates=20261105T090000Z/20261105T091500Z&account=work&popout=1"
 ```
 
 ### Search Upcoming Meetings

@@ -22,9 +22,33 @@ export const MAGICAL_PROTOCOL = 'magical';
  * are triage, answered in the account's own view without moving the window. They are
  * the actions a meeting banner offers, reachable without one.
  */
-export type EventLinkAction = 'reveal' | 'yes' | 'no' | 'maybe' | 'delete';
+export type EventLinkAction = 'reveal' | 'yes' | 'no' | 'maybe' | 'delete' | 'edit';
 
-const EVENT_LINK_ACTIONS: ReadonlySet<string> = new Set(['reveal', 'yes', 'no', 'maybe', 'delete']);
+const EVENT_LINK_ACTIONS: ReadonlySet<string> = new Set([
+  'reveal',
+  'yes',
+  'no',
+  'maybe',
+  'delete',
+  'edit',
+]);
+
+/**
+ * The `popout` parameter, as a link spells it.
+ *
+ * `1` asks for a window, `0` for the account's view, and an omitted value leaves the route's
+ * own default in place. Anything else is reported as unrecognised so the caller can log it
+ * and use that default, rather than failing a link over one bad parameter.
+ */
+export function parsePopout(
+  raw: string | null,
+  fallback: boolean,
+): { value: boolean; recognised: boolean } {
+  if (raw === null) return { value: fallback, recognised: true };
+  if (raw === '1') return { value: true, recognised: true };
+  if (raw === '0') return { value: false, recognised: true };
+  return { value: fallback, recognised: false };
+}
 
 export interface EventLinkTarget {
   accountId?: string;
@@ -39,6 +63,10 @@ export interface EventLinkTarget {
    * it sits, and revealing one means routing to its day before its chip exists to click.
    */
   date?: Date;
+  /** Whether an edit link asked for the editor in a window of its own. */
+  popout?: boolean;
+  /** False when the link carried a `popout` value this build does not know. */
+  popoutRecognised?: boolean;
 }
 
 /**
@@ -265,6 +293,7 @@ export function parseEventLink(rawUrl: string): EventLinkTarget | null {
   const requested = url.searchParams.get('action') ?? 'reveal';
   if (!EVENT_LINK_ACTIONS.has(requested)) return null;
   const action = requested as EventLinkAction;
+  const popout = parsePopout(url.searchParams.get('popout'), false);
 
   if (kind === 'event') {
     const eid = url.searchParams.get('eid');
@@ -272,11 +301,18 @@ export function parseEventLink(rawUrl: string): EventLinkTarget | null {
     // Older links carry no `at`. They still name the event, so they resolve; they just
     // cannot say which day to route to first.
     const date = parseAt(url.searchParams.get('at'));
-    return date ? { accountId, action, eid, date } : { accountId, action, eid };
+    const target = {
+      accountId,
+      action,
+      eid,
+      popout: popout.value,
+      popoutRecognised: popout.recognised,
+    };
+    return date ? { ...target, date } : target;
   }
 
   if (kind === 'date') {
-    // Only an event can be answered or deleted; a day is somewhere to look.
+    // Only an event can be answered, deleted or edited; a day is somewhere to look.
     if (action !== 'reveal') return null;
     const date = parseAt(url.searchParams.get('at'));
     return date ? { accountId, action, date } : null;
@@ -329,6 +365,11 @@ export function resolveToCalendarUrl(target: EventLinkTarget, accountIndex = 0):
   const base = `https://calendar.google.com/calendar/u/${accountIndex}/r`;
   const date = target.date ?? new Date();
   return `${base}/day/${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`;
+}
+
+/** The account view's editor route for an explicit `action=edit` link. */
+export function resolveToEventEditUrl(eid: string, accountIndex = 0): string {
+  return `https://calendar.google.com/calendar/u/${accountIndex}/r/eventedit/${encodeURIComponent(eid)}`;
 }
 
 /**

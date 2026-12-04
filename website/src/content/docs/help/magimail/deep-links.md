@@ -7,21 +7,25 @@ Magimail registers the native macOS `magimail://` URL scheme, allowing you to tr
 
 ## Supported Actions & Parameters
 
-| URL Pattern                  | Parameters                                 | Description                                                                                     |
-| :--------------------------- | :----------------------------------------- | :---------------------------------------------------------------------------------------------- |
-| `magimail://inbox`           | `account`                                  | Focuses Magimail and opens the inbox for the specified account.                                 |
-| `magimail://snoozed`         | `account`                                  | Opens the Snoozed mailbox view.                                                                 |
-| `magimail://sent`            | `account`                                  | Opens Sent. Also `drafts`, `starred`, `snoozed`, `spam`, `trash`, `all`, `important`.           |
-| `magimail://label/<name>`    | `account`                                  | Opens a custom label; nested labels keep their slashes (e.g. `label/Work/Projects`).            |
-| `magimail://category/<name>` | `account`                                  | Opens a Gmail category (e.g. `category/social`, `category/updates`).                            |
-| `magimail://compose`         | `to`, `cc`, `bcc`, `su`, `body`, `account` | Opens a compose window pre-filled with recipients, subject, and body text.                      |
-| `magimail://navigate`        | `url`, `account`                           | Navigates the Gmail view to an arbitrary Gmail URL (or resolves calendar events to threads).    |
-| `magimail://share`           | `files` (repeated), `text`, `url`, `to`    | Opens a compose window with attached files staged from Finder or external scripts.              |
-| `magimail://search`          | `q` or `query`, `account`                  | Runs a search query directly in Gmail.                                                          |
-| `magimail://thread/<id>`     | `account`, `action`                        | Opens the thread, or executes an action (`open`, `archive`, `trash`, `markRead`, `markUnread`). |
+| URL Pattern                  | Parameters                                           | Description                                                                                     |
+| :--------------------------- | :--------------------------------------------------- | :---------------------------------------------------------------------------------------------- |
+| `magimail://inbox`           | `account`                                            | Focuses Magimail and opens the inbox for the specified account.                                 |
+| `magimail://snoozed`         | `account`                                            | Opens the Snoozed mailbox view.                                                                 |
+| `magimail://sent`            | `account`                                            | Opens Sent. Also `drafts`, `starred`, `snoozed`, `spam`, `trash`, `all`, `important`.           |
+| `magimail://label/<name>`    | `account`                                            | Opens a custom label; nested labels keep their slashes (e.g. `label/Work/Projects`).            |
+| `magimail://category/<name>` | `account`                                            | Opens a Gmail category (e.g. `category/social`, `category/updates`).                            |
+| `magimail://compose`         | `to`, `cc`, `bcc`, `su`, `body`, `account`, `popout` | Opens compose pre-filled with recipients, subject, and body text; a window when `popout=1`.     |
+| `magimail://navigate`        | `url`, `account`                                     | Navigates the Gmail view to an arbitrary Gmail URL (or resolves calendar events to threads).    |
+| `magimail://share`           | `files` (repeated), `text`, `url`, `to`              | Opens a compose window with attached files staged from Finder or external scripts.              |
+| `magimail://search`          | `q` or `query`, `account`                            | Runs a search query directly in Gmail.                                                          |
+| `magimail://thread/<id>`     | `account`, `action`, `popout`                        | Opens the thread, or executes an action (`open`, `archive`, `trash`, `markRead`, `markUnread`). |
 
 :::tip[Targeting accounts by id or email]
 The `account` parameter accepts either an internal account identifier (such as `account=work`) or the account's email address (such as `account=alex@company.com`). If omitted or if no account matches, Magimail targets the currently active account.
+:::
+
+:::tip[Opening a window from a link]
+Use `popout=1` to open a thread or compose in its own window. Omitted or `popout=0` uses the account view.
 :::
 
 :::tip[Headless background triage]
@@ -57,6 +61,18 @@ open "magimail://thread/18fa24b91ac051?action=archive"
 ```sh
 open "magimail://sent"
 open "magimail://label/Work/Projects?account=work"
+```
+
+### Open a Thread in Its Own Window
+
+```sh
+open "magimail://thread/18fa24b91ac051?account=work&popout=1"
+```
+
+### Compose in the Account View
+
+```sh
+open "magimail://compose?account=work&popout=0"
 ```
 
 ## Using Deep Links in Automations
