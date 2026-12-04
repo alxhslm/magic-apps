@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { getCalendarCss, getCalendarSubframeCss, getEditorCss } from '../src/calendar-css.js';
+import {
+  getCalendarCss,
+  getCalendarSubframeCss,
+  getEditorCss,
+  isCalendarSubframeUrl,
+} from '../src/calendar-css.js';
 
 describe('getCalendarCss', () => {
   it('uses no Google class names', () => {
@@ -84,6 +89,25 @@ describe('getCalendarCss', () => {
   it('leaves the page opaque when transparency is off', () => {
     const css = getCalendarCss({ transparent: false });
     expect(css).not.toContain('background: transparent !important');
+  });
+
+  it('inverts only the side-panel content, not the rail or a Tasks panel', () => {
+    // The side panel is filtered as one surface, so its loading screen and the
+    // companion app invert together like Magimail. A container holding the rail
+    // is excluded, as is an open Tasks panel, which already paints dark.
+    const dark = getCalendarCss({ dark: true });
+    expect(dark).toContain('body:not(:has([role="tab"][aria-selected="true"]');
+    expect(dark).toContain('[data-keeps-details-open]:not(:has([role="tablist"]))');
+    expect(dark).toContain('filter: invert(1) hue-rotate(180deg)');
+    expect(getCalendarCss({ dark: false })).not.toContain('filter: invert(1) hue-rotate');
+  });
+
+  it('never filters the Calendar page itself', () => {
+    // The side-panel filter is scoped to its container. A filter on the page
+    // would fight Google Calendar's own dark palette.
+    const css = getCalendarCss({ dark: true });
+    expect(css).not.toMatch(/^html\s*\{[^}]*filter:/m);
+    expect(css).not.toMatch(/^body\s*\{[^}]*filter:/m);
   });
 
   it('never hides the banner, which carries all of the navigation', () => {
@@ -187,17 +211,36 @@ describe('getCalendarCss', () => {
 });
 
 describe('getCalendarSubframeCss', () => {
+  const tasks = 'https://tasks.google.com/embed/?origin=https%3A%2F%2Fcalendar.google.com';
+  const tasksFullscreen =
+    'https://tasks.google.com/embed/fullscreen/?origin=https%3A%2F%2Fcalendar.google.com';
+  const keep = 'https://keep.google.com/u/0/companion?origin=https%3A%2F%2Fcalendar.google.com';
+  const contacts =
+    'https://contacts.google.com/widget/companion?origin=https%3A%2F%2Fcalendar.google.com';
+  const maps = 'https://www.google.com/maps/companion/?origin=https%3A%2F%2Fcalendar.google.com';
+
   it('uses no Google class names', () => {
-    const css = getCalendarSubframeCss({ transparent: true });
+    const css = getCalendarSubframeCss({ url: tasksFullscreen, transparent: true });
     const selectors = css.replace(/\/\*[\s\S]*?\*\//g, '');
     expect(selectors).not.toMatch(/(^|[\s,>])\.[a-zA-Z][\w-]*/m);
   });
 
-  it('clears the embed body, its empty wrapper and the navigation panel', () => {
-    // The transparent canvas is white in dark mode until the colour scheme is
+  it('leaves companion documents to the sidebar filter', () => {
+    // The top-frame filter inverts the whole side panel, so these frames need no
+    // sheet of their own and cannot be double-inverted.
+    expect(getCalendarSubframeCss({ url: keep, transparent: true })).toBe('');
+    expect(getCalendarSubframeCss({ url: contacts, transparent: true })).toBe('');
+    expect(getCalendarSubframeCss({ url: maps, transparent: true })).toBe('');
+    expect(getCalendarSubframeCss({ url: 'https://example.com/addon', transparent: true })).toBe(
+      '',
+    );
+  });
+
+  it('clears the full-screen Tasks embed for vibrancy', () => {
+    // The full-screen canvas is white in dark mode until the colour scheme is
     // declared; body, the empty-id wrapper and the navigation panel are the
-    // opaque layers.
-    const css = getCalendarSubframeCss({ transparent: true });
+    // opaque layers that block the window material.
+    const css = getCalendarSubframeCss({ url: tasksFullscreen, transparent: true });
     expect(css).toContain('color-scheme: light dark');
     expect(css).toContain('html, body');
     expect(css).toContain('div[data-task-list-id=""]');
@@ -205,7 +248,28 @@ describe('getCalendarSubframeCss', () => {
     expect(css).not.toMatch(/\[data-task-list-id\]:not/);
   });
 
-  it('returns empty string when transparency is off', () => {
-    expect(getCalendarSubframeCss({ transparent: false })).toBe('');
+  it('keeps the full-screen Tasks surface when transparency is off', () => {
+    const css = getCalendarSubframeCss({ url: tasksFullscreen, transparent: false });
+    expect(css).toContain('color-scheme: light dark');
+    expect(css).not.toContain('background: transparent');
+  });
+
+  it('leaves the side-panel Tasks frame to the sidebar filter', () => {
+    expect(getCalendarSubframeCss({ url: tasks, transparent: true })).toBe('');
+  });
+
+  it('accepts any http(s) document, not a fixed list of Google apps', () => {
+    expect(isCalendarSubframeUrl(tasks)).toBe(true);
+    expect(isCalendarSubframeUrl(keep)).toBe(true);
+    expect(isCalendarSubframeUrl('https://meet.google.com/companion')).toBe(true);
+    expect(isCalendarSubframeUrl('https://example.com/addon')).toBe(true);
+    expect(isCalendarSubframeUrl('http://localhost:3000/addon')).toBe(true);
+  });
+
+  it('ignores frames that are not documents', () => {
+    expect(isCalendarSubframeUrl('about:blank')).toBe(false);
+    expect(isCalendarSubframeUrl('data:text/html,hello')).toBe(false);
+    expect(isCalendarSubframeUrl('devtools://devtools/bundled/inspector.html')).toBe(false);
+    expect(getCalendarSubframeCss({ url: 'about:blank', transparent: true })).toBe('');
   });
 });
