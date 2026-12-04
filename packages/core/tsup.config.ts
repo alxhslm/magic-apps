@@ -1,7 +1,13 @@
 import { defineConfig } from 'tsup';
 
 export default defineConfig({
-  entry: ['src/index.ts', 'src/logger.ts', 'src/diagnostics.ts', 'src/ui-strings.ts'],
+  entry: [
+    'src/index.ts',
+    'src/logger.ts',
+    'src/diagnostics.ts',
+    'src/ui-strings.ts',
+    'src/debug-flags.ts',
+  ],
   format: ['cjs', 'esm'],
   dts: true,
   clean: true,

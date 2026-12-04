@@ -26,6 +26,11 @@
       "types": "./dist/diagnostics.d.ts",
       "import": "./dist/diagnostics.mjs",
       "require": "./dist/diagnostics.js"
+    },
+    "./debug-flags": {
+      "types": "./dist/debug-flags.d.ts",
+      "import": "./dist/debug-flags.mjs",
+      "require": "./dist/debug-flags.js"
     }
   },
   "scripts": {

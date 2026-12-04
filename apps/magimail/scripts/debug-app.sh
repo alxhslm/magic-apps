@@ -12,6 +12,7 @@
 #   pnpm magimail:debug --dark          # force dark mode CSS
 #   pnpm magimail:debug --port 9223     # alongside another debug session
 #   pnpm magimail:debug --demo          # the isolated Magimail-demo profile
+#   pnpm magimail:debug --force-dom     # drive Gmail's DOM instead of /sync/ writes
 #
 # `--demo` resolves userData to `Magimail-demo` and keeps the run out of the App
 # Group, so it can neither read your accounts nor share a Chromium profile with
@@ -33,6 +34,7 @@ TMP_BASE="${TMPDIR:-/tmp}"
 CSS_OUT="${TMP_BASE%/}/magimail-gmail.css"
 MODE=""
 DEMO=0
+FORCE_DOM=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -41,15 +43,20 @@ while [[ $# -gt 0 ]]; do
     --port) PORT="$2"; shift 2 ;;
     --css) CSS_OUT="$2"; shift 2 ;;
     --demo) DEMO=1; shift ;;
+    --force-dom) FORCE_DOM=1; shift ;;
     *) echo "Unknown option: $1" >&2; exit 1 ;;
   esac
 done
 
 DEMO_ARGS=()
+FORCE_ARGS=()
 PROFILE_DIR="Magimail"
 if [[ "$DEMO" -eq 1 ]]; then
   DEMO_ARGS=("--demo")
   PROFILE_DIR="Magimail-demo"
+fi
+if [[ "$FORCE_DOM" -eq 1 ]]; then
+  FORCE_ARGS=("--force-dom-actions")
 fi
 
 # Resolve the theme the app is actually running in, so the injected CSS matches
@@ -98,7 +105,7 @@ if [[ "$DEMO" -eq 1 ]]; then
 else
   echo "==> Launching with --debug-port=$PORT --css-override=$CSS_OUT"
 fi
-open -a "$APP" --args "--debug-port=$PORT" "--css-override=$CSS_OUT" ${DEMO_ARGS[@]+"${DEMO_ARGS[@]}"}
+open -a "$APP" --args "--debug-port=$PORT" "--css-override=$CSS_OUT" ${DEMO_ARGS[@]+"${DEMO_ARGS[@]}"} ${FORCE_ARGS[@]+"${FORCE_ARGS[@]}"}
 
 echo "==> Waiting for the Gmail page target"
 for _ in $(seq 1 60); do

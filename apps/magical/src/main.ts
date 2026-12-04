@@ -18,6 +18,7 @@ import {
   FindInPageController,
   getGoogleSurfaceColor,
   isDemoMode,
+  isDomActionsForced,
   isPrereleaseBuildExpired,
   openWindowForAction,
   resolveUserDataPath,
@@ -235,6 +236,11 @@ if (debugPort) {
   // Printed rather than left implicit: attaching means finding the page target,
   // and the endpoint is the one thing a debugger client needs to be told.
   log.info(`Remote debugging on http://127.0.0.1:${debugPort} (targets at /json/list)`);
+}
+
+if (isDomActionsForced()) {
+  // Named so a captured log says which driver the run used, not only what it did.
+  log.warn('--force-dom-actions: direct writes disabled; actions drive the Calendar DOM');
 }
 
 /**

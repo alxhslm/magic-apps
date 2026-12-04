@@ -23,6 +23,7 @@ export * from './find-in-page.js';
 export * from './window-route.js';
 export * from './renderer-pool.js';
 export * from './user-data.js';
+export * from './debug-flags.js';
 export * from './prerelease-build-expiry.js';
 export * from './app-removal.js';
 export * from './diagnostics.js';
