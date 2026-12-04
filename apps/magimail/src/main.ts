@@ -55,9 +55,7 @@ import {
   initialThreadFromLink,
   isAllowedGmailNavigationUrl,
   parsePopout,
-  threadPopoutUrl,
 } from './protocol-links.js';
-import { openDetachedThreadWindow } from './compose.js';
 import { type ThreadActionOutcome, type TriageAction } from './thread-actions/index.js';
 
 // Replaced by tsup at build time with the Unix milliseconds the bundle was
@@ -798,16 +796,9 @@ export async function dispatchProtocolUrl(
           }
         }
         if (threadPopout?.value) {
-          const account = activeManager
-            .getAccounts()
-            .find((a: AccountConfig) => a.id === accountId);
-          if (!account) return;
-          openDetachedThreadWindow(
-            getPreloadPath(),
-            account.partition,
-            threadPopoutUrl(threadId),
-            themeManager ?? undefined,
-          );
+          void activeManager.openThreadPopout(accountId, threadId).then((opened: boolean) => {
+            if (!opened) log.warn(`Could not open thread ${threadId} in a popout`);
+          });
           return;
         }
         // Not getActiveWebContentsView(): account views are loaded lazily, so

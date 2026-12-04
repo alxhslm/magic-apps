@@ -124,6 +124,7 @@ describe('dispatchProtocolUrl', () => {
       getAccounts: () => [{ id: 'work', partition: 'persist:work' }],
       getActiveAccountId: () => 'work',
       performThreadAction: vi.fn(),
+      openThreadPopout: vi.fn().mockResolvedValue(true),
     };
 
     await dispatchProtocolUrl(
@@ -132,12 +133,7 @@ describe('dispatchProtocolUrl', () => {
       null,
     );
 
-    expect(openDetachedThreadWindow).toHaveBeenCalledWith(
-      expect.any(String),
-      'persist:work',
-      'https://mail.google.com/mail/u/0/popout?search=inbox&th=%23thread-f%3A1879215857421545811&cvid=1',
-      undefined,
-    );
+    expect(mockAccountsManager.openThreadPopout).toHaveBeenCalledWith('work', '1a1450dda5e47153');
     expect(mockAccountsManager.performThreadAction).not.toHaveBeenCalled();
   });
 
