@@ -1311,40 +1311,41 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
   }
 
   /**
-   * Polls for a selector's centre point, since Calendar renders asynchronously.
+   * Waits until a selector matches an element that participates in layout.
+   *
+   * Calendar renders asynchronously, so a control is not addressable on the next tick. The
+   * rectangle is read only to tell a laid-out control from one that has not rendered; no
+   * point is returned because nothing clicks by coordinate.
    *
    * Takes an ordered list as well as a single selector, so two ways of naming the
    * same control fall through in the order written rather than by document order.
    */
-  private async waitForRect(
+  private async waitForLaidOut(
     view: WebContentsView,
     selector: string | string[],
     timeoutMs = 5000,
-  ): Promise<{ x: number; y: number } | null> {
+  ): Promise<boolean> {
     const selectors = Array.isArray(selector) ? selector : [selector];
     const script = `
       ${DOM_DRIVE_PREAMBLE}
       (async () => {
-        const el = await waitUntil(() => {
+        const laidOut = await waitUntil(() => {
           const node = resolveOrdered(${JSON.stringify(selectors)});
           const r = node && node.getBoundingClientRect();
-          if (r && r.width > 0 && r.height > 0) {
-            return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
-          }
-          return null;
+          return Boolean(r && r.width > 0 && r.height > 0);
         }, { quietMs: 0, timeoutMs: ${timeoutMs} });
-        return el || null;
+        return Boolean(laidOut);
       })()
     `;
     try {
-      return await view.webContents.executeJavaScript(script);
+      return Boolean(await view.webContents.executeJavaScript(script));
     } catch {
-      return null;
+      return false;
     }
   }
 
   private async waitFor(view: WebContentsView, selector: string | string[]): Promise<boolean> {
-    return (await this.waitForRect(view, selector)) !== null;
+    return this.waitForLaidOut(view, selector);
   }
 
   public async triggerCalendarAction(
