@@ -91,37 +91,23 @@ describe('getCalendarCss', () => {
     expect(css).not.toContain('background: transparent !important');
   });
 
-  it('keeps a companion iframe hidden until its own sheet is in', () => {
-    // The frame is a separate document, so its first paint happens before the
-    // injection can reach it. Revealing it only after the sheet lands turns a
-    // flash of the app's light surface into a brief blank panel.
-    const css = getCalendarCss({ transparent: true });
-    expect(css).toContain('iframe[src*="keep.google.com"]');
-    expect(css).toContain('iframe[src*="contacts.google.com"]');
-    expect(css).toContain('iframe[src*="tasks.google.com"]');
-    expect(css).toContain('iframe[src*="www.google.com/maps"]');
-    expect(css).toContain('iframe[src*="maps.google.com"]');
-    expect(css).toContain('iframe[src*="addons.gsuite.google.com"]');
-    expect(css).toContain('iframe[data-magical-subframe-ready]');
-  });
-
-  it('paints the side-panel container dark while a frame is still loading', () => {
-    // The white cold-load panel belongs to Calendar, not the companion frame.
-    // The rule stops once the frame is marked ready, so Google's own surfaces return.
-    const loading = '[data-keeps-details-open]:has(iframe:not([data-magical-subframe-ready]))';
+  it('paints the side-panel region dark in dark appearance', () => {
+    // The loading screen belongs to Calendar's own side panel, not the companion
+    // document, so the scoped region is painted dark unconditionally.
     const dark = getCalendarCss({ dark: true });
-    expect(dark).toContain(loading);
-    expect(dark).toContain('background-color: #131314');
-    expect(getCalendarCss({ dark: false })).not.toContain(loading);
+    expect(dark).toContain('[data-keeps-details-open],');
+    expect(dark).toContain('[data-keeps-details-open] div');
+    expect(dark).toContain('background-color: #131314 !important;');
+    expect(dark).toContain('color-scheme: dark !important;');
+    expect(getCalendarCss({ dark: false })).not.toContain('[data-keeps-details-open] div');
   });
 
   it('never filters the Calendar page itself', () => {
-    // The companion panels are separate documents. A filter here would fight
-    // Google Calendar's own dark palette, which is the reason calendar-css.ts
-    // has no dark mode for the root page.
-    const css = getCalendarCss({ transparent: true });
+    // The companion panels are separate documents. A filter on the page would
+    // fight Google Calendar's own dark palette, which is the reason
+    // calendar-css.ts has no dark mode for the root page.
+    const css = getCalendarCss({ dark: true });
     expect(css).not.toContain('filter: invert(1) hue-rotate');
-    expect(css).not.toContain('SUBFRAME_RESTORE_FILTER');
   });
 
   it('never hides the banner, which carries all of the navigation', () => {
@@ -232,7 +218,6 @@ describe('getCalendarSubframeCss', () => {
   const contacts =
     'https://contacts.google.com/widget/companion?origin=https%3A%2F%2Fcalendar.google.com';
   const maps = 'https://www.google.com/maps/companion/?origin=https%3A%2F%2Fcalendar.google.com';
-
   it('uses no Google class names', () => {
     const css = getCalendarSubframeCss({ url: keep, transparent: true, dark: true });
     const selectors = css.replace(/\/\*[\s\S]*?\*\//g, '');

@@ -59,24 +59,6 @@ div[role="dialog"]:has(a[href*="play.google.com"]) {
   display: none !important;
 }
 
-/*
- * A companion panel is a separate document, so its first paint happens before
- * the injected sheet can reach it. Keep the frame hidden until the injection
- * marks it ready, so the first expansion shows the panel's dark surface rather
- * than a flash of the app's own light one.
- */
-iframe[src*="keep.google.com"],
-iframe[src*="contacts.google.com"],
-iframe[src*="tasks.google.com"],
-iframe[src*="www.google.com/maps"],
-iframe[src*="maps.google.com"],
-iframe[src*="addons.gsuite.google.com"] {
-  visibility: hidden !important;
-}
-iframe[data-magical-subframe-ready] {
-  visibility: visible !important;
-}
-
 /* Responsive Google Calendar banner: keep branding intact while preventing button overlap */
 header[role="banner"] > div,
 div[role="banner"] > div {
@@ -142,17 +124,18 @@ form[role="search"] {
 `;
 
 /**
- * The side-panel container and its loading placeholder keep a white surface
- * while a companion iframe is still painting. Paint the panel and its divs dark
- * until the frame is marked ready, then let Google's own surfaces return. Dark
- * mode only: light appearance wants that surface white.
+ * Calendar's side-panel region is a separate surface from the grid and it keeps
+ * its light loading chrome even in dark appearance. Paint that region dark and
+ * declare a dark colour scheme, so the panel's own loading screen is dark from
+ * the first frame. This is scoped to `[data-keeps-details-open]` and does not
+ * touch the companion rail or the Calendar page. Tasks is the one app that
+ * already paints dark, and its subframe sheet is the transparency rule only.
  */
 const DARK_SIDE_PANEL_CSS = `
-[data-keeps-details-open]:has(iframe:not([data-magical-subframe-ready])) {
+[data-keeps-details-open],
+[data-keeps-details-open] div {
   background-color: #131314 !important;
-}
-[data-keeps-details-open]:has(iframe:not([data-magical-subframe-ready])) div {
-  background-color: #131314 !important;
+  color-scheme: dark !important;
 }
 `;
 

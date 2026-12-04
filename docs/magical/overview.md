@@ -240,13 +240,12 @@ to a list of Google hosts: any http(s) child frame receives it, so a new Google 
 add-on is covered without a code change. Tasks is left alone because its embed declares a colour
 scheme and paints its own dark surface, and any other frame that declares a dark colour scheme is
 left to paint itself. The same sheet is re-applied to an open panel when the appearance changes,
-because `reinjectCss` walks the account view's child frames after it re-injects the Calendar page. A
-companion iframe is hidden by the top-frame sheet until the injection marks it ready, so the first
-expansion shows a brief blank panel rather than a flash of the app's own light surface. In dark
-appearance the iframe's ancestor container is painted dark too, because the white cold-load panel is
-Calendar's own surface rather than the companion document's. Reveal waits for the whole view to stop
-loading: a Marketplace add-on paints its own loading page after its frame finishes, so revealing on
-the frame's finish alone still shows that page.
+because `reinjectCss` walks the account view's child frames after it re-injects the Calendar page.
+The side-panel loading screen is Calendar's own chrome, not the companion document, so in dark
+appearance the top-frame sheet paints `[data-keeps-details-open]` and its divs dark and declares a
+dark colour scheme. That region is separate from the companion rail and from the Calendar grid, so
+the rule cannot leak into either. The paint is unconditional; Tasks is the one companion app that
+already paints dark, and its subframe sheet is the transparency rule only.
 
 ## Navigation rules
 
