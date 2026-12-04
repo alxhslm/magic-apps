@@ -230,7 +230,14 @@ The anti-FOUC injection mechanism, the semantic-selector rule and the theming mo
 
 Google Calendar has its own dark and light modes, and on the "Device" appearance setting the web
 application tracks CSS `prefers-color-scheme`, so Magical only has to drive that media query through
-`nativeTheme.themeSource`. No page reload, and no third-party CSS inversion filter.
+`nativeTheme.themeSource`. No page reload, and no inversion filter on the Calendar page itself.
+
+The companion rail is the exception. Keep, Contacts and Maps load in their own frames and paint a
+light palette even when they report `prefers-color-scheme: dark`, so `getCalendarSubframeCss` inverts
+those frames and counter-inverts their images, SVGs, sprites and map tiles. Tasks is left alone: its
+embed declares a colour scheme and paints its own dark surface. The same sheet is re-applied to an
+open panel when the appearance changes, because `reinjectCss` walks the account view's child frames
+after it re-injects the Calendar page.
 
 ## Navigation rules
 

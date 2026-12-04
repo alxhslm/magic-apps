@@ -33,7 +33,11 @@ import {
 } from './constants.js';
 import { layoutCalendarView, SIDEBAR_WIDTH } from './window-layout.js';
 import { uiString } from './strings.js';
-import { getCalendarCss, getCalendarSubframeCss } from './calendar-css.js';
+import {
+  getCalendarCss,
+  getCalendarSubframeCss,
+  isCalendarCompanionFrame,
+} from './calendar-css.js';
 import { decodeEid } from './event-links.js';
 import { isEditableEid, openEventEditWindow } from './event-edit-window.js';
 import { isInternalUrl, openExternalUrl, withoutQuery } from './links.js';
@@ -580,16 +584,18 @@ export class AccountsManager {
   }
 
   /**
-   * Injects the Tasks embed stylesheet into one child frame. Only
-   * tasks.google.com frames are touched; the apps menu and contact hovercard
-   * frames share the event but have no business with this sheet.
+   * Injects the companion stylesheet into one child frame. Only Google's own
+   * companion apps are touched; the apps menu and third-party add-ons share the
+   * event but have no business with this sheet. An empty sheet is written rather
+   * than skipped, so switching back to light clears an open panel's dark rules.
    */
   private async injectSubframeCss(frame: WebFrameMain): Promise<void> {
-    if (frame.isDestroyed() || !frame.url.startsWith('https://tasks.google.com/')) return;
+    if (frame.isDestroyed() || !isCalendarCompanionFrame(frame.url)) return;
     const css = getCalendarSubframeCss({
+      url: frame.url,
       transparent: loadSettings().transparentBackground,
+      dark: nativeTheme.shouldUseDarkColors,
     });
-    if (!css) return;
     const code = `(()=>{try{let s=document.getElementById('magical-subframe-styles');if(!s){s=document.createElement('style');s.id='magical-subframe-styles';(document.head||document.documentElement).appendChild(s);}s.textContent=${JSON.stringify(css)};}catch(e){}})()`;
     try {
       await frame.executeJavaScript(code);
@@ -631,8 +637,8 @@ export class AccountsManager {
       .insertCSS(css, { cssOrigin: 'user' })
       .then((key) => {
         this.injectedCss.set(view, key);
-        // The Tasks embed is a separate document; re-apply its sheet too, so a
-        // transparency toggle reaches it without a reload.
+        // A companion panel is a separate document; re-apply its sheet too, so
+        // a theme or transparency change reaches it without a reload.
         this.injectAllSubframes(view);
       })
       // Google Calendar then renders on its own canvas under vibrancy, which
