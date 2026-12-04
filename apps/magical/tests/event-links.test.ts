@@ -7,9 +7,11 @@ import {
   normalizeFeedUrl,
   parseEventLink,
   parseImportLink,
+  parsePopout,
   parseSubscriptionLink,
   extractEid,
   resolveToCalendarUrl,
+  resolveToEventEditUrl,
 } from '../src/event-links';
 import type { NormalizedCalendarEvent } from '../src/calendar-decoder';
 
@@ -67,6 +69,8 @@ describe('buildEventLink', () => {
       eid: 'ABC123xyz',
       // Carried alongside the eid: revealing the event means routing to its day first.
       date: new Date('2026-09-15T09:00:00Z'),
+      popout: false,
+      popoutRecognised: true,
     });
   });
 
@@ -75,10 +79,14 @@ describe('buildEventLink', () => {
       accountId: 'acct',
       action: 'reveal',
       eid: 'ABC',
+      popout: false,
+      popoutRecognised: true,
     });
     expect(parseEventLink('magical://event?eid=ABC')).toEqual({
       action: 'reveal',
       eid: 'ABC',
+      popout: false,
+      popoutRecognised: true,
     });
     expect(parseEventLink('magical://date?at=2026-11-01')).toEqual({
       action: 'reveal',
@@ -100,6 +108,8 @@ describe('buildEventLink', () => {
       action: 'reveal',
       eid: 'aG-lsbG8_d29y',
       date: new Date('2026-09-15T09:00:00Z'),
+      popout: false,
+      popoutRecognised: true,
     });
   });
 
@@ -213,6 +223,14 @@ describe('resolveToCalendarUrl', () => {
   });
 });
 
+describe('resolveToEventEditUrl', () => {
+  it('names the account and the event', () => {
+    expect(resolveToEventEditUrl('abc/def', 2)).toBe(
+      'https://calendar.google.com/calendar/u/2/r/eventedit/abc%2Fdef',
+    );
+  });
+});
+
 describe('link actions', () => {
   it('reads the action a link asks for', () => {
     const link = 'magical://event?account=acct&eid=ABC&at=2026-09-15T09:00:00Z&action=yes';
@@ -229,6 +247,40 @@ describe('link actions', () => {
     expect(
       parseEventLink('magical://date?account=acct&at=2026-09-15T09:00:00Z&action=no'),
     ).toBeNull();
+  });
+
+  it('reads an edit link and the window it asks for', () => {
+    const link =
+      'magical://event?account=acct&eid=ABC&at=2026-09-15T09:00:00Z&action=edit&popout=1';
+    expect(parseEventLink(link)).toMatchObject({ action: 'edit', eid: 'ABC', popout: true });
+  });
+
+  it('uses the route default for an unknown popout value and reports it', () => {
+    const link = 'magical://event?account=acct&eid=ABC&action=edit&popout=maybe';
+    expect(parseEventLink(link)).toMatchObject({
+      action: 'edit',
+      popout: false,
+      popoutRecognised: false,
+    });
+  });
+
+  it('does not let an edit link name only a day', () => {
+    expect(
+      parseEventLink('magical://date?account=acct&at=2026-09-15T09:00:00Z&action=edit'),
+    ).toBeNull();
+  });
+});
+
+describe('parsePopout', () => {
+  it('reads 1 and 0, and leaves an omitted value to the route', () => {
+    expect(parsePopout('1', false)).toEqual({ value: true, recognised: true });
+    expect(parsePopout('0', true)).toEqual({ value: false, recognised: true });
+    expect(parsePopout(null, true)).toEqual({ value: true, recognised: true });
+  });
+
+  it('falls back and reports anything else', () => {
+    expect(parsePopout('yes', false)).toEqual({ value: false, recognised: false });
+    expect(parsePopout('', true)).toEqual({ value: true, recognised: false });
   });
 });
 

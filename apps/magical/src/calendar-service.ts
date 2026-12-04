@@ -49,6 +49,7 @@ import {
   eventEid,
   parseEventLink,
   resolveToCalendarUrl,
+  resolveToEventEditUrl,
   type EventLinkAction,
 } from './event-links.js';
 import { loadSettings, type MagicalSettings } from './settings-store.js';
@@ -650,6 +651,8 @@ export class CalendarService {
     ) => Promise<'ok' | 'busy' | 'failed'>,
     /** Ensures a window for a link before its account is looked up. Optional for tests. */
     private ensureWindowForLink?: (accountId?: string) => void,
+    /** Opens one event's editor in a window. Optional for tests. */
+    private editEventInWindow?: (accountId: string, eid: string) => boolean,
   ) {
     const persisted = this.loadState();
     this.notified = persisted.notified;
@@ -1864,7 +1867,7 @@ export class CalendarService {
   private async actOnLinkedEvent(
     accountId: string,
     eid: string,
-    action: Exclude<EventLinkAction, 'reveal'>,
+    action: Exclude<EventLinkAction, 'reveal' | 'edit'>,
     at: Date | undefined,
   ): Promise<string> {
     log.info(
@@ -2113,13 +2116,33 @@ export class CalendarService {
     }
 
     log.info(`Deep link ${target.action} on ${account.id}`);
+    if (target.popoutRecognised === false) {
+      log.warn('Ignoring an unknown popout value on a magical:// event link');
+    }
+
+    if (target.action === 'edit' && target.eid) {
+      if (target.popout) {
+        const opened = this.editEventInWindow?.(account.id, target.eid) ?? false;
+        if (!opened) {
+          log.warn(`Deep link could not open the editor for ${target.eid} on ${account.id}`);
+          return false;
+        }
+        log.info(`Deep link edit on ${account.id}: opened in a window`);
+        return true;
+      }
+
+      const index = this.getAccounts().indexOf(account);
+      this.navigateAccount(account.id, resolveToEventEditUrl(target.eid, index >= 0 ? index : 0));
+      log.info(`Deep link edit on ${account.id}: opened in the account's view`);
+      return true;
+    }
 
     // Answering and deleting go through the same methods a banner button and a popover
     // row use, rather than calling the view driver underneath them. Those methods carry
     // the parts that are easy to lose: an invitation is dropped from the outstanding
     // pile once answered and held rather than dropped when an editor is open, and a
     // deleted event leaves the popover immediately instead of after the next poll.
-    if (target.action !== 'reveal' && target.eid) {
+    if (target.action !== 'reveal' && target.action !== 'edit' && target.eid) {
       const { eid, action } = target;
       void this.actOnLinkedEvent(account.id, eid, action, target.date).then((outcome) =>
         log.info(`Deep link ${action} on ${account.id}: ${outcome}`),

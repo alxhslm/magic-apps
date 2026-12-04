@@ -57,6 +57,13 @@ const POPOUT_CHROME_CSS = `
 export interface EventEditWindowOptions {
   /** The event to edit, or nothing for a new one. */
   eid?: string;
+  /**
+   * A full page to load instead of the eventedit route.
+   *
+   * Used for a prefilled new event, whose fields live in Google's add-to-calendar URL rather
+   * than in an event id. Such a page is not the editor, so it carries no close watcher.
+   */
+  url?: string;
   partition: string;
   accountIndex: number;
   /** The account's address, for the window title. */
@@ -204,7 +211,8 @@ const CLOSE_WITH_EDITOR_SCRIPT = `(() => {
 export function openEventEditWindow(options: EventEditWindowOptions): BrowserWindow {
   const { eid, partition, accountIndex, email, account } = options;
   const base = `${CALENDAR_BASE_URL}/calendar/u/${accountIndex}/r/eventedit`;
-  const url = eid ? `${base}/${encodeURIComponent(eid)}` : base;
+  const url = options.url ?? (eid ? `${base}/${encodeURIComponent(eid)}` : base);
+  const closeWithEditor = options.url === undefined;
 
   // Only events are deduped. Two new-event editors are two drafts, and there is no id to
   // tell them apart.
@@ -259,7 +267,9 @@ export function openEventEditWindow(options: EventEditWindowOptions): BrowserWin
   window.webContents.on('did-finish-load', () => {
     const fallback = eid ? 'Event' : 'Create event';
     void window.webContents.executeJavaScript(titleScript(fallback, email)).catch(() => {});
-    void window.webContents.executeJavaScript(CLOSE_WITH_EDITOR_SCRIPT).catch(() => {});
+    if (closeWithEditor) {
+      void window.webContents.executeJavaScript(CLOSE_WITH_EDITOR_SCRIPT).catch(() => {});
+    }
   });
 
   // The editor's own links are not this window's job. Same split as the account's view: a

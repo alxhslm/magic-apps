@@ -85,6 +85,7 @@ import {
   MAGICAL_PROTOCOL,
   normalizeFeedUrl,
   parseImportLink,
+  parsePopout,
   parseSubscriptionLink,
 } from './event-links.js';
 import { onIcsFile, readIcsFile, watchForIcsFiles } from './ics-handler.js';
@@ -786,6 +787,7 @@ function startCalendarService(): void {
     // link dropped. The account is named so the view that loads is the one the link is
     // about, and the lookup a link does next resolves against the manager this builds.
     (accountId) => ensureWindowForLink(accountId),
+    (accountId, eid) => accounts?.editEventInWindow(accountId, eid) ?? false,
   );
 
   // Calendars are learned from each account's own view, so a first-run account starts
@@ -957,11 +959,19 @@ async function dispatchProtocolUrl(rawUrl: string): Promise<void> {
     if (parsed.hostname === 'create') {
       const templateUrl = eventTemplateUrl(parsed);
       const title = parsed.searchParams.get('text') || undefined;
+      const popoutParam = parsed.searchParams.get('popout');
+      // A prefilled create has to load Google's form, so its default is the account's view;
+      // a blank one keeps the window a widget or the menu bar already asks for.
+      const popout = parsePopout(popoutParam, !templateUrl);
+      if (popoutParam !== null && !popout.recognised) {
+        log.warn(`Ignoring unknown popout value on ${parsed.hostname}: ${popoutParam}`);
+      }
       void handleNewEvent(
         parsed.searchParams.get('account') || undefined,
         true,
         templateUrl ?? undefined,
         title,
+        popout.value,
       );
       return;
     }
@@ -1057,6 +1067,7 @@ async function handleNewEvent(
   external = false,
   templateUrl?: string,
   eventTitle?: string,
+  popout = !templateUrl,
 ): Promise<void> {
   // The menu bar and the widget have no window behind them, and the accounts come from one.
   if (!accounts) createWindow();
@@ -1085,7 +1096,7 @@ async function handleNewEvent(
     applyMenu();
   }
 
-  if (templateUrl) {
+  if (templateUrl && !popout) {
     manager.openInAccount(account.id, templateUrl);
     return;
   }
@@ -1093,8 +1104,12 @@ async function handleNewEvent(
   // A link or a widget asks for an event to be written, not for the account's view to move
   // to its Create form, so it opens the editor in a window. Magimail's compose link answers
   // the same way. The menu's New Event still opens the editor in place.
-  if (external) {
-    manager.editEventInWindow(account.id);
+  if (external && popout) {
+    if (templateUrl) {
+      manager.openNewEventInWindow(account.id, templateUrl);
+    } else {
+      manager.editEventInWindow(account.id);
+    }
     return;
   }
 

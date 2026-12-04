@@ -993,6 +993,29 @@ export class AccountsManager {
   }
 
   /**
+   * Opens a new event's editor in a window of its own, optionally prefilled.
+   *
+   * A prefilled create carries its fields in Google's add-to-calendar URL, so it loads that
+   * page rather than the blank editor. No id means no dedupe, as with two blank creates.
+   */
+  public openNewEventInWindow(accountId: string, templateUrl?: string): boolean {
+    const account = this.accounts.find((a) => a.id === accountId);
+    if (!account) {
+      log.warn(`No account ${accountId} to pop a new event out of`);
+      return false;
+    }
+    const index = this.accounts.indexOf(account);
+    openEventEditWindow({
+      url: templateUrl,
+      partition: account.partition,
+      accountIndex: index >= 0 ? index : 0,
+      email: account.email,
+      account,
+    });
+    return true;
+  }
+
+  /**
    * Shows one event in its own account's view, with its detail panel open.
    *
    * What a banner does when the user clicks its body.

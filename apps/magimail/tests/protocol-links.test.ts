@@ -1,5 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
 
+vi.mock('../src/compose.js', () => ({
+  openDetachedThreadWindow: vi.fn(),
+  openDetachedComposeWindow: vi.fn(),
+  closeAllComposeWindows: vi.fn(),
+}));
+
 vi.mock('electron', () => ({
   app: {
     name: 'Magimail',
@@ -27,7 +33,9 @@ import {
   accountIdFromLink,
   initialThreadFromLink,
   isAllowedGmailNavigationUrl,
+  parsePopout,
 } from '../src/protocol-links.js';
+import { openDetachedThreadWindow } from '../src/compose.js';
 import { dispatchProtocolUrl, MAILBOX_ROUTES } from '../src/main.js';
 
 describe('accountIdFromLink', () => {
@@ -109,6 +117,76 @@ describe('dispatchProtocolUrl', () => {
   it('includes snoozed in MAILBOX_ROUTES', () => {
     expect(MAILBOX_ROUTES.snoozed).toBe('#snoozed');
   });
+
+  it('opens a popped-out thread in its own window without moving the account view', async () => {
+    const mockAccountsManager = {
+      getAccounts: () => [{ id: 'work', partition: 'persist:work' }],
+      getActiveAccountId: () => 'work',
+      performThreadAction: vi.fn(),
+    };
+
+    await dispatchProtocolUrl(
+      'magimail://thread/T1?account=work&popout=1',
+      mockAccountsManager,
+      null,
+    );
+
+    expect(openDetachedThreadWindow).toHaveBeenCalledWith(
+      expect.any(String),
+      'persist:work',
+      'https://mail.google.com/mail/u/0/#inbox/T1',
+      undefined,
+    );
+    expect(mockAccountsManager.performThreadAction).not.toHaveBeenCalled();
+  });
+
+  it('composes in the account view when popout is 0', async () => {
+    const mockAccountsManager = {
+      switchAccount: vi.fn(),
+      triggerComposePopout: vi.fn(),
+      triggerMailAction: vi.fn(),
+    };
+
+    await dispatchProtocolUrl(
+      'magimail://compose?account=work&popout=0',
+      mockAccountsManager,
+      null,
+    );
+
+    expect(mockAccountsManager.triggerMailAction).toHaveBeenCalledWith('compose', 'work');
+    expect(mockAccountsManager.triggerComposePopout).not.toHaveBeenCalled();
+  });
+
+  it('keeps the compose pop-out when popout is omitted or 1', async () => {
+    const mockAccountsManager = {
+      switchAccount: vi.fn(),
+      triggerComposePopout: vi.fn(),
+      triggerMailAction: vi.fn(),
+    };
+
+    await dispatchProtocolUrl('magimail://compose?account=work', mockAccountsManager, null);
+    await dispatchProtocolUrl(
+      'magimail://compose?account=work&popout=1',
+      mockAccountsManager,
+      null,
+    );
+
+    expect(mockAccountsManager.triggerComposePopout).toHaveBeenCalledTimes(2);
+    expect(mockAccountsManager.triggerMailAction).not.toHaveBeenCalled();
+  });
+});
+
+describe('parsePopout', () => {
+  it('reads 1 and 0, and leaves an omitted value to the route', () => {
+    expect(parsePopout('1', false)).toEqual({ value: true, recognised: true });
+    expect(parsePopout('0', true)).toEqual({ value: false, recognised: true });
+    expect(parsePopout(null, true)).toEqual({ value: true, recognised: true });
+  });
+
+  it('falls back and reports anything else', () => {
+    expect(parsePopout('yes', false)).toEqual({ value: false, recognised: false });
+    expect(parsePopout('', true)).toEqual({ value: true, recognised: false });
+  });
 });
 
 describe('initialThreadFromLink', () => {
@@ -131,5 +209,17 @@ describe('initialThreadFromLink', () => {
     ).toBeUndefined();
     expect(initialThreadFromLink('magimail://inbox?account=work')).toBeUndefined();
     expect(initialThreadFromLink('mailto:someone@example.com')).toBeUndefined();
+  });
+
+  it('does not load a popped-out thread into the account view', () => {
+    expect(
+      initialThreadFromLink('magimail://thread/1a227a8772aca690?account=work&popout=1'),
+    ).toBeUndefined();
+    expect(
+      initialThreadFromLink('magimail://thread/1a227a8772aca690?account=work&popout=0'),
+    ).toEqual({
+      threadId: '1a227a8772aca690',
+      url: 'https://mail.google.com/mail/u/0/#inbox/1a227a8772aca690',
+    });
   });
 });
