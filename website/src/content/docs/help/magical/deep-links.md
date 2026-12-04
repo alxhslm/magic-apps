@@ -24,7 +24,7 @@ The `account` parameter accepts either an internal account identifier (such as `
 :::
 
 :::tip[Popped-out event editors]
-Use `popout=1` with `magical://create` or an `action=edit` event link to open the editor in its own window. `popout=0` opens it in the account view; omitting it keeps the route's default. Other event actions ignore `popout` because they do not open an editor.
+Use `popout=1` with `magical://create` or an `action=edit` event link to open the editor in its own window. `popout=0` opens it in the account view. Omitting `popout` on an edit link also opens it in the account view.
 :::
 
 :::tip[Headless background RSVPs]

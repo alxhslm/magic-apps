@@ -25,7 +25,7 @@ The `account` parameter accepts either an internal account identifier (such as `
 :::
 
 :::tip[Opening a window from a link]
-Use `popout=1` to open a thread or compose in its own window, and `popout=0` to use the account view. For compose, omitting `popout` keeps the existing pop-out behaviour. Triage actions ignore `popout` because they open nothing.
+Use `popout=1` to open a thread or compose in its own window, and `popout=0` to use the account view. Omitting `popout` leaves a thread in the account view; on compose it opens the compose window.
 :::
 
 :::tip[Headless background triage]
