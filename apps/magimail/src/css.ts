@@ -1,5 +1,5 @@
 import type { WebContents } from 'electron';
-import { isCustomGSuiteAddOnFrame, labelSelectors } from '@magic-apps/core';
+import { labelSelectors } from '@magic-apps/core';
 import { getDarkModeCss, getLightModeCss } from './dark-mode.js';
 import { domAction, domSelector } from './dom-labels.js';
 
@@ -224,19 +224,6 @@ export function getSubframeDarkModeCss(): string {
  */
 export function getSubframeLightModeCss(): string {
   return getLightModeCss('subframe');
-}
-
-/**
- * The subframe sheet for one child frame.
- *
- * A custom Workspace add-on is left as its author rendered it. Inverting the
- * Marketplace wrapper turned Zoom's header into a light banner and restored its
- * image-based cards to white, because the blanket image counter-invert cannot
- * tell a decorative UI image from a logo or photograph.
- */
-export function getSubframeCssForFrame(url: string, dark: boolean): string {
-  if (isCustomGSuiteAddOnFrame(url)) return '';
-  return dark ? getSubframeDarkModeCss() : getSubframeLightModeCss();
 }
 
 /**

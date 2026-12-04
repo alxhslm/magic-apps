@@ -1,4 +1,4 @@
-import { isCustomGSuiteAddOnFrame, labelSelectors } from '@magic-apps/core';
+import { labelSelectors } from '@magic-apps/core';
 import { domAction, domSelector } from './dom-labels.js';
 
 /**
@@ -361,10 +361,6 @@ img[src*="cleardot"] {
 export function getCalendarSubframeCss(options: CalendarSubframeCssOptions): string {
   const { url, transparent = true, dark = false } = options;
   if (!isCalendarSubframeUrl(url)) return '';
-
-  // A custom Workspace add-on paints its own UI. Inverting the Marketplace wrapper turns its
-  // brand header into a light banner and restores its image-based cards to white.
-  if (isCustomGSuiteAddOnFrame(url)) return '';
 
   // Tasks has its own palette, so it is never inverted. Its full-screen route is
   // the only one that also wants a transparent canvas.

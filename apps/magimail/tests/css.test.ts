@@ -7,7 +7,6 @@ import {
   getHideSidebarCss,
   getSubframeDarkModeCss,
   getSubframeLightModeCss,
-  getSubframeCssForFrame,
   RESTORE_FILTER,
 } from '../src/css.js';
 
@@ -138,18 +137,6 @@ describe('getSubframeDarkModeCss and getSubframeLightModeCss', () => {
     const css = getSubframeLightModeCss();
     expect(css).toContain('img, video, canvas, svg');
     expect(css).toContain('filter: none !important;');
-  });
-
-  it('leaves a custom Workspace add-on as its author rendered it', () => {
-    const url = 'https://addons.gsuite.google.com/u/0/client?origin=https%3A%2F%2Fmail.google.com';
-    expect(getSubframeCssForFrame(url, true)).toBe('');
-    expect(getSubframeCssForFrame(url, false)).toBe('');
-  });
-
-  it('still styles a Google companion frame', () => {
-    const url = 'https://keep.google.com/u/0/companion';
-    expect(getSubframeCssForFrame(url, true)).toBe(getSubframeDarkModeCss());
-    expect(getSubframeCssForFrame(url, false)).toBe(getSubframeLightModeCss());
   });
 });
 
