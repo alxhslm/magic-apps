@@ -202,6 +202,8 @@ describe('getCalendarCss', () => {
 
 describe('getCalendarSubframeCss', () => {
   const tasks = 'https://tasks.google.com/embed/?origin=https%3A%2F%2Fcalendar.google.com';
+  const tasksFullscreen =
+    'https://tasks.google.com/embed/fullscreen/?origin=https%3A%2F%2Fcalendar.google.com';
   const keep = 'https://keep.google.com/u/0/companion?origin=https%3A%2F%2Fcalendar.google.com';
   const contacts =
     'https://contacts.google.com/widget/companion?origin=https%3A%2F%2Fcalendar.google.com';
@@ -213,11 +215,26 @@ describe('getCalendarSubframeCss', () => {
     expect(selectors).not.toMatch(/(^|[\s,>])\.[a-zA-Z][\w-]*/m);
   });
 
-  it('clears the Tasks embed body, its empty wrapper and the navigation panel', () => {
-    // The transparent canvas is white in dark mode until the colour scheme is
-    // declared; body, the empty-id wrapper and the navigation panel are the
-    // opaque layers.
+  it('declares the colour scheme for both Tasks routes', () => {
+    expect(getCalendarSubframeCss({ url: tasks, transparent: true })).toContain(
+      'color-scheme: light dark',
+    );
+    expect(getCalendarSubframeCss({ url: tasksFullscreen, transparent: true })).toContain(
+      'color-scheme: light dark',
+    );
+  });
+
+  it('keeps the side-panel Tasks surface, which clearing left with no background', () => {
     const css = getCalendarSubframeCss({ url: tasks, transparent: true });
+    expect(css).not.toContain('background: transparent');
+    expect(css).not.toContain('data-task-list-id');
+  });
+
+  it('clears the full-screen Tasks embed for vibrancy', () => {
+    // The full-screen canvas is white in dark mode until the colour scheme is
+    // declared; body, the empty-id wrapper and the navigation panel are the
+    // opaque layers that block the window material.
+    const css = getCalendarSubframeCss({ url: tasksFullscreen, transparent: true });
     expect(css).toContain('color-scheme: light dark');
     expect(css).toContain('html, body');
     expect(css).toContain('div[data-task-list-id=""]');
@@ -225,8 +242,10 @@ describe('getCalendarSubframeCss', () => {
     expect(css).not.toMatch(/\[data-task-list-id\]:not/);
   });
 
-  it('returns empty string for Tasks when transparency is off', () => {
-    expect(getCalendarSubframeCss({ url: tasks, transparent: false })).toBe('');
+  it('keeps the full-screen Tasks surface when transparency is off', () => {
+    const css = getCalendarSubframeCss({ url: tasksFullscreen, transparent: false });
+    expect(css).toContain('color-scheme: light dark');
+    expect(css).not.toContain('background: transparent');
   });
 
   it('does not invert Tasks, which already paints its own dark palette', () => {

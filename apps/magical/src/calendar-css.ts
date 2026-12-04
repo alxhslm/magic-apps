@@ -282,16 +282,24 @@ export interface CalendarSubframeCssOptions {
 }
 
 /**
- * Subframe stylesheet injected into the Tasks embed (tasks.google.com), which
- * the top-frame rules cannot reach. Its transparent canvas renders white in
- * dark mode until the colour scheme is declared. Clears the three opaque layers
- * (body, the empty data-task-list-id wrapper and the navigation panel) without
- * touching the selected list's highlight or the task card.
+ * The Tasks embed needs the colour scheme declared in every route. Without it
+ * its canvas renders white in dark mode, and the side panel is the route that
+ * is on screen most of the time.
  */
-const SUBFRAME_TRANSPARENT_CSS = `
+const SUBFRAME_TASKS_SCHEME_CSS = `
 html {
   color-scheme: light dark;
 }
+`;
+
+/**
+ * The full-screen Tasks route is the one that shows window vibrancy. Clearing
+ * the embed's opaque layers (body, the empty data-task-list-id wrapper and the
+ * navigation panel) lets the material through without touching the selected
+ * list's highlight or the task card. The side-panel Tasks route keeps its own
+ * surface: clearing it there left the panel with no background of its own.
+ */
+const SUBFRAME_TRANSPARENT_CSS = `
 html, body {
   background: transparent !important;
 }
@@ -354,9 +362,13 @@ export function getCalendarSubframeCss(options: CalendarSubframeCssOptions): str
   const { url, transparent = true, dark = false } = options;
   if (!isCalendarSubframeUrl(url)) return '';
 
-  // Tasks has its own palette; its only injected rule is the transparency one.
+  // Tasks has its own palette, so it is never inverted. Its full-screen route is
+  // the only one that also wants a transparent canvas.
   if (url.startsWith('https://tasks.google.com/')) {
-    return transparent ? SUBFRAME_TRANSPARENT_CSS : '';
+    const fullscreen = url.includes('/embed/fullscreen/');
+    return transparent && fullscreen
+      ? `${SUBFRAME_TASKS_SCHEME_CSS}\n${SUBFRAME_TRANSPARENT_CSS}`
+      : SUBFRAME_TASKS_SCHEME_CSS;
   }
 
   return dark ? SUBFRAME_DARK_CSS : '';
