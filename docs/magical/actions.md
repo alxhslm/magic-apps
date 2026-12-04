@@ -283,8 +283,10 @@ that is not on screen. Calendar acts on them: the click that opened a detail pan
 reported `isTrusted === false`. The effect check after each click is still the only proof Calendar
 acted, because an element click also fires when an overlay covers the control. No control is known
 to need a coordinate click; one that is measured to ignore a synthetic click keeps its
-`sendInputEvent` click with the measurement written beside it. `chipSelector` covers the id forms a
-chip carries, including the `ttb_` prefix a task adds and the working-location form.
+`sendInputEvent` click with the measurement written beside it. Measured on an installed build with
+`--force-dom-actions`: Delete, RSVP Yes, RSVP No and task complete each confirmed after
+`node.click()`, in 251 ms, 252 ms, 254 ms and 683 ms. `chipSelector` covers the id forms a chip
+carries, including the `ttb_` prefix a task adds and the working-location form.
 
 An event's own detail panel carries its id too, so the panel answers a chip lookup as well as the chip
 does. An event whose panel is already open is therefore acted on through that panel: its controls
