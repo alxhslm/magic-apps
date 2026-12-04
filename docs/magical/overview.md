@@ -234,10 +234,12 @@ application tracks CSS `prefers-color-scheme`, so Magical only has to drive that
 
 The companion rail is the exception. Keep, Contacts and Maps load in their own frames and paint a
 light palette even when they report `prefers-color-scheme: dark`, so `getCalendarSubframeCss` inverts
-those frames and counter-inverts their images, SVGs, sprites and map tiles. Tasks is left alone: its
-embed declares a colour scheme and paints its own dark surface. The same sheet is re-applied to an
-open panel when the appearance changes, because `reinjectCss` walks the account view's child frames
-after it re-injects the Calendar page.
+their documents and counter-inverts their images, SVGs, sprites and map tiles. The sheet is not tied
+to a list of Google hosts: any http(s) child frame receives it, so a new Google app or a third-party
+add-on is covered without a code change. Tasks is left alone because its embed declares a colour
+scheme and paints its own dark surface, and any other frame that declares a dark colour scheme is
+left to paint itself. The same sheet is re-applied to an open panel when the appearance changes,
+because `reinjectCss` walks the account view's child frames after it re-injects the Calendar page.
 
 ## Navigation rules
 

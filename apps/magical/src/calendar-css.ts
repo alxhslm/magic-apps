@@ -263,21 +263,13 @@ export function getCalendarCss(options: CalendarCssOptions = {}): string {
 }
 
 /**
- * The Google apps that load inside Calendar's companion rail. Anything else in a
- * child frame — the apps launcher, a third-party add-on — is left untouched.
- * Maps has two hosts because a location click loads a place card rather than the
- * companion home page.
+ * Any http(s) document in a child frame can be a companion app. The rail is not
+ * limited to the Google apps that exist today: a new Google app and a
+ * third-party add-on both arrive the same way, so the URL is not an allowlist.
+ * Non-document frames — `about:blank`, `data:`, devtools — are left alone.
  */
-const COMPANION_FRAME_PREFIXES = [
-  'https://tasks.google.com/',
-  'https://keep.google.com/',
-  'https://contacts.google.com/',
-  'https://www.google.com/maps/',
-  'https://maps.google.com/',
-] as const;
-
-export function isCalendarCompanionFrame(url: string): boolean {
-  return COMPANION_FRAME_PREFIXES.some((prefix) => url.startsWith(prefix));
+export function isCalendarSubframeUrl(url: string): boolean {
+  return url.startsWith('https://') || url.startsWith('http://');
 }
 
 export interface CalendarSubframeCssOptions {
@@ -317,10 +309,12 @@ const SUBFRAME_RESTORE_FILTER =
   'saturate(0.909091) contrast(1.176471) brightness(0.833333) hue-rotate(180deg) invert(1)';
 
 /**
- * Dark appearance for Keep, Contacts and Maps, none of which serves a dark
- * palette in its companion embed even though all three report
- * `prefers-color-scheme: dark`. Tasks is excluded: it declares a colour scheme
- * and paints its own dark surface, so inverting it would make it light.
+ * Dark appearance for a companion frame. Keep, Contacts and Maps are the known
+ * examples, but the sheet is not tied to their hosts: a new Google app or a
+ * third-party add-on receives the same rules. Tasks is excluded in code because
+ * it declares a colour scheme and paints its own dark surface, so inverting it
+ * would make it light. The injector also skips any other frame that declares a
+ * dark colour scheme.
  *
  * The white background is applied before the invert so a transparent body —
  * Contacts and Maps both use one — becomes opaque black rather than showing the
@@ -358,7 +352,7 @@ img[src*="cleardot"] {
 
 export function getCalendarSubframeCss(options: CalendarSubframeCssOptions): string {
   const { url, transparent = true, dark = false } = options;
-  if (!isCalendarCompanionFrame(url)) return '';
+  if (!isCalendarSubframeUrl(url)) return '';
 
   // Tasks has its own palette; its only injected rule is the transparency one.
   if (url.startsWith('https://tasks.google.com/')) {

@@ -33,11 +33,7 @@ import {
 } from './constants.js';
 import { layoutCalendarView, SIDEBAR_WIDTH } from './window-layout.js';
 import { uiString } from './strings.js';
-import {
-  getCalendarCss,
-  getCalendarSubframeCss,
-  isCalendarCompanionFrame,
-} from './calendar-css.js';
+import { getCalendarCss, getCalendarSubframeCss, isCalendarSubframeUrl } from './calendar-css.js';
 import { decodeEid } from './event-links.js';
 import { isEditableEid, openEventEditWindow } from './event-edit-window.js';
 import { isInternalUrl, openExternalUrl, withoutQuery } from './links.js';
@@ -584,19 +580,27 @@ export class AccountsManager {
   }
 
   /**
-   * Injects the companion stylesheet into one child frame. Only Google's own
-   * companion apps are touched; the apps menu and third-party add-ons share the
-   * event but have no business with this sheet. An empty sheet is written rather
-   * than skipped, so switching back to light clears an open panel's dark rules.
+   * Injects the companion stylesheet into one child frame. Any http(s) frame is
+   * fair game, so a new Google app or a third-party add-on is covered without a
+   * list to keep current. Tasks and a frame that declares a dark colour scheme
+   * paint themselves and are left alone. An empty sheet is written rather than
+   * skipped, so switching back to light clears an open panel's dark rules.
    */
   private async injectSubframeCss(frame: WebFrameMain): Promise<void> {
-    if (frame.isDestroyed() || !isCalendarCompanionFrame(frame.url)) return;
+    if (frame.isDestroyed() || !isCalendarSubframeUrl(frame.url)) return;
+
+    const dark = nativeTheme.shouldUseDarkColors;
+    const tasks = frame.url.startsWith('https://tasks.google.com/');
     const css = getCalendarSubframeCss({
       url: frame.url,
       transparent: loadSettings().transparentBackground,
-      dark: nativeTheme.shouldUseDarkColors,
+      dark,
     });
-    const code = `(()=>{try{let s=document.getElementById('magical-subframe-styles');if(!s){s=document.createElement('style');s.id='magical-subframe-styles';(document.head||document.documentElement).appendChild(s);}s.textContent=${JSON.stringify(css)};}catch(e){}})()`;
+    const skipIfDeclaresDark =
+      dark && !tasks
+        ? `if ((getComputedStyle(document.documentElement).colorScheme || '').includes('dark')) { s.textContent = ''; return; }`
+        : '';
+    const code = `(()=>{try{let s=document.getElementById('magical-subframe-styles');if(!s){s=document.createElement('style');s.id='magical-subframe-styles';(document.head||document.documentElement).appendChild(s);}${skipIfDeclaresDark}s.textContent=${JSON.stringify(css)};}catch(e){}})()`;
     try {
       await frame.executeJavaScript(code);
     } catch {

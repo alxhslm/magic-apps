@@ -3,7 +3,7 @@ import {
   getCalendarCss,
   getCalendarSubframeCss,
   getEditorCss,
-  isCalendarCompanionFrame,
+  isCalendarSubframeUrl,
 } from '../src/calendar-css.js';
 
 describe('getCalendarCss', () => {
@@ -239,6 +239,8 @@ describe('getCalendarSubframeCss', () => {
     ['Keep', keep],
     ['Contacts', contacts],
     ['Maps', maps],
+    ['a new Google app', 'https://meet.google.com/companion'],
+    ['a third-party add-on', 'https://example.com/addon'],
   ])('inverts %s in dark appearance', (_name, url) => {
     const css = getCalendarSubframeCss({ url, transparent: true, dark: true });
     expect(css).toContain('filter: invert(1) hue-rotate(180deg)');
@@ -250,29 +252,31 @@ describe('getCalendarSubframeCss', () => {
     expect(css).toContain('filter: none !important');
   });
 
-  it('leaves the same panels untouched in light appearance', () => {
+  it('leaves subframes untouched in light appearance', () => {
     expect(getCalendarSubframeCss({ url: keep, transparent: true, dark: false })).toBe('');
     expect(getCalendarSubframeCss({ url: contacts, transparent: true, dark: false })).toBe('');
     expect(getCalendarSubframeCss({ url: maps, transparent: true, dark: false })).toBe('');
-  });
-
-  it('recognises Google companion frames only', () => {
-    expect(isCalendarCompanionFrame(tasks)).toBe(true);
-    expect(isCalendarCompanionFrame(keep)).toBe(true);
-    expect(isCalendarCompanionFrame(contacts)).toBe(true);
-    expect(isCalendarCompanionFrame(maps)).toBe(true);
-    expect(isCalendarCompanionFrame('https://maps.google.com/maps?q=London')).toBe(true);
-
-    // The apps launcher, a third-party add-on and the Calendar page itself are
-    // not companion apps and must not be styled.
-    expect(isCalendarCompanionFrame('https://ogs.google.com/u/0/widget/app')).toBe(false);
-    expect(isCalendarCompanionFrame('https://example.com/addon')).toBe(false);
-    expect(isCalendarCompanionFrame('https://calendar.google.com/calendar/u/0/r')).toBe(false);
-  });
-
-  it('returns empty string for a frame that is not a companion app', () => {
     expect(
-      getCalendarSubframeCss({ url: 'https://example.com/addon', transparent: true, dark: true }),
+      getCalendarSubframeCss({
+        url: 'https://example.com/addon',
+        transparent: true,
+        dark: false,
+      }),
     ).toBe('');
+  });
+
+  it('accepts any http(s) document, not a fixed list of Google apps', () => {
+    expect(isCalendarSubframeUrl(tasks)).toBe(true);
+    expect(isCalendarSubframeUrl(keep)).toBe(true);
+    expect(isCalendarSubframeUrl('https://meet.google.com/companion')).toBe(true);
+    expect(isCalendarSubframeUrl('https://example.com/addon')).toBe(true);
+    expect(isCalendarSubframeUrl('http://localhost:3000/addon')).toBe(true);
+  });
+
+  it('ignores frames that are not documents', () => {
+    expect(isCalendarSubframeUrl('about:blank')).toBe(false);
+    expect(isCalendarSubframeUrl('data:text/html,hello')).toBe(false);
+    expect(isCalendarSubframeUrl('devtools://devtools/bundled/inspector.html')).toBe(false);
+    expect(getCalendarSubframeCss({ url: 'about:blank', transparent: true, dark: true })).toBe('');
   });
 });
