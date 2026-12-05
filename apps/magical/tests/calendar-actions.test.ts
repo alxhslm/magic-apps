@@ -179,6 +179,7 @@ describe('DomCalendarActionDriver', () => {
     viewMode: () => 'calendar',
     viewFor: () => undefined,
     withActionLock: (_accountId, _label, run) => run(),
+    withAccountOnScreen: async () => () => {},
     wake: async () => ({ view: fakeView, release: () => {} }),
     waitForPage: async () => true,
     openEditorWindow: () => true,
@@ -195,6 +196,24 @@ describe('DomCalendarActionDriver', () => {
     await driver.performRsvp(undefined, 'acc-1', 'eid-1', 'yes', startTime);
 
     expect(withActionLock).toHaveBeenCalledWith('acc-1', 'rsvp:yes', expect.any(Function));
+  });
+
+  it('asks the host to put the account on screen for a panel action, but not for a reveal', async () => {
+    const release = vi.fn();
+    const withAccountOnScreen = vi.fn(async () => release);
+    const { DomCalendarActionDriver } = await import('../src/calendar-actions/dom-driver.js');
+    const driver = new DomCalendarActionDriver(host({ withAccountOnScreen }));
+
+    await driver.performRsvp(undefined, 'acc-1', 'eid-1', 'yes', startTime);
+    await driver.deleteEvent(undefined, 'acc-1', 'eid-1', startTime);
+    await driver.setTaskCompleted(undefined, 'acc-1', 'eid-1', startTime, true);
+    expect(withAccountOnScreen).toHaveBeenCalledTimes(3);
+    expect(withAccountOnScreen).toHaveBeenCalledWith('acc-1');
+    expect(release).toHaveBeenCalledTimes(3);
+
+    withAccountOnScreen.mockClear();
+    await driver.revealEvent(undefined, 'acc-1', 'eid-1', startTime);
+    expect(withAccountOnScreen).not.toHaveBeenCalled();
   });
 
   it('fails without waking a view when the account is gone', async () => {

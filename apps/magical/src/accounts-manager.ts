@@ -143,6 +143,11 @@ export class AccountsManager {
   /** Serialisation queues for background actions per account, avoiding overlapping DOM mutations. */
   private actionQueues = new Map<string, Promise<unknown>>();
   /**
+   * Serialises the panel actions that put an account on screen: one window shows one
+   * account, so concurrent actions would switch it out from under each other.
+   */
+  private onScreenActionQueue: Promise<unknown> = Promise.resolve();
+  /**
    * The disposer for each account's calendar-id observer.
    *
    * The listener sits on the partition's session, which outlives the account: without
@@ -268,6 +273,7 @@ export class AccountsManager {
         viewFor: (accountId) => this.pool.view(accountId),
         withActionLock: (accountId, label, run) =>
           this.withAccountActionLock(accountId, label, run),
+        withAccountOnScreen: (accountId) => this.withAccountOnScreen(accountId),
         wake: (accountId, waitForLoad, destinationDate) =>
           this.wakeAccountForAction(accountId, waitForLoad, destinationDate),
         waitForPage: (view, timeoutMs) => this.waitForPage(view, timeoutMs),
@@ -830,6 +836,65 @@ export class AccountsManager {
         this.actionQueues.delete(accountId);
       }
     }
+  }
+
+  /**
+   * Puts an account on screen for a panel action, and returns the undo.
+   *
+   * Calendar animates the event panel in, and a page that is not on screen runs no
+   * animation frames: a background view clicks the chip and then waits for a control that
+   * never renders. A hidden window's page is hidden too, so the window is shown without
+   * focus first. The sync API is the normal path, so this is rare. A failure is logged and
+   * leaves the action to fail on the page it has.
+   */
+  private async withAccountOnScreen(accountId: string): Promise<() => void> {
+    try {
+      return await this.bringOnScreenForPanelAction(accountId);
+    } catch (err) {
+      log.warn(`Could not bring ${accountId} on screen for its panel action: ${err}`);
+      return () => {};
+    }
+  }
+
+  private async bringOnScreenForPanelAction(accountId: string): Promise<() => void> {
+    const previous = this.onScreenActionQueue;
+    let releaseQueue: () => void = () => {};
+    const current = new Promise<void>((resolve) => {
+      releaseQueue = resolve;
+    });
+    this.onScreenActionQueue = previous.then(() => current).catch(() => current);
+    await previous.catch(() => {});
+
+    const previousAccountId = this.activeAccountId;
+    const wasActive = accountId === previousAccountId;
+    const windowWasVisible = this.pool.isWindowVisible();
+    let switched = false;
+
+    try {
+      if (!windowWasVisible) this.mainWindow.showInactive();
+      // Even the active account's view may have been released while the window was hidden.
+      this.switchAccount(accountId);
+      switched = this.activeAccountId === accountId;
+    } catch (err) {
+      releaseQueue();
+      throw err;
+    }
+
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      try {
+        // Leave the user where they are if they switched during the action.
+        const userMovedOn = switched && this.activeAccountId !== accountId;
+        if (!wasActive && switched && !userMovedOn) this.switchAccount(previousAccountId);
+        if (!windowWasVisible && !userMovedOn && this.pool.isWindowVisible()) {
+          this.mainWindow.hide();
+        }
+      } finally {
+        releaseQueue();
+      }
+    };
   }
 
   /**
