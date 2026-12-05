@@ -173,11 +173,11 @@ agenda to scroll. The companion sidebar does the same.
 
 ### Month header
 
-`model.displayedMonthTitle` sits on the left with a chevron that toggles `isCalendarCollapsed` through
-`tray.setCalendarCollapsed`, persisted in settings. Clicking the title calls `jumpToToday()`, which
-scrolls the agenda to the now rule rather than to the top of the day, where the morning's finished
-meetings are. The chevrons call `previousMonth()` and `nextMonth()`, each asking for `tray.ensureRange`
-when the new month falls outside the cached range.
+`model.displayedMonthTitle` sits on the left, with a disclosure chevron before it that toggles
+`isCalendarCollapsed` through `tray.setCalendarCollapsed`, persisted in settings. Clicking the title
+calls `jumpToToday()`, which scrolls the agenda to the now rule rather than to the top of the day,
+where the morning's finished meetings are. The arrows on the right call `previousMonth()` and
+`nextMonth()`, each asking for `tray.ensureRange` when the new month falls outside the cached range.
 
 ### Agenda
 

@@ -99,8 +99,9 @@ For high-level views where fitting a calendar grid into 280pt is impractical, th
 compact Fantastical-style layout:
 
 - **`MiniMonthGridView`**: A compact month calendar displaying day numbers, selection highlights,
-  and event density dots. The grid shows the month Google Calendar is showing. Clicking the
-  disclosure chevron collapses the grid to give more vertical space to the agenda.
+  and event density dots. The grid shows the month Google Calendar is showing. The disclosure
+  chevron before the month title collapses the grid to give more vertical space to the agenda. It is
+  a separate control from the title, which in Schedule view returns to Google Calendar's date.
 - **`ScheduleAgendaView`**: A vertically scrollable list of upcoming events grouped by date. In
   Month view the list is bounded to the days the grid draws, including the leading and trailing
   weeks; in Schedule view it is the continuous agenda. Its event times and dates follow the Mac's
@@ -139,8 +140,10 @@ When Google Calendar is in Week view, the sidebar shows:
 
 - **`WeekScrubberView`**: A horizontal bar of seven day pills, running from Google Calendar's
   first weekday for that account to the day before it. Each pill
-  renders the day initial, date numeral, event density dots, a filled accent disc for Today, and a
-  selection outline for the active day. One horizontal swipe moves one day, and the gesture stops at
+  renders the weekday, date numeral, event density dots, a filled accent disc for Today, and a
+  selection outline for the active day. Seven pills share the card, so the weekday is the single
+  initial Google Calendar prints over its own columns; 4-Day view draws the same pills four at a
+  time and has the width for `SAT`. One horizontal swipe moves one day, and the gesture stops at
   the edge of the week Google Calendar is showing: the sidebar moves inside Calendar's range, it does
   not move Calendar to another week. A horizontal scroll over the card belongs to the sidebar only;
   the window-wide navigation monitor leaves it alone, so the same swipe cannot also change the period
@@ -151,7 +154,8 @@ When Google Calendar is in Week view, the sidebar shows:
 
 When Google Calendar is in Day view, the sidebar displays:
 
-- **Day header**: The full date for the day Google Calendar is showing.
+- **Day header**: The month and year, then the date disc with the weekday beside it. The full date
+  is not repeated under the weekday: the month and year above already carry it.
 - **Day agenda**: A vertically scrollable agenda displaying the active day's events.
 
 ## Today highlight and Now indicator

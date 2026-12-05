@@ -50,6 +50,11 @@ public enum TrayPopoverMetrics {
     }
 }
 
+/// The size of the title naming the range on screen, in the tray and in the sidebar's three modes.
+enum HeaderTitleStyle {
+    static let size: CGFloat = 13.0
+}
+
 // MARK: - Account Bar
 
 /// A solid vertical bar in an account's colour, for the menu bar title.
