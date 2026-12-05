@@ -92,10 +92,8 @@ describe('getCalendarCss', () => {
   });
 
   it('inverts only the side-panel content, not the rail or its reopen arrow', () => {
-    // The side panel is filtered as one surface, so the companion app inverts like
-    // Magimail. Only a region holding a document is the panel: the rail and the
-    // wrapper around the reopen arrow carry no iframe and already paint dark, and
-    // inverting the arrow left a black chevron on a light pill.
+    // Only a region holding a document is the panel; the rail and its reopen arrow
+    // already paint dark.
     const dark = getCalendarCss({ dark: true });
     expect(dark).toContain('body:not(:has([role="tab"][aria-selected="true"]');
     expect(dark).toContain('[data-keeps-details-open]:has(iframe):not(:has([role="tablist"]))');
