@@ -46,13 +46,7 @@ export interface DomActionHost {
 
   /**
    * Puts the account on screen for an action that opens the event panel, and returns the
-   * undo.
-   *
-   * Calendar animates the panel in, and a page that is not on screen runs no animation
-   * frames, so a chip click in a background view lands but the panel never renders. The
-   * host brings the account forward and puts the previous account and window state back. It
-   * returns a no-op when it cannot bring the account forward, and the action then fails on
-   * the page it has.
+   * undo. Returns a no-op when it cannot.
    */
   withAccountOnScreen(accountId: string): Promise<() => void>;
 
