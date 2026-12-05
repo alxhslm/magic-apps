@@ -74,8 +74,8 @@ vi.mock('electron', () => {
         removeInsertedCSS: vi.fn().mockResolvedValue(undefined),
         setWindowOpenHandler: vi.fn(),
         executeJavaScript: vi.fn().mockImplementation((script: string) => {
-          // A Calendar page the action drivers can work against, so a test that does not
-          // care about a particular script does not have to answer every one of them.
+          // A Calendar page the drivers can work against, so a test answers only the scripts
+          // it cares about.
           if (script.includes('eventedit')) return Promise.resolve(false);
           if (script.includes('location.pathname + location.search')) {
             return Promise.resolve('/calendar/u/0/r/week/2026/9/14');
@@ -290,8 +290,8 @@ describe('AccountsManager in Magical', () => {
       const outcome = await manager.performRsvp(ACCOUNT_B, 'EID_123', 'yes', new Date(2026, 8, 17));
       expect(outcome).toBe('ok');
 
-      // The fallback puts the account on screen before it drives the page, so the view
-      // is built by the switch rather than by the wake behind it.
+      // The fallback puts the account on screen first, so the switch builds the view, not the
+      // wake behind it.
       const viewB = viewFor('persist:magical_work');
       expect(viewB).toBeDefined();
       expect(viewB!.webContents.loadURL).toHaveBeenCalledWith(
@@ -334,8 +334,8 @@ describe('AccountsManager in Magical', () => {
 
       expect(await rsvpPromise).toBe('ok');
       expect(viewA.webContents.loadURL).toHaveBeenCalled();
-      // A hidden window's page is hidden too, so the fallback shows it without focus and
-      // hides it again when the action is done.
+      // A hidden window's page is hidden too, so the fallback shows it without focus, then
+      // hides it again.
       expect(win.showInactive).toHaveBeenCalled();
       expect(win.hide).toHaveBeenCalled();
 
