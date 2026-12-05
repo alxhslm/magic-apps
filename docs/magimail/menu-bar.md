@@ -100,17 +100,11 @@ The single fixed width and the content-driven height are the shared popover rule
 
 ### The list header
 
-The list's header row is drawn whether or not anything is waiting: `RECENT` at the leading edge, and,
-when nothing is unread, a green tick and "All caught up" at the trailing edge. Keeping the row always
-present is what stops the list moving when the last unread thread is read, so the confirmation is an
-accessory on a row that already exists rather than a card above the list. The title still describes
-the rows, which is what a header is for, and the status takes the trailing position macOS gives a
-group header's accessory.
-
-The status is suppressed whenever an exception banner is up — offline, blocked, or waiting on a
-sign-in — because that banner already explains a short list and the confirmation would contradict it.
-Under the unread filter it gives way to the empty list's "No unread messages", which says the same
-thing where the space is.
+`RECENT` is drawn whether or not anything is waiting, with a green tick and "All caught up" at its
+trailing end when nothing is unread; the title keeps describing the rows, and the status sits where a
+group header's accessory goes. The row never moves, so reading the last unread thread changes only
+that trailing end. The status is hidden while an exception banner is up, and under the unread filter
+the empty list says "No unread messages" instead.
 
 ### Account filter menu
 
