@@ -56,6 +56,23 @@ struct SidebarModelTests {
         #expect(selectedDays.first?.id == "2026-10-14")
     }
 
+    @Test func fourDayPillsCarryThreeLetterWeekdaysAndWeekPillsOneLetter() throws {
+        let model = SidebarModel()
+        let df = DateFormatter()
+        df.dateFormat = "yyyy-MM-dd"
+        df.timeZone = .current
+        let anchor = try #require(df.date(from: "2026-10-14"))
+
+        // Four pills have the width for the abbreviation; seven do not, and the single initial
+        // is what Google Calendar prints over its own columns.
+        model.setViewMode(.fourDay, anchor: anchor)
+        #expect(model.currentWeekDays.map(\.weekdayLabel) == ["WED", "THU", "FRI", "SAT"])
+
+        model.setViewMode(.week, anchor: anchor)
+        #expect(model.currentWeekDays.count == 7)
+        #expect(model.currentWeekDays.allSatisfy { $0.weekdayLabel.count == 1 })
+    }
+
     @Test func setViewModeDay() throws {
         let model = SidebarModel()
         let df = DateFormatter()

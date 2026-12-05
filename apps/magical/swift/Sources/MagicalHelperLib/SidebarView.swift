@@ -17,7 +17,8 @@ public enum SidebarViewMode: String, Sendable {
 public struct WeekDayItem: Identifiable, Equatable, Sendable {
     public let id: String
     public let date: Date
-    public let dayLetter: String
+    /// The weekday above the numeral: a single initial in Week, an abbreviation in 4-Day.
+    public let weekdayLabel: String
     public let dayNumber: String
     public let isToday: Bool
     public let isSelected: Bool
@@ -26,7 +27,7 @@ public struct WeekDayItem: Identifiable, Equatable, Sendable {
     public init(
         id: String,
         date: Date,
-        dayLetter: String,
+        weekdayLabel: String,
         dayNumber: String,
         isToday: Bool,
         isSelected: Bool,
@@ -34,7 +35,7 @@ public struct WeekDayItem: Identifiable, Equatable, Sendable {
     ) {
         self.id = id
         self.date = date
-        self.dayLetter = dayLetter
+        self.weekdayLabel = weekdayLabel
         self.dayNumber = dayNumber
         self.isToday = isToday
         self.isSelected = isSelected
@@ -350,9 +351,15 @@ public final class SidebarModel: ObservableObject {
         keyFormatter.dateFormat = "yyyy-MM-dd"
         keyFormatter.timeZone = .current
 
-        let letterFormatter = DateFormatter()
-        letterFormatter.dateFormat = "EEEEE"
-        letterFormatter.timeZone = .current
+        // Week draws seven pills, so it takes the single initial Google Calendar prints over
+        // its own narrow columns. Four days leave room for the abbreviation.
+        let initialFormatter = DateFormatter()
+        initialFormatter.dateFormat = "EEEEE"
+        initialFormatter.timeZone = .current
+
+        let abbreviatedFormatter = DateFormatter()
+        abbreviatedFormatter.dateFormat = "EEE"
+        abbreviatedFormatter.timeZone = .current
 
         let numberFormatter = DateFormatter()
         numberFormatter.dateFormat = "d"
@@ -370,7 +377,7 @@ public final class SidebarModel: ObservableObject {
                 items.append(WeekDayItem(
                     id: key,
                     date: dayDate,
-                    dayLetter: letterFormatter.string(from: dayDate),
+                    weekdayLabel: abbreviatedFormatter.string(from: dayDate).uppercased(),
                     dayNumber: numberFormatter.string(from: dayDate),
                     isToday: isToday,
                     isSelected: isSelected,
@@ -392,7 +399,7 @@ public final class SidebarModel: ObservableObject {
                 items.append(WeekDayItem(
                     id: key,
                     date: dayDate,
-                    dayLetter: letterFormatter.string(from: dayDate),
+                    weekdayLabel: initialFormatter.string(from: dayDate),
                     dayNumber: numberFormatter.string(from: dayDate),
                     isToday: isToday,
                     isSelected: isSelected,
@@ -451,7 +458,7 @@ public struct SidebarDayPillView: View {
     public var body: some View {
         Button(action: { model.selectDate(item.date) }) {
             VStack(spacing: 2) {
-                Text(item.dayLetter)
+                Text(item.weekdayLabel)
                     .font(.system(size: 9.5, weight: .semibold))
                     .foregroundStyle(item.isSelected ? .primary : .tertiary)
 
@@ -615,10 +622,6 @@ public struct DayCompanionHeaderView: View {
         return formatter.string(from: model.selectedDate).uppercased()
     }
 
-    private var fullDateText: String {
-        TimeDisplay.dateFormatter(template: "yMMMMd").string(from: model.selectedDate)
-    }
-
     private var selectedDayDots: [Color] {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd"
@@ -649,38 +652,33 @@ public struct DayCompanionHeaderView: View {
 
             // Focused single day header aligning with Google Calendar day column header
             HStack(alignment: .center, spacing: 10) {
-                HStack(spacing: 10) {
-                    ZStack {
-                        if isToday {
-                            Circle()
-                                .fill(Color.blue)
-                                .frame(width: 32, height: 32)
-                            Text(dayNumber)
-                                .font(.system(size: 14, weight: .bold))
-                                .foregroundStyle(.white)
-                        } else {
-                            Circle()
-                                .fill(Color.blue.opacity(0.15))
-                                .frame(width: 32, height: 32)
-                            Circle()
-                                .strokeBorder(Color.blue.opacity(0.6), lineWidth: 1.2)
-                                .frame(width: 32, height: 32)
-                            Text(dayNumber)
-                                .font(.system(size: 14, weight: .bold))
-                                .foregroundStyle(Color.blue)
-                        }
-                    }
-                    .frame(width: 32, height: 32)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(weekdayName)
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(isToday ? Color.blue : .secondary)
-                        Text(fullDateText)
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(.tertiary)
+                ZStack {
+                    if isToday {
+                        Circle()
+                            .fill(Color.blue)
+                            .frame(width: 32, height: 32)
+                        Text(dayNumber)
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(.white)
+                    } else {
+                        Circle()
+                            .fill(Color.blue.opacity(0.15))
+                            .frame(width: 32, height: 32)
+                        Circle()
+                            .strokeBorder(Color.blue.opacity(0.6), lineWidth: 1.2)
+                            .frame(width: 32, height: 32)
+                        Text(dayNumber)
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(Color.blue)
                     }
                 }
+                .frame(width: 32, height: 32)
+
+                // The month and year sit in the header above, so the weekday is the only
+                // label the numeral needs beside it.
+                Text(weekdayName)
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(isToday ? Color.blue : .secondary)
 
                 Spacer()
 
