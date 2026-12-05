@@ -123,9 +123,14 @@ form[role="search"] {
 }
 `;
 
+/**
+ * Keep, Contacts and Maps paint a light palette in dark mode, so the region holding
+ * their document is inverted. The rail and the arrow that reopens it hold no
+ * document and are already dark.
+ */
 const DARK_SIDE_PANEL_CSS = `
 body:not(:has([role="tab"][aria-selected="true"][aria-label="Tasks" i]:lang(en)))
-  [data-keeps-details-open]:not(:has([role="tablist"])) {
+  [data-keeps-details-open]:has(iframe):not(:has([role="tablist"])) {
   filter: invert(1) hue-rotate(180deg) brightness(1.2) contrast(0.85) saturate(1.1) !important;
 }
 `;
