@@ -475,6 +475,16 @@ let magicalInviteTrayPayload: [String: Any] = [
 
 let magimailMessages = Fixtures.mailMessages()
 
+/// Which fixture threads belong to which account. The two popover shots split them the
+/// same way, so the split is named once rather than repeated at each call.
+let magimailPersonalMessages = magimailMessages.filter {
+    !$0.id.hasPrefix("m5") && !$0.id.hasPrefix("m6") && !$0.id.hasPrefix("m7")
+}
+
+let magimailWorkMessages = magimailMessages.filter {
+    $0.id.hasPrefix("m5") || $0.id.hasPrefix("m6") || $0.id.hasPrefix("m7")
+}
+
 let magimailWidgetCache = MagimailHelperLib.WidgetCache(
     updatedAt: now.timeIntervalSince1970 * 1000,
     totalUnread: 7,
@@ -504,6 +514,18 @@ let magimailTrayParams: [String: Any] = [
     "totalUnread": 7,
     "showCount": true,
     "showDots": true,
+    "isOffline": false,
+]
+
+/// The same two accounts with nothing unread, for the shot that shows the list header's
+/// caught-up confirmation. Both states are the same height; the pair exists to show the
+/// confirmation rather than to catch a layout change.
+let magimailCaughtUpTrayParams: [String: Any] = [
+    "accounts": [
+        ["id": "personal", "name": "Personal", "color": Fixtures.mailPersonal, "unreadCount": 0, "email": "you@example.com", "needsAuth": false],
+        ["id": "work", "name": "Work", "color": Fixtures.mailWork, "unreadCount": 0, "email": "taylor@example.com", "needsAuth": false],
+    ],
+    "totalUnread": 0,
     "isOffline": false,
 ]
 
@@ -688,14 +710,8 @@ MainActor.assumeIsolated {
     // 4. Magimail popover
     let magimailModel = MagimailHelperLib.TrayModel.shared
     magimailModel.update(from: magimailTrayParams)
-    magimailModel.setMessages(
-        accountId: "personal",
-        incoming: magimailMessages.filter { !$0.id.hasPrefix("m5") && !$0.id.hasPrefix("m6") && !$0.id.hasPrefix("m7") }
-    )
-    magimailModel.setMessages(
-        accountId: "work",
-        incoming: magimailMessages.filter { $0.id.hasPrefix("m5") || $0.id.hasPrefix("m6") || $0.id.hasPrefix("m7") }
-    )
+    magimailModel.setMessages(accountId: "personal", incoming: magimailPersonalMessages)
+    magimailModel.setMessages(accountId: "work", incoming: magimailWorkMessages)
     magimailModel.updateVerificationCode(from: [
         "code": "482109",
         "service": "GitHub",
@@ -729,6 +745,16 @@ MainActor.assumeIsolated {
     .environment(\.colorScheme, .light)
 
     write("shot-popover", magimailPopover,
+          size: CGSize(width: MagimailHelperLib.TrayPopoverMetrics.width + 52,
+                       height: 480 + 52))
+
+    // 4b. The same popover with every thread read, so the header carries its trailing
+    // "All caught up". The model is shared, and this is the last shot that draws it.
+    magimailModel.update(from: magimailCaughtUpTrayParams)
+    magimailModel.setMessages(accountId: "personal", incoming: magimailPersonalMessages.map { $0.markedRead() })
+    magimailModel.setMessages(accountId: "work", incoming: magimailWorkMessages.map { $0.markedRead() })
+
+    write("shot-popover-caught-up", magimailPopover,
           size: CGSize(width: MagimailHelperLib.TrayPopoverMetrics.width + 52,
                        height: 480 + 52))
 
