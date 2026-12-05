@@ -77,22 +77,22 @@ enum MenuBarTitle {
         )
     }
 
-    /// The glyph may be the only thing with an accessibility label, because the
-    /// title is meant to be read at a glance rather than by VoiceOver. Name the
-    /// accounts that are waiting, and say when one is waiting for a sign-in
-    /// instead of carrying a trustworthy count.
-    static func accessibilityDescription(accounts: [MenuBarAccount]) -> String {
-        guard !accounts.isEmpty else { return "Magimail, no accounts" }
+    /// What VoiceOver reads out for the item, as its value rather than its name: a
+    /// manager keys an item by its name, so the counts cannot live there. Name the
+    /// accounts that are waiting, and say when one is waiting for a sign-in instead
+    /// of carrying a trustworthy count.
+    static func accessibilityValue(accounts: [MenuBarAccount]) -> String {
+        guard !accounts.isEmpty else { return "No accounts" }
 
         let waiting = accounts.filter { $0.unreadCount > 0 && !$0.needsAuth }
         let signIn = accounts.filter(\.needsAuth)
         if waiting.isEmpty, signIn.isEmpty {
-            return "Magimail, no unread mail"
+            return "No unread mail"
         }
 
         var parts = waiting.map { "\($0.name) \($0.unreadCount) unread" }
         parts += signIn.map { "\($0.name) needs sign-in" }
-        return "Magimail, " + parts.joined(separator: ", ")
+        return parts.joined(separator: ", ")
     }
 
     private static func dots(_ accounts: [MenuBarAccount]) -> NSAttributedString {

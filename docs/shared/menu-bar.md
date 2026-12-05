@@ -23,10 +23,37 @@ Opening the popover never waits on a request, because everything it shows arrive
 helper that is missing or has crashed leaves the status item absent for the run, which is a packaging
 failure rather than a runtime one.
 
-`MenuBarStatusItem` in `HelperUI` owns the `NSStatusItem`. Its renderer returns the button's image and
-the title to use if no image can be made, and takes the scale and appearance as arguments so neither
-controller resolves them. An `NSView` inside the button calls the renderer when the item joins a
-window, when the bar's appearance changes, and when the backing scale changes.
+`MenuBarStatusItem` in `HelperUI` owns the `NSStatusItem`. It takes the item's name and VoiceOver label
+and fixes them before the item is first drawn. Its renderer returns the button's image, the title to use
+if no image can be made, and the reading for VoiceOver, and takes the scale and appearance as arguments
+so neither controller resolves them. An `NSView` inside the button calls the renderer when the item joins
+a window, when the bar's appearance changes, and when the backing scale changes.
+
+## Item identity
+
+**Each item is named once and keeps that name.** `MenuBarStatusItem` sets the name as the item's
+`autosaveName` and as the button's accessibility identifier, and sets the VoiceOver label beside it. The
+names are `com.alexhaslam.magimail.menubar` and `com.alexhaslam.magical.menubar`, and a test pins each
+one, because renaming an item that has shipped splits it in two in a manager's list.
+
+The constraint is macOS 27. Since Golden Gate the menu bar is a single window owned by `MenuBarAgent`, so
+a menu bar manager can no longer find an item's own window and recognise it that way. It identifies the
+item by the owning app's bundle identifier plus the name the app publishes through Accessibility. A name
+that changes therefore reads as an item the manager has never seen: the item loses its place in the
+layout and stops being moved or hidden with the rest. Managers on Tahoe and Sequoia read the same names.
+
+Two consequences for what the item displays:
+
+- **A reading that changes goes into the image and the accessibility value**, never into the title, the
+  label or the image's description. Magimail's unread counts are the button's accessibility value and
+  the item is called Magimail; Magical draws its countdown into the image and calls the item Magical.
+- **The item is hidden, not removed.** `tray.destroy` sets `isVisible = false` and a later `tray.create`
+  shows the same item again, because an item removed and made again is a new item to a manager. Only the
+  process ending takes the item away.
+
+The item is made by the helper process, which takes its bundle identity from the app bundle that contains
+it. Judging how a manager sees the item therefore needs a build installed in `/Applications`; a
+development build can be attributed differently and is not evidence either way.
 
 ## Glyph
 

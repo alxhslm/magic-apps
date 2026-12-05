@@ -274,20 +274,27 @@ struct MenuBarControllerTests {
         #expect(dotAttachmentCount([account("Personal", 3, needsAuth: true)]) == 1)
     }
 
-    @Test func accessibilityNamesWaitingAccountsAndSignIn() {
-        let quiet = MenuBarTitle.accessibilityDescription(accounts: accounts([0, 0]))
-        #expect(quiet.contains("no unread mail"))
+    @Test func accessibilityValueNamesWaitingAccountsAndSignIn() {
+        let quiet = MenuBarTitle.accessibilityValue(accounts: accounts([0, 0]))
+        #expect(quiet.contains("No unread mail"))
 
-        let waiting = MenuBarTitle.accessibilityDescription(
+        let waiting = MenuBarTitle.accessibilityValue(
             accounts: [account("Work", 3), account("Personal", 0)]
         )
         #expect(waiting.contains("Work 3 unread"))
         #expect(!waiting.contains("Personal"))
 
-        let auth = MenuBarTitle.accessibilityDescription(
+        let auth = MenuBarTitle.accessibilityValue(
             accounts: [account("Personal", 3, needsAuth: true)]
         )
         #expect(auth.contains("Personal needs sign-in"))
         #expect(!auth.contains("3 unread"))
+    }
+
+    /// The name is the item's identity with a menu bar manager, keyed alongside
+    /// Magimail's bundle identifier. Renaming an item that has shipped splits it in
+    /// two in a manager's list, so the name is pinned rather than reviewed.
+    @Test func statusItemNameIsPermanent() {
+        #expect(MenuBarController.itemName == "com.alexhaslam.magimail.menubar")
     }
 }

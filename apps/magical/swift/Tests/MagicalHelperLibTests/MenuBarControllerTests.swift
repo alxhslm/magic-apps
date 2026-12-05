@@ -256,4 +256,11 @@ struct MenuBarControllerTests {
         #expect(model.activeEvent(now: now.addingTimeInterval(30 * 60))?.id == "meeting_b")
         #expect(model.upcomingEvent(within: nil, now: now.addingTimeInterval(30 * 60)) == nil)
     }
+
+    /// The name is the item's identity with a menu bar manager, keyed alongside
+    /// Magical's bundle identifier. Renaming an item that has shipped splits it in
+    /// two in a manager's list, so the name is pinned rather than reviewed.
+    @Test func statusItemNameIsPermanent() {
+        #expect(MenuBarController.itemName == "com.alexhaslam.magical.menubar")
+    }
 }

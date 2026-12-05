@@ -23,12 +23,22 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         super.init()
     }
 
+    /// The item's name with the menu bar manager, and permanent. A manager keys an
+    /// item by Magimail's bundle identifier plus this name, so renaming it splits the
+    /// item in two in its list, and the unread counts must never reach it.
+    public static let itemName = "com.alexhaslam.magimail.menubar"
+
     public func create(transport: StdioTransport) {
         self.transport = transport
-        guard statusItem == nil else { return }
+        // The item is made once and hidden in between: to a manager, an item that is
+        // removed and made again is a different item, and loses its place.
+        if let existing = statusItem {
+            existing.isVisible = true
+            return
+        }
 
         HelperLog.info("Tray", "Status item attached to system menu bar")
-        let item = MenuBarStatusItem { [weak self] scale, appearance in
+        let item = MenuBarStatusItem(name: Self.itemName, label: "Magimail") { [weak self] scale, appearance in
             self?.content(scale: scale, appearance: appearance)
                 ?? MenuBarStatusItem.Content(image: nil)
         }
@@ -43,10 +53,10 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     public func destroy() {
-        HelperLog.info("Tray", "Status item removed from system menu bar")
+        // Hidden, not removed, so the same item comes back when the tray returns.
+        HelperLog.info("Tray", "Status item hidden from system menu bar")
         dismissPopover()
-        statusItem?.remove()
-        statusItem = nil
+        statusItem?.isVisible = false
     }
 
     public func updateData(params: [String: Any]) {
@@ -103,14 +113,15 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         if let image {
             return MenuBarStatusItem.Content(
                 image: image,
-                accessibilityDescription: MenuBarTitle.accessibilityDescription(accounts: accounts)
+                accessibilityValue: MenuBarTitle.accessibilityValue(accounts: accounts)
             )
         }
         // No bitmap to draw: the glyph and the live title are still correct,
         // they just keep their strength on an inactive display.
         return MenuBarStatusItem.Content(
             image: glyphImage,
-            title: MenuBarTitle.attributed(display: model.unreadDisplay, accounts: accounts)
+            title: MenuBarTitle.attributed(display: model.unreadDisplay, accounts: accounts),
+            accessibilityValue: MenuBarTitle.accessibilityValue(accounts: accounts)
         )
     }
 
