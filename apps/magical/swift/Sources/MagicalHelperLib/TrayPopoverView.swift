@@ -371,7 +371,7 @@ public struct TrayPopoverView: View {
                     }
                 }) {
                     Text(model.displayedMonthTitle)
-                        .font(.system(size: 13.5, weight: .bold))
+                        .font(.system(size: HeaderTitleStyle.size, weight: .bold))
                         .foregroundStyle(.primary)
                 }
                 .buttonStyle(.plain)

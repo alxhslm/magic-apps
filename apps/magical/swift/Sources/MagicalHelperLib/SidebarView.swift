@@ -12,13 +12,6 @@ public enum SidebarViewMode: String, Sendable {
     case day // Day
 }
 
-/// The title in the row above each mode's content. Month, Week and Day all draw it at one size, so
-/// the card does not change weight as Google Calendar's view changes. The menu bar's month title is
-/// 13.5 on its own, wider surface; matching it here is what put three sizes in this slot.
-enum SidebarHeaderStyle {
-    static let titleSize: CGFloat = 13.0
-}
-
 // MARK: - Week Day Item
 
 public struct WeekDayItem: Identifiable, Equatable, Sendable {
@@ -561,7 +554,7 @@ public struct WeekScrubberView: View {
                 // Week is bounded by Google Calendar, so this is a label, not a control:
                 // there is no range for a click to move the sidebar to.
                 Text(weekRangeText)
-                    .font(.system(size: SidebarHeaderStyle.titleSize, weight: .bold))
+                    .font(.system(size: HeaderTitleStyle.size, weight: .bold))
                     .foregroundStyle(.primary)
 
                 Spacer()
@@ -644,7 +637,7 @@ public struct DayCompanionHeaderView: View {
                 // Day view is bounded by Google Calendar; the title names the day rather
                 // than offering a jump that could only be a no-op.
                 Text(monthYearTitle)
-                    .font(.system(size: SidebarHeaderStyle.titleSize, weight: .bold))
+                    .font(.system(size: HeaderTitleStyle.size, weight: .bold))
                     .foregroundStyle(.primary)
 
                 Spacer()
@@ -1076,7 +1069,7 @@ public struct SidebarRootView: View {
 
     private var monthTitleLabel: some View {
         Text(monthTitle(model.displayedMonthDate))
-            .font(.system(size: SidebarHeaderStyle.titleSize, weight: .bold))
+            .font(.system(size: HeaderTitleStyle.size, weight: .bold))
             .foregroundStyle(.primary)
     }
 
