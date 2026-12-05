@@ -616,7 +616,7 @@ MainActor.assumeIsolated {
 
     let magicalPopover = MagicalHelperLib.TrayPopoverView(
         onOpenApp: {}, onSearch: { _, _ in }, onQuickAdd: { _ in },
-        onOpenSettings: {}, onQuit: {}, onJoinCall: { _ in },
+        onOpenSettings: {}, onQuit: {}, onJoinCall: { _, _ in },
         onSelectEvent: { _ in }, onRsvp: { _, _ in }, onShowAccount: { _ in },
         onRefresh: {}, onDeleteEvent: nil
     )
@@ -640,7 +640,7 @@ MainActor.assumeIsolated {
 
     let magicalInvitePopover = MagicalHelperLib.TrayPopoverView(
         onOpenApp: {}, onSearch: { _, _ in }, onQuickAdd: { _ in },
-        onOpenSettings: {}, onQuit: {}, onJoinCall: { _ in },
+        onOpenSettings: {}, onQuit: {}, onJoinCall: { _, _ in },
         onSelectEvent: { _ in }, onRsvp: { _, _ in }, onShowAccount: { _ in },
         onRefresh: {}, onDeleteEvent: nil
     )
@@ -822,7 +822,7 @@ MainActor.assumeIsolated {
     let magicalTasks = MagicalHelperLib.ScheduleAgendaView(
         feedItems: magicalTasksModel.scheduleFeedItems,
         selectedDate: Date(),
-        onSelectEvent: { _ in }, onJoinCall: { _ in }, onRsvp: { _, _ in },
+        onSelectEvent: { _ in }, onJoinCall: { _, _ in }, onRsvp: { _, _ in },
         onDeleteEvent: { _ in }, onCompleteTask: { _, _ in },
         isExplainedElsewhere: true
     )
