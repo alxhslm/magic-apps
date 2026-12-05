@@ -234,11 +234,12 @@ application tracks CSS `prefers-color-scheme`, so Magical only has to drive that
 `nativeTheme.themeSource`. No page reload, and no inversion filter on the Calendar page itself.
 
 The companion rail is the exception. Keep, Contacts and Maps paint a light palette even when they
-report `prefers-color-scheme: dark`. The whole side-panel content region is inverted as one surface
-by `[data-keeps-details-open]:not(:has([role="tablist"]))`, so the panel's own loading screen and
-the app invert together, as they do in Magimail. The rule excludes any container that holds the
-companion rail, so the rail icons keep their colours. It also skips the panel while the selected rail
-tab is Tasks, because Tasks already paints dark. The Calendar page and the grid are never filtered.
+report `prefers-color-scheme: dark`, so the region holding their document is inverted as one surface
+by `[data-keeps-details-open]:has(iframe):not(:has([role="tablist"]))`. The iframe is what makes a
+region the panel: Google puts the hook on the rail and on the arrow that reopens it as well, and
+paints both dark itself. A panel with no document yet is left alone. The rule also skips the panel
+while the selected rail tab is Tasks, because Tasks already paints dark. The Calendar page and the
+grid are never filtered.
 The child sheet only carries the full-screen Tasks transparency rules; the sidebar needs no per-frame
 dark sheet.
 
