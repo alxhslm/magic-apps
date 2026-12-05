@@ -86,6 +86,8 @@ What raises a banner, and what each of its buttons does, is in [Notifications & 
 
 The list header always names the list, and adds a green tick and **All caught up** at its trailing edge when nothing is unread. The row stays put either way, so reading the last unread thread does not move the list under your cursor.
 
+![Magimail menu bar popover with nothing unread, the RECENT header carrying a green tick and the words All caught up](/assets/shot-popover-caught-up.webp)
+
 The popover also provides instant feedback on the health of your accounts:
 
 - **Offline Indicator**: Appears if your Mac loses internet connection, confirming that cached data is being displayed.
