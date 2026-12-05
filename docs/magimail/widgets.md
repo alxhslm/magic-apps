@@ -95,8 +95,8 @@ the shape Magical's per-widget calendar picker uses.
 The filter is applied in the extension, not in the snapshot: the app writes every thread it has,
 because the choice lives in each widget's configuration and only the extension can read that. The
 totals, the account chips and the compose button are left alone — only the list is filtered — and a
-list taken to empty draws the same "all caught up" state the popover shows, so an unread-only widget
-with nothing left does not read as an account that has gone missing.
+list taken to empty draws the widget's own caught-up state, a green tick and "All caught up", so an
+unread-only widget with nothing left does not read as an account that has gone missing.
 
 Unread and Quick Actions draw no list, so they stay `StaticConfiguration` and carry no choice.
 

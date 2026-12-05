@@ -20,6 +20,7 @@ cwebp -q 88 website/src/assets/shot-popover-magical.png -o website/src/assets/sh
 cwebp -q 88 website/src/assets/shot-focus-magical.png -o website/src/assets/shot-focus-magical.webp
 cwebp -q 88 website/src/assets/shot-widgets.png -o website/src/assets/shot-widgets.webp
 cwebp -q 88 website/src/assets/shot-popover.png -o website/src/assets/shot-popover.webp
+cwebp -q 88 website/src/assets/shot-popover-caught-up.png -o website/src/assets/shot-popover-caught-up.webp
 cwebp -q 88 website/src/assets/shot-focus.png -o website/src/assets/shot-focus.webp
 cwebp -q 88 website/src/assets/shot-tasks-magical.png -o website/src/assets/shot-tasks-magical.webp
 rm website/src/assets/shot-*.png
@@ -30,15 +31,16 @@ nothing, so do not reach for it.
 
 ## What it renders
 
-| File                        | Shows                                                                   |
-| :-------------------------- | :---------------------------------------------------------------------- |
-| `shot-widgets-magical.webp` | Up next small, Agenda medium and Month large, on a desktop              |
-| `shot-popover-magical.webp` | The Magical menu bar popover, expanded, with the day's agenda           |
-| `shot-focus-magical.webp`   | The macOS Focus Filter pane for Magical: accounts, then their calendars |
-| `shot-widgets.webp`         | All four Magimail widgets, on a desktop                                 |
-| `shot-popover.webp`         | The Magimail menu bar popover with multi-account message feeds          |
-| `shot-focus.webp`           | The macOS Focus Filter pane for Magimail: accounts                      |
-| `shot-tasks-magical.webp`   | The agenda with two tasks open and one completed, dated today           |
+| File                          | Shows                                                                   |
+| :---------------------------- | :---------------------------------------------------------------------- |
+| `shot-widgets-magical.webp`   | Up next small, Agenda medium and Month large, on a desktop              |
+| `shot-popover-magical.webp`   | The Magical menu bar popover, expanded, with the day's agenda           |
+| `shot-focus-magical.webp`     | The macOS Focus Filter pane for Magical: accounts, then their calendars |
+| `shot-widgets.webp`           | All four Magimail widgets, on a desktop                                 |
+| `shot-popover.webp`           | The Magimail menu bar popover with multi-account message feeds          |
+| `shot-popover-caught-up.webp` | The same popover with nothing unread, the header carrying its tick      |
+| `shot-focus.webp`             | The macOS Focus Filter pane for Magimail: accounts                      |
+| `shot-tasks-magical.webp`     | The agenda with two tasks open and one completed, dated today           |
 
 The focus panes are stand-ins rather than captures. System Settings draws that pane from the app's
 `SetFocusFilterIntent`, so the content is the project's and neither the app's own views nor
