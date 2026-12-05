@@ -70,6 +70,7 @@ describe('apps/magimail helper String Catalog', () => {
       expect.arrayContaining([
         'No accounts configured',
         'All caught up',
+        'No unread messages',
         'Nothing recent to show',
         'RECENT',
         'Open Inbox',

@@ -84,9 +84,10 @@ What raises a banner, and what each of its buttons does, is in [Notifications & 
 
 ### Status Banners
 
-The popover provides instant feedback on the health of your accounts:
+The list header always names the list, and adds a green tick and **All caught up** at its trailing edge when nothing is unread. The row stays put either way, so reading the last unread thread does not move the list under your cursor.
 
-- **All Caught Up**: When there is no unread mail, the popover displays a clean "All caught up" indicator across your accounts.
+The popover also provides instant feedback on the health of your accounts:
+
 - **Offline Indicator**: Appears if your Mac loses internet connection, confirming that cached data is being displayed.
 - **Sign In Required**: If an account token expires or Google requests a password update, a warning banner appears with a 1-click **Sign In** button to re-authenticate without digging through settings.
 

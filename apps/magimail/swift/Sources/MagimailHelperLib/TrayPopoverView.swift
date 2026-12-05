@@ -289,12 +289,6 @@ public struct TrayPopoverView: View {
                 restrictedBanner
             }
 
-            if model.visibleUnreadCount == 0, !model.isOffline, !model.isRestricted,
-               accountsNeedingAuth.isEmpty, !model.showUnreadOnly
-            {
-                caughtUpBanner
-            }
-
             messageList
         }
         .padding(.horizontal, 12)
@@ -436,53 +430,66 @@ public struct TrayPopoverView: View {
         )
     }
 
-    private var caughtUpBanner: some View {
-        HStack(spacing: 9) {
-            Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 20))
-                .foregroundStyle(.green)
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text("All caught up")
-                    .font(.system(size: 12.5, weight: .semibold))
-                Text(caughtUpSubtitle)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
+    /// The list's section header, drawn whether or not anything is waiting.
+    ///
+    /// Always present so that reading the last unread thread does not shift the list. The
+    /// confirmation is an accessory on a row that already exists, not a card that appears
+    /// above it: the title still describes the rows below it, and the status sits where
+    /// macOS puts a trailing accessory on a group header.
+    private var sectionHeader: some View {
+        HStack(spacing: 4) {
+            Text("RECENT")
+                .font(.system(size: 11, weight: .semibold))
+                .tracking(0.35)
+                .foregroundStyle(.secondary)
 
             Spacer(minLength: 0)
+
+            if showsCaughtUpStatus {
+                HStack(spacing: 3) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.green)
+                    Text("All caught up")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .transition(.opacity)
+            }
         }
-        .padding(.horizontal, 11)
-        .padding(.vertical, 8)
-        .background(
-            RoundedRectangle(cornerRadius: 10)
-                .fill(Color.primary.opacity(0.05))
-        )
+        .padding(.horizontal, 4)
+        .animation(.easeInOut(duration: 0.18), value: showsCaughtUpStatus)
     }
 
-    private var caughtUpSubtitle: String {
-        let names = model.accounts
-            .filter { model.selectedAccountId == nil || $0.id == model.selectedAccountId }
-            .map(\.name)
-        switch names.count {
-        case 0: return String(localized: "No unread messages.")
-        case 1: return String(localized: "No unread messages in \(names[0]).")
-        case 2: return String(localized: "No unread messages in \(names[0]) or \(names[1]).")
-        default: return String(localized: "No unread messages across \(names.count) accounts.")
-        }
+    /// Whether the header's trailing end says there is nothing waiting.
+    ///
+    /// Suppressed whenever an exception banner is up: offline, blocked or waiting on a
+    /// sign-in already explains a short list, and the confirmation would contradict it.
+    /// Suppressed under the unread filter too, where the empty body says the same thing.
+    private var showsCaughtUpStatus: Bool {
+        model.visibleUnreadCount == 0
+            && !model.isOffline
+            && !model.isRestricted
+            && accountsNeedingAuth.isEmpty
+            && !model.showUnreadOnly
     }
 
     @ViewBuilder
     private var messageList: some View {
         let messages = model.visibleMessages
 
+        sectionHeader
+
         if messages.isEmpty {
             if model.showUnreadOnly, !model.isRestricted {
                 // The filter hides the read threads that would otherwise fill the
                 // space, so say what the empty list means rather than "nothing
                 // recent": there is nothing unread to catch up on.
-                caughtUpBanner
+                Text("No unread messages")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.tertiary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 16)
             } else {
                 Text("Nothing recent to show")
                     .font(.system(size: 12))
@@ -491,17 +498,6 @@ public struct TrayPopoverView: View {
                     .padding(.vertical, 16)
             }
         } else {
-            if model.visibleUnreadCount == 0 {
-                HStack {
-                    Text("RECENT")
-                        .font(.system(size: 11, weight: .semibold))
-                        .tracking(0.35)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                }
-                .padding(.horizontal, 4)
-            }
-
             // One unified inset group: hairline dividers, no per-row cards.
             ScrollView {
                 VStack(spacing: 0) {
