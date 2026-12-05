@@ -50,6 +50,8 @@ vi.mock('../src/settings-store.js', () => ({
 const mockWindow = {
   getContentSize: () => [1000, 800],
   on: vi.fn(),
+  showInactive: vi.fn(),
+  hide: vi.fn(),
   contentView: {
     children: [] as unknown[],
     addChildView: vi.fn(),

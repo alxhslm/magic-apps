@@ -73,7 +73,18 @@ vi.mock('electron', () => {
         insertCSS: vi.fn().mockResolvedValue(''),
         removeInsertedCSS: vi.fn().mockResolvedValue(undefined),
         setWindowOpenHandler: vi.fn(),
-        executeJavaScript: vi.fn().mockResolvedValue(false),
+        executeJavaScript: vi.fn().mockImplementation((script: string) => {
+          // A Calendar page the action drivers can work against, so a test that does not
+          // care about a particular script does not have to answer every one of them.
+          if (script.includes('eventedit')) return Promise.resolve(false);
+          if (script.includes('location.pathname + location.search')) {
+            return Promise.resolve('/calendar/u/0/r/week/2026/9/14');
+          }
+          if (script.includes('getBoundingClientRect')) {
+            return Promise.resolve({ x: 100, y: 100, width: 50, height: 30 });
+          }
+          return Promise.resolve(true);
+        }),
         sendInputEvent: vi.fn(),
         focus: vi.fn(),
         navigationHistory: {
@@ -107,6 +118,8 @@ vi.mock('electron', () => {
       }),
     };
     show = vi.fn();
+    showInactive = vi.fn(() => windowHandlers.get('show')?.());
+    hide = vi.fn(() => windowHandlers.get('hide')?.());
     focus = vi.fn();
     setBackgroundColor = vi.fn();
     getContentSize = vi.fn().mockReturnValue([1200, 800]);
@@ -271,31 +284,21 @@ describe('AccountsManager in Magical', () => {
 
     it('wakes a suspended account on performRsvp and schedules suspension after action', async () => {
       expect(manager.isAccountLoaded(ACCOUNT_B)).toBe(false);
+      const switched = vi.fn();
+      manager.onAccountSwitched = switched;
 
-      const rsvpPromise = manager.performRsvp(ACCOUNT_B, 'EID_123', 'yes', new Date(2026, 8, 17));
-      // The direct write is tried first and declines before the view is woken, so the
-      // wake lands a microtask after the call rather than synchronously.
-      await Promise.resolve();
+      const outcome = await manager.performRsvp(ACCOUNT_B, 'EID_123', 'yes', new Date(2026, 8, 17));
+      expect(outcome).toBe('ok');
 
+      // The fallback puts the account on screen before it drives the page, so the view
+      // is built by the switch rather than by the wake behind it.
       const viewB = viewFor('persist:magical_work');
       expect(viewB).toBeDefined();
-
-      vi.mocked(viewB!.webContents.executeJavaScript).mockImplementation((script: string) => {
-        if (script.includes('location.pathname + location.search')) {
-          return Promise.resolve('/calendar/u/0/r/week/2026/9/14');
-        }
-        if (script.includes('eventedit')) return Promise.resolve(false);
-        if (script.includes('getBoundingClientRect')) {
-          return Promise.resolve({ x: 100, y: 100, width: 50, height: 30 });
-        }
-        return Promise.resolve(true);
-      });
-
-      const outcome = await rsvpPromise;
-      expect(outcome).toBe('ok');
       expect(viewB!.webContents.loadURL).toHaveBeenCalledWith(
         'https://accounts.google.com/ServiceLogin?service=cl&continue=https://calendar.google.com/calendar/r',
       );
+      expect(switched.mock.calls.map(([id]) => id)).toEqual([ACCOUNT_B, ACCOUNT_A]);
+      expect(manager.getActiveAccountId()).toBe(ACCOUNT_A);
 
       vi.advanceTimersByTime(DEFAULT_SUSPEND_DELAY_MS);
       expect(viewB!.webContents.close).toHaveBeenCalled();
@@ -331,6 +334,10 @@ describe('AccountsManager in Magical', () => {
 
       expect(await rsvpPromise).toBe('ok');
       expect(viewA.webContents.loadURL).toHaveBeenCalled();
+      // A hidden window's page is hidden too, so the fallback shows it without focus and
+      // hides it again when the action is done.
+      expect(win.showInactive).toHaveBeenCalled();
+      expect(win.hide).toHaveBeenCalled();
 
       vi.advanceTimersByTime(60 * 1000);
       expect(viewA.webContents.close).toHaveBeenCalled();
@@ -360,6 +367,8 @@ describe('AccountsManager in Magical', () => {
       });
 
       expect(await rsvpPromise).toBe('ok');
+      expect(win.showInactive).toHaveBeenCalled();
+      expect(win.hide).toHaveBeenCalled();
 
       vi.advanceTimersByTime(60 * 1000);
       expect(viewA.webContents.close).toHaveBeenCalled();
