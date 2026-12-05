@@ -98,6 +98,14 @@ The single fixed width and the content-driven height are the shared popover rule
 [`../shared/menu-bar.md`](../shared/menu-bar.md). Magimail's width is `TrayPopoverMetrics.width`,
 340pt, and its list stops growing at `maxListHeight`, 320pt, then scrolls.
 
+### The list header
+
+`RECENT` is drawn whether or not anything is waiting, with a green tick and "All caught up" at its
+trailing end when nothing is unread; the title keeps describing the rows, and the status sits where a
+group header's accessory goes. The row never moves, so reading the last unread thread changes only
+that trailing end. The status is hidden while an exception banner is up, and under the unread filter
+the empty list says "No unread messages" instead.
+
 ### Account filter menu
 
 A menu in the header narrows the list to one account, sitting beside compose and the gear. It appears

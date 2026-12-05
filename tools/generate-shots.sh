@@ -34,6 +34,7 @@ SHOTS=(
   "shot-tasks-magical"
   "shot-widgets"
   "shot-popover"
+  "shot-popover-caught-up"
   "shot-focus"
 )
 

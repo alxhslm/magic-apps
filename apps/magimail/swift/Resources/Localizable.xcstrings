@@ -249,16 +249,7 @@
     "No default reader": {
       "extractionState": "manual"
     },
-    "No unread messages across %lld accounts.": {
-      "extractionState": "manual"
-    },
-    "No unread messages in %@ or %@.": {
-      "extractionState": "manual"
-    },
-    "No unread messages in %@.": {
-      "extractionState": "manual"
-    },
-    "No unread messages.": {
+    "No unread messages": {
       "extractionState": "manual"
     },
     "Nothing recent to show": {

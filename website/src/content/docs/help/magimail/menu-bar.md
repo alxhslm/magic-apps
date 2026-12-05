@@ -58,6 +58,10 @@ Clicking the menu bar icon opens a floating popover listing your most recent ema
 
 ![Magimail menu bar popover preview with verification code hero card and multi-account message feeds](/assets/shot-popover.webp)
 
+When you have no unread messages, the list header shows a green tick and **All caught up**.
+
+![Magimail menu bar popover with nothing unread, the RECENT header carrying a green tick and the words All caught up](/assets/shot-popover-caught-up.webp)
+
 ### One-Time Verification Codes
 
 When an authentication or login email arrives, Magimail inspects the subject line and message snippet for one-time verification codes and pins a hero card to the top of the popover. Clicking **Copy** writes the code straight to your clipboard and confirms with a brief "Copied" indicator.
@@ -86,7 +90,6 @@ What raises a banner, and what each of its buttons does, is in [Notifications & 
 
 The popover provides instant feedback on the health of your accounts:
 
-- **All Caught Up**: When there is no unread mail, the popover displays a clean "All caught up" indicator across your accounts.
 - **Offline Indicator**: Appears if your Mac loses internet connection, confirming that cached data is being displayed.
 - **Sign In Required**: If an account token expires or Google requests a password update, a warning banner appears with a 1-click **Sign In** button to re-authenticate without digging through settings.
 
