@@ -100,9 +100,8 @@ compact Fantastical-style layout:
 
 - **`MiniMonthGridView`**: A compact month calendar displaying day numbers, selection highlights,
   and event density dots. The grid shows the month Google Calendar is showing. The disclosure
-  chevron before the month title collapses the grid to give more vertical space to the agenda;
-  it leads the title because that is where macOS draws a disclosure, and it is a separate control
-  from the title, which in Schedule view returns to Google Calendar's date.
+  chevron before the month title collapses the grid to give more vertical space to the agenda. It is
+  a separate control from the title, which in Schedule view returns to Google Calendar's date.
 - **`ScheduleAgendaView`**: A vertically scrollable list of upcoming events grouped by date. In
   Month view the list is bounded to the days the grid draws, including the leading and trailing
   weeks; in Schedule view it is the continuous agenda. Its event times and dates follow the Mac's

@@ -50,12 +50,7 @@ public enum TrayPopoverMetrics {
     }
 }
 
-/// The title naming the range on screen: the tray's month, and the sidebar's month, week range or
-/// day. One size for all four, because they are the same job on two surfaces of the same width
-/// (340pt here, a 324pt card there) and the number had drifted to 12.5, 13 and 13.5.
-///
-/// The 13.5 semibold on `Magical` in the tray header is not this: that is the wordmark, and it
-/// matches Magimail's.
+/// The size of the title naming the range on screen, in the tray and in the sidebar's three modes.
 enum HeaderTitleStyle {
     static let size: CGFloat = 13.0
 }
