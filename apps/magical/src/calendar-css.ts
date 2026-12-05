@@ -123,9 +123,20 @@ form[role="search"] {
 }
 `;
 
+/**
+ * Keep, Contacts and Maps paint a light palette even when they report
+ * `prefers-color-scheme: dark`, so the region holding their document is inverted
+ * as one surface.
+ *
+ * The document is what makes a region the panel. `data-keeps-details-open` also
+ * sits on the companion rail and on the wrapper around the arrow that reopens the
+ * panel, and both are Google's own dark chrome already. Inverting the arrow turned
+ * a white chevron black on a light pill, so the rule asks for an iframe and leaves
+ * them alone.
+ */
 const DARK_SIDE_PANEL_CSS = `
 body:not(:has([role="tab"][aria-selected="true"][aria-label="Tasks" i]:lang(en)))
-  [data-keeps-details-open]:not(:has([role="tablist"])) {
+  [data-keeps-details-open]:has(iframe):not(:has([role="tablist"])) {
   filter: invert(1) hue-rotate(180deg) brightness(1.2) contrast(0.85) saturate(1.1) !important;
 }
 `;
