@@ -36,6 +36,8 @@ interface MockWebContents {
 }
 interface MockView {
   webContents: MockWebContents;
+  setBounds: ReturnType<typeof vi.fn>;
+  setVisible: ReturnType<typeof vi.fn>;
 }
 
 vi.mock('@magic-apps/core', async () => {
@@ -271,9 +273,7 @@ describe('AccountsManager in Magical', () => {
       const changed = vi.fn();
       manager.onAccountSwitched = switched;
       manager.onAccountsChanged = changed;
-      const viewA = viewFor('persist:magical_personal') as unknown as {
-        setVisible: ReturnType<typeof vi.fn>;
-      };
+      const viewA = viewFor('persist:magical_personal')!;
 
       manager.switchAccount(ACCOUNT_A);
 
@@ -672,7 +672,7 @@ describe('AccountsManager in Magical', () => {
       vi.mocked(win.getContentSize).mockReturnValue([1600, 900]);
       saveSetting('sidebarVisible', true);
       // Ensure the active view exists
-      const view = viewFor('persist:magical_personal') as any;
+      const view = viewFor('persist:magical_personal')!;
       expect(view).toBeDefined();
 
       vi.mocked(view.setBounds).mockClear();
@@ -701,7 +701,7 @@ describe('AccountsManager in Magical', () => {
     it('animates WebContentsView width when sidebar collapses in a wide window', () => {
       vi.mocked(win.getContentSize).mockReturnValue([1600, 900]);
       saveSetting('sidebarVisible', false);
-      const view = viewFor('persist:magical_personal') as any;
+      const view = viewFor('persist:magical_personal')!;
       expect(view).toBeDefined();
 
       vi.mocked(view.setBounds).mockClear();
@@ -729,7 +729,7 @@ describe('AccountsManager in Magical', () => {
 
     it('cancels ongoing content animation when updateLayout is called', () => {
       vi.mocked(win.getContentSize).mockReturnValue([1600, 900]);
-      const view = viewFor('persist:magical_personal') as any;
+      const view = viewFor('persist:magical_personal')!;
       expect(view).toBeDefined();
 
       manager.animateContentResize(true, 250);
@@ -748,7 +748,7 @@ describe('AccountsManager in Magical', () => {
 
     it('cancels ongoing content animation on suspendAllAccounts', () => {
       vi.mocked(win.getContentSize).mockReturnValue([1600, 900]);
-      const view = viewFor('persist:magical_personal') as any;
+      const view = viewFor('persist:magical_personal')!;
       expect(view).toBeDefined();
 
       manager.animateContentResize(true, 250);
