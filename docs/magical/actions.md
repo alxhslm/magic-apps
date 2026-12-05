@@ -222,10 +222,19 @@ and a system resume's `reloadActive` wake the same way. Magical supplies the sig
 readiness wait, a rendered chip or grid; the pool owns the rest (see
 [`../shared/window-lifecycle.md`'s Waking a suspended account for an action](../shared/window-lifecycle.md#waking-a-suspended-account-for-an-action)).
 
-A background account is not sized by `updateLayout`, so `attachForBackgroundAction` gives it the
-account on screen's bounds at the bottom of the stack for the length of the action and keeps it
-hidden, so it lays out at the window's size without being drawn. If the event chip is already rendered
-in the current view (`hasEventChip`), `performRsvp` skips routing and clicks the chip in place.
+The sync API is the normal path and never touches the window, so this fallback is rare. The DOM
+driver asks its host for `withAccountOnScreen` around RSVP, delete and task completion: the host
+switches to the target, shows a hidden window without focus, and restores the previous account and
+window state on release. Calendar animates the event panel in, and a hidden page runs no animation
+frames, so a background view's panel never finishes opening. One window has one account on screen,
+so the switch is serialised across accounts.
+
+An action that does not need the event panel, such as the toolbar's New Event or New Task, still
+attaches the view for the length of the action. A background account is not sized by `updateLayout`, so
+`attachForBackgroundAction` gives it the account on screen's bounds at the bottom of the stack and
+keeps it hidden, so it lays out at the window's size without being drawn. If the event chip is
+already rendered in the current view (`hasEventChip`), `performRsvp` skips routing and clicks the
+chip in place.
 
 Creating an event reports a failure when the Create control is not found, rather than falling back to
 loading `/r/eventedit`: a fallback navigation reports success on a view that never attached, so

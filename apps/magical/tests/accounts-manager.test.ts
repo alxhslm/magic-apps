@@ -36,6 +36,8 @@ interface MockWebContents {
 }
 interface MockView {
   webContents: MockWebContents;
+  setBounds: ReturnType<typeof vi.fn>;
+  setVisible: ReturnType<typeof vi.fn>;
 }
 
 vi.mock('@magic-apps/core', async () => {
@@ -73,7 +75,18 @@ vi.mock('electron', () => {
         insertCSS: vi.fn().mockResolvedValue(''),
         removeInsertedCSS: vi.fn().mockResolvedValue(undefined),
         setWindowOpenHandler: vi.fn(),
-        executeJavaScript: vi.fn().mockResolvedValue(false),
+        executeJavaScript: vi.fn().mockImplementation((script: string) => {
+          // A Calendar page the drivers can work against, so a test answers only the scripts
+          // it cares about.
+          if (script.includes('eventedit')) return Promise.resolve(false);
+          if (script.includes('location.pathname + location.search')) {
+            return Promise.resolve('/calendar/u/0/r/week/2026/9/14');
+          }
+          if (script.includes('getBoundingClientRect')) {
+            return Promise.resolve({ x: 100, y: 100, width: 50, height: 30 });
+          }
+          return Promise.resolve(true);
+        }),
         sendInputEvent: vi.fn(),
         focus: vi.fn(),
         navigationHistory: {
@@ -107,6 +120,8 @@ vi.mock('electron', () => {
       }),
     };
     show = vi.fn();
+    showInactive = vi.fn(() => windowHandlers.get('show')?.());
+    hide = vi.fn(() => windowHandlers.get('hide')?.());
     focus = vi.fn();
     setBackgroundColor = vi.fn();
     getContentSize = vi.fn().mockReturnValue([1200, 800]);
@@ -258,9 +273,7 @@ describe('AccountsManager in Magical', () => {
       const changed = vi.fn();
       manager.onAccountSwitched = switched;
       manager.onAccountsChanged = changed;
-      const viewA = viewFor('persist:magical_personal') as unknown as {
-        setVisible: ReturnType<typeof vi.fn>;
-      };
+      const viewA = viewFor('persist:magical_personal')!;
 
       manager.switchAccount(ACCOUNT_A);
 
@@ -271,31 +284,21 @@ describe('AccountsManager in Magical', () => {
 
     it('wakes a suspended account on performRsvp and schedules suspension after action', async () => {
       expect(manager.isAccountLoaded(ACCOUNT_B)).toBe(false);
+      const switched = vi.fn();
+      manager.onAccountSwitched = switched;
 
-      const rsvpPromise = manager.performRsvp(ACCOUNT_B, 'EID_123', 'yes', new Date(2026, 8, 17));
-      // The direct write is tried first and declines before the view is woken, so the
-      // wake lands a microtask after the call rather than synchronously.
-      await Promise.resolve();
+      const outcome = await manager.performRsvp(ACCOUNT_B, 'EID_123', 'yes', new Date(2026, 8, 17));
+      expect(outcome).toBe('ok');
 
+      // The fallback puts the account on screen first, so the switch builds the view, not the
+      // wake behind it.
       const viewB = viewFor('persist:magical_work');
       expect(viewB).toBeDefined();
-
-      vi.mocked(viewB!.webContents.executeJavaScript).mockImplementation((script: string) => {
-        if (script.includes('location.pathname + location.search')) {
-          return Promise.resolve('/calendar/u/0/r/week/2026/9/14');
-        }
-        if (script.includes('eventedit')) return Promise.resolve(false);
-        if (script.includes('getBoundingClientRect')) {
-          return Promise.resolve({ x: 100, y: 100, width: 50, height: 30 });
-        }
-        return Promise.resolve(true);
-      });
-
-      const outcome = await rsvpPromise;
-      expect(outcome).toBe('ok');
       expect(viewB!.webContents.loadURL).toHaveBeenCalledWith(
         'https://accounts.google.com/ServiceLogin?service=cl&continue=https://calendar.google.com/calendar/r',
       );
+      expect(switched.mock.calls.map(([id]) => id)).toEqual([ACCOUNT_B, ACCOUNT_A]);
+      expect(manager.getActiveAccountId()).toBe(ACCOUNT_A);
 
       vi.advanceTimersByTime(DEFAULT_SUSPEND_DELAY_MS);
       expect(viewB!.webContents.close).toHaveBeenCalled();
@@ -331,6 +334,10 @@ describe('AccountsManager in Magical', () => {
 
       expect(await rsvpPromise).toBe('ok');
       expect(viewA.webContents.loadURL).toHaveBeenCalled();
+      // A hidden window's page is hidden too, so the fallback shows it without focus, then
+      // hides it again.
+      expect(win.showInactive).toHaveBeenCalled();
+      expect(win.hide).toHaveBeenCalled();
 
       vi.advanceTimersByTime(60 * 1000);
       expect(viewA.webContents.close).toHaveBeenCalled();
@@ -360,6 +367,8 @@ describe('AccountsManager in Magical', () => {
       });
 
       expect(await rsvpPromise).toBe('ok');
+      expect(win.showInactive).toHaveBeenCalled();
+      expect(win.hide).toHaveBeenCalled();
 
       vi.advanceTimersByTime(60 * 1000);
       expect(viewA.webContents.close).toHaveBeenCalled();
@@ -663,7 +672,7 @@ describe('AccountsManager in Magical', () => {
       vi.mocked(win.getContentSize).mockReturnValue([1600, 900]);
       saveSetting('sidebarVisible', true);
       // Ensure the active view exists
-      const view = viewFor('persist:magical_personal') as any;
+      const view = viewFor('persist:magical_personal')!;
       expect(view).toBeDefined();
 
       vi.mocked(view.setBounds).mockClear();
@@ -692,7 +701,7 @@ describe('AccountsManager in Magical', () => {
     it('animates WebContentsView width when sidebar collapses in a wide window', () => {
       vi.mocked(win.getContentSize).mockReturnValue([1600, 900]);
       saveSetting('sidebarVisible', false);
-      const view = viewFor('persist:magical_personal') as any;
+      const view = viewFor('persist:magical_personal')!;
       expect(view).toBeDefined();
 
       vi.mocked(view.setBounds).mockClear();
@@ -720,7 +729,7 @@ describe('AccountsManager in Magical', () => {
 
     it('cancels ongoing content animation when updateLayout is called', () => {
       vi.mocked(win.getContentSize).mockReturnValue([1600, 900]);
-      const view = viewFor('persist:magical_personal') as any;
+      const view = viewFor('persist:magical_personal')!;
       expect(view).toBeDefined();
 
       manager.animateContentResize(true, 250);
@@ -739,7 +748,7 @@ describe('AccountsManager in Magical', () => {
 
     it('cancels ongoing content animation on suspendAllAccounts', () => {
       vi.mocked(win.getContentSize).mockReturnValue([1600, 900]);
-      const view = viewFor('persist:magical_personal') as any;
+      const view = viewFor('persist:magical_personal')!;
       expect(view).toBeDefined();
 
       manager.animateContentResize(true, 250);

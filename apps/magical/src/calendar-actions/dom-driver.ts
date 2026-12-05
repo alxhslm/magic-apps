@@ -45,6 +45,12 @@ export interface DomActionHost {
   withActionLock<T>(accountId: string, label: string, run: () => Promise<T>): Promise<T>;
 
   /**
+   * Puts the account on screen for an action that opens the event panel, and returns the
+   * undo. Returns a no-op when it cannot.
+   */
+  withAccountOnScreen(accountId: string): Promise<() => void>;
+
+  /**
    * The account's view, woken for an action, and the release that puts it back.
    *
    * `waitForLoad` is false when the caller navigates anyway: the page being replaced
@@ -209,7 +215,8 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
     _timing?: RsvpTiming,
   ): Promise<CalendarActionOutcome> {
     log.info(`Performing RSVP ${response} on ${accountId}`);
-    return this.host.withActionLock(accountId, `rsvp:${response}`, async () => {
+    const releaseScreen = await this.host.withAccountOnScreen(accountId);
+    const outcome = this.host.withActionLock(accountId, `rsvp:${response}`, async () => {
       if (!this.host.hasAccount(accountId)) {
         log.warn(`RSVP ${response} failed: account ${accountId} not found`);
         return 'failed';
@@ -281,6 +288,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
         release();
       }
     });
+    return outcome.finally(releaseScreen);
   }
 
   /**
@@ -533,7 +541,8 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
     isTask = false,
   ): Promise<'ok' | 'busy' | 'failed'> {
     log.info(`Deleting event on ${accountId} (isTask: ${isTask})`);
-    return this.host.withActionLock(accountId, 'delete', async () => {
+    const releaseScreen = await this.host.withAccountOnScreen(accountId);
+    const outcome = this.host.withActionLock(accountId, 'delete', async () => {
       if (!this.host.hasAccount(accountId)) {
         log.warn(`Delete failed: account ${accountId} not found`);
         return 'failed';
@@ -601,6 +610,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
         release();
       }
     });
+    return outcome.finally(releaseScreen);
   }
 
   /**
@@ -614,7 +624,8 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
     completed: boolean,
   ): Promise<'ok' | 'busy' | 'failed'> {
     log.info(`Marking a task ${completed ? 'complete' : 'open'} on ${accountId}`);
-    return this.host.withActionLock(accountId, 'completeTask', async () => {
+    const releaseScreen = await this.host.withAccountOnScreen(accountId);
+    const outcome = this.host.withActionLock(accountId, 'completeTask', async () => {
       if (!this.host.hasAccount(accountId)) {
         log.warn(`Cannot change the task: account ${accountId} not found`);
         return 'failed';
@@ -683,6 +694,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
         release();
       }
     });
+    return outcome.finally(releaseScreen);
   }
 
   /**
