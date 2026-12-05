@@ -363,20 +363,11 @@ public struct TrayPopoverView: View {
 
     private var monthHeader: some View {
         HStack {
-            // Month Title (Click jumps to today) + In-Place Toggle Chevron
+            // In-Place Toggle Chevron + Month Title (Click jumps to today)
             HStack(spacing: 5) {
-                Button(action: {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        model.jumpToToday()
-                    }
-                }) {
-                    Text(model.displayedMonthTitle)
-                        .font(.system(size: HeaderTitleStyle.size, weight: .bold))
-                        .foregroundStyle(.primary)
-                }
-                .buttonStyle(.plain)
-                .help("Jump to Now")
-
+                // Leading edge, pointing inward while the grid is hidden and down while it is
+                // showing. Trailing, a chevron.down reads as a pull-down menu rather than a
+                // disclosure of the grid below it.
                 Button(action: {
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
                         model.toggleCalendarCollapse()
@@ -388,6 +379,18 @@ public struct TrayPopoverView: View {
                 }
                 .buttonStyle(.plain)
                 .help(model.isCalendarCollapsed ? "Expand Calendar" : "Collapse Calendar")
+
+                Button(action: {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        model.jumpToToday()
+                    }
+                }) {
+                    Text(model.displayedMonthTitle)
+                        .font(.system(size: HeaderTitleStyle.size, weight: .bold))
+                        .foregroundStyle(.primary)
+                }
+                .buttonStyle(.plain)
+                .help("Jump to Now")
             }
 
             Spacer()

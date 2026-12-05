@@ -933,8 +933,24 @@ public struct SidebarRootView: View {
         VStack(spacing: 0) {
             // Month header & collapse toggle matching Menu Bar Tray
             HStack(alignment: .center) {
-                // Month Title (Click returns to Google Calendar's range) + collapse chevron
+                // Collapse chevron + Month Title (Click returns to Google Calendar's range)
                 HStack(spacing: 5) {
+                    // The chevron leads, pointing inward while the grid is hidden and down while it
+                    // is showing: a disclosure triangle on the leading edge, which is what macOS
+                    // reads as "reveals the grid below". At the trailing edge a chevron.down reads
+                    // as a pull-down menu instead.
+                    Button(action: {
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                            model.toggleCalendarCollapse()
+                        }
+                    }) {
+                        Image(systemName: model.isCalendarCollapsed ? "chevron.right" : "chevron.down")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help(model.isCalendarCollapsed ? "Expand Calendar" : "Collapse Calendar")
+
                     // Month and year own a fixed range too, so their title is a label. Only
                     // Schedule has an agenda the selector can step away from, so only there
                     // does the title offer a way back to Google Calendar's date.
@@ -951,18 +967,6 @@ public struct SidebarRootView: View {
                     } else {
                         monthTitleLabel
                     }
-
-                    Button(action: {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
-                            model.toggleCalendarCollapse()
-                        }
-                    }) {
-                        Image(systemName: model.isCalendarCollapsed ? "chevron.right" : "chevron.down")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .help(model.isCalendarCollapsed ? "Expand Calendar" : "Collapse Calendar")
                 }
 
                 Spacer()
