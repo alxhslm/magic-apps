@@ -1,6 +1,4 @@
-import { describe, it, expect } from 'vitest';
-import { execFileSync } from 'node:child_process';
-import { createRequire } from 'node:module';
+import { describe, it, expect, vi } from 'vitest';
 import {
   chromeBrands,
   chromeFullVersionBrands,
@@ -8,29 +6,62 @@ import {
   applyMainWorldIdentity,
 } from '../src/browser-identity.js';
 import {
-  CHROMIUM_VERSION_FALLBACK,
+  NO_CHROMIUM_VERSION,
   CHROME_FULL_VERSION,
   CHROME_USER_AGENT,
   CHROME_MAJOR_VERSION,
 } from '../src/constants.js';
 
-const require = createRequire(import.meta.url);
+/**
+ * A fixture, not a copy of the installed Electron. Nothing asserts that it
+ * matches a real build, so bumping Electron cannot fail the suite; it only gives
+ * the tests below realistic numbers. The derivation is what `Chromium version`
+ * checks.
+ */
+vi.hoisted(() => {
+  process.versions.chrome = '156.0.8078.114';
+});
 
 /**
- * The app derives its version at runtime, so nothing there needs keeping in sync.
- * The fallback these unit tests run under is the one hand-written version left,
- * and this is what fails when it falls behind the installed Electron.
+ * Re-imports the constants as if the process were running the given Chromium, so
+ * the derivation can be exercised without an Electron binary to spawn.
  */
-describe('Chromium version', () => {
-  it('fallback matches the Chromium the installed Electron ships', () => {
-    const electronBinary = require('electron') as string;
-    const bundled = execFileSync(electronBinary, ['-p', 'process.versions.chrome'], {
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
-      encoding: 'utf8',
-    }).trim();
+async function asChromium<T>(version: string | undefined, read: () => Promise<T>): Promise<T> {
+  const saved = process.versions.chrome;
+  if (version === undefined) delete process.versions.chrome;
+  else process.versions.chrome = version;
 
-    expect(bundled).toMatch(/^\d+\.\d+\.\d+\.\d+$/);
-    expect(CHROMIUM_VERSION_FALLBACK).toBe(bundled);
+  try {
+    vi.resetModules();
+    return await read();
+  } finally {
+    if (saved === undefined) delete process.versions.chrome;
+    else process.versions.chrome = saved;
+  }
+}
+
+describe('Chromium version', () => {
+  it('takes the version from the Chromium the process is running', async () => {
+    const constants = await asChromium('140.0.7339.82', () => import('../src/constants.js'));
+
+    expect(constants.CHROME_FULL_VERSION).toBe('140.0.7339.82');
+    expect(constants.CHROME_MAJOR_VERSION).toBe('140');
+    expect(constants.CHROME_USER_AGENT).toContain('Chrome/140.0.0.0');
+  });
+
+  it('carries the derived version into the full-version header list', async () => {
+    const identity = await asChromium('140.0.7339.82', () => import('../src/browser-identity.js'));
+
+    expect(identity.chromeFullVersionBrands()).toContainEqual({
+      brand: 'Google Chrome',
+      version: '140.0.7339.82',
+    });
+  });
+
+  it('stands in a placeholder where there is no Chromium to read', async () => {
+    const constants = await asChromium(undefined, () => import('../src/constants.js'));
+
+    expect(constants.CHROME_FULL_VERSION).toBe(NO_CHROMIUM_VERSION);
   });
 
   it('states the same major in the User-Agent as the version it derived', () => {
