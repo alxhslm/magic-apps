@@ -266,9 +266,8 @@ fi
 
 # MARK: - Icon
 #
-# Generated, not tracked: a committed .icns drifts from build/icon.svg, and a
-# build that refreshes it leaves the tree dirty — which is what stopped a
-# release in #171. Half a second, so --fast does not skip it either.
+# Rendered on every build, --fast included, so the icon in the bundle is always
+# the artwork in build/icon.svg. The generator takes about half a second.
 step "Generating app icon"
 "$REPO_ROOT/tools/build-icons.sh" magimail
 

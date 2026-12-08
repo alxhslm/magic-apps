@@ -96,9 +96,6 @@ sharp one.
   compiles `build/icon.icns` from it with `iconutil`. Both `build-app.sh` scripts and the screenshot
   pipeline call it, so the icon in a bundle always matches the SVG beside it. Running
   `pnpm --filter <app> icons` by hand does the same.
-- **`icon.icns` is generated, never tracked.** A committed copy drifts from the artwork, and a
-  build that refreshed it would leave the tree dirty, which is what stopped a Magical release in
-  #171.
 
 - **The generator puts the artwork on Apple's icon grid and casts the template shadow.** Since Big
   Sur a macOS app icon body occupies 824 of a 1024 canvas and the remaining margin holds the shadow,

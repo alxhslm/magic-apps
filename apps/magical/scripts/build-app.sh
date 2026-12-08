@@ -213,10 +213,8 @@ step "Building WidgetKit extension (release)"
 (cd "$APP_DIR/widgets" && ./build.sh release)
 
 step "Generating app icon"
-# Generated, not tracked: a committed .icns drifts from build/icon.svg, and a
-# build that refreshes it leaves the tree dirty — which is what stopped a
-# release in #171. It costs half a second, so every build regenerates it rather
-# than leaving a manual step that only a release remembers to run.
+# Rendered from build/icon.svg on every build, so the bundle's icon and the Dock
+# tile, which loads the SVG at runtime, always draw the same artwork.
 "$REPO_ROOT/tools/build-icons.sh" magical
 
 step "Verifying bundle inputs"
