@@ -3,14 +3,15 @@
 // three different browsers — so nothing here may be pinned by hand.
 //
 // `process.versions.chrome` is available in the main process and in preloads
-// alike. The fallback only applies where there is no Electron `process` — unit
-// tests — so it never reaches Google, and `browser-identity.test.ts` fails when
-// it falls behind the bundled Electron.
-export const CHROMIUM_VERSION_FALLBACK = '156.0.8078.109';
+// alike, and both apps only ever read these inside Electron. A plain Node
+// process has no Chromium at all, so the placeholder below stands in. It is not
+// a version: nothing renders it and nothing can mistake it for a real build, so
+// it never needs bumping alongside Electron.
+export const NO_CHROMIUM_VERSION = '0.0.0.0';
 
 export const CHROME_FULL_VERSION: string =
   (typeof process !== 'undefined' && process.versions && process.versions.chrome) ||
-  CHROMIUM_VERSION_FALLBACK;
+  NO_CHROMIUM_VERSION;
 
 export const CHROME_MAJOR_VERSION: string = CHROME_FULL_VERSION.split('.')[0];
 

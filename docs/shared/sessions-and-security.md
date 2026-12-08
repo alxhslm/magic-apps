@@ -88,11 +88,10 @@ Every version is read from `process.versions.chrome`, which Electron exposes in 
 in preloads alike. Nothing has to be updated when Electron is upgraded, and there is no second copy
 to fall out of step with the first.
 
-The one hand-written version is `CHROMIUM_VERSION_FALLBACK`. It is used only where there is no
-Electron `process`, which means unit tests, so it never reaches Google.
-`packages/core/tests/browser-identity.test.ts` runs the installed Electron binary with
-`ELECTRON_RUN_AS_NODE=1` and fails if the fallback has fallen behind it, because a pinned version
-goes stale silently.
+Outside Electron there is no Chromium to read, so `NO_CHROMIUM_VERSION` stands in. It is a
+placeholder rather than a version: nothing renders it, and it cannot be mistaken for a real build, so
+no dependency bump needs a matching edit here. `packages/core/tests/browser-identity.test.ts`
+re-imports the constants with and without a `process.versions.chrome` to check both paths.
 
 ### What is sent, and what is deliberately not
 
