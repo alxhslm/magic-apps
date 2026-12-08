@@ -1365,17 +1365,5 @@ describe('MenuBarManager', () => {
       const callsAfter = mockPushTray.mock.calls.length;
       expect(callsAfter).toBe(callsBefore);
     });
-
-    it('restores the tray and re-sends the payload on restoreTray', () => {
-      manager.createTray();
-      mockPushTray.mockClear();
-      mockShowTray.mockClear();
-      mockHideTray.mockClear();
-
-      manager.restoreTray();
-
-      expect(mockShowTray).toHaveBeenCalled();
-      expect(mockPushTray).toHaveBeenCalledWith(expect.any(Object));
-    });
   });
 });

@@ -97,8 +97,8 @@ function trayAddon(): MagicalNativeAddon | null {
  * the app, which is what menu bar managers key their layout on. An addon that will not
  * load means no item, and the caller logs that.
  *
- * The event callback is registered once. `restoreTray` calls this again after a rebuild,
- * and a second registration would leave the first callback unreachable.
+ * The event callback is registered once: a second registration would leave the first
+ * one unreachable.
  */
 export function showTray(onEvent: TrayEventHandler): boolean {
   const addon = trayAddon();

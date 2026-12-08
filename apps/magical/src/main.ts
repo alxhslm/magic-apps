@@ -1886,11 +1886,10 @@ app.whenReady().then(async () => {
   // notification click.
   startCalendarService();
 
-  // A replacement helper is a blank one; re-populate its tray, notifications,
-  // settings, and accounts when one spawns. Registered after startup so it runs
-  // only for replacements.
+  // A replacement helper is a blank one; re-populate its notifications, settings and
+  // accounts when one spawns. The status item is drawn here, so it survives.
+  // Registered after startup so it runs only for replacements.
   onHelperSpawned(() => {
-    menuBarManager?.restoreTray();
     prepareNotifications();
     pushSettingsToHelper();
     if (accounts) {

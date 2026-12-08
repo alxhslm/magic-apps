@@ -146,13 +146,6 @@ export class MenuBarManager {
     hideTray();
   }
 
-  public restoreTray(): void {
-    if (!this.trayCreated) return;
-    if (!showTray(this.handleTrayEvent)) return;
-    this.lastPayloadJson = null;
-    this.pushUpdate();
-  }
-
   public updateAccounts(accounts: CalendarAccount[]): void {
     this.cachedAccounts = accounts;
     // A removed account's last reading would otherwise sit in the map forever, and one
