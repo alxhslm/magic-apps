@@ -20,6 +20,7 @@
     "app": "./scripts/build-app.sh",
     "app:install": "./scripts/build-app.sh --install",
     "app:install:fast": "./scripts/build-app.sh --install --fast",
+    "icons": "cd ../.. && cp apps/magimail/build/icon.svg apps/magimail/resources/magimail.svg && swift apps/magimail/build/generate-icons.swift && iconutil -c icns apps/magimail/build/icon.iconset -o apps/magimail/build/icon.icns",
     "package:dir": "pnpm build && electron-builder --mac --dir",
     "package:dmg": "pnpm build && electron-builder --mac dmg",
     "build:widgets": "cd widgets && ./build.sh release",

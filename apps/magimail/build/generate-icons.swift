@@ -1,5 +1,4 @@
 import Cocoa
-import WebKit
 
 let currentDir = FileManager.default.currentDirectoryPath
 let svgPath = URL(fileURLWithPath: "\(currentDir)/apps/magimail/build/icon.svg")
@@ -10,7 +9,7 @@ try? FileManager.default.createDirectory(at: iconsetDir, withIntermediateDirecto
 guard let svgData = try? Data(contentsOf: svgPath),
       let svgImage = NSImage(data: svgData)
 else {
-    print("Failed to load SVG data directly, trying WebKit renderer...")
+    print("Could not parse \(svgPath.path)")
     exit(1)
 }
 

@@ -85,23 +85,18 @@ sharp one.
 ## Icon pipeline
 
 - **Source of truth**: `apps/magimail/build/icon.svg` and `apps/magical/build/icon.svg`.
-- **In-app branding**: `apps/magimail/resources/magimail.svg`, copied from the build asset. The
-  native surfaces draw the mark in `packages/swift-brand` rather than this file.
+- **In-app branding**: `apps/magimail/resources/magimail.svg`, copied from the build asset by
+  `pnpm --filter magimail icons`. The native surfaces draw the mark in `packages/swift-brand`
+  rather than this file.
 - **Widgets**: a `.appex` cannot link `MagimailHelperLib`, so the extension links `HelperBrand`
   (`packages/swift-brand`) as a local SwiftPM package and compiles the app's `BrandArtwork.swift` and
   `Views.swift` by relative path instead.
 - **Website**: the site shows `icon.svg` itself, copied from the app tree by `eleventy.config.mjs`.
   `src/assets/envelope.svg` and `hero-art.svg` are hand-maintained and have to be changed with it.
-- **Generation**:
-
-  ```bash
-  cp apps/magimail/build/icon.svg apps/magimail/resources/magimail.svg
-  swift apps/magimail/build/generate-icons.swift
-  iconutil -c icns apps/magimail/build/icon.iconset -o apps/magimail/build/icon.icns
-  ```
-
-  `generate-icons.swift` writes the `.iconset` directory; run `iconutil` to produce
-  `icon.icns`.
+- **Generation**: `pnpm --filter magimail icons` rasterises `icon.svg` into `build/icon.iconset`,
+  compiles `build/icon.icns` from it with `iconutil`, and copies the artwork to
+  `resources/magimail.svg`. Magical's equivalent is `pnpm --filter magical icons`, which skips the
+  copy because its Dock tile reads `icon.svg` at runtime.
 
 - **The generator puts the artwork on Apple's icon grid and casts the template shadow.** Since Big
   Sur a macOS app icon body occupies 824 of a 1024 canvas and the remaining margin holds the shadow,
