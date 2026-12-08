@@ -264,18 +264,28 @@ else
     (cd "$APP_DIR/app-intents-extension" && ./build.sh release)
 fi
 
+# MARK: - Icon
+#
+# Rendered on every build, --fast included, so the icon in the bundle is always
+# the artwork in build/icon.svg.
+step "Generating app icon"
+"$REPO_ROOT/tools/build-icons.sh" magimail
+
 # MARK: - Preflight
 #
 # electron-builder logs "file source doesn't exist" for a missing extraResource
 # and packages anyway. Assert here so a half-built bundle can never ship.
 
-step "Verifying native artefacts"
+step "Verifying bundle inputs"
 # The helper is checked here like any other artefact, but where it lands
 # matters as much as that it exists: electron-builder puts it in Contents/MacOS
 # (see electron-builder.json), which is what gives it Magimail.app's bundle
 # identity. Notifications and widget reloads need it — see
 # docs/shared/notifications.md#bundle-identity.
 REQUIRED=(
+    "dist/main.js"
+    "dist/preload.js"
+    "build/icon.icns"
     "swift/.build/release/MagimailHelper"
     "swift/.build/release/HelperResources/en.lproj/Localizable.strings"
     "swift/.build/release/HelperResources/en-GB.lproj/Localizable.strings"
@@ -296,7 +306,7 @@ for rel in "${REQUIRED[@]}"; do
     fi
 done
 if [ "$missing" = "1" ]; then
-    die "Missing native artefacts (drop --fast to rebuild them)."
+    die "Missing bundle inputs (drop --fast to rebuild the native artefacts)."
 fi
 
 step "Packaging Magimail.app"

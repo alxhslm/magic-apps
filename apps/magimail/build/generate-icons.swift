@@ -1,18 +1,15 @@
 import Cocoa
-import WebKit
 
 let currentDir = FileManager.default.currentDirectoryPath
 let svgPath = URL(fileURLWithPath: "\(currentDir)/apps/magimail/build/icon.svg")
 let iconsetDir = URL(fileURLWithPath: "\(currentDir)/apps/magimail/build/icon.iconset")
-let icnsPath = URL(fileURLWithPath: "\(currentDir)/apps/magimail/build/icon.icns")
-let png1024Path = URL(fileURLWithPath: "\(currentDir)/apps/magimail/build/icon.png")
 
 try? FileManager.default.createDirectory(at: iconsetDir, withIntermediateDirectories: true)
 
 guard let svgData = try? Data(contentsOf: svgPath),
       let svgImage = NSImage(data: svgData)
 else {
-    print("Failed to load SVG data directly, trying WebKit renderer...")
+    print("Could not parse \(svgPath.path)")
     exit(1)
 }
 
@@ -89,8 +86,5 @@ for (name, size) in sizes {
     let outUrl = iconsetDir.appendingPathComponent(name)
     renderPNG(image: svgImage, size: size, destUrl: outUrl)
 }
-
-// Write 1024x1024 png
-renderPNG(image: svgImage, size: 1024, destUrl: png1024Path)
 
 print("Iconset generated successfully.")

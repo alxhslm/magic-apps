@@ -11,6 +11,7 @@ website/_site/
 website/.astro/
 /bin/
 *.iconset
+apps/*/build/icon.icns
 
 # macOS system
 .DS_Store

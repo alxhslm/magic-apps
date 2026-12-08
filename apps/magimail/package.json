@@ -20,6 +20,7 @@
     "app": "./scripts/build-app.sh",
     "app:install": "./scripts/build-app.sh --install",
     "app:install:fast": "./scripts/build-app.sh --install --fast",
+    "icons": "cd ../.. && ./tools/build-icons.sh magimail",
     "package:dir": "pnpm build && electron-builder --mac --dir",
     "package:dmg": "pnpm build && electron-builder --mac dmg",
     "build:widgets": "cd widgets && ./build.sh release",

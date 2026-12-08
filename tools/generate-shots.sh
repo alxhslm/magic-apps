@@ -14,6 +14,12 @@ set -euo pipefail
 TARGET_DIR="${1:-website/src/assets}"
 mkdir -p "$TARGET_DIR"
 
+# The Focus Filter shots draw each app's icon. It is generated rather than
+# tracked, so a fresh clone has none until the build or this script makes it.
+echo "🎨 Generating app icons..."
+./tools/build-icons.sh magimail
+./tools/build-icons.sh magical
+
 echo "🎨 Rendering native macOS SwiftUI views with tools/shots..."
 swift run --package-path tools/shots shots "$TARGET_DIR"
 

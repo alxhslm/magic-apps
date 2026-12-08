@@ -194,9 +194,6 @@ step "Building Swift helper (release)"
 # leaves the packaged app with no settings window.
 (cd "$APP_DIR/swift" && ./build.sh release)
 
-step "Generating icon assets"
-(cd "$REPO_ROOT" && swift apps/magical/build/generate-icons.swift)
-
 step "Building native toolbar dylib (release)"
 (cd "$APP_DIR/native" && swift build -c release)
 
@@ -215,9 +212,18 @@ step "Building WidgetKit extension (release)"
 # installed without the .appex shows no widgets in the gallery at all.
 (cd "$APP_DIR/widgets" && ./build.sh release)
 
-step "Verifying bundle inputs"
+# MARK: - Icon
+#
+# Rendered from build/icon.svg on every build, so the bundle's icon and the Dock
+# tile, which loads the SVG at runtime, always draw the same artwork.
+step "Generating app icon"
+"$REPO_ROOT/tools/build-icons.sh" magical
+
+# MARK: - Preflight
+#
 # electron-builder downgrades a missing file to a warning and packages anyway,
 # which is how Magimail once shipped a bundle with no toolbar.
+step "Verifying bundle inputs"
 REQUIRED=(
     "dist/main.js"
     "dist/calendar-preload.js"
@@ -241,7 +247,7 @@ for rel in "${REQUIRED[@]}"; do
     fi
 done
 if [ "$missing" = "1" ]; then
-    die "Missing bundle inputs (build/icon.icns comes from \`pnpm --filter magical icons\`)."
+    die "Missing bundle inputs."
 fi
 
 step "Packaging Magical.app"

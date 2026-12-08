@@ -1,5 +1,5 @@
-// Rasterises apps/magical/build/icon.svg into icon.iconset, icon.icns and a
-// 1024px icon.png. Run from the repo root: `swift apps/magical/build/generate-icons.swift`.
+// Rasterises apps/magical/build/icon.svg into icon.iconset. Run from the repo root:
+// `swift apps/magical/build/generate-icons.swift`.
 //
 // A copy of Magimail's generator rather than a shared one: both are a page of
 // Cocoa with a path at the top, and the day either app's artwork needs its own
@@ -13,7 +13,6 @@ let appDir = "apps/magical"
 let currentDir = FileManager.default.currentDirectoryPath
 let svgPath = URL(fileURLWithPath: "\(currentDir)/\(appDir)/build/icon.svg")
 let iconsetDir = URL(fileURLWithPath: "\(currentDir)/\(appDir)/build/icon.iconset")
-let png1024Path = URL(fileURLWithPath: "\(currentDir)/\(appDir)/build/icon.png")
 
 try? FileManager.default.createDirectory(at: iconsetDir, withIntermediateDirectories: true)
 
@@ -168,7 +167,5 @@ let sizes: [(String, Int)] = [
 for (name, size) in sizes {
     renderPNG(image: svgImage, size: size, destUrl: iconsetDir.appendingPathComponent(name))
 }
-
-renderPNG(image: svgImage, size: 1024, destUrl: png1024Path)
 
 print("Iconset generated.")
