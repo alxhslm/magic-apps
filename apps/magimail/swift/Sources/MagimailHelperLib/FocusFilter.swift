@@ -21,6 +21,11 @@ public final class FocusFilterController {
     public private(set) var disableExcludedAccounts: Bool = false
     public private(set) var isFilterActive: Bool = false
     private var transport: StdioTransport?
+    ///
+    /// The accounts main last reported, which is what `prune` measures the filter against.
+    /// It used to come from the tray payload, which made the filter depend on the menu bar
+    /// item being on, and on a tray update having arrived since the account was removed.
+    private var liveAccountIds: Set<String> = []
 
     public init() {}
 
@@ -73,10 +78,11 @@ public final class FocusFilterController {
         let disableExcludedAccounts = json["disableExcludedAccounts"] as? Bool ?? false
         applyFilter(activeAccountIds: activeAccountIds, disableExcludedAccounts: disableExcludedAccounts)
 
-        // A file written before an account was removed still names it. Prune at every read,
-        // not only on an account update, so a Focus change does not bring the stale entry
-        // back into force between two `tray.update`s.
-        prune(to: Set(TrayModel.shared.accounts.map(\.id)))
+        // A file written before an account was removed still names it, and the extension
+        // rewrites the file only when the Focus next runs. Prune at every read against the
+        // accounts main has reported, so a filter change cannot bring the stale entry back
+        // into force.
+        prune(to: liveAccountIds)
     }
 
     /// The pre-group location, read so an existing filter survives the upgrade.
@@ -114,6 +120,14 @@ public final class FocusFilterController {
     public func isAccountMuted(_ accountId: String) -> Bool {
         guard isFilterActive, !activeAccountIds.isEmpty else { return false }
         return !activeAccountIds.contains(accountId)
+    }
+
+    /// Records the accounts that still exist, and drops filter entries naming ones that do not.
+    ///
+    /// Main owns the account list; the helper is told about it rather than inferring it.
+    public func setLiveAccounts(_ ids: Set<String>) {
+        liveAccountIds = ids
+        prune(to: ids)
     }
 
     /// Drops filter entries naming accounts the app no longer has.

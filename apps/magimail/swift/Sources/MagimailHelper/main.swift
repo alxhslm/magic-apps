@@ -94,48 +94,14 @@ transport.onMessage { request in
             transport.sendResponse(id: id, result: "ok")
         }
 
-    // MARK: - Menu Bar Tray
+    // MARK: - Focus filter
 
-    case "tray.create":
-        HelperLog.info("Tray", "Creating menu bar tray")
-        MenuBarController.shared.create(transport: transport)
-        if let id = request.id {
-            transport.sendResponse(id: id, result: "ok")
-        }
-
-    case "tray.destroy":
-        HelperLog.info("Tray", "Destroying menu bar tray")
-        MenuBarController.shared.destroy()
-        if let id = request.id {
-            transport.sendResponse(id: id, result: "ok")
-        }
-
-    case "tray.update":
-        if let params = request.params?.dict {
-            MenuBarController.shared.updateData(params: params)
-        }
-        if let id = request.id {
-            transport.sendResponse(id: id, result: "ok")
-        }
-
-    case "tray.messages":
-        // Response from Electron with messages for an account
-        if let params = request.params?.dict,
-           let accountId = params["accountId"] as? String,
-           let messages = params["messages"] as? [[String: Any]]
-        {
-            MenuBarController.shared.updateMessages(accountId: accountId, messages: messages)
-        }
-        if let id = request.id {
-            transport.sendResponse(id: id, result: "ok")
-        }
-
-    case "tray.verificationCode":
-        if let params = request.params?.dict {
-            MenuBarController.shared.updateVerificationCode(params: params)
-        } else {
-            MenuBarController.shared.updateVerificationCode(params: nil)
-        }
+    // The stored Focus names accounts, and an account that has since been removed leaves
+    // an entry pointing at nothing. Main owns the account list, so it is what says which
+    // entries are still live; the tray says nothing about accounts and is not consulted.
+    case "focus.prune":
+        let accountIds = request.params?.dict?["accountIds"] as? [String] ?? []
+        FocusFilterController.shared.setLiveAccounts(Set(accountIds))
         if let id = request.id {
             transport.sendResponse(id: id, result: "ok")
         }

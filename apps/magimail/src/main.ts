@@ -187,11 +187,11 @@ import {
   updateTrayData,
   destroyTray,
   isTrayCreated,
-  restoreTray,
   pushTrayMessages,
   handleTrayEvent,
   updateVerificationCode,
   RECENT_TRAY_MESSAGES,
+  type MenuBarEventHandlerDeps,
   type TrayMessageItem,
 } from './menubar-manager.js';
 import {
@@ -290,6 +290,61 @@ async function refreshWidgetCache(accounts: AccountConfig[], totalUnread: number
     appGroupContainerPath,
   );
   if (wrote) reloadNativeWidgets();
+}
+
+/**
+ * What a tray event acts through.
+ *
+ * Shared by the two ways one arrives: a request from the settings window's helper, and a
+ * callback from the addon that draws the item in this process.
+ */
+function trayEventDeps(): MenuBarEventHandlerDeps {
+  return {
+    getMainWindow: () => mainWindow,
+    getAccountsManager: () => accountsManager,
+    ensureWindow: (accountId, options) =>
+      void openWindowForAction(windowActionTarget, accountId, options),
+    routeThreadAction: (accountId, threadId, action) =>
+      routeThreadAction(accountId, threadId, action),
+    composeWithoutAccount: () => composeWithoutAccount(),
+    requestImmediatePoll: (accountId) => {
+      if (accountId) {
+        void accountsManager?.getMailboxSource(accountId)?.handleMailboxChangeHint();
+      } else {
+        for (const source of accountsManager?.getMailboxSources().values() ?? []) {
+          void source.handleMailboxChangeHint();
+        }
+      }
+    },
+    pollAllNow: () => {
+      void accountsManager?.pressGmailRefreshControl();
+      const sources = accountsManager?.getMailboxSources();
+      return Promise.allSettled(
+        [...(sources?.values() ?? [])].map((source) => source.refresh()),
+      ).then(() => {
+        for (const accountId of sources?.keys() ?? []) {
+          sendTrayMessages(accountId);
+        }
+        void refreshVerificationCode();
+      });
+    },
+    sendMessages: (accountId) => {
+      void sendTrayMessages(accountId);
+      void refreshVerificationCode();
+    },
+    openSettings: () => {
+      // The settings pane is fed from the accounts, so a window is built for it when there
+      // is none. In the background: opening Preferences does not ask to see the mail window.
+      if (!accountsManager) openWindowForAction(windowActionTarget, undefined, { show: false });
+      openSettingsWindow(undefined, accountsManager?.getAccounts());
+    },
+    quitApp: () => app.quit(),
+  };
+}
+
+/** Routes an event the popover raised in this process. */
+function trayEvents(method: string, params: Record<string, unknown>): void {
+  handleTrayEvent(method, params, trayEventDeps());
 }
 
 function handlePollResult(result: MailboxPollEvent): void {
@@ -1232,11 +1287,10 @@ if (!hasLock) {
     // no row in System Settings > Notifications to grant or deny.
     void sendToHelper('notify.setup');
 
-    // A replacement helper comes up blank: no status item, unknown to the
-    // notification centre. Registered after the first spawn, so this runs only
-    // for replacements.
+    // A replacement helper comes up blank: unknown to the notification centre, and
+    // holding none of the settings. The status item is drawn here, so it survives.
+    // Registered after the first spawn, so this runs only for replacements.
     onHelperSpawned(() => {
-      restoreTray();
       void sendToHelper('notify.setup');
       sendToHelper('accounts.update', { accounts: accountsManager?.getAccounts() ?? [] });
     });
@@ -1277,7 +1331,7 @@ if (!hasLock) {
           }
           if (key === 'showMenuBarTray') {
             if (value && !isTrayCreated()) {
-              createTray();
+              createTray(trayEvents);
               const accounts = accountsManager?.getFocusedAccounts() || [];
               const total = calculateAggregateUnread(accounts);
               updateTrayData(accounts, total);
@@ -1368,51 +1422,7 @@ if (!hasLock) {
           if (mainWindow?.isMinimized()) mainWindow.restore();
           accountsManager?.switchAccount(accountId);
         }
-      } else if (
-        handleTrayEvent(method, params, {
-          getMainWindow: () => mainWindow,
-          getAccountsManager: () => accountsManager,
-          ensureWindow: (accountId, options) =>
-            void openWindowForAction(windowActionTarget, accountId, options),
-          routeThreadAction: (accountId, threadId, action) =>
-            routeThreadAction(accountId, threadId, action),
-          composeWithoutAccount: () => composeWithoutAccount(),
-          requestImmediatePoll: (accountId) => {
-            if (accountId) {
-              void accountsManager?.getMailboxSource(accountId)?.handleMailboxChangeHint();
-            } else {
-              for (const source of accountsManager?.getMailboxSources().values() ?? []) {
-                void source.handleMailboxChangeHint();
-              }
-            }
-          },
-          pollAllNow: () => {
-            void accountsManager?.pressGmailRefreshControl();
-            const sources = accountsManager?.getMailboxSources();
-            return Promise.allSettled(
-              [...(sources?.values() ?? [])].map((source) => source.refresh()),
-            ).then(() => {
-              for (const accountId of sources?.keys() ?? []) {
-                sendTrayMessages(accountId);
-              }
-              void refreshVerificationCode();
-            });
-          },
-          sendMessages: (accountId) => {
-            void sendTrayMessages(accountId);
-            void refreshVerificationCode();
-          },
-          openSettings: () => {
-            // The settings pane is fed from the accounts, so a window is built for it when
-            // there is none. In the background: opening Preferences does not ask to see the
-            // mail window.
-            if (!accountsManager)
-              openWindowForAction(windowActionTarget, undefined, { show: false });
-            openSettingsWindow(undefined, accountsManager?.getAccounts());
-          },
-          quitApp: () => app.quit(),
-        })
-      ) {
+      } else if (handleTrayEvent(method, params, trayEventDeps())) {
         // Handled by handleTrayEvent
       } else if (method === 'focusFilter.changed') {
         const activeAccountIds = (params.activeAccountIds as string[]) || [];
@@ -1605,7 +1615,7 @@ if (!hasLock) {
       }
       if (key === 'showMenuBarTray') {
         if (value && !isTrayCreated()) {
-          createTray();
+          createTray(trayEvents);
           const accounts = accountsManager?.getAccounts() || [];
           const total = calculateAggregateUnread(accounts);
           updateTrayData(accounts, total);
@@ -1687,7 +1697,7 @@ if (!hasLock) {
       const accounts = accountsManager?.getAccounts() || [];
       const totalUnread = calculateAggregateUnread(accounts);
       if (settings.showMenuBarTray) {
-        createTray();
+        createTray(trayEvents);
         updateTrayData(accounts, totalUnread);
       }
       refreshWidgetCache(accounts, totalUnread);

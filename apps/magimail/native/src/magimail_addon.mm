@@ -26,6 +26,12 @@ typedef void (*ReloadWidgetsFn)(void);
 typedef char* (*GroupContainerPathFn)(const char*);
 typedef char* (*AppGroupIdentifierFn)(void);
 typedef char* (*LocalCacheKeyFn)(void);
+typedef void (*TraySetCallbackFn)(void (*)(const char*, const char*));
+typedef void (*TrayCreateFn)(void);
+typedef void (*TrayUpdateFn)(const char*);
+typedef void (*TrayMessagesFn)(const char*);
+typedef void (*TrayVerificationCodeFn)(const char*);
+typedef void (*TrayDestroyFn)(void);
 
 static SetCallbackFn fn_set_callback = nullptr;
 static AttachFn fn_attach = nullptr;
@@ -39,10 +45,33 @@ static ReloadWidgetsFn fn_reload_widgets = nullptr;
 static GroupContainerPathFn fn_group_container_path = nullptr;
 static AppGroupIdentifierFn fn_app_group_identifier = nullptr;
 static LocalCacheKeyFn fn_local_cache_key = nullptr;
+static TraySetCallbackFn fn_tray_set_callback = nullptr;
+static TrayCreateFn fn_tray_create = nullptr;
+static TrayUpdateFn fn_tray_update = nullptr;
+static TrayMessagesFn fn_tray_messages = nullptr;
+static TrayVerificationCodeFn fn_tray_verification_code = nullptr;
+static TrayDestroyFn fn_tray_destroy = nullptr;
 static void* dylibHandle = nullptr;
 
 // JavaScript callback reference (called from Swift via C bridge)
 static Napi::ThreadSafeFunction tsfn;
+
+// The status item's own events, kept off `tsfn` so a toolbar action handler and a tray
+// handler are separate registrations rather than one function that inspects the name.
+static Napi::ThreadSafeFunction trayTsfn;
+
+static void trayEventBridge(const char* method, const char* paramsJson) {
+  if (trayTsfn) {
+    std::string m(method);
+    std::string p(paramsJson);
+    trayTsfn.BlockingCall([m, p](Napi::Env env, Napi::Function jsCallback) {
+      jsCallback.Call({
+        Napi::String::New(env, m),
+        Napi::String::New(env, p),
+      });
+    });
+  }
+}
 
 static void actionBridge(const char* action, const char* value) {
   if (tsfn) {
@@ -81,6 +110,12 @@ static bool loadDylib(Napi::Env env, const std::string& path) {
   fn_app_group_identifier =
     (AppGroupIdentifierFn)dlsym(dylibHandle, "widgets_app_group_identifier");
   fn_local_cache_key = (LocalCacheKeyFn)dlsym(dylibHandle, "localcache_key");
+  fn_tray_set_callback = (TraySetCallbackFn)dlsym(dylibHandle, "tray_set_callback");
+  fn_tray_create = (TrayCreateFn)dlsym(dylibHandle, "tray_create");
+  fn_tray_update = (TrayUpdateFn)dlsym(dylibHandle, "tray_update");
+  fn_tray_messages = (TrayMessagesFn)dlsym(dylibHandle, "tray_messages");
+  fn_tray_verification_code = (TrayVerificationCodeFn)dlsym(dylibHandle, "tray_verification_code");
+  fn_tray_destroy = (TrayDestroyFn)dlsym(dylibHandle, "tray_destroy");
 
   if (!fn_set_callback || !fn_attach || !fn_detach || !fn_update_accounts) {
     Napi::Error::New(env, "Missing symbols in toolbar dylib").ThrowAsJavaScriptException();
@@ -677,6 +712,68 @@ static Napi::Value HasApplicationForUrl(const Napi::CallbackInfo& info) {
   return Napi::Boolean::New(env, application != nil);
 }
 
+// JS: setTrayCallback(callback: (method, paramsJson) => void)
+static Napi::Value SetTrayCallback(const Napi::CallbackInfo& info) {
+  Napi::Env env = info.Env();
+
+  if (info.Length() < 1 || !info[0].IsFunction()) {
+    Napi::TypeError::New(env, "Expected (callback: function)").ThrowAsJavaScriptException();
+    return env.Undefined();
+  }
+
+  trayTsfn = Napi::ThreadSafeFunction::New(
+    env, info[0].As<Napi::Function>(), "MagimailTrayEvent", 0, 1);
+
+  if (fn_tray_set_callback) fn_tray_set_callback(trayEventBridge);
+
+  return env.Undefined();
+}
+
+// JS: trayCreate()
+static Napi::Value TrayCreate(const Napi::CallbackInfo& info) {
+  if (fn_tray_create) fn_tray_create();
+  return info.Env().Undefined();
+}
+
+// JS: trayDestroy()
+static Napi::Value TrayDestroy(const Napi::CallbackInfo& info) {
+  if (fn_tray_destroy) fn_tray_destroy();
+  return info.Env().Undefined();
+}
+
+static bool trayJson(Napi::Env env, const Napi::CallbackInfo& info, std::string& json) {
+  if (info.Length() < 1 || !info[0].IsString()) {
+    Napi::TypeError::New(env, "Expected (json: string)").ThrowAsJavaScriptException();
+    return false;
+  }
+  json = info[0].As<Napi::String>().Utf8Value();
+  return true;
+}
+
+// JS: trayUpdate(json: string)
+static Napi::Value TrayUpdate(const Napi::CallbackInfo& info) {
+  std::string json;
+  if (!trayJson(info.Env(), info, json)) return info.Env().Undefined();
+  if (fn_tray_update) fn_tray_update(json.c_str());
+  return info.Env().Undefined();
+}
+
+// JS: trayMessages(json: string)
+static Napi::Value TrayMessages(const Napi::CallbackInfo& info) {
+  std::string json;
+  if (!trayJson(info.Env(), info, json)) return info.Env().Undefined();
+  if (fn_tray_messages) fn_tray_messages(json.c_str());
+  return info.Env().Undefined();
+}
+
+// JS: trayVerificationCode(json: string)
+static Napi::Value TrayVerificationCode(const Napi::CallbackInfo& info) {
+  std::string json;
+  if (!trayJson(info.Env(), info, json)) return info.Env().Undefined();
+  if (fn_tray_verification_code) fn_tray_verification_code(json.c_str());
+  return info.Env().Undefined();
+}
+
 // Module registration
 static Napi::Object InitModule(Napi::Env env, Napi::Object exports) {
   exports.Set("init", Napi::Function::New(env, Init));
@@ -691,6 +788,12 @@ static Napi::Object InitModule(Napi::Env env, Napi::Object exports) {
   exports.Set("groupContainerPath", Napi::Function::New(env, GroupContainerPath));
   exports.Set("appGroupIdentifier", Napi::Function::New(env, AppGroupIdentifier));
   exports.Set("localCacheKey", Napi::Function::New(env, LocalCacheKey));
+  exports.Set("setTrayCallback", Napi::Function::New(env, SetTrayCallback));
+  exports.Set("trayCreate", Napi::Function::New(env, TrayCreate));
+  exports.Set("trayUpdate", Napi::Function::New(env, TrayUpdate));
+  exports.Set("trayMessages", Napi::Function::New(env, TrayMessages));
+  exports.Set("trayVerificationCode", Napi::Function::New(env, TrayVerificationCode));
+  exports.Set("trayDestroy", Napi::Function::New(env, TrayDestroy));
   exports.Set("showSharingPicker", Napi::Function::New(env, ShowSharingPicker));
   exports.Set("reloadWidgets", Napi::Function::New(env, ReloadWidgets));
   exports.Set("hasApplicationForUrl", Napi::Function::New(env, HasApplicationForUrl));

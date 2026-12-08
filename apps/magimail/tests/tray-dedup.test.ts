@@ -1,24 +1,32 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   createTray,
   updateTrayData,
   updateVerificationCode,
-  restoreTray,
   destroyTray,
 } from '../src/menubar-manager.js';
-import { sendToHelper, isHelperRunning } from '../src/swift-helper.js';
 import { loadSettings } from '../src/settings-store.js';
 import type { AccountConfig } from '@magic-apps/core';
 import type { VerificationCodeItem } from '../src/mailbox/types.js';
 
-vi.mock('../src/swift-helper.js', () => ({
-  sendToHelper: vi.fn(),
-  isHelperRunning: vi.fn().mockReturnValue(true),
+const mockPushTray = vi.fn();
+const mockPushVerificationCode = vi.fn();
+const mockShowTray = vi.fn().mockReturnValue(true);
+const mockHideTray = vi.fn();
+
+vi.mock('../src/native-addon.js', () => ({
+  showTray: (...args: unknown[]) => mockShowTray(...args),
+  pushTray: (...args: unknown[]) => mockPushTray(...args),
+  pushTrayMessages: vi.fn(),
+  pushTrayVerificationCode: (...args: unknown[]) => mockPushVerificationCode(...args),
+  hideTray: () => mockHideTray(),
 }));
 
 vi.mock('../src/settings-store.js', () => ({
   loadSettings: vi.fn().mockReturnValue({ menuBarUnreadDisplay: 'numbers' }),
 }));
+
+const noop = () => {};
 
 const accounts: AccountConfig[] = [
   { id: 'work', name: 'Work', color: '#3b82f6', unreadCount: 2, partition: 'persist:work' },
@@ -38,42 +46,33 @@ const sampleCode: VerificationCodeItem = {
 describe('Tray update and verification code deduplication', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(isHelperRunning).mockReturnValue(true);
     vi.mocked(loadSettings).mockReturnValue({ menuBarUnreadDisplay: 'numbers' });
+    mockShowTray.mockReturnValue(true);
     destroyTray();
     vi.clearAllMocks();
   });
 
-  describe('tray.update deduplication', () => {
-    it('skips sending tray.update when the payload has not changed', () => {
-      createTray();
+  describe('tray update deduplication', () => {
+    it('skips pushing when the payload has not changed', () => {
+      createTray(noop);
       updateTrayData(accounts, 2);
+      expect(mockPushTray).toHaveBeenCalledTimes(1);
 
-      const callsAfterFirst = vi
-        .mocked(sendToHelper)
-        .mock.calls.filter(([m]) => m === 'tray.update').length;
-      expect(callsAfterFirst).toBe(1);
-
-      // Subsequent identical poll
       updateTrayData(accounts, 2);
-      const callsAfterSecond = vi
-        .mocked(sendToHelper)
-        .mock.calls.filter(([m]) => m === 'tray.update').length;
-      expect(callsAfterSecond).toBe(callsAfterFirst);
+      expect(mockPushTray).toHaveBeenCalledTimes(1);
     });
 
-    it('sends tray.update when totalUnread changes', () => {
-      createTray();
+    it('pushes when totalUnread changes', () => {
+      createTray(noop);
       updateTrayData(accounts, 2);
-
       updateTrayData(accounts, 3);
-      const updateCalls = vi.mocked(sendToHelper).mock.calls.filter(([m]) => m === 'tray.update');
-      expect(updateCalls).toHaveLength(2);
-      expect(updateCalls[1][1]).toMatchObject({ totalUnread: 3 });
+
+      expect(mockPushTray).toHaveBeenCalledTimes(2);
+      expect(mockPushTray.mock.calls[1][0]).toMatchObject({ totalUnread: 3 });
     });
 
-    it('sends tray.update when account data changes', () => {
-      createTray();
+    it('pushes when account data changes', () => {
+      createTray(noop);
       updateTrayData(accounts, 2);
 
       const updatedAccounts: AccountConfig[] = [
@@ -81,179 +80,100 @@ describe('Tray update and verification code deduplication', () => {
       ] as unknown as AccountConfig[];
 
       updateTrayData(updatedAccounts, 3);
-      const updateCalls = vi.mocked(sendToHelper).mock.calls.filter(([m]) => m === 'tray.update');
-      expect(updateCalls).toHaveLength(2);
-      expect(updateCalls[1][1]).toMatchObject({
+      expect(mockPushTray).toHaveBeenCalledTimes(2);
+      expect(mockPushTray.mock.calls[1][0]).toMatchObject({
         accounts: [expect.objectContaining({ unreadCount: 3 })],
       });
     });
 
-    it('sends tray.update when unreadDisplay setting changes', () => {
-      createTray();
+    it('pushes when the unreadDisplay setting changes', () => {
+      createTray(noop);
       updateTrayData(accounts, 2);
 
       vi.mocked(loadSettings).mockReturnValue({ menuBarUnreadDisplay: 'dots' });
       updateTrayData(accounts, 2);
 
-      const updateCalls = vi.mocked(sendToHelper).mock.calls.filter(([m]) => m === 'tray.update');
-      expect(updateCalls).toHaveLength(2);
-      expect(updateCalls[1][1]).toMatchObject({ unreadDisplay: 'dots' });
+      expect(mockPushTray).toHaveBeenCalledTimes(2);
+      expect(mockPushTray.mock.calls[1][0]).toMatchObject({ unreadDisplay: 'dots' });
     });
 
-    it('sends tray.update when isOffline or isRestricted options change', () => {
-      createTray();
+    it('pushes when isOffline or isRestricted changes', () => {
+      createTray(noop);
       updateTrayData(accounts, 2, { isOffline: true });
       updateTrayData(accounts, 2, { isOffline: true, isRestricted: true });
 
-      const updateCalls = vi.mocked(sendToHelper).mock.calls.filter(([m]) => m === 'tray.update');
-      expect(updateCalls).toHaveLength(2);
-      expect(updateCalls[0][1]).toMatchObject({ isOffline: true, isRestricted: false });
-      expect(updateCalls[1][1]).toMatchObject({ isOffline: true, isRestricted: true });
-    });
-
-    it('re-sends on retry even when the payload is identical', async () => {
-      vi.useFakeTimers();
-      vi.mocked(sendToHelper).mockResolvedValueOnce('ok').mockResolvedValueOnce(null);
-      createTray();
-      updateTrayData(accounts, 2);
-
-      await vi.waitFor(() => {
-        expect(sendToHelper).toHaveBeenCalledWith('tray.update', expect.any(Object));
+      expect(mockPushTray).toHaveBeenCalledTimes(2);
+      expect(mockPushTray.mock.calls[0][0]).toMatchObject({
+        isOffline: true,
+        isRestricted: false,
       });
-
-      const callsBeforeRetry = vi
-        .mocked(sendToHelper)
-        .mock.calls.filter(([m]) => m === 'tray.update').length;
-
-      vi.mocked(sendToHelper).mockResolvedValueOnce('ok');
-      await vi.advanceTimersByTimeAsync(1000);
-
-      const callsAfterRetry = vi
-        .mocked(sendToHelper)
-        .mock.calls.filter(([m]) => m === 'tray.update').length;
-      expect(callsAfterRetry).toBe(callsBeforeRetry + 1);
-
-      vi.useRealTimers();
+      expect(mockPushTray.mock.calls[1][0]).toMatchObject({
+        isOffline: true,
+        isRestricted: true,
+      });
     });
 
-    it('clears the cached payload when RPC returns null so next update re-sends', async () => {
-      vi.mocked(sendToHelper).mockResolvedValue(null);
-      createTray();
+    it('forgets the cached payload on destroyTray so a rebuilt item is pushed to', () => {
+      createTray(noop);
       updateTrayData(accounts, 2);
-
-      // Wait for the async RPC handler to observe result === null
-      await Promise.resolve();
-
-      // Pushing the same payload again should send because previous send failed
-      vi.mocked(sendToHelper).mockResolvedValue('ok');
-      updateTrayData(accounts, 2);
-
-      const updateCalls = vi.mocked(sendToHelper).mock.calls.filter(([m]) => m === 'tray.update');
-      expect(updateCalls.length).toBeGreaterThanOrEqual(2);
-    });
-
-    it('resets cache on destroyTray and send on subsequent createTray', () => {
-      createTray();
-      updateTrayData(accounts, 2);
-      expect(sendToHelper).toHaveBeenCalledWith('tray.update', expect.any(Object));
+      expect(mockPushTray).toHaveBeenCalledTimes(1);
 
       destroyTray();
+      expect(mockHideTray).toHaveBeenCalled();
       vi.clearAllMocks();
 
-      createTray();
+      createTray(noop);
       updateTrayData(accounts, 2);
-      expect(sendToHelper).toHaveBeenCalledWith('tray.update', expect.any(Object));
+      expect(mockPushTray).toHaveBeenCalledTimes(1);
+    });
+
+    it('creates no item when the addon cannot draw one', () => {
+      mockShowTray.mockReturnValue(false);
+      createTray(noop);
+      updateTrayData(accounts, 2);
+
+      expect(mockPushTray).not.toHaveBeenCalled();
     });
   });
 
-  describe('tray.verificationCode deduplication', () => {
-    it('dispatches empty payload once when no code is present and skips repeated empty updates', () => {
-      createTray();
+  describe('verification code deduplication', () => {
+    it('dispatches the empty payload once and skips repeated empties', () => {
+      createTray(noop);
       updateVerificationCode(null);
+      expect(mockPushVerificationCode).toHaveBeenCalledTimes(1);
+      expect(mockPushVerificationCode).toHaveBeenLastCalledWith({});
 
-      const callsAfterFirst = vi
-        .mocked(sendToHelper)
-        .mock.calls.filter(([m]) => m === 'tray.verificationCode').length;
-      expect(callsAfterFirst).toBe(1);
-      expect(sendToHelper).toHaveBeenCalledWith('tray.verificationCode', {});
-
-      // Repeated empty polls should be skipped
       updateVerificationCode(null);
       updateVerificationCode(null);
-      const callsAfterRepeated = vi
-        .mocked(sendToHelper)
-        .mock.calls.filter(([m]) => m === 'tray.verificationCode').length;
-      expect(callsAfterRepeated).toBe(1);
+      expect(mockPushVerificationCode).toHaveBeenCalledTimes(1);
     });
 
-    it('dispatches when code arrives and skips repeated identical code', () => {
-      createTray();
+    it('dispatches when a code arrives and skips the identical one', () => {
+      createTray(noop);
       updateVerificationCode(null);
-      expect(sendToHelper).toHaveBeenCalledWith('tray.verificationCode', {});
+      updateVerificationCode(sampleCode);
+
+      expect(mockPushVerificationCode).toHaveBeenCalledTimes(2);
+      expect(mockPushVerificationCode.mock.calls[1][0]).toMatchObject({
+        code: '123456',
+        service: 'GitHub',
+      });
 
       updateVerificationCode(sampleCode);
-      const callsWithCode = vi
-        .mocked(sendToHelper)
-        .mock.calls.filter(([m]) => m === 'tray.verificationCode');
-      expect(callsWithCode).toHaveLength(2);
-      expect(callsWithCode[1][1]).toMatchObject({ code: '123456', service: 'GitHub' });
-
-      // Repeating identical code is skipped
-      updateVerificationCode(sampleCode);
-      const callsAfterRepeat = vi
-        .mocked(sendToHelper)
-        .mock.calls.filter(([m]) => m === 'tray.verificationCode');
-      expect(callsAfterRepeat).toHaveLength(2);
+      expect(mockPushVerificationCode).toHaveBeenCalledTimes(2);
     });
 
-    it('dispatches when code changes or clears', () => {
-      createTray();
+    it('dispatches when the code changes or clears', () => {
+      createTray(noop);
       updateVerificationCode(sampleCode);
+      updateVerificationCode({ ...sampleCode, code: '654321' });
 
-      const differentCode = { ...sampleCode, code: '654321' };
-      updateVerificationCode(differentCode);
+      expect(mockPushVerificationCode).toHaveBeenCalledTimes(2);
+      expect(mockPushVerificationCode.mock.calls[1][0]).toMatchObject({ code: '654321' });
 
-      const callsAfterChange = vi
-        .mocked(sendToHelper)
-        .mock.calls.filter(([m]) => m === 'tray.verificationCode');
-      expect(callsAfterChange).toHaveLength(2);
-      expect(callsAfterChange[1][1]).toMatchObject({ code: '654321' });
-
-      // Clear code
       updateVerificationCode(null);
-      const callsAfterClear = vi
-        .mocked(sendToHelper)
-        .mock.calls.filter(([m]) => m === 'tray.verificationCode');
-      expect(callsAfterClear).toHaveLength(3);
-      expect(callsAfterClear[2][1]).toEqual({});
-    });
-
-    it('clears verification code cache when RPC returns null so next update re-sends', async () => {
-      vi.mocked(sendToHelper).mockResolvedValue(null);
-      createTray();
-      updateVerificationCode(sampleCode);
-
-      await Promise.resolve();
-
-      vi.mocked(sendToHelper).mockResolvedValue('ok');
-      updateVerificationCode(sampleCode);
-
-      const codeCalls = vi
-        .mocked(sendToHelper)
-        .mock.calls.filter(([m]) => m === 'tray.verificationCode');
-      expect(codeCalls).toHaveLength(2);
-    });
-
-    it('re-sends verification code on restoreTray', () => {
-      createTray();
-      updateVerificationCode(sampleCode);
-      vi.clearAllMocks();
-
-      restoreTray();
-      expect(sendToHelper).toHaveBeenCalledWith(
-        'tray.verificationCode',
-        expect.objectContaining({ code: '123456' }),
-      );
+      expect(mockPushVerificationCode).toHaveBeenCalledTimes(3);
+      expect(mockPushVerificationCode.mock.calls[2][0]).toEqual({});
     });
   });
 });
