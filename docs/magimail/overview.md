@@ -11,7 +11,8 @@ The runtime, build tooling and workspace layout are true of both apps and live i
 ## System overview
 
 Magimail runs the shared process shape: an Electron main process orchestrates, the Swift helper
-draws the native UI in a child process, a C++ N-API addon reaches the window from inside Electron,
+draws the settings window and notifications in a child process, a C++ N-API addon reaches the window
+and the menu bar from inside Electron,
 and the OS-hosted extensions are reached through files, URL schemes and notifications. Gmail itself
 runs in a Chromium renderer, one per account partition. The shared mechanism is in
 [`../shared/process-model-and-ipc.md`](../shared/process-model-and-ipc.md).
@@ -30,7 +31,6 @@ flowchart TD
 
     subgraph Helper["Swift helper (MagimailHelper)"]
         SettingsWin["Settings window"]
-        StatusItem["Menu bar popover"]
         Notify["UNUserNotificationCenter"]
     end
 
@@ -85,8 +85,8 @@ Only the active account view is attached; others are detached but keep their ses
 state. There is no drag `WebContentsView`: the `NSToolbar` sits over the titlebar and consumes those
 events itself, so AppKit drags the window from the toolbar's empty space.
 
-The menu bar popover is a native `NSPopover` owned by the Swift helper, not an Electron window; see
-[`process-model-and-ipc.md`](process-model-and-ipc.md).
+The menu bar popover is a native `NSPopover` created by the addon inside the app process, not an
+Electron window; see [`process-model-and-ipc.md`](process-model-and-ipc.md).
 
 ## Sessions and browser identity
 
@@ -118,7 +118,8 @@ go. The mechanism, and which inputs each app answers, are in
 
 ## Menu bar
 
-The status item and its popover run in the Swift helper; the mechanism is in
+The status item and its popover run in the app process, drawn by the native dylib rather than the
+helper; the mechanism is in
 [`../shared/menu-bar.md`](../shared/menu-bar.md). Magimail's glyph, list aging and SwiftUI
 popover layout are in [`menu-bar.md`](menu-bar.md), and every row action is in
 [`actions.md`](actions.md).

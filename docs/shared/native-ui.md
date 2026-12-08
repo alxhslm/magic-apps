@@ -15,7 +15,7 @@ macOS control:
 flowchart TD
     subgraph NativeOS["Native macOS (AppKit & SwiftUI)"]
         TB["Cocoa NSToolbar (C++ N-API addon)"]
-        Pop["Menu bar status item & popover (Swift helper)"]
+        Pop["Menu bar status item & popover (swift dylib in the addon)"]
         Settings["Settings window (Swift helper)"]
         Dock["NSDockTile dynamic date (Core Graphics / Core Text)"]
         Widgets["Desktop & Lock Screen widgets (WidgetKit .appex)"]

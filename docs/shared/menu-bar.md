@@ -5,23 +5,38 @@ shared; what each app shows in the popover is not. Magimail's unread feed is in
 [`../magimail/menu-bar.md`](../magimail/menu-bar.md), Magical's agenda in
 [`../magical/menu-bar.md`](../magical/menu-bar.md).
 
-## Status item and the popover run in the helper
+## Status item and the popover run in the app process
 
-The `NSStatusItem` and its `NSPopover` both live in the Swift helper process, not in Electron. The
-main process serialises the state the item and popover need into one `tray.update` push and the
-helper renders from it:
+The `NSStatusItem` and its `NSPopover` are created by the native addon inside the Electron main
+process, not by the Swift helper. The main process serialises the state the item and popover need
+into one tray payload and hands it straight to the addon, which calls
+`MenuBarController` in the dylib it loaded:
 
 ```mermaid
 flowchart LR
-    Main["Main process (poller)"] -->|tray.update| Helper["Swift helper"]
-    Helper --> Item["NSStatusItem title"]
-    Helper --> Popover["NSPopover → TrayPopoverView"]
-    Popover -->|tray.* events| Main
+    Main["Main process (poller)"] -->|trayUpdate| Dylib["Native dylib → MenuBarController"]
+    Dylib --> Item["NSStatusItem title"]
+    Dylib --> Popover["NSPopover → TrayPopoverView"]
+    Popover -->|setTrayCallback| Manager["menubar-manager"]
 ```
 
-Opening the popover never waits on a request, because everything it shows arrives in the push. A
-helper that is missing or has crashed leaves the status item absent for the run, which is a packaging
-failure rather than a runtime one.
+**Which process creates the item is what macOS files it under.** Menu bar managers such as Bartender
+and Thaw key an app's items by bundle identifier, and on macOS 27 a status item made by a bare helper
+binary in `Contents/MacOS` is recorded as a path-keyed `adhocBinary` instead. It is missing from
+Bartender's layout list, or concealed by Thaw, with no setting that fixes it. The helper cannot be
+nested as an `.app` to dodge that: it shares the app's bundle identifier deliberately (see
+[`notifications.md`](notifications.md#bundle-identity)), and a nested bundle would be a second app
+called `MagimailHelper`.
+
+Opening the popover never waits on a request, because everything it shows arrives in the push. The
+helper no longer holds a tray at all, so a helper that is missing or has crashed, as it is under
+`pnpm run dev`, leaves the item in place; an addon that will not load leaves it absent, which is a
+packaging failure rather than a runtime one.
+
+The events the popover raises reach the manager through `setTrayCallback`, as the JSON-RPC method and
+its params, the same pair the helper's pipe used to carry. `createTray`, `destroyTray`,
+`pushTrayMessages` and `pushTrayVerificationCode` in `apps/*/src/native-addon.ts` are the whole of
+the JavaScript side of that.
 
 `MenuBarStatusItem` in `HelperUI` owns the `NSStatusItem`. Its renderer returns the button's image and
 the title to use if no image can be made, and takes the scale and appearance as arguments so neither

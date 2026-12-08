@@ -7,9 +7,9 @@ in [`../shared/menu-bar.md`](../shared/menu-bar.md).
 
 ```mermaid
 flowchart LR
-  Poller["calendar-service.ts"] -->|tray.update| Helper["MagicalHelper"]
-  Helper --> Item["NSStatusItem title"]
-  Helper --> Popover["NSPopover → TrayPopoverView"]
+  Poller["calendar-service.ts"] -->|trayUpdate| Dylib["libMagicalNative → MenuBarController"]
+  Dylib --> Item["NSStatusItem title"]
+  Dylib --> Popover["NSPopover → TrayPopoverView"]
   Popover -->|"tray.rsvp, tray.focusEvent, …"| Main["menubar-manager.ts"]
 ```
 
@@ -21,7 +21,7 @@ cooldown, avoiding redundant polls when opening right after startup or a recent 
 
 `MenuBarController` reuses its `NSPopover` and `NSHostingController` across presentations instead of
 rebuilding them on each click. `showMenuBarIcon` decides whether the status item exists at all:
-turning it off sends `tray.destroy`, and back on sends `tray.create`.
+turning it off calls `trayDestroy` on the addon, and back on calls `trayCreate`.
 
 `TrayPopoverMetrics` holds the popover's size so the `NSPopover` and the SwiftUI view inside it cannot
 disagree about it. The width is `defaultWidth`, 340pt. The height is
