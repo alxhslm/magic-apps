@@ -1,5 +1,5 @@
 import { app, type BaseWindow } from 'electron';
-import { isDemoMode, RetryScheduler } from '@magic-apps/core';
+import { isDemoMode } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
 import type { CalendarAccount } from './accounts.js';
 import type { AccountsManager } from './accounts-manager.js';
@@ -9,7 +9,7 @@ import type { CalendarService, NormalizedCalendarEvent } from './calendar-servic
 import { buildEventLink, extractEid } from './event-links.js';
 import type { RsvpResponse } from './invite-watcher.js';
 import { loadSettings, saveSetting, type CalendarRef } from './settings-store.js';
-import { isHelperAvailable, sendToHelper } from './swift-helper.js';
+import { hideTray, pushTray, showTray } from './native-addon.js';
 import { appGroupContainerPath, reloadNativeWidgets } from './native-widgets.js';
 import { buildWidgetCache, writeWidgetCache, type WidgetCacheInput } from './widget-cache.js';
 import { getSilencedCalendars, isFocusFilterActive } from './focus-filter-manager.js';
@@ -91,7 +91,15 @@ export class MenuBarManager {
   private visibleRangeStartMs: number | null = null;
   private visibleRangeEndMs: number | null = null;
   private lastPayloadJson: string | null = null;
-  private retryScheduler = new RetryScheduler({ maxRetries: 1, delayMs: 1000 });
+  /**
+   * The popover's own events, handed to the addon once.
+   *
+   * The item lives in this process, so a click, an RSVP or a request for a wider range is
+   * a call back into here rather than a request arriving over the helper's pipe.
+   */
+  private readonly handleTrayEvent = (method: string, params: Record<string, unknown>): void => {
+    this.handleEvent(method, params);
+  };
 
   public onHiddenCalendarsChanged?: (hidden: CalendarRef[]) => void;
   /**
@@ -115,38 +123,33 @@ export class MenuBarManager {
 
   public createTray(): void {
     if (this.trayCreated) return;
-    this.trayCreated = true;
-    this.lastPayloadJson = null;
-    this.retryScheduler.reset();
 
-    if (isHelperAvailable()) {
-      log.info('Adding the status item');
-      void sendToHelper('tray.create');
-      this.pushUpdate();
-    } else {
+    if (!showTray(this.handleTrayEvent)) {
       // Every later `pushUpdate` returns early too, so the status item stays absent
       // rather than empty; without this the only symptom is nothing in the menu bar.
-      log.warn('The helper is not running; the status item cannot be shown');
+      log.warn('The native addon is not loaded; the status item cannot be shown');
+      return;
     }
+
+    log.info('Adding the status item');
+    this.trayCreated = true;
+    this.lastPayloadJson = null;
+    this.pushUpdate();
   }
 
   public destroyTray(): void {
     if (!this.trayCreated) return;
     this.trayCreated = false;
     this.lastPayloadJson = null;
-    this.retryScheduler.reset();
 
-    if (isHelperAvailable()) {
-      log.info('Removing the status item');
-      void sendToHelper('tray.destroy');
-    }
+    log.info('Removing the status item');
+    hideTray();
   }
 
   public restoreTray(): void {
-    if (!this.trayCreated || !isHelperAvailable()) return;
+    if (!this.trayCreated) return;
+    if (!showTray(this.handleTrayEvent)) return;
     this.lastPayloadJson = null;
-    this.retryScheduler.reset();
-    void sendToHelper('tray.create');
     this.pushUpdate();
   }
 
@@ -207,10 +210,10 @@ export class MenuBarManager {
    * and anything else the event list feeds are brought up to date.
    */
   public pushFilterUpdate(): void {
-    if (!this.trayCreated || !isHelperAvailable()) return;
+    if (!this.trayCreated) return;
 
     const settings = loadSettings();
-    void sendToHelper('tray.update', {
+    pushTray({
       hiddenCalendars: (settings.hiddenCalendars ?? []).map((c) => ({
         accountId: c.accountId,
         calendarId: canonicaliseCalendarId(c.calendarId),
@@ -220,13 +223,8 @@ export class MenuBarManager {
     });
   }
 
-  public pushUpdate(isRetry = false): void {
-    if (!this.trayCreated || !isHelperAvailable()) return;
-
-    if (!isRetry) {
-      this.retryScheduler.resetAttempts();
-    }
-    this.retryScheduler.cancel();
+  public pushUpdate(): void {
+    if (!this.trayCreated) return;
 
     const settings = loadSettings();
     const hiddenCalendars = (settings.hiddenCalendars ?? []).map((c) => ({
@@ -423,18 +421,7 @@ export class MenuBarManager {
     const payloadJson = JSON.stringify(payload);
     if (payloadJson !== this.lastPayloadJson) {
       this.lastPayloadJson = payloadJson;
-      void Promise.resolve(sendToHelper('tray.update', payload)).then((result) => {
-        if (result === null) {
-          if (this.lastPayloadJson === payloadJson) {
-            this.lastPayloadJson = null;
-          }
-          this.retryScheduler.schedule(() => {
-            this.pushUpdate(true);
-          });
-        } else {
-          this.retryScheduler.resetAttempts();
-        }
-      });
+      pushTray(payload);
     }
 
     const isFocusActive = isFocusFilterActive();

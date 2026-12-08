@@ -2,8 +2,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { CalendarAccount } from '../src/accounts.js';
 import type { NormalizedCalendarEvent } from '../src/calendar-decoder.js';
 
-const mockSendToHelper = vi.fn().mockResolvedValue('ok');
-const mockIsHelperAvailable = vi.fn().mockReturnValue(true);
+const mockPushTray = vi.fn();
+const mockShowTray = vi.fn().mockReturnValue(true);
+const mockHideTray = vi.fn();
 const mockShellOpenExternal = vi.fn();
 const mockAppQuit = vi.fn();
 const mockSaveSetting = vi.fn();
@@ -20,9 +21,10 @@ vi.mock('electron', () => ({
   shell: { openExternal: (url: string) => mockShellOpenExternal(url) },
 }));
 
-vi.mock('../src/swift-helper.js', () => ({
-  sendToHelper: (...args: unknown[]) => mockSendToHelper(...args),
-  isHelperAvailable: () => mockIsHelperAvailable(),
+vi.mock('../src/native-addon.js', () => ({
+  showTray: (...args: unknown[]) => mockShowTray(...args),
+  pushTray: (...args: unknown[]) => mockPushTray(...args),
+  hideTray: () => mockHideTray(),
 }));
 
 vi.mock('../src/settings-store.js', () => ({
@@ -99,13 +101,12 @@ describe('MenuBarManager', () => {
   it('creates the tray and pushes initial update', () => {
     manager.createTray();
     expect(manager.isCreated()).toBe(true);
-    expect(mockSendToHelper).toHaveBeenCalledWith('tray.create');
+    expect(mockShowTray).toHaveBeenCalled();
   });
 
   it('passes activeAccountId in tray.update', () => {
     manager.createTray();
-    expect(mockSendToHelper).toHaveBeenCalledWith(
-      'tray.update',
+    expect(mockPushTray).toHaveBeenCalledWith(
       expect.objectContaining({ activeAccountId: 'acc_work' }),
     );
   });
@@ -114,7 +115,7 @@ describe('MenuBarManager', () => {
     manager.createTray();
     manager.destroyTray();
     expect(manager.isCreated()).toBe(false);
-    expect(mockSendToHelper).toHaveBeenCalledWith('tray.destroy');
+    expect(mockHideTray).toHaveBeenCalled();
   });
 
   it('serializes events with their calendar’s colour and pending RSVP counts', () => {
@@ -161,8 +162,7 @@ describe('MenuBarManager', () => {
     manager.updateAccounts(accounts);
     manager.updateEvents(eventsMap);
 
-    expect(mockSendToHelper).toHaveBeenCalledWith(
-      'tray.update',
+    expect(mockPushTray).toHaveBeenCalledWith(
       expect.objectContaining({
         accounts: [
           {
@@ -238,8 +238,7 @@ describe('MenuBarManager', () => {
   it('forwards the menu bar display settings the helper renders the title from', () => {
     manager.createTray();
 
-    expect(mockSendToHelper).toHaveBeenCalledWith(
-      'tray.update',
+    expect(mockPushTray).toHaveBeenCalledWith(
       expect.objectContaining({ menuBarDisplayMode: 'nextEvent', showMenuBarAccountColor: true }),
     );
   });
@@ -254,8 +253,7 @@ describe('MenuBarManager', () => {
 
     manager.pushUpdate();
 
-    expect(mockSendToHelper).toHaveBeenLastCalledWith(
-      'tray.update',
+    expect(mockPushTray).toHaveBeenLastCalledWith(
       expect.objectContaining({ showMenuBarAccountColor: false }),
     );
   });
@@ -295,8 +293,7 @@ describe('MenuBarManager', () => {
       ]),
     );
 
-    expect(mockSendToHelper).toHaveBeenLastCalledWith(
-      'tray.update',
+    expect(mockPushTray).toHaveBeenLastCalledWith(
       expect.objectContaining({
         events: [expect.objectContaining({ id: 'their_standup', colorHex: '#039be5' })],
       }),
@@ -336,8 +333,7 @@ describe('MenuBarManager', () => {
       ]),
     );
 
-    expect(mockSendToHelper).toHaveBeenLastCalledWith(
-      'tray.update',
+    expect(mockPushTray).toHaveBeenLastCalledWith(
       expect.objectContaining({
         events: [expect.objectContaining({ id: 'unknown_cal_event', colorHex: '#3b82f6' })],
       }),
@@ -380,8 +376,7 @@ describe('MenuBarManager', () => {
       ]),
     );
 
-    expect(mockSendToHelper).toHaveBeenLastCalledWith(
-      'tray.update',
+    expect(mockPushTray).toHaveBeenLastCalledWith(
       expect.objectContaining({
         accounts: [expect.objectContaining({ id: 'acc_work', unreadCount: 0 })],
       }),
@@ -483,8 +478,7 @@ describe('MenuBarManager', () => {
       ]),
     );
 
-    expect(mockSendToHelper).toHaveBeenLastCalledWith(
-      'tray.update',
+    expect(mockPushTray).toHaveBeenLastCalledWith(
       expect.objectContaining({ events: [expect.objectContaining({ id: 'good' })] }),
     );
   });
@@ -537,8 +531,7 @@ describe('MenuBarManager', () => {
 
     manager.createTray();
 
-    expect(mockSendToHelper).toHaveBeenLastCalledWith(
-      'tray.update',
+    expect(mockPushTray).toHaveBeenLastCalledWith(
       expect.objectContaining({ hiddenCalendarsRevision: 7 }),
     );
   });
@@ -550,11 +543,13 @@ describe('MenuBarManager', () => {
       showCompletedTasks: false,
     });
     manager.createTray();
-    mockSendToHelper.mockClear();
+    mockPushTray.mockClear();
+    mockShowTray.mockClear();
+    mockHideTray.mockClear();
 
     manager.pushFilterUpdate();
 
-    const [, payload] = mockSendToHelper.mock.calls.at(-1) as [string, Record<string, unknown>];
+    const payload = mockPushTray.mock.calls.at(-1)?.[0] as Record<string, unknown>;
     expect(payload.hiddenCalendarsRevision).toBe(8);
     expect(payload.showCompletedTasks).toBe(false);
     expect(payload).not.toHaveProperty('events');
@@ -584,8 +579,7 @@ describe('MenuBarManager', () => {
     });
     manager.createTray();
 
-    expect(mockSendToHelper).toHaveBeenLastCalledWith(
-      'tray.update',
+    expect(mockPushTray).toHaveBeenLastCalledWith(
       expect.objectContaining({
         hiddenCalendars: [{ accountId: 'acc_1', calendarId: 'cal_family' }],
       }),
@@ -633,7 +627,7 @@ describe('MenuBarManager', () => {
     };
 
     const lastTrayUpdate = () =>
-      mockSendToHelper.mock.calls.filter(([method]) => method === 'tray.update').at(-1)?.[1] as {
+      mockPushTray.mock.calls.at(-1)?.[0] as {
         hiddenCalendars: Array<{ accountId: string; calendarId: string }>;
         calendars: Array<{ accountId: string; id: string }>;
         events: Array<{ accountId: string; id: string; deepLink?: string }>;
@@ -738,10 +732,7 @@ describe('MenuBarManager', () => {
       ]),
     );
 
-    expect(mockSendToHelper).toHaveBeenLastCalledWith(
-      'tray.update',
-      expect.objectContaining({ events: [] }),
-    );
+    expect(mockPushTray).toHaveBeenLastCalledWith(expect.objectContaining({ events: [] }));
   });
 
   it('handles tray.setCalendarCollapsed by persisting preference', () => {
@@ -979,8 +970,7 @@ describe('MenuBarManager', () => {
       // Painting it in the hidden calendar's colour names a calendar they have just taken
       // out of their day.
       setUp([RECRUITING, 'me@work.com']);
-      expect(mockSendToHelper).toHaveBeenLastCalledWith(
-        'tray.update',
+      expect(mockPushTray).toHaveBeenLastCalledWith(
         expect.objectContaining({
           events: [
             expect.objectContaining({
@@ -998,8 +988,7 @@ describe('MenuBarManager', () => {
       // The popover holds the user's live filter, which a toggle has not yet persisted
       // back here, so it needs the whole list rather than a verdict.
       setUp([RECRUITING]);
-      expect(mockSendToHelper).toHaveBeenLastCalledWith(
-        'tray.update',
+      expect(mockPushTray).toHaveBeenLastCalledWith(
         expect.objectContaining({
           events: [expect.objectContaining({ id: 'team_sync', calendarIds: [RECRUITING] })],
         }),
@@ -1017,7 +1006,7 @@ describe('MenuBarManager', () => {
     });
 
     const lastUpdate = () =>
-      mockSendToHelper.mock.calls.filter((c) => c[0] === 'tray.update').at(-1)?.[1] as {
+      mockPushTray.mock.calls.at(-1)?.[0] as {
         isOffline: boolean;
         isRestricted: boolean;
         lastSyncedAt?: number;
@@ -1130,10 +1119,10 @@ describe('MenuBarManager', () => {
 
     it('pushes nothing when an account reports the same health twice', () => {
       manager.setAccountHealth('acc_work', 'ok');
-      const before = mockSendToHelper.mock.calls.length;
+      const before = mockPushTray.mock.calls.length;
       manager.setAccountHealth('acc_work', 'ok');
 
-      expect(mockSendToHelper.mock.calls.length).toBe(before);
+      expect(mockPushTray.mock.calls.length).toBe(before);
     });
   });
 
@@ -1171,8 +1160,7 @@ describe('MenuBarManager', () => {
       ]);
       manager.updateEvents(new Map([['acc_work', [taskEvent]]]));
 
-      expect(mockSendToHelper).toHaveBeenLastCalledWith(
-        'tray.update',
+      expect(mockPushTray).toHaveBeenLastCalledWith(
         expect.objectContaining({
           showCompletedTasks: true,
           events: [
@@ -1251,7 +1239,7 @@ describe('MenuBarManager', () => {
 
       expect(handled).toBe(true);
       expect(mockSaveSetting).toHaveBeenCalledWith('showCompletedTasks', true);
-      expect(mockSendToHelper).toHaveBeenCalledWith('tray.update', expect.any(Object));
+      expect(mockPushTray).toHaveBeenCalledWith(expect.any(Object));
     });
   });
 
@@ -1321,9 +1309,7 @@ describe('MenuBarManager', () => {
         new Map([['acc_work', [nearEvent, distantPastEvent, distantFutureEvent]]]),
       );
 
-      const last = mockSendToHelper.mock.calls
-        .filter(([m]) => m === 'tray.update')
-        .pop()?.[1] as any;
+      const last = mockPushTray.mock.calls.at(-1)?.[0] as any;
       const ids = last.events.map((e: any) => e.id);
       expect(ids).toContain('near');
       expect(ids).not.toContain('distant_past');
@@ -1358,7 +1344,7 @@ describe('MenuBarManager', () => {
       };
 
       manager.updateEvents(new Map([['acc_work', [distantEvent]]]));
-      let last = mockSendToHelper.mock.calls.filter(([m]) => m === 'tray.update').pop()?.[1] as any;
+      let last = mockPushTray.mock.calls.at(-1)?.[0] as any;
       expect(last.events).toHaveLength(0);
 
       // ensureRange for target date in 2027
@@ -1366,93 +1352,30 @@ describe('MenuBarManager', () => {
         targetDateMs: new Date('2027-01-01T10:00:00Z').getTime(),
       });
 
-      last = mockSendToHelper.mock.calls.filter(([m]) => m === 'tray.update').pop()?.[1] as any;
+      last = mockPushTray.mock.calls.at(-1)?.[0] as any;
       expect(last.events.map((e: any) => e.id)).toContain('distant_future');
     });
 
     it('does not dispatch a second tray.update when the payload is identical', () => {
       manager.createTray();
-      const callsBefore = mockSendToHelper.mock.calls.filter(([m]) => m === 'tray.update').length;
+      const callsBefore = mockPushTray.mock.calls.length;
 
       // Pushing again without changes should be dropped
       manager.pushUpdate();
-      const callsAfter = mockSendToHelper.mock.calls.filter(([m]) => m === 'tray.update').length;
+      const callsAfter = mockPushTray.mock.calls.length;
       expect(callsAfter).toBe(callsBefore);
-    });
-
-    it('re-sends the payload on the next tick if the helper RPC times out or fails', async () => {
-      // tray.create succeeds ('ok'), tray.update fails (null)
-      mockSendToHelper.mockResolvedValueOnce('ok').mockResolvedValueOnce(null);
-      manager.createTray();
-      await vi.waitFor(() => {
-        expect(mockSendToHelper).toHaveBeenCalledWith('tray.update', expect.any(Object));
-      });
-
-      const callsAfterFirst = mockSendToHelper.mock.calls.filter(
-        ([m]) => m === 'tray.update',
-      ).length;
-
-      // Pushing on next tick without any data changes should NOT be dropped because the prior delivery failed
-      manager.pushUpdate();
-      const callsAfterTick = mockSendToHelper.mock.calls.filter(
-        ([m]) => m === 'tray.update',
-      ).length;
-      expect(callsAfterTick).toBe(callsAfterFirst + 1);
-    });
-
-    it('schedules a retry after a dropped tray.update payload', async () => {
-      mockSendToHelper.mockResolvedValueOnce('ok').mockResolvedValueOnce(null);
-      manager.createTray();
-
-      await vi.waitFor(() => {
-        expect(mockSendToHelper).toHaveBeenCalledWith('tray.update', expect.any(Object));
-      });
-
-      const callsBeforeRetry = mockSendToHelper.mock.calls.filter(
-        ([m]) => m === 'tray.update',
-      ).length;
-
-      // Fast-forward the retry delay (1000ms)
-      mockSendToHelper.mockResolvedValueOnce('ok');
-      await vi.advanceTimersByTimeAsync(1000);
-
-      const callsAfterRetry = mockSendToHelper.mock.calls.filter(
-        ([m]) => m === 'tray.update',
-      ).length;
-      expect(callsAfterRetry).toBe(callsBeforeRetry + 1);
-    });
-
-    it('does not retry infinitely if the retry also fails', async () => {
-      // Create succeeds, but all tray.update fail
-      mockSendToHelper.mockImplementation((method) =>
-        method === 'tray.create' ? Promise.resolve('ok') : Promise.resolve(null),
-      );
-      manager.createTray();
-
-      await vi.waitFor(() => {
-        expect(mockSendToHelper).toHaveBeenCalledWith('tray.update', expect.any(Object));
-      });
-
-      // Advance timers for the 1 retry
-      await vi.advanceTimersByTimeAsync(1000);
-      const callsAfterFirstRetry = mockSendToHelper.mock.calls.filter(
-        ([m]) => m === 'tray.update',
-      ).length;
-
-      // Advance timers further - should not trigger another retry
-      await vi.advanceTimersByTimeAsync(5000);
-      const callsLater = mockSendToHelper.mock.calls.filter(([m]) => m === 'tray.update').length;
-      expect(callsLater).toBe(callsAfterFirstRetry);
     });
 
     it('restores the tray and re-sends the payload on restoreTray', () => {
       manager.createTray();
-      mockSendToHelper.mockClear();
+      mockPushTray.mockClear();
+      mockShowTray.mockClear();
+      mockHideTray.mockClear();
 
       manager.restoreTray();
 
-      expect(mockSendToHelper).toHaveBeenCalledWith('tray.create');
-      expect(mockSendToHelper).toHaveBeenCalledWith('tray.update', expect.any(Object));
+      expect(mockShowTray).toHaveBeenCalled();
+      expect(mockPushTray).toHaveBeenCalledWith(expect.any(Object));
     });
   });
 });
