@@ -267,7 +267,7 @@ fi
 # MARK: - Icon
 #
 # Rendered on every build, --fast included, so the icon in the bundle is always
-# the artwork in build/icon.svg. The generator takes about half a second.
+# the artwork in build/icon.svg.
 step "Generating app icon"
 "$REPO_ROOT/tools/build-icons.sh" magimail
 
