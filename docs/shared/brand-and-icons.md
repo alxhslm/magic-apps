@@ -85,19 +85,17 @@ sharp one.
 ## Icon pipeline
 
 - **Source of truth**: `apps/magimail/build/icon.svg` and `apps/magical/build/icon.svg`.
-- **In-app branding**: `apps/magimail/resources/magimail.svg`, copied from the build asset by
-  `pnpm --filter magimail icons`. The native surfaces draw the mark in `packages/swift-brand`
-  rather than this file.
+- **In-app branding**: the native surfaces draw the mark from `packages/swift-brand`, which embeds
+  the artwork rather than reading a file at runtime.
 - **Widgets**: a `.appex` cannot link `MagimailHelperLib`, so the extension links `HelperBrand`
   (`packages/swift-brand`) as a local SwiftPM package and compiles the app's `BrandArtwork.swift` and
   `Views.swift` by relative path instead.
-- **Website**: the site shows `icon.svg` itself, copied from the app tree by `eleventy.config.mjs`.
+- **Website**: the site shows `icon.svg` itself, copied from the app tree by `astro.config.mjs`.
   `src/assets/envelope.svg` and `hero-art.svg` are hand-maintained and have to be changed with it.
 - **Generation**: `tools/build-icons.sh <app>` rasterises `icon.svg` into `build/icon.iconset` and
   compiles `build/icon.icns` from it with `iconutil`. Both `build-app.sh` scripts and the screenshot
   pipeline call it, so the icon in a bundle always matches the SVG beside it. Running
-  `pnpm --filter <app> icons` by hand does the same, and Magimail's also refreshes the in-app copy
-  below.
+  `pnpm --filter <app> icons` by hand does the same.
 - **`icon.icns` is generated, never tracked.** A committed copy drifts from the artwork, and a
   build that refreshed it would leave the tree dirty, which is what stopped a Magical release in
   #171.
