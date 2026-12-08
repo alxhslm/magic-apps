@@ -212,14 +212,18 @@ step "Building WidgetKit extension (release)"
 # installed without the .appex shows no widgets in the gallery at all.
 (cd "$APP_DIR/widgets" && ./build.sh release)
 
-step "Generating app icon"
+# MARK: - Icon
+#
 # Rendered from build/icon.svg on every build, so the bundle's icon and the Dock
 # tile, which loads the SVG at runtime, always draw the same artwork.
+step "Generating app icon"
 "$REPO_ROOT/tools/build-icons.sh" magical
 
-step "Verifying bundle inputs"
+# MARK: - Preflight
+#
 # electron-builder downgrades a missing file to a warning and packages anyway,
 # which is how Magimail once shipped a bundle with no toolbar.
+step "Verifying bundle inputs"
 REQUIRED=(
     "dist/main.js"
     "dist/calendar-preload.js"
