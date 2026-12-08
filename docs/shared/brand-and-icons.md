@@ -100,7 +100,7 @@ sharp one.
   iconutil -c icns apps/magimail/build/icon.iconset -o apps/magimail/build/icon.icns
   ```
 
-  `generate-icons.swift` writes the `.iconset` directory and `icon.png`; run `iconutil` to produce
+  `generate-icons.swift` writes the `.iconset` directory; run `iconutil` to produce
   `icon.icns`.
 
 - **The generator puts the artwork on Apple's icon grid and casts the template shadow.** Since Big

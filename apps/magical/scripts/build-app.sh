@@ -194,9 +194,6 @@ step "Building Swift helper (release)"
 # leaves the packaged app with no settings window.
 (cd "$APP_DIR/swift" && ./build.sh release)
 
-step "Generating icon assets"
-(cd "$REPO_ROOT" && swift apps/magical/build/generate-icons.swift)
-
 step "Building native toolbar dylib (release)"
 (cd "$APP_DIR/native" && swift build -c release)
 
