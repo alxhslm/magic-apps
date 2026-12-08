@@ -20,7 +20,7 @@
     "start": "electron .",
     "app": "./scripts/build-app.sh",
     "app:install": "./scripts/build-app.sh --install",
-    "icons": "cd ../.. && swift apps/magical/build/generate-icons.swift && iconutil -c icns apps/magical/build/icon.iconset -o apps/magical/build/icon.icns",
+    "icons": "cd ../.. && ./tools/build-icons.sh magical",
     "package:dir": "pnpm build && electron-builder --mac --dir",
     "package:dmg": "pnpm build && electron-builder --mac dmg",
     "debug": "./scripts/debug-app.sh",

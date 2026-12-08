@@ -93,10 +93,14 @@ sharp one.
   `Views.swift` by relative path instead.
 - **Website**: the site shows `icon.svg` itself, copied from the app tree by `eleventy.config.mjs`.
   `src/assets/envelope.svg` and `hero-art.svg` are hand-maintained and have to be changed with it.
-- **Generation**: `pnpm --filter magimail icons` rasterises `icon.svg` into `build/icon.iconset`,
-  compiles `build/icon.icns` from it with `iconutil`, and copies the artwork to
-  `resources/magimail.svg`. Magical's equivalent is `pnpm --filter magical icons`, which skips the
-  copy because its Dock tile reads `icon.svg` at runtime.
+- **Generation**: `tools/build-icons.sh <app>` rasterises `icon.svg` into `build/icon.iconset` and
+  compiles `build/icon.icns` from it with `iconutil`. Both `build-app.sh` scripts and the screenshot
+  pipeline call it, so the icon in a bundle always matches the SVG beside it. Running
+  `pnpm --filter <app> icons` by hand does the same, and Magimail's also refreshes the in-app copy
+  below.
+- **`icon.icns` is generated, never tracked.** A committed copy drifts from the artwork, and a
+  build that refreshed it would leave the tree dirty, which is what stopped a Magical release in
+  #171.
 
 - **The generator puts the artwork on Apple's icon grid and casts the template shadow.** Since Big
   Sur a macOS app icon body occupies 824 of a 1024 canvas and the remaining margin holds the shadow,

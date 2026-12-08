@@ -264,6 +264,14 @@ else
     (cd "$APP_DIR/app-intents-extension" && ./build.sh release)
 fi
 
+# MARK: - Icon
+#
+# Generated, not tracked: a committed .icns drifts from build/icon.svg, and a
+# build that refreshes it leaves the tree dirty — which is what stopped a
+# release in #171. Half a second, so --fast does not skip it either.
+step "Generating app icon"
+"$REPO_ROOT/tools/build-icons.sh" magimail
+
 # MARK: - Preflight
 #
 # electron-builder logs "file source doesn't exist" for a missing extraResource
@@ -276,6 +284,7 @@ step "Verifying native artefacts"
 # identity. Notifications and widget reloads need it — see
 # docs/shared/notifications.md#bundle-identity.
 REQUIRED=(
+    "build/icon.icns"
     "swift/.build/release/MagimailHelper"
     "swift/.build/release/HelperResources/en.lproj/Localizable.strings"
     "swift/.build/release/HelperResources/en-GB.lproj/Localizable.strings"

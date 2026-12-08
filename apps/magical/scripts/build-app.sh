@@ -212,6 +212,13 @@ step "Building WidgetKit extension (release)"
 # installed without the .appex shows no widgets in the gallery at all.
 (cd "$APP_DIR/widgets" && ./build.sh release)
 
+step "Generating app icon"
+# Generated, not tracked: a committed .icns drifts from build/icon.svg, and a
+# build that refreshes it leaves the tree dirty — which is what stopped a
+# release in #171. It costs half a second, so every build regenerates it rather
+# than leaving a manual step that only a release remembers to run.
+"$REPO_ROOT/tools/build-icons.sh" magical
+
 step "Verifying bundle inputs"
 # electron-builder downgrades a missing file to a warning and packages anyway,
 # which is how Magimail once shipped a bundle with no toolbar.
@@ -238,7 +245,7 @@ for rel in "${REQUIRED[@]}"; do
     fi
 done
 if [ "$missing" = "1" ]; then
-    die "Missing bundle inputs (build/icon.icns comes from \`pnpm --filter magical icons\`)."
+    die "Missing bundle inputs."
 fi
 
 step "Packaging Magical.app"
