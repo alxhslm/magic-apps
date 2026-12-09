@@ -14,7 +14,7 @@ import path from 'node:path';
 import { BaseWindow } from 'electron';
 import { configureGoogleSession } from '@magic-apps/core';
 import { AccountsManager, SUSPEND_NEVER } from '../src/accounts-manager.js';
-import { loadSettings, saveSetting } from '../src/settings-store.js';
+import { makeFakeSettingsStore } from './helpers/fake-settings-store.js';
 
 /** The default `inactiveAccountSuspendMinutes`, in milliseconds. */
 const DEFAULT_SUSPEND_DELAY_MS = 5 * 60 * 1000;
@@ -171,6 +171,7 @@ function emitWindowEvent(event: 'hide' | 'show'): void {
 
 describe('lazy account views', () => {
   let manager: AccountsManager;
+  let settingsStore: ReturnType<typeof makeFakeSettingsStore>;
 
   afterAll(() => {
     fs.rmSync(TEST_USER_DATA, { recursive: true, force: true });
@@ -183,10 +184,10 @@ describe('lazy account views', () => {
     seedTwoAccounts();
     // Every test starts from "nothing remembered", so one test's choice is not the
     // next one's cold-start answer.
-    saveSetting('lastActiveAccountId', '');
+    settingsStore = makeFakeSettingsStore();
     const win = new BaseWindow();
     win.contentView.children.length = 0;
-    manager = new AccountsManager(win, '/preload.js');
+    manager = new AccountsManager(win, '/preload.js', settingsStore);
     manager.initialize();
   });
 
@@ -480,13 +481,9 @@ describe('lazy account views', () => {
   // named. `initialize()` builds one view, so the account it belongs to is the account
   // the launch chose.
   describe('cold start account selection', () => {
-    afterEach(() => {
-      saveSetting('lastActiveAccountId', '');
-    });
-
     it('builds the launch-linked account, not the first in the list', () => {
       constructedViews.length = 0;
-      const linked = new AccountsManager(new BaseWindow(), '/preload.js');
+      const linked = new AccountsManager(new BaseWindow(), '/preload.js', makeFakeSettingsStore());
       linked.setInitialAccountId(ACCOUNT_B);
       linked.initialize();
 
@@ -497,10 +494,11 @@ describe('lazy account views', () => {
     });
 
     it('restores the last active account when no link names one', () => {
-      saveSetting('lastActiveAccountId', ACCOUNT_B);
+      const settings = makeFakeSettingsStore();
+      settings.saveSetting('lastActiveAccountId', ACCOUNT_B);
       constructedViews.length = 0;
 
-      const restored = new AccountsManager(new BaseWindow(), '/preload.js');
+      const restored = new AccountsManager(new BaseWindow(), '/preload.js', settings);
       restored.initialize();
 
       expect(restored.getActiveAccountId()).toBe(ACCOUNT_B);
@@ -510,7 +508,7 @@ describe('lazy account views', () => {
 
     it('falls back to the first account when the link names one that is gone', () => {
       constructedViews.length = 0;
-      const linked = new AccountsManager(new BaseWindow(), '/preload.js');
+      const linked = new AccountsManager(new BaseWindow(), '/preload.js', makeFakeSettingsStore());
       linked.setInitialAccountId('account_removed');
       linked.initialize();
 
@@ -523,7 +521,7 @@ describe('lazy account views', () => {
       manager.switchAccount(ACCOUNT_B);
       manager.persistActiveAccount();
 
-      expect(loadSettings().lastActiveAccountId).toBe(ACCOUNT_B);
+      expect(settingsStore.loadSettings().lastActiveAccountId).toBe(ACCOUNT_B);
     });
   });
 });

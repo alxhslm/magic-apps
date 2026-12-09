@@ -110,7 +110,7 @@ export type MenuBarUnreadDisplay = (typeof MENU_BAR_UNREAD_DISPLAYS)[number];
 
 const SETTINGS_FILENAME = 'settings.json';
 
-const DEFAULT_SETTINGS: AppSettings = {
+export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'system',
   openLinksIn: 'system',
   alwaysJoinInBrowser: false,

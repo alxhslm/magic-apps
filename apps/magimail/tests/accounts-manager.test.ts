@@ -16,7 +16,7 @@ import {
   withStoredUnreadCounts,
   UnreadCountStore,
 } from '../src/mailbox/unread-count-store.js';
-import { loadSettings, saveSetting } from '../src/settings-store.js';
+import { makeFakeSettingsStore } from './helpers/fake-settings-store.js';
 import type { NotificationCategory } from '../src/constants.js';
 import type { ThreadActionDriver } from '../src/thread-actions/index.js';
 
@@ -206,6 +206,7 @@ function lastToolbarState(mock: Mock, itemId: string): boolean | undefined {
 describe('AccountsManager', () => {
   let accountsManager: AccountsManager;
   let mockWin: BaseWindow;
+  let settingsStore: ReturnType<typeof makeFakeSettingsStore>;
 
   afterAll(() => {
     fs.rmSync(TEST_USER_DATA, { recursive: true, force: true });
@@ -215,7 +216,8 @@ describe('AccountsManager', () => {
     logInfo.mockClear();
     logWarn.mockClear();
     mockWin = new BaseWindow();
-    accountsManager = new AccountsManager(mockWin, '/path/to/preload.js');
+    settingsStore = makeFakeSettingsStore();
+    accountsManager = new AccountsManager(mockWin, '/path/to/preload.js', settingsStore);
     accountsManager.initialize();
   });
 
@@ -283,7 +285,7 @@ describe('AccountsManager', () => {
     fs.writeFileSync(keepFile, JSON.stringify({ seenIds: ['msg-keep'] }));
     fs.writeFileSync(orphanFile, JSON.stringify({ seenIds: ['msg-orphan'] }));
 
-    const manager = new AccountsManager(mockWin, '/path/to/preload.js');
+    const manager = new AccountsManager(mockWin, '/path/to/preload.js', makeFakeSettingsStore());
     manager.initialize();
 
     expect(fs.existsSync(keepFile)).toBe(true);
@@ -337,18 +339,18 @@ describe('AccountsManager', () => {
   it('updates lastActiveAccountId in settings on removal and sweeps unconfigured id on startup', () => {
     const added = accountsManager.addAccount('Work', '#ef4444');
     accountsManager.switchAccount(added.id);
-    saveSetting('lastActiveAccountId', added.id);
-    expect(loadSettings().lastActiveAccountId).toBe(added.id);
+    settingsStore.saveSetting('lastActiveAccountId', added.id);
+    expect(settingsStore.loadSettings().lastActiveAccountId).toBe(added.id);
 
     accountsManager.removeAccount(added.id);
-    expect(loadSettings().lastActiveAccountId).toBe('account_personal');
+    expect(settingsStore.loadSettings().lastActiveAccountId).toBe('account_personal');
 
-    saveSetting('lastActiveAccountId', 'orphaned_123');
-    expect(loadSettings().lastActiveAccountId).toBe('orphaned_123');
+    settingsStore.saveSetting('lastActiveAccountId', 'orphaned_123');
+    expect(settingsStore.loadSettings().lastActiveAccountId).toBe('orphaned_123');
 
-    const freshManager = new AccountsManager(new BaseWindow(), '/preload.js');
+    const freshManager = new AccountsManager(new BaseWindow(), '/preload.js', settingsStore);
     freshManager.initialize();
-    expect(loadSettings().lastActiveAccountId).toBe('account_personal');
+    expect(settingsStore.loadSettings().lastActiveAccountId).toBe('account_personal');
   });
 
   it('drops a removed account from the Focus Filter it was named by', () => {
@@ -575,7 +577,11 @@ describe('AccountsManager', () => {
   });
 
   it('loads a cold-launch thread URL straight into the first view without waiting to hash-route', async () => {
-    const coldManager = new AccountsManager(new BaseWindow(), '/path/to/preload.js');
+    const coldManager = new AccountsManager(
+      new BaseWindow(),
+      '/path/to/preload.js',
+      makeFakeSettingsStore(),
+    );
     coldManager.setInitialAccountId('account_personal', {
       threadId: 'msg_cold_1',
       url: 'https://mail.google.com/mail/u/0/#inbox/msg_cold_1',
@@ -596,7 +602,11 @@ describe('AccountsManager', () => {
   });
 
   it('clears pendingInitialThread if a different thread is opened first', async () => {
-    const coldManager = new AccountsManager(new BaseWindow(), '/path/to/preload.js');
+    const coldManager = new AccountsManager(
+      new BaseWindow(),
+      '/path/to/preload.js',
+      makeFakeSettingsStore(),
+    );
     coldManager.setInitialAccountId('account_personal', {
       threadId: 'msg_cold_1',
       url: 'https://mail.google.com/mail/u/0/#inbox/msg_cold_1',
@@ -619,7 +629,11 @@ describe('AccountsManager', () => {
   });
 
   it('does not load initialThread when a single-account cold launch names an unknown account', async () => {
-    const coldManager = new AccountsManager(new BaseWindow(), '/path/to/preload.js');
+    const coldManager = new AccountsManager(
+      new BaseWindow(),
+      '/path/to/preload.js',
+      makeFakeSettingsStore(),
+    );
     coldManager.setInitialAccountId('account_deleted', {
       threadId: 'msg_cold_1',
       url: 'https://mail.google.com/mail/u/0/#inbox/msg_cold_1',
@@ -1291,9 +1305,15 @@ describe('the verdict performThreadAction reports', () => {
    */
   function withDriver(landed: boolean): { manager: AccountsManager; perform: Mock } {
     const perform = vi.fn().mockResolvedValue(landed);
-    const manager = new AccountsManager(new BaseWindow(), '/path/to/preload.js', undefined, {
-      perform,
-    } as unknown as ThreadActionDriver);
+    const manager = new AccountsManager(
+      new BaseWindow(),
+      '/path/to/preload.js',
+      makeFakeSettingsStore(),
+      undefined,
+      {
+        perform,
+      } as unknown as ThreadActionDriver,
+    );
     manager.initialize();
     return { manager, perform };
   }
@@ -1336,7 +1356,7 @@ describe('action diagnostics', () => {
   beforeEach(async () => {
     const { WebContentsView } = await import('electron');
     (WebContentsView as unknown as { __onCreate?: unknown }).__onCreate = undefined;
-    manager = new AccountsManager(new BaseWindow(), '/path/to/preload.js');
+    manager = new AccountsManager(new BaseWindow(), '/path/to/preload.js', makeFakeSettingsStore());
     manager.initialize();
   });
 
@@ -1570,7 +1590,7 @@ describe('holding triage while the view is busy', () => {
   let manager: AccountsManager;
 
   beforeEach(() => {
-    manager = new AccountsManager(new BaseWindow(), '/path/to/preload.js');
+    manager = new AccountsManager(new BaseWindow(), '/path/to/preload.js', makeFakeSettingsStore());
     manager.initialize();
   });
 
@@ -1710,7 +1730,7 @@ describe('holding triage while the view is busy', () => {
 describe('releasing account views on teardown', () => {
   it('releases the views when the window has gone, without touching its contentView', () => {
     const win = new BaseWindow();
-    const manager = new AccountsManager(win, '/path/to/preload.js');
+    const manager = new AccountsManager(win, '/path/to/preload.js', makeFakeSettingsStore());
     manager.initialize();
     const wc = manager.getActiveWebContentsView()!.webContents;
 
@@ -1728,7 +1748,7 @@ describe('calendar event source resolution', () => {
 
   beforeEach(() => {
     win = new BaseWindow();
-    manager = new AccountsManager(win, '/path/to/preload.js');
+    manager = new AccountsManager(win, '/path/to/preload.js', makeFakeSettingsStore());
     manager.initialize();
   });
 
