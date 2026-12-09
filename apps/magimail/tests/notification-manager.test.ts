@@ -4,10 +4,14 @@ import {
   setNotificationClickHandler,
   setNotificationActionHandler,
   handleNotificationEvent,
+  prepareNotifications,
 } from '../src/notification-manager.js';
 import { postNotification } from '@magic-apps/core/notifications';
 import { sendToHelper } from '../src/swift-helper.js';
-import { getNotificationAuthorizationStatus } from '../src/native-addon.js';
+import {
+  getNotificationAuthorizationStatus,
+  requestNotificationAuthorization,
+} from '../src/native-addon.js';
 import { setFocusFilter } from '../src/focus-filter-manager.js';
 import { loadSettings } from '../src/settings-store.js';
 import { extractVerificationCode } from '../src/verification-code.js';
@@ -26,6 +30,7 @@ vi.mock('../src/swift-helper.js', () => ({
 
 vi.mock('../src/native-addon.js', () => ({
   getNotificationAuthorizationStatus: vi.fn().mockResolvedValue('denied'),
+  requestNotificationAuthorization: vi.fn().mockResolvedValue(true),
 }));
 
 vi.mock('../src/settings-store.js', () => ({
@@ -183,6 +188,12 @@ describe('banner presses', () => {
 });
 
 describe('permission status', () => {
+  it('asks for permission at launch', () => {
+    prepareNotifications();
+
+    expect(requestNotificationAuthorization).toHaveBeenCalledOnce();
+  });
+
   it('pushes the current status when the helper asks for it', async () => {
     expect(handleNotificationEvent('notify.permission.get', {})).toBe(true);
     await vi.waitFor(() =>

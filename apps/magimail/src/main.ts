@@ -181,6 +181,7 @@ import {
   setNotificationClickHandler,
   setNotificationActionHandler,
   handleNotificationEvent,
+  prepareNotifications,
   refreshNotificationAuthorization,
 } from './notification-manager.js';
 import {
@@ -1283,6 +1284,7 @@ if (!hasLock) {
     // Takes back staging that earlier runs, or a crash mid-share, left on disk.
     sweepAbandonedShareStaging();
 
+    prepareNotifications();
     void refreshNotificationAuthorization();
 
     // A replacement helper comes up blank and holds none of the settings. The status

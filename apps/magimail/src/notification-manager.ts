@@ -8,7 +8,10 @@ import { createLogger } from '@magic-apps/core/logger';
 import { extractVerificationCode } from './verification-code.js';
 import { uiString } from './strings.js';
 import { isAccountMutedByFocus } from './focus-filter-manager.js';
-import { getNotificationAuthorizationStatus } from './native-addon.js';
+import {
+  getNotificationAuthorizationStatus,
+  requestNotificationAuthorization,
+} from './native-addon.js';
 import { sendToHelper } from './swift-helper.js';
 
 const log = createLogger('Notifications');
@@ -37,6 +40,11 @@ export function setNotificationActionHandler(callback: NotificationActionCallbac
 /** Set of dispatched message IDs to avoid duplicates. */
 const dispatchedIds = new Set<string>();
 
+/** Asks for notification permission at launch, before the first arrival. */
+export function prepareNotifications(): void {
+  void requestNotificationAuthorization();
+}
+
 const CATEGORY_ICONS = new Map<string, string | null>();
 
 /**
@@ -58,7 +66,6 @@ export function dispatchNotifications(accountId: string, newMessages: AtomMessag
 
   let suppressedByLevel = 0;
   for (const msg of newMessages) {
-    // Skip duplicates
     if (dispatchedIds.has(msg.id)) continue;
     dispatchedIds.add(msg.id);
 
@@ -127,7 +134,6 @@ export function dispatchNotifications(accountId: string, newMessages: AtomMessag
     );
   }
 
-  // Trim dispatched set to avoid unbounded growth
   if (dispatchedIds.size > 1000) {
     const sorted = Array.from(dispatchedIds);
     dispatchedIds.clear();
