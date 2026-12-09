@@ -93,11 +93,11 @@ open thread actually renders.
 
 ### A notification's action buttons
 
-A banner carries three actions from `UNUserNotificationCenter`: Archive, Mark Read, and Delete, which
-is marked destructive. Tapping the banner itself opens the thread. The helper sends `notify.action`
-(or `notify.click` for the tap) with the account and message id, and the main process routes it
-through the account's `MailboxSource` — for the tap that means building the window, because opening
-asks to look at the message.
+A banner carries three actions from Electron's `Notification`: Archive, Mark Read, and Delete. Delete
+is not marked destructive, because Electron exposes no destructive option. Tapping the banner itself
+opens the thread. The banner callback carries the account and message id, and main routes it through
+the account's `MailboxSource`; for the tap that means building the window, because opening asks to look
+at the message.
 
 ### A menu bar popover row
 

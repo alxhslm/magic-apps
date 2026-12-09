@@ -2,7 +2,7 @@
 
 A native macOS desktop client for Gmail. Gmail itself runs in an isolated Chromium partition per
 account; the surfaces around it are native: an AppKit `NSToolbar`, a SwiftUI settings window and menu
-bar popover, `UNUserNotificationCenter` banners, a Share Sheet in both directions, and WidgetKit
+bar popover, Electron `Notification` banners, a Share Sheet in both directions, and WidgetKit
 widgets.
 
 Magimail signs in with the existing web session cookies, so it holds no Google Cloud project, no

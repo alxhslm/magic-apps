@@ -90,12 +90,9 @@ electron-builder re-signing it back. The script also signs it with the App Group
 `focus-filter.json` from the group container the App Intents extension writes. Where no team resolves,
 the group is dropped and the helper reads the pre-group file in Application Support instead.
 
-Notifications depend on this. `usernoted` checks the signing identifier of the process asking to
-post a notification against the bundle it claims to be, and the helper claims `Magimail.app` because
-it ships in `Contents/MacOS`. Signed as `MagimailHelper`, `requestAuthorization` fails with
-`UNErrorDomain Code=1`. The app never appears in System Settings → Notifications, no banner is ever
-delivered, and nothing in the build output suggests anything is wrong. See
-[`notifications.md`'s Bundle identity](notifications.md#bundle-identity).
+Banners are posted by Electron main, which is the app and already carries its identity. The helper
+still shares the bundle identifier, which is why a quit addressed to the application by name can reach
+it. See [`notifications.md`'s Bundle identity](notifications.md#bundle-identity).
 
 ## Three grades of signature
 
@@ -241,9 +238,8 @@ carries down to every script the build shells out to.
 An ad-hoc build gives up three things:
 
 - **Extensions.** No `.appex` loads, so the Share Sheet, the widgets and the Focus Filter are absent.
-- **Stable notification permission.** The Swift helper is not an extension and does run, but
-  authorisation is tied to a signature that changes on every rebuild, so granted permissions are not
-  kept.
+- **Stable notification permission.** Authorisation is tied to a signature that changes on every
+  rebuild, so granted permissions are not kept.
 - **The App Group.** No team means no group entitlement, so the app and the helper fall back to
   Application Support for `accounts.json` and `focus-filter.json`.
 

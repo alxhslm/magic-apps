@@ -1,91 +1,78 @@
 # Native notifications
 
-Both apps post banners through the Swift helper rather than Electron, because the helper is what
-gives a notification its bundle identity and its action buttons. What each app announces, and when,
-is its own: Magimail's arrival and watermark logic is in
+Both apps post banners from the Electron main process, which already holds the app's bundle
+identity. What each app announces, and when, is its own: Magimail's arrival and watermark logic is in
 [`../magimail/notifications.md`](../magimail/notifications.md), Magical's alert scheduler and invite
 watcher in [`../magical/notifications.md`](../magical/notifications.md).
 
-## Helper posts the banner
+## The app process posts the banner
 
-`MagicalHelper`/`MagimailHelper` owns `UNUserNotificationCenter` and posts every banner. Dispatch is
-a `sendToHelper` call over the newline-delimited JSON-RPC in
-[`process-model-and-ipc.md`](process-model-and-ipc.md). When the helper is absent, as it is under
-`pnpm run dev`, dispatch silently does nothing.
+Electron's `Notification` calls `UNUserNotificationCenter` from main. The delivery half is shared in
+`packages/core/src/notifications.ts`: it owns the `Notification` object, the click and action wiring,
+and the reference that keeps the object alive while its banner is on screen. Each app's
+`notification-manager.ts` supplies the content and the actions, and routes a press back to its own
+handler.
 
-The delivery half is identical in both helpers, so it lives once in
-`NotificationControllerBase` in `packages/swift-notifications`: claiming the delegate, registering
-the categories, asking for authorisation at launch, adding a request and routing a pressed action
-back over the pipe. Each app's `NotificationController` subclasses it and supplies only what
-differs — its categories, its banner content, the sound rule and the event a press maps to. A fix
-to authorisation or delivery is therefore one edit, not two that can drift apart.
+A banner carries the same key the app already uses, so `withdraw` passes those keys to
+`Notification.remove`. Nothing uses a trigger: the scheduler has already waited for the exact moment,
+and a trigger would put that timing in two places.
 
-Electron's own `Notification` does support macOS action buttons, so the often-repeated claim that the
-buttons would have to be dropped is wrong. Staying in Swift keeps the banner in the process that
-already owns the settings window, rather than adding a second one just to reach
-`UNUserNotificationCenter`.
+`groupId` maps to `threadIdentifier`. Magimail groups by Gmail category, Magical by account, which is
+the grouping Notification Center already stacks usefully.
 
-## Registration happens at launch
+## Authorization happens at launch
 
-The main process sends `notify.setup` immediately after spawning the helper, which registers the
-action categories and requests authorization. Left to the first dispatch, macOS would know nothing
-about the app until a notification arrived: there would be no row in System Settings to grant
-beforehand, and the first notification would necessarily be missed.
+Electron requests authorization when the first `Notification` object is constructed, not when one is
+shown, and it reports no result to JavaScript. The app asks through the native addon at launch, which
+calls `UNUserNotificationCenter.requestAuthorization` and returns `granted`. That puts the app in
+System Settings before the first banner and lets Magical warn once when permission was refused.
 
-Every response is logged with its raw action identifier and message id, including one that maps to no
-event, so a delivery failure can be told from an unrecognised identifier.
+A denial cannot be undone from inside the app: macOS never prompts twice. The Notifications pane in
+Settings reads the status through the addon and, when it is `denied`, says **Notifications are turned
+off. Open System Settings.** The link opens the same
+`x-apple.systempreferences:com.apple.Notifications-Settings.extension` URL as the denial dialog. The
+status is re-read when the pane appears and when the app regains focus.
 
-## Only the helper posts notifications
+## The page cannot post notifications
 
 The shared session configuration denies the web `Notification` API on every Google partition. That
-stops Electron posting its own copy and becoming the notification client, which would take the
-helper's responses.
+stops Gmail or Calendar posting a second banner for the same event.
 
 ## Clearing on removal
 
-**Remove All App Data and Quit…** sends `notify.clearAll` as its first step, before anything is
-deleted. The helper takes back every delivered notification, cancels every pending request, and
-registers an empty category set: no banner or scheduled alert is left naming an account whose data
-has gone, and a category left registered would keep its actions in System Settings for a bundle that
-is no longer installed. The clear is guarded by the same bundle-identity check as every other
-notification call, so a helper outside a bundle skips it rather than aborting, as it does under
-`pnpm dev` and `swift test`. The rest of the removal is in
+**Remove All App Data and Quit…** calls `clearAllNotifications` as its first step, before anything is
+deleted. It takes back every delivered banner with `Notification.removeAll()`. There are no pending
+requests to cancel and no categories to unregister: Electron creates a category per action set on the
+notification that uses it. The rest of the removal is in
 [`sessions-and-security.md`'s Removing an app](sessions-and-security.md#removing-an-app).
 
 **Authorisation cannot be revoked.** macOS has no API for it, so the app's row under System Settings,
 Notifications stays until the user turns it off, and the user is the only one who can. Clearing what
-has been posted and scheduled is the whole of what the app can do from inside itself.
+has been posted is the whole of what the app can do from inside itself.
 
 ## Bundle identity
 
-`UNUserNotificationCenter` aborts without a bundle identity, so the helper must run from
-`Contents/MacOS` inside the app and carry the app's signing identifier rather than one derived from
-its filename. A helper elsewhere in the bundle, or signed under its own identifier, either aborts or
-fails `requestAuthorization` with `UNErrorDomain Code=1`, and the app never appears in System
-Settings, Notifications. Under `pnpm run dev` the helper runs outside any bundle, so check banners on the
-installed build.
+`UNUserNotificationCenter` aborts without a bundle identity, which is why the helper used to live in
+`Contents/MacOS` and carry the app's signing identifier. Posting from main removes that requirement:
+the process that posts is the app. The helper no longer calls `UNUserNotificationCenter`.
 
 The signing rules and `signIgnore` are in [`building-and-signing.md`](building-and-signing.md); the
 identity the widget extension needs, and the quit that follows from sharing an identity, are in
 [`process-model-and-ipc.md`](process-model-and-ipc.md); the Focus filter's identity requirement is in
 [`focus-filters.md`](focus-filters.md).
 
-## Category and action contract
+## Buttons
 
-Every banner belongs to a registered `UNNotificationCategory`, and the actions are declared on the
-category rather than per notification.
+macOS shows action buttons only when the app is signed and `NSUserNotificationAlertStyle` is `alert`
+in `Info.plist`. Both apps set it in `electron-builder.json`. Without it the banner appears and the
+buttons silently do not.
 
-- **Registering the categories is what supplies the actions.** An action that is not on the category
-  cannot be attached.
-- **macOS decides how many actions it shows inline and collapses the rest.** Switching the app to
-  Alerts in System Settings leaves the actions there, behind an **Options** dropdown;
-  `UNNotificationAction` has no say in the matter. Registering fewer is the only thing that changes
-  it, and the number at which macOS stops collapsing is unverified.
-- **An action that cannot apply to a given notification is not registered on that category, not
-  disabled on it**, because macOS cannot hide an action per notification. Magical therefore has two
-  meeting categories rather than one carrying a disabled Join button.
-- **`.foreground` is a deliberate omission for an action that leaves the app.** An action that hands
-  a URL to another application does not ask to bring this one forward on the way.
+Electron builds a `UNNotificationCategory` for the action set on each notification, so an action that
+cannot apply is omitted rather than disabled. macOS shows the first button as the primary action and
+puts the rest behind **Options**.
+
+Electron exposes no destructive option, so Magimail's Delete button is not red. The label and the
+action are unchanged.
 
 ## Content and formatting
 
@@ -101,8 +88,15 @@ Magical's mapping is: an alert uses the meeting name, then `In 5 minutes · 14:3
 provider or the location. An invitation uses the event name, then `Invitation from <organiser>`, then
 when it is.
 
+Magimail's category glyph is a build-time PNG passed as `icon`, which Electron turns into a
+`UNNotificationAttachment`. It is the one channel that puts a per-notification image in the banner;
+the app's own icon is always what macOS draws otherwise. A missing image posts the banner without it.
+
 ## Sound belongs to the category level
 
-The loud level sets `content.sound` and the silent level does not. `willPresent` honours the same
-level, so a silent category stays silent when the app is frontmost; a global switch on top would only
-raise the question of which wins. macOS System Settings remains the final say.
+The loud level sets `silent: false` and every other level sets `silent: true`. macOS System Settings
+remains the final say.
+
+Electron's macOS delegate presents a notification with sound whenever the app is frontmost, whatever
+`silent` says, so a Magimail category set to silent can sound in that one case. That is the cost of
+letting Electron own the banner instead of the helper's `willPresent` hook.

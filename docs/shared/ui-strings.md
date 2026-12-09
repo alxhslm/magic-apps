@@ -112,8 +112,8 @@ The Node-side helpers are:
 This catalogue is the **Node side only**, namely the Electron main
 process: menus, dialogs, notification text and window titles.
 
-The native surfaces — the Swift helpers' settings windows, menu bars and notifications, and the
-Share, Widget and App Intents extension bundles — each localise with a String Catalog
+The native surfaces — the Swift helpers' settings windows and menu bars, and the Share, Widget and
+App Intents extension bundles — each localise with a String Catalog
 (`.xcstrings`), the mechanism macOS localises with. Generating `.xcstrings`
 from this JSON was considered and rejected: it would put a build step between a translator and the
 string the OS reads, and it would have to reimplement String Catalog's own plural and substitution

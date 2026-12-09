@@ -173,9 +173,8 @@ sets the file without pressing Import. A changed page then costs the user one cl
 
 `reportImport` in `main.ts` turns the outcome into one message.
 
-A finished import is a banner, posted through the helper's `magical.notice` category, which carries
-no action buttons: the work is done, and Snooze on a finished import would offer to postpone
-nothing. The banner is titled **Imported to Calendar**, subtitled with the account, and bodied with
+A finished import is a banner with no action buttons: the work is done, and Snooze on a finished
+import would offer to postpone nothing. The banner is titled **Imported to Calendar**, subtitled with the account, and bodied with
 the event count.
 
 `rejected` and `unconfirmed` are both alerts, because each leaves the user with something to decide.

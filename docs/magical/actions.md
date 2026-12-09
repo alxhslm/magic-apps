@@ -22,12 +22,12 @@ Google Tasks is [`google-tasks.md`](google-tasks.md).
 ## How an action travels
 
 Three routes reach the main process. The tray RPC carries every press made on a surface the helper
-draws; a notification action and a `magical://` link arrive from outside the helper.
+draws; a notification action and a `magical://` link arrive from outside it.
 
 ```mermaid
 flowchart LR
   Surfaces["Popover, agenda card,<br/>status item menu"] -->|"tray.joinCall, tray.rsvp, …"| Manager["MenuBarManager.handleEvent"]
-  Banner["Notification banner"] -->|alert.action| Service["CalendarService"]
+  Banner["Notification banner"] -->|action callback| Service["CalendarService"]
   Link["magical:// link"] -->|openDeepLink| Service
   Manager --> Service
 ```
@@ -65,8 +65,8 @@ recognise, so a tray new enough to raise something this build does not know cann
 
 ### Notification banner
 
-The helper posts every banner, and what the user presses comes back as an `alert.action` event.
-`action` is one of `open`, `join`, `snooze`, `rsvp:yes`, `rsvp:maybe` or `rsvp:no`, and the event
+Main posts every banner, and what the user presses comes back to `notification-manager.ts`.
+`action` is one of `open`, `join`, `snooze`, `rsvp:yes`, `rsvp:maybe` or `rsvp:no`, and the callback
 carries the alert's `key`, the `accountId`, the `eventId`, the event's `deepLink` and, when there is
 one, its `conferenceUrl`.
 

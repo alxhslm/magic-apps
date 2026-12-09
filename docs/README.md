@@ -21,7 +21,7 @@ to contribute.
 | :-------------------------------------- | :---------------------------- | :----------------------------------------------------------------- |
 | `GitHub Issues`                         | _What does it do / roadmap?_  | Records every planned, active, and completed feature               |
 | `docs/magimail/`, `magical/overview.md` | _How does the code work?_     | Strictly what is true of `main` today. Verifiable against the tree |
-| `specs/`                                | _How unbuilt work is planned_ | Implementation blueprints for unbuilt features (graduate as built) |
+| `specs/<app>/`                          | _How unbuilt work is planned_ | Implementation blueprints for unbuilt features (graduate as built) |
 
 1. **Before changing code**: read the relevant architecture document in `docs/magimail/` or
    `docs/magical/`. Never assume Electron does all the work. Check

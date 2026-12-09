@@ -53,10 +53,10 @@ the popover's filter list, and the events are still polled, cached and scheduled
 ## How the filter reaches the app
 
 The intent, the state file and the distributed notification are the shared mechanism in
-[`../shared/focus-filters.md`](../shared/focus-filters.md). The banner is filtered by `MagicalHelper`,
-the only thing that posts a Magical banner, rather than by an `appContext` `NSPredicate` over each
-notification: the helper checks the filter first, so the predicate could only agree or be out of date,
-and the snapshot it would carry is taken when the filter is configured and so cannot name a calendar
+[`../shared/focus-filters.md`](../shared/focus-filters.md). The banner is filtered by main before it is
+posted, using the state the helper forwards, rather than by an `appContext` `NSPredicate` over each
+notification: main checks the filter first, so the predicate could only agree or be out of date, and
+the snapshot it would carry is taken when the filter is configured and so cannot name a calendar
 created since.
 
 The picker's constraints, the accounts-and-calendars model, the prefixing rule, the rule that a Focus
