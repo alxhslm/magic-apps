@@ -78,7 +78,7 @@ import type { SourceHealth } from './calendar-poller.js';
 import {
   dispatchNotice,
   handleNotificationEvent,
-  prepareNotifications,
+  refreshNotificationAuthorization,
 } from './notification-manager.js';
 import {
   handleFocusFilterEvent,
@@ -1884,11 +1884,13 @@ app.whenReady().then(async () => {
   // notification click.
   startCalendarService();
 
+  app.on('browser-window-focus', () => refreshNotificationAuthorization());
+
   // A replacement helper is a blank one; re-populate its notifications, settings and
   // accounts when one spawns. The status item is drawn here, so it survives.
   // Registered after startup so it runs only for replacements.
   onHelperSpawned(() => {
-    prepareNotifications();
+    refreshNotificationAuthorization();
     pushSettingsToHelper();
     if (accounts) {
       pushAccountsToSettings(accounts, calendarService?.getCachedEvents(), accountsNeedingSignIn());

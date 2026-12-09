@@ -3,9 +3,20 @@ import { buildAlertContent, formatLead, formatSyncAge } from '../src/notificatio
 import type { ScheduledAlert } from '../src/alert-scheduler';
 import type { NormalizedCalendarEvent } from '../src/calendar-decoder';
 
-vi.mock('../src/swift-helper.js', () => ({
-  sendToHelper: vi.fn(),
-  isHelperAvailable: () => false,
+vi.mock('@magic-apps/core/notifications', () => ({
+  postNotification: vi.fn(),
+  withdrawNotifications: vi.fn(),
+}));
+
+vi.mock('../src/native-addon.js', () => ({
+  getNotificationAuthorizationStatus: vi.fn().mockResolvedValue('authorized'),
+  requestNotificationAuthorization: vi.fn().mockResolvedValue(true),
+}));
+
+vi.mock('../src/swift-helper.js', () => ({ sendToHelper: vi.fn() }));
+
+vi.mock('../src/focus-filter-manager.js', () => ({
+  isCalendarSilencedByFocus: () => false,
 }));
 
 const alert = (event: Partial<NormalizedCalendarEvent>, leadMinutes = 5): ScheduledAlert => ({

@@ -195,6 +195,11 @@
     "notification.invite.from": { "en": "Invitation from {organizer}" },
     "notification.invite.generic": { "en": "Invitation" },
     "notification.videoCall": { "en": "Video call" },
+    "notification.action.joinCall": { "en": "Join Call" },
+    "notification.action.snooze": { "en": "Snooze 5m" },
+    "notification.action.yes": { "en": "Yes" },
+    "notification.action.maybe": { "en": "Maybe" },
+    "notification.action.no": { "en": "No" },
 
     "toolbar.invite.noTitle": { "en": "(no title)" },
     "toolbar.navigation": { "en": "Navigation" },

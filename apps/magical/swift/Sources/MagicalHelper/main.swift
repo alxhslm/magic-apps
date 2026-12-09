@@ -86,6 +86,7 @@ transport.onMessage { request in
             }
         }
         SettingsWindow.show(transport: transport, pane: pane)
+        transport.sendEvent(method: "notify.permission.get")
         if let id = request.id {
             transport.sendResponse(id: id, result: "ok")
         }
@@ -104,33 +105,9 @@ transport.onMessage { request in
 
     // MARK: - Notifications
 
-    case "notify.setup":
-        // Registered at launch rather than on the first alert: until the app has asked,
-        // System Settings has no Magical row to grant, so the first meeting is missed.
-        NotificationController.shared.prepare(transport: transport)
-        if let id = request.id {
-            transport.sendResponse(id: id, result: "ok")
-        }
-
-    case "notify.clearAll":
-        // Sent as the app removes itself, so no alert survives pointing at a meeting
-        // whose data has gone.
-        NotificationController.shared.clearAll()
-        if let id = request.id {
-            transport.sendResponse(id: id, result: "ok")
-        }
-
-    case "alert.dispatch":
-        if let params = request.params?.dict {
-            NotificationController.shared.dispatch(transport: transport, params: params)
-        }
-        if let id = request.id {
-            transport.sendResponse(id: id, result: "ok")
-        }
-
-    case "alert.withdraw":
-        if let keys = request.params?.dict?["keys"] as? [String] {
-            NotificationController.shared.withdraw(keys: keys)
+    case "notify.permission":
+        if let status = request.params?.dict?["status"] as? String {
+            SettingsModel.shared.notificationAuthorization = status
         }
         if let id = request.id {
             transport.sendResponse(id: id, result: "ok")
