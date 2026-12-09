@@ -176,11 +176,11 @@ import {
   killHelper,
 } from './swift-helper.js';
 import type { MailboxPollEvent } from './mailbox/types.js';
+import { prepareNotifications } from '@magic-apps/core/notifications';
 import {
   dispatchNotifications,
   setNotificationClickHandler,
   setNotificationActionHandler,
-  prepareNotifications,
 } from './notification-manager.js';
 import {
   createTray,

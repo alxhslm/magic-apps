@@ -95,7 +95,6 @@ vi.mock('../src/native-toolbar.js', () => ({ updateNativeToolbarInvites: vi.fn()
 
 vi.mock('@magic-apps/core/notifications', () => ({
   postNotification: vi.fn(),
-  prepareNotifications: vi.fn(),
 }));
 
 const { postNotification } = await import('@magic-apps/core/notifications');

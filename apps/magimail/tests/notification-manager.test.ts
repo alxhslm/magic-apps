@@ -3,12 +3,8 @@ import {
   dispatchNotifications,
   setNotificationClickHandler,
   setNotificationActionHandler,
-  prepareNotifications,
 } from '../src/notification-manager.js';
-import {
-  postNotification,
-  prepareNotifications as prepareNotificationDelivery,
-} from '@magic-apps/core/notifications';
+import { postNotification } from '@magic-apps/core/notifications';
 import { setFocusFilter } from '../src/focus-filter-manager.js';
 import { loadSettings } from '../src/settings-store.js';
 import { extractVerificationCode } from '../src/verification-code.js';
@@ -19,7 +15,6 @@ vi.mock('electron', () => ({ clipboard: { writeText: vi.fn() } }));
 
 vi.mock('@magic-apps/core/notifications', () => ({
   postNotification: vi.fn(),
-  prepareNotifications: vi.fn(),
 }));
 
 vi.mock('../src/settings-store.js', () => ({
@@ -173,13 +168,5 @@ describe('banner presses', () => {
       action: 'copyCode',
       code: '123456',
     });
-  });
-});
-
-describe('prepareNotifications', () => {
-  it('triggers Electron authorization at launch', () => {
-    prepareNotifications();
-
-    expect(prepareNotificationDelivery).toHaveBeenCalledOnce();
   });
 });

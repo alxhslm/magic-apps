@@ -6,20 +6,15 @@ import {
   dispatchNotice,
   formatLead,
   formatSyncAge,
-  prepareNotifications,
   setAlertActionHandler,
 } from '../src/notification-manager';
-import {
-  postNotification,
-  prepareNotifications as prepareNotificationDelivery,
-} from '@magic-apps/core/notifications';
+import { postNotification } from '@magic-apps/core/notifications';
 import { isCalendarSilencedByFocus } from '../src/focus-filter-manager.js';
 import type { ScheduledAlert } from '../src/alert-scheduler';
 import type { NormalizedCalendarEvent } from '../src/calendar-decoder';
 
 vi.mock('@magic-apps/core/notifications', () => ({
   postNotification: vi.fn(),
-  prepareNotifications: vi.fn(),
 }));
 
 vi.mock('../src/focus-filter-manager.js', () => ({
@@ -215,13 +210,5 @@ describe('dispatchNotice', () => {
       expect.objectContaining({ id: 'notice_1', title: 'Imported to Calendar' }),
     );
     expect(vi.mocked(postNotification).mock.calls[0][0].actions).toBeUndefined();
-  });
-});
-
-describe('prepareNotifications', () => {
-  it('triggers Electron authorization at launch', () => {
-    prepareNotifications();
-
-    expect(prepareNotificationDelivery).toHaveBeenCalledOnce();
   });
 });

@@ -1,8 +1,5 @@
 import { createLogger } from '@magic-apps/core/logger';
-import {
-  postNotification,
-  prepareNotifications as prepareNotificationDelivery,
-} from '@magic-apps/core/notifications';
+import { postNotification } from '@magic-apps/core/notifications';
 import { uiString } from './strings.js';
 
 const log = createLogger('NotificationManager');
@@ -35,11 +32,6 @@ let onAction: ((action: AlertAction) => void) | null = null;
 
 export function setAlertActionHandler(handler: (action: AlertAction) => void): void {
   onAction = handler;
-}
-
-/** Triggers Electron's authorization request, ahead of any meeting. */
-export function prepareNotifications(): void {
-  prepareNotificationDelivery();
 }
 
 /** "in 5 minutes", or "now" when the lead time has collapsed to nothing. */

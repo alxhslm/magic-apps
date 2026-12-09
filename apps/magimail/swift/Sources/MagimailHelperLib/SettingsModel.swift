@@ -120,8 +120,6 @@ public final class SettingsModel: ObservableObject {
         didSet { emitNotif("forums", notifForums) }
     }
 
-    // MARK: - Notifications
-
     // MARK: - Focus Filter
 
     @Published public var focusFilterStatus = String(localized: "Inactive (All accounts active)")

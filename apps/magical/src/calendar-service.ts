@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createLogger, redactUrl } from '@magic-apps/core/logger';
 import { readSecretFile, writeSecretFile, findAccountByIdOrEmail } from '@magic-apps/core';
+import { prepareNotifications } from '@magic-apps/core/notifications';
 
 import { collapseWorkingLocations } from './working-locations.js';
 import { CalendarPoller, classifyFailure, type SourceHealth } from './calendar-poller.js';
@@ -27,7 +28,6 @@ import {
   dispatchAlert,
   dispatchInvite,
   formatInviteLine,
-  prepareNotifications,
   setAlertActionHandler,
 } from './notification-manager.js';
 import {

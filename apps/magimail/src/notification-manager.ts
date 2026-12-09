@@ -1,10 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { clipboard } from 'electron';
-import {
-  postNotification,
-  prepareNotifications as prepareNotificationDelivery,
-} from '@magic-apps/core/notifications';
+import { postNotification } from '@magic-apps/core/notifications';
 import { loadSettings } from './settings-store.js';
 import { type AtomMessage } from './atom-poller.js';
 import { createLogger } from '@magic-apps/core/logger';
@@ -37,11 +34,6 @@ export function setNotificationActionHandler(callback: NotificationActionCallbac
 
 /** Set of dispatched message IDs to avoid duplicates. */
 const dispatchedIds = new Set<string>();
-
-/** Triggers Electron's authorization request at launch, before the first arrival. */
-export function prepareNotifications(): void {
-  prepareNotificationDelivery();
-}
 
 const CATEGORY_ICONS = new Map<string, string | null>();
 
