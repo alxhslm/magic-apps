@@ -85,10 +85,11 @@ calls the first at launch and keeps Magical's denial dialog. The helper is not i
 
 **A denied user needs a route back.** macOS never prompts twice; after a denial only System Settings
 can turn notifications on, so a toggle in the app would lie. Each app's Notifications pane instead
-carries a status row: when the status is `denied` it says notifications are off and offers **Open
-System Settings**, and when it is `authorized` it stays out of the way. The row re-reads the status
-when the pane appears and when the app regains focus, because the user may have changed it while the
-app was in the background.
+carries a line of text with an inline link: **Notifications are turned off. Open System Settings.**
+The link opens `x-apple.systempreferences:com.apple.Notifications-Settings.extension`, the same URL
+the denial dialog already uses. When the status is `authorized` the line stays out of the way. It
+re-reads the status when the pane appears and when the app regains focus, because the user may have
+changed it while the app was in the background.
 
 The Settings window belongs to the helper, which no longer has a notification identity to ask. Main
 pushes the status to it over the existing RPC, the same way it pushes settings and accounts. The
