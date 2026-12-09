@@ -385,6 +385,25 @@ describe('AlertScheduler', () => {
     expect(fired[1].fireAt.getTime()).toBe(T0 + 3 * 60_000 + 5 * 60_000);
   });
 
+  it('lets the user snooze the re-fired banner again', () => {
+    const { scheduler, fired } = makeScheduler();
+    scheduler.schedule('src', [event()]);
+    const key = scheduler.pending()[0].key;
+
+    // Original banner, below; first snooze at +2m; second at +3m after that.
+    vi.advanceTimersByTime(5 * 60_000);
+    expect(fired).toHaveLength(1);
+
+    expect(scheduler.snooze(key, 2)).toBe(true);
+    vi.advanceTimersByTime(2 * 60_000);
+    expect(fired).toHaveLength(2);
+
+    expect(scheduler.snooze(key, 3)).toBe(true);
+    vi.advanceTimersByTime(3 * 60_000);
+    expect(fired).toHaveLength(3);
+    expect(fired[2].fireAt.getTime()).toBe(T0 + 10 * 60_000);
+  });
+
   it('does not persist a snoozed key a second time', () => {
     const notified: string[] = [];
     const { scheduler, fired } = makeScheduler({ onNotified: (k) => notified.push(k) });
