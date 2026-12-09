@@ -87,7 +87,7 @@ export interface WidgetCacheEvent {
   eventType: number;
   /** Whether this task has been completed. */
   isCompleted?: boolean;
-  /** The calendar's colour, resolved by `menubar-manager.ts`. */
+  /** The calendar's colour, resolved by `tray-payload.ts`. */
   colorHex: string;
   /**
    * Already converted for the desktop client. The Join intent runs in the

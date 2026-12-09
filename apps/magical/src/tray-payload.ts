@@ -61,14 +61,6 @@ export interface SerializedTrayAccount {
   needsAuth: boolean;
 }
 
-/**
- * The `tray.update` payload: the contract with the native popover and the widget cache.
- *
- * Built here, in a module with no I/O, so the contract test in
- * `apps/magical/tests/tray-payload-contract.test.ts` imports it directly and needs no
- * stubs. The fixtures it is compared against are
- * `apps/magical/tests/fixtures/tray-update.json`.
- */
 export interface SerializedTrayPayload {
   accounts: SerializedTrayAccount[];
   calendars: SerializedTrayCalendar[];
