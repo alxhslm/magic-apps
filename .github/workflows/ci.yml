@@ -238,7 +238,9 @@ jobs:
           path: |
             apps/magimail/swift/.build
             apps/magimail/native/.build
-          key: swift-magimail-spm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/magimail/swift/**', 'apps/magimail/native/**', 'packages/swift-*/**') }}
+          key: >-
+            swift-magimail-spm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(
+            'apps/magimail/swift/**', 'apps/magimail/native/**', 'packages/swift-*/**') }}
           restore-keys: |
             swift-magimail-spm-${{ runner.os }}-${{ runner.arch }}-
 
@@ -249,7 +251,10 @@ jobs:
             apps/magimail/share-extension/.build
             apps/magimail/widgets/.build
             apps/magimail/app-intents-extension/.build
-          key: swift-magimail-appex-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/magimail/share-extension/**', 'apps/magimail/widgets/**', 'apps/magimail/app-intents-extension/**', 'packages/swift-*/**') }}
+          key: >-
+            swift-magimail-appex-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(
+            'apps/magimail/share-extension/**', 'apps/magimail/widgets/**',
+            'apps/magimail/app-intents-extension/**', 'packages/swift-*/**') }}
           restore-keys: |
             swift-magimail-appex-${{ runner.os }}-${{ runner.arch }}-
 
@@ -307,7 +312,9 @@ jobs:
           path: |
             apps/magical/swift/.build
             apps/magical/native/.build
-          key: swift-magical-spm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/magical/swift/**', 'apps/magical/native/**', 'packages/swift-*/**') }}
+          key: >-
+            swift-magical-spm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(
+            'apps/magical/swift/**', 'apps/magical/native/**', 'packages/swift-*/**') }}
           restore-keys: |
             swift-magical-spm-${{ runner.os }}-${{ runner.arch }}-
 
@@ -317,7 +324,10 @@ jobs:
           path: |
             apps/magical/widgets/.build
             apps/magical/app-intents-extension/.build
-          key: swift-magical-appex-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/magical/widgets/**', 'apps/magical/app-intents-extension/**', 'packages/swift-*/**') }}
+          key: >-
+            swift-magical-appex-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(
+            'apps/magical/widgets/**', 'apps/magical/app-intents-extension/**',
+            'packages/swift-*/**') }}
           restore-keys: |
             swift-magical-appex-${{ runner.os }}-${{ runner.arch }}-
 
