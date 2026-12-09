@@ -139,13 +139,7 @@ struct NotificationsTab: View {
 
     var body: some View {
         Form {
-            if model.notificationAuthorization == "denied" {
-                Section("Permission") {
-                    Text(
-                        "Notifications are turned off. [Open System Settings](x-apple.systempreferences:com.apple.Notifications-Settings.extension)"
-                    )
-                }
-            }
+            NotificationPermissionRow(status: model.notificationAuthorization)
 
             Section("Meeting alerts") {
                 Toggle("Alert me before meetings start", isOn: $model.meetingAlertsEnabled)
