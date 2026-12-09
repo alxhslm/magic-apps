@@ -21,9 +21,9 @@ flowchart LR
 ```
 
 **The item has to come from the app itself.** macOS attributes a status item to the process that
-creates it, and menu bar managers match on that, so a helper binary cannot stand in: the item is filed
-under the helper rather than the app and managers cannot place or conceal it. Nesting the helper as an
-`.app` does not help either, because it shares the app's bundle identifier deliberately (see
+creates it, so a helper binary cannot stand in: the item is filed under the helper rather than the app
+and managers cannot place or conceal it. Nesting the helper as an `.app` does not help either,
+because it shares the app's bundle identifier deliberately (see
 [`notifications.md`](notifications.md#bundle-identity)).
 
 Opening the popover never waits on a request, because everything it shows arrives in the push. The
