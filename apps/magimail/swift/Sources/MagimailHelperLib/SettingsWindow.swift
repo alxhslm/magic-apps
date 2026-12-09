@@ -148,6 +148,8 @@ struct NotificationsTab: View {
         Form {
             NotificationHelpRow(bundleId: "com.alexhaslam.magimail")
 
+            Divider()
+
             Section("Category Notification Levels") {
                 notifPicker("Primary:", selection: $model.notifPrimary)
                 notifPicker("Updates:", selection: $model.notifUpdates)

@@ -141,6 +141,8 @@ struct NotificationsTab: View {
         Form {
             NotificationHelpRow(bundleId: "com.alexhaslam.magical")
 
+            Divider()
+
             Section("Meeting alerts") {
                 Toggle("Alert me before meetings start", isOn: $model.meetingAlertsEnabled)
 
@@ -164,6 +166,8 @@ struct NotificationsTab: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
 
+            Divider()
+
             Section("Alerts by calendar") {
                 calendarBox
                     .disabled(!model.meetingAlertsEnabled)
@@ -176,6 +180,8 @@ struct NotificationsTab: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
 
+            Divider()
+
             Section("Joining calls") {
                 Toggle("Always open calls in the browser", isOn: $model.alwaysJoinInBrowser)
 
@@ -186,6 +192,8 @@ struct NotificationsTab: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             }
+
+            Divider()
 
             Section("Focus Filters") {
                 HStack {
