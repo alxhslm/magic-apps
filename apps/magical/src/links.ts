@@ -6,12 +6,27 @@ import {
 import { createLogger, redactUrl } from '@magic-apps/core/logger';
 import { INTERNAL_ORIGINS } from './constants.js';
 import { hasApplicationForUrl } from './native-handlers.js';
-import { loadSettings } from './settings-store.js';
+import type { MagicalSettings } from './settings-store.js';
 import type { CalendarAccount } from './accounts.js';
 
 export { unwrapRedirectors, toNativeMeetingUrl } from '@magic-apps/core';
 
 const log = createLogger('Links');
+
+/** The slice of the settings store navigation needs, injected so tests can supply their own. */
+export interface LinksSettingsStore {
+  loadSettings: () => Pick<
+    MagicalSettings,
+    'openLinksIn' | 'alwaysJoinInBrowser' | 'openTodoistLinksInApp'
+  >;
+}
+
+let settingsStore: LinksSettingsStore | null = null;
+
+/** Wires the real settings store; called once from `main.ts` before the first click. */
+export function setLinksSettingsStore(store: LinksSettingsStore): void {
+  settingsStore = store;
+}
 
 /**
  * Navigation policy.
@@ -72,19 +87,19 @@ export function toTodoistAppUrl(url: string): string {
  * fall back to the web URL when no client is installed.
  */
 export async function openExternalUrl(rawUrl: string, account?: CalendarAccount): Promise<void> {
-  const settings = loadSettings();
+  const settings = settingsStore?.loadSettings();
 
   try {
     await openBrowserUrl(rawUrl, {
-      browser: settings.openLinksIn,
+      browser: settings?.openLinksIn ?? 'system',
       account,
       hasApplicationForUrl,
       rewriteUrl: (url) => {
         let target = url;
-        if (!settings.alwaysJoinInBrowser) {
+        if (!settings?.alwaysJoinInBrowser) {
           target = toNativeMeetingUrl(target);
         }
-        if (target === url && settings.openTodoistLinksInApp) {
+        if (target === url && settings?.openTodoistLinksInApp) {
           target = toTodoistAppUrl(target);
         }
         return target;

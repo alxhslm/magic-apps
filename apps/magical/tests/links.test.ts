@@ -10,18 +10,22 @@ vi.mock('../src/native-handlers.js', () => ({
   hasApplicationForUrl: (url: string) => hasApplicationForUrl(url),
 }));
 
+// Navigation reads settings through an injected store, so the fake is supplied rather
+// than stubbing the module.
 const alwaysJoinInBrowser = vi.fn(() => false);
 const openTodoistLinksInApp = vi.fn(() => true);
-vi.mock('../src/settings-store.js', () => ({
+setLinksSettingsStore({
   loadSettings: () => ({
+    openLinksIn: 'system',
     alwaysJoinInBrowser: alwaysJoinInBrowser(),
     openTodoistLinksInApp: openTodoistLinksInApp(),
   }),
-}));
+});
 
 import {
   isInternalUrl,
   openExternalUrl,
+  setLinksSettingsStore,
   toNativeMeetingUrl,
   toTodoistAppUrl,
   unwrapRedirectors,

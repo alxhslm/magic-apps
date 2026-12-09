@@ -59,7 +59,7 @@ import {
   setNativeToolbarMode,
   updateNativeToolbarAccounts,
 } from './native-toolbar.js';
-import { chooseEventAccount } from './account-picker.js';
+import { chooseEventAccount, setAccountPickerSettingsStore } from './account-picker.js';
 import { SidebarManager } from './sidebar-manager.js';
 import { CALENDAR_MIN_HEIGHT, windowMinWidth } from './window-layout.js';
 import { CALENDAR_BASE_URL } from './constants.js';
@@ -92,7 +92,7 @@ import {
   parsePopout,
   parseSubscriptionLink,
 } from './event-links.js';
-import { openExternalUrl } from './links.js';
+import { openExternalUrl, setLinksSettingsStore } from './links.js';
 import { onIcsFile, readIcsFile, watchForIcsFiles } from './ics-handler.js';
 import { offerToBecomeDefault, promptSetAsDefault } from './default-client.js';
 import { describeIcs, summariseIcs } from './ics-file.js';
@@ -1857,9 +1857,14 @@ app.whenReady().then(async () => {
   logDisplayEnvironment();
   syncExtensionLogs(logDirectory());
   nativeTheme.themeSource = loadSettings().theme;
+  // The free-function modules read settings through an injected store rather
+  // than reaching for the file themselves; wired once here, before any of
+  // them can run.
+  setLinksSettingsStore({ loadSettings });
+  setAccountPickerSettingsStore({ loadSettings });
   // Before the settings window can be opened: the OS owns this value, and the
   // toggle has to show what macOS actually does, not what we last stored.
-  reconcileLaunchAtLogin();
+  reconcileLaunchAtLogin({ loadSettings, saveSetting });
 
   // Google Calendar follows `prefers-color-scheme` whenever its own Appearance
   // setting is on "Device", and Electron drives that from `themeSource` — so
@@ -1927,7 +1932,7 @@ app.whenReady().then(async () => {
 
   // After the handler, so a launch that came from a double-clicked file imports it rather
   // than meeting a dialog about defaults first.
-  void offerToBecomeDefault(mainWindow);
+  void offerToBecomeDefault(mainWindow, { loadSettings, saveSetting });
 
   powerMonitor.on('resume', () => {
     log.info('System resumed from sleep, refreshing calendar view');

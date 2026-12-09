@@ -19,18 +19,19 @@ afterAll(() => {
   Object.defineProperty(process, 'platform', { value: realPlatform, configurable: true });
 });
 
+import { setDockSettingsStore, updateDockBadge } from '../src/dock.js';
+import type { DockBadgeMode } from '../src/settings-store.js';
+
 const setBadge = vi.fn();
 
 vi.mock('electron', () => ({
   app: { dock: { setBadge: (value: string) => setBadge(value) } },
 }));
 
+// The dock reads settings through an injected store, so the fake is supplied rather
+// than stubbing the module.
 let mode = 'allUnread';
-vi.mock('../src/settings-store.js', () => ({
-  loadSettings: () => ({ dockBadgeMode: mode }),
-}));
-
-const { updateDockBadge } = await import('../src/dock.js');
+setDockSettingsStore({ loadSettings: () => ({ dockBadgeMode: mode as DockBadgeMode }) });
 
 describe('dock badge modes', () => {
   beforeEach(() => {

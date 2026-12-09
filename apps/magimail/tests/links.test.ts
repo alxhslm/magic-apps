@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { openExternalUrl, setLinksSettingsStore } from '../src/links.js';
 
 const openExternal = vi.fn();
 vi.mock('electron', () => ({
@@ -12,15 +13,15 @@ vi.mock('../src/native-handlers.js', () => ({
   hasApplicationForUrl: (url: string) => hasApplicationForUrl(url),
 }));
 
+// The gate reads settings through an injected store, so the fake is supplied rather
+// than stubbing the module.
 let mockAlwaysJoinInBrowser = false;
-vi.mock('../src/settings-store.js', () => ({
+setLinksSettingsStore({
   loadSettings: () => ({
     openLinksIn: 'system',
     alwaysJoinInBrowser: mockAlwaysJoinInBrowser,
   }),
-}));
-
-import { openExternalUrl } from '../src/links.js';
+});
 
 describe('magimail openExternalUrl', () => {
   const account = { id: 'a1', email: 'user@example.com', browserProfile: 'Profile 1' };

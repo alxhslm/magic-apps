@@ -3,10 +3,10 @@ import {
   dispatchNotifications,
   setNotificationClickHandler,
   setNotificationActionHandler,
+  setNotificationSettingsStore,
 } from '../src/notification-manager.js';
 import { postNotification } from '@magic-apps/core/notifications';
 import { setFocusFilter } from '../src/focus-filter-manager.js';
-import { loadSettings } from '../src/settings-store.js';
 import { extractVerificationCode } from '../src/verification-code.js';
 import { clipboard } from 'electron';
 import { type AtomMessage } from '../src/atom-poller.js';
@@ -17,15 +17,13 @@ vi.mock('@magic-apps/core/notifications', () => ({
   postNotification: vi.fn(),
 }));
 
-vi.mock('../src/settings-store.js', () => ({
-  loadSettings: vi.fn(),
-}));
-
 vi.mock('../src/verification-code.js', () => ({
   extractVerificationCode: vi.fn(),
 }));
 
-const settings = {
+// The manager reads settings through an injected store, so a fake is supplied per test
+// rather than stubbing the module. `settings` is reassigned to override single keys.
+let settings = {
   menuBarVerificationCodes: false,
   notifications: {
     primary: 'loud',
@@ -35,6 +33,7 @@ const settings = {
     forums: 'off',
   },
 };
+setNotificationSettingsStore({ loadSettings: () => settings });
 
 function message(id: string, overrides: Partial<AtomMessage> = {}): AtomMessage {
   return {
@@ -56,7 +55,16 @@ function message(id: string, overrides: Partial<AtomMessage> = {}): AtomMessage 
 beforeEach(() => {
   vi.clearAllMocks();
   setFocusFilter(null);
-  vi.mocked(loadSettings).mockReturnValue(settings as never);
+  settings = {
+    menuBarVerificationCodes: false,
+    notifications: {
+      primary: 'loud',
+      updates: 'silent',
+      promotions: 'badge',
+      social: 'off',
+      forums: 'off',
+    },
+  };
   vi.mocked(extractVerificationCode).mockReturnValue(null);
 });
 
@@ -106,10 +114,7 @@ describe('dispatchNotifications', () => {
 
   it('adds Copy Code when the message carries a verification code', () => {
     vi.mocked(extractVerificationCode).mockReturnValue({ code: '123456' } as never);
-    vi.mocked(loadSettings).mockReturnValue({
-      ...settings,
-      menuBarVerificationCodes: true,
-    } as never);
+    settings = { ...settings, menuBarVerificationCodes: true };
 
     dispatchNotifications('account_work', [message('msg_f')]);
 
@@ -152,10 +157,7 @@ describe('banner presses', () => {
     const onAction = vi.fn();
     setNotificationActionHandler(onAction);
     vi.mocked(extractVerificationCode).mockReturnValue({ code: '123456' } as never);
-    vi.mocked(loadSettings).mockReturnValue({
-      ...settings,
-      menuBarVerificationCodes: true,
-    } as never);
+    settings = { ...settings, menuBarVerificationCodes: true };
     dispatchNotifications('account_work', [message('msg_i')]);
 
     const options = vi.mocked(postNotification).mock.calls[0][0];

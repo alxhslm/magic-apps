@@ -48,17 +48,6 @@ vi.mock('@magic-apps/core/logger', async () => {
   };
 });
 
-vi.mock('../src/settings-store.js', () => ({
-  loadSettings: vi.fn(() => ({
-    theme: 'system',
-    transparentBackground: true,
-    hideSidebar: false,
-    addEventAccountPicker: 'active',
-    inactiveAccountSuspendMinutes: 5,
-  })),
-  SUSPEND_NEVER: 0,
-}));
-
 describe('triggerCalendarAction', () => {
   const mockWindow = {
     getContentSize: () => [1000, 800],

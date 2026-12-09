@@ -16,12 +16,14 @@ vi.mock('electron', () => ({
   dialog: { showMessageBox: vi.fn() },
 }));
 
-vi.mock('../src/settings-store.js', () => ({
+// The launch prompt takes its settings store as a parameter, so the fake is passed in
+// rather than stubbing the module.
+const settingsStore = {
   loadSettings: () => ({ ...settings }),
   saveSetting: (key: string, value: unknown) => {
     saved[key] = value;
   },
-}));
+};
 
 const sendToHelper = vi.fn(async (method: string) =>
   method === 'defaults.query' ? helper.report : { ok: true },
@@ -37,6 +39,10 @@ vi.mock('../src/swift-helper.js', async () => {
 
 const { offerToBecomeDefault, claimDefault, promptSetAsDefault } =
   await import('../src/default-client.js');
+
+// The single call site in main.ts passes the real store; every test passes the fake.
+const offer = (parentWindow: Parameters<typeof offerToBecomeDefault>[0]) =>
+  offerToBecomeDefault(parentWindow, settingsStore);
 
 function handlers(rows: { handler: string; isMagical: boolean }[], canClaim = true) {
   helper.report = {
@@ -57,7 +63,7 @@ describe('offerToBecomeDefault', () => {
   it('offers when another app holds the type', async () => {
     vi.mocked(dialog.showMessageBox).mockResolvedValue({ response: 0, checkboxChecked: false });
 
-    await offerToBecomeDefault(null);
+    await offer(null);
 
     expect(dialog.showMessageBox).toHaveBeenCalled();
     expect(sendToHelper).toHaveBeenCalledWith('defaults.claim', { target: 'ics' });
@@ -66,7 +72,7 @@ describe('offerToBecomeDefault', () => {
   it('names the app that currently holds the type', async () => {
     vi.mocked(dialog.showMessageBox).mockResolvedValue({ response: 1, checkboxChecked: false });
 
-    await offerToBecomeDefault(null);
+    await offer(null);
 
     const [options] = vi.mocked(dialog.showMessageBox).mock.calls[0] as [{ detail: string }];
     expect(options.detail).toContain('Fantastical');
@@ -75,7 +81,7 @@ describe('offerToBecomeDefault', () => {
   it('says nothing when Magical already holds the type', async () => {
     handlers([{ handler: 'Magical', isMagical: true }]);
 
-    await offerToBecomeDefault(null);
+    await offer(null);
 
     expect(dialog.showMessageBox).not.toHaveBeenCalled();
   });
@@ -83,7 +89,7 @@ describe('offerToBecomeDefault', () => {
   it('says nothing once the user has asked not to be asked', async () => {
     settings.askAboutDefaultCalendarApp = false;
 
-    await offerToBecomeDefault(null);
+    await offer(null);
 
     expect(dialog.showMessageBox).not.toHaveBeenCalled();
     // Not even a query: the answer could not change what happens next.
@@ -93,7 +99,7 @@ describe('offerToBecomeDefault', () => {
   it('says nothing when there is no bundle to register', async () => {
     handlers([{ handler: 'Fantastical', isMagical: false }], false);
 
-    await offerToBecomeDefault(null);
+    await offer(null);
 
     expect(dialog.showMessageBox).not.toHaveBeenCalled();
   });
@@ -101,7 +107,7 @@ describe('offerToBecomeDefault', () => {
   it('says nothing when the helper is absent, as under dev', async () => {
     helper.available = false;
 
-    await offerToBecomeDefault(null);
+    await offer(null);
 
     expect(dialog.showMessageBox).not.toHaveBeenCalled();
   });
@@ -109,7 +115,7 @@ describe('offerToBecomeDefault', () => {
   it('stops asking when the user picks Don’t Ask Again', async () => {
     vi.mocked(dialog.showMessageBox).mockResolvedValue({ response: 2, checkboxChecked: false });
 
-    await offerToBecomeDefault(null);
+    await offer(null);
 
     expect(saved.askAboutDefaultCalendarApp).toBe(false);
     expect(sendToHelper).not.toHaveBeenCalledWith('defaults.claim', expect.anything());
@@ -118,7 +124,7 @@ describe('offerToBecomeDefault', () => {
   it('leaves the question open when the user picks Not Now', async () => {
     vi.mocked(dialog.showMessageBox).mockResolvedValue({ response: 1, checkboxChecked: false });
 
-    await offerToBecomeDefault(null);
+    await offer(null);
 
     expect(saved.askAboutDefaultCalendarApp).toBeUndefined();
     expect(sendToHelper).not.toHaveBeenCalledWith('defaults.claim', expect.anything());

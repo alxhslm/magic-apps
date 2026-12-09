@@ -1,7 +1,7 @@
 import { dialog, type BaseWindow } from 'electron';
 import type { AccountConfig } from '@magic-apps/core';
 import { type AccountsManager } from './accounts-manager.js';
-import { loadSettings } from './settings-store.js';
+import type { AppSettings } from './settings-store.js';
 import { uiString } from './strings.js';
 
 export interface ComposeAccountOptions {
@@ -22,6 +22,18 @@ export interface ComposeAccountOptions {
   fromMainWindow?: boolean;
 }
 
+/** The slice of the settings store the picker needs, injected so tests can supply their own. */
+export interface AccountPickerSettingsStore {
+  loadSettings: () => Pick<AppSettings, 'composeAccountPicker'>;
+}
+
+let settingsStore: AccountPickerSettingsStore | null = null;
+
+/** Wires the real settings store; called once from `main.ts` before the first picker. */
+export function setAccountPickerSettingsStore(store: AccountPickerSettingsStore): void {
+  settingsStore = store;
+}
+
 /**
  * Asks which account to compose from. Returns the active account when there is
  * nothing to ask, and null when cancelled. Does not switch accounts — the caller
@@ -36,7 +48,8 @@ export async function chooseComposeAccount(
   const active = accounts.find((a) => a.id === activeAccountId) ?? accounts[0] ?? null;
 
   if (accounts.length <= 1) return active;
-  if (fromMainWindow && loadSettings().composeAccountPicker === 'active') return active;
+  if (fromMainWindow && settingsStore?.loadSettings().composeAccountPicker === 'active')
+    return active;
 
   const parent = parentWindow && !parentWindow.isDestroyed() ? parentWindow : null;
 

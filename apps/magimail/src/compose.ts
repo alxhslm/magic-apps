@@ -4,9 +4,21 @@ import { BrowserWindow } from 'electron';
 import { GMAIL_COMPOSE_URL, DEFAULT_PARTITION } from './constants.js';
 import { createComposeWindowOptions, createThreadWindowOptions } from './window.js';
 import { getHideSidebarCss, injectGmailStyles } from './css.js';
-import { loadSettings } from './settings-store.js';
+import type { AppSettings } from './settings-store.js';
 
 const openComposeWindows = new Set<BrowserWindow>();
+
+/** The slice of the settings store the pop-outs need, injected so tests can supply their own. */
+export interface ComposeSettingsStore {
+  loadSettings: () => Pick<AppSettings, 'openLinksIn' | 'hidePromotionAds' | 'hideSidebar'>;
+}
+
+let settingsStore: ComposeSettingsStore | null = null;
+
+/** Wires the real settings store; called once from `main.ts` before the first pop-out. */
+export function setComposeSettingsStore(store: ComposeSettingsStore): void {
+  settingsStore = store;
+}
 
 export function openDetachedComposeWindow(
   preloadPath: string,
@@ -32,11 +44,11 @@ export function openDetachedComposeWindow(
 
   // Inject custom CSS & dark mode when DOM is ready
   composeWin.webContents.on('dom-ready', () => {
-    const settings = loadSettings();
+    const settings = settingsStore?.loadSettings();
     injectGmailStyles(composeWin.webContents, {
       darkMode: themeManager?.isDark() ?? false,
-      hideAds: settings.hidePromotionAds,
-      hideSidebar: settings.hideSidebar,
+      hideAds: settings?.hidePromotionAds ?? false,
+      hideSidebar: settings?.hideSidebar ?? false,
     });
 
     // Strip Gmail chrome and prevent page scroll in compose popout
@@ -58,9 +70,8 @@ export function openDetachedComposeWindow(
     }
     // A pop-out belongs to one account, and its links belong wherever that account's links
     // go: the same browser, and the profile signed in as the same person.
-    const settings = loadSettings();
     void openExternalUrl(unwrapRedirectors(url), {
-      browser: settings.openLinksIn,
+      browser: settingsStore?.loadSettings().openLinksIn ?? 'system',
       account: loadAccounts().find((a) => a.partition === partitionName),
     });
     return { action: 'deny' };
@@ -95,11 +106,11 @@ export function openDetachedThreadWindow(
   });
 
   threadWin.webContents.on('dom-ready', () => {
-    const s = loadSettings();
+    const settings = settingsStore?.loadSettings();
     injectGmailStyles(threadWin.webContents, {
       darkMode: themeManager?.isDark() ?? false,
-      hideAds: s.hidePromotionAds,
-      hideSidebar: s.hideSidebar,
+      hideAds: settings?.hidePromotionAds ?? false,
+      hideSidebar: settings?.hideSidebar ?? false,
     });
   });
 
@@ -117,9 +128,8 @@ export function openDetachedThreadWindow(
     }
     // A pop-out belongs to one account, and its links belong wherever that account's links
     // go: the same browser, and the profile signed in as the same person.
-    const settings = loadSettings();
     void openExternalUrl(unwrapRedirectors(url), {
-      browser: settings.openLinksIn,
+      browser: settingsStore?.loadSettings().openLinksIn ?? 'system',
       account: loadAccounts().find((a) => a.partition === partitionName),
     });
     return { action: 'deny' };

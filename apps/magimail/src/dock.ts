@@ -1,6 +1,18 @@
 import { app } from 'electron';
 import { formatDockBadge } from '@magic-apps/core';
-import { loadSettings } from './settings-store.js';
+import type { AppSettings } from './settings-store.js';
+
+/** The slice of the settings store the badge needs, injected so tests can supply their own. */
+export interface DockSettingsStore {
+  loadSettings: () => Pick<AppSettings, 'dockBadgeMode'>;
+}
+
+let settingsStore: DockSettingsStore | null = null;
+
+/** Wires the real settings store; called once from `main.ts` before the first count. */
+export function setDockSettingsStore(store: DockSettingsStore): void {
+  settingsStore = store;
+}
 
 let currentBadgeCount = 0;
 let currentArrivals: ArrivalBadgeState = { count: 0, incomplete: false };
@@ -29,7 +41,9 @@ export interface ArrivalBadgeState {
 function repaint(): void {
   if (process.platform !== 'darwin' || !app?.dock) return;
 
-  const { dockBadgeMode } = loadSettings();
+  // Without a store wired the badge shows the factory mode, which is what a fresh
+  // install would have chosen.
+  const dockBadgeMode = settingsStore?.loadSettings().dockBadgeMode ?? 'allUnread';
   if (dockBadgeMode === 'off') {
     app.dock.setBadge('');
   } else if (dockBadgeMode === 'newArrivals') {
