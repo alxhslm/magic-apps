@@ -21,6 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       code: ${{ steps.filter.outputs.code }}
+      packages_swift: ${{ steps.filter.outputs.packages_swift }}
       magimail_native: ${{ steps.filter.outputs.magimail_native }}
       magical_native: ${{ steps.filter.outputs.magical_native }}
     steps:
@@ -32,6 +33,12 @@ jobs:
         uses: dorny/paths-filter@v4
         with:
           filters: |
+            # The negations here are inert: under the default `some` quantifier a
+            # file matching a positive pattern still counts, exclusions or not.
+            # That over-triggers on markdown under apps/ and packages/, which is
+            # harmless. `some-with-excludes` would fix it and break something
+            # worse: a pull request touching code and docs together would match a
+            # negation and skip this job entirely.
             code:
               - '!**/*.md'
               - '!docs/**'
@@ -61,6 +68,7 @@ jobs:
               - 'packages/swift-brand/**'
               - 'packages/swift-ui/**'
               - 'tools/signing.sh'
+              - 'tools/localization.sh'
               - 'tools/test-focus-filter-appcontext.mjs'
               - '.github/workflows/ci.yml'
             magical_native:
@@ -74,8 +82,16 @@ jobs:
               - 'packages/swift-brand/**'
               - 'packages/swift-ui/**'
               - 'tools/signing.sh'
+              - 'tools/localization.sh'
               - 'tools/test-focus-filter-appcontext.mjs'
               - '.github/workflows/ci.yml'
+
+            # The shared packages' own tests, split out from the two app filters
+            # because they are the only Swift here that a change under apps/
+            # cannot break. Everything else in the Swift jobs covers both apps'
+            # sources too, including the format lint and the stderr grep.
+            packages_swift:
+              - 'packages/swift-*/**'
 
   # Prettier reads every tracked file, markdown included, so this job carries no
   # path filter. Filtered by `code`, a docs-only pull request skips the one check
@@ -195,6 +211,7 @@ jobs:
       # build of this code; restore-keys keeps the dependency graph warm when a
       # source file changed, and SPM then recompiles just that.
       - name: Restore shared package build caches
+        if: needs.changes.outputs.packages_swift == 'true' || github.event_name == 'workflow_dispatch'
         uses: actions/cache@v4
         with:
           path: |
@@ -205,13 +222,19 @@ jobs:
           restore-keys: |
             swift-shared-${{ runner.os }}-${{ runner.arch }}-
 
+      # Gated on the packages themselves. A change confined to one app's Swift
+      # cannot break these tests, and running them anyway was most of what a
+      # share-extension-only pull request was paying for.
       - name: Test HelperRPC
+        if: needs.changes.outputs.packages_swift == 'true' || github.event_name == 'workflow_dispatch'
         run: cd packages/swift-rpc && swift test
 
       - name: Test HelperBrand
+        if: needs.changes.outputs.packages_swift == 'true' || github.event_name == 'workflow_dispatch'
         run: cd packages/swift-brand && swift test
 
       - name: Test HelperUI
+        if: needs.changes.outputs.packages_swift == 'true' || github.event_name == 'workflow_dispatch'
         run: cd packages/swift-ui && swift test
 
   check-swift-magimail:
