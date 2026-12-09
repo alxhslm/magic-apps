@@ -15,7 +15,8 @@
       "link_settings": {
         "libraries": [
           "-framework AppKit",
-          "-framework Foundation"
+          "-framework Foundation",
+          "-framework UserNotifications"
         ]
       }
     }

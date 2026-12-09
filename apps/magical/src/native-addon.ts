@@ -23,6 +23,8 @@ export interface MagicalNativeAddon extends NativeToolbarAddon {
   appGroupIdentifier?: () => string | null;
   /** Base64 of the 32-byte local cache key, created on first use. Null when unsigned. */
   localCacheKey?: () => string | null;
+  requestNotificationAuthorization?: () => Promise<boolean>;
+  notificationAuthorizationStatus?: () => Promise<string>;
   sidebarAttach?: (handle: Buffer) => void;
   sidebarSetVisible?: (visible: boolean, animated: boolean) => number | undefined;
   sidebarUpdateData?: (json: string) => void;
@@ -140,5 +142,27 @@ export function localCacheKey(): Buffer | null {
     return base64 ? Buffer.from(base64, 'base64') : null;
   } catch {
     return null;
+  }
+}
+
+/** Asks macOS for notification permission, returning what the user chose. */
+export async function requestNotificationAuthorization(): Promise<boolean> {
+  try {
+    const addon = loadAddon();
+    if (!addon.requestNotificationAuthorization) return true;
+    return await addon.requestNotificationAuthorization();
+  } catch {
+    return true;
+  }
+}
+
+/** The app's current notification authorization, for the Settings row. */
+export async function getNotificationAuthorizationStatus(): Promise<string> {
+  try {
+    const addon = loadAddon();
+    if (!addon.notificationAuthorizationStatus) return 'unknown';
+    return await addon.notificationAuthorizationStatus();
+  } catch {
+    return 'unknown';
   }
 }

@@ -1,6 +1,8 @@
 #import <napi.h>
 #import <AppKit/AppKit.h>
+#import <UserNotifications/UserNotifications.h>
 #import <dlfcn.h>
+#import <dispatch/dispatch.h>
 #import <os/log.h>
 #include <memory>
 
@@ -779,6 +781,102 @@ static Napi::Value TrayVerificationCode(const Napi::CallbackInfo& info) {
   return info.Env().Undefined();
 }
 
+static NSString* NotificationAuthorizationName(UNAuthorizationStatus status) {
+  switch (status) {
+    case UNAuthorizationStatusNotDetermined:
+      return @"notDetermined";
+    case UNAuthorizationStatusDenied:
+      return @"denied";
+    case UNAuthorizationStatusAuthorized:
+      return @"authorized";
+    case UNAuthorizationStatusProvisional:
+      return @"provisional";
+  }
+  return @"unknown";
+}
+
+// The UserNotifications callbacks arrive on an arbitrary queue, so the work waits on a
+// worker thread and resolves on the JavaScript thread through AsyncWorker.
+class NotificationAuthorizationWorker : public Napi::AsyncWorker {
+ public:
+  NotificationAuthorizationWorker(Napi::Env env, bool request)
+      : Napi::AsyncWorker(env),
+        deferred_(Napi::Promise::Deferred::New(env)),
+        request_(request) {}
+
+  Napi::Promise Promise() { return deferred_.Promise(); }
+
+ protected:
+  void Execute() override {
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
+
+    if (request_) {
+      [[UNUserNotificationCenter currentNotificationCenter]
+          requestAuthorizationWithOptions:(UNAuthorizationOptionAlert |
+                                           UNAuthorizationOptionSound | UNAuthorizationOptionBadge)
+                        completionHandler:^(BOOL granted, NSError* error) {
+                          granted_ = granted;
+                          dispatch_semaphore_signal(done);
+                        }];
+    } else {
+      [[UNUserNotificationCenter currentNotificationCenter]
+          getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings* settings) {
+            status_ = NotificationAuthorizationName(settings.authorizationStatus);
+            dispatch_semaphore_signal(done);
+          }];
+    }
+
+    dispatch_semaphore_wait(done, DISPATCH_TIME_FOREVER);
+  }
+
+  void OnOK() override {
+    Napi::HandleScope scope(Env());
+    if (request_) {
+      deferred_.Resolve(Napi::Boolean::New(Env(), granted_));
+    } else {
+      deferred_.Resolve(Napi::String::New(Env(), status_.UTF8String));
+    }
+  }
+
+ private:
+  Napi::Promise::Deferred deferred_;
+  bool request_;
+  BOOL granted_ = NO;
+  NSString* status_ = @"unknown";
+};
+
+// JS: requestNotificationAuthorization() -> Promise<boolean>
+static Napi::Value RequestNotificationAuthorization(const Napi::CallbackInfo& info) {
+  Napi::Env env = info.Env();
+
+  if (NSBundle.mainBundle.bundleIdentifier == nil) {
+    auto deferred = Napi::Promise::Deferred::New(env);
+    deferred.Resolve(Napi::Boolean::New(env, false));
+    return deferred.Promise();
+  }
+
+  auto* worker = new NotificationAuthorizationWorker(env, true);
+  auto promise = worker->Promise();
+  worker->Queue();
+  return promise;
+}
+
+// JS: notificationAuthorizationStatus() -> Promise<string>
+static Napi::Value NotificationAuthorizationStatus(const Napi::CallbackInfo& info) {
+  Napi::Env env = info.Env();
+
+  if (NSBundle.mainBundle.bundleIdentifier == nil) {
+    auto deferred = Napi::Promise::Deferred::New(env);
+    deferred.Resolve(Napi::String::New(env, "unknown"));
+    return deferred.Promise();
+  }
+
+  auto* worker = new NotificationAuthorizationWorker(env, false);
+  auto promise = worker->Promise();
+  worker->Queue();
+  return promise;
+}
+
 // Module registration
 static Napi::Object InitModule(Napi::Env env, Napi::Object exports) {
   exports.Set("init", Napi::Function::New(env, Init));
@@ -802,6 +900,10 @@ static Napi::Object InitModule(Napi::Env env, Napi::Object exports) {
   exports.Set("showSharingPicker", Napi::Function::New(env, ShowSharingPicker));
   exports.Set("reloadWidgets", Napi::Function::New(env, ReloadWidgets));
   exports.Set("hasApplicationForUrl", Napi::Function::New(env, HasApplicationForUrl));
+  exports.Set("requestNotificationAuthorization",
+              Napi::Function::New(env, RequestNotificationAuthorization));
+  exports.Set("notificationAuthorizationStatus",
+              Napi::Function::New(env, NotificationAuthorizationStatus));
   return exports;
 }
 
