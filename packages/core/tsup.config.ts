@@ -3,6 +3,7 @@ import { defineConfig } from 'tsup';
 export default defineConfig({
   entry: [
     'src/index.ts',
+    'src/notifications.ts',
     'src/logger.ts',
     'src/diagnostics.ts',
     'src/ui-strings.ts',
