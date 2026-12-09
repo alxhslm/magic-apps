@@ -6,31 +6,21 @@ import {
   dispatchNotice,
   formatLead,
   formatSyncAge,
-  handleNotificationEvent,
   prepareNotifications,
   setAlertActionHandler,
-  setAuthorizationHandler,
 } from '../src/notification-manager';
-import { postNotification } from '@magic-apps/core/notifications';
 import {
-  getNotificationAuthorizationStatus,
-  requestNotificationAuthorization,
-} from '../src/native-addon.js';
-import { sendToHelper } from '../src/swift-helper.js';
+  postNotification,
+  prepareNotifications as prepareNotificationDelivery,
+} from '@magic-apps/core/notifications';
 import { isCalendarSilencedByFocus } from '../src/focus-filter-manager.js';
 import type { ScheduledAlert } from '../src/alert-scheduler';
 import type { NormalizedCalendarEvent } from '../src/calendar-decoder';
 
 vi.mock('@magic-apps/core/notifications', () => ({
   postNotification: vi.fn(),
+  prepareNotifications: vi.fn(),
 }));
-
-vi.mock('../src/native-addon.js', () => ({
-  getNotificationAuthorizationStatus: vi.fn().mockResolvedValue('authorized'),
-  requestNotificationAuthorization: vi.fn().mockResolvedValue(true),
-}));
-
-vi.mock('../src/swift-helper.js', () => ({ sendToHelper: vi.fn() }));
 
 vi.mock('../src/focus-filter-manager.js', () => ({
   isCalendarSilencedByFocus: vi.fn(() => false),
@@ -38,8 +28,6 @@ vi.mock('../src/focus-filter-manager.js', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(requestNotificationAuthorization).mockResolvedValue(true);
-  vi.mocked(getNotificationAuthorizationStatus).mockResolvedValue('authorized');
   vi.mocked(isCalendarSilencedByFocus).mockReturnValue(false);
 });
 
@@ -230,24 +218,10 @@ describe('dispatchNotice', () => {
   });
 });
 
-describe('notification authorization', () => {
-  it('asks at launch and reports the answer', async () => {
-    const onAuthorization = vi.fn();
-    setAuthorizationHandler(onAuthorization);
-    vi.mocked(requestNotificationAuthorization).mockResolvedValue(false);
-
+describe('prepareNotifications', () => {
+  it('triggers Electron authorization at launch', () => {
     prepareNotifications();
 
-    await vi.waitFor(() => expect(onAuthorization).toHaveBeenCalledWith(false));
-  });
-
-  it('pushes the current status when the helper asks', async () => {
-    expect(handleNotificationEvent('notify.permission.get', {})).toBe(true);
-
-    await vi.waitFor(() =>
-      expect(sendToHelper).toHaveBeenCalledWith('notify.permission', {
-        status: 'authorized',
-      }),
-    );
+    expect(prepareNotificationDelivery).toHaveBeenCalledOnce();
   });
 });

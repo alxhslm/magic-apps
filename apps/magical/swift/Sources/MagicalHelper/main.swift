@@ -86,7 +86,6 @@ transport.onMessage { request in
             }
         }
         SettingsWindow.show(transport: transport, pane: pane)
-        transport.sendEvent(method: "notify.permission.get")
         if let id = request.id {
             transport.sendResponse(id: id, result: "ok")
         }
@@ -98,16 +97,6 @@ transport.onMessage { request in
         }
         if let calendars = request.params?.dict?["calendars"] as? [[String: Any]] {
             SettingsModel.shared.calendars = calendars.map { TrayCalendarItem(from: $0) }
-        }
-        if let id = request.id {
-            transport.sendResponse(id: id, result: "ok")
-        }
-
-    // MARK: - Notifications
-
-    case "notify.permission":
-        if let status = request.params?.dict?["status"] as? String {
-            SettingsModel.shared.notificationAuthorization = status
         }
         if let id = request.id {
             transport.sendResponse(id: id, result: "ok")

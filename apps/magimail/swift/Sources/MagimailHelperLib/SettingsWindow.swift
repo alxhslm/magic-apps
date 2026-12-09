@@ -146,7 +146,7 @@ struct NotificationsTab: View {
 
     var body: some View {
         Form {
-            NotificationPermissionRow(status: model.notificationAuthorization)
+            NotificationHelpRow(appName: "Magimail")
 
             Section("Category Notification Levels") {
                 notifPicker("Primary:", selection: $model.notifPrimary)

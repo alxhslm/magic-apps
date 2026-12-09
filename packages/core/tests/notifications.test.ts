@@ -1,11 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const { FakeNotification, instances, removeAll } = vi.hoisted(() => {
+const { FakeNotification, instances, removeAll, isSupported } = vi.hoisted(() => {
   const instances: FakeNotification[] = [];
   const removeAll = vi.fn();
+  const isSupported = vi.fn(() => true);
 
   class FakeNotification {
     static removeAll = removeAll;
+    static isSupported = isSupported;
 
     public readonly options: Record<string, unknown>;
     public shown = false;
@@ -30,16 +32,29 @@ const { FakeNotification, instances, removeAll } = vi.hoisted(() => {
     }
   }
 
-  return { FakeNotification, instances, removeAll };
+  return { FakeNotification, instances, removeAll, isSupported };
 });
 
 vi.mock('electron', () => ({ Notification: FakeNotification }));
 
-import { clearAllNotifications, postNotification } from '../src/notifications';
+import {
+  clearAllNotifications,
+  postNotification,
+  prepareNotifications,
+} from '../src/notifications';
 
 beforeEach(() => {
   instances.length = 0;
   removeAll.mockClear();
+  isSupported.mockClear();
+});
+
+describe('prepareNotifications', () => {
+  it('triggers the authorization request', () => {
+    prepareNotifications();
+
+    expect(isSupported).toHaveBeenCalledOnce();
+  });
 });
 
 describe('postNotification', () => {

@@ -4,7 +4,6 @@ export default defineConfig({
   entry: [
     'src/index.ts',
     'src/notifications.ts',
-    'src/notification-authorization.ts',
     'src/logger.ts',
     'src/diagnostics.ts',
     'src/ui-strings.ts',

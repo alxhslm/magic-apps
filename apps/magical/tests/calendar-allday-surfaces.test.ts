@@ -95,12 +95,7 @@ vi.mock('../src/native-toolbar.js', () => ({ updateNativeToolbarInvites: vi.fn()
 
 vi.mock('@magic-apps/core/notifications', () => ({
   postNotification: vi.fn(),
-  withdrawNotifications: vi.fn(),
-}));
-
-vi.mock('../src/native-addon.js', () => ({
-  getNotificationAuthorizationStatus: vi.fn().mockResolvedValue('authorized'),
-  requestNotificationAuthorization: vi.fn().mockResolvedValue(true),
+  prepareNotifications: vi.fn(),
 }));
 
 const { postNotification } = await import('@magic-apps/core/notifications');

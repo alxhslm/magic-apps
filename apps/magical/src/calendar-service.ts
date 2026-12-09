@@ -1,4 +1,4 @@
-import { app, dialog, powerMonitor, shell } from 'electron';
+import { app, powerMonitor } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createLogger, redactUrl } from '@magic-apps/core/logger';
@@ -29,7 +29,6 @@ import {
   formatInviteLine,
   prepareNotifications,
   setAlertActionHandler,
-  setAuthorizationHandler,
 } from './notification-manager.js';
 import {
   InviteWatcher,
@@ -419,7 +418,6 @@ export class CalendarService {
   /** When this process started, as the fallback age for a source that has never read. */
   private readonly startedAt = Date.now();
   private lastUtcOffset: number | null = null;
-  private authorizationWarned = false;
   /** Logged only when it changes, since it is the same on most polls. */
   private lastPendingInvites = -1;
   private lastUnreadInvites = -1;
@@ -684,7 +682,6 @@ export class CalendarService {
   public start(): void {
     prepareNotifications();
     setAlertActionHandler((action) => this.onAlertAction(action));
-    setAuthorizationHandler((granted) => this.onAuthorization(granted));
     this.setupPowerMonitor();
 
     this.syncPollers();
@@ -1726,38 +1723,6 @@ export class CalendarService {
         `google:${accountId} has not read successfully since ${last ? new Date(last).toISOString() : 'launch'}`,
       );
     }
-  }
-
-  /**
-   * Says so, once, when notification permission was refused.
-   *
-   * Alerts are the reason the poller exists, so failing this quietly would leave the app
-   * doing all the work and producing nothing the user can see. Shown once per launch
-   * rather than on every arm, and never when permission was granted.
-   */
-  private onAuthorization(granted: boolean): void {
-    if (granted || this.authorizationWarned) return;
-    this.authorizationWarned = true;
-
-    log.warn('notification permission denied; no banner will appear');
-    void dialog
-      .showMessageBox({
-        type: 'warning',
-        message: uiString('dialog.alertPermission.message'),
-        detail: uiString('dialog.alertPermission.detail'),
-        buttons: [
-          uiString('dialog.alertPermission.openSettings'),
-          uiString('dialog.alertPermission.notNow'),
-        ],
-        defaultId: 0,
-        cancelId: 1,
-      })
-      .then(({ response }) => {
-        if (response !== 0) return;
-        void shell.openExternal(
-          'x-apple.systempreferences:com.apple.Notifications-Settings.extension',
-        );
-      });
   }
 
   private onAlertFired(alert: ScheduledAlert): void {

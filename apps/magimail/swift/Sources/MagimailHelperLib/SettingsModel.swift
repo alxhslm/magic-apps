@@ -122,9 +122,6 @@ public final class SettingsModel: ObservableObject {
 
     // MARK: - Notifications
 
-    /// The app's current notification authorization, pushed by main.
-    @Published public var notificationAuthorization = "authorized"
-
     // MARK: - Focus Filter
 
     @Published public var focusFilterStatus = String(localized: "Inactive (All accounts active)")

@@ -267,10 +267,9 @@ calendar was last synced in 1970.
 
 ### Refused permission
 
-Denial is the one failure the app cannot infer for itself: once permission is refused every dispatch
-still succeeds and no banner is drawn, so a silent morning looks exactly like a quiet one. The native
-addon reports the outcome of the permission prompt, and `CalendarService` says so once per launch with
-a dialog offering to open System Settings.
+The app cannot tell whether notification permission was granted; Electron reports no authorization
+result. The Settings Notifications pane points at System Settings > Notifications, where a denial can
+be undone. macOS never prompts twice.
 
 ### Restart during an outage
 

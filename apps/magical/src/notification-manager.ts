@@ -1,6 +1,8 @@
 import { createLogger } from '@magic-apps/core/logger';
-import { postNotification } from '@magic-apps/core/notifications';
-import { sendToHelper } from './swift-helper.js';
+import {
+  postNotification,
+  prepareNotifications as prepareNotificationDelivery,
+} from '@magic-apps/core/notifications';
 import { uiString } from './strings.js';
 
 const log = createLogger('NotificationManager');
@@ -9,10 +11,6 @@ import { formatClock, formatTime } from './time-format.js';
 import { buildEventLink } from './event-links.js';
 import type { ScheduledAlert } from './alert-scheduler.js';
 import { isCalendarSilencedByFocus } from './focus-filter-manager.js';
-import {
-  getNotificationAuthorizationStatus,
-  requestNotificationAuthorization,
-} from './native-addon.js';
 
 /**
  * notification-manager.ts
@@ -34,43 +32,14 @@ export interface AlertAction {
 }
 
 let onAction: ((action: AlertAction) => void) | null = null;
-let onAuthorization: ((granted: boolean) => void) | null = null;
-
-/**
- * Called once, with the outcome of the permission prompt.
- *
- * Denial is the failure mode worth hearing about: every later dispatch still succeeds,
- * no banner is drawn, and nothing in the app would otherwise notice.
- */
-export function setAuthorizationHandler(handler: (granted: boolean) => void): void {
-  onAuthorization = handler;
-}
 
 export function setAlertActionHandler(handler: (action: AlertAction) => void): void {
   onAction = handler;
 }
 
-/** Asks for notification permission, ahead of any meeting. */
+/** Triggers Electron's authorization request, ahead of any meeting. */
 export function prepareNotifications(): void {
-  void requestNotificationAuthorization().then((granted) => onAuthorization?.(granted));
-}
-
-/** Pushes the current permission to the Settings window. */
-export function refreshNotificationAuthorization(): void {
-  void getNotificationAuthorizationStatus().then((status) => {
-    void sendToHelper('notify.permission', { status });
-  });
-}
-
-/**
- * Handles the helper's request for the permission status.
- *
- * Returns whether the event was ours, so the caller can go on trying other handlers.
- */
-export function handleNotificationEvent(method: string, _params: Record<string, unknown>): boolean {
-  if (method !== 'notify.permission.get') return false;
-  refreshNotificationAuthorization();
-  return true;
+  prepareNotificationDelivery();
 }
 
 /** "in 5 minutes", or "now" when the lead time has collapsed to nothing. */

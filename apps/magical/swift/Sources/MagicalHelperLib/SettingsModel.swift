@@ -97,9 +97,6 @@ public final class SettingsModel: ObservableObject {
 
     // MARK: - Focus Filter
 
-    /// The app's current notification authorization, pushed by main.
-    @Published public var notificationAuthorization = "authorized"
-
     /// Read aloud in Settings → Notifications. Written by `FocusFilterController` as the
     /// filter changes rather than pushed from the main process, which knows the filter only
     /// through the helper's `focusFilter.changed` event.

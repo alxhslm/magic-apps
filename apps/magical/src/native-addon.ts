@@ -5,10 +5,6 @@ import {
   type ActionHandler,
 } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
-import {
-  getNotificationAuthorizationStatus as readNotificationAuthorizationStatus,
-  requestNotificationAuthorization as requestNotificationAuthorizationFromAddon,
-} from '@magic-apps/core/notification-authorization';
 
 const log = createLogger('NativeAddon');
 
@@ -27,8 +23,6 @@ export interface MagicalNativeAddon extends NativeToolbarAddon {
   appGroupIdentifier?: () => string | null;
   /** Base64 of the 32-byte local cache key, created on first use. Null when unsigned. */
   localCacheKey?: () => string | null;
-  requestNotificationAuthorization?: () => Promise<boolean>;
-  notificationAuthorizationStatus?: () => Promise<string>;
   sidebarAttach?: (handle: Buffer) => void;
   sidebarSetVisible?: (visible: boolean, animated: boolean) => number | undefined;
   sidebarUpdateData?: (json: string) => void;
@@ -147,14 +141,4 @@ export function localCacheKey(): Buffer | null {
   } catch {
     return null;
   }
-}
-
-/** Asks macOS for notification permission, returning what the user chose. */
-export function requestNotificationAuthorization(): Promise<boolean> {
-  return requestNotificationAuthorizationFromAddon(loadAddon);
-}
-
-/** The app's current notification authorization, for the Settings row. */
-export function getNotificationAuthorizationStatus(): Promise<string> {
-  return readNotificationAuthorizationStatus(loadAddon);
 }

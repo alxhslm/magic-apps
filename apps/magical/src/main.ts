@@ -75,11 +75,7 @@ import {
 } from '@magic-apps/core/logger';
 import { CalendarService } from './calendar-service.js';
 import type { SourceHealth } from './calendar-poller.js';
-import {
-  dispatchNotice,
-  handleNotificationEvent,
-  refreshNotificationAuthorization,
-} from './notification-manager.js';
+import { dispatchNotice } from './notification-manager.js';
 import {
   handleFocusFilterEvent,
   isAccountDisabledByFocus,
@@ -841,10 +837,6 @@ function startCalendarService(): void {
 }
 
 function handleHelperEvent(method: string, params: Record<string, unknown>): void {
-  // Notifications are answered whether or not the accounts manager exists yet; a banner
-  // can outlive the window that scheduled it.
-  if (handleNotificationEvent(method, params)) return;
-
   // Before the accounts manager too: the helper forwards the filter as soon as it reads
   // it, which is at its own launch and so ahead of the first window.
   if (handleFocusFilterEvent(method, params)) {
@@ -1884,13 +1876,10 @@ app.whenReady().then(async () => {
   // notification click.
   startCalendarService();
 
-  app.on('browser-window-focus', () => refreshNotificationAuthorization());
-
-  // A replacement helper is a blank one; re-populate its notifications, settings and
-  // accounts when one spawns. The status item is drawn here, so it survives.
-  // Registered after startup so it runs only for replacements.
+  // A replacement helper is a blank one; re-populate its settings and accounts when one
+  // spawns. The status item is drawn here, so it survives. Registered after startup so it
+  // runs only for replacements.
   onHelperSpawned(() => {
-    refreshNotificationAuthorization();
     pushSettingsToHelper();
     if (accounts) {
       pushAccountsToSettings(accounts, calendarService?.getCachedEvents(), accountsNeedingSignIn());

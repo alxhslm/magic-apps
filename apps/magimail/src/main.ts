@@ -180,9 +180,7 @@ import {
   dispatchNotifications,
   setNotificationClickHandler,
   setNotificationActionHandler,
-  handleNotificationEvent,
   prepareNotifications,
-  refreshNotificationAuthorization,
 } from './notification-manager.js';
 import {
   createTray,
@@ -1285,13 +1283,11 @@ if (!hasLock) {
     sweepAbandonedShareStaging();
 
     prepareNotifications();
-    void refreshNotificationAuthorization();
 
     // A replacement helper comes up blank and holds none of the settings. The status
     // item is drawn here, so it survives. Registered after the first spawn, so this
     // runs only for replacements.
     onHelperSpawned(() => {
-      void refreshNotificationAuthorization();
       sendToHelper('accounts.update', { accounts: accountsManager?.getAccounts() ?? [] });
     });
     onHelperEvent((method, params) => {
@@ -1429,9 +1425,6 @@ if (!hasLock) {
           activeAccountIds.length > 0 ? { activeAccountIds, disableExcludedAccounts } : null;
         setFocusFilter(filter);
         accountsManager?.setFocusFilter(filter);
-      } else {
-        // Notification events from Swift helper
-        handleNotificationEvent(method, params);
       }
     });
 
@@ -1760,8 +1753,6 @@ if (!hasLock) {
         mainWindow.show();
       }
     });
-
-    app.on('browser-window-focus', () => void refreshNotificationAuthorization());
 
     app.on('before-quit', () => {
       log.info('App shutting down; cleaning up pollers, helper, and sessions');

@@ -28,7 +28,12 @@ export interface PostNotificationOptions {
 
 const live = new Map<string, Notification>();
 
-/** Posts one banner. The id is what `withdraw` uses to take it back. */
+/** Triggers Electron's authorization request before the first banner. */
+export function prepareNotifications(): void {
+  Notification.isSupported();
+}
+
+/** Posts one banner. */
 export function postNotification(options: PostNotificationOptions): void {
   const notification = new Notification({
     id: options.id,

@@ -70,7 +70,6 @@ transport.onMessage { request in
         }
         HelperLog.info("Settings", "Showing settings window, pane=\(pane ?? "default")")
         SettingsWindow.show(transport: transport, pane: pane)
-        transport.sendEvent(method: "notify.permission.get")
         if let id = request.id {
             transport.sendResponse(id: id, result: "ok")
         }
@@ -103,16 +102,6 @@ transport.onMessage { request in
     case "focus.prune":
         let accountIds = request.params?.dict?["accountIds"] as? [String] ?? []
         FocusFilterController.shared.setLiveAccounts(Set(accountIds))
-        if let id = request.id {
-            transport.sendResponse(id: id, result: "ok")
-        }
-
-    // MARK: - Notifications
-
-    case "notify.permission":
-        if let status = request.params?.dict?["status"] as? String {
-            SettingsModel.shared.notificationAuthorization = status
-        }
         if let id = request.id {
             transport.sendResponse(id: id, result: "ok")
         }

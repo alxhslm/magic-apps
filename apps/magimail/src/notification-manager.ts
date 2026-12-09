@@ -1,18 +1,16 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { clipboard } from 'electron';
-import { postNotification } from '@magic-apps/core/notifications';
+import {
+  postNotification,
+  prepareNotifications as prepareNotificationDelivery,
+} from '@magic-apps/core/notifications';
 import { loadSettings } from './settings-store.js';
 import { type AtomMessage } from './atom-poller.js';
 import { createLogger } from '@magic-apps/core/logger';
 import { extractVerificationCode } from './verification-code.js';
 import { uiString } from './strings.js';
 import { isAccountMutedByFocus } from './focus-filter-manager.js';
-import {
-  getNotificationAuthorizationStatus,
-  requestNotificationAuthorization,
-} from './native-addon.js';
-import { sendToHelper } from './swift-helper.js';
 
 const log = createLogger('Notifications');
 
@@ -40,9 +38,9 @@ export function setNotificationActionHandler(callback: NotificationActionCallbac
 /** Set of dispatched message IDs to avoid duplicates. */
 const dispatchedIds = new Set<string>();
 
-/** Asks for notification permission at launch, before the first arrival. */
+/** Triggers Electron's authorization request at launch, before the first arrival. */
 export function prepareNotifications(): void {
-  void requestNotificationAuthorization();
+  prepareNotificationDelivery();
 }
 
 const CATEGORY_ICONS = new Map<string, string | null>();
@@ -159,21 +157,4 @@ export function parseSenderName(from: string): string {
   if (!from) return uiString('notification.unknownSender');
   const match = /^"?([^"<]+)"?\s*</.exec(from);
   return match ? match[1].trim() : from.trim();
-}
-
-/**
- * Handles the helper's request for the permission status.
- *
- * Returns whether the event was ours, so the caller can go on trying other handlers.
- */
-export function handleNotificationEvent(method: string, _params: Record<string, unknown>): boolean {
-  if (method !== 'notify.permission.get') return false;
-  void refreshNotificationAuthorization();
-  return true;
-}
-
-/** Pushes the current permission to the Settings window. */
-export async function refreshNotificationAuthorization(): Promise<void> {
-  const status = await getNotificationAuthorizationStatus();
-  await sendToHelper('notify.permission', { status });
 }

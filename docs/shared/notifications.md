@@ -22,15 +22,13 @@ the grouping Notification Center already stacks usefully.
 ## Authorization happens at launch
 
 Electron requests authorization when the first `Notification` object is constructed, not when one is
-shown, and it reports no result to JavaScript. The app asks through the native addon at launch, which
-calls `UNUserNotificationCenter.requestAuthorization` and returns `granted`. That puts the app in
-System Settings before the first banner and lets Magical warn once when permission was refused.
+shown. Calling `Notification.isSupported()` at launch constructs the presenter, so the prompt appears
+before the first banner. Electron reports no result to JavaScript, so a banner posted before the user
+answers is lost.
 
 A denial cannot be undone from inside the app: macOS never prompts twice. The Notifications pane in
-Settings reads the status through the addon and, when it is `denied`, says **Notifications are turned
-off. Open System Settings.** The link opens the same
-`x-apple.systempreferences:com.apple.Notifications-Settings.extension` URL as the denial dialog. The
-status is re-read when the pane appears and when the app regains focus.
+Settings carries a line pointing at **System Settings > Notifications**, the only place the setting
+can be changed. The app cannot read the permission state, so the line is always there.
 
 ## The page cannot post notifications
 

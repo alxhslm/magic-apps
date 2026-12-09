@@ -12,11 +12,6 @@
       "import": "./dist/index.mjs",
       "require": "./dist/index.js"
     },
-    "./notification-authorization": {
-      "types": "./dist/notification-authorization.d.ts",
-      "import": "./dist/notification-authorization.mjs",
-      "require": "./dist/notification-authorization.js"
-    },
     "./notifications": {
       "types": "./dist/notifications.d.ts",
       "import": "./dist/notifications.mjs",
