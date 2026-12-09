@@ -24,10 +24,12 @@ vi.mock('../src/native-addon.js', () => ({
   loadAddon: () => mockLoadAddon(),
 }));
 
-vi.mock('../src/settings-store.js', () => ({
-  loadSettings: () => mockLoadSettings(),
-  saveSetting: (...args: unknown[]) => mockSaveSetting(...args),
-}));
+// The manager takes its settings store as a constructor argument, so the fake is injected
+// per manager rather than stubbing the module.
+const settingsStore = {
+  loadSettings: mockLoadSettings,
+  saveSetting: mockSaveSetting,
+};
 
 describe('SidebarManager', () => {
   let sidebarAttach: ReturnType<typeof vi.fn>;
@@ -86,6 +88,7 @@ describe('SidebarManager', () => {
     const manager = new SidebarManager(
       () => mockMainWindow as any,
       () => mockAccountsManager as any,
+      settingsStore,
     );
 
     manager.attach(mockMainWindow as any);
@@ -101,6 +104,7 @@ describe('SidebarManager', () => {
     const manager = new SidebarManager(
       () => mockMainWindow as any,
       () => mockAccountsManager as any,
+      settingsStore,
     );
 
     manager.toggleSidebar();
@@ -125,6 +129,7 @@ describe('SidebarManager', () => {
     const manager = new SidebarManager(
       () => mockMainWindow as any,
       () => accountsWithAnimate as any,
+      settingsStore,
     );
 
     // Initial state is visible: true. Toggling hides it.
@@ -147,6 +152,7 @@ describe('SidebarManager', () => {
     const manager = new SidebarManager(
       () => mockMainWindow as any,
       () => accountsWithWindowAnim as any,
+      settingsStore,
     );
 
     manager.toggleSidebar();
@@ -158,6 +164,7 @@ describe('SidebarManager', () => {
     const manager = new SidebarManager(
       () => mockMainWindow as any,
       () => mockAccountsManager as any,
+      settingsStore,
     );
 
     // Initial min size with sidebar visible (980 + 340 = 1320)
@@ -176,6 +183,7 @@ describe('SidebarManager', () => {
     const manager = new SidebarManager(
       () => mockMainWindow as any,
       () => mockAccountsManager as any,
+      settingsStore,
     );
 
     manager.setTimeframe('week', '2026-10-14');
@@ -195,6 +203,7 @@ describe('SidebarManager', () => {
     const manager = new SidebarManager(
       () => mockMainWindow as any,
       () => mockAccountsManager as any,
+      settingsStore,
     );
 
     manager.attach(mockMainWindow as any);
@@ -206,6 +215,7 @@ describe('SidebarManager', () => {
     const manager = new SidebarManager(
       () => mockMainWindow as any,
       () => mockAccountsManager as any,
+      settingsStore,
     );
 
     manager.setTimeframe('week', '2026-11-04', 1);
@@ -229,6 +239,7 @@ describe('SidebarManager', () => {
     const manager = new SidebarManager(
       () => mockMainWindow as any,
       () => mockAccountsManager as any,
+      settingsStore,
     );
     manager.setTimeframe('week', '2026-11-04', 1);
 
@@ -246,6 +257,7 @@ describe('SidebarManager', () => {
       const manager = new SidebarManager(
         () => mockMainWindow as any,
         () => mockAccountsManager as any,
+        settingsStore,
       );
 
       const accounts: CalendarAccount[] = [
@@ -307,6 +319,7 @@ describe('SidebarManager', () => {
     const manager = new SidebarManager(
       () => mockMainWindow as any,
       () => mockAccountsManager as any,
+      settingsStore,
       () => mockCalendarService as any,
     );
 
@@ -383,6 +396,7 @@ describe('SidebarManager', () => {
     const manager = new SidebarManager(
       () => mockMainWindow as any,
       () => mockAccountsManager as any,
+      settingsStore,
     );
 
     manager.setTransparency(false, false);
@@ -402,6 +416,7 @@ describe('SidebarManager', () => {
     const manager = new SidebarManager(
       () => mockMainWindow as any,
       () => mockAccountsManager as any,
+      settingsStore,
     );
 
     const account: CalendarAccount = {
@@ -467,6 +482,7 @@ describe('SidebarManager', () => {
     const manager = new SidebarManager(
       () => mockMainWindow as any,
       () => mockAccountsManager as any,
+      settingsStore,
     );
     mockLoadSettings.mockReturnValue({
       sidebarVisible: true,
@@ -494,6 +510,7 @@ describe('SidebarManager', () => {
     const manager = new SidebarManager(
       () => mockMainWindow as any,
       () => mockAccountsManager as any,
+      settingsStore,
     );
     const onFilterChanged = vi.fn();
     manager.onFilterChanged = onFilterChanged;
@@ -514,6 +531,7 @@ describe('SidebarManager', () => {
     const manager = new SidebarManager(
       () => mockMainWindow as any,
       () => mockAccountsManager as any,
+      settingsStore,
     );
     const onFilterChanged = vi.fn();
     manager.onFilterChanged = onFilterChanged;
@@ -529,6 +547,7 @@ describe('SidebarManager', () => {
     const manager = new SidebarManager(
       () => mockMainWindow as any,
       () => mockAccountsManager as any,
+      settingsStore,
       () => ({ ensureRange, getCachedEvents: () => new Map() }) as any,
     );
     manager.updateAccounts([
@@ -555,6 +574,7 @@ describe('SidebarManager', () => {
     const manager = new SidebarManager(
       () => mockMainWindow as any,
       () => mockAccountsManager as any,
+      settingsStore,
     );
 
     manager.pushFilterState();
@@ -569,6 +589,7 @@ describe('SidebarManager', () => {
     const manager = new SidebarManager(
       () => mockMainWindow as any,
       () => mockAccountsManager as any,
+      settingsStore,
     );
 
     manager.setScrollPosition(9.5, 48, 196, 619, 64);
