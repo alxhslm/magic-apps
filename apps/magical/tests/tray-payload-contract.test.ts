@@ -2,8 +2,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-const mockSendToHelper = vi.fn();
-const mockIsHelperAvailable = vi.fn().mockReturnValue(true);
+const mockPushTray = vi.fn();
+const mockShowTray = vi.fn().mockReturnValue(true);
+const mockHideTray = vi.fn();
 const mockShellOpenExternal = vi.fn().mockResolvedValue(undefined);
 const mockLoadSettings = vi.fn().mockReturnValue({
   isCalendarCollapsed: false,
@@ -23,9 +24,10 @@ vi.mock('electron', () => ({
   shell: { openExternal: (url: string) => mockShellOpenExternal(url) },
 }));
 
-vi.mock('../src/swift-helper.js', () => ({
-  sendToHelper: (...args: unknown[]) => mockSendToHelper(...args),
-  isHelperAvailable: () => mockIsHelperAvailable(),
+vi.mock('../src/native-addon.js', () => ({
+  showTray: (...args: unknown[]) => mockShowTray(...args),
+  pushTray: (...args: unknown[]) => mockPushTray(...args),
+  hideTray: () => mockHideTray(),
 }));
 
 vi.mock('../src/settings-store.js', () => ({
@@ -156,7 +158,9 @@ describe('Magical Tray Payload Contracts', () => {
 
   it('emits tray.update payload from pushUpdate matching wire schema and includes lastSyncedAt for stalled accounts', () => {
     manager.createTray();
-    mockSendToHelper.mockClear();
+    mockPushTray.mockClear();
+    mockShowTray.mockClear();
+    mockHideTray.mockClear();
 
     manager.updateAccounts([
       {
@@ -196,8 +200,7 @@ describe('Magical Tray Payload Contracts', () => {
     // Stalled account emits lastSyncedAt timestamp in ms and offline flag when all accounts offline
     manager.setAccountHealth('account_work', 'offline', new Date(1789750800000));
 
-    expect(mockSendToHelper).toHaveBeenCalledWith(
-      'tray.update',
+    expect(mockPushTray).toHaveBeenCalledWith(
       expect.objectContaining({
         accounts: [
           {

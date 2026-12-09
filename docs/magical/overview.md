@@ -31,12 +31,12 @@ flowchart TD
 
     subgraph Helper["Swift helper (MagicalHelper)"]
         SettingsWin["Settings window"]
-        StatusItem["Menu bar status item and popover"]
         Notify["UNUserNotificationCenter"]
     end
 
     subgraph Addon["Native N-API addon (in-process)"]
         Cocoa["Cocoa window and NSToolbar"]
+        Tray["Menu bar status item and popover"]
         DockTile["NSDockTile date icon"]
         Sidebar["Native companion sidebar (SwiftUI)"]
     end
@@ -193,7 +193,8 @@ folds smoothly via `NSAnimationContext`, and supports `Cmd+\` keyboard toggling.
 
 ## Menu bar
 
-The status item and its popover both run in the Swift helper, not in Electron; the mechanism is in
+The status item and its popover run in the app process, drawn by the native dylib rather than the
+helper; the mechanism is in
 [`../shared/menu-bar.md`](../shared/menu-bar.md). Magical's four title modes, the countdown formatter
 both surfaces share, the popover's metrics, the mini-month grid, the hero band and the day-grouped
 agenda are in [`menu-bar.md`](menu-bar.md), and how the surfaces act on an event, with every tray RPC,
@@ -290,8 +291,8 @@ worse than none.
 
 ## Swift helper
 
-The settings window, the menu bar status item and its popover are all built in SwiftUI and AppKit and
-run in a separate native binary (`apps/magical/swift/`).
+The helper is a separate native binary (`apps/magical/swift/`) that owns the settings window and
+posts notifications. The menu bar belongs to main, not to it.
 
 - **The helper talks to the Electron main process over newline-delimited JSON-RPC** on
   `stdin`/`stdout` (`SuiteRPC`).

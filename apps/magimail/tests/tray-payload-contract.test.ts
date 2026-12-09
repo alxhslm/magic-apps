@@ -3,15 +3,18 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { AccountConfig } from '@magic-apps/core';
 
-const mockSendToHelper = vi.fn();
-const mockIsHelperRunning = vi.fn().mockReturnValue(true);
+const mockPushTray = vi.fn();
+const mockPushTrayMessages = vi.fn();
 const mockLoadSettings = vi.fn().mockReturnValue({
   menuBarUnreadDisplay: 'numbers',
 });
 
-vi.mock('../src/swift-helper.js', () => ({
-  sendToHelper: (...args: unknown[]) => mockSendToHelper(...args),
-  isHelperRunning: () => mockIsHelperRunning(),
+vi.mock('../src/native-addon.js', () => ({
+  showTray: () => true,
+  pushTray: (...args: unknown[]) => mockPushTray(...args),
+  pushTrayMessages: (...args: unknown[]) => mockPushTrayMessages(...args),
+  pushTrayVerificationCode: vi.fn(),
+  hideTray: vi.fn(),
 }));
 
 vi.mock('../src/settings-store.js', () => ({
@@ -51,7 +54,7 @@ describe('Magimail Tray Payload Contracts', () => {
   });
 
   it('emits tray.update payload matching tray-update.json schema', () => {
-    createTray();
+    createTray(() => {});
     const raw = fs.readFileSync(path.join(fixturesDir, 'tray-update.json'), 'utf8');
     const fixture = JSON.parse(raw);
 
@@ -79,7 +82,7 @@ describe('Magimail Tray Payload Contracts', () => {
       isRestricted: fixture.isRestricted,
     });
 
-    expect(mockSendToHelper).toHaveBeenCalledWith('tray.update', {
+    expect(mockPushTray).toHaveBeenCalledWith({
       accounts: fixture.accounts,
       totalUnread: fixture.totalUnread,
       unreadDisplay: fixture.unreadDisplay,
@@ -116,7 +119,7 @@ describe('Magimail Tray Payload Contracts', () => {
     const raw = fs.readFileSync(path.join(fixturesDir, 'tray-messages.json'), 'utf8');
     const fixture = JSON.parse(raw);
 
-    mockSendToHelper.mockClear();
+    mockPushTrayMessages.mockClear();
     pushTrayMessages(
       fixture.accountId,
       fixture.messages.map(
@@ -142,7 +145,7 @@ describe('Magimail Tray Payload Contracts', () => {
       ),
     );
 
-    expect(mockSendToHelper).toHaveBeenCalledWith('tray.messages', {
+    expect(mockPushTrayMessages).toHaveBeenCalledWith({
       accountId: fixture.accountId,
       messages: fixture.messages,
     });

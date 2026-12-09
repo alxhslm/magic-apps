@@ -43,7 +43,13 @@ import {
   pushSettingsToHelper,
 } from './settings.js';
 import { applyLaunchAtLogin, reconcileLaunchAtLogin } from './login-item.js';
-import { killHelper, onHelperEvent, onHelperSpawned, spawnHelper } from './swift-helper.js';
+import {
+  killHelper,
+  onHelperEvent,
+  onHelperSpawned,
+  sendToHelper,
+  spawnHelper,
+} from './swift-helper.js';
 import {
   attachNativeToolbar,
   onNativeToolbarAction,
@@ -444,6 +450,17 @@ function applyTheme(theme: MagicalSettings['theme']): void {
 const accountHealth = new Map<string, SourceHealth>();
 
 /** Accounts whose session has expired, which is the one failure the user can fix. */
+/**
+ * Tells the helper which accounts still exist.
+ *
+ * The stored Focus names accounts, so removing one leaves an entry pointing at nothing,
+ * and a filter that named only that account would silence everything that remains.
+ */
+function pruneFocusFilterAccounts(): void {
+  if (!accounts) return;
+  void sendToHelper('focus.prune', { accountIds: accounts.getAccounts().map((a) => a.id) });
+}
+
 function accountsNeedingSignIn(): Set<string> {
   const ids = new Set<string>();
   for (const [id, health] of accountHealth) if (health === 'signed-out') ids.add(id);
@@ -1755,6 +1772,7 @@ function createWindow(
     menuBarManager?.updateAccounts(accounts.getAccounts());
     sidebarManager?.updateAccounts(accounts.getAccounts());
     forgetAccountSettings(new Set(accounts.getAccounts().map((a) => a.id)));
+    pruneFocusFilterAccounts();
     // An account that was just removed has to take its poller and its cached events with
     // it, or the agenda keeps drawing a diary whose filter row no longer exists. Cheap
     // when nothing changed, and it runs the prune that `syncPollers` owns.
@@ -1866,17 +1884,21 @@ app.whenReady().then(async () => {
   // notification click.
   startCalendarService();
 
-  // A replacement helper is a blank one; re-populate its tray, notifications,
-  // settings, and accounts when one spawns. Registered after startup so it runs
-  // only for replacements.
+  // A replacement helper is a blank one; re-populate its notifications, settings and
+  // accounts when one spawns. The status item is drawn here, so it survives.
+  // Registered after startup so it runs only for replacements.
   onHelperSpawned(() => {
-    menuBarManager?.restoreTray();
     prepareNotifications();
     pushSettingsToHelper();
     if (accounts) {
       pushAccountsToSettings(accounts, calendarService?.getCachedEvents(), accountsNeedingSignIn());
+      pruneFocusFilterAccounts();
     }
   });
+
+  // The first helper was spawned before that replay was registered, so it gets the
+  // account list only here, once main knows what the accounts are.
+  pruneFocusFilterAccounts();
 
   // Also after the window: an import needs the accounts and their partitions. Anything
   // `open-file` caught during launch is replayed here.

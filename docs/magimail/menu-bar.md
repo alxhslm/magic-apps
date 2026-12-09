@@ -6,54 +6,48 @@ are in [`actions.md`](actions.md). The shared item and popover mechanism is in
 
 ## Process boundary and IPC
 
-`MagimailHelper` is the Swift process behind the status item and popover. Its IPC surface is:
+The status item and popover are drawn by `libMagimailNative.dylib` inside the Electron main process,
+through the addon's `trayCreate`, `trayUpdate`, `trayMessages` and `trayVerificationCode`. macOS
+files a status item under the process that creates it, and menu bar managers conceal by bundle
+identifier, so a helper-owned item is invisible to them. The Swift helper keeps the settings window
+and notifications.
 
 ```mermaid
 flowchart TD
-    subgraph Electron["Electron Main Process"]
+    subgraph Electron["Electron main process"]
         Poller["Mailbox poller (ses.fetch)"]
-        Store["Account Store (accounts.json)"]
-        Supervisor["Helper Supervisor (helper-process.ts)"]
-    end
-
-    subgraph IPC["Bidirectional Stdio Stream"]
-        JSON_IN["JSON-RPC Requests & Events (stdin)"]
-        JSON_OUT["JSON-RPC Notifications (stdout)"]
-    end
-
-    subgraph Swift["MagimailHelper (Native Swift Process)"]
-        Controller["MenuBarController"]
+        Store["Account store (accounts.json)"]
+        Manager["menubar-manager.ts"]
+        Addon["magimail_addon.node → MenuBarController"]
         Popover["NSPopover (AppKit / SwiftUI)"]
-        Model["TrayModel (Persistent Feed Cache)"]
+        Model["TrayModel (persistent feed cache)"]
     end
 
-    Poller --> Supervisor
-    Store --> Supervisor
-    Supervisor -->|tray.update| JSON_IN
-    JSON_IN --> Controller
-    Controller --> Model
+    Poller --> Manager
+    Store --> Manager
+    Manager -->|trayUpdate| Addon
+    Addon --> Model
     Model --> Popover
-
-    Popover -->|tray.showThread / tray.threadAction / tray.compose / tray.search| JSON_OUT
-    JSON_OUT --> Supervisor
-    Supervisor -->|Focus & Navigate| Electron
+    Popover -->|"tray.showThread / tray.threadAction / tray.compose / tray.search"| Manager
 ```
 
-Helper and main process talk in newline-delimited JSON-RPC over `stdin` and `stdout`. `tray.update`
-and `tray.verificationCode` are deduplicated in `menubar-manager.ts` so consecutive identical payloads
-are dropped rather than re-sent on unchanged polls:
+`updateTrayData` and `updateVerificationCode` in `menubar-manager.ts` deduplicate by serialised
+payload, so consecutive identical pushes are dropped rather than re-sent on unchanged polls. A push
+cannot fail: the item is in the same process, so the retry that a helper RPC needed is gone.
 
-| Event / Method          | Direction         | Payload                                                            | Action Performed                                                                         |
-| :---------------------- | :---------------- | :----------------------------------------------------------------- | :--------------------------------------------------------------------------------------- |
-| `tray.update`           | Electron → Helper | `{ accounts: Account[], threads: Thread[], totalUnread: int }`     | Updates `TrayModel`, refreshes status item title/unread dot, updates popover view.       |
-| `tray.showThread`       | Helper → Electron | `{ threadId: string, accountId: string }`                          | Switches main window to target account partition and navigates directly to thread.       |
-| `tray.threadAction`     | Helper → Electron | `{ threadId: string, accountId: string, action: string }`          | Archives, trashes, marks read or marks unread that one thread, leaving the window alone. |
-| `tray.compose`          | Helper → Electron | `{ accountId?: string }`                                           | Opens compose window in specified account (or shows account picker if unspecified).      |
-| `tray.search`           | Helper → Electron | `{ query: string, accountId?: string }`                            | Switches to and wakes the named account, then loads the search in its Gmail view.        |
-| `tray.verificationCode` | Electron → Helper | `{ code: string, service?: string, subject: string, ... } \| null` | Sets or clears the active verification code shown in the popover's hero band.            |
-| `tray.openPrefs`        | Helper (Internal) | None                                                               | Instantiates native `SettingsWindowController` directly in Swift.                        |
-| `tray.popoverOpened`    | Helper → Electron | None                                                               | Asks every poller for a hint poll, rate-limited inside the poller.                       |
-| `tray.refresh`          | Helper → Electron | None                                                               | Polls every account now, then pushes `tray.messages` for each so the popover redraws.    |
+| Method                 | Direction    | Payload                                                          | Action performed                                                                         |
+| :--------------------- | :----------- | :--------------------------------------------------------------- | :--------------------------------------------------------------------------------------- |
+| `trayUpdate`           | Main → Addon | `{ accounts: Account[], threads: Thread[], totalUnread: int }`   | Updates `TrayModel`, refreshes status item title/unread dot, updates the popover view.   |
+| `tray.showThread`      | Addon → Main | `{ threadId: string, accountId: string }`                        | Switches the main window to the account's partition and navigates to the thread.         |
+| `tray.threadAction`    | Addon → Main | `{ threadId: string, accountId: string, action: string }`        | Archives, trashes, marks read or marks unread that one thread, leaving the window alone. |
+| `tray.compose`         | Addon → Main | `{ accountId?: string }`                                         | Opens compose in the named account, or shows the account picker if unspecified.          |
+| `tray.search`          | Addon → Main | `{ query: string, accountId?: string }`                          | Switches to and wakes the named account, then loads the search in its Gmail view.        |
+| `trayVerificationCode` | Main → Addon | `{ code: string, service?: string, subject: string, … } \| null` | Sets or clears the verification code shown in the popover's hero band.                   |
+| `tray.popoverOpened`   | Addon → Main | None                                                             | Asks every poller for a hint poll, rate-limited inside the poller.                       |
+| `tray.refresh`         | Addon → Main | None                                                             | Polls every account now, then pushes `tray.messages` for each so the popover redraws.    |
+
+`tray.getMessages` is the popover asking for one account's list; the answer is `trayMessages` on the
+same addon.
 
 ## Title marks
 

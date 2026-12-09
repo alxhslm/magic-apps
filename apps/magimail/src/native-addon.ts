@@ -6,6 +6,8 @@ import {
 } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
 
+const log = createLogger('NativeAddon');
+
 export type { ActionHandler };
 
 /**
@@ -26,6 +28,17 @@ export interface MagimailNativeAddon extends NativeToolbarAddon {
   /** Base64 of the 32-byte local cache key, created on first use. Null when unsigned. */
   localCacheKey(): string | null;
   hasApplicationForUrl?: (url: string) => boolean;
+  /**
+   * Tray events, as the method the popover raised and its params as JSON text.
+   *
+   * The status item is drawn by this process, so its events arrive here as callbacks.
+   */
+  setTrayCallback?: (callback: (method: string, paramsJson: string) => void) => void;
+  trayCreate?: () => void;
+  trayUpdate?: (json: string) => void;
+  trayMessages?: (json: string) => void;
+  trayVerificationCode?: (json: string) => void;
+  trayDestroy?: () => void;
 }
 
 export type NativeAddon = MagimailNativeAddon;
@@ -57,6 +70,72 @@ export function loadedAddon(): MagimailNativeAddon | null {
 
 export function setActionHandler(handler: ActionHandler): void {
   toolbarManager.setActionHandler(handler);
+}
+
+type TrayEventHandler = (method: string, params: Record<string, unknown>) => void;
+
+let trayHandler: TrayEventHandler | null = null;
+
+function trayAddon(): MagimailNativeAddon | null {
+  try {
+    return loadAddon();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Creates the status item in this process, or says why it could not.
+ *
+ * False when the addon will not load, which the caller logs.
+ */
+export function showTray(onEvent: TrayEventHandler): boolean {
+  const addon = trayAddon();
+  if (
+    !addon?.setTrayCallback ||
+    !addon.trayCreate ||
+    !addon.trayUpdate ||
+    !addon.trayMessages ||
+    !addon.trayVerificationCode ||
+    !addon.trayDestroy
+  ) {
+    return false;
+  }
+
+  if (trayHandler && trayHandler !== onEvent) {
+    log.warn('A tray event handler is already registered; keeping the first');
+  }
+  if (!trayHandler) {
+    trayHandler = onEvent;
+    addon.setTrayCallback((method, paramsJson) => {
+      let params: Record<string, unknown> = {};
+      try {
+        params = paramsJson ? (JSON.parse(paramsJson) as Record<string, unknown>) : {};
+      } catch {
+        log.warn(`Unparseable params on ${method}`);
+      }
+      trayHandler?.(method, params);
+    });
+  }
+
+  addon.trayCreate();
+  return true;
+}
+
+export function pushTray(payload: unknown): void {
+  loadedAddon()?.trayUpdate?.(JSON.stringify(payload));
+}
+
+export function pushTrayMessages(payload: unknown): void {
+  loadedAddon()?.trayMessages?.(JSON.stringify(payload));
+}
+
+export function pushTrayVerificationCode(payload: unknown): void {
+  loadedAddon()?.trayVerificationCode?.(JSON.stringify(payload));
+}
+
+export function hideTray(): void {
+  loadedAddon()?.trayDestroy?.();
 }
 
 /**

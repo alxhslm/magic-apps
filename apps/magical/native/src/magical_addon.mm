@@ -26,6 +26,10 @@ typedef void (*SidebarUpdateDataFn)(const char*);
 typedef void (*SidebarSetViewModeFn)(const char*, const char*, int);
 typedef void (*SidebarSetTransparencyFn)(bool, bool);
 typedef void (*SidebarSetScrollPositionFn)(double, double, double, double, double);
+typedef void (*TraySetCallbackFn)(void (*)(const char*, const char*));
+typedef void (*TrayCreateFn)(void);
+typedef void (*TrayUpdateFn)(const char*);
+typedef void (*TrayDestroyFn)(void);
 
 static SetCallbackFn fn_set_callback = nullptr;
 static AttachFn fn_attach = nullptr;
@@ -48,10 +52,31 @@ static SidebarUpdateDataFn fn_sidebar_update_data = nullptr;
 static SidebarSetViewModeFn fn_sidebar_set_view_mode = nullptr;
 static SidebarSetTransparencyFn fn_sidebar_set_transparency = nullptr;
 static SidebarSetScrollPositionFn fn_sidebar_set_scroll_position = nullptr;
+static TraySetCallbackFn fn_tray_set_callback = nullptr;
+static TrayCreateFn fn_tray_create = nullptr;
+static TrayUpdateFn fn_tray_update = nullptr;
+static TrayDestroyFn fn_tray_destroy = nullptr;
 static void* dylibHandle = nullptr;
 
 // JavaScript callback reference (called from Swift via C bridge)
 static Napi::ThreadSafeFunction tsfn;
+
+// The status item's own events, kept off `tsfn` so a toolbar action handler and a tray
+// handler are separate registrations rather than one function that inspects the name.
+static Napi::ThreadSafeFunction trayTsfn;
+
+static void trayEventBridge(const char* method, const char* paramsJson) {
+  if (trayTsfn) {
+    std::string m(method);
+    std::string p(paramsJson);
+    trayTsfn.BlockingCall([m, p](Napi::Env env, Napi::Function jsCallback) {
+      jsCallback.Call({
+        Napi::String::New(env, m),
+        Napi::String::New(env, p),
+      });
+    });
+  }
+}
 
 static void actionBridge(const char* action, const char* value) {
   if (tsfn) {
@@ -99,8 +124,13 @@ static bool loadDylib(Napi::Env env, const std::string& path) {
   fn_sidebar_set_view_mode = (SidebarSetViewModeFn)dlsym(dylibHandle, "sidebar_set_view_mode");
   fn_sidebar_set_transparency = (SidebarSetTransparencyFn)dlsym(dylibHandle, "sidebar_set_transparency");
   fn_sidebar_set_scroll_position = (SidebarSetScrollPositionFn)dlsym(dylibHandle, "sidebar_set_scroll_position");
+  fn_tray_set_callback = (TraySetCallbackFn)dlsym(dylibHandle, "tray_set_callback");
+  fn_tray_create = (TrayCreateFn)dlsym(dylibHandle, "tray_create");
+  fn_tray_update = (TrayUpdateFn)dlsym(dylibHandle, "tray_update");
+  fn_tray_destroy = (TrayDestroyFn)dlsym(dylibHandle, "tray_destroy");
 
-  if (!fn_set_callback || !fn_attach || !fn_detach || !fn_update_accounts) {
+  if (!fn_set_callback || !fn_attach || !fn_detach || !fn_update_accounts ||
+      !fn_tray_set_callback || !fn_tray_create || !fn_tray_update || !fn_tray_destroy) {
     Napi::Error::New(env, "Missing symbols in Magical toolbar dylib").ThrowAsJavaScriptException();
     dlclose(dylibHandle);
     dylibHandle = nullptr;
@@ -447,6 +477,54 @@ static Napi::Value SidebarSetScrollPosition(const Napi::CallbackInfo& info) {
   return env.Undefined();
 }
 
+// JS: setTrayCallback(callback: (method, paramsJson) => void)
+static Napi::Value SetTrayCallback(const Napi::CallbackInfo& info) {
+  Napi::Env env = info.Env();
+
+  if (info.Length() < 1 || !info[0].IsFunction()) {
+    Napi::TypeError::New(env, "Expected (callback: function)").ThrowAsJavaScriptException();
+    return env.Undefined();
+  }
+
+  // One callback slot: a second registration would leave the first ThreadSafeFunction
+  // unreleased and the first handler unreachable.
+  if (trayTsfn) return env.Undefined();
+
+  trayTsfn = Napi::ThreadSafeFunction::New(
+    env, info[0].As<Napi::Function>(), "MagicalTrayEvent", 0, 1);
+
+  if (fn_tray_set_callback) fn_tray_set_callback(trayEventBridge);
+
+  return env.Undefined();
+}
+
+// JS: trayCreate()
+static Napi::Value TrayCreate(const Napi::CallbackInfo& info) {
+  if (fn_tray_create) fn_tray_create();
+  return info.Env().Undefined();
+}
+
+// JS: trayUpdate(json: string)
+static Napi::Value TrayUpdate(const Napi::CallbackInfo& info) {
+  Napi::Env env = info.Env();
+
+  if (info.Length() < 1 || !info[0].IsString()) {
+    Napi::TypeError::New(env, "Expected (json: string)").ThrowAsJavaScriptException();
+    return env.Undefined();
+  }
+
+  std::string json = info[0].As<Napi::String>().Utf8Value();
+  if (fn_tray_update) fn_tray_update(json.c_str());
+
+  return env.Undefined();
+}
+
+// JS: trayDestroy()
+static Napi::Value TrayDestroy(const Napi::CallbackInfo& info) {
+  if (fn_tray_destroy) fn_tray_destroy();
+  return info.Env().Undefined();
+}
+
 Napi::Object InitAll(Napi::Env env, Napi::Object exports) {
   exports.Set("init", Napi::Function::New(env, Init));
   exports.Set("attach", Napi::Function::New(env, Attach));
@@ -470,6 +548,10 @@ Napi::Object InitAll(Napi::Env env, Napi::Object exports) {
   exports.Set("sidebarSetViewMode", Napi::Function::New(env, SidebarSetViewMode));
   exports.Set("sidebarSetTransparency", Napi::Function::New(env, SidebarSetTransparency));
   exports.Set("sidebarSetScrollPosition", Napi::Function::New(env, SidebarSetScrollPosition));
+  exports.Set("setTrayCallback", Napi::Function::New(env, SetTrayCallback));
+  exports.Set("trayCreate", Napi::Function::New(env, TrayCreate));
+  exports.Set("trayUpdate", Napi::Function::New(env, TrayUpdate));
+  exports.Set("trayDestroy", Napi::Function::New(env, TrayDestroy));
   return exports;
 }
 

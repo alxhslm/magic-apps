@@ -1,6 +1,12 @@
-import { type AccountConfig, RetryScheduler } from '@magic-apps/core';
+import { type AccountConfig } from '@magic-apps/core';
 import { loadSettings } from './settings-store.js';
-import { sendToHelper, isHelperRunning } from './swift-helper.js';
+import {
+  hideTray,
+  pushTray,
+  pushTrayMessages as pushAddonTrayMessages,
+  pushTrayVerificationCode,
+  showTray,
+} from './native-addon.js';
 import { createLogger } from '@magic-apps/core/logger';
 import { asThreadAction, TRIAGE_ACTIONS, type ThreadAction } from './accounts-manager.js';
 import type { TriageAction } from './thread-actions/types.js';
@@ -10,7 +16,6 @@ import { uiString } from './strings.js';
 const log = createLogger('MenuBar');
 
 let trayCreated = false;
-let cachedVerificationCode: VerificationCodeItem | null = null;
 let cachedTrayData: {
   accounts: AccountConfig[];
   totalUnread: number;
@@ -24,35 +29,35 @@ let cachedTrayData: {
 };
 let lastTrayUpdatePayloadJson: string | null = null;
 let lastVerificationCodePayloadJson: string | null = null;
-const retryScheduler = new RetryScheduler({ maxRetries: 1, delayMs: 1000 });
 
-export function createTray(): void {
+/**
+ * Puts the item in the menu bar, drawn by this process.
+ *
+ * `onEvent` receives what the popover raises: a compose, a thread action, a request for
+ * an account's messages.
+ */
+export function createTray(onEvent: TrayEventHandler): void {
   if (trayCreated) return;
+
+  if (!showTray(onEvent)) {
+    // Every later update returns early too, so the status item stays absent
+    // rather than empty; without this the only symptom is an empty menu bar.
+    log.warn('The native addon is not loaded; the status item cannot be shown');
+    return;
+  }
+
   trayCreated = true;
   lastTrayUpdatePayloadJson = null;
   lastVerificationCodePayloadJson = null;
-  retryScheduler.reset();
-
-  if (isHelperRunning()) {
-    sendToHelper('tray.create');
-  } else {
-    // Every later update returns early too, so the status item stays absent
-    // rather than empty; without this the only symptom is an empty menu bar.
-    log.warn('The helper is not running; the status item cannot be shown');
-  }
 }
+
+export type TrayEventHandler = (method: string, params: Record<string, unknown>) => void;
 
 function sendTrayUpdate(
   accounts: AccountConfig[],
   totalUnread: number,
   options?: { isOffline?: boolean; isRestricted?: boolean },
-  isRetry = false,
 ): void {
-  if (!isRetry) {
-    retryScheduler.resetAttempts();
-  }
-  retryScheduler.cancel();
-
   const settings = loadSettings();
   const payload = {
     accounts: accounts.map((a) => ({
@@ -70,35 +75,12 @@ function sendTrayUpdate(
   };
 
   const payloadJson = JSON.stringify(payload);
-  if (!isRetry && payloadJson === lastTrayUpdatePayloadJson) {
+  if (payloadJson === lastTrayUpdatePayloadJson) {
     return;
   }
   lastTrayUpdatePayloadJson = payloadJson;
 
-  const promise = sendToHelper('tray.update', payload);
-
-  void Promise.resolve(promise).then((result) => {
-    if (result === null) {
-      if (lastTrayUpdatePayloadJson === payloadJson) {
-        lastTrayUpdatePayloadJson = null;
-      }
-      retryScheduler.schedule(() => {
-        if (trayCreated) {
-          sendTrayUpdate(
-            cachedTrayData.accounts,
-            cachedTrayData.totalUnread,
-            {
-              isOffline: cachedTrayData.isOffline,
-              isRestricted: cachedTrayData.isRestricted,
-            },
-            true,
-          );
-        }
-      });
-    } else {
-      retryScheduler.resetAttempts();
-    }
-  });
+  pushTray(payload);
 }
 
 export function updateTrayData(
@@ -110,14 +92,13 @@ export function updateTrayData(
   const isRestricted = options?.isRestricted ?? cachedTrayData.isRestricted ?? false;
   cachedTrayData = { accounts, totalUnread, isOffline, isRestricted };
 
-  if (trayCreated && isHelperRunning()) {
+  if (trayCreated) {
     sendTrayUpdate(accounts, totalUnread, { isOffline, isRestricted });
   }
 }
 
 export function updateVerificationCode(code: VerificationCodeItem | null): void {
-  cachedVerificationCode = code;
-  if (trayCreated && isHelperRunning()) {
+  if (trayCreated) {
     const payload = code
       ? {
           code: code.code,
@@ -137,35 +118,7 @@ export function updateVerificationCode(code: VerificationCodeItem | null): void 
     }
     lastVerificationCodePayloadJson = payloadJson;
 
-    const promise = sendToHelper('tray.verificationCode', payload);
-    void Promise.resolve(promise).then((result) => {
-      if (result === null && lastVerificationCodePayloadJson === payloadJson) {
-        lastVerificationCodePayloadJson = null;
-      }
-    });
-  }
-}
-
-/**
- * Put the status item back after the helper process is replaced.
- *
- * A replacement helper has no `NSStatusItem`, while `trayCreated` here still
- * says one exists — so `createTray()` would early-return and every `tray.update`
- * address something absent. The cached counts go with it, so the new item shows
- * real numbers rather than waiting for the next poll.
- */
-export function restoreTray(): void {
-  if (!trayCreated || !isHelperRunning()) return;
-  lastTrayUpdatePayloadJson = null;
-  lastVerificationCodePayloadJson = null;
-  retryScheduler.reset();
-
-  sendToHelper('tray.create');
-  sendTrayUpdate(cachedTrayData.accounts, cachedTrayData.totalUnread, {
-    isRestricted: cachedTrayData.isRestricted,
-  });
-  if (cachedVerificationCode) {
-    updateVerificationCode(cachedVerificationCode);
+    pushTrayVerificationCode(payload);
   }
 }
 
@@ -191,11 +144,8 @@ export function destroyTray(): void {
   trayCreated = false;
   lastTrayUpdatePayloadJson = null;
   lastVerificationCodePayloadJson = null;
-  retryScheduler.reset();
 
-  if (isHelperRunning()) {
-    sendToHelper('tray.destroy');
-  }
+  hideTray();
 }
 
 /**
@@ -242,7 +192,7 @@ export function buildTrayMessagesPayload(
 }
 
 export function pushTrayMessages(accountId: string, messages: TrayMessageItem[]): void {
-  sendToHelper('tray.messages', buildTrayMessagesPayload(accountId, messages));
+  pushAddonTrayMessages(buildTrayMessagesPayload(accountId, messages));
 }
 
 export interface TrayEventHandlerDeps {
@@ -296,7 +246,7 @@ export interface TrayEventHandlerDeps {
 export type MenuBarEventHandlerDeps = TrayEventHandlerDeps;
 
 /**
- * Handles incoming events sent by the Swift helper process to the main process.
+ * Handles one tray event, raised by the popover the addon draws in this process.
  */
 export function handleTrayEvent(
   method: string,
@@ -398,9 +348,9 @@ export function handleTrayEvent(
       return true;
     }
 
-    // The helper asks for the window rather than opening it. The settings live
-    // here, and a helper restarted since the last `settings.show` would draw the
-    // built-in defaults; the answer is a `settings.show` with the state attached.
+    // The settings live here, and a helper restarted since the last `settings.show`
+    // would draw the built-in defaults; the answer is a `settings.show` with the state
+    // attached.
     case 'tray.openSettings': {
       deps.openSettings?.();
       return true;

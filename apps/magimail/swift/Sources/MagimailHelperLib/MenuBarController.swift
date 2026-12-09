@@ -51,10 +51,6 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
 
     public func updateData(params: [String: Any]) {
         TrayModel.shared.update(from: params)
-        // The account list has just changed. A filter entry naming an account that is no
-        // longer offered is a dangling reference: drop it, so a Focus configured to keep
-        // only that account on does not mute everything now that its target is gone.
-        FocusFilterController.shared.prune(to: Set(TrayModel.shared.accounts.map(\.id)))
         HelperLog.info("Tray", "Updated tray data (\(TrayModel.shared.accounts.count) accounts, \(TrayModel.shared.totalUnread) unread)")
         updateTitle()
 

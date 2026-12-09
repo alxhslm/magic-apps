@@ -1,15 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { handleTrayEvent, type TrayEventHandlerDeps } from '../src/menubar-manager.js';
 
-vi.mock('../src/swift-helper.js', () => ({
-  sendToHelper: vi.fn(),
-  isHelperRunning: vi.fn().mockReturnValue(true),
-}));
-
-vi.mock('../src/settings-store.js', () => ({
-  loadSettings: vi.fn().mockReturnValue({ menuBarUnreadDisplay: 'numbers' }),
-}));
-
 /**
  * The popover is reachable with no window behind it, so every tray event that acts on mail asks
  * for what it needs. Triage routes instead of asking for a window — the direct write is tried

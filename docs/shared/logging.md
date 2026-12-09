@@ -84,8 +84,8 @@ story for a volume that does not exist yet, and can be revisited after launch.
 
 ### Helper exits
 
-A Swift helper exiting non-zero takes the menu bar item, the settings window and notifications with
-it, so it is an `error` with its exit code. A `SIGTERM` from the app's own `killHelper()` on quit is
+A Swift helper exiting non-zero takes the settings window and notifications with it, so it is an
+`error` with its exit code. The menu bar item survives, because the app process draws it. A `SIGTERM` from the app's own `killHelper()` on quit is
 the normal path and is `info`.
 
 A request that misses its deadline logs `method timed out after Nms` at `error`. A first miss then

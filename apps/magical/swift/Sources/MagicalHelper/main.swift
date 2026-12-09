@@ -5,10 +5,9 @@ import MagicalHelperLib
 // MagicalHelper — standalone Swift process owning Magical's native settings
 // window. Communicates with Electron over stdin/stdout JSON-RPC.
 //
-// A separate process rather than a window in Electron because the settings UI
-// is SwiftUI over AppKit, which cannot run inside the Electron main process, and
-// because Electron's own Notification cannot render the action buttons a meeting
-// alert needs. Magimail's helper also owns its menu bar item; Magical has none yet.
+// A separate process because the settings UI is SwiftUI over AppKit, and because
+// Electron's own Notification cannot render the action buttons a meeting alert
+// needs.
 
 let app = NSApplication.shared
 let transport = StdioTransport()
@@ -183,24 +182,14 @@ transport.onMessage { request in
             transport.sendResponse(id: id, result: "ok")
         }
 
-    // MARK: - Menu Bar Tray
+    // MARK: - Focus filter
 
-    case "tray.create":
-        MenuBarController.shared.create(transport: transport)
-        if let id = request.id {
-            transport.sendResponse(id: id, result: "ok")
-        }
-
-    case "tray.destroy":
-        MenuBarController.shared.destroy()
-        if let id = request.id {
-            transport.sendResponse(id: id, result: "ok")
-        }
-
-    case "tray.update":
-        if let params = request.params?.dict {
-            MenuBarController.shared.updateData(params: params)
-        }
+    // The stored Focus names accounts, and an account that has since been removed leaves
+    // an entry pointing at nothing. Main owns the account list, so it is what says which
+    // entries are still live; the tray says nothing about accounts and is not consulted.
+    case "focus.prune":
+        let accountIds = request.params?.dict?["accountIds"] as? [String] ?? []
+        FocusFilterController.shared.prune(to: Set(accountIds))
         if let id = request.id {
             transport.sendResponse(id: id, result: "ok")
         }

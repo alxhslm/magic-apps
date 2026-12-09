@@ -21,12 +21,12 @@ flowchart TD
 
     subgraph Helper["Swift helper (child process)"]
         SettingsWin["Settings window"]
-        StatusItem["Menu bar status item and popover"]
         Notify["UNUserNotificationCenter"]
     end
 
     subgraph Addon["Native N-API addon (in-process)"]
         Cocoa["Cocoa window and toolbar"]
+        Tray["Menu bar status item and popover"]
         Drag["Share picker and synthesised drag"]
         WidgetReload["WidgetKit timeline reloads"]
     end
@@ -51,7 +51,7 @@ flowchart TD
 | :----------------- | :-------------------------------- | :-------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------ |
 | Electron main      | Node.js / Electron                | Orchestration, window management, session storage, routing, network pollers | The application                                                                                         |
 | Chromium renderers | Chromium / V8                     | Isolated views for the Google Workspace pages                               | Per partition, [released once the account has been idle](window-lifecycle.md#account-renderer-lifetime) |
-| Swift helper       | Swift / AppKit / SwiftUI          | Settings, the menu bar item and popover, notifications                      | Child of main, over stdio                                                                               |
+| Swift helper       | Swift / AppKit / SwiftUI          | Settings and notifications                                                  | Child of main, over stdio                                                                               |
 | Native N-API addon | Objective-C++ / C                 | Cocoa window and toolbar controls, share picker, synthesised drag           | In-process with main                                                                                    |
 | Share extension    | Swift app extension               | The system Share Sheet target                                               | Ephemeral, OS-managed                                                                                   |
 | Widget extension   | SwiftUI / WidgetKit               | Desktop and Notification Centre widgets                                     | Ephemeral, `chronod`-managed                                                                            |
@@ -70,8 +70,9 @@ and exchanges newline-delimited JSON on it. Three envelopes carry everything:
 - **An event** from the helper is `{ method, params }` with no `id`. That missing `id` is how the
   main process tells an event from a response.
 
-Method names are dotted and namespaced by surface, so `settings.show`, `tray.update` and
-`notify.dispatch` name both the surface and the call.
+Method names are dotted and namespaced by surface, so `settings.show`, `accounts.update` and
+`notify.dispatch` name both the surface and the call. Tray events keep the same dotted names but do
+not use this pipe: the item is drawn in-process, so they arrive as addon callbacks.
 
 Two rules keep the pipe intact:
 
