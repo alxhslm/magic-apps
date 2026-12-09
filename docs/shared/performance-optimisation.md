@@ -226,4 +226,4 @@ Mailbox pollers.
   libraries.
 - **The audio and video_capture utilities cost 70 MB combined**, and a mail client uses neither.
   Chromium switches are the thing to try.
-- **The Swift helper at 71 MB** is large for a tray, settings window, and notification router.
+- **The Swift helper at 71 MB** is large for a settings window and the Focus filter state.

@@ -84,7 +84,7 @@ story for a volume that does not exist yet, and can be revisited after launch.
 
 ### Helper exits
 
-A Swift helper exiting non-zero takes the settings window and notifications with it, so it is an
+A Swift helper exiting non-zero takes the settings window with it, so it is an
 `error` with its exit code. The menu bar item survives, because the app process draws it. A `SIGTERM` from the app's own `killHelper()` on quit is
 the normal path and is `info`.
 

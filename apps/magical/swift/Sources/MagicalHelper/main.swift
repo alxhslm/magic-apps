@@ -38,9 +38,9 @@ app.delegate = appDelegate
 HelperLog.subsystem = "com.alexhaslam.magical"
 HelperLog.info("Lifecycle", "MagicalHelper started")
 
-// Before `startReading`, not from `applicationDidFinishLaunching`: requests are answered
-// from the moment reading starts, and a launch that has not read the filter yet posts a
-// banner a Focus should have silenced. The helper is respawned freely, on a crash or a
+// Before `startReading`, not from `applicationDidFinishLaunching`: requests are answered from
+// the moment reading starts, and a launch that has not read the filter yet forwards stale
+// state to main, which posts the banners. The helper is respawned freely, on a crash or a
 // rebuild, so that window can fall anywhere — including just before a meeting alert.
 //
 // Top-level code runs on the main thread, which is what `assumeIsolated` is asserting.
@@ -97,40 +97,6 @@ transport.onMessage { request in
         }
         if let calendars = request.params?.dict?["calendars"] as? [[String: Any]] {
             SettingsModel.shared.calendars = calendars.map { TrayCalendarItem(from: $0) }
-        }
-        if let id = request.id {
-            transport.sendResponse(id: id, result: "ok")
-        }
-
-    // MARK: - Notifications
-
-    case "notify.setup":
-        // Registered at launch rather than on the first alert: until the app has asked,
-        // System Settings has no Magical row to grant, so the first meeting is missed.
-        NotificationController.shared.prepare(transport: transport)
-        if let id = request.id {
-            transport.sendResponse(id: id, result: "ok")
-        }
-
-    case "notify.clearAll":
-        // Sent as the app removes itself, so no alert survives pointing at a meeting
-        // whose data has gone.
-        NotificationController.shared.clearAll()
-        if let id = request.id {
-            transport.sendResponse(id: id, result: "ok")
-        }
-
-    case "alert.dispatch":
-        if let params = request.params?.dict {
-            NotificationController.shared.dispatch(transport: transport, params: params)
-        }
-        if let id = request.id {
-            transport.sendResponse(id: id, result: "ok")
-        }
-
-    case "alert.withdraw":
-        if let keys = request.params?.dict?["keys"] as? [String] {
-            NotificationController.shared.withdraw(keys: keys)
         }
         if let id = request.id {
             transport.sendResponse(id: id, result: "ok")

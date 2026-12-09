@@ -10,10 +10,10 @@ The runtime, build tooling and workspace layout are true of both apps and live i
 
 ## System overview
 
-Magimail runs the shared process shape: an Electron main process orchestrates, the Swift helper
-draws the settings window and notifications in a child process, a C++ N-API addon reaches the window
-and the menu bar from inside Electron,
-and the OS-hosted extensions are reached through files, URL schemes and notifications. Gmail itself
+Magimail runs the shared process shape: an Electron main process orchestrates and posts notifications,
+the Swift helper draws the settings window in a child process, a C++ N-API addon reaches the window and
+the menu bar from inside Electron, and the OS-hosted extensions are reached through files, URL schemes
+and notifications. Gmail itself
 runs in a Chromium renderer, one per account partition. The shared mechanism is in
 [`../shared/process-model-and-ipc.md`](../shared/process-model-and-ipc.md).
 
@@ -22,6 +22,7 @@ flowchart TD
     subgraph Main["Electron main process"]
         Orchestration["Window, session and routing"]
         Pollers["Mailbox pollers"]
+        Notify["Notification banners"]
         AddonBridge["Native addon bridge"]
     end
 
@@ -31,7 +32,7 @@ flowchart TD
 
     subgraph Helper["Swift helper (MagimailHelper)"]
         SettingsWin["Settings window"]
-        Notify["UNUserNotificationCenter"]
+        FocusState["Focus filter state"]
     end
 
     subgraph Addon["Native N-API addon (in-process)"]

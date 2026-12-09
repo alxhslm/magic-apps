@@ -11,9 +11,9 @@ The runtime, build tooling and workspace layout are true of both apps and live i
 
 ## System overview
 
-Magical runs the shared process shape: an Electron main process orchestrates, the Swift helper draws
-the native UI in a child process, a C++ N-API addon reaches the window from inside Electron, and the
-OS-hosted extensions are reached through files and notifications. Google Calendar itself runs in a
+Magical runs the shared process shape: an Electron main process orchestrates and posts notifications,
+the Swift helper draws the settings window in a child process, a C++ N-API addon reaches the window
+from inside Electron, and the OS-hosted extensions are reached through files and notifications. Google Calendar itself runs in a
 Chromium renderer, one per account partition. The shared mechanism is in
 [`../shared/process-model-and-ipc.md`](../shared/process-model-and-ipc.md).
 
@@ -22,6 +22,7 @@ flowchart TD
     subgraph Main["Electron main process"]
         Orchestration["Window, layout and routing"]
         Pollers["Calendar and Tasks pollers"]
+        Notify["Notification banners"]
         AddonBridge["Native addon bridge"]
     end
 
@@ -31,7 +32,7 @@ flowchart TD
 
     subgraph Helper["Swift helper (MagicalHelper)"]
         SettingsWin["Settings window"]
-        Notify["UNUserNotificationCenter"]
+        FocusState["Focus filter state"]
     end
 
     subgraph Addon["Native N-API addon (in-process)"]
@@ -291,14 +292,14 @@ worse than none.
 
 ## Swift helper
 
-The helper is a separate native binary (`apps/magical/swift/`) that owns the settings window and
-posts notifications. The menu bar belongs to main, not to it.
+The helper is a separate native binary (`apps/magical/swift/`) that owns the settings window and reads
+the Focus filter. The menu bar and the banners belong to main, not to it.
 
 - **The helper talks to the Electron main process over newline-delimited JSON-RPC** on
   `stdin`/`stdout` (`SuiteRPC`).
 - **It runs under the `.accessory` activation policy**, so it adds no extra icon to the macOS Dock.
-- **It ships inside `Magical.app/Contents/MacOS/MagicalHelper`** and inherits the main app's bundle
-  identifier for notifications and preferences.
+- **It ships inside `Magical.app/Contents/MacOS/MagicalHelper`** and shares the main app's bundle
+  identifier, so a quit addressed to the application by name can reach it.
 - **The main process pushes the state on every open** (`settings.show`), so a restarted helper never
   shows stale controls.
 

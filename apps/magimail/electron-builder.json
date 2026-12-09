@@ -16,6 +16,10 @@
   "files": ["dist/**/*", "node_modules/**/*", "package.json"],
   "extraResources": [
     {
+      "from": "build/category-icons",
+      "to": "category-icons"
+    },
+    {
       "from": "native/.build/release/libMagimailNative.dylib",
       "to": "libMagimailNative.dylib"
     },
@@ -83,8 +87,9 @@
       "CFBundleDisplayName": "Magimail",
       "CFBundleDevelopmentRegion": "en",
       "CFBundleLocalizations": ["en", "en-GB"],
+      "NSUserNotificationAlertStyle": "alert",
       "LSMinimumSystemVersion": "14.0.0",
-      "NSHumanReadableCopyright": "Copyright \u00a9 2026 Alex Haslam"
+      "NSHumanReadableCopyright": "Copyright © 2026 Alex Haslam"
     }
   },
   "dmg": {

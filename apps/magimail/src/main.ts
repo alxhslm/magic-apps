@@ -176,11 +176,11 @@ import {
   killHelper,
 } from './swift-helper.js';
 import type { MailboxPollEvent } from './mailbox/types.js';
+import { prepareNotifications } from '@magic-apps/core/notifications';
 import {
   dispatchNotifications,
   setNotificationClickHandler,
   setNotificationActionHandler,
-  handleNotificationEvent,
 } from './notification-manager.js';
 import {
   createTray,
@@ -1282,16 +1282,12 @@ if (!hasLock) {
     // Takes back staging that earlier runs, or a crash mid-share, left on disk.
     sweepAbandonedShareStaging();
 
-    // Register with the notification system at launch rather than on the first
-    // message: until this runs macOS knows nothing about Magimail, so there is
-    // no row in System Settings > Notifications to grant or deny.
-    void sendToHelper('notify.setup');
+    prepareNotifications();
 
-    // A replacement helper comes up blank: unknown to the notification centre, and
-    // holding none of the settings. The status item is drawn here, so it survives.
-    // Registered after the first spawn, so this runs only for replacements.
+    // A replacement helper comes up blank and holds none of the settings. The status
+    // item is drawn here, so it survives. Registered after the first spawn, so this
+    // runs only for replacements.
     onHelperSpawned(() => {
-      void sendToHelper('notify.setup');
       sendToHelper('accounts.update', { accounts: accountsManager?.getAccounts() ?? [] });
     });
     onHelperEvent((method, params) => {
@@ -1429,9 +1425,6 @@ if (!hasLock) {
           activeAccountIds.length > 0 ? { activeAccountIds, disableExcludedAccounts } : null;
         setFocusFilter(filter);
         accountsManager?.setFocusFilter(filter);
-      } else {
-        // Notification events from Swift helper
-        handleNotificationEvent(method, params);
       }
     });
 

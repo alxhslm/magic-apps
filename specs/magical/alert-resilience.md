@@ -10,9 +10,8 @@ own them. What is not built is the notification.
 
 The poller has to read all three surfaces, and the user whose alerts have stopped is by definition not
 looking, because nothing has appeared to make them. A notification when a source crosses into stale
-is the one thing that reaches them, saying alerts are no longer firing at all. The helper posts the
-banner
-([`notifications.md`'s The helper posts the banner](../../docs/shared/notifications.md#helper-posts-the-banner));
+is the one thing that reaches them, saying alerts are no longer firing at all. Main posts the banner
+([`notifications.md`'s The app process posts the banner](../../docs/shared/notifications.md#the-app-process-posts-the-banner));
 what is unbuilt here is the trigger and its content.
 
 - **Name the account, and offer to open it.** A signed-out account is the case worth getting right:

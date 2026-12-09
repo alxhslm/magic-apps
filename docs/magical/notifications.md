@@ -13,15 +13,15 @@ flowchart TD
     Scheduler -->|at the lead time| Manager["notification-manager.ts"]
     Invites -->|newly pending| Manager
     Invites -->|outstanding count| Dock["dock.ts (badge)"]
-    Manager -->|stdio JSON-RPC| Helper["MagicalHelper (Swift)"]
-    Helper --> UN["UNUserNotificationCenter"]
+    Manager --> Post["@magic-apps/core/notifications"]
+    Post --> UN["UNUserNotificationCenter"]
     UN --> Banner["Actionable banner"]
     Banner -->|action| Manager
 ```
 
 The scheduler knows nothing about banners, and the notification manager knows nothing about where an
-event came from. A press on a banner comes back as an `alert.action` event; [`actions.md`](actions.md)
-owns where each action lands.
+event came from. A press on a banner comes back to the manager as a click or an action;
+[`actions.md`](actions.md) owns where each action lands.
 
 ## Alert scheduler
 
@@ -133,8 +133,8 @@ own name heads each group and is a checkbox too, muting or unmuting every calend
 change; the calendars underneath stay individually adjustable afterwards.
 
 A calendar an active macOS Focus silences is not excluded here. It is scheduled as usual and its
-banner is dropped at the moment `MagicalHelper` would post it, because a Focus lasts an afternoon and
-an alert armed now may be due after it ends; see
+banner is dropped in main at the moment it would be posted, because a Focus lasts an afternoon and an
+alert armed now may be due after it ends; see
 [`../shared/focus-filters.md`'s Focus only ever silences](../shared/focus-filters.md#focus-only-ever-silences).
 
 ### Removed account
@@ -193,29 +193,27 @@ what the number counts, and the dropdown that lists the same pile, are in [`rsvp
 
 ## Posting the banner
 
-Banners are delivered by the shared
-[`NotificationControllerBase`](../../packages/swift-notifications/Sources/HelperNotifications/NotificationControllerBase.swift);
-the helper ownership, the category and action contract, the content order and the sound rule are in
+Banners are delivered by the shared `postNotification` in
+`packages/core/src/notifications.ts`; the action contract, the content order and the sound rule are in
 [`../shared/notifications.md`](../shared/notifications.md).
 
-Magical's own categories:
+Magical's action sets:
 
-| Category               | Actions              |
-| :--------------------- | :------------------- |
-| `magical.invite`       | Yes, Maybe, No       |
-| `magical.meeting.call` | Join Call, Snooze 5m |
-| `magical.meeting`      | Snooze 5m            |
-| `magical.notice`       | none                 |
+| Banner                      | Actions              |
+| :-------------------------- | :------------------- |
+| Invitation                  | Yes, Maybe, No       |
+| Alert with a conference URL | Join Call, Snooze 5m |
+| Alert without one           | Snooze 5m            |
+| Import notice               | none                 |
 
-Join is not `.foreground`, so opening the meeting does not bring Magical forward. Both an alert's and
+Join opens the meeting in its own client without bringing Magical forward. Both an alert's and
 an invitation's content are built in `notification-manager.ts`: an alert is the meeting name, then `In
 5 minutes · 14:30`, then the conference provider or the location; an invitation is the event name, then
 `Invitation from <organiser>`, then when it is. `conferenceLabel` names Google Meet, Zoom and Microsoft
 Teams, and calls everything else a video call.
 
-A press travels back as an `alert.action` event carrying the alert's `key`, `accountId`, `eventId`,
-`deepLink` and `conferenceUrl`. `onAlertAction` routes each one to the same method the tray RPC
-reaches; see [`actions.md`](actions.md).
+A press travels back with the alert's `key`, `accountId`, `eventId`, `deepLink` and `conferenceUrl`.
+`onAlertAction` routes each one to the same method the tray RPC reaches; see [`actions.md`](actions.md).
 
 ## Times in banner text
 
@@ -269,10 +267,9 @@ calendar was last synced in 1970.
 
 ### Refused permission
 
-Denial is the one failure the app cannot infer for itself: once permission is refused every dispatch
-still succeeds and no banner is drawn, so a silent morning looks exactly like a quiet one. The helper
-reports the outcome of the permission prompt back as `notify.authorization`, and `CalendarService` says
-so once per launch with a dialog offering to open System Settings.
+The app cannot tell whether notification permission was granted; Electron reports no authorization
+result. The Settings Notifications pane points at System Settings > Notifications, where a denial can
+be undone. macOS never prompts twice.
 
 ### Restart during an outage
 

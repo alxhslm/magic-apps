@@ -127,6 +127,11 @@
     "offline.retry": { "en": "Try again" },
 
     "notification.noSubject": { "en": "(no subject)" },
+    "notification.unknownSender": { "en": "Unknown" },
+    "notification.action.copyCode": { "en": "Copy Code" },
+    "notification.action.archive": { "en": "Archive" },
+    "notification.action.markRead": { "en": "Mark Read" },
+    "notification.action.delete": { "en": "Delete" },
 
     "toolbar.newMessage": { "en": "New Message" },
     "toolbar.archive": { "en": "Archive" },

@@ -21,7 +21,7 @@ flowchart TD
 
     subgraph Helper["Swift helper (child process)"]
         SettingsWin["Settings window"]
-        Notify["UNUserNotificationCenter"]
+        FocusState["Focus filter state"]
     end
 
     subgraph Addon["Native N-API addon (in-process)"]
@@ -51,7 +51,7 @@ flowchart TD
 | :----------------- | :-------------------------------- | :-------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------ |
 | Electron main      | Node.js / Electron                | Orchestration, window management, session storage, routing, network pollers | The application                                                                                         |
 | Chromium renderers | Chromium / V8                     | Isolated views for the Google Workspace pages                               | Per partition, [released once the account has been idle](window-lifecycle.md#account-renderer-lifetime) |
-| Swift helper       | Swift / AppKit / SwiftUI          | Settings and notifications                                                  | Child of main, over stdio                                                                               |
+| Swift helper       | Swift / AppKit / SwiftUI          | Settings and Focus filter state                                             | Child of main, over stdio                                                                               |
 | Native N-API addon | Objective-C++ / C                 | Cocoa window and toolbar controls, share picker, synthesised drag           | In-process with main                                                                                    |
 | Share extension    | Swift app extension               | The system Share Sheet target                                               | Ephemeral, OS-managed                                                                                   |
 | Widget extension   | SwiftUI / WidgetKit               | Desktop and Notification Centre widgets                                     | Ephemeral, `chronod`-managed                                                                            |
@@ -71,7 +71,7 @@ and exchanges newline-delimited JSON on it. Three envelopes carry everything:
   main process tells an event from a response.
 
 Method names are dotted and namespaced by surface, so `settings.show`, `accounts.update` and
-`notify.dispatch` name both the surface and the call. Tray events keep the same dotted names but do
+`focusFilter.set` name both the surface and the call. Tray events keep the same dotted names but do
 not use this pipe: the item is drawn in-process, so they arrive as addon callbacks.
 
 Two rules keep the pipe intact:
@@ -188,13 +188,13 @@ LaunchServices stops resolving to it.
 - **The helper crashes or stops answering.** Main respawns it before the next write, and replays the
   state it must know. An RPC has 5000ms from the write to reply. A first miss resolves that request
   null and leaves the helper running, because that deadline also covers helper start-up, a blocked
-  main actor and an Electron process still waking; killing on the first miss loses the menu bar item,
-  settings window and notifications along with it. A second consecutive miss, with no reply in
+  main actor and an Electron process still waking; killing on the first miss loses the menu bar item and
+  settings window along with it. A second consecutive miss, with no reply in
   between, terminates the helper so the next write can respawn a healthy one. Any reply resets the
   count, including one that arrives after its own deadline. A write to a helper that has gone logs
   the stdin stream error rather than surfacing as an unhandled `EPIPE`, which covers a request still
   in flight when `killHelper()` runs at quit. Mail and calendar data are unaffected, because they
-  live in the renderers and the pollers.
+  live in the renderers and the pollers, and notifications are posted by main.
 - **A renderer or child process dies.** `render-process-gone` and `child-process-gone` are recorded;
   nothing else captures them, and a dead renderer otherwise leaves a blank pane.
 - **The machine sleeps.** Pollers pause on `powerMonitor` suspend and refresh on resume, so a wake

@@ -84,6 +84,7 @@
       "CFBundleDisplayName": "Magical",
       "CFBundleDevelopmentRegion": "en",
       "CFBundleLocalizations": ["en", "en-GB"],
+      "NSUserNotificationAlertStyle": "alert",
       "LSMinimumSystemVersion": "14.0.0",
       "NSHumanReadableCopyright": "Copyright \u00a9 2026 Alex Haslam",
       "CFBundleURLTypes": [

@@ -140,21 +140,15 @@ describe('Focus Filter cross-language contract', () => {
     expect(body).not.toContain('NSPredicate');
   });
 
-  // With no notification predicate, the helper's own check is the only thing that keeps a
-  // Focus-muted account quiet, so it has to run before any banner is built or posted. The
-  // main process deliberately hands the banner over either way; see
-  // `docs/magimail/focus-filters.md`.
-  it('silences a Focus-muted account in the helper, before posting', () => {
-    const helper = read('swift/Sources/MagimailHelperLib/NotificationController.swift');
-    const start = helper.indexOf('func dispatch(');
-    expect(start, 'the helper no longer declares dispatch').toBeGreaterThan(-1);
-    const dispatch = helper.slice(start);
+  // With no notification predicate, main's own check is the only thing that keeps a
+  // Focus-muted account quiet, so it has to run before any banner is built or posted.
+  // See `docs/magimail/focus-filters.md`.
+  it('silences a Focus-muted account in main, before posting', () => {
+    const manager = read('src/notification-manager.ts');
 
-    const guard = dispatch.indexOf('FocusFilterController.shared.isAccountMuted(accountId)');
-    const post = dispatch.indexOf('post(identifier:');
-    expect(guard, 'the helper no longer checks the Focus filter before posting').toBeGreaterThan(
-      -1,
-    );
+    const guard = manager.indexOf('isAccountMutedByFocus(accountId)');
+    const post = manager.indexOf('postNotification({');
+    expect(guard, 'main no longer checks the Focus filter before posting').toBeGreaterThan(-1);
     expect(post).toBeGreaterThan(guard);
   });
 });

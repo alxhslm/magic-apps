@@ -12,6 +12,7 @@ website/.astro/
 /bin/
 *.iconset
 apps/*/build/icon.icns
+apps/*/build/category-icons/
 
 # macOS system
 .DS_Store
@@ -58,3 +59,4 @@ website/src/assets/shot-*-magical.png
 # Real names, addresses and client strings the privacy gate refuses to commit.
 # The list itself must never be committed, or it leaks what it protects.
 .sensitive-terms
+.vitest/

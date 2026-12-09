@@ -60,7 +60,7 @@ public enum SettingsWindow {
                         id: "notifications",
                         label: String(localized: "Notifications"),
                         icon: "bell",
-                        height: 550
+                        height: 600
                     ) {
                         NotificationsTab().environmentObject(model)
                     },
@@ -132,6 +132,15 @@ struct GeneralTab: View {
     }
 }
 
+/// Renders the Notifications pane for the shots harness and local mockups.
+public struct MagicalNotificationsPreview: View {
+    public init() {}
+
+    public var body: some View {
+        NotificationsTab().environmentObject(SettingsModel.shared)
+    }
+}
+
 // MARK: - Notifications Tab
 
 struct NotificationsTab: View {
@@ -139,6 +148,10 @@ struct NotificationsTab: View {
 
     var body: some View {
         Form {
+            NotificationHelpRow(bundleId: "com.alexhaslam.magical")
+
+            Divider()
+
             Section("Meeting alerts") {
                 Toggle("Alert me before meetings start", isOn: $model.meetingAlertsEnabled)
 
@@ -162,6 +175,8 @@ struct NotificationsTab: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
 
+            Divider()
+
             Section("Alerts by calendar") {
                 calendarBox
                     .disabled(!model.meetingAlertsEnabled)
@@ -174,6 +189,8 @@ struct NotificationsTab: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
 
+            Divider()
+
             Section("Joining calls") {
                 Toggle("Always open calls in the browser", isOn: $model.alwaysJoinInBrowser)
 
@@ -184,6 +201,8 @@ struct NotificationsTab: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             }
+
+            Divider()
 
             Section("Focus Filters") {
                 HStack {

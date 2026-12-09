@@ -28,7 +28,6 @@
     "dump:css": "node scripts/dump-gmail-css.mjs",
     "cdp": "node ../../tools/cdp-eval.mjs",
     "release": "./scripts/release.sh",
-    "test:native": "node scripts/test-native-notifications.mjs",
     "test:focus-filter": "node ../../tools/test-focus-filter-appcontext.mjs magimail"
   },
   "dependencies": {

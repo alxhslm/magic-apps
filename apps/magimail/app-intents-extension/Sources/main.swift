@@ -237,10 +237,9 @@ public struct MagimailFocusFilter: SetFocusFilterIntent {
     /// No notification predicate.
     ///
     /// macOS can drop a banner itself, from a `filterCriteria` matched against a predicate fixed
-    /// when the filter was configured. It would never do so: `MagimailHelper` is the only thing
-    /// that posts a Magimail banner, and it checks the filter first, so the predicate could only
-    /// agree or be out of date. Keeping it would mean a second snapshot of the account list, and an
-    /// account created since would be missing from it.
+    /// when the filter was configured. It would never do so: main checks the filter before
+    /// posting, so the predicate could only agree or be out of date. Keeping it would mean a
+    /// second snapshot of the account list, and an account created since would be missing from it.
     public var appContext: FocusFilterAppContext {
         FocusFilterAppContext()
     }

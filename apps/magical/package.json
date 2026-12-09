@@ -15,7 +15,6 @@
     "build:widgets": "cd widgets && ./build.sh release",
     "typecheck": "tsc --noEmit",
     "test": "install-electron && vitest run",
-    "test:native": "node scripts/test-native-alerts.mjs",
     "test:focus-filter": "node ../../tools/test-focus-filter-appcontext.mjs magical",
     "start": "electron .",
     "app": "./scripts/build-app.sh",

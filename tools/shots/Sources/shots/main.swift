@@ -614,6 +614,20 @@ let app = NSApplication.shared
 app.setActivationPolicy(.prohibited)
 
 MainActor.assumeIsolated {
+    if CommandLine.arguments.contains("--notifications") {
+        writeFitted(
+            "shot-settings-notifications-magical",
+            MagicalHelperLib.MagicalNotificationsPreview().frame(width: 400).padding(30),
+            width: 460
+        )
+        writeFitted(
+            "shot-settings-notifications-magimail",
+            MagimailHelperLib.MagimailNotificationsPreview().frame(width: 400).padding(30),
+            width: 460
+        )
+        exit(0)
+    }
+
     // 1. Magical widgets
     write("shot-widgets-magical", VStack(spacing: 22) {
         HStack(alignment: .top, spacing: 22) {

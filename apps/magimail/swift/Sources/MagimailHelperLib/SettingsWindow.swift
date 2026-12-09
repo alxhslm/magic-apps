@@ -139,6 +139,15 @@ struct GeneralTab: View {
     }
 }
 
+/// Renders the Notifications pane for the shots harness and local mockups.
+public struct MagimailNotificationsPreview: View {
+    public init() {}
+
+    public var body: some View {
+        NotificationsTab().environmentObject(SettingsModel.shared)
+    }
+}
+
 // MARK: - Notifications Tab
 
 struct NotificationsTab: View {
@@ -146,6 +155,10 @@ struct NotificationsTab: View {
 
     var body: some View {
         Form {
+            NotificationHelpRow(bundleId: "com.alexhaslam.magimail")
+
+            Divider()
+
             Section("Category Notification Levels") {
                 notifPicker("Primary:", selection: $model.notifPrimary)
                 notifPicker("Updates:", selection: $model.notifUpdates)

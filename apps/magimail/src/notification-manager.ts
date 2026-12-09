@@ -1,9 +1,13 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { clipboard } from 'electron';
+import { postNotification } from '@magic-apps/core/notifications';
 import { loadSettings } from './settings-store.js';
 import { type AtomMessage } from './atom-poller.js';
-import { sendToHelper, isHelperRunning } from './swift-helper.js';
 import { createLogger } from '@magic-apps/core/logger';
 import { extractVerificationCode } from './verification-code.js';
 import { uiString } from './strings.js';
+import { isAccountMutedByFocus } from './focus-filter-manager.js';
 
 const log = createLogger('Notifications');
 
@@ -28,18 +32,21 @@ export function setNotificationActionHandler(callback: NotificationActionCallbac
   onActionCallback = callback;
 }
 
+/** Set of dispatched message IDs to avoid duplicates. */
+const dispatchedIds = new Set<string>();
+
+const CATEGORY_ICONS = new Map<string, string | null>();
+
 /**
- * Process new messages from a poll result and dispatch native notifications
- * via the Swift helper process using UNUserNotificationCenter.
+ * Process new messages from a poll result and post native banners.
  */
 export function dispatchNotifications(accountId: string, newMessages: AtomMessage[]): void {
-  // "No new-mail banners" is the likeliest report this app gets, and both ways
-  // of dropping one looked identical to no mail having arrived.
-  if (!isHelperRunning()) {
-    log.warn(`Helper unavailable; no banner for ${newMessages.length} message(s) on ${accountId}`);
+  if (newMessages.length === 0) return;
+
+  if (isAccountMutedByFocus(accountId)) {
+    log.info(`${newMessages.length} banner(s) suppressed; ${accountId} is muted by a Focus`);
     return;
   }
-  if (newMessages.length === 0) return;
 
   const settings = loadSettings();
 
@@ -47,64 +54,99 @@ export function dispatchNotifications(accountId: string, newMessages: AtomMessag
   // How many banners were asked for, and for which account, is the diagnosis.
   log.info(`Posting ${newMessages.length} banner(s) for ${accountId}`);
 
-  // Focus silencing is the helper's job, at the moment it would post; the main process holds
-  // the filter only for the surfaces it owns. See `docs/magimail/focus-filters.md`.
-  sendToHelper('notify.dispatch', {
-    accountId,
-    messages: newMessages.map((msg) => {
-      const extracted = settings.menuBarVerificationCodes
-        ? extractVerificationCode(msg.subject, msg.snippet, msg.from)
-        : null;
-      return {
-        id: msg.id,
-        threadId: msg.threadId,
-        from: msg.from,
-        subject: msg.subject || uiString('notification.noSubject'),
-        snippet: msg.snippet,
-        // Unclassifiable messages go out as `primary` rather than unset, so the
-        // helper always has a row of the settings matrix to look up.
-        category: msg.category ?? 'primary',
-        verificationCode: extracted?.code,
-      };
-    }),
-    notifications: settings.notifications,
-  });
+  let suppressedByLevel = 0;
+  for (const msg of newMessages) {
+    if (dispatchedIds.has(msg.id)) continue;
+    dispatchedIds.add(msg.id);
+
+    // Resolved in the main process from Gmail's category sub-feeds, the
+    // only side that can see them.
+    const category = msg.category ?? 'primary';
+    const level = settings.notifications[category] ?? 'loud';
+
+    // Skip badge-only and off. Counted rather than logged per message:
+    // a busy inbox on "badge" would otherwise fill the file on its own.
+    if (level === 'off' || level === 'badge') {
+      suppressedByLevel += 1;
+      continue;
+    }
+
+    const extracted = settings.menuBarVerificationCodes
+      ? extractVerificationCode(msg.subject, msg.snippet, msg.from)
+      : null;
+    const code = extracted?.code;
+    const verification = Boolean(code);
+
+    const openId = msg.threadId || msg.id;
+    const actions = verification
+      ? [
+          { text: uiString('notification.action.copyCode'), kind: 'copyCode' },
+          { text: uiString('notification.action.markRead'), kind: 'markRead' },
+          { text: uiString('notification.action.archive'), kind: 'archive' },
+        ]
+      : [
+          { text: uiString('notification.action.archive'), kind: 'archive' },
+          { text: uiString('notification.action.markRead'), kind: 'markRead' },
+          { text: uiString('notification.action.delete'), kind: 'trash' },
+        ];
+
+    const icon = categoryIcon(category);
+    postNotification({
+      id: `magimail.${msg.id}`,
+      title: parseSenderName(msg.from),
+      ...(msg.snippet
+        ? { subtitle: msg.subject || uiString('notification.noSubject'), body: msg.snippet }
+        : { body: msg.subject || uiString('notification.noSubject') }),
+      groupId: `magimail.category.${category}`,
+      silent: level !== 'loud',
+      ...(icon ? { icon } : {}),
+      actions,
+      onClick: () => {
+        log.info(`Received banner click: account=${accountId} message=${openId}`);
+        onClickCallback?.({ accountId, messageId: openId, action: 'open' });
+      },
+      onAction: (kind) => {
+        if (kind === 'copyCode' && code) clipboard.writeText(code);
+        log.info(`Received banner action: account=${accountId} message=${openId} action=${kind}`);
+        onActionCallback?.({
+          accountId,
+          messageId: openId,
+          action: kind as NotificationAction['action'],
+          ...(kind === 'copyCode' && code ? { code } : {}),
+        });
+      },
+    });
+  }
+
+  if (suppressedByLevel > 0) {
+    log.info(
+      `${suppressedByLevel} of ${newMessages.length} banner(s) held back by their category level`,
+    );
+  }
+
+  if (dispatchedIds.size > 1000) {
+    const sorted = Array.from(dispatchedIds);
+    dispatchedIds.clear();
+    for (const id of sorted.slice(-1000)) dispatchedIds.add(id);
+  }
 }
 
-/**
- * Handle notification events from the Swift helper.
- * Called from the main helper event handler.
- */
-export function handleNotificationEvent(method: string, params: Record<string, unknown>): boolean {
-  if (method === 'notify.click') {
-    const accountId = params.accountId as string;
-    const messageId = params.messageId as string;
-    // Logged on arrival, not only on the action that follows: a click the helper
-    // never sends and one that arrives but opens nothing look identical otherwise.
-    log.info(`Received notify.click: account=${accountId} message=${messageId}`);
-    onClickCallback?.({
-      accountId,
-      messageId,
-      action: 'open',
-    });
-    return true;
-  }
+/** The category glyph, or null when the build has no artwork for it. */
+function categoryIcon(category: string): string | null {
+  const cached = CATEGORY_ICONS.get(category);
+  if (cached !== undefined) return cached;
 
-  if (method === 'notify.action') {
-    const accountId = params.accountId as string;
-    const messageId = params.messageId as string;
-    const action = params.action as 'archive' | 'trash' | 'markRead' | 'copyCode';
-    const code = params.code as string | undefined;
+  const candidates = [
+    path.resolve(__dirname, '../build/category-icons', `${category}.png`),
+    path.resolve(process.resourcesPath || '', 'category-icons', `${category}.png`),
+  ];
+  const found = candidates.find((candidate) => fs.existsSync(candidate)) ?? null;
+  CATEGORY_ICONS.set(category, found);
+  return found;
+}
 
-    log.info(`Received notify.action: account=${accountId} message=${messageId} action=${action}`);
-    onActionCallback?.({
-      accountId,
-      messageId,
-      action,
-      code,
-    });
-    return true;
-  }
-
-  return false;
+export function parseSenderName(from: string): string {
+  if (!from) return uiString('notification.unknownSender');
+  const match = /^"?([^"<]+)"?\s*</.exec(from);
+  return match ? match[1].trim() : from.trim();
 }

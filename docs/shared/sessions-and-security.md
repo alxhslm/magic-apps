@@ -347,7 +347,6 @@ the keychain services a removal leaves in place. No keychain item is deleted tod
 
 ### Notifications are cleared, not revoked
 
-The main process sends `notify.clearAll` to the helper before the shell is spawned, so no banner or
-scheduled alert survives pointing at an account whose data has gone. macOS offers no API to revoke
-the authorisation itself, so the app's row in System Settings outlives the removal; see
-[`notifications.md`](notifications.md).
+The main process calls `clearAllNotifications` before the shell is spawned, so no banner survives
+pointing at an account whose data has gone. macOS offers no API to revoke the authorisation itself, so
+the app's row in System Settings outlives the removal; see [`notifications.md`](notifications.md).

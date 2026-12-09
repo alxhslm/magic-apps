@@ -11,9 +11,8 @@ import HelperRPC
 /// it could have named is silenced. Naming nothing is not a filter that silences
 /// everything; it is no filter at all, which is what macOS hands us when a Focus has none.
 ///
-/// The controller lives in the helper rather than in Electron because the helper is where
-/// the two surfaces it acts on already are: the banner is posted here, and the popover is
-/// drawn here. Electron keeps its own copy for the Dock badge, forwarded from here.
+/// The controller lives in the helper because the popover and Settings read the filter here.
+/// Electron keeps its own copy for the Dock badge and banners, forwarded from here.
 @MainActor
 public final class FocusFilterController: ObservableObject {
     public static let shared = FocusFilterController()

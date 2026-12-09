@@ -25,19 +25,20 @@ pnpm install
 pnpm run dev
 ```
 
-This builds `@magic-apps/core` and boots Magimail with Electron. It builds no native artefact, so
-notifications and widgets are unavailable; see [Build the Swift helper](#build-the-swift-helper).
+This builds `@magic-apps/core` and boots Magimail with Electron. It builds no native artefact, so the
+toolbar, tray, widgets and notification authorization are unavailable; banners post under Electron's
+identity. See [Build the Swift helper](#build-the-swift-helper).
 
 ## Build the Swift helper
 
-The helper executable is `MagimailHelper`, the child process behind the Settings window, the menu bar
-item and notifications:
+The helper executable is `MagimailHelper`, the child process behind the Settings window and the Focus
+filter state:
 
 ```bash
 pnpm --filter magimail run build:swift
 # or: cd apps/magimail/swift && ./build.sh release
 ```
 
-Use the script rather than a bare `swift build`. It signs the binary as the app, and an unsigned
-helper cannot post notifications. Banners and widget reloads also need an installed bundle, so under
-`pnpm run dev` both are skipped. See [`../magimail/notifications.md`](../magimail/notifications.md).
+Use the script rather than a bare `swift build`. It signs the binary as the app, which is what lets it
+read the App Group. Widget reloads need an installed bundle, so under `pnpm run dev` they are skipped.
+See [`../magimail/notifications.md`](../magimail/notifications.md).

@@ -1,5 +1,5 @@
 import { createLogger } from '@magic-apps/core/logger';
-import { sendToHelper, isHelperAvailable } from './swift-helper.js';
+import { postNotification } from '@magic-apps/core/notifications';
 import { uiString } from './strings.js';
 
 const log = createLogger('NotificationManager');
@@ -7,16 +7,13 @@ import { allDayLocalDate } from './all-day.js';
 import { formatClock, formatTime } from './time-format.js';
 import { buildEventLink } from './event-links.js';
 import type { ScheduledAlert } from './alert-scheduler.js';
+import { isCalendarSilencedByFocus } from './focus-filter-manager.js';
 
 /**
  * notification-manager.ts
  *
  * Turns a fired alert into a native banner, and routes what the user presses back.
- *
- * The banner is posted by `MagicalHelper` rather than by Electron because Electron's
- * `Notification` cannot render action buttons on macOS, and the buttons are the reason
- * the feature is worth having. See
- * `docs/magical/notifications.md#posting-the-banner`.
+ * See `docs/magical/notifications.md#posting-the-banner`.
  */
 
 export type AlertActionKind = 'open' | 'join' | 'snooze' | `rsvp:${'yes' | 'maybe' | 'no'}`;
@@ -32,26 +29,9 @@ export interface AlertAction {
 }
 
 let onAction: ((action: AlertAction) => void) | null = null;
-let onAuthorization: ((granted: boolean) => void) | null = null;
-
-/**
- * Called once, with the outcome of the permission prompt.
- *
- * Denial is the failure mode worth hearing about: every later dispatch still succeeds,
- * no banner is drawn, and nothing in the app would otherwise notice.
- */
-export function setAuthorizationHandler(handler: (granted: boolean) => void): void {
-  onAuthorization = handler;
-}
 
 export function setAlertActionHandler(handler: (action: AlertAction) => void): void {
   onAction = handler;
-}
-
-/** Registers the notification categories and asks for permission, ahead of any meeting. */
-export function prepareNotifications(): void {
-  if (!isHelperAvailable()) return;
-  void sendToHelper('notify.setup');
 }
 
 /** "in 5 minutes", or "now" when the lead time has collapsed to nothing. */
@@ -130,15 +110,6 @@ export function buildAlertContent(
 }
 
 /**
- * Named only where the name earns its place.
- *
- * Meet, Zoom and Teams are the three anyone recognises on sight, and the three
- * `toNativeMeetingUrl` knows how to open in their own client. Everything else is a video
- * call, which is all the reader needs: the link works the same either way, and a provider
- * nobody can picture tells them nothing. `TrayEvent.conferenceServiceName` has to say the
- * same, or one meeting reads two ways.
- */
-/**
  * Names the service a meeting URL belongs to.
  *
  * Exported because the widget snapshot carries the same name. `TrayModel.swift`
@@ -155,14 +126,14 @@ export function conferenceLabel(url: string): string {
 }
 
 /**
- * Posts one alert. Silently does nothing when the helper is absent, as under `pnpm dev`.
+ * Posts one alert.
  *
  * `staleForMs` is how long the source has gone without a successful read, and is passed
  * only when that is long enough to matter; see `buildAlertContent`.
  */
 export function dispatchAlert(alert: ScheduledAlert, accountId: string, staleForMs?: number): void {
-  if (!isHelperAvailable()) {
-    log.warn(`Helper unavailable; no banner for ${alert.event.id}`);
+  if (silencedByFocus(alert.event.calendarIds, accountId)) {
+    log.info(`Banner suppressed for ${alert.key}; its calendar is silenced by a Focus`);
     return;
   }
 
@@ -173,22 +144,70 @@ export function dispatchAlert(alert: ScheduledAlert, accountId: string, staleFor
   );
 
   const { title, subtitle, body } = buildAlertContent(alert, staleForMs);
-  void sendToHelper('alert.dispatch', {
-    key: alert.key,
-    accountId,
-    // Carried so the helper can drop the banner when a Focus filter silences every calendar
-    // the event is on. The decision belongs there, at the moment of posting: an alert the
-    // scheduler never armed cannot fire when the Focus ends five minutes later.
-    calendarIds: alert.event.calendarIds,
-    eventId: alert.event.id,
-    title,
-    subtitle,
-    body,
-    deepLink: buildEventLink(alert.event, accountId),
-    // Absent rather than empty, so the helper can pick the category without a button it
-    // cannot fulfil.
-    ...(alert.event.conferenceUrl ? { conferenceUrl: alert.event.conferenceUrl } : {}),
+  const conferenceUrl = alert.event.conferenceUrl;
+  postAlert(
+    {
+      key: alert.key,
+      accountId,
+      eventId: alert.event.id,
+      deepLink: buildEventLink(alert.event, accountId),
+      ...(conferenceUrl ? { conferenceUrl } : {}),
+      title,
+      subtitle,
+      body,
+    },
+    conferenceUrl
+      ? [
+          { text: uiString('notification.action.joinCall'), kind: 'join' },
+          { text: uiString('notification.action.snooze'), kind: 'snooze' },
+        ]
+      : [{ text: uiString('notification.action.snooze'), kind: 'snooze' }],
+  );
+}
+
+interface AlertBanner {
+  key: string;
+  accountId: string;
+  eventId: string;
+  deepLink: string;
+  conferenceUrl?: string;
+  title: string;
+  subtitle?: string;
+  body?: string;
+}
+
+function postAlert(banner: AlertBanner, actions: { text: string; kind: string }[]): void {
+  postNotification({
+    id: banner.key,
+    title: banner.title,
+    ...(banner.subtitle ? { subtitle: banner.subtitle } : {}),
+    ...(banner.body ? { body: banner.body } : {}),
+    groupId: `magical.account.${banner.accountId}`,
+    actions,
+    onClick: () => reportAction(banner, 'open'),
+    onAction: (kind) => reportAction(banner, kind as AlertActionKind),
   });
+}
+
+function reportAction(banner: AlertBanner, action: AlertActionKind): void {
+  log.info(
+    `Received banner action: key=${banner.key} account=${banner.accountId} action=${action}`,
+  );
+  onAction?.({
+    key: banner.key,
+    accountId: banner.accountId,
+    eventId: banner.eventId,
+    deepLink: banner.deepLink,
+    conferenceUrl: banner.conferenceUrl,
+    action,
+  });
+}
+
+function silencedByFocus(calendarIds: string[], accountId: string): boolean {
+  return (
+    calendarIds.length > 0 &&
+    calendarIds.every((calendarId) => isCalendarSilencedByFocus(calendarId, accountId))
+  );
 }
 
 /**
@@ -244,21 +263,29 @@ export function dispatchInvite(invite: {
   isAllDay: boolean;
   deepLink: string;
 }): void {
-  if (!isHelperAvailable()) return;
+  if (silencedByFocus(invite.calendarIds, invite.accountId)) {
+    log.info(`Banner suppressed for ${invite.key}; its calendar is silenced by a Focus`);
+    return;
+  }
 
-  void sendToHelper('alert.dispatch', {
-    kind: 'invite',
-    key: invite.key,
-    accountId: invite.accountId,
-    calendarIds: invite.calendarIds,
-    eventId: invite.eventId,
-    title: invite.summary || uiString('notification.noTitle'),
-    subtitle: invite.organizerEmail
-      ? uiString('notification.invite.from', { organizer: invite.organizerEmail })
-      : uiString('notification.invite.generic'),
-    body: formatInviteLine(invite.startTime, invite.isAllDay),
-    deepLink: invite.deepLink,
-  });
+  postAlert(
+    {
+      key: invite.key,
+      accountId: invite.accountId,
+      eventId: invite.eventId,
+      deepLink: invite.deepLink,
+      title: invite.summary || uiString('notification.noTitle'),
+      subtitle: invite.organizerEmail
+        ? uiString('notification.invite.from', { organizer: invite.organizerEmail })
+        : uiString('notification.invite.generic'),
+      body: formatInviteLine(invite.startTime, invite.isAllDay),
+    },
+    [
+      { text: uiString('notification.action.yes'), kind: 'rsvp:yes' },
+      { text: uiString('notification.action.maybe'), kind: 'rsvp:maybe' },
+      { text: uiString('notification.action.no'), kind: 'rsvp:no' },
+    ],
+  );
 }
 
 /**
@@ -274,53 +301,11 @@ export function dispatchNotice(notice: {
   subtitle?: string;
   body?: string;
 }): void {
-  if (!isHelperAvailable()) {
-    log.warn(`Helper unavailable; no banner for ${notice.key}`);
-    return;
-  }
-
-  void sendToHelper('alert.dispatch', {
-    kind: 'notice',
-    key: notice.key,
-    accountId: notice.accountId,
+  postNotification({
+    id: notice.key,
     title: notice.title,
     ...(notice.subtitle ? { subtitle: notice.subtitle } : {}),
     ...(notice.body ? { body: notice.body } : {}),
+    groupId: `magical.account.${notice.accountId}`,
   });
-}
-
-/** Pulls banners for meetings that were cancelled or moved after they were posted. */
-export function withdrawAlerts(keys: string[]): void {
-  if (!isHelperAvailable() || keys.length === 0) return;
-  void sendToHelper('alert.withdraw', { keys });
-}
-
-/**
- * Handles an `alert.action` event from the helper.
- *
- * Returns whether the event was ours, so the caller can go on trying other handlers.
- */
-export function handleNotificationEvent(method: string, params: Record<string, unknown>): boolean {
-  if (method === 'notify.authorization') {
-    onAuthorization?.(params.granted === true);
-    return true;
-  }
-  if (method !== 'alert.action') return false;
-
-  const conferenceUrl = typeof params.conferenceUrl === 'string' ? params.conferenceUrl : '';
-  const key = String(params.key ?? '');
-  const accountId = String(params.accountId ?? '');
-  const action = (params.action as AlertActionKind) ?? 'open';
-  // Logged on arrival, not only on the action that follows: a response the helper
-  // never sends and one that arrives but opens nothing look identical otherwise.
-  log.info(`Received alert.action: key=${key} account=${accountId} action=${action}`);
-  onAction?.({
-    key,
-    accountId,
-    eventId: String(params.eventId ?? ''),
-    deepLink: String(params.deepLink ?? ''),
-    conferenceUrl: conferenceUrl || undefined,
-    action,
-  });
-  return true;
 }

@@ -85,12 +85,6 @@
     "dialog.defaultCalendar.refused.detail": {
       "en": "macOS refused the change. You can set it yourself with Get Info on any .ics file in Finder."
     },
-    "dialog.alertPermission.message": { "en": "Magical cannot show meeting alerts" },
-    "dialog.alertPermission.detail": {
-      "en": "Notifications are turned off for Magical, so meeting alerts and invitations will not appear. Turn them on in System Settings › Notifications › Magical."
-    },
-    "dialog.alertPermission.openSettings": { "en": "Open System Settings" },
-    "dialog.alertPermission.notNow": { "en": "Not Now" },
     "dialog.diagnosticsError.title": { "en": "Diagnostics Error" },
     "dialog.diagnosticsError.message": { "en": "Failed to collect diagnostic bundle" },
     "dialog.diagnostics.title": { "en": "{app} Diagnostics" },
@@ -195,6 +189,11 @@
     "notification.invite.from": { "en": "Invitation from {organizer}" },
     "notification.invite.generic": { "en": "Invitation" },
     "notification.videoCall": { "en": "Video call" },
+    "notification.action.joinCall": { "en": "Join Call" },
+    "notification.action.snooze": { "en": "Snooze 5m" },
+    "notification.action.yes": { "en": "Yes" },
+    "notification.action.maybe": { "en": "Maybe" },
+    "notification.action.no": { "en": "No" },
 
     "toolbar.invite.noTitle": { "en": "(no title)" },
     "toolbar.navigation": { "en": "Navigation" },

@@ -61,7 +61,6 @@ jobs:
               - 'apps/magimail/app-intents-extension/**'
               - 'packages/swift-rpc/**'
               - 'packages/swift-native/**'
-              - 'packages/swift-notifications/**'
               - 'packages/swift-brand/**'
               - 'packages/swift-ui/**'
               - 'tools/signing.sh'
@@ -75,7 +74,6 @@ jobs:
               - 'apps/magical/app-intents-extension/**'
               - 'packages/swift-rpc/**'
               - 'packages/swift-native/**'
-              - 'packages/swift-notifications/**'
               - 'packages/swift-brand/**'
               - 'packages/swift-ui/**'
               - 'tools/signing.sh'
@@ -181,7 +179,7 @@ jobs:
       # Every helper diagnostic goes through HelperLog, which writes to stderr.
       - name: Check helpers log to stderr, not the RPC pipe
         run: |
-          if grep -rn '^[[:space:]]*print(' apps/magimail/swift/Sources apps/magical/swift/Sources packages/swift-rpc/Sources packages/swift-notifications/Sources packages/swift-brand/Sources packages/swift-ui/Sources; then
+          if grep -rn '^[[:space:]]*print(' apps/magimail/swift/Sources apps/magical/swift/Sources packages/swift-rpc/Sources packages/swift-brand/Sources packages/swift-ui/Sources; then
             echo "::error::print() writes to the JSON-RPC pipe and is dropped. Use HelperLog."
             exit 1
           fi
@@ -193,7 +191,7 @@ jobs:
             apps/magimail/widgets apps/magimail/app-intents-extension \
             apps/magical/swift apps/magical/native \
             apps/magical/widgets apps/magical/app-intents-extension \
-            packages/swift-rpc packages/swift-native packages/swift-notifications packages/swift-brand packages/swift-ui
+            packages/swift-rpc packages/swift-native packages/swift-brand packages/swift-ui
 
       # One cache per SPM package root, because a root package compiles its path
       # dependencies into its own .build and they cannot share one.

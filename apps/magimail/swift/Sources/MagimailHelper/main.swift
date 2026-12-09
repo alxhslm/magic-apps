@@ -106,32 +106,6 @@ transport.onMessage { request in
             transport.sendResponse(id: id, result: "ok")
         }
 
-    // MARK: - Notifications
-
-    case "notify.setup":
-        // Sent once at launch, so Magimail appears in System Settings >
-        // Notifications before there is anything to notify about.
-        NotificationController.shared.prepare(transport: transport)
-        if let id = request.id {
-            transport.sendResponse(id: id, result: "ok")
-        }
-
-    case "notify.clearAll":
-        // Sent as the app removes itself, so no banner survives pointing at an account
-        // whose data has gone.
-        NotificationController.shared.clearAll()
-        if let id = request.id {
-            transport.sendResponse(id: id, result: "ok")
-        }
-
-    case "notify.dispatch":
-        if let params = request.params?.dict {
-            NotificationController.shared.dispatch(transport: transport, params: params)
-        }
-        if let id = request.id {
-            transport.sendResponse(id: id, result: "ok")
-        }
-
     // MARK: - Focus Filters
 
     case "focusFilter.get":

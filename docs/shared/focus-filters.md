@@ -10,8 +10,8 @@ table is in [`../magimail/focus-filters.md`](../magimail/focus-filters.md) for M
 
 Three processes, because no one of them can do all three jobs. Only an ExtensionKit bundle is
 enumerated by the AppIntents runtime, so only the `.appex` can vend the filter, and it is sandboxed
-and cannot call into anything. The Swift helper draws the surfaces the filter affects. Electron owns
-the surfaces that are neither.
+and cannot call into anything. The Swift helper draws the popover and Settings. Electron owns the
+window, the Dock badge and the banners.
 
 ```mermaid
 sequenceDiagram
@@ -49,10 +49,8 @@ Electron and holds no Swift intent types. With the appex as the only declaration
 and ship the intent in each binary; an Electron host cannot.
 
 A banner is not silenced by matching the notification's `content.filterCriteria` against an
-`appContext` predicate. The helper that posts it checks the filter first, so the predicate could only
-agree or be out of date. The helper must still share the app's bundle identity, because
-`UNUserNotificationCenter` aborts without one; see
-[`notifications.md`](notifications.md).
+`appContext` predicate. Main checks the forwarded filter before it posts, so the predicate could only
+agree or be out of date. See [`notifications.md`](notifications.md).
 
 The extension is sandboxed and holds only `app-sandbox` and the App Group. `accounts.json` and
 `focus-filter.json` live in the App Group container, and the Swift helper is entitled for the same
@@ -140,9 +138,8 @@ a setting the user chose stays as they left it, and a filter writing into it wou
 user made and not give it back when the Focus ended.
 
 The scheduler is deliberately left unaware. A Focus lasts an afternoon and an alert is armed minutes to
-hours ahead, so an alert never armed is one that cannot fire when the Focus ends, and one that cannot
-be withdrawn when the meeting moves. The filter is applied at the moment a banner would be posted
-instead.
+hours ahead, so an alert never armed is one that cannot fire when the Focus ends. The filter is applied
+at the moment a banner would be posted instead.
 
 ## Nothing is ever removed from the surfaces you navigate with
 

@@ -93,14 +93,11 @@ vi.mock('../src/dock.js', () => ({ updateDockBadge: vi.fn() }));
 vi.mock('../src/native-handlers.js', () => ({ hasApplicationForUrl: () => true }));
 vi.mock('../src/native-toolbar.js', () => ({ updateNativeToolbarInvites: vi.fn() }));
 
-// The helper is stubbed out, and reports itself absent until the banner test asks it not to:
-// a dispatch that goes nowhere is the only way to read what a banner would say.
-vi.mock('../src/swift-helper.js', () => ({
-  sendToHelper: vi.fn(),
-  isHelperAvailable: vi.fn(() => false),
+vi.mock('@magic-apps/core/notifications', () => ({
+  postNotification: vi.fn(),
 }));
 
-const { isHelperAvailable, sendToHelper } = await import('../src/swift-helper.js');
+const { postNotification } = await import('@magic-apps/core/notifications');
 const { dispatchInvite } = await import('../src/notification-manager.js');
 const { CalendarService } = await import('../src/calendar-service.js');
 const { AccountsManager } = await import('../src/accounts-manager.js');
@@ -203,8 +200,7 @@ const INVITE = {
 
 /** The body line `dispatchInvite` posts for an event. */
 function inviteBody(startTime: Date, isAllDay: boolean): string {
-  vi.mocked(isHelperAvailable).mockReturnValue(true);
-  vi.mocked(sendToHelper).mockClear();
+  vi.mocked(postNotification).mockClear();
 
   // Built as its own value rather than as a literal: `isAllDay` is the field the banner needs
   // and does not yet take, and a literal would be refused for a property the caller is right
@@ -212,9 +208,8 @@ function inviteBody(startTime: Date, isAllDay: boolean): string {
   const invite = { ...INVITE, startTime, isAllDay };
   dispatchInvite(invite);
 
-  const dispatch = vi.mocked(sendToHelper).mock.calls.at(-1);
-  expect(dispatch?.[0]).toBe('alert.dispatch');
-  return String((dispatch?.[1] as Record<string, unknown> | undefined)?.body ?? '');
+  const dispatch = vi.mocked(postNotification).mock.calls.at(-1);
+  return String(dispatch?.[0]?.body ?? '');
 }
 
 describe('the invitation banner for an all-day event', () => {

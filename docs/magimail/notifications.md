@@ -1,9 +1,9 @@
 # Notifications
 
 How an unread becomes a native banner, which category its thread is in, and what the dock badge
-counts. Banners are delivered by the shared
-[`NotificationControllerBase`](../../packages/swift-notifications/Sources/HelperNotifications/NotificationControllerBase.swift),
-whose contract is in [`../shared/notifications.md`](../shared/notifications.md). The mailbox source and its
+counts. Banners are delivered by the shared `postNotification` in
+`packages/core/src/notifications.ts`, whose contract is in
+[`../shared/notifications.md`](../shared/notifications.md). The mailbox source and its
 poller are in [`unread-counts.md`](unread-counts.md); a banner's buttons, and every other way Magimail acts
 on a thread, in [`actions.md`](actions.md).
 
@@ -18,7 +18,7 @@ graph TD
     C --> E["Compare message IDs against the seen set"]
 
     E -->|New Message ID| F["Construct Native Notification"]
-    F --> G["Dispatch via Swift Helper (UNUserNotificationCenter)"]
+    F --> G["Post via Electron Notification (UNUserNotificationCenter)"]
     G --> H["Record message ID in the seen set and persist"]
 
     E -->|Already Seen| I["Skip Banner (No duplicate)"]
@@ -49,7 +49,7 @@ A banner is an event, _this arrived_, while the badge, the menu bar count and th
 _this is unread right now_. The ledger owns the state; banners are dispatched from the poll's new
 messages. The tray and widgets read the ledger, so a message marked unread reappears in both. Gmail's
 own web notifications are refused at the session, so a message produces one banner rather than one
-from the page and one from the helper; see
+from the page and one from the app; see
 [`../shared/notifications.md`](../shared/notifications.md#the-page-cannot-post-notifications). The dock
 badge reads one or the other by mode; see [what the dock badge counts](#what-the-dock-badge-counts).
 
@@ -82,15 +82,11 @@ Reopening after a long absence announces everything that arrived meanwhile, in o
 The title, subtitle and body order, and why a subject is the subtitle rather than the body, are the
 shared formatting contract in [`../shared/notifications.md`](../shared/notifications.md).
 
-The Gmail category is rendered to a PNG and carried as a `UNNotificationAttachment`, which macOS
-draws as a thumbnail on the trailing edge of the banner. This is the only channel available: an app
-has no say over a banner's icon, which is always its own, and no API overrides it per notification.
-`CategoryAttachment` bakes one image per category and writes a fresh copy for each banner, because
-the attachment takes ownership of the file it is handed and moves it into the system's own store, so
-a single file cannot serve two notifications. It is drawn in a mid grey, because the banner's
-background follows the appearance while the attachment is baked once; a glyph in either label colour
-would vanish into one of the two. A failure to render or attach drops the image and posts the banner
-anyway.
+The Gmail category is drawn as a PNG at build time and passed as `icon`, which Electron turns into a
+`UNNotificationAttachment` and macOS draws as a thumbnail on the trailing edge of the banner. This is
+the only channel available: an app has no say over a banner's icon, which is always its own, and no
+API overrides it per notification. The glyph is baked in a mid grey, because the banner's background
+follows the appearance while the image does not. A missing image posts the banner without it.
 
 `threadIdentifier` is the category, so Notification Center stacks banners per category and a pile of
 promotions can be cleared without disturbing the rest.
@@ -99,18 +95,17 @@ promotions can be cleared without disturbing the rest.
 
 When a new unread email contains a one-time verification code, the notification uses the
 `magimail.message.verification` category. This adds a **Copy Code** button in addition to Mark Read
-and Archive. Clicking **Copy Code** copies the code directly to `NSPasteboard.general` without
-bringing the app forward.
+and Archive. Clicking **Copy Code** writes the code to the clipboard from main without bringing the
+app forward.
 
 ## Which category a thread is in
 
 Category resolution, the primary residue and the failed-fetch fallback are in
 [`unread-counts.md`](unread-counts.md#categories). `dispatchNotifications` applies the same primary
-fallback, because the helper needs a row of the settings matrix and primary is least likely to be
+fallback, because the banner needs a row of the settings matrix and primary is least likely to be
 silenced. The category and action contract, and the rule that sound belongs to the category level
-rather than a global switch, are in [`../shared/notifications.md`](../shared/notifications.md). The
-helper checks `isAccountMuted` before posting and the main process does not filter a Focus-muted
-account itself; the extension vends no notification predicate, as
+rather than a global switch, are in [`../shared/notifications.md`](../shared/notifications.md). Main
+checks `isAccountMutedByFocus` before posting; the extension vends no notification predicate, as
 [`focus-filters.md`](focus-filters.md) records.
 
 ## What the dock badge counts
@@ -169,6 +164,7 @@ are in [`unread-counts.md`](unread-counts.md#feed).
 
 ## Process identity
 
-The `Contents/MacOS` placement, the code-signing identity the helper has to claim, the shared
-LaunchServices quit, and why development builds have no bundle, are the shared requirements in
-[`../shared/notifications.md`](../shared/notifications.md).
+Banners carry the app's identity because main posts them. The helper still shares the bundle
+identifier, which is why a quit addressed to the application by name can reach it; see
+[`../shared/process-model-and-ipc.md`](../shared/process-model-and-ipc.md). A development build posts
+under Electron's identity.

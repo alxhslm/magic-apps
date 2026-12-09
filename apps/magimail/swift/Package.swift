@@ -9,7 +9,6 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "../../../packages/swift-rpc"),
-        .package(path: "../../../packages/swift-notifications"),
         .package(path: "../../../packages/swift-brand"),
         .package(path: "../../../packages/swift-ui"),
     ],
@@ -18,7 +17,6 @@ let package = Package(
             name: "MagimailHelperLib",
             dependencies: [
                 .product(name: "HelperRPC", package: "swift-rpc"),
-                .product(name: "HelperNotifications", package: "swift-notifications"),
                 .product(name: "HelperBrand", package: "swift-brand"),
                 .product(name: "HelperUI", package: "swift-ui"),
             ],

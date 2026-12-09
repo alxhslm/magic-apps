@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { isDemoMode, scheduleRemoval, setOpenAtLogin } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
-import { sendToHelper } from './swift-helper.js';
+import { clearAllNotifications } from '@magic-apps/core/notifications';
 import { appGroupContainerPath } from './native-widgets.js';
 import { uiString } from './strings.js';
 
@@ -90,9 +90,8 @@ export async function removeAllAppDataAndQuit(): Promise<void> {
   }
 
   try {
-    await sendToHelper('notify.clearAll');
+    clearAllNotifications();
   } catch (err) {
-    // An unanswered helper leaves only the delivered notifications behind.
     log.error('Could not clear notifications before removal:', err);
   }
 
