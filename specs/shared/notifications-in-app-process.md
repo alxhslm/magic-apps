@@ -53,6 +53,9 @@ post({
   same order as the labels and reads the kind back. Electron builds a `UNNotificationCategory` for the
   action set on each notification, so an action that cannot apply is omitted rather than disabled,
   the rule the helper categories follow today.
+- **Magimail's Delete loses its red styling.** Electron exposes no destructive option and creates
+  every action with none, so the button reads like the others. The label and the action stay. The
+  alternative is keeping the helper as the poster for one button's colour.
 - **`Notification.removeAll()` is the whole of `notify.clearAll`.** Electron has no API to unregister
   the categories it created; they are keyed to the bundle that is being removed.
 
