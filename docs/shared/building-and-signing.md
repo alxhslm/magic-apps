@@ -309,7 +309,7 @@ and what each step does are in [`../developer-guidelines/ci.md`](../developer-gu
 `check-swift-magimail` and `check-swift-magical` in `ci.yml` run each extension's own `build.sh` with
 `MAGIC_SUITE_COMPILE_ONLY=1`, which stops the script once the `.appex` is assembled and before it
 stamps a bundle version and signs. Stamping needs `node` and signing needs a certificate in an
-unlocked keychain, and neither answers the only question a pull request is asking, which is whether
-the Swift still compiles. The `.appex` left in `.build/debug` is unsigned and must not be installed;
+unlocked keychain; neither answers whether the Swift still compiles. The `.appex` left in
+`.build/debug` is unsigned and must not be installed;
 `build-app.sh` rebuilds and signs it before packaging. Running the real script rather than a bare
 `xcodebuild` keeps CI on the same build path as packaging.

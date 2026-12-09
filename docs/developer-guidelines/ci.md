@@ -15,21 +15,15 @@ nothing.
 ## The Swift checks
 
 `ci.yml` splits the Swift work across `check-swift-format`, `check-swift-magimail` and
-`check-swift-magical`. They share nothing but a checkout: the shared packages, Magimail's targets and
-Magical's targets compile disjoint source trees, and run as one job they serialise four minutes of
-compiling behind eight minutes of waiting. macOS minutes are free on a public repository, so the
-separate jobs cost concurrency slots rather than billing.
+`check-swift-magical`, which share nothing but a checkout: the shared packages, Magimail's targets
+and Magical's targets compile disjoint source trees.
 
-Each job restores `.build` caches before it compiles anything, one per SPM package root. A root
-package compiles its path dependencies into its own `.build`, so the helper, the toolbar and each
-extension keep separate copies of the shared packages and there is no build directory they could
-share. The cache key hashes the sources, so a hit is the last build of this code, and `restore-keys`
-keeps the dependency graph warm when one file changed.
+Each job restores `.build` caches before it compiles anything, one per SPM package root, because a
+root package compiles its path dependencies into its own `.build` and they cannot share one.
 
 The extensions are compiled in Debug. `-O` roughly doubles the compile and says nothing about
-whether the Swift typechecks, and no extension source branches on `DEBUG`, so Debug compiles the same
-code. `build-app.sh` still builds every extension in Release on the push to `main` that packages both
-apps, which is where a Release-only failure surfaces.
+whether the Swift typechecks, and no extension source branches on `DEBUG`, so it compiles the same
+code; the push to `main` that packages both apps still builds Release.
 
 ## Dependency security
 
