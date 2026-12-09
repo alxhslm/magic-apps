@@ -186,16 +186,12 @@ export function buildTrayPayload(input: BuildTrayPayloadInput): SerializedTrayPa
         calendarIds[0] ??
         primaryEmail;
 
-      // An event's colour is its calendar's colour, from the metadata extracted out of
-      // the account's own view. That is what Google itself paints: every event chip
-      // sampled from a live view carried the exact hex the sidebar shows for its
-      // calendar, including events whose wire tuple held a non-zero `[81]` or `[82]`.
-      // Neither index predicts the painted colour, so neither is read.
-      // The event's own colour first, where it has overridden its calendar's. That is
-      // the only colour the wire states outright; everything below it is the colour of
-      // the calendar the event is drawn as.
-      // Scoped to the account: the same calendar id is Birthdays in every account, so a
-      // flat lookup would paint this account's events in another account's colour.
+      // An event's colour is its calendar's colour, resolved from the metadata the
+      // account's own view carries. Google's `[81]` and `[82]` wire indices do not predict
+      // the painted hex, so neither is read; only `event.colorHex` states a colour
+      // outright, and it overrides the calendar's. Scoped to the account, because the
+      // same calendar id (Birthdays) recurs in every account and a flat lookup would
+      // paint this account's events in another account's colour.
       const colors = calendarColorMap.get(accountId);
       const names = calendarNameMap.get(accountId);
       const colorHex =

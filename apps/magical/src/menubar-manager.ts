@@ -22,9 +22,9 @@ import {
   type SerializedTrayEvent,
 } from './tray-payload.js';
 
-// Moved to tray-payload.ts so the payload contract test can import the builder without
-// the I/O this module pulls in. Re-exported here for callers (widget-cache and its test,
-// the calendar timezone tests) that resolved the types off the manager.
+// Types are defined in tray-payload.ts so the payload contract test can import the
+// builder without the I/O this module pulls in, and re-exported here for callers that
+// resolve them off the manager (widget-cache and its test, the calendar timezone tests).
 export { type SerializedTrayAccount, type SerializedTrayEvent };
 
 export class MenuBarManager {

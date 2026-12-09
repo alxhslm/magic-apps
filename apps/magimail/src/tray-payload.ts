@@ -68,8 +68,7 @@ export interface TrayMessageItem {
   category?: string;
   /**
    * Whether the feed still lists the message, i.e. it is unread. Omitted means
-   * unread, so an older caller that only ever sent the feed's entries is
-   * unchanged.
+   * unread.
    */
   unread?: boolean;
 }

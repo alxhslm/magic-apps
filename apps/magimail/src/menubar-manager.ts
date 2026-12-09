@@ -18,8 +18,8 @@ import {
   RECENT_TRAY_MESSAGES,
 } from './tray-payload.js';
 
-// Moved to tray-payload.ts so the payload contract test can import them without the
-// I/O this module pulls in. Re-exported here for callers that resolved them off the
+// Defined in tray-payload.ts so the payload contract test can import them without the
+// I/O this module pulls in, and re-exported here for callers that resolve them off the
 // manager.
 export { buildTrayMessagesPayload, type TrayMessageItem, RECENT_TRAY_MESSAGES };
 
