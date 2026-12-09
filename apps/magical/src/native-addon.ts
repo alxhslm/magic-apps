@@ -5,6 +5,10 @@ import {
   type ActionHandler,
 } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
+import {
+  getNotificationAuthorizationStatus as readNotificationAuthorizationStatus,
+  requestNotificationAuthorization as requestNotificationAuthorizationFromAddon,
+} from '@magic-apps/core/notification-authorization';
 
 const log = createLogger('NativeAddon');
 
@@ -146,23 +150,11 @@ export function localCacheKey(): Buffer | null {
 }
 
 /** Asks macOS for notification permission, returning what the user chose. */
-export async function requestNotificationAuthorization(): Promise<boolean> {
-  try {
-    const addon = loadAddon();
-    if (!addon.requestNotificationAuthorization) return true;
-    return await addon.requestNotificationAuthorization();
-  } catch {
-    return true;
-  }
+export function requestNotificationAuthorization(): Promise<boolean> {
+  return requestNotificationAuthorizationFromAddon(loadAddon);
 }
 
 /** The app's current notification authorization, for the Settings row. */
-export async function getNotificationAuthorizationStatus(): Promise<string> {
-  try {
-    const addon = loadAddon();
-    if (!addon.notificationAuthorizationStatus) return 'unknown';
-    return await addon.notificationAuthorizationStatus();
-  } catch {
-    return 'unknown';
-  }
+export function getNotificationAuthorizationStatus(): Promise<string> {
+  return readNotificationAuthorizationStatus(loadAddon);
 }
