@@ -11,8 +11,7 @@ import HelperRPC
 /// controller, and its picker draws dots. See `docs/magimail/focus-filters.md`.
 ///
 /// What is left is the part the helper genuinely owns: the filter's current state, read from
-/// `focus-filter.json`, and the question `NotificationController` asks of it before posting
-/// a banner.
+/// `focus-filter.json` and forwarded to Electron for the surfaces main owns.
 @MainActor
 public final class FocusFilterController {
     public static let shared = FocusFilterController()

@@ -88,3 +88,50 @@ for (name, size) in sizes {
 }
 
 print("Iconset generated successfully.")
+
+/// The five Gmail category glyphs, as banner attachments. The same SF Symbols the
+/// tray uses, baked once at build time.
+let categoryDir = URL(fileURLWithPath: "\(currentDir)/apps/magimail/build/category-icons")
+try? FileManager.default.createDirectory(at: categoryDir, withIntermediateDirectories: true)
+
+let categories: [(name: String, symbol: String)] = [
+    ("primary", "tray"),
+    ("social", "person.2"),
+    ("promotions", "tag"),
+    ("updates", "info.circle"),
+    ("forums", "bubble.left.and.bubble.right"),
+]
+
+for category in categories {
+    let config = NSImage.SymbolConfiguration(pointSize: 34, weight: .regular)
+        .applying(.init(hierarchicalColor: NSColor(white: 0.45, alpha: 1)))
+    guard let symbol = NSImage(
+        systemSymbolName: category.symbol,
+        accessibilityDescription: category.name
+    )?.withSymbolConfiguration(config) else {
+        continue
+    }
+    symbol.isTemplate = false
+
+    let side: CGFloat = 64
+    let canvas = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
+        let size = symbol.size
+        symbol.draw(in: NSRect(
+            x: (rect.width - size.width) / 2,
+            y: (rect.height - size.height) / 2,
+            width: size.width,
+            height: size.height
+        ))
+        return true
+    }
+
+    guard let tiff = canvas.tiffRepresentation,
+          let rep = NSBitmapImageRep(data: tiff),
+          let png = rep.representation(using: .png, properties: [:])
+    else {
+        continue
+    }
+    try? png.write(to: categoryDir.appendingPathComponent("\(category.name).png"))
+}
+
+print("Category icons generated successfully.")

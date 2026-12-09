@@ -181,6 +181,7 @@ import {
   setNotificationClickHandler,
   setNotificationActionHandler,
   handleNotificationEvent,
+  refreshNotificationAuthorization,
 } from './notification-manager.js';
 import {
   createTray,
@@ -1282,16 +1283,13 @@ if (!hasLock) {
     // Takes back staging that earlier runs, or a crash mid-share, left on disk.
     sweepAbandonedShareStaging();
 
-    // Register with the notification system at launch rather than on the first
-    // message: until this runs macOS knows nothing about Magimail, so there is
-    // no row in System Settings > Notifications to grant or deny.
-    void sendToHelper('notify.setup');
+    void refreshNotificationAuthorization();
 
-    // A replacement helper comes up blank: unknown to the notification centre, and
-    // holding none of the settings. The status item is drawn here, so it survives.
-    // Registered after the first spawn, so this runs only for replacements.
+    // A replacement helper comes up blank and holds none of the settings. The status
+    // item is drawn here, so it survives. Registered after the first spawn, so this
+    // runs only for replacements.
     onHelperSpawned(() => {
-      void sendToHelper('notify.setup');
+      void refreshNotificationAuthorization();
       sendToHelper('accounts.update', { accounts: accountsManager?.getAccounts() ?? [] });
     });
     onHelperEvent((method, params) => {
@@ -1760,6 +1758,8 @@ if (!hasLock) {
         mainWindow.show();
       }
     });
+
+    app.on('browser-window-focus', () => void refreshNotificationAuthorization());
 
     app.on('before-quit', () => {
       log.info('App shutting down; cleaning up pollers, helper, and sessions');

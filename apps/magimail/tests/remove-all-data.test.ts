@@ -7,7 +7,7 @@ import {
   REMOVE_ALL_ENV_VAR,
 } from '../src/remove-all-data.js';
 import { isDemoMode, scheduleRemoval, setOpenAtLogin } from '@magic-apps/core';
-import { sendToHelper } from '../src/swift-helper.js';
+import { clearAllNotifications } from '@magic-apps/core/notifications';
 import { appGroupContainerPath } from '../src/native-widgets.js';
 
 vi.mock('electron', () => ({
@@ -34,8 +34,8 @@ vi.mock('@magic-apps/core/logger', () => ({
   createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
 }));
 
-vi.mock('../src/swift-helper.js', () => ({
-  sendToHelper: vi.fn(),
+vi.mock('@magic-apps/core/notifications', () => ({
+  clearAllNotifications: vi.fn(),
 }));
 
 vi.mock('../src/native-widgets.js', () => ({
@@ -109,7 +109,6 @@ describe('removeAllAppDataAndQuit', () => {
     pretendPaths();
     pretendPackaged(true);
     vi.mocked(isDemoMode).mockReturnValue(false);
-    vi.mocked(sendToHelper).mockResolvedValue(null);
     vi.mocked(appGroupContainerPath).mockReturnValue(GROUP_CONTAINER);
   });
 
@@ -131,7 +130,7 @@ describe('removeAllAppDataAndQuit', () => {
     await removeAllAppDataAndQuit();
 
     expect(setOpenAtLogin).not.toHaveBeenCalled();
-    expect(sendToHelper).not.toHaveBeenCalled();
+    expect(clearAllNotifications).not.toHaveBeenCalled();
     expect(scheduleRemoval).not.toHaveBeenCalled();
     expect(app.quit).not.toHaveBeenCalled();
   });
@@ -142,7 +141,7 @@ describe('removeAllAppDataAndQuit', () => {
     await removeAllAppDataAndQuit();
 
     expect(setOpenAtLogin).toHaveBeenCalledWith(false);
-    expect(sendToHelper).toHaveBeenCalledWith('notify.clearAll');
+    expect(clearAllNotifications).toHaveBeenCalledOnce();
     expect(scheduleRemoval).toHaveBeenCalledWith({
       appName: 'Magimail',
       bundleId: 'com.alexhaslam.magimail',
@@ -165,9 +164,11 @@ describe('removeAllAppDataAndQuit', () => {
     );
   });
 
-  it('still removes and quits when the helper cannot answer', async () => {
+  it('still removes and quits when the notifications cannot be cleared', async () => {
     answerDialog(1);
-    vi.mocked(sendToHelper).mockRejectedValue(new Error('helper gone'));
+    vi.mocked(clearAllNotifications).mockImplementation(() => {
+      throw new Error('notification centre refused');
+    });
 
     await removeAllAppDataAndQuit();
 

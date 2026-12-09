@@ -70,6 +70,7 @@ transport.onMessage { request in
         }
         HelperLog.info("Settings", "Showing settings window, pane=\(pane ?? "default")")
         SettingsWindow.show(transport: transport, pane: pane)
+        transport.sendEvent(method: "notify.permission.get")
         if let id = request.id {
             transport.sendResponse(id: id, result: "ok")
         }
@@ -108,25 +109,9 @@ transport.onMessage { request in
 
     // MARK: - Notifications
 
-    case "notify.setup":
-        // Sent once at launch, so Magimail appears in System Settings >
-        // Notifications before there is anything to notify about.
-        NotificationController.shared.prepare(transport: transport)
-        if let id = request.id {
-            transport.sendResponse(id: id, result: "ok")
-        }
-
-    case "notify.clearAll":
-        // Sent as the app removes itself, so no banner survives pointing at an account
-        // whose data has gone.
-        NotificationController.shared.clearAll()
-        if let id = request.id {
-            transport.sendResponse(id: id, result: "ok")
-        }
-
-    case "notify.dispatch":
-        if let params = request.params?.dict {
-            NotificationController.shared.dispatch(transport: transport, params: params)
+    case "notify.permission":
+        if let status = request.params?.dict?["status"] as? String {
+            SettingsModel.shared.notificationAuthorization = status
         }
         if let id = request.id {
             transport.sendResponse(id: id, result: "ok")
