@@ -90,11 +90,10 @@ rules apply to the repository owner: nothing reaches `main` except through a pul
 | Branch must be up to date     | Merge `main` in before merging, as above               |
 | Delete branch on merge        | The head branch goes automatically                     |
 
-`CI Complete` is a gate job that needs every other job in `ci.yml` and fails if any of them
-failed or was cancelled. It is the only required check because GitHub cannot require a job that a
-path filter skips: requiring `Check Swift` would block a docs-only pull request on a check that
-never starts. The gate always runs, so it reports on every pull request, and `skipped` counts as
-passing there.
+`CI Complete` is a gate job that needs every other job in `ci.yml` and fails if any of them failed
+or was cancelled; a path-filtered `skipped` counts as passing. It is the only required check because
+GitHub cannot require a job that a path filter skips: requiring `Check Swift (Magimail)` would block
+a docs-only pull request on a check that never starts.
 
 The PR title becomes the squash commit subject and the PR body becomes its message, so both are
 written for the log rather than for the reviewer mid-review. Auto-merge is enabled: a green PR can
