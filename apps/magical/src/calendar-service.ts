@@ -59,7 +59,6 @@ import {
   resolveCanonicalCalendarId,
   resolvePrimaryEmail,
 } from './calendars.js';
-import { openExternalUrl } from './links.js';
 
 const log = createLogger('CalendarService');
 
@@ -621,6 +620,8 @@ export class CalendarService {
   constructor(
     /** Reads the settings, injected so the service never reaches for the file itself. */
     private loadSettings: () => MagicalSettings,
+    /** The shared link opener, injected so a test can observe where a call or link goes. */
+    private openExternalUrl: (url: string, account?: CalendarAccount) => Promise<void>,
     private getAccounts: () => CalendarAccount[],
     private navigateAccount: (accountId: string, url: string) => void,
     private performRsvp: (
@@ -2042,7 +2043,7 @@ export class CalendarService {
       // browser profile decides which session the call joins as, so the difference is worth a line.
       log.warn(`Joining ${redactUrl(conferenceUrl)} without an account`);
     }
-    await openExternalUrl(conferenceUrl, account);
+    await this.openExternalUrl(conferenceUrl, account);
   }
 
   /**
@@ -2051,7 +2052,7 @@ export class CalendarService {
    */
   public async openExternalLink(url: string, accountId?: string): Promise<void> {
     const account = accountId ? loadAccounts().find((a) => a.id === accountId) : undefined;
-    await openExternalUrl(url, account);
+    await this.openExternalUrl(url, account);
   }
 
   /**
@@ -2465,6 +2466,6 @@ export class CalendarService {
   }
 }
 
-export { openExternalUrl, toNativeMeetingUrl } from './links.js';
+export { toNativeMeetingUrl } from './links.js';
 
 export type { NormalizedCalendarEvent };

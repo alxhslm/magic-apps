@@ -7,27 +7,27 @@ import type { NormalizedCalendarEvent } from '../src/calendar-decoder';
 import { buildEventLink, extractEid } from '../src/event-links';
 import { isAlertable } from '../src/alert-scheduler';
 import { calendarAlertKey } from '../src/calendars';
-import { saveSetting } from '../src/settings-store';
-
-const openExternal = vi.fn();
+import type { CalendarAccount } from '../src/accounts';
 
 // A fresh state directory per run. CalendarService persists fired alerts and seen
 // invitations to a real file, and a shared path lets one run's state decide the next
 // run's badge.
 const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'magical-test-'));
 
-// Link dispatch reads the settings store itself rather than the service's injected loader,
-// and an absent file adopts the Mac's default browser, which sends these tests through
-// `/usr/bin/open`. Pinning the file keeps them on `shell.openExternal`, which the electron
-// mock observes, whatever browser this machine uses.
-fs.writeFileSync(path.join(stateDir, 'settings.json'), JSON.stringify({ openLinksIn: 'system' }));
-
 vi.mock('electron', () => ({
   app: { getPath: () => stateDir },
   powerMonitor: { on: vi.fn(), isOnBatteryPower: () => false },
-  shell: { openExternal: (url: string) => openExternal(url) },
+  shell: { openExternal: vi.fn() },
   dialog: { showMessageBox: vi.fn(() => Promise.resolve({ response: 1 })) },
 }));
+
+// The service resolves a call or link's account through `loadAccounts`, which reads the
+// accounts file the running app also uses. The mock keeps real account data out of the
+// run and gives every test a known id to pass.
+const accounts: CalendarAccount[] = [
+  { id: 'account_work', name: 'Work', partition: 'persist:magical_work', color: '#3b82f6' },
+];
+vi.mock('../src/accounts', () => ({ loadAccounts: () => accounts }));
 
 // The settings the service reads, mutated by individual tests. Passed to the service
 // as `loadSettings`, so a change takes effect on the next read.
@@ -39,12 +39,14 @@ const settings = {
 };
 const loadSettings = () => settings;
 
+/** The opener `joinCall` and `openExternalLink` dispatch through, observed per test. */
+const openExternalUrl = vi.fn<(url: string, account?: CalendarAccount) => Promise<void>>();
+
 const updateDockBadge = vi.fn();
 vi.mock('../src/dock', () => ({ updateDockBadge: (n: number) => updateDockBadge(n) }));
 
-const hasApplicationForUrl = vi.fn((_url: string) => true);
 vi.mock('../src/native-handlers', () => ({
-  hasApplicationForUrl: (url: string) => hasApplicationForUrl(url),
+  hasApplicationForUrl: vi.fn((_url: string) => true),
 }));
 
 const updateToolbarInvites = vi.fn();
@@ -88,7 +90,7 @@ vi.mock('../src/calendar-poller', () => ({
   CalendarSessionExpiredError: FakeSessionExpiredError,
 }));
 
-const { toNativeMeetingUrl, openExternalUrl, truncateTitle, formatInviteWhen, CalendarService } =
+const { toNativeMeetingUrl, truncateTitle, formatInviteWhen, CalendarService } =
   await import('../src/calendar-service');
 // Imported the same way, so the service and these tests share one configuration.
 const { configureSecretFiles, readSecretFile, resetSecretFiles } = await import('@magic-apps/core');
@@ -107,6 +109,7 @@ beforeEach(() => {
 function makeService() {
   return new CalendarService(
     loadSettings,
+    openExternalUrl,
     () => [],
     () => {},
     async () => 'ok' as const,
@@ -150,111 +153,27 @@ describe('toNativeMeetingUrl', () => {
   });
 });
 
-describe('openExternalUrl', () => {
-  beforeEach(() => {
-    openExternal.mockClear();
-    hasApplicationForUrl.mockClear();
-    hasApplicationForUrl.mockReturnValue(true);
-  });
-
-  it('unwraps a redirector and opens the Todoist task in the app', async () => {
-    const raw = 'https://www.google.com/url?q=https://app.todoist.com/app/task/1234567890&usd=1';
-    await openExternalUrl(raw);
-    expect(openExternal).toHaveBeenCalledWith('todoist://task?id=1234567890');
-  });
-
-  it('hands meeting links to desktop app when installed', async () => {
-    await openExternalUrl('https://zoom.us/j/1234567890');
-    expect(hasApplicationForUrl).toHaveBeenCalledWith(
-      'zoommtg://zoom.us/join?action=join&confno=1234567890',
-    );
-    expect(openExternal).toHaveBeenCalledWith(
-      'zoommtg://zoom.us/join?action=join&confno=1234567890',
-    );
-  });
-
-  it('falls back to browser when meeting app is not installed', async () => {
-    hasApplicationForUrl.mockReturnValue(false);
-    const url = 'https://zoom.us/j/1234567890';
-    await openExternalUrl(url);
-    expect(openExternal).toHaveBeenCalledWith(url);
-  });
-
-  it('opens non-meeting external URLs directly in browser', async () => {
-    const url = 'https://docs.google.com/document/d/123';
-    await openExternalUrl(url);
-    expect(hasApplicationForUrl).not.toHaveBeenCalled();
-    expect(openExternal).toHaveBeenCalledWith(url);
-  });
-});
-
 describe('joinCall', () => {
   beforeEach(() => {
-    openExternal.mockClear();
-    hasApplicationForUrl.mockClear();
-    hasApplicationForUrl.mockReturnValue(true);
-    // `joinCall` rewrites the URL in `links.ts`, which reads the settings store itself
-    // rather than the service's injected loader, so this test drives the store.
-    saveSetting('alwaysJoinInBrowser', false);
+    openExternalUrl.mockClear();
   });
 
-  it('hands the call to the native app when one is installed', () => {
-    void makeService().joinCall('https://zoom.us/j/1234567890');
-    expect(hasApplicationForUrl).toHaveBeenCalledWith(
-      'zoommtg://zoom.us/join?action=join&confno=1234567890',
-    );
-    expect(openExternal).toHaveBeenCalledWith(
-      'zoommtg://zoom.us/join?action=join&confno=1234567890',
-    );
-  });
-
-  it('opens the browser when nothing is registered for the native scheme', () => {
-    hasApplicationForUrl.mockReturnValue(false);
-    const url = 'https://teams.microsoft.com/l/meetup-join/19%3ameeting_x';
-    void makeService().joinCall(url);
-    expect(openExternal).toHaveBeenCalledWith(url);
-  });
-
-  it('never asks about a link it did not rewrite', () => {
-    const url = 'https://meet.google.com/abc-defg-hij';
-    void makeService().joinCall(url);
-    expect(hasApplicationForUrl).not.toHaveBeenCalled();
-    expect(openExternal).toHaveBeenCalledWith(url);
-  });
-
-  it('keeps the web URL when the user has asked for the browser', () => {
-    saveSetting('alwaysJoinInBrowser', true);
+  it('hands the call to the shared opener with the account the id names', async () => {
     const url = 'https://zoom.us/j/1234567890';
-    void makeService().joinCall(url);
-    expect(hasApplicationForUrl).not.toHaveBeenCalled();
-    expect(openExternal).toHaveBeenCalledWith(url);
-  });
-
-  it('falls back to the browser when a registered client refuses to launch', async () => {
-    const url = 'https://zoom.us/j/1234567890';
-    openExternal.mockRejectedValueOnce(new Error('No application found to open URL'));
-
-    await makeService().joinCall(url);
-
-    expect(openExternal).toHaveBeenNthCalledWith(
-      1,
-      'zoommtg://zoom.us/join?action=join&confno=1234567890',
-    );
-    expect(openExternal).toHaveBeenNthCalledWith(2, url);
-  });
-
-  it('never rejects, since both callers discard the promise', async () => {
-    openExternal
-      .mockRejectedValueOnce(new Error('No application found to open URL'))
-      .mockRejectedValueOnce(new Error('No application found to open URL'));
-
-    await expect(makeService().joinCall('https://zoom.us/j/1234567890')).resolves.toBeUndefined();
-  });
-
-  it('routes web calls through openExternalUrl using the matching account', async () => {
-    const url = 'https://meet.google.com/abc-defg-hij';
     await makeService().joinCall(url, 'account_work');
-    expect(openExternal).toHaveBeenCalledWith(url);
+    expect(openExternalUrl).toHaveBeenCalledWith(url, accounts[0]);
+  });
+
+  it('hands the call over without an account when the id names nobody', async () => {
+    const url = 'https://zoom.us/j/1234567890';
+    await makeService().joinCall(url);
+    expect(openExternalUrl).toHaveBeenCalledWith(url, undefined);
+  });
+
+  it('opens external links through the shared opener too', async () => {
+    const url = 'https://docs.google.com/document/d/123';
+    await makeService().openExternalLink(url, 'account_work');
+    expect(openExternalUrl).toHaveBeenCalledWith(url, accounts[0]);
   });
 });
 
@@ -267,6 +186,7 @@ describe('openDeepLink', () => {
     const reveal = vi.fn(() => Promise.resolve(outcome));
     const service = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [account],
       navigate,
       async () => 'ok' as const,
@@ -329,6 +249,7 @@ describe('openDeepLink', () => {
     const edit = vi.fn(() => true);
     const service = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [account],
       navigate,
       async () => 'ok' as const,
@@ -358,6 +279,7 @@ describe('openDeepLink', () => {
     const edit = vi.fn(() => true);
     const service = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [account],
       navigate,
       async () => 'ok' as const,
@@ -391,6 +313,7 @@ describe('openDeepLink', () => {
     const reveal = vi.fn(() => Promise.resolve('revealed' as const));
     const service = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [accountWithEmail],
       navigate,
       async () => 'ok' as const,
@@ -410,6 +333,7 @@ describe('openDeepLink', () => {
     let openedFor: string | null = null;
     const service = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => (openedFor ? [account] : []),
       vi.fn(),
       async () => 'ok' as const,
@@ -435,6 +359,7 @@ describe('openDeepLink', () => {
     const reveal = vi.fn(() => Promise.resolve('revealed' as const));
     const service = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [acc1, acc2],
       vi.fn(),
       async () => 'ok' as const,
@@ -460,6 +385,7 @@ describe('deleteEvent', () => {
     let navigatedUrl = '';
     const service = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [{ id: 'acc1', name: 'Personal', color: '#000', email: 'test@example.com' }],
       (_acc, url) => {
         navigatedUrl = url;
@@ -495,6 +421,7 @@ describe('deleteEvent', () => {
     let navigatedUrl = '';
     const service = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [{ id: 'acc1', name: 'Personal', color: '#000', email: 'test@example.com' }],
       (_acc, url) => {
         navigatedUrl = url;
@@ -531,6 +458,7 @@ describe('deleteEvent', () => {
     const performDelete = vi.fn().mockResolvedValue('ok' as const);
     const service = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [{ id: 'acc1', name: 'Personal', color: '#000', email: 'test@example.com' }],
       () => {},
       async () => 'ok' as const,
@@ -561,6 +489,7 @@ describe('deleteEvent', () => {
     const performDelete = vi.fn().mockResolvedValue('ok' as const);
     const service = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [{ id: 'acc1', name: 'Personal', color: '#000', email: 'test@example.com' }],
       () => {},
       async () => 'ok' as const,
@@ -608,6 +537,7 @@ describe('setTaskCompleted', () => {
     let navigatedUrl = '';
     const service = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [{ id: 'acc1', name: 'Personal', color: '#000', email: 'test@example.com' }],
       (_acc, url) => {
         navigatedUrl = url;
@@ -691,6 +621,7 @@ describe('RSVP-pending dock badge', () => {
 
     const service = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => accounts,
       () => {},
       async () => 'ok' as const,
@@ -750,6 +681,7 @@ describe('forgetting a removed account', () => {
 
     const service = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [account, other],
       () => {},
       async () => 'ok' as const,
@@ -800,6 +732,7 @@ describe('forgetting a removed account', () => {
     // Only account `a` is configured now; `orphaned` was removed while shut down or crashed.
     const service = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -848,6 +781,7 @@ describe('the invitations dropdown', () => {
 
     const service = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => accounts,
       () => {},
       performRsvp,
@@ -1143,6 +1077,7 @@ describe('what the Dock badge counts', () => {
     const performRsvp = vi.fn(async () => 'ok' as const);
     const service = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [account],
       () => {},
       performRsvp,
@@ -1315,6 +1250,7 @@ describe('what each account owes a reply on', () => {
   async function polled() {
     const service = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => accounts,
       () => {},
       async () => 'ok' as const,
@@ -1405,6 +1341,7 @@ describe('the polled window', () => {
   function service() {
     const created = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -1818,6 +1755,7 @@ describe('calendar alert configuration', () => {
 
     const magical = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -1859,6 +1797,7 @@ describe('calendar alert configuration', () => {
 
     const magical = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -1898,6 +1837,7 @@ describe('calendar alert configuration', () => {
 
     const magical = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [work, personal],
       () => {},
       async () => 'ok' as const,
@@ -1931,6 +1871,7 @@ describe('calendar alert configuration', () => {
 
     const magical = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -1972,6 +1913,7 @@ describe('calendar alert configuration', () => {
 
     const magical = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2005,6 +1947,7 @@ describe('calendar alert configuration', () => {
 
     const magical = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2049,6 +1992,7 @@ describe('a poll that fails', () => {
   function serviceFor(accounts: (typeof account)[], onHealth = vi.fn()) {
     const service = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => accounts,
       () => {},
       async () => 'ok' as const,
@@ -2177,6 +2121,7 @@ describe('the event cache across a restart', () => {
   async function pollOnce(accounts: (typeof account)[] = [account]) {
     const service = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => accounts,
       () => {},
       async () => 'ok' as const,
@@ -2196,6 +2141,7 @@ describe('the event cache across a restart', () => {
     pollerFailures.set('google:a', () => new FakeNetworkError('ERR_INTERNET_DISCONNECTED'));
     const next = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2213,6 +2159,7 @@ describe('the event cache across a restart', () => {
     pollerFailures.set('google:a', () => new FakeNetworkError('ERR_INTERNET_DISCONNECTED'));
     const next = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2233,6 +2180,7 @@ describe('the event cache across a restart', () => {
 
     const replacement = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [{ id: 'b', name: 'Replacement', partition: 'pb', color: '#000' }],
       () => {},
       async () => 'ok' as const,
@@ -2264,6 +2212,7 @@ describe('the event cache across a restart', () => {
 
     const next = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2286,6 +2235,7 @@ describe('the event cache across a restart', () => {
 
     const next = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2299,6 +2249,7 @@ describe('the event cache across a restart', () => {
     fs.writeFileSync(cacheFile(), '{ not json', 'utf8');
     const next = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2316,6 +2267,7 @@ describe('the event cache across a restart', () => {
     pollerFailures.set('google:a', () => new FakeNetworkError('ERR_INTERNET_DISCONNECTED'));
     const next = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2360,6 +2312,7 @@ describe('the event cache across a restart', () => {
 
       const next = new CalendarService(
         loadSettings,
+        openExternalUrl,
         () => [account],
         () => {},
         async () => 'ok' as const,
@@ -2377,6 +2330,7 @@ describe('the event cache across a restart', () => {
       packagedBuild(Buffer.alloc(32, 2));
       const next = new CalendarService(
         loadSettings,
+        openExternalUrl,
         () => [account],
         () => {},
         async () => 'ok' as const,
@@ -2390,6 +2344,7 @@ describe('the event cache across a restart', () => {
 
       const reopened = new CalendarService(
         loadSettings,
+        openExternalUrl,
         () => [account],
         () => {},
         async () => 'ok' as const,
@@ -2410,6 +2365,7 @@ describe('the event cache across a restart', () => {
       packagedBuild(Buffer.alloc(32, 2));
       const next = new CalendarService(
         loadSettings,
+        openExternalUrl,
         () => [account],
         () => {},
         async () => 'ok' as const,
@@ -2453,6 +2409,7 @@ describe('task completion sync and persistence', () => {
 
     const service = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2462,6 +2419,7 @@ describe('task completion sync and persistence', () => {
 
     const next = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2477,6 +2435,7 @@ describe('task completion sync and persistence', () => {
   it('syncTasksCompletion overlays tasks completion from tasks poller', async () => {
     const service = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2527,6 +2486,7 @@ describe('task completion sync and persistence', () => {
   it('preserves existing completion state if tasks poller fails', async () => {
     const service = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2574,6 +2534,7 @@ describe('task completion sync and persistence', () => {
   it('clears a cached tick the sync does not confirm', async () => {
     const service = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2637,6 +2598,7 @@ describe('task completion sync and persistence', () => {
   it('keeps a completion the user just asked for when the sync has not caught up', async () => {
     const service = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2674,6 +2636,7 @@ describe('task completion sync and persistence', () => {
   it('lets the sync settle a completion once the grace window has passed', async () => {
     const service = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2723,6 +2686,7 @@ describe('task completion sync and persistence', () => {
   it('clears a cached tick for a task the sync never mentions', async () => {
     const service = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2798,6 +2762,7 @@ describe('task completion sync and persistence', () => {
   it('draws an occurrence of a recurring task, which the calendar feed never carries', async () => {
     const service = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2843,6 +2808,7 @@ describe('task completion sync and persistence', () => {
   it('draws the tasks Google draws nowhere, finished one included, and never duplicates a bound one', async () => {
     const service = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2941,6 +2907,7 @@ describe('task completion sync and persistence', () => {
   it('alerts an occurrence at its own time, the way a one-off task does', async () => {
     const service = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2978,6 +2945,7 @@ describe('task completion sync and persistence', () => {
   it('leaves out an occurrence that falls outside the range being fetched', async () => {
     const service = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -3015,6 +2983,7 @@ describe('task completion sync and persistence', () => {
   it('leaves every tick alone when the sync names none of the tasks', async () => {
     const service = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -3055,6 +3024,7 @@ describe('task completion sync and persistence', () => {
       vi.useFakeTimers();
       const service = new CalendarService(
         loadSettings,
+        openExternalUrl,
         () => [account],
         () => {},
         async () => 'ok' as const,
@@ -3077,6 +3047,7 @@ describe('task completion sync and persistence', () => {
     it('sets follow-up poll if a poll is already in flight', () => {
       const service = new CalendarService(
         loadSettings,
+        openExternalUrl,
         () => [account],
         () => {},
         async () => 'ok' as const,
@@ -3144,6 +3115,7 @@ describe('an occurrence expanded from a series schedule', () => {
     const performRsvp = vi.fn(async () => 'ok' as const);
     const service = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [account],
       () => {},
       performRsvp,
@@ -3161,6 +3133,7 @@ describe('an occurrence expanded from a series schedule', () => {
     const performDelete = vi.fn(async () => 'ok' as const);
     const service = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -3186,6 +3159,7 @@ describe('an occurrence expanded from a series schedule', () => {
     const performRsvp = vi.fn(async () => 'ok' as const);
     const service = new CalendarService(
       loadSettings,
+      openExternalUrl,
       () => [account],
       () => {},
       performRsvp,
