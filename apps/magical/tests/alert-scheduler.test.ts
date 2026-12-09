@@ -363,6 +363,78 @@ describe('AlertScheduler', () => {
     expect(fired).toHaveLength(1);
   });
 
+  it('does not re-fire the original alert on the poll after a snooze', () => {
+    // A poll after a snooze must not re-fire the already-passed original fireAt; only
+    // the snoozed re-fire may ring.
+    const { scheduler, fired } = makeScheduler();
+    // Start 8 minutes out with the default 5-minute lead: the alert fires at +3m.
+    scheduler.schedule('src', [event({ startTime: new Date(T0 + 8 * 60_000) })]);
+    const key = scheduler.pending()[0].key;
+
+    vi.advanceTimersByTime(3 * 60_000);
+    expect(fired).toHaveLength(1);
+
+    // Snooze, then let a poll run before the snooze expires, as the report describes.
+    expect(scheduler.snooze(key, 5)).toBe(true);
+    scheduler.schedule('src', [event({ startTime: new Date(T0 + 8 * 60_000) })]);
+    vi.advanceTimersByTime(10 * 60_000);
+
+    // Exactly the original banner and the single snoozed re-fire, and the re-fire landed
+    // on the snoozed moment, not the moment of the poll.
+    expect(fired).toHaveLength(2);
+    expect(fired[1].fireAt.getTime()).toBe(T0 + 3 * 60_000 + 5 * 60_000);
+  });
+
+  it('lets the user snooze the re-fired banner again', () => {
+    const { scheduler, fired } = makeScheduler();
+    scheduler.schedule('src', [event()]);
+    const key = scheduler.pending()[0].key;
+
+    // Original banner, below; first snooze at +2m; second at +3m after that.
+    vi.advanceTimersByTime(5 * 60_000);
+    expect(fired).toHaveLength(1);
+
+    expect(scheduler.snooze(key, 2)).toBe(true);
+    vi.advanceTimersByTime(2 * 60_000);
+    expect(fired).toHaveLength(2);
+
+    expect(scheduler.snooze(key, 3)).toBe(true);
+    vi.advanceTimersByTime(3 * 60_000);
+    expect(fired).toHaveLength(3);
+    expect(fired[2].fireAt.getTime()).toBe(T0 + 10 * 60_000);
+  });
+
+  it('does not persist a snoozed key a second time', () => {
+    const notified: string[] = [];
+    const { scheduler, fired } = makeScheduler({ onNotified: (k) => notified.push(k) });
+    scheduler.schedule('src', [event()]);
+    const key = scheduler.pending()[0].key;
+
+    vi.advanceTimersByTime(5 * 60_000);
+    scheduler.snooze(key, 2);
+    vi.advanceTimersByTime(2 * 60_000);
+
+    expect(fired).toHaveLength(2);
+    expect(notified).toEqual([key]);
+  });
+
+  it('keeps a snoozed re-fire through a reconcile', () => {
+    // A wake or clock step between the snooze and its re-fire must not lose the re-fire.
+    const { scheduler, fired } = makeScheduler();
+    scheduler.schedule('src', [event()]);
+    const key = scheduler.pending()[0].key;
+
+    vi.advanceTimersByTime(5 * 60_000);
+    expect(fired).toHaveLength(1);
+
+    expect(scheduler.snooze(key, 2)).toBe(true);
+    scheduler.reconcile();
+    vi.advanceTimersByTime(2 * 60_000);
+
+    expect(fired).toHaveLength(2);
+    expect(fired[1].fireAt.getTime()).toBe(T0 + 7 * 60_000);
+  });
+
   it('re-arms everything when the lead time changes', () => {
     const { scheduler, fired } = makeScheduler();
     scheduler.schedule('src', [event()]);

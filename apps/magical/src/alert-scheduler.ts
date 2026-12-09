@@ -50,6 +50,14 @@ export interface ScheduledAlert {
   fireAt: Date;
   /** Minutes before the event start this alert represents. */
   leadMinutes: number;
+  /**
+   * The fireAt is a Snooze override, not the moment the poll computed.
+   *
+   * A snoozed alert keeps its key in `notified` so `schedule()` never re-arms the
+   * already-passed original moment, and this flag lets the fire path ring the one
+   * re-fire anyway.
+   */
+  snoozed?: boolean;
 }
 
 export interface AlertSchedulerOptions {
@@ -292,7 +300,9 @@ export class AlertScheduler {
     this.clearTimers();
 
     for (const alert of alerts) {
-      if (this.notified.has(alert.key)) {
+      // A snoozed alert's key is in `notified` by design, so it must not be treated as
+      // a done replay here; it falls through to be re-armed at its snoozed moment.
+      if (this.notified.has(alert.key) && !alert.snoozed) {
         this.armed.delete(alert.key);
         this.waiting.get(alert.sourceId)?.delete(alert.key);
         continue;
@@ -323,9 +333,10 @@ export class AlertScheduler {
     const alert = this.armed.get(key) ?? this.recentlyFired.get(key) ?? null;
     if (!alert) return false;
 
-    this.notified.delete(key);
+    // Re-queue at the snoozed moment. The key stays in `notified`, so schedule() never
+    // re-arms the passed original moment; `snoozed` lets the timer armed here ring.
     const fireAt = new Date(this.now() + minutes * 60_000);
-    this.arm({ ...alert, fireAt }, minutes * 60_000);
+    this.arm({ ...alert, fireAt, snoozed: true }, minutes * 60_000);
     return true;
   }
 
@@ -423,7 +434,9 @@ export class AlertScheduler {
   private fire(alert: ScheduledAlert): void {
     this.timers.delete(alert.key);
     this.armed.delete(alert.key);
-    if (this.notified.has(alert.key)) {
+    // A snoozed alert overrides the `notified` guard: its key is notified, but its
+    // whole point is that this timer still rings.
+    if (this.notified.has(alert.key) && !alert.snoozed) {
       this.consume(alert);
       return;
     }
@@ -451,10 +464,12 @@ export class AlertScheduler {
 
     // Marked before dispatch, not after: a throw in the handler must not leave the alert
     // eligible to fire again on the next poll.
+    // Not persisted again on a snoozed re-fire, whose key is already in `notified`.
+    const firstFire = !this.notified.has(alert.key);
     this.notified.add(alert.key);
     this.rememberFired(alert);
     this.consume(alert);
-    this.onNotified?.(alert.key);
+    if (firstFire) this.onNotified?.(alert.key);
     this.onFire(alert);
   }
 
