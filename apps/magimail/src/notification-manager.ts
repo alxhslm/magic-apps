@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { clipboard } from 'electron';
 import { postNotification } from '@magic-apps/core/notifications';
-import { loadSettings } from './settings-store.js';
+import type { AppSettings } from './settings-store.js';
 import { type AtomMessage } from './atom-poller.js';
 import { createLogger } from '@magic-apps/core/logger';
 import { extractVerificationCode } from './verification-code.js';
@@ -20,6 +20,18 @@ export interface NotificationAction {
 
 export type NotificationClickCallback = (action: NotificationAction) => void;
 export type NotificationActionCallback = (action: NotificationAction) => void;
+
+/** The slice of the settings store banners need, injected so tests can supply their own. */
+export interface NotificationSettingsStore {
+  loadSettings: () => Pick<AppSettings, 'notifications' | 'menuBarVerificationCodes'>;
+}
+
+let settingsStore: NotificationSettingsStore | null = null;
+
+/** Wires the real settings store; called once from `main.ts` before the first poll. */
+export function setNotificationSettingsStore(store: NotificationSettingsStore): void {
+  settingsStore = store;
+}
 
 let onClickCallback: NotificationClickCallback | null = null;
 let onActionCallback: NotificationActionCallback | null = null;
@@ -48,7 +60,11 @@ export function dispatchNotifications(accountId: string, newMessages: AtomMessag
     return;
   }
 
-  const settings = loadSettings();
+  const settings = settingsStore?.loadSettings();
+  if (!settings) {
+    log.warn(`${newMessages.length} banner(s) dropped; no settings store is wired`);
+    return;
+  }
 
   // Senders, subjects and snippets are mail content and stay out of the log.
   // How many banners were asked for, and for which account, is the diagnosis.

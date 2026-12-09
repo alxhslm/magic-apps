@@ -6,13 +6,9 @@ vi.mock('../src/links.js', () => ({
   unwrapRedirectors: (u: string) => u,
 }));
 
-vi.mock('../src/settings-store.js', () => ({
-  loadSettings: () => ({
-    openLinksIn: 'chrome',
-    openLinksInApps: 'auto',
-  }),
-  saveSetting: vi.fn(),
-}));
+// The pop-out reads settings through an injected store, so the fake is supplied rather
+// than stubbing the module.
+setComposeSettingsStore({ loadSettings: () => ({ openLinksIn: 'chrome' }) });
 
 const accounts = [
   { id: 'a1', partition: 'persist:one', browserProfile: 'Default', email: 'one@example.com' },
@@ -48,7 +44,7 @@ vi.mock('electron', () => ({
   },
 }));
 
-import { openDetachedComposeWindow } from '../src/compose.js';
+import { openDetachedComposeWindow, setComposeSettingsStore } from '../src/compose.js';
 
 describe('links clicked in a pop-out', () => {
   beforeEach(() => {

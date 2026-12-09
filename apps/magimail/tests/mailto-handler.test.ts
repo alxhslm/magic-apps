@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { handleMailtoUrl, pickAccount } from '../src/mailto-handler.js';
+import { setAccountPickerSettingsStore } from '../src/account-picker.js';
 import { dialog, type BaseWindow } from 'electron';
 
 vi.mock('electron', () => ({
@@ -9,13 +10,9 @@ vi.mock('electron', () => ({
   BaseWindow: vi.fn(),
 }));
 
-vi.mock('../src/settings-store.js', () => ({
-  loadSettings: vi.fn(() => ({
-    composeAccountPicker: 'ask',
-    hidePromotionAds: false,
-    hideSidebar: false,
-  })),
-}));
+// The picker reads settings through an injected store, so the fake is supplied rather
+// than stubbing the module.
+setAccountPickerSettingsStore({ loadSettings: () => ({ composeAccountPicker: 'ask' }) });
 
 function mockAccountsManager(accounts: { id: string; name: string; partition: string }[]) {
   return {

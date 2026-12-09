@@ -9,6 +9,7 @@ import {
 } from '../src/quick-compose.js';
 import { openDetachedComposeWindow } from '../src/compose.js';
 import { focusToField } from '../src/compose-fields.js';
+import { setAccountPickerSettingsStore } from '../src/account-picker.js';
 
 vi.mock('electron', () => ({
   app: { focus: vi.fn() },
@@ -18,18 +19,12 @@ vi.mock('electron', () => ({
   BaseWindow: vi.fn(),
 }));
 
+// The picker reads settings through an injected store, so the fake is supplied rather
+// than stubbing the module; the chord constants come from the real store module.
 const composeAccountPicker = { value: 'active' as 'active' | 'ask' };
-vi.mock('../src/settings-store.js', () => ({
-  loadSettings: vi.fn(() => ({ composeAccountPicker: composeAccountPicker.value })),
-  QUICK_COMPOSE_CHORDS: [
-    'off',
-    'Alt+Command+C',
-    'Control+Command+C',
-    'Shift+Command+C',
-    'Control+Alt+Command+C',
-  ],
-  DEFAULT_QUICK_COMPOSE_CHORD: 'Alt+Command+C',
-}));
+setAccountPickerSettingsStore({
+  loadSettings: () => ({ composeAccountPicker: composeAccountPicker.value }),
+});
 
 vi.mock('../src/compose.js', () => ({
   openDetachedComposeWindow: vi.fn(() => ({

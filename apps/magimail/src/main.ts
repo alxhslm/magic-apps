@@ -48,7 +48,7 @@ import {
 import { buildAppMenu } from './menu.js';
 import { setUiLocale, uiString } from './strings.js';
 import { AccountsManager, asThreadAction, TRIAGE_ACTIONS } from './accounts-manager.js';
-import { updateDockBadge, refreshDockBadge } from './dock.js';
+import { updateDockBadge, refreshDockBadge, setDockSettingsStore } from './dock.js';
 import { localCacheKey } from './native-addon.js';
 import {
   accountIdFromLink,
@@ -156,7 +156,9 @@ if (isDomActionsForced()) {
 
 import { initCssOverride, watchCssOverride } from './css-override.js';
 import { handleMailtoUrl, pickAccount } from './mailto-handler.js';
-import { chooseComposeAccount } from './account-picker.js';
+import { setComposeSettingsStore } from './compose.js';
+import { setLinksSettingsStore } from './links.js';
+import { chooseComposeAccount, setAccountPickerSettingsStore } from './account-picker.js';
 import { handleShareUrl } from './share-handler.js';
 
 import { ThemeManager } from './theme-manager.js';
@@ -181,6 +183,7 @@ import {
   dispatchNotifications,
   setNotificationClickHandler,
   setNotificationActionHandler,
+  setNotificationSettingsStore,
 } from './notification-manager.js';
 import {
   createTray,
@@ -1273,9 +1276,18 @@ if (!hasLock) {
     themeManager = new ThemeManager();
     defaultClientManager = new DefaultClientManager();
 
+    // The free-function modules read settings through an injected store rather
+    // than reaching for the file themselves; wired once here, before any of
+    // them can run.
+    setLinksSettingsStore({ loadSettings });
+    setNotificationSettingsStore({ loadSettings });
+    setDockSettingsStore({ loadSettings });
+    setAccountPickerSettingsStore({ loadSettings });
+    setComposeSettingsStore({ loadSettings });
+
     // Before the helper spawns, so the Settings window is handed the reconciled
     // value rather than a stale one the user already changed in System Settings.
-    reconcileLaunchAtLogin();
+    reconcileLaunchAtLogin({ loadSettings, saveSetting });
 
     // 1b. Spawn Swift helper for native UI
     spawnHelper();
