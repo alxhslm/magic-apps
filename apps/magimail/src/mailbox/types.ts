@@ -1,5 +1,5 @@
 import type { NotificationCategory, AtomMessage } from '../atom-poller.js';
-import type { TrayMessageItem } from '../menubar-manager.js';
+import type { TrayMessageItem } from '../tray-payload.js';
 import type { TriageAction } from '../thread-actions/types.js';
 
 export type { TriageAction, NotificationCategory, TrayMessageItem, AtomMessage };

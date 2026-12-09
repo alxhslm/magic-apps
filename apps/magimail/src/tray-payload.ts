@@ -2,13 +2,6 @@ import type { AccountConfig } from '@magic-apps/core';
 import type { MenuBarUnreadDisplay } from './settings-store.js';
 import { uiString } from './strings.js';
 
-/**
- * The `tray.update` payload: the contract with the native popover.
- *
- * Built here, in a module with no I/O, so the contract test in
- * `apps/magimail/tests/tray-payload-contract.test.ts` imports it directly and needs no
- * stubs. The fixtures it is compared against are `apps/magimail/tests/fixtures/tray-update.json`.
- */
 export interface TrayUpdatePayload {
   accounts: {
     id: string;

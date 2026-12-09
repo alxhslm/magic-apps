@@ -1,6 +1,6 @@
 import type { WebContents } from 'electron';
 import { createLogger } from '@magic-apps/core/logger';
-import type { TrayMessageItem } from './menubar-manager.js';
+import type { TrayMessageItem } from './tray-payload.js';
 import type { NotificationCategory } from './atom-poller.js';
 
 const log = createLogger('GmailCacheReader');

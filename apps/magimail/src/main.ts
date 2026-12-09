@@ -190,10 +190,9 @@ import {
   pushTrayMessages,
   handleTrayEvent,
   updateVerificationCode,
-  RECENT_TRAY_MESSAGES,
   type MenuBarEventHandlerDeps,
-  type TrayMessageItem,
 } from './menubar-manager.js';
+import { RECENT_TRAY_MESSAGES, type TrayMessageItem } from './tray-payload.js';
 import {
   detachNativeToolbar,
   onNativeToolbarAction,

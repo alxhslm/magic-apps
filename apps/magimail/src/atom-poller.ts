@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { DEFAULT_CLEAN_USER_AGENT, readSecretFile, writeSecretFile } from '@magic-apps/core';
 import { GMAIL_ATOM_FEED_URL } from './constants.js';
 import { createLogger } from '@magic-apps/core/logger';
-import type { TrayMessageItem } from './menubar-manager.js';
+import type { TrayMessageItem } from './tray-payload.js';
 
 function getSession(): typeof electron.session | undefined {
   try {

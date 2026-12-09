@@ -16,16 +16,7 @@ import { getSilencedCalendars, isFocusFilterActive } from './focus-filter-manage
 const log = createLogger('MenuBar');
 
 import { canonicaliseCalendarId } from './calendars.js';
-import {
-  buildTrayPayload,
-  type SerializedTrayAccount,
-  type SerializedTrayEvent,
-} from './tray-payload.js';
-
-// Types are defined in tray-payload.ts so the payload contract test can import the
-// builder without the I/O this module pulls in, and re-exported here for callers that
-// resolve them off the manager (widget-cache and its test, the calendar timezone tests).
-export { type SerializedTrayAccount, type SerializedTrayEvent };
+import { buildTrayPayload } from './tray-payload.js';
 
 export class MenuBarManager {
   private trayCreated = false;
