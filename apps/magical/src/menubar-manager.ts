@@ -4,7 +4,6 @@ import { createLogger } from '@magic-apps/core/logger';
 import type { CalendarAccount } from './accounts.js';
 import type { AccountsManager } from './accounts-manager.js';
 import type { SourceHealth } from './calendar-poller.js';
-import { uiString } from './strings.js';
 import type { CalendarService, NormalizedCalendarEvent } from './calendar-service.js';
 import { buildEventLink, extractEid } from './event-links.js';
 import type { RsvpResponse } from './invite-watcher.js';
@@ -16,70 +15,17 @@ import { getSilencedCalendars, isFocusFilterActive } from './focus-filter-manage
 
 const log = createLogger('MenuBar');
 
+import { canonicaliseCalendarId } from './calendars.js';
 import {
-  type SerializedTrayCalendar,
-  GOOGLE_CALENDAR_DEFAULT_SWATCHES,
-  friendlyCalendarName,
-  buildSerializedCalendars,
-  canonicaliseCalendarId,
-  hiddenKey,
-} from './calendars.js';
+  buildTrayPayload,
+  type SerializedTrayAccount,
+  type SerializedTrayEvent,
+} from './tray-payload.js';
 
-export {
-  type SerializedTrayCalendar,
-  GOOGLE_CALENDAR_DEFAULT_SWATCHES,
-  friendlyCalendarName,
-  buildSerializedCalendars,
-};
-
-export interface SerializedTrayEvent {
-  id: string;
-  accountId: string;
-  /**
-   * Every calendar of the account's that holds this event, canonicalised.
-   *
-   * The popover filters on all of them, because it keeps its own live set of hidden
-   * calendars and the user's last toggle has not reached this process yet. It hides the
-   * event only when every one of these is hidden.
-   */
-  calendarIds: string[];
-  /** The calendar the event is drawn as: the first of `calendarIds` still on screen. */
-  calendarName?: string;
-  summary: string;
-  startTime: number;
-  endTime: number;
-  isAllDay: boolean;
-  /** What kind of entry this is, so a surface can draw a birthday or a task as one. */
-  eventType: number;
-  isCompleted?: boolean;
-  colorHex: string;
-  conferenceUrl?: string;
-  location?: string;
-  myResponseStatus: number;
-  organizerEmail?: string;
-  webUrl?: string;
-  /** `magical://` link to the event, or to its day when it carries no `eid`. */
-  deepLink?: string;
-}
-
-export interface SerializedTrayAccount {
-  id: string;
-  name: string;
-  color: string;
-  email: string;
-  unreadCount: number;
-  needsAuth: boolean;
-}
-
-/**
- * How far past and ahead to include in the menu bar tray popover by default.
- *
- * Keeps the popover payload lean (~200 events instead of ~2,400) while covering the
- * visible month grid and immediate agenda. Paging or scrolling near the end widens
- * the window via `tray.ensureRange`.
- */
-const TRAY_WINDOW_DAYS_PAST = 30;
-const TRAY_WINDOW_DAYS_AHEAD = 60;
+// Moved to tray-payload.ts so the payload contract test can import the builder without
+// the I/O this module pulls in. Re-exported here for callers (widget-cache and its test,
+// the calendar timezone tests) that resolved the types off the manager.
+export { type SerializedTrayAccount, type SerializedTrayEvent };
 
 export class MenuBarManager {
   private trayCreated = false;
@@ -220,196 +166,21 @@ export class MenuBarManager {
     if (!this.trayCreated) return;
 
     const settings = loadSettings();
-    const hiddenCalendars = (settings.hiddenCalendars ?? []).map((c) => ({
-      accountId: c.accountId,
-      calendarId: canonicaliseCalendarId(c.calendarId),
-    }));
-    const hidden = new Set(hiddenCalendars.map((c) => hiddenKey(c.accountId, c.calendarId)));
-    const accountColorMap = new Map(this.cachedAccounts.map((a) => [a.id, a.color]));
-
-    // ── 1. Build calendar list ──────────────────────────────────────────────
-    // Must happen before events so we can resolve per-event calendar colours.
-    const {
-      calendars: serializedCalendars,
-      calendarColorMap,
-      calendarNameMap,
-    } = buildSerializedCalendars(this.cachedAccounts, this.cachedEvents);
-
-    // ── 2. Build event list ─────────────────────────────────────────────────
-    const serializedEvents: SerializedTrayEvent[] = [];
-    const now = Date.now();
-    const defaultPastMs = TRAY_WINDOW_DAYS_PAST * 24 * 60 * 60 * 1000;
-    const defaultAheadMs = TRAY_WINDOW_DAYS_AHEAD * 24 * 60 * 60 * 1000;
-    const windowStart =
-      this.visibleRangeStartMs !== null
-        ? Math.min(this.visibleRangeStartMs, now - defaultPastMs)
-        : now - defaultPastMs;
-    const windowEnd =
-      this.visibleRangeEndMs !== null
-        ? Math.max(this.visibleRangeEndMs, now + defaultAheadMs)
-        : now + defaultAheadMs;
-
-    // One pile, one counter. `CalendarService` owns what is outstanding, so the popover,
-    // the Dock badge, the toolbar dropdown and the switcher's dots cannot drift apart.
-    const pendingByAccount = this.getCalendarService()?.pendingByAccount() ?? new Map();
-
-    for (const [accountId, events] of this.cachedEvents.entries()) {
-      const account = this.cachedAccounts.find((a) => a.id === accountId);
-      // No account, no calendar row. Every surface here decides what to show from the
-      // calendar list, and an event whose account is gone has no row there to hide it by:
-      // it would be drawn in the fallback colour and be impossible to filter out.
-      // `CalendarService.syncPollers` drops the account's events; this is the guard for
-      // the window between the account going and that prune running.
-      if (!account) continue;
-      const accountFallbackColor = accountColorMap.get(accountId) || '#039be5';
-      const primaryEmail =
-        account?.email ||
-        (account?.calendarIds || []).find(
-          (id) => id.includes('@') && !id.includes('@group.') && !id.includes('@import.'),
-        ) ||
-        accountId;
-
-      // Google reports the account's own calendar as `primary`, as the account id or as
-      // its address depending on which endpoint answered, and the filter is stored under
-      // one of them.
-      const canonicalise = (id: string): string => {
-        const canonical = canonicaliseCalendarId(id);
-        return canonical === primaryEmail || canonical === 'primary' || canonical === accountId
-          ? primaryEmail
-          : canonical;
-      };
-
-      for (const event of events) {
-        const calendarIds = [...new Set(event.calendarIds.map(canonicalise))];
-
-        // The calendar an event is drawn as: the first it is on that the user has not
-        // hidden. An event on a hidden calendar and a visible one is still on screen, and
-        // painting it in the hidden calendar's colour names a calendar the user has just
-        // taken out of their day.
-        const shownOn =
-          calendarIds.find((id) => !hidden.has(hiddenKey(accountId, id))) ??
-          calendarIds[0] ??
-          primaryEmail;
-
-        // An event's colour is its calendar's colour, from the metadata extracted out of
-        // the account's own view. That is what Google itself paints: every event chip
-        // sampled from a live view carried the exact hex the sidebar shows for its
-        // calendar, including events whose wire tuple held a non-zero `[81]` or `[82]`.
-        // Neither index predicts the painted colour, so neither is read.
-        // The event's own colour first, where it has overridden its calendar's. That is
-        // the only colour the wire states outright; everything below it is the colour of
-        // the calendar the event is drawn as.
-        // Scoped to the account: the same calendar id is Birthdays in every account, so a
-        // flat lookup would paint this account's events in another account's colour.
-        const colors = calendarColorMap.get(accountId);
-        const names = calendarNameMap.get(accountId);
-        const colorHex =
-          event.colorHex ||
-          colors?.get(shownOn) ||
-          (shownOn === primaryEmail ? colors?.get('primary') : undefined) ||
-          accountFallbackColor;
-
-        const calendarName =
-          names?.get(shownOn) || event.calendarName || friendlyCalendarName(shownOn);
-
-        const myResponseStatus =
-          event.myResponseStatus === 'notInvited' ? -1 : Number(event.myResponseStatus);
-
-        const startTime = event.startTime.getTime();
-        const endTime = event.endTime.getTime();
-        // Discard NaN or corrupt epoch timestamps outside the 1900–2100 century span
-        if (
-          Number.isNaN(startTime) ||
-          Number.isNaN(endTime) ||
-          startTime < -2208988800000 ||
-          endTime > 4102444800000
-        ) {
-          continue;
-        }
-
-        // Bounded to the tray's visible date window, avoiding serializing thousands of events
-        // across the whole baseline poll window when only a few months are visible.
-        if (endTime < windowStart || startTime > windowEnd) {
-          continue;
-        }
-
-        serializedEvents.push({
-          id: event.id,
-          accountId,
-          calendarIds: calendarIds.length > 0 ? calendarIds : [shownOn],
-          calendarName,
-          summary: event.summary || uiString('notification.noTitle'),
-          startTime,
-          endTime,
-          isAllDay: event.isAllDay,
-          eventType: event.eventType,
-          isCompleted: event.isCompleted,
-          colorHex,
-          conferenceUrl: event.conferenceUrl,
-          location: event.location,
-          myResponseStatus,
-          organizerEmail: event.organizerEmail,
-          webUrl: event.webUrl,
-          deepLink: buildEventLink(event, accountId),
-        });
-      }
-    }
-
-    serializedEvents.sort((a, b) => a.startTime - b.startTime);
-
-    // ── 3. Build account list ───────────────────────────────────────────────
-    const serializedAccounts: SerializedTrayAccount[] = this.cachedAccounts.map((a) => ({
-      id: a.id,
-      name: a.name,
-      color: a.color,
-      email: a.email || '',
-      unreadCount: pendingByAccount.get(a.id) ?? 0,
-      needsAuth: this.health.get(a.id) === 'signed-out',
-    }));
-
-    // No account at all is not offline; it is an app nobody has signed into yet, and the
-    // popover says so already.
-    //
-    // Every account, not any: while one account still reads, its agenda is live, and a
-    // band across the whole popover saying the network is gone would be false for the
-    // half the user is looking at.
-    const isOffline =
-      this.cachedAccounts.length > 0 &&
-      this.cachedAccounts.every((a) => this.health.get(a.id) === 'offline');
-
-    // The oldest successful read among accounts that have stopped reading, so the banner
-    // names the worst case rather than an average nothing experienced. An account that is
-    // reading normally is left out; one that has never read contributes nothing, because
-    // there is no age to state and the sign-in or offline banner already covers it.
-    const stalled = this.cachedAccounts.filter((a) => {
-      const health = this.health.get(a.id);
-      return health !== undefined && health !== 'ok';
+    const payload = buildTrayPayload({
+      accounts: this.cachedAccounts,
+      events: this.cachedEvents,
+      health: this.health,
+      lastSyncedAt: this.lastSyncedAt,
+      visibleRangeStartMs: this.visibleRangeStartMs,
+      visibleRangeEndMs: this.visibleRangeEndMs,
+      now: Date.now(),
+      // One pile, one counter. `CalendarService` owns what is outstanding, so the
+      // popover, the Dock badge, the toolbar dropdown and the switcher's dots cannot
+      // drift apart.
+      pendingByAccount: this.getCalendarService()?.pendingByAccount() ?? new Map(),
+      getActiveAccountId: () => this.getAccountsManager()?.getActiveAccountId?.(),
+      settings,
     });
-    const syncedAt = stalled
-      .map((a) => this.lastSyncedAt.get(a.id))
-      .filter((at): at is number => at !== undefined);
-    const lastSyncedAt = syncedAt.length > 0 ? Math.min(...syncedAt) : undefined;
-
-    const activeAccountId = this.getAccountsManager()?.getActiveAccountId?.();
-
-    const payload = {
-      accounts: serializedAccounts,
-      calendars: serializedCalendars,
-      events: serializedEvents,
-      activeAccountId,
-      isCalendarCollapsed: Boolean(settings.isCalendarCollapsed),
-      isOffline,
-      // A tenant policy refusal is not the network and not a sign-in the user can
-      // perform, so the popover draws it as its own band. Carried app-wide rather than
-      // per account because the copy can say what happened without naming a tenant.
-      isRestricted: this.cachedAccounts.some((a) => this.health.get(a.id) === 'restricted'),
-      ...(lastSyncedAt !== undefined ? { lastSyncedAt } : {}),
-      menuBarDisplayMode: settings.menuBarDisplayMode,
-      showMenuBarAccountColor: Boolean(settings.showMenuBarAccountColor),
-      hiddenCalendars,
-      hiddenCalendarsRevision: settings.hiddenCalendarsRevision ?? 0,
-      showCompletedTasks: Boolean(settings.showCompletedTasks),
-    };
 
     const payloadJson = JSON.stringify(payload);
     if (payloadJson !== this.lastPayloadJson) {
@@ -419,15 +190,15 @@ export class MenuBarManager {
 
     const isFocusActive = isFocusFilterActive();
     const silencedCalendars = isFocusActive
-      ? getSilencedCalendars(serializedCalendars, this.cachedAccounts)
+      ? getSilencedCalendars(payload.calendars, this.cachedAccounts)
       : [];
 
     this.refreshWidgets({
-      events: serializedEvents,
-      calendars: serializedCalendars,
-      accounts: serializedAccounts,
-      hiddenCalendars,
-      activeAccountId,
+      events: payload.events,
+      calendars: payload.calendars,
+      accounts: payload.accounts,
+      hiddenCalendars: payload.hiddenCalendars,
+      activeAccountId: payload.activeAccountId,
       isFocusActive,
       silencedCalendars,
     });

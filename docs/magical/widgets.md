@@ -132,7 +132,7 @@ an agenda row too, but only while the pointer is over it, and a widget has no ho
 icon and the presentation the popover's header already uses. A bare `+` names an action that could add
 anything, and a widget header has no other label to say what.
 
-**A card opens the event.** `menubar-manager.ts` builds the tray payload where the raw event still
+**A card opens the event.** `tray-payload.ts` builds the tray payload where the raw event still
 carries its `eid`, so each event reaches the snapshot with `buildEventLink`'s answer already on it:
 `magical://event?account=…&eid=…&at=…` where Google named the event, and `magical://date?account=…`
 where it did not. A day cell in the grid uses the second shape with the snapshot's `activeAccountId`,
