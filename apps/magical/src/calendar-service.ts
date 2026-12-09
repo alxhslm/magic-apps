@@ -51,7 +51,7 @@ import {
   resolveToEventEditUrl,
   type EventLinkAction,
 } from './event-links.js';
-import { loadSettings, type MagicalSettings } from './settings-store.js';
+import type { MagicalSettings } from './settings-store.js';
 import { loadAccounts, type CalendarAccount } from './accounts.js';
 import {
   calendarAlertKey,
@@ -59,7 +59,6 @@ import {
   resolveCanonicalCalendarId,
   resolvePrimaryEmail,
 } from './calendars.js';
-import { openExternalUrl } from './links.js';
 
 const log = createLogger('CalendarService');
 
@@ -619,6 +618,10 @@ export class CalendarService {
   }
 
   constructor(
+    /** Reads the settings, injected so the service never reaches for the file itself. */
+    private loadSettings: () => MagicalSettings,
+    /** The shared link opener, injected so a test can observe where a call or link goes. */
+    private openExternalUrl: (url: string, account?: CalendarAccount) => Promise<void>,
     private getAccounts: () => CalendarAccount[],
     private navigateAccount: (accountId: string, url: string) => void,
     private performRsvp: (
@@ -663,7 +666,7 @@ export class CalendarService {
     if (loadedEvents.pruned) {
       this.persistEventCache();
     }
-    const settings = loadSettings();
+    const settings = this.loadSettings();
     this.badgeMode = settings.dockBadgeMode;
 
     this.invites = new InviteWatcher(this.notified, (key) => this.rememberNotified(key), {
@@ -834,7 +837,7 @@ export class CalendarService {
 
   /** Re-reads settings that affect scheduling. */
   public applySettings(): void {
-    const settings = loadSettings();
+    const settings = this.loadSettings();
     log.info(
       `Alerts ${settings.meetingAlertsEnabled ? 'on' : 'off'}, lead ${settings.meetingAlertLeadMinutes} min; re-arming`,
     );
@@ -851,7 +854,7 @@ export class CalendarService {
    * without waiting for a network poll round-trip.
    */
   private rearmCachedAlerts(): void {
-    if (!loadSettings().meetingAlertsEnabled) {
+    if (!this.loadSettings().meetingAlertsEnabled) {
       for (const [accountId] of this.cachedEvents) {
         const poller = this.pollers.get(accountId);
         const pollerId = poller?.id ?? `google:${accountId}`;
@@ -859,7 +862,7 @@ export class CalendarService {
       }
       return;
     }
-    const disabled = new Set(loadSettings().disabledAlertCalendarIds);
+    const disabled = new Set(this.loadSettings().disabledAlertCalendarIds);
     for (const [accountId, events] of this.cachedEvents) {
       const poller = this.pollers.get(accountId);
       const pollerId = poller?.id ?? `google:${accountId}`;
@@ -932,7 +935,7 @@ export class CalendarService {
    * which part of it is worth a number, so there is nothing to re-poll or re-arm.
    */
   public applyBadgeSetting(): void {
-    this.badgeMode = loadSettings().dockBadgeMode;
+    this.badgeMode = this.loadSettings().dockBadgeMode;
     this.publishPending();
   }
 
@@ -1491,7 +1494,7 @@ export class CalendarService {
     try {
       // Rescheduling happens either way. An early return here would stop the loop dead,
       // and turning alerts back on would not restart it until the next launch.
-      if (!loadSettings().meetingAlertsEnabled) {
+      if (!this.loadSettings().meetingAlertsEnabled) {
         log.info('Alerts are off; skipping the poll');
         this.scheduleNext();
         return;
@@ -1512,7 +1515,7 @@ export class CalendarService {
           this.cachedEvents.set(accountId, merged);
           this.markRangeLoaded(accountId, range);
 
-          const disabled = new Set(loadSettings().disabledAlertCalendarIds);
+          const disabled = new Set(this.loadSettings().disabledAlertCalendarIds);
           const account = this.getAccounts().find((a) => a.id === accountId);
           const alertableMerged = merged.filter(
             (e) => !this.isCalendarAlertDisabled(e, account, disabled) && !e.isCompleted,
@@ -2040,7 +2043,7 @@ export class CalendarService {
       // browser profile decides which session the call joins as, so the difference is worth a line.
       log.warn(`Joining ${redactUrl(conferenceUrl)} without an account`);
     }
-    await openExternalUrl(conferenceUrl, account);
+    await this.openExternalUrl(conferenceUrl, account);
   }
 
   /**
@@ -2049,7 +2052,7 @@ export class CalendarService {
    */
   public async openExternalLink(url: string, accountId?: string): Promise<void> {
     const account = accountId ? loadAccounts().find((a) => a.id === accountId) : undefined;
-    await openExternalUrl(url, account);
+    await this.openExternalUrl(url, account);
   }
 
   /**
@@ -2463,6 +2466,6 @@ export class CalendarService {
   }
 }
 
-export { openExternalUrl, toNativeMeetingUrl } from './links.js';
+export { toNativeMeetingUrl } from './links.js';
 
 export type { NormalizedCalendarEvent };

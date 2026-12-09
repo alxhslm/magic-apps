@@ -92,6 +92,7 @@ import {
   parsePopout,
   parseSubscriptionLink,
 } from './event-links.js';
+import { openExternalUrl } from './links.js';
 import { onIcsFile, readIcsFile, watchForIcsFiles } from './ics-handler.js';
 import { offerToBecomeDefault, promptSetAsDefault } from './default-client.js';
 import { describeIcs, summariseIcs } from './ics-file.js';
@@ -724,6 +725,8 @@ function startCalendarService(): void {
   if (!accounts) return;
 
   calendarService = new CalendarService(
+    loadSettings,
+    (url, account) => openExternalUrl(url, account),
     () => accounts?.getAccounts() ?? [],
     (accountId, url) => {
       accounts?.openInAccount(accountId, url);
