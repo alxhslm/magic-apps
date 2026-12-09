@@ -32,6 +32,8 @@ import {
 import { localCacheKey } from './native-addon.js';
 import { AccountsManager, calendarPreloadPath } from './accounts-manager.js';
 import { loadSettings, saveSetting, type MagicalSettings } from './settings-store.js';
+import { buildWidgetCache, writeWidgetCache } from './widget-cache.js';
+import { appGroupContainerPath, reloadNativeWidgets } from './native-widgets.js';
 import { buildAppMenu } from './menu.js';
 import { setUiLocale, uiString } from './strings.js';
 import { setClock } from './time-format.js';
@@ -95,7 +97,11 @@ import { offerToBecomeDefault, promptSetAsDefault } from './default-client.js';
 import { describeIcs, summariseIcs } from './ics-file.js';
 import type { IcsImportOutcome } from './ics-import.js';
 import type { WebcalSubscriptionOutcome } from './webcal-import.js';
-import { MenuBarManager } from './menubar-manager.js';
+import {
+  MenuBarManager,
+  type MenuBarSettings,
+  type MenuBarWidgetCache,
+} from './menubar-manager.js';
 import { canRemoveAllAppData, removeAllAppDataAndQuit } from './remove-all-data.js';
 import { SyncCalendarActionDriver } from './calendar-actions/sync-driver.js';
 import { loadAccounts, type CalendarAccount } from './accounts.js';
@@ -297,6 +303,14 @@ let calendarService: CalendarService | null = null;
 let accounts: AccountsManager | null = null;
 let menuBarManager: MenuBarManager | null = null;
 let sidebarManager: SidebarManager | null = null;
+
+const menuBarSettings: MenuBarSettings = { loadSettings, saveSetting };
+const menuBarWidgetCache: MenuBarWidgetCache = {
+  buildWidgetCache,
+  writeWidgetCache,
+  reloadNativeWidgets,
+  appGroupContainerPath,
+};
 
 /**
  * Sends the stored filter state to both surfaces after either one changes it.
@@ -611,6 +625,8 @@ function applySettingChange(key: string, value: unknown): void {
             () => mainWindow,
             () => accounts,
             () => calendarService,
+            menuBarSettings,
+            menuBarWidgetCache,
             (targetAccountId) => void handleNewEvent(targetAccountId, true),
             openSettingsFromMenuBar,
             openAppFromMenuBar,
@@ -1785,6 +1801,8 @@ function createWindow(
       () => mainWindow,
       () => accounts,
       () => calendarService,
+      menuBarSettings,
+      menuBarWidgetCache,
       (targetAccountId) => void handleNewEvent(targetAccountId, true),
       openSettingsFromMenuBar,
       openAppFromMenuBar,
