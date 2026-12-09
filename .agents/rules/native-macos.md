@@ -23,6 +23,6 @@ and [`building-and-signing.md`](../../docs/shared/building-and-signing.md) befor
   `Contents/PlugIns` is invisible to the gallery. electron-builder re-signs `Contents/Extensions`
   with `inherit`, which strips the sandbox, so the App Intents appex stays in `signIgnore`.
 - **Build through the scripts**, `pnpm --filter <app> run build:swift` and each extension's `build.sh`,
-  never a bare `swift build`; an unsigned helper breaks notifications.
+  never a bare `swift build`; an unsigned helper loses the App Group and the Focus filter.
 - **Verify native changes at the process boundary.** A unit test does not reach across it; use the
   `testing-native-subsystems` skill.

@@ -16,15 +16,13 @@ clicking or waiting for live cloud sync.
 
 ## Route what to test
 
-| Subsystem to test               | Tool / Command                                                                               | What it verifies                                                                           |
-| :------------------------------ | :------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------- |
-| **Notification & deep links**   | `open "magimail://thread/<id>?account=<id>"`                                                 | The whole notification-click path, without a notification                                  |
-| **Live Gmail / Calendar DOM**   | `node tools/cdp-eval.mjs [--port 9223] "<expr>"`                                             | What an account view actually rendered, and what its DOM contains                          |
-| **Swift helper stdio JSON-RPC** | `.agents/skills/testing-native-subsystems/scripts/test-helper-rpc.sh [app]`                  | Standalone helper execution, request handling, and JSON response                           |
-| **Alert scheduling & muting**   | `pnpm --filter magical run test:native`                                                      | Alert pipeline, settings schema, helper dispatch, and that every alert button Main acts on |
-| **Banners & action contract**   | `pnpm --filter magimail run test:native`                                                     | Banner dispatch, and that every banner button Main acts on                                 |
-| **Native Settings UI & layout** | `.agents/skills/testing-native-subsystems/scripts/inspect-native-ui.sh [app] [--screenshot]` | Accessibility tree, control counts, dimensions, and visual snapshot                        |
-| **Live Main & Helper logs**     | `tail -f ~/Library/Logs/<App>/main.log`                                                      | Chronological log multiplexing Main and Swift helper stderr                                |
+| Subsystem to test               | Tool / Command                                                                               | What it verifies                                                    |
+| :------------------------------ | :------------------------------------------------------------------------------------------- | :------------------------------------------------------------------ |
+| **Notification & deep links**   | `open "magimail://thread/<id>?account=<id>"`                                                 | The whole notification-click path, without a notification           |
+| **Live Gmail / Calendar DOM**   | `node tools/cdp-eval.mjs [--port 9223] "<expr>"`                                             | What an account view actually rendered, and what its DOM contains   |
+| **Swift helper stdio JSON-RPC** | `.agents/skills/testing-native-subsystems/scripts/test-helper-rpc.sh [app]`                  | Standalone helper execution, request handling, and JSON response    |
+| **Native Settings UI & layout** | `.agents/skills/testing-native-subsystems/scripts/inspect-native-ui.sh [app] [--screenshot]` | Accessibility tree, control counts, dimensions, and visual snapshot |
+| **Live Main & Helper logs**     | `tail -f ~/Library/Logs/<App>/main.log`                                                      | Chronological log multiplexing Main and Swift helper stderr         |
 
 ## 0. Before the first run in a fresh worktree
 
@@ -231,15 +229,11 @@ one account, and the app usually has several.
    - **Firing**: When the clock reaches `fireAt`, observe on the millisecond:
      - `(AlertScheduler) Firing <id> from <sourceId>, 5 min before start`
      - `(NotificationManager) Posting banner for <id>, join button no`
-     - `(SwiftHelper) (RPC) Dispatching request: alert.dispatch`
 5. **Delete event**: Call `delete_event` with `calendarId` and the created `eventId`.
 
 ### 5.2 Live email arrival recipe (Magimail)
 
-Run `pnpm --filter magimail run test:native` first. It exercises the helper RPC and checks the
-banner buttons against what Main acts on without needing any mail at all, so a live run is
-only worth doing for what it cannot cover: the Atom feed, the poll timing, and the banner
-itself.
+A live run is the only way to cover the Atom feed, the poll timing and the banner itself.
 
 1. **Send a test message**: `send_message` with subject `[Magimail Test] <what you are checking>`.
 2. **Force the poll**. `pollIntervalSeconds` defaults to **900**, so a message sent now
@@ -248,6 +242,5 @@ itself.
    `~/Library/Application Support/Magimail/settings.json` and restart, or wait for the
    cycle and watch for it.
 3. **Verify the dispatch**: the banner shows in the log as
-   `(SwiftHelper) (RPC) Dispatching request: notify.dispatch`, not as the word
-   "notification"; grepping for "notification" misses it.
+   `(Notifications) Posting <n> banner(s) for <account>`.
 4. **Trash the message**: `trash_thread` with the resulting `threadId`.
