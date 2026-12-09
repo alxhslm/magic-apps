@@ -19,6 +19,7 @@ import {
 
 const log = createLogger('MenuBar');
 
+/** Reads the settings, injected so the manager never reaches for the file itself. */
 export interface MenuBarSettings {
   loadSettings: () => Pick<AppSettings, 'menuBarUnreadDisplay'>;
 }
@@ -46,8 +47,8 @@ let lastVerificationCodePayloadJson: string | null = null;
  * an account's messages.
  */
 export function createTray(onEvent: TrayEventHandler, settings: MenuBarSettings): void {
-  traySettings = settings;
   if (trayCreated) return;
+  traySettings = settings;
 
   if (!showTray(onEvent)) {
     // Every later update returns early too, so the status item stays absent

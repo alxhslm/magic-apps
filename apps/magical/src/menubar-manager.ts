@@ -17,13 +17,13 @@ const log = createLogger('MenuBar');
 import { canonicaliseCalendarId } from './calendars.js';
 import { buildTrayPayload } from './tray-payload.js';
 
-/** The settings file, injected so the wiring tests need no module stub. */
+/** Reads and writes the settings, injected so the manager never reaches for the file itself. */
 export interface MenuBarSettings {
   loadSettings: () => MagicalSettings;
-  saveSetting: <K extends keyof MagicalSettings>(key: K, value: MagicalSettings[K]) => unknown;
+  saveSetting: <K extends keyof MagicalSettings>(key: K, value: MagicalSettings[K]) => void;
 }
 
-/** The widget snapshot writer, injected for the same reason. */
+/** Builds and writes the widget snapshot, and reloads the timelines when it changes. */
 export interface MenuBarWidgetCache {
   buildWidgetCache: (input: WidgetCacheInput) => WidgetCache;
   writeWidgetCache: (cache: WidgetCache, resolveGroupContainer?: () => string | null) => boolean;
