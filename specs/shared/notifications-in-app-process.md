@@ -113,6 +113,11 @@ than showing one during a Focus.
 The filter file, the pruning rules and the helper's own use of the filter for the popover and Settings
 do not move. Main does not read `focus-filter.json` a second time.
 
+An edit to the filter is applied on the next Focus transition, not when the sheet is saved. macOS
+stores the configuration and runs the extension when the Focus changes, so a filter edited while its
+Focus is on keeps the previous state until the Focus is cycled. That is the extension's existing
+limitation, and moving the decision to main does not change it.
+
 ## Content, sound and the icon
 
 The title, subtitle and body mappings, the sender and subject order, the meeting lines and the stale
