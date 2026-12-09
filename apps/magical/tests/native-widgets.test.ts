@@ -2,9 +2,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { appGroupContainerPath } from '../src/native-widgets.js';
 import * as nativeAddon from '../src/native-addon.js';
 
-vi.mock('../src/native-addon.js', () => ({
-  loadAddon: vi.fn(),
-}));
+vi.mock('../src/native-addon.js', async () => {
+  const { makeAddonStub } = await import('./native-stubs.js');
+  return makeAddonStub();
+});
 
 vi.mock('@magic-apps/core/logger', () => ({
   createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),

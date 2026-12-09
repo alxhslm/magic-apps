@@ -14,10 +14,10 @@ import type { SerializedTrayAccount, SerializedTrayEvent } from '../src/tray-pay
 import type { WidgetCacheInput } from '../src/widget-cache.js';
 import { parseEventLink } from '../src/event-links.js';
 
-vi.mock('../src/swift-helper.js', () => ({
-  isHelperAvailable: () => false,
-  sendToHelper: vi.fn(),
-}));
+vi.mock('../src/swift-helper.js', async () => {
+  const { makeHelperStub } = await import('./native-stubs.js');
+  return makeHelperStub();
+});
 
 const DAY = 24 * 60 * 60 * 1000;
 

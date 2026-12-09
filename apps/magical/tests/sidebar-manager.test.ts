@@ -2,8 +2,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { SidebarManager } from '../src/sidebar-manager.js';
 import type { CalendarAccount } from '../src/accounts.js';
 import type { NormalizedCalendarEvent } from '../src/calendar-decoder.js';
+import * as nativeAddon from '../src/native-addon.js';
 
-const mockLoadAddon = vi.fn();
+vi.mock('../src/native-addon.js', async () => {
+  const { makeAddonStub } = await import('./native-stubs.js');
+  return makeAddonStub();
+});
 const mockSaveSetting = vi.fn();
 const defaultSettings = {
   sidebarVisible: true,
@@ -18,10 +22,6 @@ vi.mock('electron', () => ({
   shell: {
     openExternal: (url: string) => mockOpenExternal(url),
   },
-}));
-
-vi.mock('../src/native-addon.js', () => ({
-  loadAddon: () => mockLoadAddon(),
 }));
 
 // The manager takes its settings store as a constructor argument, so the fake is injected
@@ -58,14 +58,14 @@ describe('SidebarManager', () => {
     sidebarSetTransparency = vi.fn();
     sidebarSetScrollPosition = vi.fn();
 
-    mockLoadAddon.mockReturnValue({
+    vi.mocked(nativeAddon.loadAddon).mockReturnValue({
       sidebarAttach,
       sidebarSetVisible,
       sidebarSetViewMode,
       sidebarUpdateData,
       sidebarSetTransparency,
       sidebarSetScrollPosition,
-    });
+    } as unknown as nativeAddon.NativeAddon);
 
     mockMainWindow = {
       getNativeWindowHandle: vi.fn().mockReturnValue(Buffer.from('handle')),
@@ -173,7 +173,7 @@ describe('SidebarManager', () => {
     expect(mockMainWindow.setSize).not.toHaveBeenCalled();
 
     // When addon is not handling sidebarSetVisible, fallback updates min width to 980
-    mockLoadAddon.mockReturnValue({});
+    vi.mocked(nativeAddon.loadAddon).mockReturnValue({} as nativeAddon.NativeAddon);
     manager.toggleSidebar();
     expect(mockMainWindow.setMinimumSize).toHaveBeenCalledWith(980, 600);
     expect(mockMainWindow.setSize).not.toHaveBeenCalled();

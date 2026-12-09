@@ -2,9 +2,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { appGroupContainerPath, reloadNativeWidgets } from '../src/native-widgets.js';
 import * as nativeAddon from '../src/native-addon.js';
 
-vi.mock('../src/native-addon.js', () => ({
-  loadAddon: vi.fn(),
-}));
+vi.mock('../src/native-addon.js', async () => {
+  const { makeAddonStub } = await import('./native-stubs.js');
+  return makeAddonStub();
+});
 
 // Hoisted: `vi.mock` is lifted above the file's other statements, so a plain
 // `const` would not exist yet when the factory runs.

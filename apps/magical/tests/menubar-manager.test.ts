@@ -2,9 +2,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { CalendarAccount } from '../src/accounts.js';
 import type { NormalizedCalendarEvent } from '../src/calendar-decoder.js';
 
-const mockPushTray = vi.fn();
-const mockShowTray = vi.fn().mockReturnValue(true);
-const mockHideTray = vi.fn();
+import * as nativeAddon from '../src/native-addon.js';
+
+const mockPushTray = vi.mocked(nativeAddon.pushTray);
+const mockShowTray = vi.mocked(nativeAddon.showTray);
+const mockHideTray = vi.mocked(nativeAddon.hideTray);
 const mockShellOpenExternal = vi.fn();
 const mockAppQuit = vi.fn();
 const mockSaveSetting = vi.fn();
@@ -21,11 +23,10 @@ vi.mock('electron', () => ({
   shell: { openExternal: (url: string) => mockShellOpenExternal(url) },
 }));
 
-vi.mock('../src/native-addon.js', () => ({
-  showTray: (...args: unknown[]) => mockShowTray(...args),
-  pushTray: (...args: unknown[]) => mockPushTray(...args),
-  hideTray: () => mockHideTray(),
-}));
+vi.mock('../src/native-addon.js', async () => {
+  const { makeAddonStub } = await import('./native-stubs.js');
+  return makeAddonStub();
+});
 
 const mockLog = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 
