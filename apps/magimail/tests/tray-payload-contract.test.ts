@@ -1,38 +1,12 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import type { AccountConfig } from '@magic-apps/core';
-
-const mockPushTray = vi.fn();
-const mockPushTrayMessages = vi.fn();
-const mockLoadSettings = vi.fn().mockReturnValue({
-  menuBarUnreadDisplay: 'numbers',
-});
-
-vi.mock('../src/native-addon.js', () => ({
-  showTray: () => true,
-  pushTray: (...args: unknown[]) => mockPushTray(...args),
-  pushTrayMessages: (...args: unknown[]) => mockPushTrayMessages(...args),
-  pushTrayVerificationCode: vi.fn(),
-  hideTray: vi.fn(),
-}));
-
-vi.mock('../src/settings-store.js', () => ({
-  loadSettings: () => mockLoadSettings(),
-}));
-
-const { createTray, updateTrayData, destroyTray } = await import('../src/menubar-manager.js');
+import { buildTrayMessagesPayload, buildTrayPayload } from '../src/tray-payload.js';
 
 describe('Magimail Tray Payload Contracts', () => {
   const fixturesDir = path.join(__dirname, 'fixtures');
 
-  beforeEach(() => {
-    vi.clearAllMocks();
-    destroyTray();
-    vi.clearAllMocks();
-  });
-
-  it('validates tray-update.json structure matches the schema emitted by menubar-manager.ts', () => {
+  it('validates tray-update.json structure matches the schema emitted by tray-payload.ts', () => {
     const raw = fs.readFileSync(path.join(fixturesDir, 'tray-update.json'), 'utf8');
     const fixture = JSON.parse(raw);
 
@@ -54,35 +28,35 @@ describe('Magimail Tray Payload Contracts', () => {
   });
 
   it('emits tray.update payload matching tray-update.json schema', () => {
-    createTray(() => {});
     const raw = fs.readFileSync(path.join(fixturesDir, 'tray-update.json'), 'utf8');
     const fixture = JSON.parse(raw);
 
-    const accounts: AccountConfig[] = fixture.accounts.map(
-      (a: {
-        id: string;
-        name: string;
-        color: string;
-        unreadCount: number;
-        email: string;
-        needsAuth: boolean;
-      }) => ({
-        id: a.id,
-        name: a.name,
-        color: a.color,
-        unreadCount: a.unreadCount,
-        email: a.email,
-        needsAuth: a.needsAuth,
-        partition: `persist:${a.id}`,
-      }),
-    );
-
-    updateTrayData(accounts, fixture.totalUnread, {
+    const payload = buildTrayPayload({
+      accounts: fixture.accounts.map(
+        (a: {
+          id: string;
+          name: string;
+          color: string;
+          unreadCount: number;
+          email: string;
+          needsAuth: boolean;
+        }) => ({
+          id: a.id,
+          name: a.name,
+          color: a.color,
+          unreadCount: a.unreadCount,
+          email: a.email,
+          needsAuth: a.needsAuth,
+          partition: `persist:${a.id}`,
+        }),
+      ),
+      totalUnread: fixture.totalUnread,
+      unreadDisplay: fixture.unreadDisplay,
       isOffline: fixture.isOffline,
       isRestricted: fixture.isRestricted,
     });
 
-    expect(mockPushTray).toHaveBeenCalledWith({
+    expect(payload).toEqual({
       accounts: fixture.accounts,
       totalUnread: fixture.totalUnread,
       unreadDisplay: fixture.unreadDisplay,
@@ -114,13 +88,11 @@ describe('Magimail Tray Payload Contracts', () => {
     }
   });
 
-  it('emits tray.messages payload matching tray-messages.json schema', async () => {
-    const { pushTrayMessages } = await import('../src/menubar-manager.js');
+  it('emits tray.messages payload matching tray-messages.json schema', () => {
     const raw = fs.readFileSync(path.join(fixturesDir, 'tray-messages.json'), 'utf8');
     const fixture = JSON.parse(raw);
 
-    mockPushTrayMessages.mockClear();
-    pushTrayMessages(
+    const payload = buildTrayMessagesPayload(
       fixture.accountId,
       fixture.messages.map(
         (m: {
@@ -145,7 +117,7 @@ describe('Magimail Tray Payload Contracts', () => {
       ),
     );
 
-    expect(mockPushTrayMessages).toHaveBeenCalledWith({
+    expect(payload).toEqual({
       accountId: fixture.accountId,
       messages: fixture.messages,
     });
