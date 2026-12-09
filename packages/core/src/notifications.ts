@@ -24,7 +24,6 @@ export interface PostNotificationOptions {
   actions?: NotificationActionSpec[];
   onClick?: () => void;
   onAction?: (kind: string) => void;
-  onClose?: () => void;
 }
 
 const live = new Map<string, Notification>();
@@ -57,18 +56,10 @@ export function postNotification(options: PostNotificationOptions): void {
   });
   notification.on('close', () => {
     if (live.get(options.id) === notification) live.delete(options.id);
-    options.onClose?.();
   });
 
   live.set(options.id, notification);
   notification.show();
-}
-
-/** Takes back delivered banners by their ids. */
-export function withdrawNotifications(ids: string[]): void {
-  if (ids.length === 0) return;
-  Notification.remove(ids);
-  for (const id of ids) live.delete(id);
 }
 
 /** Takes back every banner this app has delivered. */

@@ -1,15 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const { FakeNotification, instances, remove, removeAll } = vi.hoisted(() => {
+const { FakeNotification, instances, removeAll } = vi.hoisted(() => {
   const instances: FakeNotification[] = [];
-  const remove = vi.fn();
   const removeAll = vi.fn();
 
   class FakeNotification {
-    static remove = remove;
     static removeAll = removeAll;
 
     public readonly options: Record<string, unknown>;
+    public shown = false;
     private handlers = new Map<string, (...args: unknown[]) => void>();
 
     constructor(options: Record<string, unknown>) {
@@ -22,27 +21,24 @@ const { FakeNotification, instances, remove, removeAll } = vi.hoisted(() => {
       return this;
     }
 
-    show(): void {}
+    show(): void {
+      this.shown = true;
+    }
 
     emit(event: string, ...args: unknown[]): void {
       this.handlers.get(event)?.(...args);
     }
   }
 
-  return { FakeNotification, instances, remove, removeAll };
+  return { FakeNotification, instances, removeAll };
 });
 
 vi.mock('electron', () => ({ Notification: FakeNotification }));
 
-import {
-  clearAllNotifications,
-  postNotification,
-  withdrawNotifications,
-} from '../src/notifications';
+import { clearAllNotifications, postNotification } from '../src/notifications';
 
 beforeEach(() => {
   instances.length = 0;
-  remove.mockClear();
   removeAll.mockClear();
 });
 
@@ -58,6 +54,7 @@ describe('postNotification', () => {
       icon: '/tmp/category.png',
     });
 
+    expect(instances[0].shown).toBe(true);
     expect(instances[0].options).toMatchObject({
       id: 'alert-1',
       title: 'Standup',
@@ -115,20 +112,6 @@ describe('postNotification', () => {
     instances[0].emit('action', { actionIndex: 4 });
 
     expect(onAction).not.toHaveBeenCalled();
-  });
-});
-
-describe('withdrawNotifications', () => {
-  it('removes the delivered banners by id', () => {
-    withdrawNotifications(['alert-1', 'alert-2']);
-
-    expect(remove).toHaveBeenCalledWith(['alert-1', 'alert-2']);
-  });
-
-  it('does nothing for an empty list', () => {
-    withdrawNotifications([]);
-
-    expect(remove).not.toHaveBeenCalled();
   });
 });
 

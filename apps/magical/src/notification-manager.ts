@@ -1,5 +1,5 @@
 import { createLogger } from '@magic-apps/core/logger';
-import { postNotification, withdrawNotifications } from '@magic-apps/core/notifications';
+import { postNotification } from '@magic-apps/core/notifications';
 import { sendToHelper } from './swift-helper.js';
 import { uiString } from './strings.js';
 
@@ -149,15 +149,6 @@ export function buildAlertContent(
 }
 
 /**
- * Named only where the name earns its place.
- *
- * Meet, Zoom and Teams are the three anyone recognises on sight, and the three
- * `toNativeMeetingUrl` knows how to open in their own client. Everything else is a video
- * call, which is all the reader needs: the link works the same either way, and a provider
- * nobody can picture tells them nothing. `TrayEvent.conferenceServiceName` has to say the
- * same, or one meeting reads two ways.
- */
-/**
  * Names the service a meeting URL belongs to.
  *
  * Exported because the widget snapshot carries the same name. `TrayModel.swift`
@@ -174,7 +165,7 @@ export function conferenceLabel(url: string): string {
 }
 
 /**
- * Posts one alert. Silently does nothing when the helper is absent, as under `pnpm dev`.
+ * Posts one alert.
  *
  * `staleForMs` is how long the source has gone without a successful read, and is passed
  * only when that is long enough to matter; see `buildAlertContent`.
@@ -356,9 +347,4 @@ export function dispatchNotice(notice: {
     ...(notice.body ? { body: notice.body } : {}),
     groupId: `magical.account.${notice.accountId}`,
   });
-}
-
-/** Pulls banners for meetings that were cancelled or moved after they were posted. */
-export function withdrawAlerts(keys: string[]): void {
-  withdrawNotifications(keys);
 }

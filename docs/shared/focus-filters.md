@@ -138,9 +138,8 @@ a setting the user chose stays as they left it, and a filter writing into it wou
 user made and not give it back when the Focus ended.
 
 The scheduler is deliberately left unaware. A Focus lasts an afternoon and an alert is armed minutes to
-hours ahead, so an alert never armed is one that cannot fire when the Focus ends, and one that cannot
-be withdrawn when the meeting moves. The filter is applied at the moment a banner would be posted
-instead.
+hours ahead, so an alert never armed is one that cannot fire when the Focus ends. The filter is applied
+at the moment a banner would be posted instead.
 
 ## Nothing is ever removed from the surfaces you navigate with
 

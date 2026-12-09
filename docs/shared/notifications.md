@@ -13,9 +13,8 @@ and the reference that keeps the object alive while its banner is on screen. Eac
 `notification-manager.ts` supplies the content and the actions, and routes a press back to its own
 handler.
 
-A banner carries the same key the app already uses, so `withdraw` passes those keys to
-`Notification.remove`. Nothing uses a trigger: the scheduler has already waited for the exact moment,
-and a trigger would put that timing in two places.
+A banner's `id` is the key the app already uses. Nothing uses a trigger: the scheduler has already
+waited for the exact moment, and a trigger would put that timing in two places.
 
 `groupId` maps to `threadIdentifier`. Magimail groups by Gmail category, Magical by account, which is
 the grouping Notification Center already stacks usefully.
