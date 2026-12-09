@@ -2,38 +2,16 @@ import { vi } from 'vitest';
 import type { ActionHandler } from '../src/native-addon.js';
 
 /**
- * Stubs for the native boundary, shared by every suite that sits above it.
- *
- * Each factory returns the full shape of one main-process module, so a suite
- * stubs the whole boundary and overrides only the members its scenario touches.
- * A method the addon or helper gains appears here once, and every suite sees
- * it, instead of each copy growing it by hand.
- *
- * Use from a test file, hoisting-safe because the factory is imported inside
- * the mock factory:
- *
- * ```ts
- * vi.mock('../src/native-addon.js', async () => {
- *   const { makeAddonStub } = await import('./native-stubs.js');
- *   return makeAddonStub();
- * });
- * ```
- *
- * Reach the spies through the mocked module itself, with `vi.mocked`:
- *
- * ```ts
- * import * as nativeAddon from '../src/native-addon.js';
- * const addon = nativeAddon.loadAddon();
- * vi.mocked(addon.hasApplicationForUrl).mockReturnValue(false);
- * ```
+ * Shared stubs for the native boundary: each factory returns the whole mocked
+ * module, whose spies a test reaches through the imported module with
+ * `vi.mocked`. The factory is imported inside the `vi.mock` factory because
+ * that is the hoisting-safe way to call it.
  */
 
 type AddonModule = typeof import('../src/native-addon.js');
 
-/** One addon object, every member of `MagicalNativeAddon` a spy. */
 function makeAddonObject() {
   return {
-    // NativeToolbarAddon
     init: vi.fn(),
     attach: vi.fn(),
     detach: vi.fn(),
@@ -41,8 +19,6 @@ function makeAddonObject() {
     updateLabels: vi.fn(),
     runCustomization: vi.fn(),
     setItemEnabled: vi.fn(),
-    // App-specific members, returning the no-op answers a missing native
-    // feature would: no group, no keychain key, no other mail client.
     hasApplicationForUrl: vi.fn(() => true),
     reloadWidgets: vi.fn(),
     groupContainerPath: vi.fn(() => null),
@@ -65,7 +41,6 @@ function makeAddonObject() {
   };
 }
 
-/** The `../src/native-addon.js` module, every export a spy. */
 export function makeAddonStub(
   overrides: Partial<Record<keyof AddonModule, unknown>> = {},
 ): AddonModule {
@@ -91,10 +66,6 @@ export function makeAddonStub(
 
 type HelperModule = typeof import('../src/swift-helper.js');
 
-/**
- * The `../src/swift-helper.js` module, every export a spy, defaulting to a
- * helper that is not running and cannot be reached.
- */
 export function makeHelperStub(
   overrides: Partial<Record<keyof HelperModule, unknown>> = {},
 ): HelperModule {
@@ -113,7 +84,6 @@ export function makeHelperStub(
 
 type WidgetsModule = typeof import('../src/native-widgets.js');
 
-/** The `../src/native-widgets.js` module, every export a spy. */
 export function makeWidgetsStub(
   overrides: Partial<Record<keyof WidgetsModule, unknown>> = {},
 ): WidgetsModule {
