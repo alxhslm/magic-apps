@@ -20,11 +20,11 @@ flowchart LR
     Popover -->|setTrayCallback| Manager["menubar-manager"]
 ```
 
-**Which process creates the item is what macOS files it under.** Menu bar managers key an app's items
-by bundle identifier, and macOS 27 records an item made by a bare helper binary in `Contents/MacOS` as
-a path-keyed `adhocBinary` instead, which they cannot match. The helper cannot be nested as an `.app`
-to dodge that: it shares the app's bundle identifier deliberately (see
-[`notifications.md`](notifications.md#bundle-identity)), and a nested bundle would be a second app.
+**The item has to come from the app itself.** macOS attributes a status item to the process that
+creates it, and menu bar managers match on that, so a helper binary cannot stand in: the item is filed
+under the helper rather than the app and managers cannot place or conceal it. Nesting the helper as an
+`.app` does not help either, because it shares the app's bundle identifier deliberately (see
+[`notifications.md`](notifications.md#bundle-identity)).
 
 Opening the popover never waits on a request, because everything it shows arrives in the push. The
 helper no longer holds a tray at all, so a helper that is missing or has crashed, as it is under

@@ -292,8 +292,7 @@ worse than none.
 ## Swift helper
 
 The helper is a separate native binary (`apps/magical/swift/`) that owns the settings window and
-posts notifications. The menu bar item and its popover are described above and are not its: they are
-drawn in the app process, because macOS files a status item under the process that creates it.
+posts notifications. The menu bar belongs to main, not to it.
 
 - **The helper talks to the Electron main process over newline-delimited JSON-RPC** on
   `stdin`/`stdout` (`SuiteRPC`).
