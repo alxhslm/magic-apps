@@ -4,7 +4,7 @@ import { createLogger, redactText } from '@magic-apps/core/logger';
 import { allDayLastInstant, allDayLocalDate } from './all-day.js';
 import { conferenceLabel } from './notification-manager.js';
 import { toNativeMeetingUrl } from './calendar-service.js';
-import type { SerializedTrayAccount, SerializedTrayEvent } from './menubar-manager.js';
+import type { SerializedTrayAccount, SerializedTrayEvent } from './tray-payload.js';
 import { uiString } from './strings.js';
 import { type SerializedTrayCalendar, canonicaliseCalendarId } from './calendars.js';
 import type { CalendarRef } from './settings-store.js';
@@ -87,7 +87,7 @@ export interface WidgetCacheEvent {
   eventType: number;
   /** Whether this task has been completed. */
   isCompleted?: boolean;
-  /** The calendar's colour, resolved by `menubar-manager.ts`. */
+  /** The calendar's colour, resolved by `tray-payload.ts`. */
   colorHex: string;
   /**
    * Already converted for the desktop client. The Join intent runs in the

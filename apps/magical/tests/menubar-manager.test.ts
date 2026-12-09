@@ -407,6 +407,32 @@ describe('MenuBarManager', () => {
     expect(mockOnSearch).not.toHaveBeenCalled();
   });
 
+  it('forwards tray.refresh to a poll now and tray.popoverOpened to a stale refresh', () => {
+    manager.handleEvent('tray.refresh', {});
+    expect(mockCalendarService.pollNow).toHaveBeenCalled();
+
+    manager.handleEvent('tray.popoverOpened', {});
+    expect(mockCalendarService.refreshIfStale).toHaveBeenCalled();
+  });
+
+  it('opens an external link from tray.openUrl and rejects non-http schemes', () => {
+    const openExternalLink = vi.fn();
+    (mockCalendarService as Record<string, unknown>).openExternalLink = openExternalLink;
+
+    manager.handleEvent('tray.openUrl', {
+      url: 'https://www.google.com/maps/search/?api=1&query=London',
+      accountId: 'acc_work',
+    });
+    expect(openExternalLink).toHaveBeenCalledWith(
+      'https://www.google.com/maps/search/?api=1&query=London',
+      'acc_work',
+    );
+
+    manager.handleEvent('tray.openUrl', { url: 'javascript:alert(1)', accountId: 'acc_work' });
+    manager.handleEvent('tray.openUrl', { url: 'file:///etc/passwd', accountId: 'acc_work' });
+    expect(openExternalLink).toHaveBeenCalledTimes(1);
+  });
+
   it('handles tray.openSettings', () => {
     manager.handleEvent('tray.openSettings', {});
     expect(mockOnOpenSettings).toHaveBeenCalled();

@@ -100,9 +100,9 @@ reserves the difference. The width rule is in
 | `isCalendarCollapsed`, `isOffline`, `isRestricted`, `lastSyncedAt`    | The matching flags and the banner's age.                      |
 | `menuBarDisplayMode`, `showMenuBarAccountColor`, `showCompletedTasks` | The title's and the agenda's settings.                        |
 
-`MenuBarManager.pushUpdate()` filters events to a bounded window (by default 30 days past to
-60 days ahead) rather than transmitting the full multi-year cache, and drops redundant pushes when the
-payload matches the previous one. `TrayModel.update(from:)` checks equality before mutating
+`buildTrayPayload()` in `tray-payload.ts` filters events to a bounded window (by default 30 days
+past to 60 days ahead) rather than transmitting the full multi-year cache, and `pushUpdate()` drops
+redundant pushes when the serialised payload matches the previous one. `TrayModel.update(from:)` checks equality before mutating
 `@Published` fields so unchanged properties do not invalidate SwiftUI views.
 
 `filteredEvents` is the one list the title, the hero band, the agenda and the mini-month dots all read,
@@ -243,7 +243,7 @@ filter only. The surfaces a silenced calendar loses are in
 
 ## Event colours
 
-`menubar-manager.ts` settles `colorHex` first match winning:
+`buildTrayPayload()` in `tray-payload.ts` settles `colorHex` first match winning:
 
 1. The event's own colour, when Google gave it one.
 2. The colour of the calendar it is drawn as: the first calendar holding it that the user has not

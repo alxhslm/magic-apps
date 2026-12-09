@@ -32,10 +32,11 @@ routes URLs, notifications and file opens only to `/Applications/`. Move the rol
 > Replacing or rolling back the app bundle does not affect accounts, settings or Chromium sessions,
 > as these live in `~/Library/Application Support/`.
 
-`--fast` reuses the existing Swift helper, native dylib, N-API addon and the Share and Widget
-extensions, which skips roughly two minutes of SwiftPM, node-gyp and xcodebuild work. Use it when
-only TypeScript changed; drop it whenever anything under `swift/`, `native/`, `share-extension/` or
-`widgets/` changed.
+`--fast` reuses the existing Swift helper, native dylib, N-API addon and extensions (the Share and
+Widget extensions in Magimail; App Intents and WidgetKit in Magical), which skips roughly two minutes
+of SwiftPM, node-gyp and xcodebuild work. Use it when only TypeScript changed; drop it whenever
+anything under `swift/`, `native/`, `share-extension/`, `app-intents-extension/` or `widgets/`
+changed.
 
 Even with `--fast` a packaged build takes ~2.5 minutes, because electron-builder re-extracts the
 Electron runtime and re-runs `@electron/rebuild` every time. For iterating on TypeScript, use

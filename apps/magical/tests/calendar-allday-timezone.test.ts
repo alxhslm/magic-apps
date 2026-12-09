@@ -6,7 +6,7 @@ import path from 'node:path';
 import { EVENT_TYPE, type NormalizedCalendarEvent } from '../src/calendar-decoder.js';
 import { collapseWorkingLocations } from '../src/working-locations.js';
 import { buildWidgetCache } from '../src/widget-cache.js';
-import type { SerializedTrayEvent } from '../src/menubar-manager.js';
+import type { SerializedTrayEvent } from '../src/tray-payload.js';
 
 /**
  * The all-day display round: an all-day event is a calendar date, not an instant.

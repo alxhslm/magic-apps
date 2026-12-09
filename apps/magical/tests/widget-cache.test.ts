@@ -10,7 +10,7 @@ import {
   resetWidgetCacheContent,
   CACHE_DAYS,
 } from '../src/widget-cache.js';
-import type { SerializedTrayAccount, SerializedTrayEvent } from '../src/menubar-manager.js';
+import type { SerializedTrayAccount, SerializedTrayEvent } from '../src/tray-payload.js';
 import type { WidgetCacheInput } from '../src/widget-cache.js';
 import { parseEventLink } from '../src/event-links.js';
 

@@ -11,7 +11,11 @@ import { createLogger } from '@magic-apps/core/logger';
 import { asThreadAction, TRIAGE_ACTIONS, type ThreadAction } from './accounts-manager.js';
 import type { TriageAction } from './thread-actions/types.js';
 import type { VerificationCodeItem } from './mailbox/types.js';
-import { uiString } from './strings.js';
+import {
+  buildTrayMessagesPayload,
+  buildTrayPayload,
+  type TrayMessageItem,
+} from './tray-payload.js';
 
 const log = createLogger('MenuBar');
 
@@ -59,20 +63,13 @@ function sendTrayUpdate(
   options?: { isOffline?: boolean; isRestricted?: boolean },
 ): void {
   const settings = loadSettings();
-  const payload = {
-    accounts: accounts.map((a) => ({
-      id: a.id,
-      name: a.name,
-      color: a.color,
-      unreadCount: a.unreadCount,
-      email: a.email || '',
-      needsAuth: Boolean(a.needsAuth),
-    })),
+  const payload = buildTrayPayload({
+    accounts,
     totalUnread,
     unreadDisplay: settings.menuBarUnreadDisplay,
     isOffline: options?.isOffline ?? cachedTrayData.isOffline ?? false,
     isRestricted: options?.isRestricted ?? cachedTrayData.isRestricted ?? false,
-  };
+  });
 
   const payloadJson = JSON.stringify(payload);
   if (payloadJson === lastTrayUpdatePayloadJson) {
@@ -146,49 +143,6 @@ export function destroyTray(): void {
   lastVerificationCodePayloadJson = null;
 
   hideTray();
-}
-
-/**
- * How many recent messages the popover is offered.
- *
- * More than the feed's current unread, because the list includes threads since
- * read; `TrayModel.retentionLimit` on the Swift side decides how many are drawn.
- */
-export const RECENT_TRAY_MESSAGES = 20;
-
-export interface TrayMessageItem {
-  id: string;
-  threadId: string;
-  from: string;
-  subject: string;
-  snippet: string;
-  modified?: string | Date;
-  category?: string;
-  /**
-   * Whether the feed still lists the message, i.e. it is unread. Omitted means
-   * unread, so an older caller that only ever sent the feed's entries is
-   * unchanged.
-   */
-  unread?: boolean;
-}
-
-export function buildTrayMessagesPayload(
-  accountId: string,
-  messages: TrayMessageItem[],
-): { accountId: string; messages: unknown[] } {
-  return {
-    accountId,
-    messages: messages.map((m) => ({
-      id: m.id,
-      threadId: m.threadId,
-      from: m.from,
-      subject: m.subject || uiString('notification.noSubject'),
-      snippet: m.snippet,
-      internalDate: m.modified ? String(new Date(m.modified).getTime()) : '',
-      category: m.category ?? 'primary',
-      labelIds: m.unread === false ? [] : ['UNREAD'],
-    })),
-  };
 }
 
 export function pushTrayMessages(accountId: string, messages: TrayMessageItem[]): void {

@@ -9,6 +9,7 @@
 # Usage:
 #   ./scripts/build-app.sh                  # build the bundle into release/
 #   ./scripts/build-app.sh --install        # ...and replace /Applications/Magical.app
+#   ./scripts/build-app.sh --install --fast # skip the native rebuilds (JS-only changes)
 #   ./scripts/build-app.sh --dist           # package the .dmg and updater .zip;
 #                                           # this is the release path and needs
 #                                           # a Developer ID certificate
@@ -40,6 +41,7 @@ INSTALL_PATH="/Applications/Magical.app"
 . "$REPO_ROOT/tools/signing.sh"
 
 DO_INSTALL=0
+FAST=0
 DIST=0
 FORCE_ADHOC=0
 IDENTITY="${MAGICAL_SIGN_IDENTITY:-}"
@@ -48,6 +50,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
     --) ;;
     --install) DO_INSTALL=1 ;;
+    --fast) FAST=1 ;;
     --dist) DIST=1 ;;
     --adhoc) FORCE_ADHOC=1 ;;
     --identity)
@@ -185,32 +188,36 @@ if grep -q '__BUILD_TIMESTAMP__' "$APP_DIR/dist/main.js"; then
     die "dist/main.js still contains __BUILD_TIMESTAMP__: the build timestamp was not injected."
 fi
 
-step "Building Swift helper (release)"
-# build.sh, not a bare `swift build`: the helper has to claim the app's own
-# bundle identifier, which is what a packaged sidecar needs to be treated as
-# part of the app rather than a stray executable.
-#
-# Release, not debug: electron-builder bundles .build/release, so a debug build
-# leaves the packaged app with no settings window.
-(cd "$APP_DIR/swift" && ./build.sh release)
+if [ "$FAST" = "1" ]; then
+    warn "--fast: reusing existing Swift helper, toolbar addon, App Intents and WidgetKit extensions."
+else
+    step "Building Swift helper (release)"
+    # build.sh, not a bare `swift build`: the helper has to claim the app's own
+    # bundle identifier, which is what a packaged sidecar needs to be treated as
+    # part of the app rather than a stray executable.
+    #
+    # Release, not debug: electron-builder bundles .build/release, so a debug build
+    # leaves the packaged app with no settings window.
+    (cd "$APP_DIR/swift" && ./build.sh release)
 
-step "Building native toolbar dylib (release)"
-(cd "$APP_DIR/native" && swift build -c release)
+    step "Building native toolbar dylib (release)"
+    (cd "$APP_DIR/native" && swift build -c release)
 
-step "Building native N-API addon"
-(cd "$APP_DIR/native" && npx node-gyp rebuild)
+    step "Building native N-API addon"
+    (cd "$APP_DIR/native" && npx node-gyp rebuild)
 
-step "Building App Intents extension (release)"
-# Vends the macOS Focus filter. Must be a separate ExtensionKit bundle: the
-# AppIntents runtime discovers intents from bundles it can enumerate, and
-# neither the Electron executable nor MagicalHelper is one — they share
-# Magical.app's identity but are not themselves bundles.
-(cd "$APP_DIR/app-intents-extension" && ./build.sh release)
+    step "Building App Intents extension (release)"
+    # Vends the macOS Focus filter. Must be a separate ExtensionKit bundle: the
+    # AppIntents runtime discovers intents from bundles it can enumerate, and
+    # neither the Electron executable nor MagicalHelper is one — they share
+    # Magical.app's identity but are not themselves bundles.
+    (cd "$APP_DIR/app-intents-extension" && ./build.sh release)
 
-step "Building WidgetKit extension (release)"
-# Release, not debug: electron-builder bundles .build/release, and an app
-# installed without the .appex shows no widgets in the gallery at all.
-(cd "$APP_DIR/widgets" && ./build.sh release)
+    step "Building WidgetKit extension (release)"
+    # Release, not debug: electron-builder bundles .build/release, and an app
+    # installed without the .appex shows no widgets in the gallery at all.
+    (cd "$APP_DIR/widgets" && ./build.sh release)
+fi
 
 # MARK: - Icon
 #
@@ -247,7 +254,7 @@ for rel in "${REQUIRED[@]}"; do
     fi
 done
 if [ "$missing" = "1" ]; then
-    die "Missing bundle inputs."
+    die "Missing bundle inputs (drop --fast to rebuild the native artefacts)."
 fi
 
 step "Packaging Magical.app"
