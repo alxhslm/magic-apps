@@ -7,16 +7,29 @@ import type { SourceHealth } from './calendar-poller.js';
 import type { CalendarService, NormalizedCalendarEvent } from './calendar-service.js';
 import { buildEventLink, extractEid } from './event-links.js';
 import type { RsvpResponse } from './invite-watcher.js';
-import { loadSettings, saveSetting, type CalendarRef } from './settings-store.js';
+import type { CalendarRef, MagicalSettings } from './settings-store.js';
 import { hideTray, pushTray, showTray } from './native-addon.js';
-import { appGroupContainerPath, reloadNativeWidgets } from './native-widgets.js';
-import { buildWidgetCache, writeWidgetCache, type WidgetCacheInput } from './widget-cache.js';
+import type { WidgetCache, WidgetCacheInput } from './widget-cache.js';
 import { getSilencedCalendars, isFocusFilterActive } from './focus-filter-manager.js';
 
 const log = createLogger('MenuBar');
 
 import { canonicaliseCalendarId } from './calendars.js';
 import { buildTrayPayload } from './tray-payload.js';
+
+/** Reads and writes the settings, injected so the manager never reaches for the file itself. */
+export interface MenuBarSettings {
+  loadSettings: () => MagicalSettings;
+  saveSetting: <K extends keyof MagicalSettings>(key: K, value: MagicalSettings[K]) => void;
+}
+
+/** Builds and writes the widget snapshot, and reloads the timelines when it changes. */
+export interface MenuBarWidgetCache {
+  buildWidgetCache: (input: WidgetCacheInput) => WidgetCache;
+  writeWidgetCache: (cache: WidgetCache, resolveGroupContainer?: () => string | null) => boolean;
+  reloadNativeWidgets: () => void;
+  appGroupContainerPath: () => string | null;
+}
 
 export class MenuBarManager {
   private trayCreated = false;
@@ -52,6 +65,8 @@ export class MenuBarManager {
     private getMainWindow: () => BaseWindow | null,
     private getAccountsManager: () => AccountsManager | null,
     private getCalendarService: () => CalendarService | null,
+    private settingsStore: MenuBarSettings,
+    private widgetCache: MenuBarWidgetCache,
     private onNewEvent: (accountId?: string) => void,
     private onOpenSettings: () => void,
     private onOpenApp?: (accountId?: string) => void,
@@ -142,7 +157,7 @@ export class MenuBarManager {
   public pushFilterUpdate(): void {
     if (!this.trayCreated) return;
 
-    const settings = loadSettings();
+    const settings = this.settingsStore.loadSettings();
     pushTray({
       hiddenCalendars: (settings.hiddenCalendars ?? []).map((c) => ({
         accountId: c.accountId,
@@ -156,7 +171,7 @@ export class MenuBarManager {
   public pushUpdate(): void {
     if (!this.trayCreated) return;
 
-    const settings = loadSettings();
+    const settings = this.settingsStore.loadSettings();
     const payload = buildTrayPayload({
       accounts: this.cachedAccounts,
       events: this.cachedEvents,
@@ -220,14 +235,14 @@ export class MenuBarManager {
     // shared whatever profile is in use, and this snapshot is an invented diary.
     if (isDemoMode()) return;
 
-    const settings = loadSettings();
+    const settings = this.settingsStore.loadSettings();
     const events = settings.showCompletedTasks
       ? input.events
       : input.events.filter((event) => !event.isCompleted);
-    const cache = buildWidgetCache({ ...input, events, now: Date.now() });
+    const cache = this.widgetCache.buildWidgetCache({ ...input, events, now: Date.now() });
 
-    if (writeWidgetCache(cache, appGroupContainerPath)) {
-      reloadNativeWidgets();
+    if (this.widgetCache.writeWidgetCache(cache, this.widgetCache.appGroupContainerPath)) {
+      this.widgetCache.reloadNativeWidgets();
     }
   }
 
@@ -444,13 +459,13 @@ export class MenuBarManager {
 
       case 'tray.setCalendarCollapsed': {
         const isCollapsed = Boolean(params.isCollapsed);
-        saveSetting('isCalendarCollapsed', isCollapsed);
+        this.settingsStore.saveSetting('isCalendarCollapsed', isCollapsed);
         return true;
       }
 
       case 'tray.setShowCompletedTasks': {
         const show = Boolean(params.showCompletedTasks);
-        saveSetting('showCompletedTasks', show);
+        this.settingsStore.saveSetting('showCompletedTasks', show);
         this.pushFilterUpdate();
         // The callback pushes the sidebar and the settings window too.
         this.onShowCompletedTasksChanged?.();
@@ -475,9 +490,9 @@ export class MenuBarManager {
                 calendarId: canonicaliseCalendarId(ref.calendarId),
               }))
           : [];
-        saveSetting('hiddenCalendars', hidden);
-        const revision = (loadSettings().hiddenCalendarsRevision ?? 0) + 1;
-        saveSetting('hiddenCalendarsRevision', revision);
+        this.settingsStore.saveSetting('hiddenCalendars', hidden);
+        const revision = (this.settingsStore.loadSettings().hiddenCalendarsRevision ?? 0) + 1;
+        this.settingsStore.saveSetting('hiddenCalendarsRevision', revision);
         log.info(`${hidden.length} calendar(s) hidden in the popover (revision ${revision})`);
         this.onHiddenCalendarsChanged?.(hidden);
         return true;

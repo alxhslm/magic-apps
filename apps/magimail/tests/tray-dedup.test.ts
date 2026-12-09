@@ -5,7 +5,6 @@ import {
   updateVerificationCode,
   destroyTray,
 } from '../src/menubar-manager.js';
-import { loadSettings } from '../src/settings-store.js';
 import type { AccountConfig } from '@magic-apps/core';
 import type { VerificationCodeItem } from '../src/mailbox/types.js';
 
@@ -22,9 +21,8 @@ vi.mock('../src/native-addon.js', () => ({
   hideTray: () => mockHideTray(),
 }));
 
-vi.mock('../src/settings-store.js', () => ({
-  loadSettings: vi.fn().mockReturnValue({ menuBarUnreadDisplay: 'numbers' }),
-}));
+const mockLoadSettings = vi.fn().mockReturnValue({ menuBarUnreadDisplay: 'numbers' });
+const mockSettings = { loadSettings: mockLoadSettings };
 
 const noop = () => {};
 
@@ -46,7 +44,7 @@ const sampleCode: VerificationCodeItem = {
 describe('Tray update and verification code deduplication', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(loadSettings).mockReturnValue({ menuBarUnreadDisplay: 'numbers' });
+    mockLoadSettings.mockReturnValue({ menuBarUnreadDisplay: 'numbers' });
     mockShowTray.mockReturnValue(true);
     destroyTray();
     vi.clearAllMocks();
@@ -54,7 +52,7 @@ describe('Tray update and verification code deduplication', () => {
 
   describe('tray update deduplication', () => {
     it('skips pushing when the payload has not changed', () => {
-      createTray(noop);
+      createTray(noop, mockSettings);
       updateTrayData(accounts, 2);
       expect(mockPushTray).toHaveBeenCalledTimes(1);
 
@@ -63,7 +61,7 @@ describe('Tray update and verification code deduplication', () => {
     });
 
     it('pushes when totalUnread changes', () => {
-      createTray(noop);
+      createTray(noop, mockSettings);
       updateTrayData(accounts, 2);
       updateTrayData(accounts, 3);
 
@@ -72,7 +70,7 @@ describe('Tray update and verification code deduplication', () => {
     });
 
     it('pushes when account data changes', () => {
-      createTray(noop);
+      createTray(noop, mockSettings);
       updateTrayData(accounts, 2);
 
       const updatedAccounts: AccountConfig[] = [
@@ -87,10 +85,10 @@ describe('Tray update and verification code deduplication', () => {
     });
 
     it('pushes when the unreadDisplay setting changes', () => {
-      createTray(noop);
+      createTray(noop, mockSettings);
       updateTrayData(accounts, 2);
 
-      vi.mocked(loadSettings).mockReturnValue({ menuBarUnreadDisplay: 'dots' });
+      mockLoadSettings.mockReturnValue({ menuBarUnreadDisplay: 'dots' });
       updateTrayData(accounts, 2);
 
       expect(mockPushTray).toHaveBeenCalledTimes(2);
@@ -98,7 +96,7 @@ describe('Tray update and verification code deduplication', () => {
     });
 
     it('pushes when isOffline or isRestricted changes', () => {
-      createTray(noop);
+      createTray(noop, mockSettings);
       updateTrayData(accounts, 2, { isOffline: true });
       updateTrayData(accounts, 2, { isOffline: true, isRestricted: true });
 
@@ -114,7 +112,7 @@ describe('Tray update and verification code deduplication', () => {
     });
 
     it('forgets the cached payload on destroyTray so a rebuilt item is pushed to', () => {
-      createTray(noop);
+      createTray(noop, mockSettings);
       updateTrayData(accounts, 2);
       expect(mockPushTray).toHaveBeenCalledTimes(1);
 
@@ -122,14 +120,14 @@ describe('Tray update and verification code deduplication', () => {
       expect(mockHideTray).toHaveBeenCalled();
       vi.clearAllMocks();
 
-      createTray(noop);
+      createTray(noop, mockSettings);
       updateTrayData(accounts, 2);
       expect(mockPushTray).toHaveBeenCalledTimes(1);
     });
 
     it("hands the popover's events to the caller as (method, params)", () => {
       const seen: [string, unknown][] = [];
-      createTray((method, params) => seen.push([method, params]));
+      createTray((method, params) => seen.push([method, params]), mockSettings);
 
       const onEvent = mockShowTray.mock.calls.at(-1)?.[0] as (
         method: string,
@@ -142,7 +140,7 @@ describe('Tray update and verification code deduplication', () => {
 
     it('creates no item when the addon cannot draw one', () => {
       mockShowTray.mockReturnValue(false);
-      createTray(noop);
+      createTray(noop, mockSettings);
       updateTrayData(accounts, 2);
 
       expect(mockPushTray).not.toHaveBeenCalled();
@@ -151,7 +149,7 @@ describe('Tray update and verification code deduplication', () => {
 
   describe('verification code deduplication', () => {
     it('dispatches the empty payload once and skips repeated empties', () => {
-      createTray(noop);
+      createTray(noop, mockSettings);
       updateVerificationCode(null);
       expect(mockPushVerificationCode).toHaveBeenCalledTimes(1);
       expect(mockPushVerificationCode).toHaveBeenLastCalledWith({});
@@ -162,7 +160,7 @@ describe('Tray update and verification code deduplication', () => {
     });
 
     it('dispatches when a code arrives and skips the identical one', () => {
-      createTray(noop);
+      createTray(noop, mockSettings);
       updateVerificationCode(null);
       updateVerificationCode(sampleCode);
 
@@ -177,7 +175,7 @@ describe('Tray update and verification code deduplication', () => {
     });
 
     it('dispatches when the code changes or clears', () => {
-      createTray(noop);
+      createTray(noop, mockSettings);
       updateVerificationCode(sampleCode);
       updateVerificationCode({ ...sampleCode, code: '654321' });
 

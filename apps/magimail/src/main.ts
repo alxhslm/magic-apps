@@ -191,6 +191,7 @@ import {
   handleTrayEvent,
   updateVerificationCode,
   type MenuBarEventHandlerDeps,
+  type MenuBarSettings,
 } from './menubar-manager.js';
 import { RECENT_TRAY_MESSAGES, type TrayMessageItem } from './tray-payload.js';
 import {
@@ -212,6 +213,8 @@ import {
 } from './quick-compose.js';
 
 let mainWindow: BaseWindow | null = null;
+
+const menuBarSettings: MenuBarSettings = { loadSettings };
 let findInPageController: FindInPageController | null = null;
 let isQuitting = false;
 /**
@@ -1326,7 +1329,7 @@ if (!hasLock) {
           }
           if (key === 'showMenuBarTray') {
             if (value && !isTrayCreated()) {
-              createTray(trayEvents);
+              createTray(trayEvents, menuBarSettings);
               const accounts = accountsManager?.getFocusedAccounts() || [];
               const total = calculateAggregateUnread(accounts);
               updateTrayData(accounts, total);
@@ -1605,7 +1608,7 @@ if (!hasLock) {
       }
       if (key === 'showMenuBarTray') {
         if (value && !isTrayCreated()) {
-          createTray(trayEvents);
+          createTray(trayEvents, menuBarSettings);
           const accounts = accountsManager?.getAccounts() || [];
           const total = calculateAggregateUnread(accounts);
           updateTrayData(accounts, total);
@@ -1687,7 +1690,7 @@ if (!hasLock) {
       const accounts = accountsManager?.getAccounts() || [];
       const totalUnread = calculateAggregateUnread(accounts);
       if (settings.showMenuBarTray) {
-        createTray(trayEvents);
+        createTray(trayEvents, menuBarSettings);
         updateTrayData(accounts, totalUnread);
       }
       refreshWidgetCache(accounts, totalUnread);

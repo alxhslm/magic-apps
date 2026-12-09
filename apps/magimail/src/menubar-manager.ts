@@ -1,5 +1,5 @@
 import { type AccountConfig } from '@magic-apps/core';
-import { loadSettings } from './settings-store.js';
+import type { AppSettings } from './settings-store.js';
 import {
   hideTray,
   pushTray,
@@ -19,7 +19,13 @@ import {
 
 const log = createLogger('MenuBar');
 
+/** Reads the settings, injected so the manager never reaches for the file itself. */
+export interface MenuBarSettings {
+  loadSettings: () => Pick<AppSettings, 'menuBarUnreadDisplay'>;
+}
+
 let trayCreated = false;
+let traySettings: MenuBarSettings | null = null;
 let cachedTrayData: {
   accounts: AccountConfig[];
   totalUnread: number;
@@ -40,8 +46,9 @@ let lastVerificationCodePayloadJson: string | null = null;
  * `onEvent` receives what the popover raises: a compose, a thread action, a request for
  * an account's messages.
  */
-export function createTray(onEvent: TrayEventHandler): void {
+export function createTray(onEvent: TrayEventHandler, settings: MenuBarSettings): void {
   if (trayCreated) return;
+  traySettings = settings;
 
   if (!showTray(onEvent)) {
     // Every later update returns early too, so the status item stays absent
@@ -58,15 +65,16 @@ export function createTray(onEvent: TrayEventHandler): void {
 export type TrayEventHandler = (method: string, params: Record<string, unknown>) => void;
 
 function sendTrayUpdate(
+  settings: MenuBarSettings,
   accounts: AccountConfig[],
   totalUnread: number,
   options?: { isOffline?: boolean; isRestricted?: boolean },
 ): void {
-  const settings = loadSettings();
+  const current = settings.loadSettings();
   const payload = buildTrayPayload({
     accounts,
     totalUnread,
-    unreadDisplay: settings.menuBarUnreadDisplay,
+    unreadDisplay: current.menuBarUnreadDisplay,
     isOffline: options?.isOffline ?? cachedTrayData.isOffline ?? false,
     isRestricted: options?.isRestricted ?? cachedTrayData.isRestricted ?? false,
   });
@@ -89,8 +97,8 @@ export function updateTrayData(
   const isRestricted = options?.isRestricted ?? cachedTrayData.isRestricted ?? false;
   cachedTrayData = { accounts, totalUnread, isOffline, isRestricted };
 
-  if (trayCreated) {
-    sendTrayUpdate(accounts, totalUnread, { isOffline, isRestricted });
+  if (trayCreated && traySettings) {
+    sendTrayUpdate(traySettings, accounts, totalUnread, { isOffline, isRestricted });
   }
 }
 

@@ -27,21 +27,25 @@ vi.mock('../src/native-addon.js', () => ({
   hideTray: () => mockHideTray(),
 }));
 
-vi.mock('../src/settings-store.js', () => ({
-  loadSettings: () => mockLoadSettings(),
-  saveSetting: (...args: unknown[]) => mockSaveSetting(...args),
-}));
-
 const mockLog = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 
 vi.mock('@magic-apps/core/logger', () => ({ createLogger: () => mockLog }));
 
 const mockBuildWidgetCache = vi.fn().mockReturnValue({ updatedAt: 0, events: [], densityDots: {} });
+const mockWriteWidgetCache = vi.fn().mockReturnValue(false);
+const mockReloadNativeWidgets = vi.fn();
+const mockAppGroupContainerPath = vi.fn().mockReturnValue(null);
 
-vi.mock('../src/widget-cache.js', () => ({
-  buildWidgetCache: (...args: unknown[]) => mockBuildWidgetCache(...args),
-  writeWidgetCache: () => false,
-}));
+const mockSettings = {
+  loadSettings: mockLoadSettings,
+  saveSetting: mockSaveSetting,
+};
+const mockWidgetCache = {
+  buildWidgetCache: mockBuildWidgetCache,
+  writeWidgetCache: mockWriteWidgetCache,
+  reloadNativeWidgets: mockReloadNativeWidgets,
+  appGroupContainerPath: mockAppGroupContainerPath,
+};
 
 const { MenuBarManager } = await import('../src/menubar-manager.js');
 
@@ -91,6 +95,8 @@ describe('MenuBarManager', () => {
       () => mockWindow as never,
       () => mockAccountsManager as never,
       () => mockCalendarService as never,
+      mockSettings,
+      mockWidgetCache,
       mockOnNewEvent,
       mockOnOpenSettings,
       mockOnOpenApp,
@@ -212,6 +218,8 @@ describe('MenuBarManager', () => {
       () => null,
       () => null,
       () => null,
+      mockSettings,
+      mockWidgetCache,
       mockOnNewEvent,
       mockOnOpenSettings,
       mockOnOpenApp,
@@ -234,6 +242,8 @@ describe('MenuBarManager', () => {
       () => null,
       () => null,
       () => null,
+      mockSettings,
+      mockWidgetCache,
       mockOnNewEvent,
       mockOnOpenSettings,
       mockOnOpenApp,
@@ -814,6 +824,8 @@ describe('MenuBarManager', () => {
       () => mockWindow as never,
       () => mockAccountsManager as never,
       () => null as never,
+      mockSettings,
+      mockWidgetCache,
       mockOnNewEvent,
       mockOnOpenSettings,
       mockOnOpenApp,
@@ -1158,6 +1170,23 @@ describe('MenuBarManager', () => {
       manager.setAccountHealth('acc_work', 'ok');
 
       expect(mockPushTray.mock.calls.length).toBe(before);
+    });
+  });
+
+  describe('widget cache', () => {
+    it('reloads the widgets only when the snapshot was written', () => {
+      manager.createTray();
+
+      expect(mockWriteWidgetCache).toHaveBeenCalledWith(
+        expect.objectContaining({ updatedAt: 0 }),
+        mockAppGroupContainerPath,
+      );
+      expect(mockReloadNativeWidgets).not.toHaveBeenCalled();
+
+      mockWriteWidgetCache.mockReturnValueOnce(true);
+      manager.pushUpdate();
+
+      expect(mockReloadNativeWidgets).toHaveBeenCalledTimes(1);
     });
   });
 
