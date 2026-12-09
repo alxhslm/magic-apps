@@ -301,15 +301,15 @@ an extension fails the job instead of packaging with a warning and reporting suc
 packages both apps' unpacked bundles on every push to `main` on GitHub-hosted macOS (`macos-latest`).
 Because CI runners have no Apple certificates installed, `build.yml` passes `--adhoc` so the job
 proves every native artefact compiles and assembles cleanly without requiring developer credentials.
-The compile-only Swift check in `ci.yml` also runs on GitHub-hosted macOS. The workflows, their triggers
+The compile-only Swift checks in `ci.yml` also run on GitHub-hosted macOS. The workflows, their triggers
 and what each step does are in [`../developer-guidelines/ci.md`](../developer-guidelines/ci.md).
 
 ### Compile-only extension check
 
-`check-swift` in `ci.yml` runs each extension's own `build.sh` with `MAGIC_SUITE_COMPILE_ONLY=1`,
-which stops the script once the `.appex` is assembled and before it stamps a bundle version and
-signs. Stamping needs `node` and signing needs a certificate in an unlocked keychain, and neither
-answers the only question a pull request is asking, which is whether the Swift still compiles. The
-`.appex` left in `.build/release` is unsigned and must not be installed; `build-app.sh` rebuilds and
-signs it before packaging. Running the real script rather than a bare `xcodebuild` keeps the two
-compiles the same compile.
+`check-swift-magimail` and `check-swift-magical` in `ci.yml` run each extension's own `build.sh` with
+`MAGIC_SUITE_COMPILE_ONLY=1`, which stops the script once the `.appex` is assembled and before it
+stamps a bundle version and signs. Stamping needs `node` and signing needs a certificate in an
+unlocked keychain, and neither answers the only question a pull request is asking, which is whether
+the Swift still compiles. The `.appex` left in `.build/debug` is unsigned and must not be installed;
+`build-app.sh` rebuilds and signs it before packaging. Running the real script rather than a bare
+`xcodebuild` keeps CI on the same build path as packaging.

@@ -92,8 +92,8 @@ rules apply to the repository owner: nothing reaches `main` except through a pul
 
 `CI Complete` is a gate job that needs every other job in `ci.yml` and fails if any of them
 failed or was cancelled. It is the only required check because GitHub cannot require a job that a
-path filter skips: requiring `Check Swift` would block a docs-only pull request on a check that
-never starts. The gate always runs, so it reports on every pull request, and `skipped` counts as
+path filter skips: requiring `Check Swift (Magimail)` would block a docs-only pull request on a check
+that never starts. The gate always runs, so it reports on every pull request, and `skipped` counts as
 passing there.
 
 The PR title becomes the squash commit subject and the PR body becomes its message, so both are

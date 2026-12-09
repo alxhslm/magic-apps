@@ -150,13 +150,18 @@ jobs:
       - name: Run unit tests
         run: pnpm test
 
-  check-swift:
-    name: Check Swift (build, format)
+  # The Swift checks are three jobs rather than one. They share nothing but a
+  # checkout: the shared packages, Magimail and Magical compile disjoint source
+  # trees. Run serially in one job, a pull request touching Swift waited up to
+  # eight minutes for four minutes of compiling, because each SPM package root
+  # and each xcodebuild started from cold. macOS minutes are free on a public
+  # repository, so the extra jobs cost concurrency slots and no billing.
+  check-swift-format:
+    name: Check Swift (format, shared packages)
     runs-on: macos-latest
     if: needs.changes.outputs.magimail_native == 'true' || needs.changes.outputs.magical_native == 'true' || github.event_name == 'workflow_dispatch'
     needs: changes
     steps:
-      # GitHub-hosted: the only macOS job a pull request triggers.
       - name: Checkout repository
         uses: actions/checkout@v7
 
@@ -184,6 +189,22 @@ jobs:
             apps/magical/widgets apps/magical/app-intents-extension \
             packages/swift-rpc packages/swift-native packages/swift-notifications packages/swift-brand packages/swift-ui
 
+      # Each package resolves and compiles its dependencies into its own .build,
+      # so these three caches are separate for the same reason the app jobs are.
+      # The key hashes the sources, so a restored cache is only ever the last
+      # build of this code; restore-keys keeps the dependency graph warm when a
+      # source file changed, and SPM then recompiles just that.
+      - name: Restore shared package build caches
+        uses: actions/cache@v4
+        with:
+          path: |
+            packages/swift-rpc/.build
+            packages/swift-brand/.build
+            packages/swift-ui/.build
+          key: swift-shared-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/swift-rpc/Package.swift', 'packages/swift-rpc/Sources/**', 'packages/swift-brand/Package.swift', 'packages/swift-brand/Sources/**', 'packages/swift-ui/Package.swift', 'packages/swift-ui/Sources/**') }}
+          restore-keys: |
+            swift-shared-${{ runner.os }}-${{ runner.arch }}-
+
       - name: Test HelperRPC
         run: cd packages/swift-rpc && swift test
 
@@ -193,16 +214,47 @@ jobs:
       - name: Test HelperUI
         run: cd packages/swift-ui && swift test
 
+  check-swift-magimail:
+    name: Check Swift (Magimail)
+    runs-on: macos-latest
+    if: needs.changes.outputs.magimail_native == 'true' || github.event_name == 'workflow_dispatch'
+    needs: changes
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # A root SPM package compiles its path dependencies into its own .build, so
+      # the helper and the toolbar each keep a full copy of the shared packages
+      # and each needs its own cache. Both cache steps run before anything
+      # builds, so `.build` is absent from the workspace when a key is hashed.
+      - name: Restore helper and toolbar build caches
+        uses: actions/cache@v4
+        with:
+          path: |
+            apps/magimail/swift/.build
+            apps/magimail/native/.build
+          key: swift-magimail-spm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/magimail/swift/**', 'apps/magimail/native/**', 'packages/swift-rpc/Sources/**', 'packages/swift-notifications/Sources/**', 'packages/swift-brand/Sources/**', 'packages/swift-ui/Sources/**', 'packages/swift-native/Sources/**', 'packages/swift-rpc/Package.swift', 'packages/swift-notifications/Package.swift', 'packages/swift-brand/Package.swift', 'packages/swift-ui/Package.swift', 'packages/swift-native/Package.swift') }}
+          restore-keys: |
+            swift-magimail-spm-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Restore extension build caches
+        uses: actions/cache@v4
+        with:
+          path: |
+            apps/magimail/share-extension/.build
+            apps/magimail/widgets/.build
+            apps/magimail/app-intents-extension/.build
+          key: swift-magimail-appex-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/magimail/share-extension/**', 'apps/magimail/widgets/**', 'apps/magimail/app-intents-extension/**', 'packages/swift-brand/Sources/**', 'packages/swift-ui/Sources/**') }}
+          restore-keys: |
+            swift-magimail-appex-${{ runner.os }}-${{ runner.arch }}-
+
       - name: Build Magimail Swift helper
-        if: needs.changes.outputs.magimail_native == 'true' || github.event_name == 'workflow_dispatch'
         run: cd apps/magimail/swift && swift build
 
       - name: Test Magimail Swift helper
-        if: needs.changes.outputs.magimail_native == 'true' || github.event_name == 'workflow_dispatch'
         run: cd apps/magimail/swift && swift test
 
       - name: Build Magimail native toolbar
-        if: needs.changes.outputs.magimail_native == 'true' || github.event_name == 'workflow_dispatch'
         run: cd apps/magimail/native && swift build
 
       # Each extension goes through its own build.sh, so what CI compiles is
@@ -210,59 +262,88 @@ jobs:
       # before it stamps a bundle version and codesigns: a pull request has no
       # certificate to sign with, and neither step says anything about whether
       # the Swift still builds.
+      #
+      # Debug, not Release: -O roughly doubles the compile and says nothing about
+      # whether the Swift typechecks. No extension source branches on DEBUG, so
+      # Debug compiles the same code, and build-app.sh still builds every
+      # extension in Release on the push to main that packages both apps. The
+      # helper is already checked in Debug here for the same reason.
       - name: Build Magimail Share extension
-        if: needs.changes.outputs.magimail_native == 'true' || github.event_name == 'workflow_dispatch'
         env:
           MAGIC_SUITE_COMPILE_ONLY: '1'
-        run: cd apps/magimail/share-extension && ./build.sh release
+        run: cd apps/magimail/share-extension && ./build.sh debug
 
       - name: Build Magimail widget extension
-        if: needs.changes.outputs.magimail_native == 'true' || github.event_name == 'workflow_dispatch'
         env:
           MAGIC_SUITE_COMPILE_ONLY: '1'
-        run: cd apps/magimail/widgets && ./build.sh release
+        run: cd apps/magimail/widgets && ./build.sh debug
 
       - name: Build Magimail App Intents extension
-        if: needs.changes.outputs.magimail_native == 'true' || github.event_name == 'workflow_dispatch'
         env:
           MAGIC_SUITE_COMPILE_ONLY: '1'
-        run: cd apps/magimail/app-intents-extension && ./build.sh release
+        run: cd apps/magimail/app-intents-extension && ./build.sh debug
 
       # The build above only compiles the extension. This actually runs its `appContext`,
       # where a notification predicate traps inside App Intents — a failure no compile,
       # lint or source grep can see.
       - name: Test Magimail Focus Filter appContext
-        if: needs.changes.outputs.magimail_native == 'true' || github.event_name == 'workflow_dispatch'
         run: node tools/test-focus-filter-appcontext.mjs magimail
 
+  check-swift-magical:
+    name: Check Swift (Magical)
+    runs-on: macos-latest
+    if: needs.changes.outputs.magical_native == 'true' || github.event_name == 'workflow_dispatch'
+    needs: changes
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # See the Magimail job: one cache per root package, restored before any
+      # build so `.build` is absent when the key is hashed.
+      - name: Restore helper and toolbar build caches
+        uses: actions/cache@v4
+        with:
+          path: |
+            apps/magical/swift/.build
+            apps/magical/native/.build
+          key: swift-magical-spm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/magical/swift/**', 'apps/magical/native/**', 'packages/swift-rpc/Sources/**', 'packages/swift-notifications/Sources/**', 'packages/swift-brand/Sources/**', 'packages/swift-ui/Sources/**', 'packages/swift-native/Sources/**', 'packages/swift-rpc/Package.swift', 'packages/swift-notifications/Package.swift', 'packages/swift-brand/Package.swift', 'packages/swift-ui/Package.swift', 'packages/swift-native/Package.swift') }}
+          restore-keys: |
+            swift-magical-spm-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Restore extension build caches
+        uses: actions/cache@v4
+        with:
+          path: |
+            apps/magical/widgets/.build
+            apps/magical/app-intents-extension/.build
+          key: swift-magical-appex-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/magical/widgets/**', 'apps/magical/app-intents-extension/**', 'packages/swift-brand/Sources/**', 'packages/swift-ui/Sources/**') }}
+          restore-keys: |
+            swift-magical-appex-${{ runner.os }}-${{ runner.arch }}-
+
       - name: Build Magical Swift helper
-        if: needs.changes.outputs.magical_native == 'true' || github.event_name == 'workflow_dispatch'
         run: cd apps/magical/swift && swift build
 
       - name: Test Magical Swift helper
-        if: needs.changes.outputs.magical_native == 'true' || github.event_name == 'workflow_dispatch'
         run: cd apps/magical/swift && swift test
 
       - name: Build Magical native toolbar
-        if: needs.changes.outputs.magical_native == 'true' || github.event_name == 'workflow_dispatch'
         run: cd apps/magical/native && swift build
 
+      # See the Magimail job: Debug compiles the same source as Release without
+      # the optimisation pass this check has no use for.
       - name: Build Magical widget extension
-        if: needs.changes.outputs.magical_native == 'true' || github.event_name == 'workflow_dispatch'
         env:
           MAGIC_SUITE_COMPILE_ONLY: '1'
-        run: cd apps/magical/widgets && ./build.sh release
+        run: cd apps/magical/widgets && ./build.sh debug
 
       - name: Build Magical App Intents extension
-        if: needs.changes.outputs.magical_native == 'true' || github.event_name == 'workflow_dispatch'
         env:
           MAGIC_SUITE_COMPILE_ONLY: '1'
-        run: cd apps/magical/app-intents-extension && ./build.sh release
+        run: cd apps/magical/app-intents-extension && ./build.sh debug
 
       # See the Magimail step above: compiling the extension cannot show a trap inside
       # `appContext`.
       - name: Test Magical Focus Filter appContext
-        if: needs.changes.outputs.magical_native == 'true' || github.event_name == 'workflow_dispatch'
         run: node tools/test-focus-filter-appcontext.mjs magical
 
   # The single status check `main` requires. A required check has to report on
@@ -273,12 +354,20 @@ jobs:
   ci-complete:
     name: CI Complete
     runs-on: ubuntu-latest
-    needs: [changes, check-format, check-ts, check-swift]
+    needs:
+      [
+        changes,
+        check-format,
+        check-ts,
+        check-swift-format,
+        check-swift-magimail,
+        check-swift-magical,
+      ]
     if: always()
     steps:
       - name: Fail if any job failed or was cancelled
         env:
-          RESULTS: changes=${{ needs.changes.result }} check-format=${{ needs.check-format.result }} check-ts=${{ needs.check-ts.result }} check-swift=${{ needs.check-swift.result }}
+          RESULTS: changes=${{ needs.changes.result }} check-format=${{ needs.check-format.result }} check-ts=${{ needs.check-ts.result }} check-swift-format=${{ needs.check-swift-format.result }} check-swift-magimail=${{ needs.check-swift-magimail.result }} check-swift-magical=${{ needs.check-swift-magical.result }}
         run: |
           echo "$RESULTS" | tr ' ' '\n'
           # `changes` runs path filtering so downstream jobs are accurately gated.
