@@ -1707,6 +1707,7 @@ function createWindow(
   sidebarManager = new SidebarManager(
     () => mainWindow,
     () => accounts,
+    { loadSettings, saveSetting },
     () => calendarService,
   );
   sidebarManager.onFilterChanged = pushFilterStateToSurfaces;

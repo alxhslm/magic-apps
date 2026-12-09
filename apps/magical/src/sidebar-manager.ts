@@ -1,7 +1,7 @@
 import { BaseWindow } from 'electron';
 import { createLogger } from '@magic-apps/core/logger';
 import { loadAddon } from './native-addon.js';
-import { loadSettings, saveSetting, type CalendarRef } from './settings-store.js';
+import { type CalendarRef, type MagicalSettings } from './settings-store.js';
 import { loadAccounts, type CalendarAccount } from './accounts.js';
 import type { NormalizedCalendarEvent } from './calendar-decoder.js';
 import {
@@ -18,6 +18,12 @@ import { CALENDAR_MIN_HEIGHT, windowMinWidth } from './window-layout.js';
 import { GCAL_SCROLL_TO_HOUR_CHANNEL } from './constants.js';
 
 const log = createLogger('SidebarManager');
+
+/** The slice of the settings store the sidebar needs, injected so tests can supply their own. */
+export interface SidebarSettingsStore {
+  loadSettings: () => MagicalSettings;
+  saveSetting: <K extends keyof MagicalSettings>(key: K, value: MagicalSettings[K]) => void;
+}
 
 export class SidebarManager {
   private attachedWindow: BaseWindow | null = null;
@@ -49,9 +55,10 @@ export class SidebarManager {
   constructor(
     private readonly getMainWindow: () => BaseWindow | null,
     private readonly getAccountsManager: () => AccountsManager | null,
+    private readonly settingsStore: SidebarSettingsStore,
     private readonly getCalendarService?: () => CalendarService | null | undefined,
   ) {
-    const settings = loadSettings();
+    const settings = this.settingsStore.loadSettings();
     this.isVisible = settings.sidebarVisible ?? true;
     this.activeTimeframe = settings.lastTimeframe ?? 'day';
     this.activeDateStr = settings.lastDateStr;
@@ -79,7 +86,7 @@ export class SidebarManager {
     try {
       const addon = loadAddon();
       const handle = window.getNativeWindowHandle();
-      const settings = loadSettings();
+      const settings = this.settingsStore.loadSettings();
       addon.sidebarAttach?.(handle);
       addon.sidebarSetVisible?.(this.isVisible, false);
       addon.sidebarSetViewMode?.(
@@ -96,7 +103,7 @@ export class SidebarManager {
 
   public toggleSidebar(): void {
     this.isVisible = !this.isVisible;
-    saveSetting('sidebarVisible', this.isVisible);
+    this.settingsStore.saveSetting('sidebarVisible', this.isVisible);
 
     let targetWindowWidth = 0;
     let handledByAddon = false;
@@ -142,7 +149,7 @@ export class SidebarManager {
   public setVisible(visible: boolean): void {
     if (this.isVisible === visible) return;
     this.isVisible = visible;
-    saveSetting('sidebarVisible', this.isVisible);
+    this.settingsStore.saveSetting('sidebarVisible', this.isVisible);
 
     let targetWindowWidth = 0;
     let handledByAddon = false;
@@ -226,8 +233,8 @@ export class SidebarManager {
     );
     this.activeTimeframe = timeframe;
     this.activeDateStr = dateStr;
-    saveSetting('lastTimeframe', timeframe);
-    if (dateStr) saveSetting('lastDateStr', dateStr);
+    this.settingsStore.saveSetting('lastTimeframe', timeframe);
+    if (dateStr) this.settingsStore.saveSetting('lastDateStr', dateStr);
     try {
       loadAddon().sidebarSetViewMode?.(timeframe, dateStr, this.activeFirstWeekday);
     } catch (err) {
@@ -245,21 +252,26 @@ export class SidebarManager {
   private resolveFirstWeekday(): number | undefined {
     if (this.activeFirstWeekday !== undefined) return this.activeFirstWeekday;
     const accountId =
-      this.getAccountsManager?.()?.getActiveAccountId?.() ?? loadSettings().lastActiveAccountId;
+      this.getAccountsManager?.()?.getActiveAccountId?.() ??
+      this.settingsStore.loadSettings().lastActiveAccountId;
     if (!accountId) return undefined;
     // A settings file written before this key existed has no entry for anyone, and the
     // caller reads undefined as "this account has never reported one".
-    return (loadSettings().firstWeekdayByAccount ?? {})[accountId];
+    return (this.settingsStore.loadSettings().firstWeekdayByAccount ?? {})[accountId];
   }
 
   /** Writes a reported weekday back to settings, so the next first frame already knows it. */
   private rememberFirstWeekday(firstWeekday: number): void {
     const accountId =
-      this.getAccountsManager?.()?.getActiveAccountId?.() ?? loadSettings().lastActiveAccountId;
+      this.getAccountsManager?.()?.getActiveAccountId?.() ??
+      this.settingsStore.loadSettings().lastActiveAccountId;
     if (!accountId) return;
-    const stored = loadSettings().firstWeekdayByAccount ?? {};
+    const stored = this.settingsStore.loadSettings().firstWeekdayByAccount ?? {};
     if (stored[accountId] === firstWeekday) return;
-    saveSetting('firstWeekdayByAccount', { ...stored, [accountId]: firstWeekday });
+    this.settingsStore.saveSetting('firstWeekdayByAccount', {
+      ...stored,
+      [accountId]: firstWeekday,
+    });
   }
 
   public setTransparency(transparent: boolean, isDark: boolean): void {
@@ -420,9 +432,9 @@ export class SidebarManager {
                   calendarId: canonicaliseCalendarId(ref.calendarId),
                 }))
             : [];
-          saveSetting('hiddenCalendars', hidden);
-          const revision = (loadSettings().hiddenCalendarsRevision ?? 0) + 1;
-          saveSetting('hiddenCalendarsRevision', revision);
+          this.settingsStore.saveSetting('hiddenCalendars', hidden);
+          const revision = (this.settingsStore.loadSettings().hiddenCalendarsRevision ?? 0) + 1;
+          this.settingsStore.saveSetting('hiddenCalendarsRevision', revision);
           log.info(`${hidden.length} calendar(s) hidden via sidebar (revision ${revision})`);
           this.onFilterChanged?.();
         } catch (err) {
@@ -434,7 +446,7 @@ export class SidebarManager {
       case 'sidebarSetShowCompletedTasks': {
         const show = value === 'true';
         log.info(`Show completed tasks changed via sidebar: ${show}`);
-        saveSetting('showCompletedTasks', show);
+        this.settingsStore.saveSetting('showCompletedTasks', show);
         this.onFilterChanged?.();
         break;
       }
@@ -489,7 +501,7 @@ export class SidebarManager {
     try {
       const addon = loadAddon();
       if (!addon.sidebarUpdateData) return;
-      const settings = loadSettings();
+      const settings = this.settingsStore.loadSettings();
       addon.sidebarUpdateData(
         JSON.stringify({
           hiddenCalendars: (settings.hiddenCalendars ?? []).map((c) => ({
@@ -510,7 +522,7 @@ export class SidebarManager {
       const addon = loadAddon();
       if (!addon.sidebarUpdateData) return;
 
-      const settings = loadSettings();
+      const settings = this.settingsStore.loadSettings();
       const hiddenCalendars = (settings.hiddenCalendars ?? []).map((c) => ({
         accountId: c.accountId,
         calendarId: canonicaliseCalendarId(c.calendarId),
