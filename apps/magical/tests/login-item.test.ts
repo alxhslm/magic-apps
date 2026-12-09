@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { app } from 'electron';
 import { isOpenAtLogin, applyLaunchAtLogin, reconcileLaunchAtLogin } from '../src/login-item.js';
-import { loadSettings, saveSetting } from '../src/settings-store.js';
 
 vi.mock('electron', () => ({
   app: {
@@ -11,19 +10,22 @@ vi.mock('electron', () => ({
   },
 }));
 
-vi.mock('../src/settings-store.js', () => ({
-  loadSettings: vi.fn(),
-  saveSetting: vi.fn(),
-}));
-
 function osSays(openAtLogin: boolean) {
   vi.mocked(app.getLoginItemSettings).mockReturnValue({
     openAtLogin,
   } as ReturnType<typeof app.getLoginItemSettings>);
 }
 
+// The store is a parameter of reconcileLaunchAtLogin, so the fake is passed in rather
+// than stubbing the module.
+let storedLaunchAtLogin = false;
+const settingsStore = {
+  loadSettings: () => ({ launchAtLogin: storedLaunchAtLogin }),
+  saveSetting: vi.fn(),
+};
+
 function storedSays(launchAtLogin: boolean) {
-  vi.mocked(loadSettings).mockReturnValue({ launchAtLogin } as ReturnType<typeof loadSettings>);
+  storedLaunchAtLogin = launchAtLogin;
 }
 
 /**
@@ -72,10 +74,10 @@ describe('Launch at login', () => {
 
     expect(isOpenAtLogin()).toBe(false);
     applyLaunchAtLogin(true);
-    expect(reconcileLaunchAtLogin()).toBe(false);
+    expect(reconcileLaunchAtLogin(settingsStore)).toBe(false);
 
     expect(app.setLoginItemSettings).not.toHaveBeenCalled();
-    expect(saveSetting).not.toHaveBeenCalled();
+    expect(settingsStore.saveSetting).not.toHaveBeenCalled();
   });
 
   describe('startup reconciliation', () => {
@@ -83,31 +85,31 @@ describe('Launch at login', () => {
       storedSays(true);
       osSays(true);
 
-      expect(reconcileLaunchAtLogin()).toBe(true);
-      expect(saveSetting).not.toHaveBeenCalled();
+      expect(reconcileLaunchAtLogin(settingsStore)).toBe(true);
+      expect(settingsStore.saveSetting).not.toHaveBeenCalled();
     });
 
     it('adopts the OS value when the user removed the login item externally', () => {
       storedSays(true);
       osSays(false);
 
-      expect(reconcileLaunchAtLogin()).toBe(false);
-      expect(saveSetting).toHaveBeenCalledWith('launchAtLogin', false);
+      expect(reconcileLaunchAtLogin(settingsStore)).toBe(false);
+      expect(settingsStore.saveSetting).toHaveBeenCalledWith('launchAtLogin', false);
     });
 
     it('adopts the OS value when the login item was added externally', () => {
       storedSays(false);
       osSays(true);
 
-      expect(reconcileLaunchAtLogin()).toBe(true);
-      expect(saveSetting).toHaveBeenCalledWith('launchAtLogin', true);
+      expect(reconcileLaunchAtLogin(settingsStore)).toBe(true);
+      expect(settingsStore.saveSetting).toHaveBeenCalledWith('launchAtLogin', true);
     });
 
     it('never writes the stored value back to the OS', () => {
       storedSays(true);
       osSays(false);
 
-      reconcileLaunchAtLogin();
+      reconcileLaunchAtLogin(settingsStore);
       expect(app.setLoginItemSettings).not.toHaveBeenCalled();
     });
   });

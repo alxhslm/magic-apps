@@ -1,12 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { chooseEventAccount } from '../src/account-picker.js';
+import { chooseEventAccount, setAccountPickerSettingsStore } from '../src/account-picker.js';
 import { dialog } from 'electron';
 
+// The picker reads settings through an injected store, so the fake is supplied rather
+// than stubbing the module.
 const addEventAccountPicker = { value: 'active' as 'active' | 'ask' };
-
-vi.mock('../src/settings-store.js', () => ({
-  loadSettings: vi.fn(() => ({ addEventAccountPicker: addEventAccountPicker.value })),
-}));
+setAccountPickerSettingsStore({
+  loadSettings: () => ({ addEventAccountPicker: addEventAccountPicker.value }),
+});
 
 vi.mock('electron', () => ({
   dialog: {

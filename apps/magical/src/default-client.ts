@@ -1,10 +1,16 @@
 import { dialog, type BaseWindow } from 'electron';
 import { createLogger } from '@magic-apps/core/logger';
 import { isHelperAvailable, sendToHelper } from './swift-helper.js';
-import { loadSettings, saveSetting } from './settings-store.js';
+import type { MagicalSettings } from './settings-store.js';
 import { uiString } from './strings.js';
 
 const log = createLogger('DefaultClient');
+
+/** The slice of the settings store the launch prompt needs, injected so tests can supply their own. */
+export interface DefaultClientSettingsStore {
+  loadSettings: () => Pick<MagicalSettings, 'askAboutDefaultCalendarApp'>;
+  saveSetting: (key: 'askAboutDefaultCalendarApp', value: boolean) => void;
+}
 
 /**
  * default-client.ts
@@ -135,8 +141,11 @@ export async function promptSetAsDefault(parentWindow: BaseWindow | null): Promi
  * Three answers rather than two. "Not Now" leaves the question open for next launch;
  * "Don't Ask Again" closes it for good, and is the reason this cannot be a plain confirm.
  */
-export async function offerToBecomeDefault(parentWindow: BaseWindow | null): Promise<void> {
-  if (!loadSettings().askAboutDefaultCalendarApp) return;
+export async function offerToBecomeDefault(
+  parentWindow: BaseWindow | null,
+  settingsStore: DefaultClientSettingsStore,
+): Promise<void> {
+  if (!settingsStore.loadSettings().askAboutDefaultCalendarApp) return;
 
   const report = await queryHandlers();
   if (!report?.canClaim) return;
@@ -166,5 +175,5 @@ export async function offerToBecomeDefault(parentWindow: BaseWindow | null): Pro
     : await dialog.showMessageBox(options);
 
   if (response === 0) await claimDefault('ics');
-  else if (response === 2) saveSetting('askAboutDefaultCalendarApp', false);
+  else if (response === 2) settingsStore.saveSetting('askAboutDefaultCalendarApp', false);
 }

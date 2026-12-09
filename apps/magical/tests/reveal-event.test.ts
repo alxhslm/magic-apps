@@ -36,17 +36,6 @@ vi.mock('electron', () => ({
   },
 }));
 
-vi.mock('../src/settings-store.js', () => ({
-  loadSettings: vi.fn(() => ({
-    theme: 'system',
-    transparentBackground: true,
-    hideSidebar: false,
-    addEventAccountPicker: 'active',
-    inactiveAccountSuspendMinutes: 5,
-  })),
-  SUSPEND_NEVER: 0,
-}));
-
 const mockWindow = {
   getContentSize: () => [1000, 800],
   on: vi.fn(),

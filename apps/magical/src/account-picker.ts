@@ -1,7 +1,7 @@
 import { dialog, type BaseWindow } from 'electron';
 import type { CalendarAccount } from './accounts.js';
 import type { AccountsManager } from './accounts-manager.js';
-import { loadSettings } from './settings-store.js';
+import type { MagicalSettings } from './settings-store.js';
 import { uiString } from './strings.js';
 
 export interface EventAccountOptions {
@@ -26,6 +26,18 @@ export interface EventAccountOptions {
    * Finder or Mail has no account on screen to have been the one meant.
    */
   forceAsk?: boolean;
+}
+
+/** The slice of the settings store the picker needs, injected so tests can supply their own. */
+export interface AccountPickerSettingsStore {
+  loadSettings: () => Pick<MagicalSettings, 'addEventAccountPicker'>;
+}
+
+let settingsStore: AccountPickerSettingsStore | null = null;
+
+/** Wires the real settings store; called once from `main.ts` before the first picker. */
+export function setAccountPickerSettingsStore(store: AccountPickerSettingsStore): void {
+  settingsStore = store;
 }
 
 /**
@@ -54,7 +66,7 @@ export async function chooseEventAccount(
     if (fromMainWindow) return active;
     // Off the window the setting settles it: "Use active account" still stands in for an
     // answer, "Always ask" opens the picker.
-    if (loadSettings().addEventAccountPicker === 'active') return active;
+    if (settingsStore?.loadSettings().addEventAccountPicker === 'active') return active;
   }
 
   const parent = parentWindow && !parentWindow.isDestroyed() ? parentWindow : null;

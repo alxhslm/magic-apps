@@ -55,16 +55,6 @@ vi.mock('electron', () => ({
   session: {},
 }));
 
-vi.mock('../src/settings-store', () => ({
-  loadSettings: () => ({
-    meetingAlertsEnabled: true,
-    meetingAlertLeadMinutes: 5,
-    alwaysJoinInBrowser: false,
-    dockBadgeMode: 'allPending',
-    disabledAlertCalendarIds: [],
-  }),
-}));
-
 vi.mock('../src/dock', () => ({ updateDockBadge: vi.fn() }));
 vi.mock('../src/native-handlers', () => ({ hasApplicationForUrl: () => true }));
 vi.mock('../src/native-toolbar', () => ({ updateNativeToolbarInvites: vi.fn() }));

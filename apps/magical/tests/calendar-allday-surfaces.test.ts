@@ -73,22 +73,6 @@ vi.mock('electron', () => ({
   }),
 }));
 
-vi.mock('../src/settings-store.js', () => ({
-  SUSPEND_NEVER: 0,
-  loadSettings: () => ({
-    meetingAlertsEnabled: true,
-    meetingAlertLeadMinutes: 5,
-    alwaysJoinInBrowser: false,
-    dockBadgeMode: 'allPending',
-    disabledAlertCalendarIds: [],
-    theme: 'system',
-    transparentBackground: true,
-    hideSidebar: false,
-    addEventAccountPicker: 'active',
-    inactiveAccountSuspendMinutes: 5,
-  }),
-}));
-
 vi.mock('../src/dock.js', () => ({ updateDockBadge: vi.fn() }));
 vi.mock('../src/native-handlers.js', () => ({ hasApplicationForUrl: () => true }));
 vi.mock('../src/native-toolbar.js', () => ({ updateNativeToolbarInvites: vi.fn() }));
