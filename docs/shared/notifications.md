@@ -27,8 +27,9 @@ before the first banner. Electron reports no result to JavaScript, so a banner p
 answers is lost.
 
 A denial cannot be undone from inside the app: macOS never prompts twice. The Notifications pane in
-Settings carries a line pointing at **System Settings > Notifications**, the only place the setting
-can be changed. The app cannot read the permission state, so the line is always there.
+Settings carries a **Permissions** line linking straight to the app's page under **System Settings >
+Notifications**, the only place the setting can be changed. The app cannot read the permission state,
+so the line is always there.
 
 ## The page cannot post notifications
 

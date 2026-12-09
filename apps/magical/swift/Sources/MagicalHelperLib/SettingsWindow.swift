@@ -139,7 +139,7 @@ struct NotificationsTab: View {
 
     var body: some View {
         Form {
-            NotificationHelpRow(appName: "Magical")
+            NotificationHelpRow(bundleId: "com.alexhaslam.magical")
 
             Section("Meeting alerts") {
                 Toggle("Alert me before meetings start", isOn: $model.meetingAlertsEnabled)

@@ -146,7 +146,7 @@ struct NotificationsTab: View {
 
     var body: some View {
         Form {
-            NotificationHelpRow(appName: "Magimail")
+            NotificationHelpRow(bundleId: "com.alexhaslam.magimail")
 
             Section("Category Notification Levels") {
                 notifPicker("Primary:", selection: $model.notifPrimary)

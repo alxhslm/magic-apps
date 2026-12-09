@@ -1,17 +1,17 @@
 import SwiftUI
 
-/// Points at the only place notification permission can be changed.
+/// Points at the app's own page in System Settings.
 public struct NotificationHelpRow: View {
-    private let appName: String
+    private let bundleId: String
 
-    public init(appName: String) {
-        self.appName = appName
+    public init(bundleId: String) {
+        self.bundleId = bundleId
     }
 
     public var body: some View {
-        Section("Permission") {
+        Section("Permissions") {
             Text(
-                "If notifications do not appear, enable \(appName) in System Settings > Notifications. [Open System Settings](x-apple.systempreferences:com.apple.Notifications-Settings.extension)"
+                "Notifications are configured in [System Settings](x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(bundleId))."
             )
         }
     }
