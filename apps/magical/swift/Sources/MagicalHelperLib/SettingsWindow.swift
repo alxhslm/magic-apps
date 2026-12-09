@@ -60,7 +60,7 @@ public enum SettingsWindow {
                         id: "notifications",
                         label: String(localized: "Notifications"),
                         icon: "bell",
-                        height: 550
+                        height: 600
                     ) {
                         NotificationsTab().environmentObject(model)
                     },
@@ -129,6 +129,15 @@ struct GeneralTab: View {
                 }
             }
         }
+    }
+}
+
+/// Renders the Notifications pane for the shots harness and local mockups.
+public struct MagicalNotificationsPreview: View {
+    public init() {}
+
+    public var body: some View {
+        NotificationsTab().environmentObject(SettingsModel.shared)
     }
 }
 

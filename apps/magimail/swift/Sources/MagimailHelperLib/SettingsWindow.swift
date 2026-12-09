@@ -139,6 +139,15 @@ struct GeneralTab: View {
     }
 }
 
+/// Renders the Notifications pane for the shots harness and local mockups.
+public struct MagimailNotificationsPreview: View {
+    public init() {}
+
+    public var body: some View {
+        NotificationsTab().environmentObject(SettingsModel.shared)
+    }
+}
+
 // MARK: - Notifications Tab
 
 struct NotificationsTab: View {
