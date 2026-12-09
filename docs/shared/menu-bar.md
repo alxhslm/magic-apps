@@ -20,13 +20,11 @@ flowchart LR
     Popover -->|setTrayCallback| Manager["menubar-manager"]
 ```
 
-**Which process creates the item is what macOS files it under.** Menu bar managers such as Bartender
-and Thaw key an app's items by bundle identifier, and on macOS 27 a status item made by a bare helper
-binary in `Contents/MacOS` is recorded as a path-keyed `adhocBinary` instead. It is missing from
-Bartender's layout list, or concealed by Thaw, with no setting that fixes it. The helper cannot be
-nested as an `.app` to dodge that: it shares the app's bundle identifier deliberately (see
-[`notifications.md`](notifications.md#bundle-identity)), and a nested bundle would be a second app
-called `MagimailHelper`.
+**Which process creates the item is what macOS files it under.** Menu bar managers key an app's items
+by bundle identifier, and macOS 27 records an item made by a bare helper binary in `Contents/MacOS` as
+a path-keyed `adhocBinary` instead, which they cannot match. The helper cannot be nested as an `.app`
+to dodge that: it shares the app's bundle identifier deliberately (see
+[`notifications.md`](notifications.md#bundle-identity)), and a nested bundle would be a second app.
 
 Opening the popover never waits on a request, because everything it shows arrives in the push. The
 helper no longer holds a tray at all, so a helper that is missing or has crashed, as it is under

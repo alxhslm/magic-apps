@@ -34,8 +34,7 @@ let lastVerificationCodePayloadJson: string | null = null;
  * Puts the item in the menu bar, drawn by this process.
  *
  * `onEvent` receives what the popover raises: a compose, a thread action, a request for
- * an account's messages. The item lives here so macOS attributes it to the app, which is
- * what menu bar managers key their layout on.
+ * an account's messages.
  */
 export function createTray(onEvent: TrayEventHandler): void {
   if (trayCreated) return;
@@ -247,7 +246,7 @@ export interface TrayEventHandlerDeps {
 export type MenuBarEventHandlerDeps = TrayEventHandlerDeps;
 
 /**
- * Handles incoming events sent by the Swift helper process to the main process.
+ * Handles one tray event, raised by the popover the addon draws in this process.
  */
 export function handleTrayEvent(
   method: string,
@@ -349,9 +348,9 @@ export function handleTrayEvent(
       return true;
     }
 
-    // The helper asks for the window rather than opening it. The settings live
-    // here, and a helper restarted since the last `settings.show` would draw the
-    // built-in defaults; the answer is a `settings.show` with the state attached.
+    // The settings live here, and a helper restarted since the last `settings.show`
+    // would draw the built-in defaults; the answer is a `settings.show` with the state
+    // attached.
     case 'tray.openSettings': {
       deps.openSettings?.();
       return true;

@@ -293,10 +293,10 @@ async function refreshWidgetCache(accounts: AccountConfig[], totalUnread: number
 }
 
 /**
- * What a tray event acts through.
+ * The collaborators a tray event acts through.
  *
- * Shared by the two ways one arrives: a request from the settings window's helper, and a
- * callback from the addon that draws the item in this process.
+ * `trayEvents` is the entry point; this is what it hands `handleTrayEvent`, so the handler
+ * does not reach for module state itself.
  */
 function trayEventDeps(): MenuBarEventHandlerDeps {
   return {
@@ -419,7 +419,7 @@ function handlePollResult(result: MailboxPollEvent): void {
 }
 
 /**
- * Push one account's recent threads to the helper's popover.
+ * Push one account's recent threads to the popover.
  */
 async function sendTrayMessages(accountId: string): Promise<void> {
   const source = accountsManager?.getMailboxSource(accountId);
@@ -1422,8 +1422,6 @@ if (!hasLock) {
           if (mainWindow?.isMinimized()) mainWindow.restore();
           accountsManager?.switchAccount(accountId);
         }
-      } else if (handleTrayEvent(method, params, trayEventDeps())) {
-        // Handled by handleTrayEvent
       } else if (method === 'focusFilter.changed') {
         const activeAccountIds = (params.activeAccountIds as string[]) || [];
         const disableExcludedAccounts = Boolean(params.disableExcludedAccounts);

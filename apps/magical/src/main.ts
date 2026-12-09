@@ -454,9 +454,7 @@ const accountHealth = new Map<string, SourceHealth>();
  * Tells the helper which accounts still exist.
  *
  * The stored Focus names accounts, so removing one leaves an entry pointing at nothing,
- * and a filter that named only that account would silence everything that remains. This
- * used to ride on the tray push: pruning then depended on the menu bar item being on, and
- * stopped whenever it was off. The account list belongs to the accounts, not the tray.
+ * and a filter that named only that account would silence everything that remains.
  */
 function pruneFocusFilterAccounts(): void {
   if (!accounts) return;

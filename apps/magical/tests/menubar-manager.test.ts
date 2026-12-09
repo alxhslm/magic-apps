@@ -101,7 +101,16 @@ describe('MenuBarManager', () => {
   it('creates the tray and pushes initial update', () => {
     manager.createTray();
     expect(manager.isCreated()).toBe(true);
-    expect(mockShowTray).toHaveBeenCalled();
+    expect(mockShowTray).toHaveBeenCalledWith(expect.any(Function));
+  });
+
+  it('handles an event the popover raises through the callback it registered', () => {
+    manager.createTray();
+    const onEvent = mockShowTray.mock.calls[0][0] as (method: string, params: unknown) => void;
+
+    onEvent('tray.quit', {});
+
+    expect(mockAppQuit).toHaveBeenCalled();
   });
 
   it('passes activeAccountId in tray.update', () => {

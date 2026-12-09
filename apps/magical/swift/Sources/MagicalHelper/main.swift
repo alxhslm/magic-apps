@@ -7,8 +7,7 @@ import MagicalHelperLib
 //
 // A separate process because the settings UI is SwiftUI over AppKit, and because
 // Electron's own Notification cannot render the action buttons a meeting alert
-// needs. The status item is not here: it is created by the native addon inside
-// the app process, so macOS attributes it to Magical rather than to this binary.
+// needs.
 
 let app = NSApplication.shared
 let transport = StdioTransport()

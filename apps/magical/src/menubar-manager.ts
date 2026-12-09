@@ -94,8 +94,8 @@ export class MenuBarManager {
   /**
    * The popover's own events, handed to the addon once.
    *
-   * The item lives in this process, so a click, an RSVP or a request for a wider range is
-   * a call back into here rather than a request arriving over the helper's pipe.
+   * The item lives in this process, so a click, an RSVP or a request for a wider range
+   * arrives as a call back into here.
    */
   private readonly handleTrayEvent = (method: string, params: Record<string, unknown>): void => {
     this.handleEvent(method, params);
@@ -196,9 +196,9 @@ export class MenuBarManager {
   /**
    * Sends only the filter, not the event list.
    *
-   * A checkbox is watched live, and serialising every event to tell the helper which
-   * calendars are hidden is what made a toggle in one pane appear in the other a beat
-   * late. `TrayModel.update` applies whichever keys are present, so this is a complete
+   * A checkbox is watched live, and serialising every event to carry a filter toggle is
+   * slow enough that the other pane lags a beat. `TrayModel.update` applies whichever
+   * keys are present, so this is a complete
    * update for the fields it carries. The full payload still follows so the widget cache
    * and anything else the event list feeds are brought up to date.
    */

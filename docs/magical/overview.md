@@ -291,10 +291,9 @@ worse than none.
 
 ## Swift helper
 
-The settings window is built in SwiftUI and AppKit and runs in a separate native binary
-(`apps/magical/swift/`). The status item and its popover are SwiftUI and AppKit as well, but they run
-in the app process: the same library is linked into `libMagicalNative.dylib`, because macOS files a
-status item under the process that creates it.
+The helper is a separate native binary (`apps/magical/swift/`) that owns the settings window and
+posts notifications. The menu bar item and its popover are described above and are not its: they are
+drawn in the app process, because macOS files a status item under the process that creates it.
 
 - **The helper talks to the Electron main process over newline-delimited JSON-RPC** on
   `stdin`/`stdout` (`SuiteRPC`).

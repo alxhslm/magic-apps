@@ -23,8 +23,7 @@ to authorisation or delivery is therefore one edit, not two that can drift apart
 Electron's own `Notification` does support macOS action buttons, so the often-repeated claim that the
 buttons would have to be dropped is wrong. Staying in Swift keeps the banner in the process that
 already owns the settings window, rather than adding a second one just to reach
-`UNUserNotificationCenter`. It is the last surface holding the helper to the app's bundle identity;
-see [#170](https://github.com/alxhslm/magic-apps/issues/170).
+`UNUserNotificationCenter`.
 
 ## Registration happens at launch
 

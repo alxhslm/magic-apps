@@ -127,6 +127,19 @@ describe('Tray update and verification code deduplication', () => {
       expect(mockPushTray).toHaveBeenCalledTimes(1);
     });
 
+    it("hands the popover's events to the caller as (method, params)", () => {
+      const seen: [string, unknown][] = [];
+      createTray((method, params) => seen.push([method, params]));
+
+      const onEvent = mockShowTray.mock.calls.at(-1)?.[0] as (
+        method: string,
+        params: Record<string, unknown>,
+      ) => void;
+      onEvent('tray.refresh', {});
+
+      expect(seen).toEqual([['tray.refresh', {}]]);
+    });
+
     it('creates no item when the addon cannot draw one', () => {
       mockShowTray.mockReturnValue(false);
       createTray(noop);

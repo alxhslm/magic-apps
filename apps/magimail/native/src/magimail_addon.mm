@@ -117,7 +117,8 @@ static bool loadDylib(Napi::Env env, const std::string& path) {
   fn_tray_verification_code = (TrayVerificationCodeFn)dlsym(dylibHandle, "tray_verification_code");
   fn_tray_destroy = (TrayDestroyFn)dlsym(dylibHandle, "tray_destroy");
 
-  if (!fn_set_callback || !fn_attach || !fn_detach || !fn_update_accounts) {
+  if (!fn_set_callback || !fn_attach || !fn_detach || !fn_update_accounts ||
+      !fn_tray_set_callback || !fn_tray_create || !fn_tray_update || !fn_tray_destroy) {
     Napi::Error::New(env, "Missing symbols in toolbar dylib").ThrowAsJavaScriptException();
     dlclose(dylibHandle);
     dylibHandle = nullptr;
@@ -720,6 +721,10 @@ static Napi::Value SetTrayCallback(const Napi::CallbackInfo& info) {
     Napi::TypeError::New(env, "Expected (callback: function)").ThrowAsJavaScriptException();
     return env.Undefined();
   }
+
+  // One callback slot: a second registration would leave the first ThreadSafeFunction
+  // unreleased and the first handler unreachable.
+  if (trayTsfn) return env.Undefined();
 
   trayTsfn = Napi::ThreadSafeFunction::New(
     env, info[0].As<Napi::Function>(), "MagimailTrayEvent", 0, 1);

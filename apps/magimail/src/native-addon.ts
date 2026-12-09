@@ -31,8 +31,7 @@ export interface MagimailNativeAddon extends NativeToolbarAddon {
   /**
    * Tray events, as the method the popover raised and its params as JSON text.
    *
-   * The status item is drawn by this process, so its events arrive here rather than over
-   * the helper's pipe.
+   * The status item is drawn by this process, so its events arrive here as callbacks.
    */
   setTrayCallback?: (callback: (method: string, paramsJson: string) => void) => void;
   trayCreate?: () => void;
@@ -88,12 +87,7 @@ function trayAddon(): MagimailNativeAddon | null {
 /**
  * Creates the status item in this process, or says why it could not.
  *
- * The item has no helper to fall back to: it is created here so macOS attributes it to
- * the app, which is what menu bar managers key their layout on. An addon that will not
- * load means no item, and the caller logs that.
- *
- * The event callback is registered once. `restoreTray` calls this again after the app
- * rebuilds the tray, and a second registration would leave the first callback unreachable.
+ * False when the addon will not load, which the caller logs.
  */
 export function showTray(onEvent: TrayEventHandler): boolean {
   const addon = trayAddon();
@@ -108,6 +102,9 @@ export function showTray(onEvent: TrayEventHandler): boolean {
     return false;
   }
 
+  if (trayHandler && trayHandler !== onEvent) {
+    log.warn('A tray event handler is already registered; keeping the first');
+  }
   if (!trayHandler) {
     trayHandler = onEvent;
     addon.setTrayCallback((method, paramsJson) => {
@@ -125,29 +122,20 @@ export function showTray(onEvent: TrayEventHandler): boolean {
   return true;
 }
 
-export function pushTray(payload: unknown): boolean {
-  const addon = trayAddon();
-  if (!addon?.trayUpdate) return false;
-  addon.trayUpdate(JSON.stringify(payload));
-  return true;
+export function pushTray(payload: unknown): void {
+  loadedAddon()?.trayUpdate?.(JSON.stringify(payload));
 }
 
-export function pushTrayMessages(payload: unknown): boolean {
-  const addon = trayAddon();
-  if (!addon?.trayMessages) return false;
-  addon.trayMessages(JSON.stringify(payload));
-  return true;
+export function pushTrayMessages(payload: unknown): void {
+  loadedAddon()?.trayMessages?.(JSON.stringify(payload));
 }
 
-export function pushTrayVerificationCode(payload: unknown): boolean {
-  const addon = trayAddon();
-  if (!addon?.trayVerificationCode) return false;
-  addon.trayVerificationCode(JSON.stringify(payload));
-  return true;
+export function pushTrayVerificationCode(payload: unknown): void {
+  loadedAddon()?.trayVerificationCode?.(JSON.stringify(payload));
 }
 
 export function hideTray(): void {
-  trayAddon()?.trayDestroy?.();
+  loadedAddon()?.trayDestroy?.();
 }
 
 /**
