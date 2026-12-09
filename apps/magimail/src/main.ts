@@ -957,7 +957,12 @@ function createMainWindow(
   });
 
   // Initialize multi-account manager with WebContentsViews and ThemeManager
-  accountsManager = new AccountsManager(win, preloadPath, themeManager || undefined);
+  accountsManager = new AccountsManager(
+    win,
+    preloadPath,
+    { loadSettings, saveSetting },
+    themeManager || undefined,
+  );
 
   // Coming back to the window is when a blank one is most likely to be seen, so the
   // pair is logged: it dates the failure against the suspension that preceded it.

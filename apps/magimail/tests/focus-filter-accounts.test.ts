@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { BaseWindow } from 'electron';
 import { AccountsManager } from '../src/accounts-manager.js';
+import { makeFakeSettingsStore } from './helpers/fake-settings-store.js';
 import { updateNativeToolbarAccounts } from '../src/native-toolbar.js';
 import { updateDockBadge } from '../src/dock.js';
 
@@ -107,7 +108,7 @@ describe('AccountsManager Focus Filter Integration', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockWindow = new BaseWindow();
-    accountsManager = new AccountsManager(mockWindow, '/mock/preload.js');
+    accountsManager = new AccountsManager(mockWindow, '/mock/preload.js', makeFakeSettingsStore());
     accountsManager.initialize();
   });
 

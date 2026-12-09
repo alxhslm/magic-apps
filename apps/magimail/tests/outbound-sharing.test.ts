@@ -107,6 +107,7 @@ vi.mock('electron', () => {
 });
 
 import { AccountsManager } from '../src/accounts-manager.js';
+import { makeFakeSettingsStore } from './helpers/fake-settings-store.js';
 import { setNativeToolbarItemEnabled, showNativeSharingPicker } from '../src/native-toolbar.js';
 import { BaseWindow, dialog, clipboard } from 'electron';
 
@@ -118,7 +119,7 @@ describe('Outbound Sharing & Authentic Print Logic', () => {
     vi.clearAllMocks();
     tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'outbound-sharing-test-'));
     mockWin = new BaseWindow();
-    accountsManager = new AccountsManager(mockWin, '/mock/preload.js');
+    accountsManager = new AccountsManager(mockWin, '/mock/preload.js', makeFakeSettingsStore());
     accountsManager.initialize();
   });
 

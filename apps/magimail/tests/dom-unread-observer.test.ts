@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { BaseWindow } from 'electron';
 import { AccountsManager } from '../src/accounts-manager.js';
 import { AtomFeedPoller, type NotificationCategory } from '../src/atom-poller.js';
+import { makeFakeSettingsStore } from './helpers/fake-settings-store.js';
 
 const TEST_USER_DATA = vi.hoisted(
   () => `/tmp/magimail-dom-unread-test-${process.pid}-${Date.now()}`,
@@ -95,34 +96,28 @@ vi.mock('electron', () => {
   };
 });
 
-const mockCurrentSettings = {
-  inactiveAccountSuspendMinutes: 0,
-  transparentBackground: false,
-  dismissedApiPrompts: [] as string[],
-  notifications: {
-    primary: 'loud',
-    updates: 'silent',
-    social: 'badge',
-    promotions: 'off',
-    forums: 'off',
-  },
-};
-
-vi.mock('../src/settings-store.js', () => ({
-  loadSettings: vi.fn(() => ({ ...mockCurrentSettings })),
-  saveSetting: vi.fn((key: string, value: unknown) => {
-    (mockCurrentSettings as Record<string, unknown>)[key] = value;
-    return { ...mockCurrentSettings };
-  }),
-}));
+function makeObserverSettingsStore() {
+  return makeFakeSettingsStore({
+    inactiveAccountSuspendMinutes: 0,
+    transparentBackground: false,
+    notifications: {
+      primary: 'loud',
+      updates: 'silent',
+      social: 'badge',
+      promotions: 'off',
+      forums: 'off',
+    },
+  });
+}
 
 describe('DOM unread observation and adaptive polling', () => {
   let mainWindow: BaseWindow;
   let accountsManager: AccountsManager;
+  let settingsStore: ReturnType<typeof makeObserverSettingsStore>;
 
   beforeEach(() => {
     mockChildren.length = 0;
-    mockCurrentSettings.dismissedApiPrompts = [];
+    settingsStore = makeObserverSettingsStore();
     fs.mkdirSync(TEST_USER_DATA, { recursive: true });
     const accountsData = [
       {
@@ -137,7 +132,7 @@ describe('DOM unread observation and adaptive polling', () => {
     fs.writeFileSync(`${TEST_USER_DATA}/accounts.json`, JSON.stringify(accountsData));
 
     mainWindow = new BaseWindow();
-    accountsManager = new AccountsManager(mainWindow, '/mock/preload.js');
+    accountsManager = new AccountsManager(mainWindow, '/mock/preload.js', settingsStore);
     accountsManager.bannerSettleDelayMs = 0;
     accountsManager.initialize();
   });
@@ -213,8 +208,8 @@ describe('DOM unread observation and adaptive polling', () => {
     expect(accountsManager.isCategoryBannerDismissed('account_personal')).toBe(true);
     expect(accountsManager.isCategoryBannerShowing()).toBe(false);
 
-    // Ensure it was NOT written to settings.json
-    expect(mockCurrentSettings.dismissedApiPrompts).not.toContain(
+    // Ensure it was NOT written to settings
+    expect(settingsStore.data.dismissedApiPrompts).not.toContain(
       'account_personal_category_banner',
     );
   });
@@ -252,11 +247,13 @@ describe('DOM unread observation and adaptive polling', () => {
   });
 
   it('cleans up legacy category banner keys from settings on initialize', () => {
-    mockCurrentSettings.dismissedApiPrompts = ['account_personal_category_banner', 'other_prompt'];
-    const newMgr = new AccountsManager(mainWindow, '/mock/preload.js');
+    const legacyStore = makeFakeSettingsStore({
+      dismissedApiPrompts: ['account_personal_category_banner', 'other_prompt'],
+    });
+    const newMgr = new AccountsManager(mainWindow, '/mock/preload.js', legacyStore);
     newMgr.initialize();
 
-    expect(mockCurrentSettings.dismissedApiPrompts).toEqual(['other_prompt']);
+    expect(legacyStore.data.dismissedApiPrompts).toEqual(['other_prompt']);
   });
 
   it('identifies absent categories for Atom feed polling when category tabs are absent', () => {
@@ -390,6 +387,7 @@ describe('DOM unread observation and adaptive polling', () => {
 describe('a sidebar count off screen', () => {
   let mainWindow: BaseWindow;
   let accountsManager: AccountsManager;
+  const settingsStore = makeObserverSettingsStore();
 
   const cacheReport = (primary: number) =>
     new Map<NotificationCategory, number>([
@@ -426,7 +424,7 @@ describe('a sidebar count off screen', () => {
     );
 
     mainWindow = new BaseWindow();
-    accountsManager = new AccountsManager(mainWindow, '/mock/preload.js');
+    accountsManager = new AccountsManager(mainWindow, '/mock/preload.js', settingsStore);
     accountsManager.bannerSettleDelayMs = 0;
     accountsManager.initialize();
   });
