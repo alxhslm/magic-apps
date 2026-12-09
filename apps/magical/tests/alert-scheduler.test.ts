@@ -364,9 +364,8 @@ describe('AlertScheduler', () => {
   });
 
   it('does not re-fire the original alert on the poll after a snooze', () => {
-    // Regression for the bug where Snooze deleted the key from `notified`, letting the
-    // next schedule() re-arm the original fireAt (already past, inside LATE_TOLERANCE_MS)
-    // and post a second banner right away. The one banner must be the snoozed re-fire.
+    // A poll after a snooze must not re-fire the already-passed original fireAt; only
+    // the snoozed re-fire may ring.
     const { scheduler, fired } = makeScheduler();
     // Start 8 minutes out with the default 5-minute lead: the alert fires at +3m.
     scheduler.schedule('src', [event({ startTime: new Date(T0 + 8 * 60_000) })]);
@@ -398,6 +397,23 @@ describe('AlertScheduler', () => {
 
     expect(fired).toHaveLength(2);
     expect(notified).toEqual([key]);
+  });
+
+  it('keeps a snoozed re-fire through a reconcile', () => {
+    // A wake or clock step between the snooze and its re-fire must not lose the re-fire.
+    const { scheduler, fired } = makeScheduler();
+    scheduler.schedule('src', [event()]);
+    const key = scheduler.pending()[0].key;
+
+    vi.advanceTimersByTime(5 * 60_000);
+    expect(fired).toHaveLength(1);
+
+    expect(scheduler.snooze(key, 2)).toBe(true);
+    scheduler.reconcile();
+    vi.advanceTimersByTime(2 * 60_000);
+
+    expect(fired).toHaveLength(2);
+    expect(fired[1].fireAt.getTime()).toBe(T0 + 7 * 60_000);
   });
 
   it('re-arms everything when the lead time changes', () => {
