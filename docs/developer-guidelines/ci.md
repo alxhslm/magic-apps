@@ -7,10 +7,23 @@ All CI workflows run on GitHub-hosted runners (`ubuntu-latest` and `macos-latest
 ## The workflows
 
 `ci.yml` runs lint, typecheck, tests, dependency vulnerability audits and bundle-size checks on
-GitHub-hosted Ubuntu runners, and the Swift checks (`check-swift`) on GitHub-hosted macOS (`macos-latest`).
+GitHub-hosted Ubuntu runners, and the Swift checks on GitHub-hosted macOS (`macos-latest`).
 `build.yml` packages the unpacked bundle on every push to `main` for whichever apps changed; it
 answers whether the native targets still assemble and package cleanly with `--adhoc`, and publishes
 nothing.
+
+## The Swift checks
+
+`ci.yml` splits the Swift work across `check-swift-format`, `check-swift-magimail` and
+`check-swift-magical`, which share nothing but a checkout: the shared packages, Magimail's targets
+and Magical's targets compile disjoint source trees.
+
+Each job restores `.build` caches before it compiles anything, one per SPM package root, because a
+root package compiles its path dependencies into its own `.build` and they cannot share one.
+
+The extensions are compiled in Debug. `-O` roughly doubles the compile and says nothing about
+whether the Swift typechecks, and no extension source branches on `DEBUG`, so it compiles the same
+code; the push to `main` that packages both apps still builds Release.
 
 ## Dependency security
 
