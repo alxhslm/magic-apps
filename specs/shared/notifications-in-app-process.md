@@ -66,9 +66,11 @@ macOS shows Electron's action buttons only when the app is signed and `NSUserNot
 Without it the banner still appears and the buttons silently do not, which is the failure this spec
 exists to avoid.
 
-The helper's identity check goes with the helper's notification code. Development builds post under
-Electron's identity, so a banner can be checked under `pnpm run dev`; buttons and the System Settings
-row still have to be checked on a signed install.
+The helper's bundle-identity check is deleted along with its notification code. After this change,
+nothing in the helper calls `UNUserNotificationCenter`.
+
+Development builds post under Electron's identity, so a banner can be checked under `pnpm run dev`;
+buttons and the System Settings row still have to be checked on a signed install.
 
 ## Authorization at launch
 
