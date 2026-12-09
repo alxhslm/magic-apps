@@ -79,12 +79,23 @@ posted before the prompt is answered is not shown, which is the gap that matters
 meeting of a fresh install would be the one that asks for permission and is lost.
 
 The existing native addon fills that gap. It already runs in the main process with the app's identity,
-so it gains one method that calls `UNUserNotificationCenter.requestAuthorization` and resolves with
-`granted`. `prepareNotifications()` calls it at launch and keeps Magical's denial dialog and the
-`notify.authorization` path. The helper is not involved.
+so it gains two methods: one calls `UNUserNotificationCenter.requestAuthorization` and resolves with
+`granted`, the other reads `getNotificationSettings` for the current status. `prepareNotifications()`
+calls the first at launch and keeps Magical's denial dialog. The helper is not involved.
+
+**A denied user needs a route back.** macOS never prompts twice; after a denial only System Settings
+can turn notifications on, so a toggle in the app would lie. Each app's Notifications pane instead
+carries a status row: when the status is `denied` it says notifications are off and offers **Open
+System Settings**, and when it is `authorized` it stays out of the way. The row re-reads the status
+when the pane appears and when the app regains focus, because the user may have changed it while the
+app was in the background.
+
+The Settings window belongs to the helper, which no longer has a notification identity to ask. Main
+pushes the status to it over the existing RPC, the same way it pushes settings and accounts. The
+helper renders the row and opens System Settings; it never claims a permission of its own.
 
 This is the one thing Electron 45 does not cover. Posting, actions, withdrawal and grouping all move
-without native code; requesting permission and hearing the answer do not.
+without native code; requesting permission, reading its status and hearing the answer do not.
 
 ## Focus filtering moves to main
 
