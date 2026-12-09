@@ -132,6 +132,17 @@ export class AlertScheduler {
    */
   private recentlyFired = new Map<string, ScheduledAlert>();
   /**
+   * Keys a Snooze has re-armed and that must still re-fire.
+   *
+   * A snoozed key stays in `notified` so the next poll does not re-arm the original
+   * `fireAt`, which has already passed; without that, Snooze is followed by the banner
+   * firing again on the next schedule() within `LATE_TOLERANCE_MS`. But `notified` is
+   * normally the signal to stay silent, so the snoozed re-fire has to be recorded
+   * somewhere the fire path can see it. Entering here means: key is in `notified`,
+   * ignore that, and fire when this timer goes off.
+   */
+  private snoozed = new Set<string>();
+  /**
    * Alerts further out than one timer can reach, per source.
    *
    * The next poll can be an hour away, so it cannot be trusted to arm these. There is one
@@ -191,6 +202,8 @@ export class AlertScheduler {
     this.armed.clear();
     // Cleared for the same reason: their keys carry the old lead.
     this.waiting.clear();
+    // And so does a snoozed re-fire, whose timer `clearTimers()` has just withdrawn.
+    this.snoozed.clear();
   }
 
   /**
@@ -292,7 +305,7 @@ export class AlertScheduler {
     this.clearTimers();
 
     for (const alert of alerts) {
-      if (this.notified.has(alert.key)) {
+      if (this.notified.has(alert.key) && !this.snoozed.has(alert.key)) {
         this.armed.delete(alert.key);
         this.waiting.get(alert.sourceId)?.delete(alert.key);
         continue;
@@ -301,6 +314,7 @@ export class AlertScheduler {
       if (delay < -LATE_TOLERANCE_MS) {
         // Clearing the timer is not enough: left in `armed`, the alert would count as
         // pending for ever, because schedule() keeps every key still in the window.
+        this.snoozed.delete(alert.key);
         this.armed.delete(alert.key);
         this.waiting.get(alert.sourceId)?.delete(alert.key);
         this.logDrop(alert, -delay);
@@ -323,9 +337,13 @@ export class AlertScheduler {
     const alert = this.armed.get(key) ?? this.recentlyFired.get(key) ?? null;
     if (!alert) return false;
 
-    this.notified.delete(key);
+    // The key stays in `notified`: the poll re-arms every notification it has not seen,
+    // and an un-marked snoozed key is that exact shape, so it would re-arm the original
+    // fireAt (already past and within LATE_TOLERANCE_MS) and post a second banner.
+    // `snoozed` lets the timer armed here fire anyway.
     const fireAt = new Date(this.now() + minutes * 60_000);
     this.arm({ ...alert, fireAt }, minutes * 60_000);
+    this.snoozed.add(key);
     return true;
   }
 
@@ -334,6 +352,9 @@ export class AlertScheduler {
     if (timer) clearTimeout(timer);
     this.timers.delete(key);
     this.armed.delete(key);
+    // Not `snoozed`: `arm()` re-arms through `cancel`, and a snoozed alert that a
+    // clock step re-arms must not lose the flag that lets it ring. The paths that
+    // genuinely discard a snooze clear it themselves.
   }
 
   /**
@@ -360,6 +381,10 @@ export class AlertScheduler {
     for (const key of [...this.notified]) {
       if (key.startsWith(`${sourceId}|`)) this.notified.delete(key);
     }
+    // And a snoozed re-fire for that account must not survive it.
+    for (const key of [...this.snoozed]) {
+      if (key.startsWith(`${sourceId}|`)) this.snoozed.delete(key);
+    }
   }
 
   public dispose(): void {
@@ -367,6 +392,7 @@ export class AlertScheduler {
     this.armed.clear();
     this.waiting.clear();
     this.recentlyFired.clear();
+    this.snoozed.clear();
   }
 
   /** Drops a source's waiting timers, so `schedule()` can rebuild them. */
@@ -423,7 +449,10 @@ export class AlertScheduler {
   private fire(alert: ScheduledAlert): void {
     this.timers.delete(alert.key);
     this.armed.delete(alert.key);
-    if (this.notified.has(alert.key)) {
+    // `snoozed` deliberately overrides `notified`: a snoozed key is notified, but its
+    // whole point is that this timer still rings.
+    const wasNotified = this.notified.has(alert.key) && !this.snoozed.has(alert.key);
+    if (wasNotified) {
       this.consume(alert);
       return;
     }
@@ -440,6 +469,7 @@ export class AlertScheduler {
       return;
     }
     if (-remaining > LATE_TOLERANCE_MS) {
+      this.snoozed.delete(alert.key);
       this.consume(alert);
       this.logDrop(alert, -remaining);
       return;
@@ -451,10 +481,14 @@ export class AlertScheduler {
 
     // Marked before dispatch, not after: a throw in the handler must not leave the alert
     // eligible to fire again on the next poll.
+    this.snoozed.delete(alert.key);
+    // The key was already notified (it only re-armed under `snoozed`), so only persist
+    // it when this is the first time it is leaving this call for the screen.
+    const firstFire = !this.notified.has(alert.key);
     this.notified.add(alert.key);
     this.rememberFired(alert);
     this.consume(alert);
-    this.onNotified?.(alert.key);
+    if (firstFire) this.onNotified?.(alert.key);
     this.onFire(alert);
   }
 

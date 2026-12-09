@@ -108,6 +108,12 @@ Snooze arrives after the alert has fired, which is the point of the button, so a
 outlive its own dispatch or there is nothing left to re-arm. `recentlyFired` keeps the last 64, and
 `snooze(key, minutes)` re-arms from either map.
 
+A snoozed key stays in `notified`. If Snooze removed it, the next poll would see the meeting still
+upcoming, compute the original `fireAt` (already past, inside the late tolerance) and post a second
+banner immediately; the snoozed re-fire lands on its own timer instead. So `snooze()` records the
+key in a separate `snoozed` set, which the fire path reads to let that one re-fire through the
+already-notified guard.
+
 ### Never alerted
 
 All-day entries are excluded. A birthday or an out-of-office block has no moment to be five minutes
