@@ -96,9 +96,6 @@ vi.mock('electron', () => {
   };
 });
 
-// The manager takes its settings store as a constructor argument, so the fake is
-// injected per manager rather than stubbing the module. The overrides are the values
-// these tests were written against, not the factory defaults.
 function makeObserverSettingsStore() {
   return makeFakeSettingsStore({
     inactiveAccountSuspendMinutes: 0,

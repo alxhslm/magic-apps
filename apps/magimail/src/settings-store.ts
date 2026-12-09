@@ -110,10 +110,6 @@ export type MenuBarUnreadDisplay = (typeof MENU_BAR_UNREAD_DISPLAYS)[number];
 
 const SETTINGS_FILENAME = 'settings.json';
 
-/**
- * Exported so tests can build a settings store that starts where a fresh install does,
- * without reading the settings file.
- */
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'system',
   openLinksIn: 'system',
