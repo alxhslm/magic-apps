@@ -724,6 +724,7 @@ function startCalendarService(): void {
   if (!accounts) return;
 
   calendarService = new CalendarService(
+    loadSettings,
     () => accounts?.getAccounts() ?? [],
     (accountId, url) => {
       accounts?.openInAccount(accountId, url);

@@ -7,6 +7,7 @@ import type { NormalizedCalendarEvent } from '../src/calendar-decoder';
 import { buildEventLink, extractEid } from '../src/event-links';
 import { isAlertable } from '../src/alert-scheduler';
 import { calendarAlertKey } from '../src/calendars';
+import { saveSetting } from '../src/settings-store';
 
 const openExternal = vi.fn();
 
@@ -15,6 +16,12 @@ const openExternal = vi.fn();
 // run's badge.
 const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'magical-test-'));
 
+// Link dispatch reads the settings store itself rather than the service's injected loader,
+// and an absent file adopts the Mac's default browser, which sends these tests through
+// `/usr/bin/open`. Pinning the file keeps them on `shell.openExternal`, which the electron
+// mock observes, whatever browser this machine uses.
+fs.writeFileSync(path.join(stateDir, 'settings.json'), JSON.stringify({ openLinksIn: 'system' }));
+
 vi.mock('electron', () => ({
   app: { getPath: () => stateDir },
   powerMonitor: { on: vi.fn(), isOnBatteryPower: () => false },
@@ -22,19 +29,15 @@ vi.mock('electron', () => ({
   dialog: { showMessageBox: vi.fn(() => Promise.resolve({ response: 1 })) },
 }));
 
-const alwaysJoinInBrowser = vi.fn(() => false);
-const dockBadgeMode = vi.fn(() => 'allPending' as 'allPending' | 'newInvitations');
-const disabledAlertCalendarIds = vi.fn(() => [] as string[]);
-vi.mock('../src/settings-store', () => ({
-  loadSettings: () => ({
-    meetingAlertsEnabled: true,
-    meetingAlertLeadMinutes: 5,
-    alwaysJoinInBrowser: alwaysJoinInBrowser(),
-    openTodoistLinksInApp: true,
-    dockBadgeMode: dockBadgeMode(),
-    disabledAlertCalendarIds: disabledAlertCalendarIds(),
-  }),
-}));
+// The settings the service reads, mutated by individual tests. Passed to the service
+// as `loadSettings`, so a change takes effect on the next read.
+const settings = {
+  meetingAlertsEnabled: true,
+  meetingAlertLeadMinutes: 5,
+  dockBadgeMode: 'allPending' as 'allPending' | 'newInvitations',
+  disabledAlertCalendarIds: [] as string[],
+};
+const loadSettings = () => settings;
 
 const updateDockBadge = vi.fn();
 vi.mock('../src/dock', () => ({ updateDockBadge: (n: number) => updateDockBadge(n) }));
@@ -95,14 +98,15 @@ const { configureSecretFiles, readSecretFile, resetSecretFiles } = await import(
 beforeEach(() => {
   fs.rmSync(path.join(stateDir, 'alert-state.json'), { force: true });
   fs.rmSync(path.join(stateDir, 'event-cache.json'), { force: true });
-  dockBadgeMode.mockReturnValue('allPending');
-  disabledAlertCalendarIds.mockReturnValue([]);
+  settings.dockBadgeMode = 'allPending';
+  settings.disabledAlertCalendarIds = [];
   pollerFailures.clear();
   pollerHook = null;
 });
 
 function makeService() {
   return new CalendarService(
+    loadSettings,
     () => [],
     () => {},
     async () => 'ok' as const,
@@ -151,7 +155,6 @@ describe('openExternalUrl', () => {
     openExternal.mockClear();
     hasApplicationForUrl.mockClear();
     hasApplicationForUrl.mockReturnValue(true);
-    alwaysJoinInBrowser.mockReturnValue(false);
   });
 
   it('unwraps a redirector and opens the Todoist task in the app', async () => {
@@ -190,7 +193,9 @@ describe('joinCall', () => {
     openExternal.mockClear();
     hasApplicationForUrl.mockClear();
     hasApplicationForUrl.mockReturnValue(true);
-    alwaysJoinInBrowser.mockReturnValue(false);
+    // `joinCall` rewrites the URL in `links.ts`, which reads the settings store itself
+    // rather than the service's injected loader, so this test drives the store.
+    saveSetting('alwaysJoinInBrowser', false);
   });
 
   it('hands the call to the native app when one is installed', () => {
@@ -218,7 +223,7 @@ describe('joinCall', () => {
   });
 
   it('keeps the web URL when the user has asked for the browser', () => {
-    alwaysJoinInBrowser.mockReturnValue(true);
+    saveSetting('alwaysJoinInBrowser', true);
     const url = 'https://zoom.us/j/1234567890';
     void makeService().joinCall(url);
     expect(hasApplicationForUrl).not.toHaveBeenCalled();
@@ -261,6 +266,7 @@ describe('openDeepLink', () => {
     const navigate = vi.fn();
     const reveal = vi.fn(() => Promise.resolve(outcome));
     const service = new CalendarService(
+      loadSettings,
       () => [account],
       navigate,
       async () => 'ok' as const,
@@ -322,6 +328,7 @@ describe('openDeepLink', () => {
     const navigate = vi.fn();
     const edit = vi.fn(() => true);
     const service = new CalendarService(
+      loadSettings,
       () => [account],
       navigate,
       async () => 'ok' as const,
@@ -350,6 +357,7 @@ describe('openDeepLink', () => {
     const navigate = vi.fn();
     const edit = vi.fn(() => true);
     const service = new CalendarService(
+      loadSettings,
       () => [account],
       navigate,
       async () => 'ok' as const,
@@ -382,6 +390,7 @@ describe('openDeepLink', () => {
     const navigate = vi.fn();
     const reveal = vi.fn(() => Promise.resolve('revealed' as const));
     const service = new CalendarService(
+      loadSettings,
       () => [accountWithEmail],
       navigate,
       async () => 'ok' as const,
@@ -400,6 +409,7 @@ describe('openDeepLink', () => {
     const reveal = vi.fn(() => Promise.resolve('revealed' as const));
     let openedFor: string | null = null;
     const service = new CalendarService(
+      loadSettings,
       () => (openedFor ? [account] : []),
       vi.fn(),
       async () => 'ok' as const,
@@ -424,6 +434,7 @@ describe('openDeepLink', () => {
     const acc2 = { id: 'acc_work', name: 'Work', partition: 'p2', color: '#fff' };
     const reveal = vi.fn(() => Promise.resolve('revealed' as const));
     const service = new CalendarService(
+      loadSettings,
       () => [acc1, acc2],
       vi.fn(),
       async () => 'ok' as const,
@@ -448,6 +459,7 @@ describe('deleteEvent', () => {
     const performDelete = vi.fn().mockResolvedValue('ok' as const);
     let navigatedUrl = '';
     const service = new CalendarService(
+      loadSettings,
       () => [{ id: 'acc1', name: 'Personal', color: '#000', email: 'test@example.com' }],
       (_acc, url) => {
         navigatedUrl = url;
@@ -482,6 +494,7 @@ describe('deleteEvent', () => {
     const performDelete = vi.fn().mockResolvedValue('failed' as const);
     let navigatedUrl = '';
     const service = new CalendarService(
+      loadSettings,
       () => [{ id: 'acc1', name: 'Personal', color: '#000', email: 'test@example.com' }],
       (_acc, url) => {
         navigatedUrl = url;
@@ -517,6 +530,7 @@ describe('deleteEvent', () => {
   it('tells the view a task is a task, so it withholds the editor fallback', async () => {
     const performDelete = vi.fn().mockResolvedValue('ok' as const);
     const service = new CalendarService(
+      loadSettings,
       () => [{ id: 'acc1', name: 'Personal', color: '#000', email: 'test@example.com' }],
       () => {},
       async () => 'ok' as const,
@@ -546,6 +560,7 @@ describe('deleteEvent', () => {
   it('tells the view a focus time block is an ordinary event, not a task', async () => {
     const performDelete = vi.fn().mockResolvedValue('ok' as const);
     const service = new CalendarService(
+      loadSettings,
       () => [{ id: 'acc1', name: 'Personal', color: '#000', email: 'test@example.com' }],
       () => {},
       async () => 'ok' as const,
@@ -592,6 +607,7 @@ describe('setTaskCompleted', () => {
     const performComplete = vi.fn().mockResolvedValue(outcome);
     let navigatedUrl = '';
     const service = new CalendarService(
+      loadSettings,
       () => [{ id: 'acc1', name: 'Personal', color: '#000', email: 'test@example.com' }],
       (_acc, url) => {
         navigatedUrl = url;
@@ -674,6 +690,7 @@ describe('RSVP-pending dock badge', () => {
     pollerEvents.set('google:b', [invite('b1')]);
 
     const service = new CalendarService(
+      loadSettings,
       () => accounts,
       () => {},
       async () => 'ok' as const,
@@ -732,6 +749,7 @@ describe('forgetting a removed account', () => {
     );
 
     const service = new CalendarService(
+      loadSettings,
       () => [account, other],
       () => {},
       async () => 'ok' as const,
@@ -781,6 +799,7 @@ describe('forgetting a removed account', () => {
 
     // Only account `a` is configured now; `orphaned` was removed while shut down or crashed.
     const service = new CalendarService(
+      loadSettings,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -828,6 +847,7 @@ describe('the invitations dropdown', () => {
     for (const a of accounts) pollerEvents.set(`google:${a.id}`, [invite({ id: `${a.id}-evt` })]);
 
     const service = new CalendarService(
+      loadSettings,
       () => accounts,
       () => {},
       performRsvp,
@@ -1122,6 +1142,7 @@ describe('what the Dock badge counts', () => {
     pollerEvents.set('google:a', [invite('a1'), invite('a2')]);
     const performRsvp = vi.fn(async () => 'ok' as const);
     const service = new CalendarService(
+      loadSettings,
       () => [account],
       () => {},
       performRsvp,
@@ -1137,7 +1158,7 @@ describe('what the Dock badge counts', () => {
     updateDockBadge.mockClear();
     updateToolbarInvites.mockClear();
     pollerEvents.clear();
-    dockBadgeMode.mockReturnValue('allPending');
+    settings.dockBadgeMode = 'allPending';
   });
 
   it('counts the whole pile on the default setting', async () => {
@@ -1147,7 +1168,7 @@ describe('what the Dock badge counts', () => {
   });
 
   it('leaves the backlog out of the new-invitations count', async () => {
-    dockBadgeMode.mockReturnValue('newInvitations');
+    settings.dockBadgeMode = 'newInvitations';
     const { service } = await serviceWithBacklog();
 
     // Nothing arrived; these were already there when Magical first looked. A badge that
@@ -1160,7 +1181,7 @@ describe('what the Dock badge counts', () => {
   });
 
   it('counts an invitation that arrives afterwards', async () => {
-    dockBadgeMode.mockReturnValue('newInvitations');
+    settings.dockBadgeMode = 'newInvitations';
     const { service } = await serviceWithBacklog();
 
     pollerEvents.set('google:a', [invite('a1'), invite('a2'), invite('a3')]);
@@ -1171,7 +1192,7 @@ describe('what the Dock badge counts', () => {
   });
 
   it('comes down only when the invitation is answered', async () => {
-    dockBadgeMode.mockReturnValue('newInvitations');
+    settings.dockBadgeMode = 'newInvitations';
     const { service } = await serviceWithBacklog();
     pollerEvents.set('google:a', [invite('a1'), invite('a2'), invite('a3')]);
     service.pollNow();
@@ -1187,7 +1208,7 @@ describe('what the Dock badge counts', () => {
   });
 
   it('clears when the whole list is marked read, leaving the pile listed', async () => {
-    dockBadgeMode.mockReturnValue('newInvitations');
+    settings.dockBadgeMode = 'newInvitations';
     const { service } = await serviceWithBacklog();
     pollerEvents.set('google:a', [invite('a1'), invite('a2'), invite('a3')]);
     service.pollNow();
@@ -1201,7 +1222,7 @@ describe('what the Dock badge counts', () => {
   });
 
   it('clears one invitation marked read, leaving it in the list', async () => {
-    dockBadgeMode.mockReturnValue('newInvitations');
+    settings.dockBadgeMode = 'newInvitations';
     const { service } = await serviceWithBacklog();
     pollerEvents.set('google:a', [invite('a1'), invite('a2'), invite('a3')]);
     service.pollNow();
@@ -1218,7 +1239,7 @@ describe('what the Dock badge counts', () => {
   });
 
   it('marks the rows the badge counts, so the two cannot disagree', async () => {
-    dockBadgeMode.mockReturnValue('newInvitations');
+    settings.dockBadgeMode = 'newInvitations';
     const { service } = await serviceWithBacklog();
     pollerEvents.set('google:a', [invite('a1'), invite('a2'), invite('a3')]);
     service.pollNow();
@@ -1258,11 +1279,11 @@ describe('what the Dock badge counts', () => {
   });
 
   it('redraws the badge when the setting changes, without re-polling', async () => {
-    dockBadgeMode.mockReturnValue('newInvitations');
+    settings.dockBadgeMode = 'newInvitations';
     const { service } = await serviceWithBacklog();
     expect(updateDockBadge).toHaveBeenLastCalledWith(0);
 
-    dockBadgeMode.mockReturnValue('allPending');
+    settings.dockBadgeMode = 'allPending';
     service.applyBadgeSetting();
     expect(updateDockBadge).toHaveBeenLastCalledWith(2);
 
@@ -1293,6 +1314,7 @@ describe('what each account owes a reply on', () => {
 
   async function polled() {
     const service = new CalendarService(
+      loadSettings,
       () => accounts,
       () => {},
       async () => 'ok' as const,
@@ -1382,6 +1404,7 @@ describe('the polled window', () => {
 
   function service() {
     const created = new CalendarService(
+      loadSettings,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -1788,12 +1811,13 @@ describe('calendar alert configuration', () => {
     const secondaryEvent = makeEvent('evt_team', ['team@group.calendar.google.com'], upcoming);
 
     pollerEvents.set('google:a', [primaryEvent, secondaryEvent]);
-    disabledAlertCalendarIds.mockReturnValue(['team@group.calendar.google.com']);
+    settings.disabledAlertCalendarIds = ['team@group.calendar.google.com'];
 
     const { AlertScheduler } = await import('../src/alert-scheduler');
     const scheduleSpy = vi.spyOn(AlertScheduler.prototype, 'schedule');
 
     const magical = new CalendarService(
+      loadSettings,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -1828,12 +1852,13 @@ describe('calendar alert configuration', () => {
     );
 
     pollerEvents.set('google:a', [shared]);
-    disabledAlertCalendarIds.mockReturnValue(['team@group.calendar.google.com']);
+    settings.disabledAlertCalendarIds = ['team@group.calendar.google.com'];
 
     const { AlertScheduler } = await import('../src/alert-scheduler');
     const scheduleSpy = vi.spyOn(AlertScheduler.prototype, 'schedule');
 
     const magical = new CalendarService(
+      loadSettings,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -1866,12 +1891,13 @@ describe('calendar alert configuration', () => {
 
     pollerEvents.set('google:a', [makeEvent('dst_work', [holidays], upcoming)]);
     pollerEvents.set('google:b', [makeEvent('dst_personal', [holidays], upcoming)]);
-    disabledAlertCalendarIds.mockReturnValue([calendarAlertKey('a', holidays)]);
+    settings.disabledAlertCalendarIds = [calendarAlertKey('a', holidays)];
 
     const { AlertScheduler } = await import('../src/alert-scheduler');
     const scheduleSpy = vi.spyOn(AlertScheduler.prototype, 'schedule');
 
     const magical = new CalendarService(
+      loadSettings,
       () => [work, personal],
       () => {},
       async () => 'ok' as const,
@@ -1898,12 +1924,13 @@ describe('calendar alert configuration', () => {
     const secondaryEvent = makeEvent('evt_team', ['team@group.calendar.google.com'], upcoming);
 
     pollerEvents.set('google:a', [primaryEvent, secondaryEvent]);
-    disabledAlertCalendarIds.mockReturnValue([]);
+    settings.disabledAlertCalendarIds = [];
 
     const { AlertScheduler } = await import('../src/alert-scheduler');
     const scheduleSpy = vi.spyOn(AlertScheduler.prototype, 'schedule');
 
     const magical = new CalendarService(
+      loadSettings,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -1916,7 +1943,7 @@ describe('calendar alert configuration', () => {
     scheduleSpy.mockClear();
 
     // User disables alerts for the secondary calendar
-    disabledAlertCalendarIds.mockReturnValue(['team@group.calendar.google.com']);
+    settings.disabledAlertCalendarIds = ['team@group.calendar.google.com'];
     magical.applySettings();
 
     // rearmCachedAlerts should immediately re-schedule without the muted calendar
@@ -1944,6 +1971,7 @@ describe('calendar alert configuration', () => {
     });
 
     const magical = new CalendarService(
+      loadSettings,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -1970,12 +1998,13 @@ describe('calendar alert configuration', () => {
     // The wire names the calendar 'primary'; the user muted 'user@work.com'
     const primaryEvent = makeEvent('evt_primary_alias', ['primary'], upcoming);
     pollerEvents.set('google:a', [primaryEvent]);
-    disabledAlertCalendarIds.mockReturnValue(['user@work.com']);
+    settings.disabledAlertCalendarIds = ['user@work.com'];
 
     const { AlertScheduler } = await import('../src/alert-scheduler');
     const scheduleSpy = vi.spyOn(AlertScheduler.prototype, 'schedule');
 
     const magical = new CalendarService(
+      loadSettings,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2019,6 +2048,7 @@ describe('a poll that fails', () => {
 
   function serviceFor(accounts: (typeof account)[], onHealth = vi.fn()) {
     const service = new CalendarService(
+      loadSettings,
       () => accounts,
       () => {},
       async () => 'ok' as const,
@@ -2146,6 +2176,7 @@ describe('the event cache across a restart', () => {
 
   async function pollOnce(accounts: (typeof account)[] = [account]) {
     const service = new CalendarService(
+      loadSettings,
       () => accounts,
       () => {},
       async () => 'ok' as const,
@@ -2164,6 +2195,7 @@ describe('the event cache across a restart', () => {
     // The second launch cannot reach Google at all, which is the case this exists for.
     pollerFailures.set('google:a', () => new FakeNetworkError('ERR_INTERNET_DISCONNECTED'));
     const next = new CalendarService(
+      loadSettings,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2180,6 +2212,7 @@ describe('the event cache across a restart', () => {
 
     pollerFailures.set('google:a', () => new FakeNetworkError('ERR_INTERNET_DISCONNECTED'));
     const next = new CalendarService(
+      loadSettings,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2199,6 +2232,7 @@ describe('the event cache across a restart', () => {
     await pollOnce();
 
     const replacement = new CalendarService(
+      loadSettings,
       () => [{ id: 'b', name: 'Replacement', partition: 'pb', color: '#000' }],
       () => {},
       async () => 'ok' as const,
@@ -2229,6 +2263,7 @@ describe('the event cache across a restart', () => {
     await pollOnce();
 
     const next = new CalendarService(
+      loadSettings,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2250,6 +2285,7 @@ describe('the event cache across a restart', () => {
     fs.writeFileSync(cacheFile(), JSON.stringify(written), 'utf8');
 
     const next = new CalendarService(
+      loadSettings,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2262,6 +2298,7 @@ describe('the event cache across a restart', () => {
   it('launches normally when the file is corrupt', async () => {
     fs.writeFileSync(cacheFile(), '{ not json', 'utf8');
     const next = new CalendarService(
+      loadSettings,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2278,6 +2315,7 @@ describe('the event cache across a restart', () => {
 
     pollerFailures.set('google:a', () => new FakeNetworkError('ERR_INTERNET_DISCONNECTED'));
     const next = new CalendarService(
+      loadSettings,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2321,6 +2359,7 @@ describe('the event cache across a restart', () => {
       await pollOnce();
 
       const next = new CalendarService(
+        loadSettings,
         () => [account],
         () => {},
         async () => 'ok' as const,
@@ -2337,6 +2376,7 @@ describe('the event cache across a restart', () => {
       // What a restored machine looks like: the file survived, the keychain item did not.
       packagedBuild(Buffer.alloc(32, 2));
       const next = new CalendarService(
+        loadSettings,
         () => [account],
         () => {},
         async () => 'ok' as const,
@@ -2349,6 +2389,7 @@ describe('the event cache across a restart', () => {
       next.stop();
 
       const reopened = new CalendarService(
+        loadSettings,
         () => [account],
         () => {},
         async () => 'ok' as const,
@@ -2368,6 +2409,7 @@ describe('the event cache across a restart', () => {
 
       packagedBuild(Buffer.alloc(32, 2));
       const next = new CalendarService(
+        loadSettings,
         () => [account],
         () => {},
         async () => 'ok' as const,
@@ -2410,6 +2452,7 @@ describe('task completion sync and persistence', () => {
     };
 
     const service = new CalendarService(
+      loadSettings,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2418,6 +2461,7 @@ describe('task completion sync and persistence', () => {
     (service as any).persistEventCache();
 
     const next = new CalendarService(
+      loadSettings,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2432,6 +2476,7 @@ describe('task completion sync and persistence', () => {
 
   it('syncTasksCompletion overlays tasks completion from tasks poller', async () => {
     const service = new CalendarService(
+      loadSettings,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2481,6 +2526,7 @@ describe('task completion sync and persistence', () => {
 
   it('preserves existing completion state if tasks poller fails', async () => {
     const service = new CalendarService(
+      loadSettings,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2527,6 +2573,7 @@ describe('task completion sync and persistence', () => {
 
   it('clears a cached tick the sync does not confirm', async () => {
     const service = new CalendarService(
+      loadSettings,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2589,6 +2636,7 @@ describe('task completion sync and persistence', () => {
 
   it('keeps a completion the user just asked for when the sync has not caught up', async () => {
     const service = new CalendarService(
+      loadSettings,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2625,6 +2673,7 @@ describe('task completion sync and persistence', () => {
 
   it('lets the sync settle a completion once the grace window has passed', async () => {
     const service = new CalendarService(
+      loadSettings,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2673,6 +2722,7 @@ describe('task completion sync and persistence', () => {
 
   it('clears a cached tick for a task the sync never mentions', async () => {
     const service = new CalendarService(
+      loadSettings,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2747,6 +2797,7 @@ describe('task completion sync and persistence', () => {
 
   it('draws an occurrence of a recurring task, which the calendar feed never carries', async () => {
     const service = new CalendarService(
+      loadSettings,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2791,6 +2842,7 @@ describe('task completion sync and persistence', () => {
 
   it('draws the tasks Google draws nowhere, finished one included, and never duplicates a bound one', async () => {
     const service = new CalendarService(
+      loadSettings,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2888,6 +2940,7 @@ describe('task completion sync and persistence', () => {
 
   it('alerts an occurrence at its own time, the way a one-off task does', async () => {
     const service = new CalendarService(
+      loadSettings,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2924,6 +2977,7 @@ describe('task completion sync and persistence', () => {
 
   it('leaves out an occurrence that falls outside the range being fetched', async () => {
     const service = new CalendarService(
+      loadSettings,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2960,6 +3014,7 @@ describe('task completion sync and persistence', () => {
 
   it('leaves every tick alone when the sync names none of the tasks', async () => {
     const service = new CalendarService(
+      loadSettings,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -2999,6 +3054,7 @@ describe('task completion sync and persistence', () => {
     it('debounces rapid calls and triggers a poll', async () => {
       vi.useFakeTimers();
       const service = new CalendarService(
+        loadSettings,
         () => [account],
         () => {},
         async () => 'ok' as const,
@@ -3020,6 +3076,7 @@ describe('task completion sync and persistence', () => {
 
     it('sets follow-up poll if a poll is already in flight', () => {
       const service = new CalendarService(
+        loadSettings,
         () => [account],
         () => {},
         async () => 'ok' as const,
@@ -3086,6 +3143,7 @@ describe('an occurrence expanded from a series schedule', () => {
   it('answers an invitation under its own eid rather than the one the url carries', async () => {
     const performRsvp = vi.fn(async () => 'ok' as const);
     const service = new CalendarService(
+      loadSettings,
       () => [account],
       () => {},
       performRsvp,
@@ -3102,6 +3160,7 @@ describe('an occurrence expanded from a series schedule', () => {
   it('deletes it under its own eid rather than the one the url carries', async () => {
     const performDelete = vi.fn(async () => 'ok' as const);
     const service = new CalendarService(
+      loadSettings,
       () => [account],
       () => {},
       async () => 'ok' as const,
@@ -3126,6 +3185,7 @@ describe('an occurrence expanded from a series schedule', () => {
   it('finds the cached occurrence when the link answering it arrives', async () => {
     const performRsvp = vi.fn(async () => 'ok' as const);
     const service = new CalendarService(
+      loadSettings,
       () => [account],
       () => {},
       performRsvp,

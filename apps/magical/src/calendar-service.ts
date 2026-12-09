@@ -51,7 +51,7 @@ import {
   resolveToEventEditUrl,
   type EventLinkAction,
 } from './event-links.js';
-import { loadSettings, type MagicalSettings } from './settings-store.js';
+import type { MagicalSettings } from './settings-store.js';
 import { loadAccounts, type CalendarAccount } from './accounts.js';
 import {
   calendarAlertKey,
@@ -619,6 +619,8 @@ export class CalendarService {
   }
 
   constructor(
+    /** Reads the settings, injected so the service never reaches for the file itself. */
+    private loadSettings: () => MagicalSettings,
     private getAccounts: () => CalendarAccount[],
     private navigateAccount: (accountId: string, url: string) => void,
     private performRsvp: (
@@ -663,7 +665,7 @@ export class CalendarService {
     if (loadedEvents.pruned) {
       this.persistEventCache();
     }
-    const settings = loadSettings();
+    const settings = this.loadSettings();
     this.badgeMode = settings.dockBadgeMode;
 
     this.invites = new InviteWatcher(this.notified, (key) => this.rememberNotified(key), {
@@ -834,7 +836,7 @@ export class CalendarService {
 
   /** Re-reads settings that affect scheduling. */
   public applySettings(): void {
-    const settings = loadSettings();
+    const settings = this.loadSettings();
     log.info(
       `Alerts ${settings.meetingAlertsEnabled ? 'on' : 'off'}, lead ${settings.meetingAlertLeadMinutes} min; re-arming`,
     );
@@ -851,7 +853,7 @@ export class CalendarService {
    * without waiting for a network poll round-trip.
    */
   private rearmCachedAlerts(): void {
-    if (!loadSettings().meetingAlertsEnabled) {
+    if (!this.loadSettings().meetingAlertsEnabled) {
       for (const [accountId] of this.cachedEvents) {
         const poller = this.pollers.get(accountId);
         const pollerId = poller?.id ?? `google:${accountId}`;
@@ -859,7 +861,7 @@ export class CalendarService {
       }
       return;
     }
-    const disabled = new Set(loadSettings().disabledAlertCalendarIds);
+    const disabled = new Set(this.loadSettings().disabledAlertCalendarIds);
     for (const [accountId, events] of this.cachedEvents) {
       const poller = this.pollers.get(accountId);
       const pollerId = poller?.id ?? `google:${accountId}`;
@@ -932,7 +934,7 @@ export class CalendarService {
    * which part of it is worth a number, so there is nothing to re-poll or re-arm.
    */
   public applyBadgeSetting(): void {
-    this.badgeMode = loadSettings().dockBadgeMode;
+    this.badgeMode = this.loadSettings().dockBadgeMode;
     this.publishPending();
   }
 
@@ -1491,7 +1493,7 @@ export class CalendarService {
     try {
       // Rescheduling happens either way. An early return here would stop the loop dead,
       // and turning alerts back on would not restart it until the next launch.
-      if (!loadSettings().meetingAlertsEnabled) {
+      if (!this.loadSettings().meetingAlertsEnabled) {
         log.info('Alerts are off; skipping the poll');
         this.scheduleNext();
         return;
@@ -1512,7 +1514,7 @@ export class CalendarService {
           this.cachedEvents.set(accountId, merged);
           this.markRangeLoaded(accountId, range);
 
-          const disabled = new Set(loadSettings().disabledAlertCalendarIds);
+          const disabled = new Set(this.loadSettings().disabledAlertCalendarIds);
           const account = this.getAccounts().find((a) => a.id === accountId);
           const alertableMerged = merged.filter(
             (e) => !this.isCalendarAlertDisabled(e, account, disabled) && !e.isCompleted,
