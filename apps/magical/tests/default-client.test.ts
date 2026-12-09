@@ -29,10 +29,13 @@ const sendToHelper = vi.fn(async (method: string) =>
   method === 'defaults.query' ? helper.report : { ok: true },
 );
 
-vi.mock('../src/swift-helper.js', () => ({
-  isHelperAvailable: () => helper.available,
-  sendToHelper: (method: string, params?: unknown) => sendToHelper(method, params as never),
-}));
+vi.mock('../src/swift-helper.js', async () => {
+  const { makeHelperStub } = await import('./native-stubs.js');
+  return makeHelperStub({
+    isHelperAvailable: () => helper.available,
+    sendToHelper: (method: string, params?: unknown) => sendToHelper(method, params as never),
+  });
+});
 
 const { offerToBecomeDefault, claimDefault, promptSetAsDefault } =
   await import('../src/default-client.js');

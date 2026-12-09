@@ -38,9 +38,10 @@ vi.mock('@magic-apps/core/notifications', () => ({
   clearAllNotifications: vi.fn(),
 }));
 
-vi.mock('../src/native-widgets.js', () => ({
-  appGroupContainerPath: vi.fn(),
-}));
+vi.mock('../src/native-widgets.js', async () => {
+  const { makeWidgetsStub } = await import('./native-stubs.js');
+  return makeWidgetsStub({ appGroupContainerPath: vi.fn() });
+});
 
 /** Placeholder paths, in the shape macOS uses, so nothing here names a real Mac. */
 const APP_DATA = '/tmp/removal-home/Library/Application Support';

@@ -1,22 +1,23 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { hasApplicationForUrl, clearHandlerCache } from '../src/native-handlers.js';
+import * as nativeAddon from '../src/native-addon.js';
 
-const addonAnswer = vi.fn((_url: string) => true as boolean | undefined);
-const loadAddon = vi.fn(() => ({ hasApplicationForUrl: addonAnswer }) as unknown);
+vi.mock('../src/native-addon.js', async () => {
+  const { makeAddonStub } = await import('./native-stubs.js');
+  return makeAddonStub();
+});
 
-vi.mock('../src/native-addon.js', () => ({
-  loadAddon: () => loadAddon(),
-}));
+const addonAnswer = vi.mocked(nativeAddon.loadAddon().hasApplicationForUrl!);
+
+/** Restores the default answer after a test has bent it. */
+beforeEach(() => {
+  clearHandlerCache();
+  addonAnswer.mockClear();
+  addonAnswer.mockReturnValue(true);
+  vi.mocked(nativeAddon.loadAddon).mockReset();
+});
 
 describe('magimail native handlers', () => {
-  beforeEach(() => {
-    clearHandlerCache();
-    addonAnswer.mockClear();
-    addonAnswer.mockReturnValue(true);
-    loadAddon.mockClear();
-    loadAddon.mockReturnValue({ hasApplicationForUrl: addonAnswer });
-  });
-
   it('reports what macOS says about the URL', () => {
     expect(hasApplicationForUrl('zoommtg://zoom.us/join?confno=1')).toBe(true);
 
@@ -45,7 +46,7 @@ describe('magimail native handlers', () => {
   });
 
   it('says no when the addon cannot be loaded, so the caller falls back to the browser', () => {
-    loadAddon.mockImplementation(() => {
+    vi.mocked(nativeAddon.loadAddon).mockImplementation(() => {
       throw new Error('magimail_addon.node not found');
     });
 
@@ -53,7 +54,7 @@ describe('magimail native handlers', () => {
   });
 
   it('says no when the addon predates the check', () => {
-    loadAddon.mockReturnValue({});
+    vi.mocked(nativeAddon.loadAddon).mockReturnValue({} as nativeAddon.NativeAddon);
 
     expect(hasApplicationForUrl('msteams://teams.microsoft.com/l/meetup-join/19%3ax')).toBe(false);
   });

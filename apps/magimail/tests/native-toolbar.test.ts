@@ -6,12 +6,10 @@ import { setActionHandler, toolbarManager } from '../src/native-addon.js';
 
 vi.mock('electron', () => ({}));
 
-vi.mock('../src/native-addon.js', () => ({
-  loadAddon: vi.fn(() => ({ attach: vi.fn() })),
-  loadedAddon: vi.fn(),
-  setActionHandler: vi.fn(),
-  toolbarManager: { updateLabels: vi.fn() },
-}));
+vi.mock('../src/native-addon.js', async () => {
+  const { makeAddonStub } = await import('./native-stubs.js');
+  return makeAddonStub();
+});
 
 function fakeWindow() {
   return {

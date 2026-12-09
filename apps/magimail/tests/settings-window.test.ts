@@ -2,10 +2,15 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 
-const { sendToHelper } = vi.hoisted(() => ({ sendToHelper: vi.fn() }));
+import * as helper from '../src/swift-helper.js';
+
+const sendToHelper = vi.mocked(helper.sendToHelper);
 
 vi.mock('electron', () => ({ app: { getVersion: () => '1.2.3' } }));
-vi.mock('../src/swift-helper.js', () => ({ sendToHelper }));
+vi.mock('../src/swift-helper.js', async () => {
+  const { makeHelperStub } = await import('./native-stubs.js');
+  return makeHelperStub();
+});
 vi.mock('../src/settings-store.js', () => ({ loadSettings: () => ({ theme: 'system' }) }));
 
 const { openSettingsWindow } = await import('../src/settings.js');

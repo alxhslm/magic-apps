@@ -8,6 +8,11 @@ TypeScript tests run with **Vitest**; the Swift helpers and the RPC transport ru
 - Tests never make real network calls or start a Google login flow.
 - Mock Electron APIs (`session`, `webContents`, `BrowserWindow`, `nativeTheme`) with Vitest test
   doubles.
+- Stub the native boundary with the shared factories in `apps/<app>/tests/native-stubs.ts`:
+  `makeAddonStub` for `native-addon.js`, `makeHelperStub` for `swift-helper.js` and
+  `makeWidgetsStub` for `native-widgets.js`. Each returns every export as a spy, so a test
+  overrides only the members its scenario touches and reaches the spies through the mocked module
+  with `vi.mocked`.
 - Run these before opening a pull request:
 
 ```bash
