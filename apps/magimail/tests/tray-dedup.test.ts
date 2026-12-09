@@ -8,18 +8,17 @@ import {
 import type { AccountConfig } from '@magic-apps/core';
 import type { VerificationCodeItem } from '../src/mailbox/types.js';
 
-const mockPushTray = vi.fn();
-const mockPushVerificationCode = vi.fn();
-const mockShowTray = vi.fn().mockReturnValue(true);
-const mockHideTray = vi.fn();
+import * as nativeAddon from '../src/native-addon.js';
 
-vi.mock('../src/native-addon.js', () => ({
-  showTray: (...args: unknown[]) => mockShowTray(...args),
-  pushTray: (...args: unknown[]) => mockPushTray(...args),
-  pushTrayMessages: vi.fn(),
-  pushTrayVerificationCode: (...args: unknown[]) => mockPushVerificationCode(...args),
-  hideTray: () => mockHideTray(),
-}));
+const mockPushTray = vi.mocked(nativeAddon.pushTray);
+const mockPushVerificationCode = vi.mocked(nativeAddon.pushTrayVerificationCode);
+const mockShowTray = vi.mocked(nativeAddon.showTray);
+const mockHideTray = vi.mocked(nativeAddon.hideTray);
+
+vi.mock('../src/native-addon.js', async () => {
+  const { makeAddonStub } = await import('./native-stubs.js');
+  return makeAddonStub();
+});
 
 const mockLoadSettings = vi.fn().mockReturnValue({ menuBarUnreadDisplay: 'numbers' });
 const mockSettings = { loadSettings: mockLoadSettings };

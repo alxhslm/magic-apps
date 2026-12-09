@@ -9,9 +9,10 @@ vi.mock('electron', () => ({
   app: { getPath: vi.fn(() => tempRoot) },
 }));
 
-vi.mock('../src/native-widgets.js', () => ({
-  groupContainerPath: vi.fn(() => null),
-}));
+vi.mock('../src/native-widgets.js', async () => {
+  const { makeWidgetsStub } = await import('./native-stubs.js');
+  return makeWidgetsStub();
+});
 
 import {
   copyIntoShareTempDir,

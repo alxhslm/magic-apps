@@ -25,9 +25,10 @@ vi.mock('../src/mailto-handler.js', () => ({
 }));
 
 let groupContainer = '';
-vi.mock('../src/native-widgets.js', () => ({
-  appGroupContainerPath: vi.fn(() => groupContainer || null),
-}));
+vi.mock('../src/native-widgets.js', async () => {
+  const { makeWidgetsStub } = await import('./native-stubs.js');
+  return makeWidgetsStub({ appGroupContainerPath: vi.fn(() => groupContainer || null) });
+});
 
 /** Stages a file the way the Share extension does, and returns its path. */
 function stageSharedFile(name: string): string {

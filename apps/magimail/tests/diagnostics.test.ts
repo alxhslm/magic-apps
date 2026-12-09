@@ -14,11 +14,6 @@ const { syncExtensionLogs } = vi.hoisted(() => ({
   syncExtensionLogs: vi.fn(),
 }));
 
-const { isHelperRunning, getHelperPid } = vi.hoisted(() => ({
-  isHelperRunning: vi.fn().mockReturnValue(true),
-  getHelperPid: vi.fn().mockReturnValue(1234),
-}));
-
 const { isTrayCreated } = vi.hoisted(() => ({
   isTrayCreated: vi.fn().mockReturnValue(true),
 }));
@@ -51,7 +46,13 @@ vi.mock('@magic-apps/core/logger', () => ({
 }));
 
 vi.mock('../src/extension-logs.js', () => ({ syncExtensionLogs }));
-vi.mock('../src/swift-helper.js', () => ({ isHelperRunning, getHelperPid }));
+vi.mock('../src/swift-helper.js', async () => {
+  const { makeHelperStub } = await import('./native-stubs.js');
+  return makeHelperStub({
+    isHelperRunning: vi.fn(() => true),
+    getHelperPid: vi.fn(() => 1234),
+  });
+});
 vi.mock('../src/menubar-manager.js', () => ({ isTrayCreated }));
 vi.mock('@magic-apps/core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@magic-apps/core')>();

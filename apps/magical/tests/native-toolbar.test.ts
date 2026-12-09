@@ -10,12 +10,10 @@ import { loadAddon, setActionHandler, toolbarManager } from '../src/native-addon
 
 vi.mock('electron', () => ({}));
 
-vi.mock('../src/native-addon.js', () => ({
-  loadAddon: vi.fn(() => ({ attach: vi.fn() })),
-  loadedAddon: vi.fn(),
-  setActionHandler: vi.fn(),
-  toolbarManager: { updateLabels: vi.fn() },
-}));
+vi.mock('../src/native-addon.js', async () => {
+  const { makeAddonStub } = await import('./native-stubs.js');
+  return makeAddonStub();
+});
 
 function fakeWindow() {
   return {
@@ -55,8 +53,7 @@ describe('magical native toolbar', () => {
   });
 
   it('dims the grid items in Tasks mode and re-enables them in Calendar mode', () => {
-    const setItemEnabled = vi.fn();
-    vi.mocked(loadAddon).mockReturnValue({ setItemEnabled } as never);
+    const setItemEnabled = loadAddon().setItemEnabled;
 
     setNativeToolbarMode('tasks');
     expect(setItemEnabled).toHaveBeenCalledWith('navGroup', false);

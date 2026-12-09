@@ -20,9 +20,10 @@ vi.mock('@magic-apps/core', () => ({
   isDemoMode: () => state.demo,
 }));
 
-vi.mock('../src/native-widgets.js', () => ({
-  appGroupContainerPath: () => state.group,
-}));
+vi.mock('../src/native-widgets.js', async () => {
+  const { makeWidgetsStub } = await import('./native-stubs.js');
+  return makeWidgetsStub({ appGroupContainerPath: () => state.group });
+});
 
 const { loadAccounts, saveAccounts } = await import('../src/accounts.js');
 
