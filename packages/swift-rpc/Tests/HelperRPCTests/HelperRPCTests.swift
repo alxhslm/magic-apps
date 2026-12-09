@@ -124,13 +124,13 @@ struct ProtocolTests {
     }
 
     @Test func rpcEventRoundTrips() throws {
-        let event = RPCEvent(method: "notify.authorization", params: AnyCodable(["granted": true]))
+        let event = RPCEvent(method: "settings.show", params: AnyCodable(["pane": "notifications"]))
         let data = try encoder.encode(event)
         let decoded = try decoder.decode(RPCEvent.self, from: data)
 
-        #expect(decoded.method == "notify.authorization")
+        #expect(decoded.method == "settings.show")
         let params = try #require(decoded.params?.dict)
-        #expect(params["granted"] as? Bool == true)
+        #expect(params["pane"] as? String == "notifications")
     }
 
     @Test func anyCodableSupportsPrimitiveTypes() {

@@ -197,14 +197,14 @@ Banners are delivered by the shared `postNotification` in
 `packages/core/src/notifications.ts`; the action contract, the content order and the sound rule are in
 [`../shared/notifications.md`](../shared/notifications.md).
 
-Magical's own categories:
+Magical's action sets:
 
-| Category               | Actions              |
-| :--------------------- | :------------------- |
-| `magical.invite`       | Yes, Maybe, No       |
-| `magical.meeting.call` | Join Call, Snooze 5m |
-| `magical.meeting`      | Snooze 5m            |
-| `magical.notice`       | none                 |
+| Banner                      | Actions              |
+| :-------------------------- | :------------------- |
+| Invitation                  | Yes, Maybe, No       |
+| Alert with a conference URL | Join Call, Snooze 5m |
+| Alert without one           | Snooze 5m            |
+| Import notice               | none                 |
 
 Join opens the meeting in its own client without bringing Magical forward. Both an alert's and
 an invitation's content are built in `notification-manager.ts`: an alert is the meeting name, then `In

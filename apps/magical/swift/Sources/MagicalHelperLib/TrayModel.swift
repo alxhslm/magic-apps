@@ -364,9 +364,9 @@ public final class TrayModel: ObservableObject {
 
     /// Bumped by `FocusFilterController` when the active Focus filter changes.
     ///
-    /// The filter itself is held there, because the banner path needs it and has no model.
-    /// The popover reads it through this model, and SwiftUI redraws on a change to the
-    /// object it observes, not on a change to whatever that object's properties consult.
+    /// The filter itself is held there. The popover reads it through this model, and SwiftUI
+    /// redraws on a change to the object it observes, not on a change to whatever that
+    /// object's properties consult.
     @Published public var focusFilterRevision: Int = 0 {
         didSet { invalidateCaches() }
     }

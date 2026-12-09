@@ -38,9 +38,9 @@ app.delegate = appDelegate
 HelperLog.subsystem = "com.alexhaslam.magical"
 HelperLog.info("Lifecycle", "MagicalHelper started")
 
-// Before `startReading`, not from `applicationDidFinishLaunching`: requests are answered
-// from the moment reading starts, and a launch that has not read the filter yet posts a
-// banner a Focus should have silenced. The helper is respawned freely, on a crash or a
+// Before `startReading`, not from `applicationDidFinishLaunching`: requests are answered from
+// the moment reading starts, and a launch that has not read the filter yet forwards stale
+// state to main, which posts the banners. The helper is respawned freely, on a crash or a
 // rebuild, so that window can fall anywhere — including just before a meeting alert.
 //
 // Top-level code runs on the main thread, which is what `assumeIsolated` is asserting.

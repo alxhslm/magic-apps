@@ -118,13 +118,13 @@ does nothing.
 Every control below appears only when the event has a `conferenceUrl`. None has a disabled state; a
 meeting with no call shows nothing, because a dead Join button is worse than none.
 
-| Surface                  | Control                                                   | Path                        |
-| :----------------------- | :-------------------------------------------------------- | :-------------------------- |
-| Notification banner      | **Join Call**, on the `magical.meeting.call` category     | `alert.action` → `joinCall` |
-| Popover hero band        | **Join**, carrying `video.fill`, beside the meeting title | `tray.joinCall`             |
-| Agenda card              | **Join**, on hover, at the end of the metadata line       | `tray.joinCall`             |
-| Agenda card, right-click | **Join Meeting**, under **Open in Magical**               | `tray.joinCall`             |
-| Status item, right-click | Bold **Join "…"**, the first item, naming the meeting     | `tray.joinCall`             |
+| Surface                  | Control                                                   | Path                       |
+| :----------------------- | :-------------------------------------------------------- | :------------------------- |
+| Notification banner      | **Join Call**, on an alert's action set                   | banner action → `joinCall` |
+| Popover hero band        | **Join**, carrying `video.fill`, beside the meeting title | `tray.joinCall`            |
+| Agenda card              | **Join**, on hover, at the end of the metadata line       | `tray.joinCall`            |
+| Agenda card, right-click | **Join Meeting**, under **Open in Magical**               | `tray.joinCall`            |
+| Status item, right-click | Bold **Join "…"**, the first item, naming the meeting     | `tray.joinCall`            |
 
 The banner's actions are in
 [`../shared/notifications.md`'s The category and action contract](../shared/notifications.md#category-and-action-contract),
