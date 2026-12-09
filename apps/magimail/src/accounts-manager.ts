@@ -56,7 +56,7 @@ import { uiString } from './strings.js';
 import { updateDockBadge, type ArrivalBadgeState } from './dock.js';
 import { openDetachedThreadWindow } from './compose.js';
 import { loadAccounts, saveAccounts, createNewAccount } from './account-store.js';
-import { loadSettings, saveSetting } from './settings-store.js';
+import type { AppSettings } from './settings-store.js';
 import { pressRefreshControl } from './thread-actions/sync-driver.js';
 import {
   type MailboxSource,
@@ -247,6 +247,15 @@ function pruneOrphanPartitions(partitions: readonly string[]): void {
   }
 }
 
+/**
+ * The slice of the settings store the manager needs, injected so tests can supply
+ * their own instead of reading the settings file.
+ */
+export interface AccountsSettingsStore {
+  loadSettings: () => AppSettings;
+  saveSetting: (key: string, value: unknown) => AppSettings;
+}
+
 export class AccountsManager {
   private accounts: AccountConfig[] = withStoredUnreadCounts(loadAccounts());
   private activeAccountId: string = this.accounts[0]?.id ?? '';
@@ -273,6 +282,7 @@ export class AccountsManager {
   private readonly pool: RendererPool<AccountConfig, WebContentsView>;
   private mainWindow: BaseWindow;
   private preloadPath: string;
+  private readonly settingsStore: AccountsSettingsStore;
   private themeManager?: import('./theme-manager.js').ThemeManager;
   private earlyCssKeys: Map<WebContentsView, string> = new Map();
   private signInDetected: Set<string> = new Set();
@@ -336,11 +346,13 @@ export class AccountsManager {
   constructor(
     mainWindow: BaseWindow,
     preloadPath: string,
+    settingsStore: AccountsSettingsStore,
     themeManager?: import('./theme-manager.js').ThemeManager,
     threadActionDriver?: ThreadActionDriver,
   ) {
     this.mainWindow = mainWindow;
     this.preloadPath = preloadPath;
+    this.settingsStore = settingsStore;
     this.themeManager = themeManager;
     this.threadActionDriver = threadActionDriver;
 
@@ -387,7 +399,7 @@ export class AccountsManager {
         rememberUrl: (url) => (url.startsWith('https://mail.google.com') ? url : undefined),
       },
       {
-        suspendDelayMinutes: loadSettings().inactiveAccountSuspendMinutes,
+        suspendDelayMinutes: this.settingsStore.loadSettings().inactiveAccountSuspendMinutes,
         log,
       },
     );
@@ -398,7 +410,7 @@ export class AccountsManager {
   }
 
   private createMailboxSource(account: AccountConfig): MailboxSource {
-    const settings = loadSettings();
+    const settings = this.settingsStore.loadSettings();
     const source = new HybridFeedSource(account.id, {
       getView: (accId) => this.pool.view(accId),
       getAccountContext: (accId) => {
@@ -449,7 +461,7 @@ export class AccountsManager {
     // a count comparison: a row can change while the total stays the same.
     const badgeTotal =
       this.getMailboxSource(event.accountId)?.getUnreadCountFor(
-        countedCategories(loadSettings().notifications),
+        countedCategories(this.settingsStore.loadSettings().notifications),
       ) ?? event.unread.total;
     this.accounts = updateAccountUnread(
       this.accounts,
@@ -655,12 +667,12 @@ export class AccountsManager {
       );
     }
 
-    const rememberedId = loadSettings().lastActiveAccountId;
+    const rememberedId = this.settingsStore.loadSettings().lastActiveAccountId;
     if (rememberedId) {
       const remembered = this.accounts.find((a) => a.id === rememberedId);
       if (remembered) return { id: remembered.id, source: 'last active' };
       // The saved last active account is no longer configured; sweep it from settings.
-      saveSetting('lastActiveAccountId', this.accounts[0]?.id ?? '');
+      this.settingsStore.saveSetting('lastActiveAccountId', this.accounts[0]?.id ?? '');
     }
 
     return { id: this.accounts[0]?.id ?? '', source: 'first account' };
@@ -674,8 +686,8 @@ export class AccountsManager {
    */
   public persistActiveAccount(): void {
     if (!this.activeAccountId) return;
-    if (loadSettings().lastActiveAccountId === this.activeAccountId) return;
-    saveSetting('lastActiveAccountId', this.activeAccountId);
+    if (this.settingsStore.loadSettings().lastActiveAccountId === this.activeAccountId) return;
+    this.settingsStore.saveSetting('lastActiveAccountId', this.activeAccountId);
   }
 
   public initialize(): void {
@@ -703,9 +715,9 @@ export class AccountsManager {
 
     // Clean up any legacy persisted category banner dismissals so that prompts
     // operate per-session instead of permanently hiding.
-    const settings = loadSettings();
+    const settings = this.settingsStore.loadSettings();
     if (settings.dismissedApiPrompts?.some((p) => p.endsWith('_category_banner'))) {
-      saveSetting(
+      this.settingsStore.saveSetting(
         'dismissedApiPrompts',
         settings.dismissedApiPrompts.filter((p) => !p.endsWith('_category_banner')),
       );
@@ -770,7 +782,7 @@ export class AccountsManager {
           }
         }
         // Update window background when transparency is off
-        const settings = loadSettings();
+        const settings = this.settingsStore.loadSettings();
         if (!settings.transparentBackground) {
           this.mainWindow.setBackgroundColor(
             getGoogleSurfaceColor(Boolean(this.themeManager?.isDark())),
@@ -818,7 +830,7 @@ export class AccountsManager {
     // in behind it. See css-override.ts.
     const override = getCssOverride();
     if (override !== null) return override;
-    const settings = loadSettings();
+    const settings = this.settingsStore.loadSettings();
     const parts = [getGmailCustomCss()];
     if (this.themeManager?.isDark()) {
       parts.push(getGmailDarkModeCss());
@@ -887,7 +899,7 @@ export class AccountsManager {
         newWin.focus();
         newWin.webContents.focus();
       });
-      const settings = loadSettings();
+      const settings = this.settingsStore.loadSettings();
       newWin.webContents.on('dom-ready', () => {
         injectGmailStyles(newWin.webContents, {
           darkMode: this.themeManager?.isDark() ?? false,
@@ -1315,7 +1327,7 @@ export class AccountsManager {
     const source = this.mailboxSources.get(accountId);
     if (source?.getUnreadCounts().hasState) return;
 
-    const notifSettings = loadSettings().notifications || {};
+    const notifSettings = this.settingsStore.loadSettings().notifications || {};
     let cacheTotal = 0;
     const allCategories: NotificationCategory[] = [
       'primary',
@@ -1362,7 +1374,7 @@ export class AccountsManager {
    * These categories require Atom feed sub-polling to ensure accurate unread totals.
    */
   public getAbsentCategoriesForAccount(accountId: string): NotificationCategory[] {
-    const settings = loadSettings();
+    const settings = this.settingsStore.loadSettings();
     const notifSettings = settings.notifications || {};
     const domReport = this.domReports.get(accountId);
     const present = new Set(domReport?.presentCategories || []);
@@ -1828,7 +1840,7 @@ export class AccountsManager {
     let unreadToApply = this.getEffectiveUnreadForAccount(accountId);
     if (categoryCounts && this.lastKnownCategoryCounts.has(accountId)) {
       const known = this.lastKnownCategoryCounts.get(accountId)!;
-      const notifSettings = loadSettings().notifications || {};
+      const notifSettings = this.settingsStore.loadSettings().notifications || {};
       let blended = 0;
       for (const [cat, count] of known) {
         if (notifSettings[cat] === 'off') continue;
@@ -1895,7 +1907,7 @@ export class AccountsManager {
    * open, and a link clicked a second later should follow the new answer.
    */
   private outboundLinkOptions(account?: AccountConfig): OpenExternalUrlOptions {
-    const settings = loadSettings();
+    const settings = this.settingsStore.loadSettings();
     return {
       browser: settings.openLinksIn,
       account,
@@ -2966,9 +2978,9 @@ export class AccountsManager {
 
     if (this.activeAccountId === accountId) {
       this.switchAccount(this.accounts[0].id);
-      saveSetting('lastActiveAccountId', this.activeAccountId);
-    } else if (loadSettings().lastActiveAccountId === accountId) {
-      saveSetting('lastActiveAccountId', this.activeAccountId);
+      this.settingsStore.saveSetting('lastActiveAccountId', this.activeAccountId);
+    } else if (this.settingsStore.loadSettings().lastActiveAccountId === accountId) {
+      this.settingsStore.saveSetting('lastActiveAccountId', this.activeAccountId);
     }
     this.notifyToolbar();
     this.onAccountsChanged?.();
