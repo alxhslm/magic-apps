@@ -129,32 +129,25 @@ and cold-launch lifecycle are documented in [`deep-links.md`](deep-links.md).
 
 ### Becoming the app macOS opens `mailto:` with
 
-Three surfaces reach the same claim:
+Two surfaces reach the claim:
 
-| Surface                                              | Behaviour                                                      |
-| :--------------------------------------------------- | :------------------------------------------------------------- |
-| **Magimail → Set Magimail as Default Email Reader…** | Always answers, including "already the default"                |
-| **Settings → General**, the `mailto:` row            | Shows who holds the scheme; the button goes once Magimail does |
-| The launch prompt, once                              | Claim it, not now, or stop asking                              |
+| Surface                                              | Behaviour                                       |
+| :--------------------------------------------------- | :---------------------------------------------- |
+| **Magimail → Set Magimail as Default Email Reader…** | Always answers, including "already the default" |
+| The launch prompt, once                              | Claim it, not now, or stop asking               |
 
-The menu item and the launch prompt are `promptSetAsDefault` and `checkOnStartup` in
-[`default-client.ts`](../../apps/magimail/src/default-client.ts), and both claim the scheme through
-`app.setAsDefaultProtocolClient('mailto')`. Only "don't ask again" is stored, in
-`default-client-preference.json` under the user data directory.
+`promptSetAsDefault` is the menu item and `checkOnStartup` the launch prompt, both in
+[`default-client.ts`](../../apps/magimail/src/default-client.ts). Both call
+`app.setAsDefaultProtocolClient('mailto')`, which Electron exposes because `mailto:` is a URL scheme.
+Only "don't ask again" is stored, in `default-client-preference.json` under the user data directory.
 
-The settings row is `DefaultHandlerRow` in the Swift helper, fed by
-`SettingsModel.refreshHandlers()`. It lives there because Electron answers only whether Magimail
-holds the scheme, never which app holds it instead; `NSWorkspace.urlForApplication` names that app,
-and `DefaultHandler.swift` asks it. Magical reaches LaunchServices from its helper too, for a
-different reason: `.ics` is a content type, and Electron can claim only URL schemes. See
-[`ics-import.md`'s Claiming the default](../magical/ics-import.md#claiming-the-default).
+Nothing claims the scheme at launch, and nothing reads the current handler beyond
+`app.isDefaultProtocolClient`. Mail holds `mailto:` on every Mac, so taking it is a decision the app
+asks for rather than takes. `magimail:` is the other way round: nothing competes for it, so `main.ts`
+claims it at launch, and the widgets and deep links depend on that.
 
-The row reads LaunchServices on every appearance rather than remembering what Magimail last set,
-because the user can name a different reader in System Settings at any moment. The button goes once
-Magimail holds the scheme, because LaunchServices offers no way to stop being a handler; the only way
-back is to name another app in System Settings. Outside an app bundle, as under `pnpm run dev`, there is
-nothing to register, so the row says the installed app is needed rather than offering a button that
-would fail.
+Magical cannot do the same for calendar files, because `.ics` is a content type rather than a scheme.
+See [`ics-import.md`'s Being the default](../magical/ics-import.md#being-the-default).
 
 ## Staging and cleanup
 

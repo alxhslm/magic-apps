@@ -181,53 +181,24 @@ the event count.
 A rejection carries Google's own reason. An unconfirmed import says Google's pane is open in the
 chosen account with the file already selected, and to press Import to finish.
 
-## Claiming the default
+## Being the default
 
-`DefaultHandler.swift` in the Swift helper claims the type with
-`NSWorkspace.setDefaultApplication(at:toOpen:)`, naming `Magical.app` as the handler for
-`com.apple.ical.ics`. It lives in the helper because Electron cannot reach it:
-`app.setAsDefaultProtocolClient` claims a URL **scheme**, and a `.ics` file is a **content type**
-for which LaunchServices has no scheme to claim. The helper is the process carrying the app's bundle
-identity, so it is the one that can name the bundle.
+macOS hands Magical a `.ics` file only when Magical is the handler for the type, and Electron cannot
+set that handler. `fileAssociations` in `electron-builder.json` writes the `CFBundleDocumentTypes`
+entry, which puts Magical in the Open With menu; taking the type from Apple Calendar is left to the
+user, with Get Info on any `.ics` file and Change All. The General settings pane says where.
 
-### Per-type claims
+Feed links are schemes, so `app.setAsDefaultProtocolClient` claims `webcal:` and `ical:` from
+`default-client.ts`. `offerToBecomeDefault` is the launch prompt and `promptSetAsDefault` the menu
+item. The prompt runs after the `open-file` handler is installed, so a launch that came from a
+double-clicked file imports it rather than meeting a dialog first. The menu item always answers,
+ignoring `askAboutDefaultCalendarApp` and answering even when Magical already holds both schemes,
+because the user chose it deliberately. Only "don't ask again" is stored, as
+`askAboutDefaultCalendarApp` in `settings.json`.
 
 macOS exposes no "default calendar app" role. Mail and the browser are the only two roles System
-Settings offers; everything else is tracked per content type and per URL scheme, which is why
-`.ics`, `webcal:` and `ical:` can be owned by three different apps at once on the same Mac.
-`DefaultHandler.Target` mirrors that, offering separate claim targets for calendar files (`.ics`)
-and calendar feed subscriptions (`webcal:`).
+Settings offers; everything else is tracked per content type and per URL scheme, which is why `.ics`,
+`webcal:` and `ical:` can be owned by three different apps at once on the same Mac.
 
-### The claim button
-
-LaunchServices offers no way for an app to stop being a handler, so the settings row is a button.
-Once Magical holds the type the button disappears; the only way back is to name a different app in
-Finder's Get Info panel. A switch would carry an off position that could not work.
-
-The row reads LaunchServices on every appearance rather than remembering what Magical last set,
-because the user can change the handler outside the app at any moment. Both states are the same
-sentence with a different app in it, so the row reads as one fact that changes.
-
-### Surfaces and when they ask
-
-Three surfaces reach the same claim:
-
-| Surface                                                                 | Behaviour                                                   |
-| :---------------------------------------------------------------------- | :---------------------------------------------------------- |
-| Magical → **Set Magical as Default for Calendar Files…**                | Always answers, including "already the default"             |
-| **Settings → General**, the **Calendar files (.ics)** row               | Shows who holds the type; the button goes once Magical does |
-| **Settings → General**, the **Calendar feeds (webcal://, ical://)** row | Shows who handles `webcal:` and `ical:` feeds               |
-| The launch prompt, once                                                 | Claim it, not now, or stop asking                           |
-
-`promptSetAsDefault` is the menu item. It always puts a dialog up, ignoring
-`askAboutDefaultCalendarApp` and answering even when Magical already holds the type: the user chose
-the item deliberately, so a silent no-op would read as a broken menu.
-
-`offerToBecomeDefault` is the launch prompt. It runs after the `open-file` handler is installed, so
-a launch that came from a double-clicked file imports it rather than meeting a dialog first. It
-offers three answers, and only "don't ask again" is stored, as `askAboutDefaultCalendarApp` in
-`settings.json`.
-
-Outside an app bundle there is nothing to register, so the launch prompt stays quiet, the menu item
-says the installed app is needed, and the settings row says the same rather than offering a button
-that would fail.
+There is no way for an app to stop being a handler. Another app claiming the scheme is the only route
+back for a feed link, and Get Info is the route back for a file type.
