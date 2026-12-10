@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 
 // The module imports `app` to locate userData. Mocked so the suite never
 // resolves the real Electron binary — these are pure-function tests.
@@ -8,8 +8,17 @@ vi.mock('electron', async () => {
   vi.mocked(electron.app.getPath).mockReturnValue('/tmp/magical-test-accounts');
   return electron;
 });
+// `appGroupContainerPath` decides whether `loadAccounts` reads the group or the
+// legacy file. Defaults to null (no group, as in the plain test env) and is
+// overridden to a group dir in the migration test.
+const mockGroupPath = vi.hoisted(() => vi.fn<() => string | null>().mockReturnValue(null));
+vi.mock('../src/native-widgets.js', () => ({ appGroupContainerPath: () => mockGroupPath() }));
 
-const { ACCOUNT_COLORS, DEFAULT_ACCOUNTS, createAccount } = await import('../src/accounts.js');
+import fs from 'node:fs';
+import path from 'node:path';
+
+const { ACCOUNT_COLORS, DEFAULT_ACCOUNTS, loadAccounts, createAccount } =
+  await import('../src/accounts.js');
 
 describe('accounts', () => {
   it('partitions every account under its own magical prefix', () => {
@@ -47,5 +56,57 @@ describe('accounts', () => {
   it('never reuses an id within a run', () => {
     const ids = new Set(Array.from({ length: 50 }, () => createAccount('x', DEFAULT_ACCOUNTS).id));
     expect(ids.size).toBe(50);
+  });
+});
+
+describe('loadAccounts', () => {
+  // The electron stub points userData here and the native addon is absent, so
+  // `appGroupContainerPath` returns null and the legacy file is what is read.
+  const file = path.join('/tmp/magical-test-accounts', 'accounts.json');
+
+  afterEach(() => {
+    fs.rmSync(file, { force: true });
+  });
+
+  it('reads and normalises the accounts file when it exists', () => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(
+      file,
+      JSON.stringify([
+        { id: 'acc', name: 'Work', partition: 'persist:magical_acc', color: '#3b82f6' },
+      ]),
+    );
+
+    const accounts = loadAccounts();
+    expect(accounts).toHaveLength(1);
+    expect(accounts[0].id).toBe('acc');
+    expect(accounts[0].partition).toBe('persist:magical_acc');
+  });
+
+  it('falls back to the defaults when no accounts file exists', () => {
+    expect(loadAccounts()).toEqual(DEFAULT_ACCOUNTS);
+  });
+
+  it('migrates a legacy accounts file into the group container on first read', () => {
+    const groupDir = '/tmp/magical-test-group';
+    const groupFile = path.join(groupDir, 'accounts.json');
+    mockGroupPath.mockReturnValue(groupDir);
+    fs.rmSync(groupDir, { recursive: true, force: true });
+    fs.mkdirSync(groupDir, { recursive: true });
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(
+      file,
+      JSON.stringify([
+        { id: 'legacy', name: 'Legacy', partition: 'persist:magical_legacy', color: '#3b82f6' },
+      ]),
+    );
+
+    const accounts = loadAccounts();
+
+    expect(accounts[0].id).toBe('legacy');
+    // The migrated copy now lives in the group, so a second read serves the group file.
+    expect(fs.existsSync(groupFile)).toBe(true);
+    expect(JSON.parse(fs.readFileSync(groupFile, 'utf8'))[0].id).toBe('legacy');
+    mockGroupPath.mockReturnValue(null);
   });
 });
