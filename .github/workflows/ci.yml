@@ -176,8 +176,8 @@ jobs:
         run: brew install swiftformat
 
       # Nothing collects stdout from the dylib, so `print()` is a diagnostic that
-      # goes nowhere. Every surface diagnostic goes through HelperLog, which writes
-      # to stderr and mirrors to OSLog, and that is where to look for it.
+      # goes nowhere. Every surface diagnostic goes through HelperLog, which mirrors
+      # to OSLog and forwards to main.log through the addon's sink.
       - name: Check surfaces log to stderr, not stdout
         run: |
           if grep -rn '^[[:space:]]*print(' apps/magimail/swift/Sources apps/magical/swift/Sources packages/swift-rpc/Sources packages/swift-brand/Sources packages/swift-ui/Sources; then

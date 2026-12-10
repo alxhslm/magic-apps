@@ -142,12 +142,16 @@ log stream --predicate 'subsystem == "com.alexhaslam.magimail"'
 log stream --predicate 'subsystem == "com.alexhaslam.magical"'
 ```
 
-The subsystem is each app's bundle identifier, so the two predicates are not interchangeable.
+The subsystem is each app's bundle identifier, so the two predicates are not interchangeable. A run
+from `npx electron .` reads `Bundle.main` as `com.github.Electron` and matches neither, so watch a
+development run in the terminal or in `main.log` instead.
 
 Every line the sink carries is flattened to one line first, because a second line in the file would
 arrive with no level and no category. The addon's bridge uses `NonBlockingCall` rather than the
 `BlockingCall` the surfaces use for their events: a log line must not hold up the thread AppKit draws
-on, and a full queue drops the line, which is the right trade for a diagnostic.
+on, so it hands the line to the event loop and returns. The queue is unbounded, which means a stalled
+loop delays a line rather than dropping it, and a line queued as the app quits can miss the file while
+still reaching stderr and Unified Logging.
 
 ### N-API addon: in-process
 

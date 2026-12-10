@@ -86,8 +86,9 @@ static Napi::ThreadSafeFunction settingsTsfn;
 static Napi::ThreadSafeFunction logTsfn;
 
 // `NonBlockingCall` rather than the `BlockingCall` the surfaces use: a log line must never
-// hold the thread up, and AppKit draws on the same one. A full queue drops the line, which
-// is the right trade for a diagnostic.
+// hold the thread up, and AppKit draws on the same one, so this hands the line to the event
+// loop and returns. The queue is unbounded, so a stalled loop delays a line rather than
+// dropping it, and a line queued as the app quits may never be written.
 static void helperLogBridge(const char* level, const char* category, const char* message) {
   if (!logTsfn) return;
   std::string l(level);

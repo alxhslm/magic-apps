@@ -11,7 +11,8 @@ content:
   surface, so the status item's actions cannot reach the Settings window's handler.
 - `FocusNotificationBridge.swift` — watches the distributed notification the App Intents
   extension posts, which Node cannot observe.
-- `HelperLog.swift` — `LEVEL|Category|message` to stderr, mirrored to OSLog.
+- `HelperLog.swift` — `LEVEL|Category|message` to stderr, mirrored to OSLog, and handed to a sink
+  the addon installs so the lines reach `main.log`.
 
 The line format is kept even though no process boundary remains: the JavaScript side takes
 one `(method, params)` pair per surface either way, and a test can assert what a controller
