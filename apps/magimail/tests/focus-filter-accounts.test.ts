@@ -18,11 +18,6 @@ vi.mock('../src/dock.js', () => ({
   updateDockBadge: vi.fn(),
 }));
 
-vi.mock('../src/account-store.js', () => ({
-  saveAccounts: vi.fn(),
-  createNewAccount: vi.fn(),
-}));
-
 vi.mock('@magic-apps/core', async () => {
   const actual = await vi.importActual<typeof import('@magic-apps/core')>('@magic-apps/core');
   return {
