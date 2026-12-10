@@ -54,18 +54,22 @@ the popover's filter list, and the events are still polled, cached and scheduled
 
 The intent, the state file and the distributed notification are the shared mechanism in
 [`../shared/focus-filters.md`](../shared/focus-filters.md). The banner is filtered by main before it is
-posted, using the state the helper forwards, rather than by an `appContext` `NSPredicate` over each
+posted, using the filter main reads itself, rather than by an `appContext` `NSPredicate` over each
 notification: main checks the filter first, so the predicate could only agree or be out of date, and
 the snapshot it would carry is taken when the filter is configured and so cannot name a calendar
 created since.
+
+Main resolves which calendars a Focus silences and sends that set in `tray.update`, because the
+popover is SwiftUI in the native addon and cannot read the filter. The set is the same one the widget
+snapshot carries, so the popover and a widget cannot disagree about the same calendar.
 
 The picker's constraints, the accounts-and-calendars model, the prefixing rule, the rule that a Focus
 only ever silences, the scheduler being left unaware, the packaging requirements and the known
 limitation are all shared and in [`../shared/focus-filters.md`](../shared/focus-filters.md).
 
 Settings → Notifications shows the filter's current state and opens the macOS Focus settings, as
-Magimail's does. `FocusFilterController` writes that line as the filter changes rather than having it
-pushed from the main process, which only ever sees the helper's `focusFilter.changed` event.
+Magimail's does. The window is in the Swift helper and the filter is main's, so main pushes the
+counts and the wording is formatted in the helper, which is where the String Catalog is.
 
 ### Picker behaviour when a calendar is added
 

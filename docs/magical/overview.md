@@ -32,7 +32,6 @@ flowchart TD
 
     subgraph Helper["Swift helper (MagicalHelper)"]
         SettingsWin["Settings window"]
-        FocusState["Focus filter state"]
     end
 
     subgraph Addon["Native N-API addon (in-process)"]
@@ -51,7 +50,7 @@ flowchart TD
     Main <-->|"newline-delimited JSON-RPC on stdio"| Helper
     Main <-->|"N-API callbacks"| Addon
     Widgets -->|"App Group snapshot file"| Main
-    Intents -->|"distributed notification and state file"| Helper
+    Intents -->|"distributed notification and state file"| Addon
 ```
 
 Magical imports the shared infrastructure from [`@magic-apps/core`](../../packages/core): the Chrome
@@ -292,9 +291,9 @@ worse than none.
 
 ## Swift helper
 
-The helper is a separate native binary (`apps/magical/swift/`) that owns the settings window and the
-Focus filter state, and nothing else. The menu bar, the banners, the widget reloads and the default
-claims all belong to the app process.
+The helper is a separate native binary (`apps/magical/swift/`) that owns the settings window and
+nothing else. The menu bar, the banners, the widget reloads, the Focus filter and the default claims
+all belong to the app process.
 
 - **The helper talks to the Electron main process over newline-delimited JSON-RPC** on
   `stdin`/`stdout` (`SuiteRPC`).

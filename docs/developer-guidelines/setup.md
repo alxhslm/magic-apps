@@ -31,8 +31,7 @@ identity. See [Build the Swift helper](#build-the-swift-helper).
 
 ## Build the Swift helper
 
-The helper executable is `MagimailHelper`, the child process behind the Settings window and the Focus
-filter state:
+The helper executable is `MagimailHelper`, the child process behind the Settings window:
 
 ```bash
 pnpm --filter magimail run build:swift

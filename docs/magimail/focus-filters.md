@@ -35,7 +35,7 @@ dot rather than grey text, are in [`../shared/focus-filters.md`](../shared/focus
 
 The intent, the state file and the distributed notification are the shared mechanism in
 [`../shared/focus-filters.md`](../shared/focus-filters.md). The banner is filtered by main before it is
-posted, using the state the helper forwards, rather than by an `appContext` `NSPredicate` over each
+posted, using the filter main reads itself, rather than by an `appContext` `NSPredicate` over each
 notification: main checks the filter first, so the predicate could only agree or be out of date, and
 the snapshot it would carry is taken when the filter is configured and so cannot name an account added
 since. `appContext` therefore vends an empty context, as Magical's does.
@@ -44,7 +44,6 @@ A banner is silenced by `isAccountMutedByFocus` at the moment it would be posted
 The same copy of the filter feeds the dock badge, the menu bar, widgets and the account switcher. That
 is the split Magical uses: one decision point, at the moment of posting.
 
-The main process's copy lives in `focus-filter-manager.ts` rather than in the account manager, which
-belongs to the window. It therefore outlives the window, and a window built after the filter arrived
-— the helper forwards one as soon as it reads it, which can be before the first window — takes the
-copy at construction instead of starting unfiltered.
+The filter lives in `focus-filter-manager.ts` rather than in the account manager, which belongs to the
+window. It is read at launch, which can be before the first window, and a window built afterwards
+takes the copy at construction instead of starting unfiltered.
