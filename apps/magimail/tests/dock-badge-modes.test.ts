@@ -27,7 +27,7 @@ const setBadge = vi.hoisted(() => vi.fn());
 vi.mock('electron', async () => {
   const { makeElectronStub } = await import('./native-stubs.js');
   const electron = makeElectronStub();
-  electron.app.dock.setBadge = setBadge;
+  electron.app.dock!.setBadge = setBadge;
   return electron;
 });
 

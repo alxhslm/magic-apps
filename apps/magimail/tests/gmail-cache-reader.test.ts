@@ -60,10 +60,10 @@ afterEach(() => {
 
 describe('readRecentCachedMessages', () => {
   it('maps the renderer rows into tray items', async () => {
-    const messages = await readRecentCachedMessages(
+    const messages = (await readRecentCachedMessages(
       fakeContents({ run: () => payload([row()]) }),
       20,
-    );
+    ))!;
 
     expect(messages).toHaveLength(1);
     expect(messages[0]).toMatchObject({
@@ -80,7 +80,7 @@ describe('readRecentCachedMessages', () => {
   });
 
   it('defaults every missing field rather than passing undefined through', async () => {
-    const messages = await readRecentCachedMessages(
+    const messages = (await readRecentCachedMessages(
       fakeContents({
         run: () =>
           payload([
@@ -95,7 +95,7 @@ describe('readRecentCachedMessages', () => {
           ]),
       }),
       20,
-    );
+    ))!;
 
     expect(messages[0]).toMatchObject({
       from: '',
@@ -108,10 +108,10 @@ describe('readRecentCachedMessages', () => {
   });
 
   it('skips a row with no id, which could not be deep-linked or identified', async () => {
-    const messages = await readRecentCachedMessages(
+    const messages = (await readRecentCachedMessages(
       fakeContents({ run: () => payload([row(), row({ id: '' })]) }),
       20,
-    );
+    ))!;
 
     expect(messages.map((m) => m.id)).toEqual(['atom1']);
   });
@@ -120,7 +120,7 @@ describe('readRecentCachedMessages', () => {
     const execute = vi.fn();
     const contents = { ...fakeContents({ destroyed: true }), executeJavaScript: execute };
 
-    expect(await readRecentCachedMessages(contents as WebContents, 20)).toBeNull();
+    expect(await readRecentCachedMessages(contents as unknown as WebContents, 20)).toBeNull();
     expect(execute).not.toHaveBeenCalled();
   });
 
@@ -203,10 +203,10 @@ describe('readRecentCachedMessages', () => {
   });
 
   it('bounds the read to the requested number of messages', async () => {
-    const execute = vi.fn(async () => payload([]));
+    const execute = vi.fn(async (_script: string) => payload([]));
     const contents = { ...fakeContents(), executeJavaScript: execute };
 
-    await readRecentCachedMessages(contents as WebContents, 5);
+    await readRecentCachedMessages(contents as unknown as WebContents, 5);
 
     expect(execute).toHaveBeenCalledTimes(1);
     expect(execute.mock.calls[0][0]).toContain('slice(0, 5)');

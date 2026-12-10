@@ -34,7 +34,7 @@ describe('configureGoogleSession permissions', () => {
   });
 
   it('denies web notifications on request and on check', () => {
-    configureGoogleSession(mockSession);
+    configureGoogleSession(mockSession as unknown as import('electron').Session);
 
     const requestHandler = mockSession.setPermissionRequestHandler.mock.calls[0]?.[0];
     const checkHandler = mockSession.setPermissionCheckHandler.mock.calls[0]?.[0];

@@ -295,6 +295,7 @@ describe('SidebarManager', () => {
           email: 'person@example.com',
           color: '#4285f4',
           calendarIds: ['person@example.com'],
+          partition: 'persist:test',
         },
       ];
 
@@ -315,6 +316,8 @@ describe('SidebarManager', () => {
               created: null,
               updated: null,
               conferenceUrl: 'https://meet.google.com/abc-defg-hij',
+              myResponseStatus: 0,
+              reminders: 'unknown',
             },
           ],
         ],
@@ -373,6 +376,8 @@ describe('SidebarManager', () => {
             webUrl: 'https://calendar.google.com/event?eid=special',
             created: null,
             updated: null,
+            myResponseStatus: 0,
+            reminders: 'unknown',
           },
         ],
       ],
@@ -475,6 +480,8 @@ describe('SidebarManager', () => {
       created: null,
       updated: null,
       webUrl: '',
+      myResponseStatus: 0,
+      reminders: 'unknown',
     };
 
     const event2: NormalizedCalendarEvent = {
@@ -489,6 +496,8 @@ describe('SidebarManager', () => {
       created: null,
       updated: null,
       webUrl: '',
+      myResponseStatus: 0,
+      reminders: 'unknown',
     };
 
     manager.updateAccounts([account]);
@@ -530,6 +539,7 @@ describe('SidebarManager', () => {
         email: 'person@example.com',
         color: '#4285f4',
         calendarIds: ['person@example.com'],
+        partition: 'persist:test',
       },
     ]);
 
@@ -592,6 +602,7 @@ describe('SidebarManager', () => {
         email: 'person@example.com',
         color: '#4285f4',
         calendarIds: ['person@example.com'],
+        partition: 'persist:test',
       },
     ]);
 

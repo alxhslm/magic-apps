@@ -14,7 +14,7 @@
     "build:share": "cd share-extension && ./build.sh debug && ./build.sh release",
     "build:intents": "cd app-intents-extension && ./build.sh debug && ./build.sh release",
     "build:all": "pnpm build && pnpm build:swift && pnpm build:native && pnpm build:share && pnpm build:widgets && pnpm build:intents",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
     "test": "install-electron && vitest run",
     "start": "electron .",
     "app": "./scripts/build-app.sh",

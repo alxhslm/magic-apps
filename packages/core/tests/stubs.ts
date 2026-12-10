@@ -1,6 +1,7 @@
 import os from 'node:os';
 import { vi } from 'vitest';
 import type { Mock } from 'vitest';
+import type * as Electron from 'electron';
 
 /**
  * Shared stubs for the boundaries a unit test sits behind: Electron and the
@@ -219,6 +220,10 @@ export interface WindowStub {
   on: Mock;
   show: Mock;
   hide: Mock;
+  setBackgroundColor: Mock;
+  setBounds: Mock;
+  getBounds: Mock;
+  getContentBounds: Mock;
   [member: string]: unknown;
 }
 
@@ -259,6 +264,13 @@ export interface ElectronStub {
   BaseWindow: WindowStubClass;
   BrowserWindow: WindowStubClass;
   WebContentsView: ViewStubClass;
+  app: Electron.App;
+  dialog: Electron.Dialog;
+  shell: Electron.Shell;
+  clipboard: Electron.Clipboard;
+  nativeTheme: Electron.NativeTheme;
+  powerMonitor: Electron.PowerMonitor;
+  session: typeof Electron.session;
   [member: string]: unknown;
 }
 

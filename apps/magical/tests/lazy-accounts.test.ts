@@ -14,6 +14,7 @@ import { BaseWindow, session } from 'electron';
 import { AccountsManager, SUSPEND_NEVER } from '../src/accounts-manager.js';
 import type { CalendarAccount } from '../src/accounts.js';
 import { makeFakeAccounts } from './helpers/fake-accounts.js';
+import type { ViewStub } from './native-stubs.js';
 import { saveSetting } from '../src/settings-store.js';
 
 /** The default `inactiveAccountSuspendMinutes`, in milliseconds. */
@@ -22,22 +23,7 @@ const DEFAULT_SUSPEND_DELAY_MS = 5 * 60 * 1000;
 const TEST_USER_DATA = vi.hoisted(() => `/tmp/magical-lazy-test-${process.pid}-${Date.now()}`);
 
 /** Every view the manager has constructed, in order, with its mock webContents. */
-const constructedViews = vi.hoisted(() => [] as MockView[]);
-
-interface MockWebContents {
-  loadURL: ReturnType<typeof vi.fn>;
-  close: ReturnType<typeof vi.fn>;
-  setBackgroundThrottling: ReturnType<typeof vi.fn>;
-  isDestroyed: ReturnType<typeof vi.fn>;
-  getURL: ReturnType<typeof vi.fn>;
-  getTitle: ReturnType<typeof vi.fn>;
-  partition: string;
-  /** The handlers passed to `on`, so a test can drive a navigation event. */
-  handlers: Map<string, (...args: unknown[]) => void>;
-}
-interface MockView {
-  webContents: MockWebContents;
-}
+const constructedViews = vi.hoisted(() => [] as ViewStub[]);
 
 vi.mock('electron', async () => {
   const { makeElectronStub, makeWebContentsStub } = await import('./native-stubs.js');
@@ -68,7 +54,7 @@ function seedTwoAccounts(): CalendarAccount[] {
 }
 
 /** The view the manager built for a partition, or undefined if it never built one. */
-function viewFor(partition: string): MockView | undefined {
+function viewFor(partition: string): ViewStub | undefined {
   return constructedViews.find((v) => v.webContents.partition === partition);
 }
 
@@ -325,7 +311,7 @@ describe('lazy account views in Magical', () => {
       manager.switchAccount(ACCOUNT_B);
 
       let maxViewsAttached = 0;
-      const origAdd = win.contentView.addChildView;
+      const origAdd = win.contentView.addChildView as unknown as (view: unknown) => void;
       win.contentView.addChildView = vi.fn((v: unknown) => {
         origAdd(v);
         maxViewsAttached = Math.max(maxViewsAttached, win.contentView.children.length);

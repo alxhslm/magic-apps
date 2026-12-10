@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { isNetworkLoadFailure, offlinePageDataUrl, renderOfflinePage } from '../src/offline-page';
+import {
+  isNetworkLoadFailure,
+  offlinePageDataUrl,
+  renderOfflinePage,
+} from '../src/offline-page.js';
 import type { UiTranslator } from '../src/ui-strings.js';
 
 const options = {

@@ -4,18 +4,20 @@ import {
   buildEventRangeBody,
   buildSecondaryCalendarsBody,
   toEpochDay,
-} from '../src/calendar-poller';
+} from '../src/calendar-poller.js';
 import {
   CalendarSessionExpiredError,
   CalendarDecodeError,
   CalendarNetworkError,
   CalendarRestrictedError,
-} from '../src/calendar-decoder';
+} from '../src/calendar-decoder.js';
 
 vi.mock('electron', async () => {
   const { makeElectronStub } = await import('./native-stubs.js');
   const electron = makeElectronStub();
-  vi.mocked(electron.session.fromPartition).mockReturnValue({ fetch: async () => undefined });
+  vi.mocked(electron.session.fromPartition).mockReturnValue({
+    fetch: async () => new Response(''),
+  } as unknown as ReturnType<typeof electron.session.fromPartition>);
   return electron;
 });
 

@@ -62,7 +62,7 @@ describe('magical native toolbar', () => {
     expect(setItemEnabled).toHaveBeenCalledWith('navGroup', false);
     expect(setItemEnabled).toHaveBeenCalledWith('search', false);
 
-    setItemEnabled.mockClear();
+    vi.mocked(setItemEnabled).mockClear();
     setNativeToolbarMode('calendar');
     expect(setItemEnabled).toHaveBeenCalledWith('navGroup', true);
     expect(setItemEnabled).toHaveBeenCalledWith('search', true);

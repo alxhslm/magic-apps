@@ -27,7 +27,12 @@ const BASE = 'https://calendar.google.com';
 async function load() {
   const module = await import('../src/event-edit-window.js');
   const links = await import('../src/links.js');
-  return { ...module, openExternalUrl: links.openExternalUrl as ReturnType<typeof vi.fn> };
+  return {
+    ...module,
+    openEventEditWindow: (options: Parameters<typeof module.openEventEditWindow>[0]) =>
+      module.openEventEditWindow(options) as unknown as WindowStub,
+    openExternalUrl: links.openExternalUrl as ReturnType<typeof vi.fn>,
+  };
 }
 
 describe('openEventEditWindow', () => {

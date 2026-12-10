@@ -12,6 +12,7 @@ vi.mock('electron', async () => {
 type TemplateItem = {
   label?: string;
   role?: string;
+  accelerator?: string;
   type?: string;
   enabled?: boolean;
   click?: () => void;

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { CalendarAccount } from '../src/accounts.js';
 import type { NormalizedCalendarEvent } from '../src/calendar-decoder.js';
 import type { SerializedTrayPayload } from '../src/tray-payload.js';
+import type { Mock } from 'vitest';
 
 import * as nativeAddon from '../src/native-addon.js';
 
@@ -63,16 +64,28 @@ describe('MenuBarManager', () => {
   let manager: InstanceType<typeof MenuBarManager>;
   let mockWindow: { show: ReturnType<typeof vi.fn>; focus: ReturnType<typeof vi.fn> };
   let mockAccountsManager: {
-    switchAccount: ReturnType<typeof vi.fn>;
-    openInAccount: ReturnType<typeof vi.fn>;
+    [member: string]: Mock;
+    switchAccount: Mock;
+    openInAccount: Mock;
+    getActiveAccountId: Mock;
+    revealEvent: Mock;
   };
   let mockCalendarService: {
-    answerRsvp: ReturnType<typeof vi.fn>;
+    [member: string]: Mock;
+    answerRsvp: Mock;
+    deleteEvent: Mock;
+    setTaskCompleted: Mock;
+    pendingByAccount: Mock;
+    openDeepLink: Mock;
+    joinCall: Mock;
+    ensureRange: Mock;
+    refreshIfStale: Mock;
+    pollNow: Mock;
   };
-  let mockOnNewEvent: ReturnType<typeof vi.fn>;
-  let mockOnOpenSettings: ReturnType<typeof vi.fn>;
-  let mockOnOpenApp: ReturnType<typeof vi.fn>;
-  let mockOnSearch: ReturnType<typeof vi.fn>;
+  let mockOnNewEvent: Mock<(accountId?: string) => void>;
+  let mockOnOpenSettings: Mock<() => void>;
+  let mockOnOpenApp: Mock<(accountId?: string) => void>;
+  let mockOnSearch: Mock<(query: string, accountId?: string) => void>;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -96,10 +109,10 @@ describe('MenuBarManager', () => {
       refreshIfStale: vi.fn(),
       pollNow: vi.fn(),
     };
-    mockOnNewEvent = vi.fn();
-    mockOnOpenSettings = vi.fn();
-    mockOnOpenApp = vi.fn();
-    mockOnSearch = vi.fn();
+    mockOnNewEvent = vi.fn<(accountId?: string) => void>();
+    mockOnOpenSettings = vi.fn<() => void>();
+    mockOnOpenApp = vi.fn<(accountId?: string) => void>();
+    mockOnSearch = vi.fn<(query: string, accountId?: string) => void>();
 
     manager = new MenuBarManager(
       () => mockWindow as never,
@@ -179,6 +192,7 @@ describe('MenuBarManager', () => {
         myResponseStatus: 0, // Needs action / unread RSVP
         conferenceUrl: 'https://meet.google.com/abc-defg-hij',
         reminders: [],
+        eventType: 0,
       },
     ];
 
@@ -908,6 +922,11 @@ describe('MenuBarManager', () => {
       endTime: new Date('2026-09-17T13:00:00Z'),
       isAllDay: false,
       myResponseStatus: 1,
+      created: null,
+      updated: null,
+      attendees: [],
+      eventType: 0,
+      reminders: 'unknown',
     };
     manager.updateEvents(new Map([['acc_work', [testEvent]]]));
 
@@ -1211,6 +1230,11 @@ describe('MenuBarManager', () => {
       eventType: 7, // TASK
       isCompleted: true,
       myResponseStatus: 'notInvited',
+      webUrl: '',
+      created: null,
+      updated: null,
+      attendees: [],
+      reminders: 'unknown',
     };
 
     it('serializes isCompleted and passes showCompletedTasks to helper', () => {
@@ -1347,6 +1371,7 @@ describe('MenuBarManager', () => {
         attendees: [],
         myResponseStatus: 1,
         reminders: [],
+        webUrl: '',
       };
 
       const distantPastEvent: NormalizedCalendarEvent = {
@@ -1362,6 +1387,7 @@ describe('MenuBarManager', () => {
         attendees: [],
         myResponseStatus: 1,
         reminders: [],
+        webUrl: '',
       };
 
       const distantFutureEvent: NormalizedCalendarEvent = {
@@ -1377,6 +1403,7 @@ describe('MenuBarManager', () => {
         attendees: [],
         myResponseStatus: 1,
         reminders: [],
+        webUrl: '',
       };
 
       manager.updateEvents(
@@ -1415,6 +1442,7 @@ describe('MenuBarManager', () => {
         attendees: [],
         myResponseStatus: 1,
         reminders: [],
+        webUrl: '',
       };
 
       manager.updateEvents(new Map([['acc_work', [distantEvent]]]));

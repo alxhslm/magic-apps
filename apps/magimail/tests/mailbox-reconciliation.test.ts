@@ -1,6 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { UnreadLedger, ATOM_READ_PATH_GRACE_MS } from '../src/mailbox/unread-ledger.js';
-import type { AtomMessage, MailboxChangeEvent, TrayMessageItem } from '../src/mailbox/types.js';
+import type {
+  AtomMessage,
+  MailboxChangeEvent,
+  NotificationCategory,
+  TrayMessageItem,
+} from '../src/mailbox/types.js';
 
 /** A cache row: a message plus the timestamp the ledger sorts on. */
 type CacheRow = TrayMessageItem & { timestampMs?: number };
@@ -67,7 +72,7 @@ describe('UnreadLedger State Machine', () => {
         snippet: 'Here is the summary...',
         category: 'primary',
         unread: true,
-        modified: new Date(1000),
+        modified: new Date(1000).toISOString(),
       };
 
       ledger.reconcileWithCache([staleCacheItem], triageTime + 600_000);
@@ -391,7 +396,7 @@ describe('Scenario 6: Preemptive Ledger Updates', () => {
     const primary = atomEntry('m1', 't1');
     const promo = { ...atomEntry('m2', 't2'), category: 'promotions' as const };
     // Both messages are unread; only the primary is in a counted category.
-    ledger.reconcileWithAtom([primary, promo], 2, 1000, 1);
+    ledger.reconcileWithAtom([primary, promo], 2, 1000);
     const withoutPromotions = new Set(['primary', 'updates', 'social', 'forums'] as const);
     expect(ledger.getBreakdown().total).toBe(2);
     expect(ledger.getUnreadCountFor(withoutPromotions)).toBe(1);
@@ -413,7 +418,7 @@ describe('Scenario 6: Preemptive Ledger Updates', () => {
     expect(ledger.getBreakdown().total).toBe(0);
 
     // Generated at 8000, so the read path has had until 3000 to catch up.
-    ledger.reconcileWithAtom([entry], 1, 2100, 1, 8000);
+    ledger.reconcileWithAtom([entry], 1, 2100, undefined, 8000);
     expect(ledger.getBreakdown().total).toBe(1);
   });
 
@@ -426,7 +431,7 @@ describe('Scenario 6: Preemptive Ledger Updates', () => {
     expect(ledger.getBreakdown().total).toBe(0);
 
     // Generated at 5000, so the read path is only trusted as of 0.
-    ledger.reconcileWithAtom([entry], 1, 2100, 1, 5000);
+    ledger.reconcileWithAtom([entry], 1, 2100, undefined, 5000);
     expect(ledger.getBreakdown().total).toBe(0);
   });
 
@@ -499,7 +504,7 @@ describe('Scenario 6: Preemptive Ledger Updates', () => {
           snippet: 'snippet',
           category: 'primary',
           unread: false,
-          modified: new Date(1000),
+          modified: new Date(1000).toISOString(),
         },
       ],
       2500,
@@ -523,7 +528,7 @@ describe('Scenario 6: Preemptive Ledger Updates', () => {
           snippet: 'snippet',
           category: 'primary',
           unread: false,
-          modified: new Date(1000),
+          modified: new Date(1000).toISOString(),
         },
       ],
       2500,
@@ -548,7 +553,7 @@ describe('Scenario 6: Preemptive Ledger Updates', () => {
           snippet: 'snippet',
           category: 'primary',
           unread: false,
-          modified: new Date(1000),
+          modified: new Date(1000).toISOString(),
         },
       ],
       3500,
@@ -594,7 +599,7 @@ describe('Scenario 6: Preemptive Ledger Updates', () => {
           snippet: 'snippet',
           category: 'primary',
           unread: true,
-          modified: new Date(1000),
+          modified: new Date(1000).toISOString(),
         },
       ],
       3500,
@@ -648,7 +653,7 @@ describe('Scenario 6: Preemptive Ledger Updates', () => {
           snippet: 'snippet',
           category: 'primary',
           unread: true,
-          modified: new Date(1000),
+          modified: new Date(1000).toISOString(),
         },
       ],
       1500,
@@ -779,7 +784,7 @@ describe('Scenario 7: Ledger-owned rows and source ordering', () => {
 
   it('does not let an older cache row overwrite a newer Atom row', () => {
     const ledger = new UnreadLedger();
-    ledger.reconcileWithAtom([atomEntry('m1', 't1')], 1, 15000, 1, 15000);
+    ledger.reconcileWithAtom([atomEntry('m1', 't1')], 1, 15000, undefined, 15000);
 
     ledger.reconcileWithCache([cacheRow('m1', 't1', false)], 16000, 5000);
     expect(ledger.getTrackedItems()).toHaveLength(1);
@@ -792,7 +797,7 @@ describe('Scenario 7: Ledger-owned rows and source ordering', () => {
 
   it('trusts a row that changed since the last snapshot when the watermark lags', () => {
     const ledger = new UnreadLedger();
-    ledger.reconcileWithAtom([atomEntry('m1', 't1')], 1, 15000, 1, 15000);
+    ledger.reconcileWithAtom([atomEntry('m1', 't1')], 1, 15000, undefined, 15000);
 
     // A read before the triage, agreeing with the feed. Its watermark is older
     // than the feed's view, so it only confirms what is already held.
@@ -811,7 +816,7 @@ describe('Scenario 7: Ledger-owned rows and source ordering', () => {
     const ledger = new UnreadLedger();
     // The feed's view holds one unread message, in a different category, and it
     // does not list the message this test triages at all.
-    ledger.reconcileWithAtom([atomEntry('u1', 'tu')], 1, 15000, 1, 15000);
+    ledger.reconcileWithAtom([atomEntry('u1', 'tu')], 1, 15000, undefined, 15000);
     ledger.reconcileWithCache([cacheRow('m1', 't1', false)], 16000, 5000);
     expect(ledger.getBreakdown().total).toBe(1);
 
@@ -894,12 +899,12 @@ describe('Scenario 7: Ledger-owned rows and source ordering', () => {
     ledger.markLocalTriageInFlight('m1', 't1');
 
     // Generated at 12000, but the action has not been confirmed.
-    ledger.reconcileWithAtom([atomEntry('m1', 't1')], 1, 12000, 1, 12000);
+    ledger.reconcileWithAtom([atomEntry('m1', 't1')], 1, 12000, undefined, 12000);
     expect(ledger.getBreakdown().total).toBe(0);
 
     ledger.acceptLocalTriage('m1', 't1', 13000);
     // Generated at 19000, so the read path is trusted as of 14000.
-    ledger.reconcileWithAtom([atomEntry('m1', 't1')], 1, 19000, 1, 19000);
+    ledger.reconcileWithAtom([atomEntry('m1', 't1')], 1, 19000, undefined, 19000);
     expect(ledger.getBreakdown().total).toBe(1);
   });
 });
@@ -2269,7 +2274,9 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
         from: 'Alice <alice@example.com>',
         subject: 'Email A',
         snippet: 'Snippet A',
-        modified: new Date(1000),
+        link: 'https://mail.google.com/mail/u/0/#inbox/th-a',
+        issued: new Date(1000).toISOString(),
+        modified: new Date(1000).toISOString(),
         category: 'primary',
       };
       const msgB: AtomMessage = {
@@ -2278,7 +2285,9 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
         from: 'Bob <bob@example.com>',
         subject: 'Email B',
         snippet: 'Snippet B',
-        modified: new Date(2000),
+        link: 'https://mail.google.com/mail/u/0/#inbox/th-b',
+        issued: new Date(2000).toISOString(),
+        modified: new Date(2000).toISOString(),
         category: 'primary',
       };
 
@@ -2316,7 +2325,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
           snippet: 'Updates',
           unread: true,
           category: 'primary',
-          modified: new Date(now),
+          modified: new Date(now).toISOString(),
         },
       ]);
       await h.source.getRecentMessages(5);
@@ -2336,7 +2345,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
           snippet: 'Updates',
           unread: true,
           category: 'promotions',
-          modified: new Date(now),
+          modified: new Date(now).toISOString(),
         },
       ]);
       await h.source.getRecentMessages(5);
@@ -2362,7 +2371,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
           snippet: '',
           unread: true,
           category: 'primary',
-          modified: new Date(now),
+          modified: new Date(now).toISOString(),
         },
       ]);
       await h.source.getRecentMessages(5);
@@ -2379,7 +2388,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
           snippet: 'Here is your OTP: 123456',
           unread: true,
           category: 'primary',
-          modified: new Date(now),
+          modified: new Date(now).toISOString(),
         },
       ]);
       await h.source.getRecentMessages(5);
@@ -2403,7 +2412,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
           snippet: 'Stable Snippet',
           unread: true,
           category: 'primary',
-          modified: new Date(now),
+          modified: new Date(now).toISOString(),
         },
       ]);
       await h.source.getRecentMessages(5);
@@ -3083,7 +3092,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
         snippet: 'Enter this verification code to access your account.',
         link: 'https://mail.google.com/mail/u/0/#inbox/th-otp-gh',
         issued: new Date(now).toISOString(),
-        modified: new Date(now),
+        modified: new Date(now).toISOString(),
         category: 'primary',
       };
       h.setPollerState([ghOtp], 1);
@@ -3114,7 +3123,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
         snippet: 'Your confirmation code is 482910.',
         link: 'https://mail.google.com/mail/u/0/#inbox/th-otp-slack',
         issued: new Date(now + 30_000).toISOString(),
-        modified: new Date(now + 30_000),
+        modified: new Date(now + 30_000).toISOString(),
         category: 'primary',
       };
       h.setPollerState([slackOtp, ghOtp], 2);

@@ -23,7 +23,15 @@ setLinksSettingsStore({
 });
 
 describe('magimail openExternalUrl', () => {
-  const account = { id: 'a1', email: 'user@example.com', browserProfile: 'Profile 1' };
+  const account = {
+    id: 'a1',
+    name: 'Personal',
+    partition: 'persist:a1',
+    color: '#111111',
+    unreadCount: 0,
+    email: 'user@example.com',
+    browserProfile: 'Profile 1',
+  };
 
   beforeEach(() => {
     openExternal.mockReset();

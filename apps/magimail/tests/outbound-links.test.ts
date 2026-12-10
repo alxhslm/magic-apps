@@ -7,10 +7,20 @@ vi.mock('../src/links.js', () => ({
   unwrapRedirectors: (u: string) => u,
 }));
 
-setComposeSettingsStore({ loadSettings: () => ({ openLinksIn: 'chrome' }) });
+setComposeSettingsStore({
+  loadSettings: () => ({ openLinksIn: 'chrome', hidePromotionAds: false, hideSidebar: false }),
+});
 
 const accounts = [
-  { id: 'a1', partition: 'persist:one', browserProfile: 'Default', email: 'one@example.com' },
+  {
+    id: 'a1',
+    name: 'One',
+    color: '#000',
+    partition: 'persist:one',
+    unreadCount: 0,
+    browserProfile: 'Default',
+    email: 'one@example.com',
+  },
 ];
 
 vi.mock('../src/window.js', () => ({

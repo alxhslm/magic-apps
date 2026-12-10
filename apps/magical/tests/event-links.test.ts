@@ -12,8 +12,8 @@ import {
   extractEid,
   resolveToCalendarUrl,
   resolveToEventEditUrl,
-} from '../src/event-links';
-import type { NormalizedCalendarEvent } from '../src/calendar-decoder';
+} from '../src/event-links.js';
+import type { NormalizedCalendarEvent } from '../src/calendar-decoder.js';
 
 const event = (overrides: Partial<NormalizedCalendarEvent> = {}): NormalizedCalendarEvent => ({
   id: 'evt',
@@ -27,6 +27,7 @@ const event = (overrides: Partial<NormalizedCalendarEvent> = {}): NormalizedCale
   isAllDay: false,
   myResponseStatus: 3,
   attendees: [],
+  eventType: 0,
   reminders: 'unknown',
   ...overrides,
 });
@@ -205,21 +206,26 @@ describe('resolveToCalendarUrl', () => {
   it('opens the day even when it knows the event, never the edit form', () => {
     // `/r/eventedit/<eid>` is the only URL that names an event, and it is a form. A
     // link that failed to open the event must not leave the user in an editor.
-    expect(resolveToCalendarUrl({ accountId: 'a', eid: 'ABC', date: new Date(2026, 8, 15) })).toBe(
-      'https://calendar.google.com/calendar/u/0/r/day/2026/9/15',
-    );
+    expect(
+      resolveToCalendarUrl({
+        accountId: 'a',
+        action: 'reveal',
+        eid: 'ABC',
+        date: new Date(2026, 8, 15),
+      }),
+    ).toBe('https://calendar.google.com/calendar/u/0/r/day/2026/9/15');
   });
 
   it('opens the day when there is no eid', () => {
-    expect(resolveToCalendarUrl({ accountId: 'a', date: new Date(2026, 8, 15) })).toBe(
-      'https://calendar.google.com/calendar/u/0/r/day/2026/9/15',
-    );
+    expect(
+      resolveToCalendarUrl({ accountId: 'a', action: 'reveal', date: new Date(2026, 8, 15) }),
+    ).toBe('https://calendar.google.com/calendar/u/0/r/day/2026/9/15');
   });
 
   it('respects the account index', () => {
-    expect(resolveToCalendarUrl({ accountId: 'a', date: new Date(2026, 8, 15) }, 2)).toContain(
-      '/calendar/u/2/r/',
-    );
+    expect(
+      resolveToCalendarUrl({ accountId: 'a', action: 'reveal', date: new Date(2026, 8, 15) }, 2),
+    ).toContain('/calendar/u/2/r/');
   });
 });
 

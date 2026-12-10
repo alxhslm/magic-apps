@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseCalendarIdsFromRequestBody } from '../src/calendar-identity';
+import { parseCalendarIdsFromRequestBody } from '../src/calendar-identity.js';
 
 const body = (payload: unknown) => `f.req=${encodeURIComponent(JSON.stringify(payload))}&cwuik=10`;
 

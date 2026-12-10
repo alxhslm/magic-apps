@@ -63,6 +63,8 @@ describe('buildAppMenu', () => {
 
   it('marks the account being viewed in the Accounts menu', () => {
     const menu = buildAppMenu({
+      onNewMessage: vi.fn(),
+      onNewPopoutCompose: vi.fn(),
       accountNames: ['Personal', 'Work', 'Side'],
       activeAccountIndex: 1,
     }) as unknown as Array<{
@@ -216,6 +218,8 @@ describe('buildAppMenu', () => {
 
   it('greys out accounts a Focus Filter disabled, and leaves the rest usable', () => {
     const menu = buildAppMenu({
+      onNewMessage: vi.fn(),
+      onNewPopoutCompose: vi.fn(),
       accountNames: ['Personal', 'Work', 'University'],
       disabledAccountIndices: [2],
       activeAccountIndex: 0,
@@ -240,6 +244,8 @@ describe('buildAppMenu', () => {
 
   it('leaves every account selectable when nothing is disabled', () => {
     const menu = buildAppMenu({
+      onNewMessage: vi.fn(),
+      onNewPopoutCompose: vi.fn(),
       accountNames: ['Personal', 'Work'],
       activeAccountIndex: 0,
     }) as unknown as Array<{
@@ -254,6 +260,8 @@ describe('buildAppMenu', () => {
 
   it('keeps the Accounts menu to the switcher alone', () => {
     const menu = buildAppMenu({
+      onNewMessage: vi.fn(),
+      onNewPopoutCompose: vi.fn(),
       accountNames: ['Personal', 'Work'],
       activeAccountIndex: 0,
     }) as unknown as Array<{
@@ -434,7 +442,7 @@ describe('Remove All App Data and Quit…', () => {
     role?: string;
     type?: string;
     click?: () => void;
-    submenu?: Template[];
+    submenu?: Template;
   }>;
 
   const LABEL = 'Remove All App Data and Quit…';
@@ -449,7 +457,7 @@ describe('Remove All App Data and Quit…', () => {
     Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true });
   });
 
-  function appSubmenu(onRemoveAllData?: () => void): Template[] {
+  function appSubmenu(onRemoveAllData?: () => void): Template {
     const menu = buildAppMenu({
       onNewMessage: vi.fn(),
       onNewPopoutCompose: vi.fn(),

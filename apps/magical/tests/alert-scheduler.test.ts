@@ -1,6 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { AlertScheduler, alertKey, isAlertable, type ScheduledAlert } from '../src/alert-scheduler';
-import { RESPONSE_DECLINED, type NormalizedCalendarEvent } from '../src/calendar-decoder';
+import {
+  AlertScheduler,
+  alertKey,
+  isAlertable,
+  type ScheduledAlert,
+} from '../src/alert-scheduler.js';
+import { RESPONSE_DECLINED, type NormalizedCalendarEvent } from '../src/calendar-decoder.js';
 
 const T0 = new Date('2026-09-15T09:00:00Z').getTime();
 
@@ -16,6 +21,8 @@ function event(overrides: Partial<NormalizedCalendarEvent> = {}): NormalizedCale
     endTime: new Date(T0 + 40 * 60_000),
     isAllDay: false,
     myResponseStatus: 3,
+    eventType: 0,
+    attendees: [],
     reminders: 'unknown',
     ...overrides,
   };

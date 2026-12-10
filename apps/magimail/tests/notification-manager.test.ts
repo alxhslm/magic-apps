@@ -42,15 +42,12 @@ function message(id: string, overrides: Partial<AtomMessage> = {}): AtomMessage 
   return {
     id,
     threadId: `thread_${id}`,
-    title: 'Subject',
-    summary: 'Snippet',
+    subject: 'Subject',
+    snippet: 'Snippet',
     link: 'https://mail.google.com',
     modified: '2026-09-06T12:00:00Z',
     issued: '2026-09-06T12:00:00Z',
     from: 'Test <test@example.com>',
-    fromEmail: 'test@example.com',
-    subject: 'Subject',
-    snippet: 'Snippet',
     ...overrides,
   };
 }
@@ -78,7 +75,6 @@ describe('dispatchNotifications', () => {
     expect(postNotification).toHaveBeenCalledWith(
       expect.objectContaining({
         id: 'magimail.msg_a',
-        title: 'Test',
         subtitle: 'Subject',
         body: 'Snippet',
         groupId: 'magimail.category.primary',

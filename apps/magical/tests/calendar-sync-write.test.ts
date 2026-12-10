@@ -8,6 +8,9 @@ import {
   SyncCalendarActionDriver,
 } from '../src/calendar-actions/sync-driver.js';
 
+/** The top level of a `sync.sync` change: sequence, then the delta under slot 2. */
+type Change = [number, null, [[null, unknown[]], string], null, null, number];
+
 /**
  * These shapes are copied from Google's own `sync.sync` writes, captured live. They are
  * the authority: the read decoder's field numbers are for a different message, and a
@@ -15,18 +18,18 @@ import {
  */
 describe('buildDeleteChange', () => {
   it('populates only the delete field with an empty list', () => {
-    const change = buildDeleteChange('evt-1', 'me@example.com');
+    const change = buildDeleteChange('evt-1', 'me@example.com') as unknown as Change;
 
     const delta = change[2][0][1];
     expect(delta[0]).toBe('evt-1');
-    const fieldBlock = delta[3][0];
+    const fieldBlock = (delta[3] as unknown[])[0] as unknown[];
     expect(fieldBlock).toHaveLength(21);
     expect(fieldBlock.slice(0, 20).every((slot) => slot === null)).toBe(true);
     expect(fieldBlock[20]).toEqual([]);
   });
 
   it('names the calendar beside the delta and carries a sequence', () => {
-    const change = buildDeleteChange('evt-1', 'me@example.com');
+    const change = buildDeleteChange('evt-1', 'me@example.com') as unknown as Change;
 
     expect(change[2][1]).toBe('me@example.com');
     expect(typeof change[0]).toBe('number');
@@ -43,15 +46,15 @@ describe('buildRsvpChange', () => {
       1792587600000,
       1792589400000,
       'Europe/London',
-    );
+    ) as unknown as Change;
 
     const delta = change[2][0][1];
     expect(delta[0]).toBe('series_20261021T130000Z');
-    const fieldBlock = delta[3][0];
+    const fieldBlock = (delta[3] as unknown[])[0] as unknown[];
     expect(fieldBlock).toHaveLength(42);
     expect(fieldBlock.slice(0, 41).every((slot) => slot === null)).toBe(true);
 
-    const attendee = fieldBlock[41];
+    const attendee = fieldBlock[41] as unknown[];
     expect(attendee[0]).toEqual([0, null, '', null, 0]);
     expect(attendee[1]).toEqual([
       [null, [1792587600000], 'Europe/London'],
@@ -65,8 +68,11 @@ describe('buildRsvpChange', () => {
 
   it('encodes decline, tentative and accept as 1, 2 and 3', () => {
     const code = (response: number) => {
-      const change = buildRsvpChange('occ', 'cal', response, 1, 2, 'UTC');
-      return change[2][0][1][3][0][41][2][0];
+      const change = buildRsvpChange('occ', 'cal', response, 1, 2, 'UTC') as unknown as Change;
+      const delta = change[2][0][1];
+      const fieldBlock = (delta[3] as unknown[])[0] as unknown[];
+      const attendee = fieldBlock[41] as unknown[];
+      return (attendee[2] as unknown[])[0];
     };
     expect(code(1)).toBe(1);
     expect(code(2)).toBe(2);

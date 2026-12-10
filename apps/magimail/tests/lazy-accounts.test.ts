@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import { BaseWindow, session } from 'electron';
 import { AccountsManager, SUSPEND_NEVER } from '../src/accounts-manager.js';
 import { makeFakeSettingsStore } from './helpers/fake-settings-store.js';
+import type { ViewStub } from './native-stubs.js';
 
 /** The default `inactiveAccountSuspendMinutes`, in milliseconds. */
 const DEFAULT_SUSPEND_DELAY_MS = 5 * 60 * 1000;
@@ -20,19 +21,7 @@ const DEFAULT_SUSPEND_DELAY_MS = 5 * 60 * 1000;
 const TEST_USER_DATA = vi.hoisted(() => `/tmp/magimail-lazy-test-${process.pid}-${Date.now()}`);
 
 /** Every view the manager has constructed, in order, with its mock webContents. */
-const constructedViews = vi.hoisted(() => [] as MockView[]);
-
-interface MockWebContents {
-  loadURL: ReturnType<typeof vi.fn>;
-  close: ReturnType<typeof vi.fn>;
-  setBackgroundThrottling: ReturnType<typeof vi.fn>;
-  isDestroyed: ReturnType<typeof vi.fn>;
-  getURL: ReturnType<typeof vi.fn>;
-  partition: string;
-}
-interface MockView {
-  webContents: MockWebContents;
-}
+const constructedViews = vi.hoisted(() => [] as ViewStub[]);
 
 vi.mock('../src/native-toolbar.js', () => ({
   attachNativeToolbar: vi.fn(),
@@ -74,7 +63,7 @@ const TWO_ACCOUNTS = [
 ];
 
 /** The view the manager built for a partition, or undefined if it never built one. */
-function viewFor(partition: string): MockView | undefined {
+function viewFor(partition: string): ViewStub | undefined {
   return constructedViews.find((v) => v.webContents.partition === partition);
 }
 
@@ -330,7 +319,7 @@ describe('lazy account views', () => {
       const win = manager.getMainWindow();
 
       let maxViewsAttached = 0;
-      const origAdd = win.contentView.addChildView;
+      const origAdd = win.contentView.addChildView as unknown as (view: unknown) => void;
       win.contentView.addChildView = vi.fn((v: unknown) => {
         origAdd(v);
         maxViewsAttached = Math.max(maxViewsAttached, win.contentView.children.length);
