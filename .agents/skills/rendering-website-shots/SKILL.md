@@ -60,9 +60,9 @@ month and the meetings and messages are still this afternoon.
 and buttons, and it never realises a `LazyVStack`, so scrollable lists came out empty. AppKit's
 `cacheDisplay` draws what the app draws. The window the hosting view sits in is never ordered front.
 
-**A new dependency in a helper package needs `tools/shots/.build` deleted.** This package reaches
-the two helpers through the `magical-helper` and `magimail-helper` symlinks, and SwiftPM keeps their
-resolved manifests, so after the helper gains a package dependency the build reports `no such module`
+**A new dependency in a view package needs `tools/shots/.build` deleted.** This package reaches
+the two apps' view libraries through the `magical-helper` and `magimail-helper` symlinks, and SwiftPM keeps their
+resolved manifests, so after a view library gains a package dependency the build reports `no such module`
 for it until the directory is removed and the graph is resolved again.
 
 **The popover counts its own density dots from the events it was given**, not from the snapshot's

@@ -18,9 +18,10 @@ The log is written to be attached to a bug report, so it leaves the machine. Rea
   person or their mail.
 - **Import the logger from `@magic-apps/core/logger`, never the barrel.** The barrel pulls in Electron
   and fails in plain Node. Code inside `packages/core` takes an injected `LogSink` instead.
-- **The Swift side logs four ways.** The helper writes `LEVEL|Category|message` to stderr through
-  `HelperLog`; the N-API addon writes OSLog; the appexes write an App Group file that Main folds in;
-  `packages/swift-native` logs nothing. A bare `print()` in a helper corrupts the JSON-RPC pipe.
+- **The Swift side logs three ways.** The native surfaces write `LEVEL|Category|message` to stderr
+  through `HelperLog` and mirror it to OSLog; the N-API addon writes OSLog; the appexes write an App
+  Group file that Main folds in; `packages/swift-native` logs nothing. Nothing reads the surfaces'
+  stderr, so OSLog is the channel that works.
 - **Mark dynamic OSLog values `.public`,** or the system log shows `<private>` where the value should
   be.
 

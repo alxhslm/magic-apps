@@ -18,11 +18,11 @@ and [`building-and-signing.md`](../../docs/shared/building-and-signing.md) befor
 - **Let the OS draw itself.** Prefer native AppKit and SwiftUI controls, so each macOS release
   renders its own style. A hand-rolled lookalike owns every appearance the system can be in and is
   wrong on at least one of them.
-- **Sign each native artefact with the app's identity and ship it where macOS looks.** The helper
-  takes `Contents/MacOS` so it inherits the app's bundle identity; an `.appex` outside
-  `Contents/PlugIns` is invisible to the gallery. electron-builder re-signs `Contents/Extensions`
+- **Sign each native artefact with the app's identity and ship it where macOS looks.** The dylib
+  takes `Contents/Resources` and the addon beside it; an `.appex` outside `Contents/PlugIns` is
+  invisible to the gallery. electron-builder re-signs `Contents/Extensions`
   with `inherit`, which strips the sandbox, so the App Intents appex stays in `signIgnore`.
 - **Build through the scripts**, `pnpm --filter <app> run build:swift` and each extension's `build.sh`,
-  never a bare `swift build`; an unsigned helper loses the App Group and the Focus filter.
+  never a bare `swift build`; an unsigned build loses the App Group and the Focus filter.
 - **Verify native changes at the process boundary.** A unit test does not reach across it; use the
   `testing-native-subsystems` skill.

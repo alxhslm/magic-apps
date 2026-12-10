@@ -1,14 +1,14 @@
 ---
 name: testing-native-subsystems
-description: Verify a change that crosses the native boundary locally. Use when testing the Electron Main to Swift helper RPC, forcing a notification or deep link, checking macOS Settings and tray UI, or confirming the packaged app behaves like the source.
+description: Verify a change that crosses the native boundary locally. Use when testing an addon callback, forcing a notification or deep link, checking macOS Settings and tray UI, or confirming the packaged app behaves like the source.
 ---
 
 # Testing native subsystems
 
 Unit tests in Vitest cover the TypeScript layer, and Swift unit tests cover isolated Swift
-types, but neither catches failures at the process boundary. Magimail and Magical split
-work across Electron Main, a compiled Swift helper on `stdin`/`stdout` JSON-RPC, a C++
-N-API addon managing Cocoa titlebars, and native macOS services (`UNUserNotificationCenter`,
+types, but neither catches failures at the boundary. Magimail and Magical run one Electron
+Main process that also hosts a C++ N-API addon managing Cocoa titlebars and the SwiftUI
+settings window and status item, plus native macOS services (`UNUserNotificationCenter`,
 AppKit, and LaunchServices).
 
 Use this skill to verify cross-process integrations and native UI locally without manual
@@ -20,9 +20,9 @@ clicking or waiting for live cloud sync.
 | :------------------------------ | :------------------------------------------------------------------------------------------- | :------------------------------------------------------------------ |
 | **Notification & deep links**   | `open "magimail://thread/<id>?account=<id>"`                                                 | The whole notification-click path, without a notification           |
 | **Live Gmail / Calendar DOM**   | `node tools/cdp-eval.mjs [--port 9223] "<expr>"`                                             | What an account view actually rendered, and what its DOM contains   |
-| **Swift helper stdio JSON-RPC** | `.agents/skills/testing-native-subsystems/scripts/test-helper-rpc.sh [app]`                  | Standalone helper execution, request handling, and JSON response    |
 | **Native Settings UI & layout** | `.agents/skills/testing-native-subsystems/scripts/inspect-native-ui.sh [app] [--screenshot]` | Accessibility tree, control counts, dimensions, and visual snapshot |
-| **Live Main & Helper logs**     | `tail -f ~/Library/Logs/<App>/main.log`                                                      | Chronological log multiplexing Main and Swift helper stderr         |
+| **Live Main logs**              | `tail -f ~/Library/Logs/<App>/main.log`                                                      | What Main recorded, including the extension logs it folds in        |
+| **Native surface logs**         | `log stream --predicate 'subsystem == "com.alexhaslam.magimail"'`                            | What the dylib drew and why, which never reaches `main.log`         |
 
 ## 0. Before the first run in a fresh worktree
 
@@ -130,26 +130,20 @@ node tools/cdp-eval.mjs "(() => {
 Gmail's first match is an empty but laid-out `div`; Calendar's first match holds the text
 `Loading...`. Both satisfy the usual checks with no action in flight.
 
-## 3. Swift helper JSON-RPC
+## 3. Addon callbacks
 
-Both apps use `HelperRPC` over standard pipes. Test endpoints directly via the script or
-by piping JSON into the binary:
+There is no pipe to write into from outside: the settings window and the status item call the
+addon, which calls back into Main. To exercise that direction, drive the UI itself (section 4) and
+read what Main did with the event, which is in `main.log`. To exercise the other direction, call the
+JavaScript entry point directly:
 
 ```bash
-# Via helper script
-.agents/skills/testing-native-subsystems/scripts/test-helper-rpc.sh magical
-.agents/skills/testing-native-subsystems/scripts/test-helper-rpc.sh magimail
-
-# Or raw stdio
-echo '{"id":1,"method":"defaults.query","params":{}}' | /Applications/Magical.app/Contents/MacOS/MagicalHelper
+# In a dev build, from the Main console
+openSettingsWindow('notifications')
 ```
 
-A working helper returns `{"id": <n>, "result": ...}` on `stdout` and logs
-`LEVEL|Category|message` diagnostics to `stderr`.
-
-Requests the helper sends _to_ Main, such as `tray.threadAction`, `tray.showThread`
-and `tray.compose`, cannot be injected this way. Main spawns the helper and reads
-its stdout, so there is no pipe to write into from outside.
+`setSettingsEventHandler` returns `false` when the addon will not load, and Main logs a warning at
+startup. That is the one failure this path can have, and it is a packaging one.
 
 ## 4. Native UI and layout verification
 
@@ -164,17 +158,17 @@ counts, and capture snapshots:
 To toggle controls deterministically via AppleScript without mouse clicks:
 
 ```bash
-osascript -e 'tell application "System Events" to tell process "MagicalHelper" to tell window "Magical Settings" to tell group 1 of group 1 to tell scroll area 1 to click checkbox 1'
+osascript -e 'tell application "System Events" to tell process "Magical" to tell window "Magical Settings" to tell group 1 of group 1 to tell scroll area 1 to click checkbox 1'
 ```
 
-**Only the Settings window is reachable this way.** It is a real `NSWindow`. The menu bar
-popover is an `NSPopover` and never appears in the helper's `windows`, so its rows and
-their action buttons cannot be driven by System Events; `count of UI elements` returns
-just the menu bar item. Clicking the menu bar item itself does work, and is what opens
-the popover:
+**Only the Settings window is reachable this way.** It is a real `NSWindow`, owned by the app
+process, so the process to drive is `Magical` or `Magimail` rather than a second one. The menu bar
+popover is an `NSPopover` and never appears in the app's `windows`, so its rows and their action
+buttons cannot be driven by System Events; `count of UI elements` returns just the menu bar item.
+Clicking the menu bar item itself does work, and is what opens the popover:
 
 ```bash
-osascript -e 'tell application "System Events" to tell process "MagimailHelper" to click menu bar item 1 of menu bar 1'
+osascript -e 'tell application "System Events" to tell process "Magimail" to click menu bar item 1 of menu bar 1'
 ```
 
 **A notification banner stays on screen for roughly a second**, and it belongs to the
@@ -215,15 +209,15 @@ one account, and the app usually has several.
 3. **Trigger the poll**: The background poller runs every 5 minutes; toggle `meetingAlertsEnabled`
    off and on via AppleScript to trigger `applySettings()` and force an immediate poll:
    ```bash
-   osascript -e 'tell application "System Events" to tell process "MagicalHelper" to tell window "Magical Settings" to tell group 1 of group 1 to click checkbox 1'
+   osascript -e 'tell application "System Events" to tell process "Magical" to tell window "Magical Settings" to tell group 1 of group 1 to click checkbox 1'
    sleep 0.5
-   osascript -e 'tell application "System Events" to tell process "MagicalHelper" to tell window "Magical Settings" to tell group 1 of group 1 to click checkbox 1'
+   osascript -e 'tell application "System Events" to tell process "Magical" to tell window "Magical Settings" to tell group 1 of group 1 to click checkbox 1'
    ```
 4. **Verify log signatures in `~/Library/Logs/Magical/main.log`**:
    - **Arming**: `(AlertScheduler) ... armed 1, dropped 0, 1 pending, 0 waiting ... soonest <id> fires <ISO> in <N>s`
    - **Muting**: Click the calendar's checkbox in `scroll area 1`:
      ```bash
-     osascript -e 'tell application "System Events" to tell process "MagicalHelper" to tell window "Magical Settings" to tell group 1 of group 1 to tell scroll area 1 to click checkbox 1'
+     osascript -e 'tell application "System Events" to tell process "Magical" to tell window "Magical Settings" to tell group 1 of group 1 to tell scroll area 1 to click checkbox 1'
      ```
      Verify log: `(AlertScheduler) ... dropped 1`. Re-click to re-arm: `(AlertScheduler) ... armed 1`.
    - **Firing**: When the clock reaches `fireAt`, observe on the millisecond:

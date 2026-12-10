@@ -13,11 +13,11 @@ fi
 
 case "$APP" in
   magical)
-    PROC="MagicalHelper"
+    PROC="Magical"
     TITLE="Magical Settings"
     ;;
   magimail)
-    PROC="MagimailHelper"
+    PROC="Magimail"
     TITLE="Magimail Preferences"
     ;;
   *)

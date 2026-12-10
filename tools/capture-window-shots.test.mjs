@@ -51,10 +51,9 @@ describe('process safety guardrails', () => {
     expect(offending[0]).toContain('82094');
   });
 
-  it('does not flag helper processes as personal instances', () => {
+  it('does not flag Chromium helper processes as personal instances', () => {
     const lines = [
       '82094 /Applications/Magical.app/Contents/MacOS/Magical --demo',
-      '82113 /Applications/Magical.app/Contents/MacOS/MagicalHelper',
       '82120 /Applications/Magical.app/Contents/Frameworks/Magical Helper.app/Contents/MacOS/Magical Helper --type=utility',
     ];
     const offending = findPersonalProcesses(lines, 'Magical');
@@ -72,7 +71,7 @@ describe('process safety guardrails', () => {
 
   it('extracts PID of running demo instance', () => {
     const lines = [
-      '82113 /Applications/Magical.app/Contents/MacOS/MagicalHelper',
+      '82120 /Applications/Magical.app/Contents/Frameworks/Magical Helper.app/Contents/MacOS/Magical Helper --type=utility',
       '82094 /Applications/Magical.app/Contents/MacOS/Magical --demo --debug-port=9223',
     ];
     expect(extractRunningDemoPid(lines, 'Magical')).toBe(82094);

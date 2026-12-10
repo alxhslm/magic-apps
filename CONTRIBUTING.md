@@ -37,15 +37,15 @@ cd magic-apps
 pnpm install
 ```
 
-### 3. Build the Native Swift Helper
+### 3. Build the Native Surfaces
 
-The Swift helper executable (`MagimailHelper`) provides the native SwiftUI Settings window, menu bar item (`NSStatusItem`), notifications, and WidgetKit integration:
+The native SwiftUI Settings window, the menu bar item (`NSStatusItem`) and the popover are drawn in the Electron process by the Swift dylib the N-API addon links:
 
 ```bash
 pnpm --filter magimail run build:swift
 ```
 
-> **Note**: Always use `pnpm --filter magimail run build:swift` (or `apps/magimail/swift/build.sh`) rather than bare `swift build`, as it correctly codesigns the binary to allow local macOS notification registration.
+> **Note**: `apps/magimail/swift/build.sh` compiles only the String Catalog the views read their wording from. The views themselves build with the dylib in `native/`.
 
 ### 4. Launch in Development Mode
 
@@ -57,7 +57,7 @@ This compiles `@magic-apps/core`, watches TypeScript sources, and launches Magim
 
 ## 📦 Compiling a Complete Standalone App (`.app`)
 
-To compile all six native targets (Electron host, C++ N-API addon, Swift helper, Share extension, WidgetKit extension, and App Intents extension) and assemble a runnable bundle:
+To compile all six native targets (Electron host, C++ N-API addon, Swift dylib, Share extension, WidgetKit extension, and App Intents extension) and assemble a runnable bundle:
 
 ```bash
 # Build the complete Magimail.app bundle

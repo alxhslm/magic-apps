@@ -6,21 +6,22 @@ description: Diagnose a defect in a running Magimail or Magical build. Use when 
 # Debugging the app
 
 Find the process first, then look inside it. Magimail runs across Electron Main, a renderer
-under injected CSS, a C++ N-API addon, a Swift helper and three OS-hosted extensions, and
-every one of them fails in a way that looks like an Electron bug from the outside. Reading
-TypeScript answers almost none of these questions, because the answer is in a live page, a
-Swift helper on stderr, or a sandboxed extension that cannot be called into at all. Magical
-has the same shape without the extensions.
+under injected CSS, a C++ N-API addon that also draws the settings window and the status item,
+and three OS-hosted extensions, and every one of them fails in a way that looks like an Electron
+bug from the outside. Reading TypeScript answers almost none of these questions, because the
+answer is in a live page, in the dylib's OSLog output, or in a sandboxed extension that cannot be
+called into at all. Magical has the same shape without the extensions.
 
 ## Route the symptom
 
-| Symptom                                                            | Process                       | Where to look                                                         |
-| :----------------------------------------------------------------- | :---------------------------- | :-------------------------------------------------------------------- |
-| Gmail is the wrong colour, spacing or an icon is invisible         | Renderer, under injected CSS  | Attach and query the page; see below                                  |
-| No toolbar, broken drag, account switcher rendered as loose labels | N-API addon, in Electron Main | `apps/magimail/native/src/magimail_addon.mm`, then `main.log`         |
-| Settings window, tray or a notification does nothing               | Swift helper                  | `main.log`, where helper stderr arrives as `LEVEL\|Category\|message` |
-| Share sheet, widget or Focus Filter is stale, empty or wrong       | An OS-hosted `.appex`         | **Help → Reveal Logs in Finder**, then the per-extension log          |
-| Window opens with no Gmail view, and no CDP target ever appears    | Missing native artefacts      | The worktree has never built them; see the guidelines                 |
+| Symptom                                                            | Process                       | Where to look                                                     |
+| :----------------------------------------------------------------- | :---------------------------- | :---------------------------------------------------------------- |
+| Gmail is the wrong colour, spacing or an icon is invisible         | Renderer, under injected CSS  | Attach and query the page; see below                              |
+| No toolbar, broken drag, account switcher rendered as loose labels | N-API addon, in Electron Main | `apps/magimail/native/src/magimail_addon.mm`, then `main.log`     |
+| Settings window or tray does nothing                               | N-API addon, in Electron Main | `log stream --predicate 'subsystem == "com.alexhaslam.magimail"'` |
+| A notification does nothing                                        | Electron Main                 | `main.log`                                                        |
+| Share sheet, widget or Focus Filter is stale, empty or wrong       | An OS-hosted `.appex`         | **Help → Reveal Logs in Finder**, then the per-extension log      |
+| Window opens with no Gmail view, and no CDP target ever appears    | Missing native artefacts      | The worktree has never built them; see the guidelines             |
 
 That last one wastes a whole cycle if you take it at face value. A worktree that has never
 built the native artefacts aborts account initialisation with an unhandled
@@ -93,8 +94,8 @@ worktree needs.
 
 `~/Library/Logs/Magimail/main.log` and `~/Library/Logs/Magical/main.log` hold `info` and
 above, opening with a startup banner that names the app, Electron, Chromium, Node and the
-macOS version. Swift helper diagnostics are folded in from stderr, so one file covers Main
-and the helper together.
+macOS version. What the dylib draws is **not** in there: it is a library inside Electron, so
+its stderr goes nowhere and its diagnostics are in Apple's Unified Logging instead.
 
 ```bash
 tail -f ~/Library/Logs/Magimail/main.log
