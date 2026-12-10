@@ -85,9 +85,28 @@ export function focusFilterFromFile(
     : null;
 }
 
-/** Reads the filter the extension last wrote, prunes it, and applies it. */
+/** Whether two filters would silence the same accounts, in the same way. */
+function sameFilter(a: FocusFilterState | null, b: FocusFilterState | null): boolean {
+  if (!a || !b) return a === b;
+  return (
+    a.disableExcludedAccounts === b.disableExcludedAccounts &&
+    a.activeAccountIds.length === b.activeAccountIds.length &&
+    a.activeAccountIds.every((id, index) => id === b.activeAccountIds[index])
+  );
+}
+
+/**
+ * Reads the filter the extension last wrote, prunes it, and applies it.
+ *
+ * A filter matching the one already held is not applied again. `AccountsManager.setFocusFilter`
+ * announces an account change so the menu, the tray and the badge redraw, and that announcement
+ * arrives back here through `onAccountsChanged`; without this guard the two would call each other
+ * until the stack ran out.
+ */
 export function reloadFocusFilter(liveAccountIds: readonly string[]): void {
-  setFocusFilter(focusFilterFromFile(readFocusFilterFile(focusFilterPaths()), liveAccountIds));
+  const next = focusFilterFromFile(readFocusFilterFile(focusFilterPaths()), liveAccountIds);
+  if (sameFilter(next, getActiveFocusFilter())) return;
+  setFocusFilter(next);
 }
 
 /**
