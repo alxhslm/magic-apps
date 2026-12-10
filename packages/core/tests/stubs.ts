@@ -263,7 +263,10 @@ export interface ElectronStubOverrides {
 type AppStub = Pick<Electron.App, 'getPath' | 'getVersion' | 'quit' | 'on' | 'whenReady'> & {
   name: string;
   isPackaged: boolean;
-  dock: NonNullable<Electron.App['dock']>;
+  dock: Pick<
+    Electron.Dock,
+    'setBadge' | 'getBadge' | 'bounce' | 'cancelBounce' | 'setIcon' | 'hide' | 'show'
+  >;
   getApplicationNameForProtocol: (url: string) => string;
 };
 
