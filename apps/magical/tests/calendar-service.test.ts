@@ -2,13 +2,14 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { EVENT_TYPE, RESPONSE_NEEDS_ACTION } from '../src/calendar-decoder';
-import type { NormalizedCalendarEvent } from '../src/calendar-decoder';
-import type { TasksPoller } from '../src/tasks-poller';
-import { buildEventLink, extractEid } from '../src/event-links';
-import { isAlertable } from '../src/alert-scheduler';
-import { calendarAlertKey } from '../src/calendars';
-import type { CalendarAccount } from '../src/accounts';
+import { EVENT_TYPE, RESPONSE_NEEDS_ACTION } from '../src/calendar-decoder.js';
+import type { NormalizedCalendarEvent } from '../src/calendar-decoder.js';
+import type { TasksPoller } from '../src/tasks-poller.js';
+import { buildEventLink, extractEid } from '../src/event-links.js';
+import { isAlertable } from '../src/alert-scheduler.js';
+import { calendarAlertKey } from '../src/calendars.js';
+import type { CalendarAccount } from '../src/accounts.js';
+import { mergeSettings } from '../src/settings-store.js';
 
 /** The private state these tests seed and call directly. */
 interface CalendarServiceInternals {
@@ -39,9 +40,11 @@ const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'magical-test-'));
 vi.mock('electron', async () => {
   const { makeElectronStub } = await import('./native-stubs.js');
   const electron = makeElectronStub();
-  electron.app.getPath = () => stateDir;
+  const app = electron.app as { getPath: (name: string) => string };
+  app.getPath = () => stateDir;
   // The suite answers every dialog with "not now".
-  vi.mocked(electron.dialog.showMessageBox).mockResolvedValue({ response: 1 });
+  const dialog = electron.dialog as unknown as { showMessageBox: ReturnType<typeof vi.fn> };
+  vi.mocked(dialog.showMessageBox).mockResolvedValue({ response: 1 });
   return electron;
 });
 
@@ -53,12 +56,12 @@ const accounts: CalendarAccount[] = [
 
 // The settings the service reads, mutated by individual tests. Passed to the service
 // as `loadSettings`, so a change takes effect on the next read.
-const settings = {
+const settings = mergeSettings({
   meetingAlertsEnabled: true,
   meetingAlertLeadMinutes: 5,
-  dockBadgeMode: 'allPending' as 'allPending' | 'newInvitations',
-  disabledAlertCalendarIds: [] as string[],
-};
+  dockBadgeMode: 'allPending',
+  disabledAlertCalendarIds: [],
+});
 const loadSettings = () => settings;
 
 /** The opener `joinCall` and `openExternalLink` dispatch through, observed per test. */
@@ -113,7 +116,7 @@ vi.mock('../src/calendar-poller', () => ({
 }));
 
 const { toNativeMeetingUrl, truncateTitle, formatInviteWhen, CalendarService } =
-  await import('../src/calendar-service');
+  await import('../src/calendar-service.js');
 // Imported the same way, so the service and these tests share one configuration.
 const { configureSecretFiles, readSecretFile, resetSecretFiles } = await import('@magic-apps/core');
 
@@ -364,7 +367,7 @@ describe('openDeepLink', () => {
       undefined,
       undefined,
       (accountId) => {
-        openedFor = accountId;
+        openedFor = accountId ?? null;
       },
     );
 
@@ -407,7 +410,15 @@ describe('deleteEvent', () => {
     const service = new CalendarService(
       loadSettings,
       openExternalUrl,
-      () => [{ id: 'acc1', name: 'Personal', color: '#000', email: 'test@example.com' }],
+      () => [
+        {
+          id: 'acc1',
+          name: 'Personal',
+          partition: 'persist:test',
+          color: '#000',
+          email: 'test@example.com',
+        },
+      ],
       () => {},
       async () => 'ok' as const,
       undefined,
@@ -446,7 +457,15 @@ describe('deleteEvent', () => {
     const service = new CalendarService(
       loadSettings,
       openExternalUrl,
-      () => [{ id: 'acc1', name: 'Personal', color: '#000', email: 'test@example.com' }],
+      () => [
+        {
+          id: 'acc1',
+          name: 'Personal',
+          partition: 'persist:test',
+          color: '#000',
+          email: 'test@example.com',
+        },
+      ],
       (_acc, url) => {
         navigatedUrl = url;
       },
@@ -488,7 +507,15 @@ describe('deleteEvent', () => {
     const service = new CalendarService(
       loadSettings,
       openExternalUrl,
-      () => [{ id: 'acc1', name: 'Personal', color: '#000', email: 'test@example.com' }],
+      () => [
+        {
+          id: 'acc1',
+          name: 'Personal',
+          partition: 'persist:test',
+          color: '#000',
+          email: 'test@example.com',
+        },
+      ],
       () => {},
       async () => 'ok' as const,
       undefined,
@@ -523,7 +550,15 @@ describe('deleteEvent', () => {
     const service = new CalendarService(
       loadSettings,
       openExternalUrl,
-      () => [{ id: 'acc1', name: 'Personal', color: '#000', email: 'test@example.com' }],
+      () => [
+        {
+          id: 'acc1',
+          name: 'Personal',
+          partition: 'persist:test',
+          color: '#000',
+          email: 'test@example.com',
+        },
+      ],
       () => {},
       async () => 'ok' as const,
       undefined,
@@ -575,7 +610,15 @@ describe('setTaskCompleted', () => {
     const service = new CalendarService(
       loadSettings,
       openExternalUrl,
-      () => [{ id: 'acc1', name: 'Personal', color: '#000', email: 'test@example.com' }],
+      () => [
+        {
+          id: 'acc1',
+          name: 'Personal',
+          partition: 'persist:test',
+          color: '#000',
+          email: 'test@example.com',
+        },
+      ],
       (_acc, url) => {
         navigatedUrl = url;
       },
@@ -603,8 +646,8 @@ describe('setTaskCompleted', () => {
 
     const cached = service.getCachedEvents().get('acc1');
     expect(cached).toHaveLength(1);
-    expect(cached[0].isCompleted).toBe(true);
-    expect(cached[0].completedAt).toBeInstanceOf(Date);
+    expect(cached?.[0].isCompleted).toBe(true);
+    expect(cached?.[0].completedAt).toBeInstanceOf(Date);
   });
 
   it('marks the task open again in the cache', async () => {
@@ -614,8 +657,8 @@ describe('setTaskCompleted', () => {
 
     expect(performComplete).toHaveBeenCalledWith('acc1', 'TASKEID', task.startTime, false);
     const cached = service.getCachedEvents().get('acc1');
-    expect(cached[0].isCompleted).toBe(false);
-    expect(cached[0].completedAt).toBeNull();
+    expect(cached?.[0].isCompleted).toBe(false);
+    expect(cached?.[0].completedAt).toBeNull();
   });
 
   it('opens the task when completing it in the background fails', async () => {
@@ -640,6 +683,7 @@ describe('RSVP-pending dock badge', () => {
     myResponseStatus: 0,
     attendees: [],
     reminders: 'unknown',
+    eventType: 0,
   });
 
   beforeEach(() => {
@@ -807,13 +851,22 @@ describe('the invitations dropdown', () => {
     isAllDay: false,
     myResponseStatus: 0,
     attendees: [],
+    eventType: 0,
     reminders: 'unknown',
     ...overrides,
   });
 
   async function serviceWithInvites(accounts: (typeof account)[], activeId = accounts[0].id) {
-    const performRsvp = vi.fn(async (): Promise<'ok' | 'busy' | 'failed'> => 'ok');
-    const reveal = vi.fn(async () => 'revealed' as const);
+    const performRsvp = vi.fn(
+      async (
+        _accountId: string,
+        _eid: string,
+        _response: 'yes' | 'no' | 'maybe',
+      ): Promise<'ok' | 'busy' | 'failed'> => 'ok',
+    );
+    const reveal = vi.fn(
+      async (_accountId: string, _eid: string, _at: Date) => 'revealed' as const,
+    );
     for (const a of accounts) pollerEvents.set(`google:${a.id}`, [invite({ id: `${a.id}-evt` })]);
 
     const service = new CalendarService(
@@ -1039,6 +1092,9 @@ describe('formatInviteWhen', () => {
     isAllDay: false,
     eventType: EVENT_TYPE.DEFAULT,
     myResponseStatus: RESPONSE_NEEDS_ACTION,
+    webUrl: '',
+    attendees: [],
+    reminders: 'unknown',
   };
 
   it('omits the year when an invite falls within the current year', () => {
@@ -1106,12 +1162,19 @@ describe('what the Dock badge counts', () => {
     myResponseStatus: 0,
     attendees: [],
     reminders: 'unknown',
+    eventType: 0,
   });
 
   /** Two invitations already in the window when Magical first looks, so both are backlog. */
   async function serviceWithBacklog() {
     pollerEvents.set('google:a', [invite('a1'), invite('a2')]);
-    const performRsvp = vi.fn(async () => 'ok' as const);
+    const performRsvp = vi.fn(
+      async (
+        _accountId: string,
+        _eid: string,
+        _response: 'yes' | 'no' | 'maybe',
+      ): Promise<'ok' | 'busy' | 'failed'> => 'ok',
+    );
     const service = new CalendarService(
       loadSettings,
       openExternalUrl,
@@ -1282,6 +1345,7 @@ describe('what each account owes a reply on', () => {
     myResponseStatus: 0,
     attendees: [],
     reminders: 'unknown',
+    eventType: 0,
   });
 
   async function polled() {
@@ -1373,6 +1437,7 @@ describe('the polled window', () => {
     myResponseStatus: 1,
     attendees: [],
     reminders: 'unknown',
+    eventType: 0,
   });
 
   function service() {
@@ -1777,6 +1842,7 @@ describe('calendar alert configuration', () => {
     myResponseStatus,
     attendees: [],
     reminders: 'unknown',
+    eventType: 0,
   });
 
   it('excludes disabled calendar events from alert scheduling and invite watching', async () => {
@@ -1787,7 +1853,7 @@ describe('calendar alert configuration', () => {
     pollerEvents.set('google:a', [primaryEvent, secondaryEvent]);
     settings.disabledAlertCalendarIds = ['team@group.calendar.google.com'];
 
-    const { AlertScheduler } = await import('../src/alert-scheduler');
+    const { AlertScheduler } = await import('../src/alert-scheduler.js');
     const scheduleSpy = vi.spyOn(AlertScheduler.prototype, 'schedule');
 
     const magical = new CalendarService(
@@ -1829,7 +1895,7 @@ describe('calendar alert configuration', () => {
     pollerEvents.set('google:a', [shared]);
     settings.disabledAlertCalendarIds = ['team@group.calendar.google.com'];
 
-    const { AlertScheduler } = await import('../src/alert-scheduler');
+    const { AlertScheduler } = await import('../src/alert-scheduler.js');
     const scheduleSpy = vi.spyOn(AlertScheduler.prototype, 'schedule');
 
     const magical = new CalendarService(
@@ -1869,7 +1935,7 @@ describe('calendar alert configuration', () => {
     pollerEvents.set('google:b', [makeEvent('dst_personal', [holidays], upcoming)]);
     settings.disabledAlertCalendarIds = [calendarAlertKey('a', holidays)];
 
-    const { AlertScheduler } = await import('../src/alert-scheduler');
+    const { AlertScheduler } = await import('../src/alert-scheduler.js');
     const scheduleSpy = vi.spyOn(AlertScheduler.prototype, 'schedule');
 
     const magical = new CalendarService(
@@ -1903,7 +1969,7 @@ describe('calendar alert configuration', () => {
     pollerEvents.set('google:a', [primaryEvent, secondaryEvent]);
     settings.disabledAlertCalendarIds = [];
 
-    const { AlertScheduler } = await import('../src/alert-scheduler');
+    const { AlertScheduler } = await import('../src/alert-scheduler.js');
     const scheduleSpy = vi.spyOn(AlertScheduler.prototype, 'schedule');
 
     const magical = new CalendarService(
@@ -1937,7 +2003,7 @@ describe('calendar alert configuration', () => {
     const upcoming = new Date(Date.now() + 10 * 60_000);
     pollerEvents.set('google:a', [makeEvent('evt_primary', ['user@work.com'], upcoming)]);
 
-    const { AlertScheduler } = await import('../src/alert-scheduler');
+    const { AlertScheduler } = await import('../src/alert-scheduler.js');
     const reconcileSpy = vi.spyOn(AlertScheduler.prototype, 'reconcile');
 
     const realOffset = Date.prototype.getTimezoneOffset;
@@ -1979,7 +2045,7 @@ describe('calendar alert configuration', () => {
     pollerEvents.set('google:a', [primaryEvent]);
     settings.disabledAlertCalendarIds = ['user@work.com'];
 
-    const { AlertScheduler } = await import('../src/alert-scheduler');
+    const { AlertScheduler } = await import('../src/alert-scheduler.js');
     const scheduleSpy = vi.spyOn(AlertScheduler.prototype, 'schedule');
 
     const magical = new CalendarService(
@@ -2019,6 +2085,7 @@ describe('a poll that fails', () => {
     myResponseStatus: 0,
     attendees: [],
     reminders: 'unknown',
+    eventType: 0,
   });
 
   beforeEach(() => {
@@ -2146,6 +2213,7 @@ describe('the event cache across a restart', () => {
     myResponseStatus: 3,
     attendees: [],
     reminders: 'unknown',
+    eventType: 0,
   });
 
   const cacheFile = () => path.join(stateDir, 'event-cache.json');
@@ -2442,6 +2510,9 @@ describe('task completion sync and persistence', () => {
       isCompleted: true,
       completedAt,
       myResponseStatus: 'notInvited',
+      webUrl: '',
+      attendees: [],
+      reminders: 'unknown',
     };
 
     const service = new CalendarService(
@@ -2490,6 +2561,9 @@ describe('task completion sync and persistence', () => {
         isAllDay: false,
         eventType: EVENT_TYPE.TASK,
         myResponseStatus: 'notInvited',
+        webUrl: '',
+        attendees: [],
+        reminders: 'unknown',
       },
     ];
 
@@ -2561,6 +2635,9 @@ describe('task completion sync and persistence', () => {
         isAllDay: false,
         eventType: EVENT_TYPE.TASK,
         myResponseStatus: 'notInvited',
+        webUrl: '',
+        attendees: [],
+        reminders: 'unknown',
       },
     ];
 
@@ -2616,6 +2693,9 @@ describe('task completion sync and persistence', () => {
         isAllDay: false,
         eventType: EVENT_TYPE.TASK,
         myResponseStatus: 'notInvited',
+        webUrl: '',
+        attendees: [],
+        reminders: 'unknown',
       },
     ];
 
@@ -2666,6 +2746,9 @@ describe('task completion sync and persistence', () => {
       isAllDay: false,
       eventType: EVENT_TYPE.TASK,
       myResponseStatus: 'notInvited',
+      webUrl: '',
+      attendees: [],
+      reminders: 'unknown',
     };
     internals(service).cachedEvents.set('a', [task]);
     internals(service).applyLocalCompletion('a', task, true);
@@ -2704,6 +2787,9 @@ describe('task completion sync and persistence', () => {
       isAllDay: false,
       eventType: EVENT_TYPE.TASK,
       myResponseStatus: 'notInvited',
+      webUrl: '',
+      attendees: [],
+      reminders: 'unknown',
     };
     internals(service).cachedEvents.set('a', [task]);
     internals(service).applyLocalCompletion('a', task, true);
@@ -2775,6 +2861,9 @@ describe('task completion sync and persistence', () => {
         isAllDay: false,
         eventType: EVENT_TYPE.TASK,
         myResponseStatus: 'notInvited',
+        webUrl: '',
+        attendees: [],
+        reminders: 'unknown',
       },
       {
         id: 'cal-event-2',
@@ -2787,6 +2876,9 @@ describe('task completion sync and persistence', () => {
         isAllDay: false,
         eventType: EVENT_TYPE.TASK,
         myResponseStatus: 'notInvited',
+        webUrl: '',
+        attendees: [],
+        reminders: 'unknown',
       },
     ];
 
@@ -3060,6 +3152,9 @@ describe('task completion sync and persistence', () => {
       isCompleted: true,
       completedAt: new Date('2026-09-17T10:15:00Z'),
       myResponseStatus: 'notInvited',
+      webUrl: '',
+      attendees: [],
+      reminders: 'unknown',
     };
     internals(service).cachedEvents.set('a', [task]);
 
@@ -3153,6 +3248,7 @@ describe('an occurrence expanded from a series schedule', () => {
     myResponseStatus: 0,
     attendees: [],
     reminders: 'unknown',
+    eventType: 0,
   });
 
   beforeEach(() => {
@@ -3161,7 +3257,10 @@ describe('an occurrence expanded from a series schedule', () => {
     updateToolbarInvites.mockClear();
   });
 
-  async function polled(service: CalendarService, event: NormalizedCalendarEvent) {
+  async function polled(
+    service: InstanceType<typeof CalendarService>,
+    event: NormalizedCalendarEvent,
+  ) {
     pollerEvents.set(`google:${account.id}`, [event]);
     service.setActiveAccount(account.id);
     service.syncPollers();
@@ -3170,7 +3269,13 @@ describe('an occurrence expanded from a series schedule', () => {
   }
 
   it('answers an invitation under its own eid rather than the one the url carries', async () => {
-    const performRsvp = vi.fn(async () => 'ok' as const);
+    const performRsvp = vi.fn(
+      async (
+        _accountId: string,
+        _eid: string,
+        _response: 'yes' | 'no' | 'maybe',
+      ): Promise<'ok' | 'busy' | 'failed'> => 'ok',
+    );
     const service = new CalendarService(
       loadSettings,
       openExternalUrl,
@@ -3214,7 +3319,13 @@ describe('an occurrence expanded from a series schedule', () => {
   });
 
   it('finds the cached occurrence when the link answering it arrives', async () => {
-    const performRsvp = vi.fn(async () => 'ok' as const);
+    const performRsvp = vi.fn(
+      async (
+        _accountId: string,
+        _eid: string,
+        _response: 'yes' | 'no' | 'maybe',
+      ): Promise<'ok' | 'busy' | 'failed'> => 'ok',
+    );
     const service = new CalendarService(
       loadSettings,
       openExternalUrl,

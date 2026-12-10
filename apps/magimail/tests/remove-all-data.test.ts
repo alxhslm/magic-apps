@@ -14,7 +14,7 @@ vi.mock('electron', async () => {
   const { makeElectronStub } = await import('./native-stubs.js');
   const electron = makeElectronStub();
   electron.app.name = 'Magimail';
-  electron.app.isPackaged = true;
+  (electron.app as { isPackaged: boolean }).isPackaged = true;
   return electron;
 });
 

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { handleTrayEvent, type TrayEventHandlerDeps } from '../src/menubar-manager.js';
+import type { Mock } from 'vitest';
 
 /**
  * The popover is reachable with no window behind it, so every tray event that acts on mail asks
@@ -9,12 +10,14 @@ import { handleTrayEvent, type TrayEventHandlerDeps } from '../src/menubar-manag
  */
 describe('tray events ask for what they need', () => {
   let deps: TrayEventHandlerDeps;
-  let ensureWindow: ReturnType<typeof vi.fn>;
-  let routeThreadAction: ReturnType<typeof vi.fn>;
+  let ensureWindow: Mock<NonNullable<TrayEventHandlerDeps['ensureWindow']>>;
+  let routeThreadAction: Mock<NonNullable<TrayEventHandlerDeps['routeThreadAction']>>;
 
   beforeEach(() => {
-    ensureWindow = vi.fn();
-    routeThreadAction = vi.fn().mockResolvedValue('ok');
+    ensureWindow = vi.fn<NonNullable<TrayEventHandlerDeps['ensureWindow']>>();
+    routeThreadAction = vi
+      .fn<NonNullable<TrayEventHandlerDeps['routeThreadAction']>>()
+      .mockResolvedValue('ok');
     deps = {
       getMainWindow: () => null,
       getAccountsManager: () => null,

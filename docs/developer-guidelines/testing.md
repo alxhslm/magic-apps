@@ -33,13 +33,11 @@ TypeScript tests run with **Vitest**; the Swift helpers and the RPC transport ru
   because their shape is identical across the packages, and three copies of one stub drift the
   way the 56 copies it replaced did. A member added to a stub is added once, for every suite.
 
-  Nothing type-checks the test trees, so the stub file is only checked when a suite exercises it.
-  Type-check a change to it directly:
-
-  ```bash
-  npx tsc --noEmit --strict --module nodenext --moduleResolution nodenext \
-    --skipLibCheck packages/core/tests/stubs.ts
-  ```
+  Each package's `tsconfig.json` includes `src/**/*` and `tests/**/*`, so `pnpm typecheck` checks
+  both in one program. Tests are ESM under Vitest, so `tests/package.json` marks the directory
+  `"type": "module"`; that is what lets `tsc` accept top-level `await` and `import.meta` there
+  without changing how the app itself builds. The `@magic-apps/core/testing` subpath is ESM-only
+  for the same reason.
 
 - Run these before opening a pull request:
 

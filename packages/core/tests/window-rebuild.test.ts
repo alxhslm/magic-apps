@@ -51,7 +51,7 @@ function setup(options: { quitting?: boolean; withWindow?: boolean; withManager?
     build,
     log,
     closeWindow: () => closed?.(),
-    window,
+    window: window as unknown as { close: ReturnType<typeof vi.fn> },
     setWindow: (value) => {
       currentWindow = value;
     },

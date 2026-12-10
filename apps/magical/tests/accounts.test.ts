@@ -82,7 +82,7 @@ describe('accounts', () => {
     expect(
       nextAccountColor([{ id: 'x', name: 'x', partition: 'p', color: ACCOUNT_COLORS[0] }]),
     ).toBe(ACCOUNT_COLORS[1]);
-    expect(ACCOUNT_COLORS.includes(second.color)).toBe(true);
+    expect((ACCOUNT_COLORS as readonly string[]).includes(second.color)).toBe(true);
   });
 
   it('never reuses an id within a run', () => {

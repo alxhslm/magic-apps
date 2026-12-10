@@ -8,8 +8,8 @@ import {
 
 interface Spec {
   id: string;
-  start: string;
-  end: string;
+  start?: string;
+  end?: string;
   seriesId?: string;
   uid?: string;
   summary?: string;
@@ -37,8 +37,8 @@ function tuple(spec: Spec): unknown[] {
   if (spec.recurrence) t[IDX.recurrence] = spec.recurrence;
   if (spec.uid) t[IDX.uid] = spec.uid;
   if (!spec.noTimes) {
-    t[IDX.start] = [null, [new Date(spec.start).getTime()], 'Europe/London'];
-    t[IDX.end] = [null, [new Date(spec.end).getTime()], 'Europe/London'];
+    t[IDX.start] = [null, [new Date(spec.start!).getTime()], 'Europe/London'];
+    t[IDX.end] = [null, [new Date(spec.end!).getTime()], 'Europe/London'];
   }
   if (spec.starts || spec.allDayStarts) {
     const field: unknown[] = new Array(12).fill(null);

@@ -228,7 +228,10 @@ describe('SyncThreadActionDriver', () => {
   });
 
   it('posts from the main process with captured headers and no view, then refreshes', async () => {
-    const fetchImpl = vi.fn(async () => new Response('[]', { status: 200 }));
+    const fetchImpl = vi.fn(
+      async (_partition: string, _url: string, _init: RequestInit) =>
+        new Response('[]', { status: 200 }),
+    );
     const { view, scripts } = fakeView();
     const driver = new SyncThreadActionDriver({
       getAccountContext: () => ({ partition: PARTITION }),
@@ -249,8 +252,9 @@ describe('SyncThreadActionDriver', () => {
     expect(partition).toBe(PARTITION);
     expect(url).toBe(syncEndpoint('0'));
     expect(init.method).toBe('POST');
-    expect(init.headers['X-Framework-Xsrf-Token']).toBe('token');
-    expect(init.headers['Content-Type']).toBe('application/json');
+    const headers = init.headers as Record<string, string>;
+    expect(headers['X-Framework-Xsrf-Token']).toBe('token');
+    expect(headers['Content-Type']).toBe('application/json');
 
     // The page re-renders only; it never makes the request, and the helper is scoped so
     // a second press does not redeclare it.
@@ -262,7 +266,10 @@ describe('SyncThreadActionDriver', () => {
   });
 
   it('does not press a refresh when the account has no view', async () => {
-    const fetchImpl = vi.fn(async () => new Response('[]', { status: 200 }));
+    const fetchImpl = vi.fn(
+      async (_partition: string, _url: string, _init: RequestInit) =>
+        new Response('[]', { status: 200 }),
+    );
     const driver = new SyncThreadActionDriver({
       getAccountContext: () => ({ partition: PARTITION }),
       fetchImpl,

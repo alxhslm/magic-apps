@@ -10,8 +10,8 @@ import {
   isFocusFilterActive,
   onFocusFilterChanged,
   setFocusFilter,
-} from '../src/focus-filter-manager';
-import type { CalendarAccount } from '../src/accounts';
+} from '../src/focus-filter-manager.js';
+import type { CalendarAccount } from '../src/accounts.js';
 
 const work: CalendarAccount = {
   id: 'account_work',

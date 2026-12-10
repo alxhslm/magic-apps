@@ -44,7 +44,7 @@ import {
   clearAllNotifications,
   postNotification,
   prepareNotifications,
-} from '../src/notifications';
+} from '../src/notifications.js';
 
 beforeEach(() => {
   instances.length = 0;

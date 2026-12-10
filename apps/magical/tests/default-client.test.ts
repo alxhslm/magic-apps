@@ -25,7 +25,7 @@ const settingsStore = {
   },
 };
 
-const sendToHelper = vi.fn(async (method: string) =>
+const sendToHelper = vi.fn(async (method: string, _params?: unknown) =>
   method === 'defaults.query' ? helper.report : { ok: true },
 );
 

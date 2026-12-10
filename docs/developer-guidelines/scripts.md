@@ -11,7 +11,7 @@ Run every workflow with `pnpm` from the workspace root:
 | `pnpm run build`             | Recursively builds `@magic-apps/core` and all app targets via `tsup`.                                                               |
 | `pnpm run test`              | Runs all Vitest unit tests across packages.                                                                                         |
 | `pnpm run test:watch`        | Runs Vitest in interactive watch mode.                                                                                              |
-| `pnpm run typecheck`         | Runs `tsc --noEmit` across all workspace packages.                                                                                  |
+| `pnpm run typecheck`         | Runs `tsc --noEmit` over each package's source and tests.                                                                           |
 | `pnpm run lint`              | Runs ESLint 9 across TypeScript and JavaScript sources.                                                                             |
 | `pnpm run lint:fix`          | Fixes ESLint issues.                                                                                                                |
 | `pnpm run format`            | Runs Prettier across all markdown, JSON, CSS and TS files.                                                                          |

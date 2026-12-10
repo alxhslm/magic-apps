@@ -118,9 +118,7 @@ describe('loadAccounts', () => {
     writeAccounts(LEGACY_DIR, ACCOUNTS);
 
     expect(loadAccounts()).toEqual(ACCOUNTS);
-    expect(readAccounts(GROUP_DIR)).toEqual(
-      ACCOUNTS.map(({ unreadCount: _u, badgeUnreadCount: _b, ...rest }) => rest),
-    );
+    expect(readAccounts(GROUP_DIR)).toEqual(ACCOUNTS.map(({ unreadCount: _u, ...rest }) => rest));
   });
 
   it('uses the App Group path when the group container is reachable', () => {

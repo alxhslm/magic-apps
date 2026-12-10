@@ -19,7 +19,7 @@ import {
  * checks.
  */
 vi.hoisted(() => {
-  process.versions.chrome = '156.0.8078.114';
+  (process.versions as unknown as Record<string, string>).chrome = '156.0.8078.114';
 });
 
 /**
@@ -27,16 +27,17 @@ vi.hoisted(() => {
  * the derivation can be exercised without an Electron binary to spawn.
  */
 async function asChromium<T>(version: string | undefined, read: () => Promise<T>): Promise<T> {
-  const saved = process.versions.chrome;
-  if (version === undefined) delete process.versions.chrome;
-  else process.versions.chrome = version;
+  const versions = process.versions as unknown as Record<string, string | undefined>;
+  const saved = versions.chrome;
+  if (version === undefined) delete versions.chrome;
+  else versions.chrome = version;
 
   try {
     vi.resetModules();
     return await read();
   } finally {
-    if (saved === undefined) delete process.versions.chrome;
-    else process.versions.chrome = saved;
+    if (saved === undefined) delete versions.chrome;
+    else versions.chrome = saved;
   }
 }
 

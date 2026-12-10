@@ -53,20 +53,26 @@ vi.mock('electron', async () => {
   const { makeElectronStub } = await import('./native-stubs.js');
   const electron = makeElectronStub();
   vi.mocked(electron.app.getPath).mockImplementation(() => userData);
-  vi.mocked(electron.session.fromPartition).mockImplementation(() => mockSession);
-  vi.mocked(electron.app.on).mockImplementation((event: string, cb: () => void) => {
+  vi.mocked(electron.session.fromPartition).mockImplementation(
+    () => mockSession as unknown as Electron.Session,
+  );
+  const appOn = electron.app.on as unknown as (event: string, cb: () => void) => void;
+  vi.mocked(appOn).mockImplementation((event: string, cb: () => void) => {
     appCallbacks[event] = cb;
   });
-  vi.mocked(electron.powerMonitor.on).mockImplementation((event: string, cb: () => void) => {
+  const powerOn = electron.powerMonitor.on as unknown as (event: string, cb: () => void) => void;
+  vi.mocked(powerOn).mockImplementation((event: string, cb: () => void) => {
     powerMonitorCallbacks[event] = cb;
   });
-  vi.mocked(electron.powerMonitor.removeListener).mockImplementation(
-    (event: string, cb: () => void) => {
-      if (powerMonitorCallbacks[event] === cb) {
-        delete powerMonitorCallbacks[event];
-      }
-    },
-  );
+  const powerRemove = electron.powerMonitor.removeListener as unknown as (
+    event: string,
+    cb: () => void,
+  ) => void;
+  vi.mocked(powerRemove).mockImplementation((event: string, cb: () => void) => {
+    if (powerMonitorCallbacks[event] === cb) {
+      delete powerMonitorCallbacks[event];
+    }
+  });
   electron.BrowserWindow.getAllWindows = vi.fn(() => [{ isFocused: () => isWindowFocused }]);
   return electron;
 });
@@ -656,7 +662,7 @@ describe('AtomFeedPoller', () => {
     mockFetch.mockResolvedValue({
       ok: true,
       status: 200,
-      text: async () => MOCK_FEED_XML,
+      text: async () => EMPTY_FEED,
     });
 
     const poller = new AtomFeedPoller(

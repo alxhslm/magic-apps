@@ -2,6 +2,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { session } from 'electron';
 import { observeSyncState, syncStateFor, setSyncStateForTest } from '../src/calendar-sync-state.js';
 
+type BeforeRequestListener = (
+  details: Electron.OnBeforeRequestListenerDetails,
+  callback: (response: Electron.CallbackResponse) => void,
+) => void;
+type CompletedListener = (details: Electron.OnCompletedListenerDetails) => void;
+
 vi.mock('electron', async () => {
   const { makeElectronStub } = await import('./native-stubs.js');
   return makeElectronStub();
@@ -18,7 +24,11 @@ describe('calendar-sync-state', () => {
   it('captures POST sync.sync state on beforeRequest', () => {
     const stop = observeSyncState(partition);
     const mockSes = session.fromPartition(partition);
-    const listener = vi.mocked(mockSes.webRequest.onBeforeRequest).mock.calls[0]?.[1];
+    const calls = vi.mocked(mockSes.webRequest.onBeforeRequest).mock.calls as unknown as [
+      unknown,
+      BeforeRequestListener | null,
+    ][];
+    const listener = calls[0]?.[1];
     expect(listener).toBeDefined();
 
     const envelope = [[null, 'token123', null, null, null], 20000];
@@ -48,7 +58,11 @@ describe('calendar-sync-state', () => {
     const onMutation = vi.fn();
     const stop = observeSyncState(partition, onMutation);
     const mockSes = session.fromPartition(partition);
-    const onCompleted = vi.mocked(mockSes.webRequest.onCompleted).mock.calls[0]?.[1];
+    const calls = vi.mocked(mockSes.webRequest.onCompleted).mock.calls as unknown as [
+      unknown,
+      CompletedListener | null,
+    ][];
+    const onCompleted = calls[0]?.[1];
     expect(onCompleted).toBeDefined();
 
     onCompleted!({
@@ -89,7 +103,11 @@ describe('calendar-sync-state', () => {
     const onMutation = vi.fn();
     const stop = observeSyncState(partition, onMutation);
     const mockSes = session.fromPartition(partition);
-    const onCompleted = vi.mocked(mockSes.webRequest.onCompleted).mock.calls[0]?.[1];
+    const calls = vi.mocked(mockSes.webRequest.onCompleted).mock.calls as unknown as [
+      unknown,
+      CompletedListener | null,
+    ][];
+    const onCompleted = calls[0]?.[1];
     expect(onCompleted).toBeDefined();
 
     onCompleted!({

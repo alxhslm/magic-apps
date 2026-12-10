@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import palette from '../src/google-colours.json';
+import palette from '../src/google-colours.json' with { type: 'json' };
 import { colourForId } from '../src/google-colours.js';
 
 describe('the Google colour palette', () => {

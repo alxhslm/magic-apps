@@ -36,13 +36,17 @@ let sink: {
 };
 
 function makeHelper(logPrefix?: string) {
-  return new SwiftHelper({ candidatePaths: ['/fake/MagimailHelper'], logPrefix, logger: sink });
+  return new SwiftHelper({
+    candidatePaths: ['/fake/MagimailHelper'],
+    logPrefix,
+    logger: sink as unknown as import('../src/types.js').LogSink,
+  });
 }
 
 function makeTimedHelper(requestTimeoutMs = 1000) {
   return new SwiftHelper({
     candidatePaths: ['/fake/MagimailHelper'],
-    logger: sink,
+    logger: sink as unknown as import('../src/types.js').LogSink,
     requestTimeoutMs,
   });
 }

@@ -14,9 +14,7 @@ vi.mock('electron', async () => {
 
 const { BaseWindow, WebContentsView } = await import('electron');
 const { makeWebContentsStub } = await import('./stubs.js');
-
-type ViewStub = InstanceType<typeof WebContentsView>;
-type WindowStub = InstanceType<typeof BaseWindow>;
+import type { ViewStub, WindowStub } from './stubs.js';
 
 /** Every view the controller has constructed, in order. */
 function constructedViews(): ViewStub[] {
@@ -37,7 +35,7 @@ describe('FindInPageController', () => {
     });
     getTarget = () => mockTargetWebContents;
 
-    mockWindow = new BaseWindow();
+    mockWindow = new BaseWindow() as unknown as WindowStub;
     mockWindow.contentView.children.length = 0;
 
     controller = new FindInPageController(

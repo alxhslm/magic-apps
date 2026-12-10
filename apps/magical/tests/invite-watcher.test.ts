@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { InviteWatcher, inviteKey, isPendingInvite } from '../src/invite-watcher';
-import type { NormalizedCalendarEvent } from '../src/calendar-decoder';
+import { InviteWatcher, inviteKey, isPendingInvite } from '../src/invite-watcher.js';
+import type { NormalizedCalendarEvent } from '../src/calendar-decoder.js';
 
 /** Frozen, because an invitation to a meeting that has finished is no longer pending. */
 const NOW = Date.parse('2026-09-16T08:00:00Z');
@@ -24,6 +24,7 @@ const event = (overrides: Partial<NormalizedCalendarEvent> = {}): NormalizedCale
   isAllDay: false,
   myResponseStatus: 0,
   attendees: [],
+  eventType: 0,
   reminders: 'unknown',
   ...overrides,
 });

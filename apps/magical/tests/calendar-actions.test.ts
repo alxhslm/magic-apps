@@ -187,11 +187,13 @@ describe('DomCalendarActionDriver', () => {
   });
 
   it('runs an RSVP under the account’s own lock label', async () => {
-    const withActionLock = vi.fn(
-      (_accountId: string, _label: string, run: () => Promise<unknown>) => run(),
+    const withActionLock = vi.fn(<T>(_accountId: string, _label: string, run: () => Promise<T>) =>
+      run(),
     );
     const { DomCalendarActionDriver } = await import('../src/calendar-actions/dom-driver.js');
-    const driver = new DomCalendarActionDriver(host({ withActionLock }));
+    const driver = new DomCalendarActionDriver(
+      host({ withActionLock: withActionLock as unknown as DomActionHost['withActionLock'] }),
+    );
 
     await driver.performRsvp(undefined, 'acc-1', 'eid-1', 'yes', startTime);
 

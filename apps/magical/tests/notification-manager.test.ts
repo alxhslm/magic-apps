@@ -7,11 +7,11 @@ import {
   formatLead,
   formatSyncAge,
   setAlertActionHandler,
-} from '../src/notification-manager';
+} from '../src/notification-manager.js';
 import { postNotification } from '@magic-apps/core/notifications';
 import { isCalendarSilencedByFocus } from '../src/focus-filter-manager.js';
-import type { ScheduledAlert } from '../src/alert-scheduler';
-import type { NormalizedCalendarEvent } from '../src/calendar-decoder';
+import type { ScheduledAlert } from '../src/alert-scheduler.js';
+import type { NormalizedCalendarEvent } from '../src/calendar-decoder.js';
 
 vi.mock('@magic-apps/core/notifications', () => ({
   postNotification: vi.fn(),
@@ -43,6 +43,7 @@ const alert = (event: Partial<NormalizedCalendarEvent>, leadMinutes = 5): Schedu
     isAllDay: false,
     myResponseStatus: 3,
     attendees: [],
+    eventType: 0,
     reminders: 'unknown',
     ...event,
   },

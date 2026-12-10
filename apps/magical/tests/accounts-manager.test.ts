@@ -11,6 +11,7 @@ import { BaseWindow, session } from 'electron';
 import { AccountsManager } from '../src/accounts-manager.js';
 import type { CalendarAccount } from '../src/accounts.js';
 import { makeFakeAccounts } from './helpers/fake-accounts.js';
+import type { ViewStub } from './native-stubs.js';
 import { loadSettings, saveSetting } from '../src/settings-store.js';
 
 /** The default `inactiveAccountSuspendMinutes`, in milliseconds. */
@@ -21,24 +22,7 @@ const TEST_USER_DATA = vi.hoisted(
 );
 
 /** Every view the manager has constructed, in order, with its mock webContents. */
-const constructedViews = vi.hoisted(() => [] as MockView[]);
-
-interface MockWebContents {
-  loadURL: ReturnType<typeof vi.fn>;
-  close: ReturnType<typeof vi.fn>;
-  setBackgroundThrottling: ReturnType<typeof vi.fn>;
-  isDestroyed: ReturnType<typeof vi.fn>;
-  getURL: ReturnType<typeof vi.fn>;
-  getTitle: ReturnType<typeof vi.fn>;
-  partition: string;
-  /** The handlers passed to `on`, so a test can drive a navigation event. */
-  handlers: Map<string, (...args: unknown[]) => void>;
-}
-interface MockView {
-  webContents: MockWebContents;
-  setBounds: ReturnType<typeof vi.fn>;
-  setVisible: ReturnType<typeof vi.fn>;
-}
+const constructedViews = vi.hoisted(() => [] as ViewStub[]);
 
 vi.mock('electron', async () => {
   const { makeElectronStub, makeWebContentsStub } = await import('./native-stubs.js');
@@ -80,7 +64,7 @@ const twoAccounts = (): CalendarAccount[] =>
   ]);
 
 /** The view the manager built for a partition, or undefined if it never built one. */
-function viewFor(partition: string): MockView | undefined {
+function viewFor(partition: string): ViewStub | undefined {
   return constructedViews.find((v) => v.webContents.partition === partition);
 }
 
@@ -388,7 +372,7 @@ describe('AccountsManager in Magical', () => {
       const onHistoryChanged = vi.fn();
       manager.onHistoryChanged = onHistoryChanged;
 
-      const view = manager.getActiveView();
+      const view = manager.getActiveView() as ViewStub | undefined;
       expect(view).toBeDefined();
 
       view!.webContents.handlers.get('did-navigate-in-page')?.({}, 'https://calendar.google.com/');

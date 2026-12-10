@@ -1,6 +1,7 @@
 import os from 'node:os';
 import { vi } from 'vitest';
 import type { Mock } from 'vitest';
+import type * as Electron from 'electron';
 
 /**
  * Shared stubs for the boundaries a unit test sits behind: Electron and the
@@ -219,6 +220,10 @@ export interface WindowStub {
   on: Mock;
   show: Mock;
   hide: Mock;
+  setBackgroundColor: Mock;
+  setBounds: Mock;
+  getBounds: Mock;
+  getContentBounds: Mock;
   [member: string]: unknown;
 }
 
@@ -255,10 +260,34 @@ export interface ElectronStubOverrides {
   [member: string]: unknown;
 }
 
+type AppStub = Pick<Electron.App, 'getPath' | 'getVersion' | 'quit' | 'on' | 'whenReady'> & {
+  name: string;
+  isPackaged: boolean;
+  dock: Pick<
+    Electron.Dock,
+    'setBadge' | 'getBadge' | 'bounce' | 'cancelBounce' | 'setIcon' | 'hide' | 'show'
+  >;
+  getApplicationNameForProtocol: (url: string) => string;
+};
+
+type DialogStub = Pick<Electron.Dialog, 'showMessageBox' | 'showSaveDialog'>;
+type ShellStub = Pick<Electron.Shell, 'openExternal' | 'showItemInFolder'>;
+type ClipboardStub = Pick<Electron.Clipboard, 'writeText'>;
+type NativeThemeStub = Pick<Electron.NativeTheme, 'on' | 'off'>;
+type PowerMonitorStub = Pick<Electron.PowerMonitor, 'on' | 'removeListener'>;
+type SessionModuleStub = Pick<typeof Electron.session, 'fromPartition'>;
+
 export interface ElectronStub {
   BaseWindow: WindowStubClass;
   BrowserWindow: WindowStubClass;
   WebContentsView: ViewStubClass;
+  app: AppStub;
+  dialog: DialogStub;
+  shell: ShellStub;
+  clipboard: ClipboardStub;
+  nativeTheme: NativeThemeStub;
+  powerMonitor: PowerMonitorStub;
+  session: SessionModuleStub;
   [member: string]: unknown;
 }
 

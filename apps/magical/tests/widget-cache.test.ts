@@ -33,6 +33,7 @@ function event(overrides: Partial<SerializedTrayEvent> = {}): SerializedTrayEven
     startTime: NOW + 60 * 60 * 1000,
     endTime: NOW + 90 * 60 * 1000,
     isAllDay: false,
+    eventType: 0,
     colorHex: '#039be5',
     myResponseStatus: 0,
     ...overrides,

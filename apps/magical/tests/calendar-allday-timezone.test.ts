@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { EVENT_TYPE, type NormalizedCalendarEvent } from '../src/calendar-decoder.js';
+import { mergeSettings } from '../src/settings-store.js';
 import { collapseWorkingLocations } from '../src/working-locations.js';
 import { buildWidgetCache } from '../src/widget-cache.js';
 import type { SerializedTrayEvent } from '../src/tray-payload.js';
@@ -52,7 +53,10 @@ vi.mock('electron', async () => {
   const electron = makeElectronStub();
   electron.app.getPath = () => stateDir;
   // The suite answers every dialog with "not now".
-  vi.mocked(electron.dialog.showMessageBox).mockResolvedValue({ response: 1 });
+  vi.mocked(electron.dialog.showMessageBox).mockResolvedValue({
+    response: 1,
+    checkboxChecked: false,
+  });
   return electron;
 });
 
@@ -96,7 +100,7 @@ function allDayOn(date: string, spanDays = 1): NormalizedCalendarEvent {
     eventType: EVENT_TYPE.DEFAULT,
     attendees: [],
     myResponseStatus: 'notInvited',
-    reminders: { overrides: [], useDefault: true },
+    reminders: 'unknown',
   };
 }
 
@@ -176,6 +180,8 @@ function ledgerDayNumber(at: Date): number {
 /** What survives the cache sweep for one account, given the days the ledger holds. */
 function surviveSweep(loadedDays: number[], events: NormalizedCalendarEvent[]): string[] {
   const service = new CalendarService(
+    () => mergeSettings({}),
+    async () => {},
     () => [],
     () => {},
     async () => 'ok' as const,

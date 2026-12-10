@@ -32,15 +32,15 @@ describe('openSettingsWindow', () => {
   it('carries the requested pane to the helper', () => {
     openSettingsWindow('notifications');
 
-    const [method, payload] = sendToHelper.mock.calls[0];
+    const [method, payload] = sendToHelper.mock.calls[0]!;
     expect(method).toBe('settings.show');
-    expect(payload.pane).toBe('notifications');
+    expect(payload?.pane).toBe('notifications');
   });
 
   it('asks for no particular pane when none was given', () => {
     openSettingsWindow();
 
-    expect(sendToHelper.mock.calls[0][1].pane).toBeUndefined();
+    expect(sendToHelper.mock.calls[0]?.[1]?.pane).toBeUndefined();
   });
 
   it('is read under the same key on the Swift side', () => {
