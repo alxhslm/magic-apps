@@ -9,7 +9,6 @@ Run every workflow with `pnpm` from the workspace root:
 | `pnpm run magimail:dev:demo` | The same, in Magimail's own name.                                                                                                   |
 | `pnpm run magical:dev:demo`  | Starts Magical in dev mode against the isolated `Magical-demo` profile.                                                             |
 | `pnpm run build`             | Recursively builds `@magic-apps/core` and all app targets via `tsup`.                                                               |
-| `pnpm run test:e2e`          | CDP-driven end-to-end tests (`apps/magimail/tests/e2e/`) against the unpackaged Electron binary. See below.                         |
 | `pnpm run test`              | Runs all Vitest unit tests across packages.                                                                                         |
 | `pnpm run test:watch`        | Runs Vitest in interactive watch mode.                                                                                              |
 | `pnpm run typecheck`         | Runs `tsc --noEmit` across all workspace packages.                                                                                  |
@@ -41,13 +40,3 @@ profile opens the **live** userData directory, and an unpackaged and an installe
 one Chromium profile and one cookie-encryption key; two Chromium instances on one profile is
 unsupported and can rewrite the cookie stores, logging you out. The demo profile is the cheap way not
 to be that accident.
-
-### End-to-end tests
-
-`pnpm run test:e2e` spawns the unpackaged Electron binary, so the run shares the default userData
-directory with the installed app but not its identity. Credentials are encrypted under a keychain
-item that belongs to the installed bundle, so an unpackaged run reads the account list from the
-plaintext `accounts.json` and then loads Gmail signed out. No spec may depend on a signed-in session;
-the compose pop-out path is covered by the unit tests for the window-open handler, `mailto-handler`
-and `share-handler` instead. To exercise compose against a real session, drive the installed app with
-a link: `open "mailto:someone@example.com?subject=Hello"`.

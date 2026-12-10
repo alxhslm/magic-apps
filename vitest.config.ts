@@ -9,7 +9,6 @@ export default defineConfig({
       '**/node_modules/**',
       '**/dist/**',
       '**/swift/**',
-      '**/e2e/**',
       '**/.{idea,git,cache,output,temp}/**',
     ],
     coverage: {
