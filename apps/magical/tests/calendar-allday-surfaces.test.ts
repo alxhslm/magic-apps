@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { EVENT_TYPE, type NormalizedCalendarEvent } from '../src/calendar-decoder.js';
+import { mergeSettings } from '../src/settings-store.js';
 import { buildEventLink, parseEventLink, resolveToCalendarUrl } from '../src/event-links.js';
 
 /**
@@ -231,7 +232,7 @@ function ledgerDayNumber(at: Date): number {
 /** What survives the cache sweep for one account, given the days the ledger holds. */
 function surviveSweep(loadedDays: number[], events: NormalizedCalendarEvent[]): string[] {
   const service = new CalendarService(
-    () => ({}) as never,
+    () => mergeSettings({}),
     async () => {},
     () => [],
     () => {},

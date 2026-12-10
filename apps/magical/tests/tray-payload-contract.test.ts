@@ -63,10 +63,12 @@ describe('Magical Tray Payload Contracts', () => {
     const account = {
       id: 'account_work',
       name: 'Work',
+      partition: 'persist:magical_work',
       color: '#0096ff',
+      unreadCount: 0,
       email: 'taylor@example.com',
       calendarIds: ['taylor@example.com'],
-    } as never;
+    };
 
     const event = {
       id: 'evt_standup_001',
@@ -82,7 +84,11 @@ describe('Magical Tray Payload Contracts', () => {
       location: 'Room 3B',
       organizerEmail: 'lead@example.com',
       webUrl: 'https://calendar.google.com/event?eid=abc',
-    } as never;
+      created: null,
+      updated: null,
+      attendees: [],
+      reminders: 'unknown' as const,
+    };
 
     const payload = buildTrayPayload({
       accounts: [account],

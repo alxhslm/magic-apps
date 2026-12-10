@@ -39,8 +39,7 @@
     },
     "./testing": {
       "types": "./tests/stubs.ts",
-      "import": "./tests/stubs.ts",
-      "require": "./tests/stubs.ts"
+      "import": "./tests/stubs.ts"
     }
   },
   "scripts": {

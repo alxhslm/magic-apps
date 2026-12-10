@@ -36,7 +36,8 @@ TypeScript tests run with **Vitest**; the Swift helpers and the RPC transport ru
   Each package has a `tsconfig.test.json` that adds `tests/**/*` to the program, and its
   `typecheck` script runs that alongside the source config. Tests are ESM under Vitest, so
   `tests/package.json` marks the directory `"type": "module"`; that is what lets `tsc` accept
-  top-level `await` and `import.meta` there without changing how the app itself builds.
+  top-level `await` and `import.meta` there without changing how the app itself builds. The
+  `@magic-apps/core/testing` subpath is ESM-only for the same reason.
 
 - Run these before opening a pull request:
 

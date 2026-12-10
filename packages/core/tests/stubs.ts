@@ -260,17 +260,31 @@ export interface ElectronStubOverrides {
   [member: string]: unknown;
 }
 
+type AppStub = Pick<Electron.App, 'getPath' | 'getVersion' | 'quit' | 'on' | 'whenReady'> & {
+  name: string;
+  isPackaged: boolean;
+  dock: NonNullable<Electron.App['dock']>;
+  getApplicationNameForProtocol: (url: string) => string;
+};
+
+type DialogStub = Pick<Electron.Dialog, 'showMessageBox' | 'showSaveDialog'>;
+type ShellStub = Pick<Electron.Shell, 'openExternal' | 'showItemInFolder'>;
+type ClipboardStub = Pick<Electron.Clipboard, 'writeText'>;
+type NativeThemeStub = Pick<Electron.NativeTheme, 'on' | 'off'>;
+type PowerMonitorStub = Pick<Electron.PowerMonitor, 'on' | 'removeListener'>;
+type SessionModuleStub = Pick<typeof Electron.session, 'fromPartition'>;
+
 export interface ElectronStub {
   BaseWindow: WindowStubClass;
   BrowserWindow: WindowStubClass;
   WebContentsView: ViewStubClass;
-  app: Electron.App;
-  dialog: Electron.Dialog;
-  shell: Electron.Shell;
-  clipboard: Electron.Clipboard;
-  nativeTheme: Electron.NativeTheme;
-  powerMonitor: Electron.PowerMonitor;
-  session: typeof Electron.session;
+  app: AppStub;
+  dialog: DialogStub;
+  shell: ShellStub;
+  clipboard: ClipboardStub;
+  nativeTheme: NativeThemeStub;
+  powerMonitor: PowerMonitorStub;
+  session: SessionModuleStub;
   [member: string]: unknown;
 }
 

@@ -34,8 +34,9 @@ jobs:
         with:
           filters: |
             # A leading `!` matches every file that does not match it, so these
-            # two negations mean "anything except markdown under docs/". Lint,
-            # typecheck and tests cover the whole workspace, tools/ included.
+            # two negations mean "anything except markdown under docs/". Lint and
+            # tests cover the whole workspace, tools/ included; typecheck covers
+            # the packages and both apps.
             code:
               - '!**/*.md'
               - '!docs/**'
