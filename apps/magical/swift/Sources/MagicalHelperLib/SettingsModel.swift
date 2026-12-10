@@ -13,7 +13,7 @@ import SwiftUI
 public final class SettingsModel: ObservableObject {
     public static let shared = SettingsModel()
 
-    public var transport: StdioTransport?
+    public var transport: EventTransport?
 
     // MARK: - General
 
@@ -99,9 +99,9 @@ public final class SettingsModel: ObservableObject {
 
     /// Read aloud in Settings → Notifications, from the counts the app pushed.
     ///
-    /// The app reads `focus-filter.json` and owns the filter, so the counts arrive over the pipe
-    /// and only the wording is decided here. The strings stay in the String Catalog rather
-    /// than crossing the process boundary as English.
+    /// The app reads `focus-filter.json` and owns the filter, so the counts arrive over the
+    /// bridge and only the wording is decided here. The strings stay in the String Catalog
+    /// rather than being sent across the bridge as English.
     @Published public var focusFilterStatus = String(localized: "Inactive (All calendars active)")
 
     /// Re-renders the status from what the app last reported.
@@ -118,6 +118,40 @@ public final class SettingsModel: ObservableObject {
         } else {
             focusFilterStatus =
                 String(localized: "Active: \(accountCount) accounts active (others silenced)")
+        }
+    }
+
+    // MARK: - State pushes
+
+    /// Applies one state push from Electron.
+    ///
+    /// `settings.show` carries everything the window renders from and a later push carries
+    /// whichever part changed, so every key is optional and an absent one leaves the last
+    /// value alone.
+    public func apply(_ params: [String: Any]) {
+        if let settings = params["settings"] as? [String: Any] {
+            update(from: settings)
+        }
+        if let focusFilter = params["focusFilter"] as? [String: Any] {
+            updateFocusFilter(focusFilter)
+        }
+        if let accounts = params["accounts"] as? [[String: Any]] {
+            self.accounts = accounts
+        }
+        if let browserProfiles = params["browserProfiles"] as? [String: [[String: String]]] {
+            self.browserProfiles = browserProfiles
+        }
+        if let browsers = params["browsers"] as? [[String: Any]] {
+            self.browsers = browsers
+        }
+        if let defaultBrowser = params["defaultBrowser"] as? [String: Any] {
+            self.defaultBrowser = defaultBrowser
+        }
+        if let calendars = params["calendars"] as? [[String: Any]] {
+            self.calendars = calendars.map { TrayCalendarItem(from: $0) }
+        }
+        if let version = params["appVersion"] as? String {
+            appVersion = version
         }
     }
 

@@ -1,7 +1,6 @@
 # `HelperUI`
 
-The SwiftUI chrome Magimail's and Magical's Swift helpers share for their settings
-windows. AppKit and SwiftUI only — no app-specific content:
+The SwiftUI chrome Magimail and Magical share for their settings windows. AppKit and SwiftUI only — no app-specific content:
 
 - `SettingsWindow.swift` — `SettingsWindowController`, the `NSWindow` and
   `NSTabViewController` host, plus the `SettingsWindowSpec` / `SettingsTab` values an

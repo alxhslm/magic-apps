@@ -41,7 +41,7 @@ from the left and sparkles at its tip. `apps/magical/build/icon.svg`:
 
 ## Artwork in code
 
-Both marks are defined in `packages/swift-brand`, the shared Swift package the two helpers and the
+Both marks are defined in `packages/swift-brand`, the shared Swift package the native dylibs and the
 widget extensions link. `MarkArtwork.swift` holds one definition per mark — the paths, the box round
 them and the stroke weight — and the one function that rasterises them. `BrandMarkKind` picks a mark;
 `MenuBarGlyph` and `BrandMark` choose a width and whether the result is a template image, and nothing

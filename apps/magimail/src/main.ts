@@ -47,7 +47,7 @@ import { buildAppMenu } from './menu.js';
 import { setUiLocale, uiString } from './strings.js';
 import { AccountsManager, asThreadAction, TRIAGE_ACTIONS } from './accounts-manager.js';
 import { updateDockBadge, refreshDockBadge, setDockSettingsStore } from './dock.js';
-import { localCacheKey } from './native-addon.js';
+import { localCacheKey, pushSettings, setSettingsEventHandler } from './native-addon.js';
 import {
   accountIdFromLink,
   initialThreadFromLink,
@@ -102,7 +102,7 @@ const log = createLogger('Main');
 
 /**
  * Refuse to start a packaged pre-release bundle that has outlived its 90-day
- * window, before a window, helper or session exists. Returns true when the app
+ * window, before a window or session exists. Returns true when the app
  * is on its way out and the caller must stop the launch.
  */
 async function enforcePrereleaseBuildExpiry(): Promise<boolean> {
@@ -170,13 +170,6 @@ import { handleCollectDiagnostics } from './diagnostics.js';
 import { sweepAbandonedShareStaging } from './share-staging.js';
 import { loadSettings, saveSetting } from './settings-store.js';
 import { applyLaunchAtLogin, reconcileLaunchAtLogin } from './login-item.js';
-import {
-  spawnHelper,
-  sendToHelper,
-  onHelperEvent,
-  onHelperSpawned,
-  killHelper,
-} from './swift-helper.js';
 import type { MailboxPollEvent } from './mailbox/types.js';
 import { prepareNotifications } from '@magic-apps/core/notifications';
 import {
@@ -1001,7 +994,7 @@ function createMainWindow(
     // opened, so it has to be told when one is added, removed, reordered or
     // renamed — otherwise its Accounts pane goes stale while the toolbar
     // switcher updates.
-    sendToHelper('accounts.update', { accounts: currentAccounts });
+    pushSettings({ accounts: currentAccounts });
     // The stored Focus names accounts, so removing one leaves an entry pointing at nothing,
     // and a filter that named only that account would silence everything that remains.
     reloadFocusFilter([...liveIds]);
@@ -1289,8 +1282,8 @@ if (!hasLock) {
     setAccountPickerSettingsStore({ loadSettings });
     setComposeSettingsStore({ loadSettings });
 
-    // Before the helper spawns, so the Settings window is handed the reconciled
-    // value rather than a stale one the user already changed in System Settings.
+    // Before the Settings window can open, so it is handed the reconciled value rather
+    // than a stale one the user already changed in System Settings.
     reconcileLaunchAtLogin({ loadSettings, saveSetting });
 
     // The filter decides what the tray lists and what the banners say, so it is read before
@@ -1303,8 +1296,6 @@ if (!hasLock) {
     });
     startFocusFilterWatcher(() => accountsManager?.getAccounts().map((a) => a.id) ?? []);
 
-    // 1b. Spawn Swift helper for native UI
-    spawnHelper();
     syncExtensionLogs(logDirectory());
 
     // Takes back staging that earlier runs, or a crash mid-share, left on disk.
@@ -1312,19 +1303,7 @@ if (!hasLock) {
 
     prepareNotifications();
 
-    // A replacement helper comes up blank and holds none of the settings. The status
-    // item is drawn here, so it survives. Registered after the first spawn, so this
-    // runs only for replacements.
-    onHelperSpawned(() => {
-      sendToHelper('accounts.update', { accounts: accountsManager?.getAccounts() ?? [] });
-    });
-    onHelperEvent((method, params) => {
-      if (method === 'app.quit') {
-        // A quit addressed to the application reached the helper, which shares
-        // this bundle identity. Both processes are one app; shut down together.
-        app.quit();
-        return;
-      }
+    function handleSettingsEvent(method: string, params: Record<string, unknown>): void {
       if (method === 'settings.changed') {
         const key = params.key as string;
         const value = params.value;
@@ -1446,16 +1425,22 @@ if (!hasLock) {
       } else if (method === 'account.signIn') {
         const accountId = params.accountId as string | undefined;
         if (accountId) {
-          // Settings → Accounts on a row whose session has expired. The settings window is the
-          // helper's and outlives the main one, so the window holding the account being signed
-          // into may be gone; it is built rather than the press dropped, and raised, because
-          // signing in asks to look at the page Google serves.
+          // Settings → Accounts on a row whose session has expired. The Settings window
+          // outlives the main one, so the window holding the account being signed into may be
+          // gone; it is built rather than the press dropped, and raised, because signing in
+          // asks to look at the page Google serves.
           openWindowForAction(windowActionTarget, accountId);
           if (mainWindow?.isMinimized()) mainWindow.restore();
           accountsManager?.switchAccount(accountId);
         }
       }
-    });
+    }
+
+    // 1b. Connect the Settings window, which the addon draws in this process. Without it the
+    // window cannot open at all, which is a packaging failure rather than a runtime one.
+    if (!setSettingsEventHandler(handleSettingsEvent)) {
+      log.warn('The native addon will not load; the Settings window cannot open');
+    }
 
     // 2. Setup IPC listeners
     ipcMain.handle(IPC_CHANNELS.GET_APP_VERSION, () => app.getVersion());
@@ -1770,11 +1755,10 @@ if (!hasLock) {
     });
 
     app.on('before-quit', () => {
-      log.info('App shutting down; cleaning up pollers, helper, and sessions');
+      log.info('App shutting down; cleaning up pollers and sessions');
       isQuitting = true;
       releaseQuickComposeShortcut();
       destroyTray();
-      killHelper();
       accountsManager?.stopMailboxSources();
       accountsManager?.persistActiveAccount();
       accountsManager?.suspendAllAccounts();

@@ -117,12 +117,17 @@ export class NativeToolbarManager<TAddon extends NativeToolbarAddon = NativeTool
     const dylibPath = findFirstCandidate(this.options.dylibPaths);
 
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    this.addon = require(addonPath) as TAddon;
-    this.addon.init(dylibPath, (action: string, value: string) => {
+    const addon = require(addonPath) as TAddon;
+    addon.init(dylibPath, (action: string, value: string) => {
       this.actionHandler?.(action, value);
     });
 
-    return this.addon;
+    // Assigned only once `init` has returned. A dylib that refuses to load throws out of
+    // `init`, and caching it first left every later call handing back an object whose
+    // symbol pointers aimed at an image that had already been closed.
+    this.addon = addon;
+
+    return addon;
   }
 
   public loadedAddon(): TAddon | null {

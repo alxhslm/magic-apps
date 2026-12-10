@@ -10,10 +10,10 @@ The runtime, build tooling and workspace layout are true of both apps and live i
 
 ## System overview
 
-Magimail runs the shared process shape: an Electron main process orchestrates and posts notifications,
-the Swift helper draws the settings window in a child process, a C++ N-API addon reaches the window and
-the menu bar from inside Electron, and the OS-hosted extensions are reached through files, URL schemes
-and notifications. Gmail itself
+Magimail runs the shared process shape: an Electron main process orchestrates, posts notifications and
+draws every native surface, a C++ N-API addon reaches the window, the menu bar and the settings window
+from inside Electron, and the OS-hosted extensions are reached through files, URL schemes and
+notifications. Gmail itself
 runs in a Chromium renderer, one per account partition. The shared mechanism is in
 [`../shared/process-model-and-ipc.md`](../shared/process-model-and-ipc.md).
 
@@ -30,12 +30,9 @@ flowchart TD
         Views["WebContentsView per Gmail account partition"]
     end
 
-    subgraph Helper["Swift helper (MagimailHelper)"]
-        SettingsWin["Settings window"]
-    end
-
     subgraph Addon["Native N-API addon (in-process)"]
         Cocoa["Cocoa window and NSToolbar"]
+        SettingsWin["Settings window"]
         Drag["Share picker and synthesised drag"]
         WidgetReload["WidgetKit timeline reloads"]
     end
@@ -47,7 +44,6 @@ flowchart TD
     end
 
     Main -->|"WebContentsView API"| Views
-    Main <-->|"newline-delimited JSON-RPC on stdio"| Helper
     Main <-->|"N-API callbacks"| Addon
     Share -->|"magimail://share URL scheme"| Main
     Widgets -->|"App Group snapshot file"| Main
@@ -118,8 +114,7 @@ go. The mechanism, and which inputs each app answers, are in
 
 ## Menu bar
 
-The status item and its popover run in the app process, drawn by the native dylib rather than the
-helper; the mechanism is in
+The status item and its popover run in the app process, drawn by the native dylib; the mechanism is in
 [`../shared/menu-bar.md`](../shared/menu-bar.md). Magimail's glyph, list aging and SwiftUI
 popover layout are in [`menu-bar.md`](menu-bar.md), and every row action is in
 [`actions.md`](actions.md).

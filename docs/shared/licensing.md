@@ -28,7 +28,7 @@ The predicate calls a version a pre-release when its major is 0 or it carries a 
 (`1.0.0-beta.1`, `1.2.0-rc.3`); build metadata does not count.
 
 Each app's tsup config stamps the compile time into the main bundle as `__BUILD_TIMESTAMP__`. At
-the top of `app.whenReady()`, before a window, helper or session exists, Main asks
+the top of `app.whenReady()`, before a window or session exists, Main asks
 `isPrereleaseBuildExpired()` whether the running build has passed its 90-day window. That predicate
 is pure, and it lives in
 [`packages/core/src/prerelease-build-expiry.ts`](../../packages/core/src/prerelease-build-expiry.ts).

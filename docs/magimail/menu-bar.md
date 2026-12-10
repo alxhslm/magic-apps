@@ -9,8 +9,7 @@ are in [`actions.md`](actions.md). The shared item and popover mechanism is in
 The status item and popover are drawn by `libMagimailNative.dylib` inside the Electron main process,
 through the addon's `trayCreate`, `trayUpdate`, `trayMessages` and `trayVerificationCode`. macOS
 files a status item under the process that creates it, and menu bar managers conceal by bundle
-identifier, so a helper-owned item is invisible to them. The Swift helper keeps the settings window
-and notifications.
+identifier, so an item owned by a second process is invisible to them.
 
 ```mermaid
 flowchart TD
@@ -33,7 +32,7 @@ flowchart TD
 
 `updateTrayData` and `updateVerificationCode` in `menubar-manager.ts` deduplicate by serialised
 payload, so consecutive identical pushes are dropped rather than re-sent on unchanged polls. A push
-cannot fail: the item is in the same process, so the retry that a helper RPC needed is gone.
+cannot fail: the item is in the same process, so there is nothing to retry.
 
 | Method                 | Direction    | Payload                                                          | Action performed                                                                         |
 | :--------------------- | :----------- | :--------------------------------------------------------------- | :--------------------------------------------------------------------------------------- |
@@ -218,7 +217,7 @@ When Gmail categories are present, threads display an unweighted SF Symbol besid
 | Updates    | Info Circle    | `info.circle`                  |
 | Forums     | Speech Bubbles | `bubble.left.and.bubble.right` |
 
-The mapping is duplicated on purpose, in `MailCategory.swift` (helper) and `WidgetCache.swift`
-(widget extension): helper and extension run in separate sandboxed bundles, with no shared framework
-to hold one copy. Primary draws its own symbol (`tray`) rather than being left blank, so "Primary"
+The mapping is duplicated on purpose, in `MailCategory.swift` (the dylib) and `WidgetCache.swift`
+(widget extension): the dylib runs in the app process and the extension in a sandboxed bundle of its
+own, with no shared framework to hold one copy. Primary draws its own symbol (`tray`) rather than being left blank, so "Primary"
 cannot be read as "Not Yet Classified".

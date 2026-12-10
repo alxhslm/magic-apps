@@ -1,7 +1,7 @@
 // swift-tools-version: 5.9
 import PackageDescription
 
-/// Shared SwiftUI chrome for the two helpers' settings windows.
+/// Shared SwiftUI chrome for the two apps' settings windows.
 ///
 /// Holds the window and tab host, the account list editor and its row, the
 /// default-handler row, and the hex colour helpers. The tabs themselves — what

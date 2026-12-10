@@ -1,0 +1,268 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>%@ (%@)</key>
+	<string>%@ (%@)</string>
+	<key>%@ is not the default reader</key>
+	<string>%@ is not the default reader</string>
+	<key>%@ is the default reader</key>
+	<string>%@ is the default reader</string>
+	<key>%@ session has expired</key>
+	<string>%@ session has expired</string>
+	<key>(no subject)</key>
+	<string>(no subject)</string>
+	<key>1 hour</key>
+	<string>1 hour</string>
+	<key>1 minute</key>
+	<string>1 minute</string>
+	<key>10 minutes</key>
+	<string>10 minutes</string>
+	<key>30 minutes</key>
+	<string>30 minutes</string>
+	<key>5 minutes</key>
+	<string>5 minutes</string>
+	<key>Account name</key>
+	<string>Account name</string>
+	<key>Accounts</key>
+	<string>Accounts</string>
+	<key>Active: %lld accounts active (others silenced)</key>
+	<string>Active: %lld accounts active (others silenced)</string>
+	<key>Active: %lld accounts visible (others hidden)</key>
+	<string>Active: %lld accounts visible (others hidden)</string>
+	<key>Add an account</key>
+	<string>Add an account</string>
+	<key>Advanced</key>
+	<string>Advanced</string>
+	<key>All Accounts</key>
+	<string>All Accounts</string>
+	<key>All caught up</key>
+	<string>All caught up</string>
+	<key>All unread messages</key>
+	<string>All unread messages</string>
+	<key>Always ask</key>
+	<string>Always ask</string>
+	<key>An account you switch away from stays in memory for this long, then unloads to free around 450MB. Unread counts and notifications keep arriving either way, and returning to an unloaded account reopens it where you left off.</key>
+	<string>An account you switch away from stays in memory for this long, then unloads to free around 450MB. Unread counts and notifications keep arriving either way, and returning to an unloaded account reopens it where you left off.</string>
+	<key>An account's organization has blocked Gmail.</key>
+	<string>An account's organization has blocked Gmail.</string>
+	<key>Appearance</key>
+	<string>Appearance</string>
+	<key>Applies to the main window, where the active account is on screen. A mailto: link, a widget, the menu bar and the quick compose hotkey always ask, since none of them shows you which account is active.</key>
+	<string>Applies to the main window, where the active account is on screen. A mailto: link, a widget, the menu bar and the quick compose hotkey always ask, since none of them shows you which account is active.</string>
+	<key>Archive</key>
+	<string>Archive</string>
+	<key>Assembles application and extension logs along with system environment info into a redacted archive for troubleshooting.</key>
+	<string>Assembles application and extension logs along with system environment info into a redacted archive for troubleshooting.</string>
+	<key>Badge only</key>
+	<string>Badge only</string>
+	<key>Cancel</key>
+	<string>Cancel</string>
+	<key>Category Notification Levels</key>
+	<string>Category Notification Levels</string>
+	<key>Checks Gmail's background feed to update unread counts and deliver native notifications.</key>
+	<string>Checks Gmail's background feed to update unread counts and deliver native notifications.</string>
+	<key>Collect Diagnostics…</key>
+	<string>Collect Diagnostics…</string>
+	<key>Compose account:</key>
+	<string>Compose account:</string>
+	<key>Configure Focus Filters in macOS System Settings to select which accounts are active and whether to hide excluded accounts from the window and menu bar.</key>
+	<string>Configure Focus Filters in macOS System Settings to select which accounts are active and whether to hide excluded accounts from the window and menu bar.</string>
+	<key>Counts mail that arrived while you were away, and goes down as you read it. The backlog is left out.</key>
+	<string>Counts mail that arrived while you were away, and goes down as you read it. The backlog is left out.</string>
+	<key>Dark</key>
+	<string>Dark</string>
+	<key>Default Reader</key>
+	<string>Default Reader</string>
+	<key>Delete</key>
+	<string>Delete</string>
+	<key>Diagnostics</key>
+	<string>Diagnostics</string>
+	<key>Dock &amp; Menu Bar</key>
+	<string>Dock &amp; Menu Bar</string>
+	<key>Dock badge:</key>
+	<string>Dock badge:</string>
+	<key>Drag to reorder</key>
+	<string>Drag to reorder</string>
+	<key>Email links (mailto:)</key>
+	<string>Email links (mailto:)</string>
+	<key>Every 10 minutes</key>
+	<string>Every 10 minutes</string>
+	<key>Every 15 minutes</key>
+	<string>Every 15 minutes</string>
+	<key>Every 2 minutes</key>
+	<string>Every 2 minutes</string>
+	<key>Every 3 minutes</key>
+	<string>Every 3 minutes</string>
+	<key>Every 30 seconds</key>
+	<string>Every 30 seconds</string>
+	<key>Every 5 minutes</key>
+	<string>Every 5 minutes</string>
+	<key>Every minute</key>
+	<string>Every minute</string>
+	<key>Fetch Frequency</key>
+	<string>Fetch Frequency</string>
+	<key>Focus Filters</key>
+	<string>Focus Filters</string>
+	<key>Focus Status:</key>
+	<string>Focus Status:</string>
+	<key>For best results, keep Gmail's own theme set to "Default" (light) and let Magimail handle dark mode.</key>
+	<string>For best results, keep Gmail's own theme set to "Default" (light) and let Magimail handle dark mode.</string>
+	<key>Forums</key>
+	<string>Forums</string>
+	<key>Forums:</key>
+	<string>Forums:</string>
+	<key>General</key>
+	<string>General</string>
+	<key>Gmail</key>
+	<string>Gmail</string>
+	<key>Gmail access blocked</key>
+	<string>Gmail access blocked</string>
+	<key>Hide app sidebar</key>
+	<string>Hide app sidebar</string>
+	<key>Hide inbox ads</key>
+	<string>Hide inbox ads</string>
+	<key>Inactive (All accounts active)</key>
+	<string>Inactive (All accounts active)</string>
+	<key>Launch Magimail at login</key>
+	<string>Launch Magimail at login</string>
+	<key>Light</key>
+	<string>Light</string>
+	<key>Loud</key>
+	<string>Loud</string>
+	<key>Magimail Preferences</key>
+	<string>Magimail Preferences</string>
+	<key>Magimail is not running from an app bundle</key>
+	<string>Magimail is not running from an app bundle</string>
+	<key>Mark Read</key>
+	<string>Mark Read</string>
+	<key>Mark as Read</key>
+	<string>Mark as Read</string>
+	<key>Mark as Unread</key>
+	<string>Mark as Unread</string>
+	<key>Memory</key>
+	<string>Memory</string>
+	<key>Never</key>
+	<string>Never</string>
+	<key>New Account</key>
+	<string>New Account</string>
+	<key>New Message</key>
+	<string>New Message</string>
+	<key>New Message in %@</key>
+	<string>New Message in %@</string>
+	<key>New messages only</key>
+	<string>New messages only</string>
+	<key>No accounts configured</key>
+	<string>No accounts configured</string>
+	<key>No unread messages</key>
+	<string>No unread messages</string>
+	<key>Nothing recent to show</key>
+	<string>Nothing recent to show</string>
+	<key>Notifications</key>
+	<string>Notifications</string>
+	<key>Off</key>
+	<string>Off</string>
+	<key>Offline</key>
+	<string>Offline</string>
+	<key>On battery:</key>
+	<string>On battery:</string>
+	<key>On power adapter:</key>
+	<string>On power adapter:</string>
+	<key>Open Focus Settings…</key>
+	<string>Open Focus Settings…</string>
+	<key>Open Inbox</key>
+	<string>Open Inbox</string>
+	<key>Open Magimail to sync</key>
+	<string>Open Magimail to sync</string>
+	<key>Open in Magimail</key>
+	<string>Open in Magimail</string>
+	<key>Open links in:</key>
+	<string>Open links in:</string>
+	<key>Opens a compose window from any application. It always asks which account to send from when there is more than one, since no account is on screen to be the active one.</key>
+	<string>Opens a compose window from any application. It always asks which account to send from when there is more than one, since no account is on screen to be the active one.</string>
+	<key>Preferences…</key>
+	<string>Preferences…</string>
+	<key>Primary</key>
+	<string>Primary</string>
+	<key>Primary:</key>
+	<string>Primary:</string>
+	<key>Promotions</key>
+	<string>Promotions</string>
+	<key>Promotions:</key>
+	<string>Promotions:</string>
+	<key>Quick compose hotkey:</key>
+	<string>Quick compose hotkey:</string>
+	<key>Quit Magimail</key>
+	<string>Quit Magimail</string>
+	<key>RECENT</key>
+	<string>RECENT</string>
+	<key>Refresh Inbox</key>
+	<string>Refresh Inbox</string>
+	<key>Remove Account</key>
+	<string>Remove Account</string>
+	<key>Remove the selected account</key>
+	<string>Remove the selected account</string>
+	<key>Reset</key>
+	<string>Reset</string>
+	<key>Reset Session…</key>
+	<string>Reset Session…</string>
+	<key>Reset the session for “%@”?</key>
+	<string>Reset the session for “%@”?</string>
+	<key>Search %@ — opens in app</key>
+	<string>Search %@ — opens in app</string>
+	<key>Search in</key>
+	<string>Search in</string>
+	<key>Search — opens in app</key>
+	<string>Search — opens in app</string>
+	<key>Settings</key>
+	<string>Settings</string>
+	<key>Show color dots</key>
+	<string>Show color dots</string>
+	<key>Show menu bar tray</key>
+	<string>Show menu bar tray</string>
+	<key>Show unread count</key>
+	<string>Show unread count</string>
+	<key>Showing %@</key>
+	<string>Showing %@</string>
+	<key>Sign In</key>
+	<string>Sign In</string>
+	<key>Sign in required</key>
+	<string>Sign in required</string>
+	<key>Sign the selected account out of Google</key>
+	<string>Sign the selected account out of Google</string>
+	<key>Signs this account out of Google and clears its cookies. Other accounts are untouched.</key>
+	<string>Signs this account out of Google and clears its cookies. Other accounts are untouched.</string>
+	<key>Silent</key>
+	<string>Silent</string>
+	<key>Social</key>
+	<string>Social</string>
+	<key>Social:</key>
+	<string>Social:</string>
+	<key>System Default</key>
+	<string>System Default</string>
+	<key>Theme</key>
+	<string>Theme</string>
+	<key>Theme:</key>
+	<string>Theme:</string>
+	<key>Transparent background</key>
+	<string>Transparent background</string>
+	<key>Unknown</key>
+	<string>Unknown</string>
+	<key>Unload inactive after:</key>
+	<string>Unload inactive after:</string>
+	<key>Updates</key>
+	<string>Updates</string>
+	<key>Updates:</key>
+	<string>Updates:</string>
+	<key>Use %@</key>
+	<string>Use %@</string>
+	<key>Use active account</key>
+	<string>Use active account</string>
+	<key>Waiting for network connection…</key>
+	<string>Waiting for network connection…</string>
+	<key>Window</key>
+	<string>Window</string>
+	<key>unread</key>
+	<string>unread</string>
+</dict>
+</plist>

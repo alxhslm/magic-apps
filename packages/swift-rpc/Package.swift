@@ -1,7 +1,7 @@
 // swift-tools-version: 5.9
 import PackageDescription
 
-/// The JSON-RPC transport both apps' Swift helpers speak to Electron.
+/// The event format the in-process Swift surfaces raise their actions with.
 ///
 /// Not a node package, so it carries no package.json and pnpm ignores it. It is
 /// consumed by SwiftPM path dependency from apps/*/swift/Package.swift.

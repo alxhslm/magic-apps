@@ -14,8 +14,7 @@ entries hold the calendar name in `aria-label` and a base64 calendar id in `data
 one is a click on the option before the Import button is pressed.
 
 The cost is in the picker, not the pane. A second dropdown means the native alert cannot be used
-(`dialog.showMessageBox` has buttons and nothing else), so it means a real sheet from the Swift
-helper, the native-UI rule
+(`dialog.showMessageBox` has buttons and nothing else), so it means a real SwiftUI sheet, the native-UI rule
 [`native-ui.md`'s Who draws what](../../docs/shared/native-ui.md#who-draws-what) sets out, with an
 account list and a calendar list that repopulates when the account changes. That sheet is the work;
 driving the combobox afterwards is a few lines.

@@ -94,7 +94,7 @@ describe('isDemoMode', () => {
     expect(isDemoMode(['node', 'main.js', '--profile=demo'], {})).toBe(true);
   });
 
-  it('reads the flag the main process sets for the helper', () => {
+  it('reads the demo flag the main process sets', () => {
     expect(isDemoMode(['node', 'main.js'], { MAGIC_SUITE_DEMO: '1' })).toBe(true);
   });
 

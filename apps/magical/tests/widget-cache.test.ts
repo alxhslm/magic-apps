@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -13,11 +13,6 @@ import {
 import type { SerializedTrayAccount, SerializedTrayEvent } from '../src/tray-payload.js';
 import type { WidgetCacheInput } from '../src/widget-cache.js';
 import { parseEventLink } from '../src/event-links.js';
-
-vi.mock('../src/swift-helper.js', async () => {
-  const { makeHelperStub } = await import('./native-stubs.js');
-  return makeHelperStub();
-});
 
 const DAY = 24 * 60 * 60 * 1000;
 

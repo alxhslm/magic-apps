@@ -15,9 +15,9 @@
  *
  * Only the Node side is covered here, plus the native toolbar, whose addon is a
  * dylib loaded into Electron with no bundle of its own: it receives the strings
- * this catalogue resolves over its JSON bridge. The Swift helper and the
- * OS-hosted extension bundles use a String Catalog, the mechanism macOS
- * localises with; see `docs/shared/ui-strings.md`.
+ * this catalogue resolves over its JSON bridge. The Swift surfaces (the dylib the
+ * addon links) and the OS-hosted extension bundles use a String Catalog, the
+ * mechanism macOS localises with; see `docs/shared/ui-strings.md`.
  */
 
 import { z } from 'zod';

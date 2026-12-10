@@ -44,13 +44,6 @@ vi.mock('@magic-apps/core/logger', async () => {
 });
 
 vi.mock('../src/extension-logs.js', () => ({ syncExtensionLogs }));
-vi.mock('../src/swift-helper.js', async () => {
-  const { makeHelperStub } = await import('./native-stubs.js');
-  return makeHelperStub({
-    isHelperRunning: vi.fn(() => true),
-    getHelperPid: vi.fn(() => 1234),
-  });
-});
 vi.mock('../src/menubar-manager.js', () => ({ isTrayCreated }));
 vi.mock('@magic-apps/core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@magic-apps/core')>();
@@ -116,7 +109,6 @@ describe('Magimail Diagnostics', () => {
           state: {
             accountCount: 1,
             activeAccountIndex: 0,
-            helper: { running: true, pid: 1234 },
             trayCreated: true,
             pollersCount: 1,
           },

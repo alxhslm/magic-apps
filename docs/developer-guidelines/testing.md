@@ -2,7 +2,7 @@
 
 ## Unit tests
 
-TypeScript tests run with **Vitest**; the Swift helpers and the RPC transport run with **SwiftPM
+TypeScript tests run with **Vitest**; the Swift packages and the event transport run with **SwiftPM
 (`swift test`)**.
 
 - Tests never make real network calls or start a Google login flow.
@@ -25,9 +25,8 @@ TypeScript tests run with **Vitest**; the Swift helpers and the RPC transport ru
     `makeWebContents` describes the page a suite drives, and `onViewCreated` the next view.
   - **Logger**: `makeLoggerStub` for `@magic-apps/core/logger`, and for `packages/core`'s own
     `src/logger.js`, with the logger members a test asserts on passed as `{ logger: { info } }`.
-  - **Native boundary**: `makeAddonStub` for `native-addon.js`, `makeHelperStub` for
-    `swift-helper.js` and `makeWidgetsStub` for `native-widgets.js`, in
-    `apps/<app>/tests/native-stubs.ts`.
+  - **Native boundary**: `makeAddonStub` for `native-addon.js` and `makeWidgetsStub` for
+    `native-widgets.js`, in `apps/<app>/tests/native-stubs.ts`.
 
   The Electron and logger stubs live in `packages/core/tests/stubs.ts` rather than in each app
   because their shape is identical across the packages, and three copies of one stub drift the
@@ -53,8 +52,8 @@ pnpm run typecheck
 
 ## Native views
 
-A change to a view the helpers draw — the popover, a widget header, the settings window — is checked
-by rendering it, not by launching the app. `tools/shots` builds the real `MagicalHelperLib` and
+A change to a view the dylib draws; the popover, a widget header, the settings window; is checked by
+rendering it, not by launching the app. `tools/shots` builds the real `MagicalHelperLib` and
 `MagimailHelperLib` views into an `NSHostingView`, draws them with `cacheDisplay` and writes a PNG
 per composition:
 

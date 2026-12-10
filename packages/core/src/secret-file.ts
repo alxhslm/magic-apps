@@ -8,7 +8,7 @@ import type { LogSink } from './types.js';
  *
  * Every file this module writes is AES-256-GCM over the UTF-8 JSON, under a
  * 32-byte key held in the login keychain. The layout is pinned, because the
- * Swift helper and the extensions read and write the same files:
+ * Swift surfaces and the extensions read and write the same files:
  *
  *     offset 0   "MAGBOX"     6 bytes, ASCII
  *     offset 6   0x01         format version

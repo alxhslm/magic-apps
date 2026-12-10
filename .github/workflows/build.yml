@@ -1,8 +1,8 @@
 name: Build
 
 # Do the apps still package? electron-builder downgrades a missing
-# extraResources or extraFiles entry to a warning, so a bundle with no Swift
-# helper, no native addon and no extensions packages happily and reports
+# extraResources or extraFiles entry to a warning, so a bundle with no native
+# dylib, no addon and no extensions packages happily and reports
 # success. Each app's build-app.sh refuses to package unless every artefact is
 # on disk, which is why this job runs those rather than electron-builder.
 #

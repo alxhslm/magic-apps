@@ -1,7 +1,7 @@
 /**
  * The native surfaces' String Catalogue, as far as a test can check it.
  *
- * Every native target — the Swift helper, the widget, Share and App Intents
+ * Every native target — the app's own views, and the widget, Share and App Intents
  * extension bundles — localises with a String Catalog (`.xcstrings`) rather than
  * the Node-side `ui-strings.ts`, because that is the mechanism macOS reads. The
  * catalog is a source file: Xcode compiles it into the `.strings` and

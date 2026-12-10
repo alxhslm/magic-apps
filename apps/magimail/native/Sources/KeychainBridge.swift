@@ -3,8 +3,8 @@ import Security
 
 // MARK: - C-callable bridge for the Node addon
 
-/// The one place the local cache key's keychain item is described. The Swift
-/// helper and the extensions describe the same item; every field here has to
+/// The one place the local cache key's keychain item is described. This dylib
+/// and the extensions describe the same item; every field here has to
 /// match theirs exactly or each side creates a key of its own and neither reads
 /// the other's files.
 ///

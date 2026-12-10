@@ -33,11 +33,11 @@ and keeps one `.old`, which cannot answer "which day?".
 
 Levels carry meaning. A packaged build keeps `info` and above in the file.
 
-| Level   | Means                                                                |
-| :------ | :------------------------------------------------------------------- |
-| `error` | Something failed that the user will notice: a crash, a dead helper   |
-| `warn`  | Degraded but working: a missing binary, a taken shortcut, a retry    |
-| `info`  | Lifecycle worth reconstructing afterwards: startup, spawns, dispatch |
+| Level   | Means                                                                   |
+| :------ | :---------------------------------------------------------------------- |
+| `error` | Something failed that the user will notice: a crash, an unreadable file |
+| `warn`  | Degraded but working: a missing binary, a taken shortcut, a retry       |
+| `info`  | Lifecycle worth reconstructing afterwards: startup, dispatch            |
 
 Renderer console output is not captured: the hosted web app logs continuously and would bury
 everything else within a minute.
@@ -82,21 +82,6 @@ stops meaning anything.
 A hosted crash reporter such as Sentry is not wired up: it adds a network dependency and a privacy
 story for a volume that does not exist yet, and can be revisited after launch.
 
-### Helper exits
-
-A Swift helper exiting non-zero takes the settings window with it, so it is an
-`error` with its exit code. The menu bar item survives, because the app process draws it. A `SIGTERM` from the app's own `killHelper()` on quit is
-the normal path and is `info`.
-
-A request that misses its deadline logs `method timed out after Nms` at `error`. A first miss then
-logs `Keeping the helper after one missed deadline` at `warn` with the request id and how many
-other requests are still
-pending; the second consecutive miss logs the restart, including how many requests it resolves null.
-A reply after its own deadline logs at `warn` and a later reply that ends a miss run logs at `info`,
-so the log distinguishes a slow helper from a wedged one. A stdin failure logs the stream error, then
-the number of pending requests dropped; when it happens after `killHelper()` on the quit path there
-is nothing pending and only the stream line is written.
-
 ## Redaction
 
 The log is written to be attached to a bug report, so it leaves the machine. Nothing that identifies
@@ -130,29 +115,34 @@ leaked one.
 
 ## Swift side
 
-There is no single "Swift side". The Swift helpers write to stderr with a level marker and mirror
-every line to OSLog; the N-API addon writes to OSLog alone; the three `.appex` bundles write a file in
-the App Group container and mirror that to OSLog. The Swift dylib in `packages/swift-native` logs
-nothing at all, so an AppKit toolbar fault leaves no trace of its own.
+There is no single "Swift side". The native surfaces write through `HelperLog`; Magimail's N-API
+addon writes to OSLog and Magical's writes nothing; the three `.appex` bundles write a file in the App
+Group container and mirror that to OSLog. The Swift dylib in `packages/swift-native` logs nothing at all, so an AppKit toolbar
+fault leaves no trace of its own.
 
-### Helper processes: stderr, with a level marker
+### Native surfaces: stderr, with a level marker
 
-`print()` in a helper goes to **stdout, which is the JSON-RPC pipe**. `handleLine` drops anything on it
-that does not parse as JSON, so a bare `print()` is invisible and interleaves with the protocol. Every
-helper diagnostic goes through `HelperLog` in `packages/swift-rpc`, which writes to stderr as:
+`HelperLog` in `packages/swift-rpc` writes to stderr as
 
 ```plain text
 LEVEL|Category|message
 ```
 
-`SwiftHelper.handleStderr` splits it and maps the level back. Without the marker every helper warning
-would arrive as an info line that happens to read like a warning. An unstructured line, such as a Swift
-runtime trap or a crash trace, is kept at `info` rather than dropped.
+and mirrors every line to Apple's Unified Logging. The marker is a leftover: a supervisor in the main
+process used to split stderr to recover the level, and nothing splits it now. It is kept because a
+dylib's stderr interleaves with Electron's own output, where a bare message would lose its level.
 
-`HelperLog` also mirrors each line to Apple's Unified Logging, through `os.Logger` with
-`Bundle.main.bundleIdentifier ?? "com.alexhaslam.magimail"` and the diagnostic category. You can then
-watch a helper live in Console.app, or with `log stream --predicate 'subsystem == "com.alexhaslam.magimail"'`,
-and the same lines still land in `~/Library/Logs/Magimail/main.log`.
+**These lines do not reach `main.log`.** The surfaces are a dylib inside Electron, so their stderr
+goes wherever the app's does, which for a packaged build is nowhere. Unified Logging is the channel
+that works: watch a surface live in Console.app, or with
+
+```bash
+log stream --predicate 'subsystem == "com.alexhaslam.magimail"'
+log stream --predicate 'subsystem == "com.alexhaslam.magical"'
+```
+
+and the same lines appear under the category they were written with. The subsystem is each app's
+bundle identifier, so the two predicates are not interchangeable.
 
 ### N-API addon: in-process
 
@@ -227,7 +217,7 @@ holding:
    - Electron, Chromium, Node.js and Swift compiler versions.
    - Display counts, primary resolution, scale factor, appearance (dark or light), and high-contrast status.
    - Hardware metrics: total RAM, free RAM, process memory usage (RSS, heap), and system/process uptime.
-   - Application state: account counts, active account index, helper process status and PID.
+   - Application state: account count and active account index.
 2. **`diagnostics.md`**: human-readable summary of the above facts, accompanied by a privacy statement.
 3. **Application and extension logs**: live `main.log`, dated log rotations, and synced extension logs
    (`share-extension.log`, `widgets-extension.log`, `app-intents-extension.log`).
@@ -266,5 +256,5 @@ the message too. Import from `@magic-apps/core/logger`, never the barrel: the lo
 and `@magic-apps/core` is loaded in plain Node contexts where that fails.
 
 Code inside `packages/core` cannot import the logger for the same reason. Those modules take an
-injected `LogSink` (`SwiftHelper`, `NativeToolbarManager`) and fall back to `console`, which is what a
+injected `LogSink` (`NativeToolbarManager`) and fall back to `console`, which is what a
 test sees.

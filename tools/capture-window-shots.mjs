@@ -307,19 +307,21 @@ exit(2)
 }
 
 function closeAuxiliaryWindows() {
+  // The Settings window belongs to the app process now, so it is matched by title. Closing
+  // every window of the process would close the main window the shot is of.
   const appleScript = `
 tell application "System Events"
-    repeat with procName in {"MagimailHelper", "MagicalHelper"}
+    repeat with pair in {{"Magimail", "Magimail Preferences"}, {"Magical", "Magical Settings"}}
+        set procName to item 1 of pair
+        set winTitle to item 2 of pair
         if exists (process procName) then
             tell process procName
-                repeat while (count of windows) > 0
+                if exists (window winTitle) then
                     try
-                        click (first button whose subrole is "AXCloseButton") of window 1
+                        click (first button whose subrole is "AXCloseButton") of window winTitle
                         delay 0.2
-                    on error
-                        exit repeat
                     end try
-                end repeat
+                end if
             end tell
         end if
     end repeat

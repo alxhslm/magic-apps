@@ -46,6 +46,14 @@ export interface MagimailNativeAddon extends NativeToolbarAddon {
    */
   setFocusCallback?: (callback: () => void) => void;
   focusWatch?: (notificationName: string) => void;
+  /**
+   * The Settings window's events: the edits it posts and the account actions it raises.
+   *
+   * The window is an `NSWindow` in this process, so its events arrive here as callbacks.
+   */
+  setSettingsCallback?: (callback: (method: string, paramsJson: string) => void) => void;
+  settingsShow?: (json: string) => void;
+  settingsUpdate?: (json: string) => void;
 }
 
 export type NativeAddon = MagimailNativeAddon;
@@ -79,16 +87,36 @@ export function setActionHandler(handler: ActionHandler): void {
   toolbarManager.setActionHandler(handler);
 }
 
-type TrayEventHandler = (method: string, params: Record<string, unknown>) => void;
+type SurfaceEventHandler = (method: string, params: Record<string, unknown>) => void;
 
-let trayHandler: TrayEventHandler | null = null;
+let trayHandler: SurfaceEventHandler | null = null;
+let settingsHandler: SurfaceEventHandler | null = null;
 
 function trayAddon(): MagimailNativeAddon | null {
   try {
     return loadAddon();
-  } catch {
+  } catch (error) {
+    // The addon raises the reason it refused: a missing `.node`, a missing dylib, or a symbol
+    // the dylib does not export. Swallowing it left the surfaces simply absent with nothing
+    // saying which of the three it was.
+    log.warn(`The native addon will not load: ${String(error)}`);
     return null;
   }
+}
+
+/** Wraps a JSON-text callback as the `(method, params)` pair both surfaces use. */
+function decodeEvent(
+  handler: SurfaceEventHandler | null,
+): (method: string, paramsJson: string) => void {
+  return (method, paramsJson) => {
+    let params: Record<string, unknown> = {};
+    try {
+      params = paramsJson ? (JSON.parse(paramsJson) as Record<string, unknown>) : {};
+    } catch {
+      log.warn(`Unparseable params on ${method}`);
+    }
+    handler?.(method, params);
+  };
 }
 
 /**
@@ -96,7 +124,7 @@ function trayAddon(): MagimailNativeAddon | null {
  *
  * False when the addon will not load, which the caller logs.
  */
-export function showTray(onEvent: TrayEventHandler): boolean {
+export function showTray(onEvent: SurfaceEventHandler): boolean {
   const addon = trayAddon();
   if (
     !addon?.setTrayCallback ||
@@ -114,18 +142,52 @@ export function showTray(onEvent: TrayEventHandler): boolean {
   }
   if (!trayHandler) {
     trayHandler = onEvent;
-    addon.setTrayCallback((method, paramsJson) => {
-      let params: Record<string, unknown> = {};
-      try {
-        params = paramsJson ? (JSON.parse(paramsJson) as Record<string, unknown>) : {};
-      } catch {
-        log.warn(`Unparseable params on ${method}`);
-      }
-      trayHandler?.(method, params);
-    });
+    addon.setTrayCallback(decodeEvent(trayHandler));
   }
 
   addon.trayCreate();
+  return true;
+}
+
+/**
+ * Registers the Settings window's event handler, or says why it could not.
+ *
+ * False when the addon will not load, which the caller logs: without it the window
+ * cannot be drawn at all.
+ */
+export function setSettingsEventHandler(onEvent: SurfaceEventHandler): boolean {
+  const addon = trayAddon();
+  if (!addon?.setSettingsCallback || !addon.settingsShow || !addon.settingsUpdate) {
+    return false;
+  }
+
+  if (settingsHandler && settingsHandler !== onEvent) {
+    log.warn('A settings event handler is already registered; keeping the first');
+  }
+  if (!settingsHandler) {
+    settingsHandler = onEvent;
+    addon.setSettingsCallback(decodeEvent(settingsHandler));
+  }
+
+  return true;
+}
+
+/** Opens the Settings window, with the state it renders from. */
+export function showSettings(payload: unknown): boolean {
+  const addon = loadedAddon();
+  if (!addon?.settingsShow) {
+    log.warn('No native addon, so the Settings window cannot open');
+    return false;
+  }
+  addon.settingsShow(JSON.stringify(payload));
+  return true;
+}
+
+/** Pushes state to the Settings window, which holds the last push and nothing else. */
+export function pushSettings(payload: unknown): boolean {
+  const addon = loadedAddon();
+  if (!addon?.settingsUpdate) return false;
+  addon.settingsUpdate(JSON.stringify(payload));
   return true;
 }
 
@@ -147,11 +209,9 @@ export function hideTray(): void {
 
 /** The addon's Focus notification functions, for `watchFocusFilterNotification`. */
 export function focusNotificationSource(): MagimailNativeAddon | null {
-  try {
-    return loadAddon();
-  } catch {
-    return null;
-  }
+  // Shares `trayAddon` so a dylib that refuses to load says why once, rather than twice in
+  // two different words.
+  return trayAddon();
 }
 
 /**

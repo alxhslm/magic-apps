@@ -45,7 +45,7 @@ If you have already deleted the application from `/Applications` or prefer to re
 
 ```sh
 # 1. Quit the application if running
-killall Magimail MagimailHelper 2>/dev/null
+killall Magimail 2>/dev/null
 
 # 2. Remove application support files, sessions, and caches
 rm -rf ~/Library/Application\ Support/Magimail
@@ -71,7 +71,7 @@ rm -rf /Applications/Magimail.app
 
 ```sh
 # 1. Quit the application if running
-killall Magical MagicalHelper 2>/dev/null
+killall Magical 2>/dev/null
 
 # 2. Remove application support files, sessions, and caches
 rm -rf ~/Library/Application\ Support/Magical

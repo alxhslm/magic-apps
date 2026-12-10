@@ -16,14 +16,14 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     /// costs a parse each time it is asked for.
     private lazy var glyphImage: NSImage? = BrandArtwork.mark.menuBarGlyph.statusItemImage()
         ?? NSImage(systemSymbolName: "envelope", accessibilityDescription: "Magimail")
-    var transport: StdioTransport?
+    var transport: EventTransport?
     public private(set) var popoverClosedTimestamp: CFAbsoluteTime = 0
 
     override public init() {
         super.init()
     }
 
-    public func create(transport: StdioTransport) {
+    public func create(transport: EventTransport) {
         self.transport = transport
         guard statusItem == nil else { return }
 
@@ -170,10 +170,10 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
             onOpenSettings: { [weak self] in
                 self?.dismissPopover()
                 // Through the main process, not `SettingsWindow.show` directly. The
-                // settings live in Electron and this helper is restarted freely, so a
-                // window opened here would show whatever the last `settings.show`
-                // carried — the built-in defaults on a fresh helper. The round trip
-                // comes back as `settings.show` with the current state attached.
+                // settings live in Electron and this window only holds what the last
+                // push carried, so a window opened here would show the built-in
+                // defaults. The round trip comes back as a `settingsShow` with the
+                // current state attached.
                 self?.transport?.sendEvent(method: "tray.openSettings")
             },
             onQuit: { [weak self] in

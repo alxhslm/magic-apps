@@ -21,8 +21,8 @@ typedef char* (*LocalCacheKeyFn)(void);
 typedef void (*SidebarAttachFn)(void*);
 typedef double (*SidebarSetVisibleFn)(bool, bool);
 typedef void (*SidebarUpdateDataFn)(const char*);
-// firstWeekday is 0 when the caller has no value yet, which the helper reads as "use the
-// Mac's region"; Apple's .weekday numbering uses 1-7, so 0 is free to mean absent.
+// firstWeekday is 0 when the caller has no value yet, which `SidebarModel` reads as "use
+// the Mac's region"; Apple's .weekday numbering uses 1-7, so 0 is free to mean absent.
 typedef void (*SidebarSetViewModeFn)(const char*, const char*, int);
 typedef void (*SidebarSetTransparencyFn)(bool, bool);
 typedef void (*SidebarSetScrollPositionFn)(double, double, double, double, double);
@@ -32,6 +32,9 @@ typedef void (*TrayUpdateFn)(const char*);
 typedef void (*TrayDestroyFn)(void);
 typedef void (*FocusSetCallbackFn)(void (*)(void));
 typedef void (*FocusWatchFn)(const char*);
+typedef void (*SettingsSetCallbackFn)(void (*)(const char*, const char*));
+typedef void (*SettingsShowFn)(const char*);
+typedef void (*SettingsUpdateFn)(const char*);
 
 static SetCallbackFn fn_set_callback = nullptr;
 static AttachFn fn_attach = nullptr;
@@ -60,6 +63,9 @@ static TrayUpdateFn fn_tray_update = nullptr;
 static TrayDestroyFn fn_tray_destroy = nullptr;
 static FocusSetCallbackFn fn_focus_set_callback = nullptr;
 static FocusWatchFn fn_focus_watch = nullptr;
+static SettingsSetCallbackFn fn_settings_set_callback = nullptr;
+static SettingsShowFn fn_settings_show = nullptr;
+static SettingsUpdateFn fn_settings_update = nullptr;
 static void* dylibHandle = nullptr;
 
 // JavaScript callback reference (called from Swift via C bridge)
@@ -73,10 +79,27 @@ static Napi::ThreadSafeFunction trayTsfn;
 // no method and no params: it says the filter file may have changed, nothing more.
 static Napi::ThreadSafeFunction focusTsfn;
 
+// The Settings window's own events: the edits it posts and the account actions its tabs
+// raise. Separate from the tray's, which are a different surface with different methods.
+static Napi::ThreadSafeFunction settingsTsfn;
+
 static void focusChangedBridge() {
   if (focusTsfn) {
     focusTsfn.BlockingCall([](Napi::Env env, Napi::Function jsCallback) {
       jsCallback.Call({});
+    });
+  }
+}
+
+static void settingsEventBridge(const char* method, const char* paramsJson) {
+  if (settingsTsfn) {
+    std::string m(method);
+    std::string p(paramsJson);
+    settingsTsfn.BlockingCall([m, p](Napi::Env env, Napi::Function jsCallback) {
+      jsCallback.Call({
+        Napi::String::New(env, m),
+        Napi::String::New(env, p),
+      });
     });
   }
 }
@@ -146,12 +169,17 @@ static bool loadDylib(Napi::Env env, const std::string& path) {
   fn_tray_destroy = (TrayDestroyFn)dlsym(dylibHandle, "tray_destroy");
   fn_focus_set_callback = (FocusSetCallbackFn)dlsym(dylibHandle, "focus_set_callback");
   fn_focus_watch = (FocusWatchFn)dlsym(dylibHandle, "focus_watch");
+  fn_settings_set_callback =
+    (SettingsSetCallbackFn)dlsym(dylibHandle, "settings_set_callback");
+  fn_settings_show = (SettingsShowFn)dlsym(dylibHandle, "settings_show");
+  fn_settings_update = (SettingsUpdateFn)dlsym(dylibHandle, "settings_update");
 
   // The Focus symbols are required rather than optional: a dylib without them loads and
   // then silently never updates the filter, which looks like a Focus that does nothing.
   if (!fn_set_callback || !fn_attach || !fn_detach || !fn_update_accounts ||
       !fn_tray_set_callback || !fn_tray_create || !fn_tray_update || !fn_tray_destroy ||
-      !fn_focus_set_callback || !fn_focus_watch) {
+      !fn_focus_set_callback || !fn_focus_watch || !fn_settings_set_callback ||
+      !fn_settings_show || !fn_settings_update) {
     Napi::Error::New(env, "Missing symbols in Magical toolbar dylib").ThrowAsJavaScriptException();
     dlclose(dylibHandle);
     dylibHandle = nullptr;
@@ -519,6 +547,54 @@ static Napi::Value SetTrayCallback(const Napi::CallbackInfo& info) {
   return env.Undefined();
 }
 
+// JS: setSettingsCallback(callback: (method, paramsJson) => void)
+static Napi::Value SetSettingsCallback(const Napi::CallbackInfo& info) {
+  Napi::Env env = info.Env();
+
+  if (info.Length() < 1 || !info[0].IsFunction()) {
+    Napi::TypeError::New(env, "Expected (callback: function)").ThrowAsJavaScriptException();
+    return env.Undefined();
+  }
+
+  // One callback slot, for the reason `setTrayCallback` has one.
+  if (settingsTsfn) return env.Undefined();
+
+  // max_queue_size 0 is unbounded, and that is load-bearing: `settingsEventBridge` runs on
+  // this same thread and uses BlockingCall, which would wait for room the caller is blocking.
+  settingsTsfn = Napi::ThreadSafeFunction::New(
+    env, info[0].As<Napi::Function>(), "MagicalSettingsEvent", 0, 1);
+
+  if (fn_settings_set_callback) fn_settings_set_callback(settingsEventBridge);
+
+  return env.Undefined();
+}
+
+// JS: settingsShow(json: string)
+static Napi::Value SettingsShow(const Napi::CallbackInfo& info) {
+  Napi::Env env = info.Env();
+  if (info.Length() < 1 || !info[0].IsString()) {
+    Napi::TypeError::New(env, "Expected (json: string)").ThrowAsJavaScriptException();
+    return env.Undefined();
+  }
+
+  std::string json = info[0].As<Napi::String>().Utf8Value();
+  if (fn_settings_show) fn_settings_show(json.c_str());
+  return env.Undefined();
+}
+
+// JS: settingsUpdate(json: string)
+static Napi::Value SettingsUpdate(const Napi::CallbackInfo& info) {
+  Napi::Env env = info.Env();
+  if (info.Length() < 1 || !info[0].IsString()) {
+    Napi::TypeError::New(env, "Expected (json: string)").ThrowAsJavaScriptException();
+    return env.Undefined();
+  }
+
+  std::string json = info[0].As<Napi::String>().Utf8Value();
+  if (fn_settings_update) fn_settings_update(json.c_str());
+  return env.Undefined();
+}
+
 // JS: trayCreate()
 static Napi::Value TrayCreate(const Napi::CallbackInfo& info) {
   if (fn_tray_create) fn_tray_create();
@@ -605,6 +681,9 @@ Napi::Object InitAll(Napi::Env env, Napi::Object exports) {
   exports.Set("trayCreate", Napi::Function::New(env, TrayCreate));
   exports.Set("trayUpdate", Napi::Function::New(env, TrayUpdate));
   exports.Set("trayDestroy", Napi::Function::New(env, TrayDestroy));
+  exports.Set("setSettingsCallback", Napi::Function::New(env, SetSettingsCallback));
+  exports.Set("settingsShow", Napi::Function::New(env, SettingsShow));
+  exports.Set("settingsUpdate", Napi::Function::New(env, SettingsUpdate));
   exports.Set("setFocusCallback", Napi::Function::New(env, SetFocusCallback));
   exports.Set("focusWatch", Napi::Function::New(env, FocusWatch));
   return exports;

@@ -1,7 +1,7 @@
 # Magimail's IPC channels
 
-The project-wide shape, the stdio JSON-RPC the helper speaks, and the general fault-tolerance rules
-live in [`../shared/process-model-and-ipc.md`](../shared/process-model-and-ipc.md). This page covers
+The project-wide shape, the native surfaces drawn in the app process and the general fault-tolerance
+rules live in [`../shared/process-model-and-ipc.md`](../shared/process-model-and-ipc.md). This page covers
 what Magimail adds on top: the Gmail renderer channels, the native addon, the Share extension, the
 widget extension and the App Intents extension.
 
@@ -72,9 +72,9 @@ behind a `BrowserWindow`; the share picker and the synthesised drag need that wi
 and a `WidgetCenter` timeline reload needs the Electron main process itself.
 
 Then the reason: macOS `chronod` uses Apple's BaseBoard framework to check that the calling
-process's executable matches `CFBundleExecutable` (`Magimail`) in `Info.plist`. `MagimailHelper`
-shares the bundle ID but fails that check with `Resolved bundle path does not match executable` and
-`ChronoCoreErrorDomain Code=10`. Only the Electron main process qualifies.
+process's executable matches `CFBundleExecutable` (`Magimail`) in `Info.plist`. A child process
+sharing the bundle ID still fails that check, with `Resolved bundle path does not match executable`
+and `ChronoCoreErrorDomain Code=10`. Only the Electron main process qualifies.
 
 ### Pointer handshake
 
@@ -223,17 +223,18 @@ it.
 
 ## Fault tolerance and lifecycle
 
-1. **The Swift binary is missing, or the helper crashes.** `isHelperAvailable()` returns `false` and
-   `isHelperRunning()` gates every call site, so nothing throws. Nothing takes its place either: the
-   settings window is absent for that run. Mail itself is unaffected, because it lives entirely in the
-   Chromium views and the mailbox poller, and the menu bar item and the banners are drawn by the app.
+1. **The native addon will not load.** `setSettingsEventHandler` returns `false` and the Settings
+   window is absent for that run; the status item is absent with it, because both come from the same
+   dylib. Mail itself is unaffected, because it lives entirely in the Chromium views and the mailbox
+   poller.
 2. **The widget snapshot is missing or unreadable.** `WidgetCache.load()` returns `.empty`, so a
    widget renders its "Open Magimail to sync" placeholder rather than failing to load. The 15-minute
    timeline policy keeps widgets refreshing even when the app is not running to poke them.
 3. **The machine sleeps and wakes.** `powerMonitor.on('suspend')` pauses the background mailbox poller
-   polling loops and timers; `powerMonitor.on('resume')` refreshes every account view at once, wakes
-   the Swift helper and polls the mailbox straight away.
+   polling loops and timers; `powerMonitor.on('resume')` refreshes every account view at once and
+   polls the mailbox straight away.
 
-A failure is recorded through `@magic-apps/core/logger` into `~/Library/Logs/<AppName>/main.log`, and
-helper-side diagnostics go to stderr rather than the JSON-RPC stdout. What is captured, at what
-level, and what is redacted out is in [`../shared/logging.md`](../shared/logging.md).
+A failure is recorded through `@magic-apps/core/logger` into `~/Library/Logs/<AppName>/main.log`. The
+native surfaces log to Apple's Unified Logging, because they are a dylib inside Electron and their
+stderr goes wherever the app's does. What is captured, at what level, and what is redacted out is in
+[`../shared/logging.md`](../shared/logging.md).

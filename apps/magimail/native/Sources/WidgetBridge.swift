@@ -6,13 +6,12 @@ import WidgetKit
 
 /// Asks WidgetKit to re-read the snapshot the app just wrote.
 ///
-/// This lives in the native dylib loaded into the Electron main process rather
-/// than the Swift helper because `WidgetCenter` (via `chronod` and BaseBoard)
-/// requires the calling process's executable path to match `CFBundleExecutable`
-/// (`Magimail`) in the app bundle's Info.plist.
+/// This lives in the native dylib loaded into the Electron main process because
+/// `WidgetCenter` (via `chronod` and BaseBoard) requires the calling process's
+/// executable path to match `CFBundleExecutable` (`Magimail`) in the app bundle's
+/// Info.plist.
 ///
-/// Even though `MagimailHelper` is located in `Contents/MacOS` and shares the app's
-/// bundle ID, BaseBoard logs:
+/// A child process sharing the app's bundle ID still fails: BaseBoard logs
 ///   `Resolved bundle path <private> does not match executable <private>`
 /// and `chronod` rejects the request with `ChronoCoreErrorDomain Code=10`.
 /// Only the Electron main process matches `CFBundleExecutable`.

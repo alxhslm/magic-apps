@@ -2,8 +2,8 @@
 
 Magical acts on Google Calendar by driving Calendar's own controls in the account's live view, and it
 renders no action UI of its own. Joining a call, answering an invitation, revealing an event, ticking
-a task off, quick-adding an event and raising the window each start on a surface the helper draws and
-end in one method in the main process. The invitation pile is [`rsvp.md`](rsvp.md), resolving a join
+a task off, quick-adding an event and raising the window each start on a surface the native dylib
+draws and end in one method in the main process. The invitation pile is [`rsvp.md`](rsvp.md), resolving a join
 URL and opening it is [`conference-links.md`](conference-links.md), and a tick's journey through
 Google Tasks is [`google-tasks.md`](google-tasks.md).
 
@@ -36,8 +36,7 @@ flowchart LR
 
 The status item, its popover and its right-click menu are drawn by the native dylib inside the
 Electron main process, so every press they make is a callback from the addon rather than a message
-over the helper's `stdin`/`stdout`. The payloads are unchanged, and `MenuBarManager.handleEvent`
-receives the method and params either way.
+over a pipe. `MenuBarManager.handleEvent` receives the method and params.
 
 | Method                                                                                                                                                                                                                  | Direction                                                                                                                           | Payload                             | Description                                                                                                                                                                    |
 | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -46,7 +45,7 @@ receives the method and params either way.
 | `tray.search`                                                                                                                                                                                                           | Tray → Main                                                                                                                         | `{ query, accountId? }`             | Runs a search in the chosen account and raises the main window; see [`menu-bar.md`'s Search field](menu-bar.md#search-field).                                                  |
 | `tray.showAccount`                                                                                                                                                                                                      | Tray → Main                                                                                                                         | `{ accountId }`                     | Switches to an account and raises the window.                                                                                                                                  |
 | `tray.openQuickAdd`                                                                                                                                                                                                     | Tray → Main                                                                                                                         | `{ accountId? }`                    | Opens the Quick Add HUD.                                                                                                                                                       |
-| `tray.openSettings`                                                                                                                                                                                                     | Tray → Main                                                                                                                         | None                                | Asks for the settings window, which comes back as `settings.show`; see [`menu-bar.md`'s Header](menu-bar.md#header).                                                           |
+| `tray.openSettings`                                                                                                                                                                                                     | Tray → Main                                                                                                                         | None                                | Asks for the settings window, which comes back as a `settingsShow` push; see [`menu-bar.md`'s Header](menu-bar.md#header).                                                     |
 | `tray.quit`                                                                                                                                                                                                             | Tray → Main                                                                                                                         | None                                | Quits Magical.                                                                                                                                                                 |
 | `tray.joinCall`                                                                                                                                                                                                         | Tray → Main                                                                                                                         | `{ url }`                           | Opens a conference link in the Zoom or Teams desktop client; see [`conference-links.md`'s Opening in the browser instead](conference-links.md#opening-in-the-browser-instead). |
 | `tray.focusEvent`                                                                                                                                                                                                       | Tray → Main                                                                                                                         | `{ accountId, eventId }`            | Reveals the event in its account's view; see [Revealing an event](#revealing-an-event).                                                                                        |
@@ -182,7 +181,7 @@ selected rather than assumed. The modal's absence is what tells a one-off event 
 so the wait is sized to the modal appearing rather than to the action.
 
 Deleting one occurrence of a recurring event raises the same modal, and both paths reach the one
-helper. So does the read of the live region and the detail panel that the confirmation is measured
+method. So does the read of the live region and the detail panel that the confirmation is measured
 against, which has to happen before the click: read afterwards, the panel has already gone and the
 region has already spoken, and there is nothing left for a change to differ from.
 

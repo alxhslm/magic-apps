@@ -25,8 +25,8 @@ function setHeader(headers: Record<string, string>, name: string, value: string)
  * Refuses the page's own `Notification` API.
  *
  * Chromium would deliver a Gmail or Calendar web notification as an OS notification under the
- * same bundle identity the Swift helper uses, next to the native banner for the same message.
- * That gives the user two banners and two processes claiming one identity, so the web channel is
+ * same bundle identity the app uses, next to the native banner for the same message. That gives
+ * the user two banners for one message, so the web channel is
  * refused both when a page asks and when Chromium checks a grant already stored in the partition.
  */
 function denyWebNotifications(ses: Session): void {

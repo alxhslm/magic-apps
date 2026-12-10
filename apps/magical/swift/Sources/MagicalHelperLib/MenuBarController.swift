@@ -11,7 +11,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
 
     private var statusItem: MenuBarStatusItem?
     private var popover: NSPopover?
-    var transport: StdioTransport?
+    var transport: EventTransport?
     private var tickTimer: Timer?
     private var transitionTimer: Timer?
     private var lastActiveEventId: String?
@@ -26,7 +26,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         super.init()
     }
 
-    public func create(transport: StdioTransport) {
+    public func create(transport: EventTransport) {
         self.transport = transport
         guard statusItem == nil else { return }
 
@@ -407,9 +407,9 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     ///
     /// The window is hosted in this process, so showing it directly works and shows the
     /// wrong values: the settings, the account list and the version all live in Electron,
-    /// and `SettingsModel` only holds what a `settings.show` last carried. This helper is
-    /// restarted freely, so on a fresh one that is the built-in defaults. The round trip
-    /// comes back as `settings.show` with the current state attached.
+    /// and `SettingsModel` only holds what the last push carried, so showing it directly
+    /// would show the built-in defaults. The round trip comes back as a `settingsShow` with
+    /// the current state attached.
     func requestSettingsWindow() {
         send(method: "tray.openSettings")
     }

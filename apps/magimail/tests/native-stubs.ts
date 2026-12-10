@@ -33,6 +33,9 @@ function makeAddonObject() {
     trayMessages: vi.fn(),
     trayVerificationCode: vi.fn(),
     trayDestroy: vi.fn(),
+    setSettingsCallback: vi.fn(),
+    settingsShow: vi.fn(),
+    settingsUpdate: vi.fn(),
   };
 }
 
@@ -56,27 +59,12 @@ export function makeAddonStub(
     pushTrayMessages: vi.fn(),
     pushTrayVerificationCode: vi.fn(),
     hideTray: vi.fn(),
+    setSettingsEventHandler: vi.fn(() => true),
+    showSettings: vi.fn(),
+    pushSettings: vi.fn(),
     localCacheKey: vi.fn(() => null),
     ...overrides,
   } as unknown as AddonModule;
-}
-
-type HelperModule = typeof import('../src/swift-helper.js');
-
-export function makeHelperStub(
-  overrides: Partial<Record<keyof HelperModule, unknown>> = {},
-): HelperModule {
-  return {
-    isHelperAvailable: vi.fn(() => false),
-    spawnHelper: vi.fn(() => false),
-    sendToHelper: vi.fn(() => Promise.resolve(undefined)),
-    onHelperEvent: vi.fn(),
-    onHelperSpawned: vi.fn(),
-    killHelper: vi.fn(),
-    isHelperRunning: vi.fn(() => false),
-    getHelperPid: vi.fn(() => null),
-    ...overrides,
-  } as unknown as HelperModule;
 }
 
 type WidgetsModule = typeof import('../src/native-widgets.js');

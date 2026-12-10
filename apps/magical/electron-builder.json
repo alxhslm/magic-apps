@@ -28,16 +28,12 @@
       "to": "magical_addon.node"
     },
     {
-      "from": "swift/.build/release/HelperResources",
+      "from": "swift/build/Compiled",
       "to": ".",
       "filter": ["*.lproj/**/*"]
     }
   ],
   "extraFiles": [
-    {
-      "from": "swift/.build/release/MagicalHelper",
-      "to": "MacOS/MagicalHelper"
-    },
     {
       "from": "app-intents-extension/.build/release/MagicalAppIntents.appex",
       "to": "Extensions/MagicalAppIntents.appex"
@@ -59,7 +55,7 @@
   ],
   "mac": {
     "category": "public.app-category.productivity",
-    "signIgnore": ["Contents/Extensions/MagicalAppIntents\\.appex", "Contents/MacOS/MagicalHelper"],
+    "signIgnore": ["Contents/Extensions/MagicalAppIntents\\.appex"],
     "target": [
       {
         "target": "dmg",

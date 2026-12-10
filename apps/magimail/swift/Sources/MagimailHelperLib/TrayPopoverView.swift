@@ -823,8 +823,8 @@ public enum TrayPopoverMetrics {
 /// safe to hand to AppKit as a menu item's image.
 ///
 /// Twin of the drawing in `AccountSegmentedControl` in the toolbar addon. The
-/// two live in separate SwiftPM packages in separate processes, so the geometry
-/// is duplicated deliberately — they agree today, and are free to diverge.
+/// two live in separate SwiftPM packages, so the geometry is duplicated
+/// deliberately — they agree today, and are free to diverge.
 enum AccountDot {
     static let diameter: CGFloat = 9
     static let ringStroke: CGFloat = 1.5

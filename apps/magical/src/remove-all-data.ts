@@ -102,8 +102,8 @@ export async function removeAllAppDataAndQuit(): Promise<void> {
       home: os.homedir(),
       userDataPath: app.getPath('userData'),
       logsPath: app.getPath('logs'),
-      // A demo run must never reach the real App Group container, and only Magimail's
-      // helper refuses demo on its own. Guard here so both apps behave alike.
+      // A demo run must never reach the real App Group container. Every other caller of
+      // `appGroupContainerPath` gates on the same flag; this one does too.
       groupContainerPath: isDemoMode() ? null : appGroupContainerPath(),
     });
   } catch (err) {

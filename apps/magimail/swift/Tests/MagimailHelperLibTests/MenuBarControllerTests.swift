@@ -41,7 +41,7 @@ struct MenuBarControllerTests {
 
     private func makeTestSetup() -> (controller: MenuBarController, getLastEvent: () -> RPCEvent?) {
         var lastEvent: RPCEvent?
-        let transport = StdioTransport(outputWriter: { data in
+        let transport = EventTransport(outputWriter: { data in
             if let event = try? JSONDecoder().decode(RPCEvent.self, from: data) {
                 lastEvent = event
             }

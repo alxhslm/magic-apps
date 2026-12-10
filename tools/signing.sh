@@ -220,9 +220,9 @@ ensure_xcode() {
 # loads. For Magimail that is the Share Sheet entry, the widgets and the Focus
 # Filter, all three, together.
 #
-# The Swift helper is not an extension and does run, but notification
-# authorisation is tied to a stable signature, and an ad-hoc one changes on
-# every rebuild, so granted permissions are not kept.
+# The app itself is not an extension and does run, but notification authorisation
+# is tied to a stable signature, and an ad-hoc one changes on every rebuild, so
+# granted permissions are not kept.
 #
 # An ad-hoc build is therefore not a lesser version of the app. It is a bundle
 # that looks built and is quietly inert, reporting nothing wrong at build time

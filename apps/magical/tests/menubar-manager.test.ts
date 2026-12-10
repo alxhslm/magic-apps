@@ -278,7 +278,7 @@ describe('MenuBarManager', () => {
     expect(mockOnOpenApp).toHaveBeenCalledWith('acc_work');
   });
 
-  it('forwards the menu bar display settings the helper renders the title from', () => {
+  it('forwards the menu bar display settings the status item renders the title from', () => {
     manager.createTray();
 
     expect(mockPushTray).toHaveBeenCalledWith(
@@ -487,7 +487,7 @@ describe('MenuBarManager', () => {
   });
 
   it('asks for the two months either side of the date the agenda scrolled to', () => {
-    // The helper sends the date it needs; the 60 days around it are chosen here. The
+    // The popover sends the date it needs; the 60 days around it are chosen here. The
     // service reads the request against the poll's own window and fetches only what falls
     // outside it, so asking for too little is what leaves the agenda ending in nothing.
     manager.handleEvent('tray.ensureRange', {
@@ -639,7 +639,7 @@ describe('MenuBarManager', () => {
     ]);
   });
 
-  it('sends the hidden calendars back to the helper, so a restart keeps the filter', () => {
+  it('sends the hidden calendars back to the app, so a restart keeps the filter', () => {
     mockLoadSettings.mockReturnValue({
       isCalendarCollapsed: false,
       menuBarDisplayMode: 'nextEvent',
@@ -835,7 +835,7 @@ describe('MenuBarManager', () => {
   });
 
   it('says so when an RSVP arrives without the account or event it is for', () => {
-    // Dropping these silently made a click the helper sent look exactly like a click that
+    // Dropping these silently made a click the popover sent look exactly like a click that
     // never reached Main, which is the whole of the report "the menu bar RSVP does nothing".
     manager.handleEvent('tray.rsvp', { eventId: 'event_99', response: 'yes' });
 
@@ -1237,7 +1237,7 @@ describe('MenuBarManager', () => {
       reminders: 'unknown',
     };
 
-    it('serializes isCompleted and passes showCompletedTasks to helper', () => {
+    it('serializes isCompleted and passes showCompletedTasks to the popover', () => {
       mockLoadSettings.mockReturnValue({
         isCalendarCollapsed: false,
         menuBarDisplayMode: 'nextEvent',

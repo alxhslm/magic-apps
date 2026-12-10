@@ -72,7 +72,7 @@ A security problem does not go in a public issue. Report it privately; see
 ## 🛠️ Building from source
 
 The apps build and run locally with `pnpm`. See [CONTRIBUTING.md](CONTRIBUTING.md) for the
-prerequisites, the Swift helper build and packaging a full `.app`, and the
+prerequisites, the native Swift build and packaging a full `.app`, and the
 [developer guidelines](docs/developer-guidelines/README.md) for the architecture and coding rules.
 
 ## 📚 Documentation

@@ -6,12 +6,12 @@ const log = createLogger('Widgets');
 /**
  * Ask WidgetKit to re-read the snapshot `widget-cache.ts` just wrote.
  *
- * Goes through the native addon rather than the Swift helper because
+ * Goes through the native addon rather than a Swift surface because
  * `WidgetCenter` (via `chronod` and BaseBoard) requires the calling process's
  * executable to match `CFBundleExecutable` (`Magical`) in the app bundle's
  * Info.plist.
  *
- * Called from `MagicalHelper`, BaseBoard logs:
+ * A child process sharing the app's bundle ID still fails: BaseBoard logs
  *   `Resolved bundle path <private> does not match executable <private>`
  * and `chronod` rejects the call with `ChronoCoreErrorDomain Code=10`.
  * Only the Electron main process matches `CFBundleExecutable`.

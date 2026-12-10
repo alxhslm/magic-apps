@@ -101,7 +101,7 @@ const WEEK_BASED_TIMEFRAMES = new Set(['week', 'customweek', 'month']);
  * weekday in the sidebar equal to the weekday in the calendar drawn beside it.
  *
  * Returned in Apple's `.weekday` numbering, 1 = Sunday through 7 = Saturday, because that
- * is what the helper's `Calendar.firstWeekday` takes.
+ * is what the sidebar's `Calendar.firstWeekday` takes.
  */
 export function visibleWeekStartWeekday(
   timeframe: string,

@@ -128,10 +128,10 @@ There is no refresh button in the bar. Polling runs on its own and the popover r
 it opens, so the gear item is only there to force a poll, and it disables itself while one is running.
 
 **Preferences…** sends `tray.openSettings` and lets the main process open the window, even though the
-helper hosts it. The settings, the account list and the version all live in Electron, and the helper
-holds only what a `settings.show` last carried, so a fresh helper showing the window itself would show
-the built-in defaults. `openSettingsWindow` in `apps/magical/src/settings.ts` pushes all three with the
-request.
+window is in the same process. The settings, the account list and the version all live in the
+JavaScript side, and the window holds only what the last push carried, so opening it from the
+popover directly would show the built-in defaults. `openSettingsWindow` in
+`apps/magical/src/settings.ts` pushes all three with the request.
 
 ### Search field
 
@@ -230,11 +230,10 @@ filter menu only exists when there is more than one calendar or a task to filter
 the one synced setting, so changing either moves both surfaces. The settings window keeps its own row
 as the app-wide preference, and that path pushes both surfaces too.
 
-Every setting change is echoed back to the helper as `settings.update` after it is saved, so an open
-settings window matches a toggle made in the filter or gear menu. The helper applies the echo with
-its change events suppressed, so the echo cannot become a loop. This rides the existing helper RPC;
-the sidebar and the popover both hold their state in the app process, so neither needs a channel of
-its own.
+Every setting change is echoed back to the settings window with a `settingsUpdate` push after it is saved, so
+an open window matches a toggle made in the filter or gear menu. The window applies the echo with its
+change events suppressed, so the echo cannot become a loop. The sidebar and the popover hold their
+state in the same process, so neither needs a channel of its own.
 
 A macOS Focus can silence a calendar too, and that set is kept apart from this one. A Focus-silenced
 calendar is listed in the menu unticked and not tickable, so the menu still says which calendars exist

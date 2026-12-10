@@ -1,8 +1,7 @@
 # Native UI outside the web views
 
 Both apps render the Google Workspace page in Chromium and draw every other macOS surface with real
-system controls. The ownership rule, the native toolbar and the helper-hosted settings window are
-their subject. Each surface's own mechanics live elsewhere: the menu bar in
+system controls. The ownership rule, the native toolbar and the settings window are their subject. Each surface's own mechanics live elsewhere: the menu bar in
 [`menu-bar.md`](menu-bar.md), notifications in [`notifications.md`](notifications.md), widgets in
 [`widgets.md`](widgets.md), and Focus filters in [`focus-filters.md`](focus-filters.md).
 
@@ -16,7 +15,7 @@ flowchart TD
     subgraph NativeOS["Native macOS (AppKit & SwiftUI)"]
         TB["Cocoa NSToolbar (C++ N-API addon)"]
         Pop["Menu bar status item & popover (swift dylib in the addon)"]
-        Settings["Settings window (Swift helper)"]
+        Settings["Settings window (swift dylib in the addon)"]
         Dock["NSDockTile dynamic date (Core Graphics / Core Text)"]
         Widgets["Desktop & Lock Screen widgets (WidgetKit .appex)"]
         Intents["Focus filters & App Intents (.appex)"]
@@ -34,14 +33,14 @@ flowchart TD
 | :---------------------- | :----------------------------- | :-------- |
 | Toolbar                 | Native N-API addon, in-process | `native/` |
 | Dock tile               | Native N-API addon, in-process | `native/` |
-| Settings window         | Swift helper                   | `swift/`  |
+| Settings window         | Native N-API addon, in-process | `swift/`  |
 | Menu bar item & popover | Native N-API addon, in-process | `native/` |
 | Notifications           | Electron main                  | `src/`    |
 | Widgets                 | WidgetKit extension            | `.appex`  |
 | Focus filters           | App Intents extension          | `.appex`  |
 
-The helper and the addon are separate processes, and the extensions are OS-hosted bundles nothing can
-call into. [`process-model-and-ipc.md`](process-model-and-ipc.md) covers how each is reached. The
+Everything above runs in the one Electron process except the extensions, which are OS-hosted bundles
+nothing can call into. [`process-model-and-ipc.md`](process-model-and-ipc.md) covers how each is reached. The
 project draws with real system controls rather than hand-rolled lookalikes, because native controls
 track whichever macOS release is running; the principle is in [`design.md`](design.md).
 
@@ -184,17 +183,17 @@ Each app supplies its own item set: Magimail's is in
 
 ## Settings window
 
-The Swift helper renders Settings as SwiftUI views inside an `NSTabViewController`. The main process
-does nothing but forward the request: there is no HTML settings window to fall back to, so when the
-helper binary is missing there is no settings window at all.
+The Settings window is SwiftUI inside an `NSTabViewController`, drawn by the swift dylib the addon
+links. There is no HTML settings window to fall back to, so when the addon will not load there is no
+settings window at all.
 
-The helper is restarted freely, so it holds no authority over what Settings shows. The main process
-pushes the settings file, the account list, the Chromium profiles, the detected default browser and
-the app version with the request, and the window draws from whatever that push last carried. Opening Settings from the helper's own menu therefore goes
-through the main process rather than instantiating the window locally, which would show the built-in
-defaults on a fresh helper and miss an account added since.
+The window holds no authority over what it shows. The main process pushes the settings file, the
+account list, the Chromium profiles, the detected default browser and the app version with the
+request, and the window draws from whatever that push last carried. Opening Settings from the status
+item therefore goes through the main process rather than instantiating the window locally, which would
+show the built-in defaults and miss an account added since.
 
-Both helpers build that window on `HelperUI` (`packages/swift-ui`): the `NSWindow` and
+Both apps build that window on `HelperUI` (`packages/swift-ui`): the `NSWindow` and
 `NSTabViewController` host, the account list editor and its row, the default-handler row, and the
 `#rrggbb` colour helpers. An app describes its own window with a `SettingsWindowSpec` — a title and a
 list of `SettingsTab` values, each carrying a pane id, label, SF Symbol and height — so the two
@@ -202,8 +201,7 @@ windows cannot drift apart in their chrome. The panes themselves stay in the app
 the app's own `SettingsModel`; the account list editor is generic over an `AccountListModel` protocol
 (`accounts`, `browserProfiles`, `defaultBrowser` and a `transport`) both models satisfy, and an app
 that outgrows it can point its spec at its own view instead. The package carries no catalog of its own; the sentences it draws sit in each
-app's catalog and resolve against the app bundle the helper runs inside — see
-[`ui-strings.md`](ui-strings.md).
+app's catalog and resolve against the app bundle they run inside; see [`ui-strings.md`](ui-strings.md).
 
 ## Dock tile
 

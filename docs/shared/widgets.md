@@ -51,7 +51,7 @@ The container resolution, the team-prefix rule and the signing story are in
 
 `WidgetCenter` asks macOS `chronod` _which_ widgets to reload, and `chronod` accepts the call only
 from the process whose executable matches `CFBundleExecutable`, so it goes through the native addon in
-the main process rather than the Swift helper. When the host app is idle, a 15-minute policy on the
+the main process. When the host app is idle, a 15-minute policy on the
 timeline refreshes the widget anyway, which is the backstop for when the app is not running to poke
 it. [`process-model-and-ipc.md`](process-model-and-ipc.md) has the rule and the failure it prevents.
 

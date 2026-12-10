@@ -13,7 +13,7 @@ public typealias FocusChangedCallback = @convention(c) () -> Void
 /// just started has no notification to have missed.
 ///
 /// Node cannot observe that centre at all, so the observation lives here and reaches
-/// JavaScript through the addon, which is the same reason `TrayEventBridge` exists.
+/// JavaScript through the addon, which is the same reason `EventBridge` exists.
 public enum FocusNotificationBridge {
     private static var observer: NSObjectProtocol?
     private static var callback: FocusChangedCallback?

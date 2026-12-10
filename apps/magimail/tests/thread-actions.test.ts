@@ -256,8 +256,8 @@ describe('SyncThreadActionDriver', () => {
     expect(headers['X-Framework-Xsrf-Token']).toBe('token');
     expect(headers['Content-Type']).toBe('application/json');
 
-    // The page re-renders only; it never makes the request, and the helper is scoped so
-    // a second press does not redeclare it.
+    // The page re-renders only; it never makes the request, and the injected script is
+    // scoped so a second press does not redeclare it.
     expect(scripts[0]).toContain('return clickRefresh()');
     expect(scripts[0]).toContain('(() => {');
     expect(scripts[0]).not.toContain('__magimailSyncHeaders');

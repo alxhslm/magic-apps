@@ -1,22 +1,19 @@
 import Foundation
 import os.log
 
-/// Diagnostics from a helper process, routed to the app's log file.
+/// Diagnostics from the Swift side, which is now the app's own process.
 ///
-/// Writes to **stderr**, never stdout. Stdout is the JSON-RPC pipe, and the
-/// Electron side drops anything on it that does not parse as JSON — so a bare
-/// `print()` here is not merely untidy, it is invisible.
+/// Nothing here reaches `main.log`: this is a dylib inside Electron, so stderr goes wherever
+/// the app's does. Apple's Unified Logging is the channel that works — the writes below
+/// stream in real time in Console.app and `log stream`, and that is where to look when the
+/// Settings window or the status item misbehaves.
 ///
-/// Each line is `LEVEL|Category|message`, which the supervisor in
-/// `packages/core/src/swift-helper.ts` splits to recover the level. Without it
-/// a helper error arrives in the log as an info line that happens to read like
-/// an error.
+/// Writes to **stderr**, never stdout, and each line is `LEVEL|Category|message` so a level
+/// survives being interleaved with Electron's own output in a terminal.
 ///
-/// Also mirrors to Apple's Unified Logging (`os.Logger`) so helper diagnostics
-/// stream in real-time in Console.app and `log stream`.
-///
-/// Redaction is the caller's job, as it is on the Electron side: the log is
-/// written to be attached to a bug report. See `docs/shared/logging.md`.
+/// Redaction is the caller's job, as it is on the Electron side. These lines never reach
+/// `main.log` or the diagnostic bundle, but OSLog is readable locally and inside a
+/// sysdiagnose, so the same rule holds. See `docs/shared/logging.md`.
 public enum HelperLog {
     public static var subsystem = Bundle.main.bundleIdentifier ?? "com.alexhaslam.magimail"
 
@@ -39,7 +36,8 @@ public enum HelperLog {
     }
 
     public static func formatRecord(_ level: String, _ category: String, _ message: String) -> String {
-        // Newlines would be read as separate records and lose their level.
+        // A newline would split one record into two lines, and the second would arrive
+        // without a level in front of it.
         let flattened = message
             .replacingOccurrences(of: "\r\n", with: " ")
             .replacingOccurrences(of: "\n", with: " ")

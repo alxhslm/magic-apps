@@ -46,6 +46,9 @@ google-credentials.json
 apps/magimail/swift/.build/
 apps/magimail/widgets/.build/
 apps/magimail/share-extension/.build/
+# The compiled String Catalog each app's swift/build.sh writes, which electron-builder then
+# carries into Contents/Resources.
+apps/*/swift/build/
 **/.build/
 **/DerivedData/
 

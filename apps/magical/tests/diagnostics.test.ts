@@ -40,13 +40,6 @@ vi.mock('@magic-apps/core/logger', async () => {
 });
 
 vi.mock('../src/extension-logs.js', () => ({ syncExtensionLogs }));
-vi.mock('../src/swift-helper.js', async () => {
-  const { makeHelperStub } = await import('./native-stubs.js');
-  return makeHelperStub({
-    isHelperRunning: vi.fn(() => true),
-    getHelperPid: vi.fn(() => 5678),
-  });
-});
 vi.mock('@magic-apps/core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@magic-apps/core')>();
   return {
@@ -108,7 +101,6 @@ describe('Magical Diagnostics', () => {
           logsDir: '/fake/logs',
           state: {
             accountCount: 1,
-            helper: { running: true, pid: 5678 },
           },
         }),
       );

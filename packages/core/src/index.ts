@@ -10,7 +10,6 @@ export * from './account-email.js';
 export * from './cross-app.js';
 export * from './theme.js';
 export * from './login-item.js';
-export * from './swift-helper.js';
 export * from './native-toolbar.js';
 export * from './offline-page.js';
 export * from './dom.js';

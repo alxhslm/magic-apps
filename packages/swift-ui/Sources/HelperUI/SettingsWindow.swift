@@ -61,9 +61,15 @@ public final class SettingsWindowController {
     public func show(_ spec: SettingsWindowSpec, pane: String? = nil) {
         self.spec = spec
 
-        if let window, window.isVisible, let tabVC {
+        // Reused whenever it exists, not only when it is on screen: a miniaturised window
+        // is not visible, and testing `isVisible` built a second one while
+        // `isReleasedWhenClosed = false` kept the first alive and orphaned.
+        if let window, let tabVC {
             if let pane {
                 selectPane(pane, in: tabVC)
+            }
+            if window.isMiniaturized {
+                window.deminiaturize(nil)
             }
             window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
@@ -113,9 +119,16 @@ public final class SettingsWindowController {
         tabVC.selectedTabViewItemIndex = index
     }
 
+    /// Closes the window, if one is open. The delegate drops the references.
     public func close() {
-        HelperLog.info("Settings", "Settings window closed")
         window?.close()
+    }
+
+    /// Forgets a window that has gone, so the next `show` builds a fresh one.
+    ///
+    /// Called from the delegate, which runs synchronously inside `NSWindow.close`, so this
+    /// is done by the time `close()` returns.
+    fileprivate func forgetWindow() {
         window = nil
         tabVC = nil
         spec = nil
@@ -126,9 +139,11 @@ private final class WindowDelegate: NSObject, NSWindowDelegate {
     static let shared = WindowDelegate()
 
     func windowWillClose(_: Notification) {
-        HelperLog.info("Settings", "Settings window will close")
-        Task { @MainActor in
-            SettingsWindowController.shared.close()
+        HelperLog.info("Settings", "Settings window closed")
+        // Synchronous: this already runs on the main thread, and hopping let a `show` land
+        // in the gap between the window closing and the references being dropped.
+        MainActor.assumeIsolated {
+            SettingsWindowController.shared.forgetWindow()
         }
     }
 }

@@ -34,8 +34,8 @@ In scope:
   cookie jar, and the login flow.
 - Credential storage: `secret-file.ts`, the Keychain-backed AES-256-GCM seal, and the
   `accounts.json` and settings files.
-- IPC between the Electron main process, the Swift helper and the C++ N-API addon, and
-  the URLs and distributed notifications that reach it.
+- The in-process boundary between the Electron main process, the C++ N-API addon and the
+  Swift dylib it links, and the URLs and distributed notifications that reach it.
 - The Share, WidgetKit and App Intents extensions and the App Group container.
 - Anything that reaches user data from another process, another account, or a website
   the user did not open.
