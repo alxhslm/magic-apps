@@ -122,9 +122,28 @@ export function focusFilterFromFile(
     : null;
 }
 
-/** Reads the filter the extension last wrote, prunes it, and applies it. */
+/** Whether two filters would silence the same calendars, in the same way. */
+function sameFilter(a: FocusFilterState | null, b: FocusFilterState | null): boolean {
+  if (!a || !b) return a === b;
+  const sameList = (left: string[], right: string[]): boolean =>
+    left.length === right.length && left.every((entry, index) => entry === right[index]);
+  return (
+    a.preventAccess === b.preventAccess &&
+    sameList(a.activeAccounts, b.activeAccounts) &&
+    sameList(a.activeCalendars, b.activeCalendars)
+  );
+}
+
+/**
+ * Reads the filter the extension last wrote, prunes it, and applies it.
+ *
+ * A filter matching the one already held is not applied again, so a re-read from an account
+ * change cannot notify listeners that will ask for another re-read.
+ */
 export function reloadFocusFilter(liveAccountIds: readonly string[]): void {
-  setFocusFilter(focusFilterFromFile(readFocusFilterFile(focusFilterPaths()), liveAccountIds));
+  const next = focusFilterFromFile(readFocusFilterFile(focusFilterPaths()), liveAccountIds);
+  if (sameFilter(next, getActiveFocusFilter())) return;
+  setFocusFilter(next);
 }
 
 /**
