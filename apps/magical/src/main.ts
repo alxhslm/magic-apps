@@ -46,13 +46,7 @@ import {
   pushSettingsToHelper,
 } from './settings.js';
 import { applyLaunchAtLogin, reconcileLaunchAtLogin } from './login-item.js';
-import {
-  killHelper,
-  onHelperEvent,
-  onHelperSpawned,
-  sendToHelper,
-  spawnHelper,
-} from './swift-helper.js';
+import { killHelper, onHelperEvent, onHelperSpawned, spawnHelper } from './swift-helper.js';
 import {
   attachNativeToolbar,
   onNativeToolbarAction,
@@ -80,9 +74,11 @@ import { CalendarService } from './calendar-service.js';
 import type { SourceHealth } from './calendar-poller.js';
 import { dispatchNotice } from './notification-manager.js';
 import {
-  handleFocusFilterEvent,
   isAccountDisabledByFocus,
   isAccountSilencedByFocus,
+  onFocusFilterChanged,
+  reloadFocusFilter,
+  startFocusFilterWatcher,
 } from './focus-filter-manager.js';
 import {
   accountIdFromLink,
@@ -462,17 +458,6 @@ function applyTheme(theme: MagicalSettings['theme']): void {
 const accountHealth = new Map<string, SourceHealth>();
 
 /** Accounts whose session has expired, which is the one failure the user can fix. */
-/**
- * Tells the helper which accounts still exist.
- *
- * The stored Focus names accounts, so removing one leaves an entry pointing at nothing,
- * and a filter that named only that account would silence everything that remains.
- */
-function pruneFocusFilterAccounts(): void {
-  if (!accounts) return;
-  void sendToHelper('focus.prune', { accountIds: accounts.getAccounts().map((a) => a.id) });
-}
-
 function accountsNeedingSignIn(): Set<string> {
   const ids = new Set<string>();
   for (const [id, health] of accountHealth) if (health === 'signed-out') ids.add(id);
@@ -857,18 +842,6 @@ function startCalendarService(): void {
 }
 
 function handleHelperEvent(method: string, params: Record<string, unknown>): void {
-  // Before the accounts manager too: the helper forwards the filter as soon as it reads
-  // it, which is at its own launch and so ahead of the first window.
-  if (handleFocusFilterEvent(method, params)) {
-    calendarService?.applyFocusFilter();
-    // The switcher's dots and the Accounts menu carry the filter as emphasis, so both are
-    // redrawn here rather than waiting for the next poll or account change.
-    pushToolbarAccounts();
-    applyMenu();
-    menuBarManager?.applyFocusFilter();
-    return;
-  }
-
   // Menu bar tray events (opening app, settings, create, calls, rsvps, etc.)
   if (menuBarManager?.handleEvent(method, params)) return;
 
@@ -1757,6 +1730,22 @@ function createWindow(
   });
   forgetAccountSettings(new Set(accounts.getAccounts().map((a) => a.id)));
 
+  // Read before the tray is created, because the popover is told what a Focus silences and
+  // a filter that was already on when this process started posts no notification of its
+  // own. Reading here rather than in the helper closes the window where a helper that had
+  // not re-read yet forwarded a filter that was already stale, which is the window that
+  // matters: main is what decides whether to post a banner.
+  onFocusFilterChanged(() => {
+    calendarService?.applyFocusFilter();
+    // The switcher's dots and the Accounts menu carry the filter as emphasis, so both are
+    // redrawn here rather than waiting for the next poll or account change.
+    pushToolbarAccounts();
+    applyMenu();
+    menuBarManager?.applyFocusFilter();
+    pushSettingsToHelper();
+  });
+  startFocusFilterWatcher(() => accounts?.getAccounts().map((a) => a.id) ?? []);
+
   // Coming back to the window is when a blank one is most likely to be seen, so the
   // pair is logged: it dates the failure against the suspension that preceded it.
   mainWindow.on('show', () => log.info('Main window shown'));
@@ -1796,7 +1785,9 @@ function createWindow(
     menuBarManager?.updateAccounts(accounts.getAccounts());
     sidebarManager?.updateAccounts(accounts.getAccounts());
     forgetAccountSettings(new Set(accounts.getAccounts().map((a) => a.id)));
-    pruneFocusFilterAccounts();
+    // The stored Focus names accounts, so removing one leaves entries pointing at nothing,
+    // and a filter that named only that account would silence everything that remains.
+    reloadFocusFilter(accounts.getAccounts().map((a) => a.id));
     // An account that was just removed has to take its poller and its cached events with
     // it, or the agenda keeps drawing a diary whose filter row no longer exists. Cheap
     // when nothing changed, and it runs the prune that `syncPollers` owns.
@@ -1922,13 +1913,8 @@ app.whenReady().then(async () => {
     pushSettingsToHelper();
     if (accounts) {
       pushAccountsToSettings(accounts, calendarService?.getCachedEvents(), accountsNeedingSignIn());
-      pruneFocusFilterAccounts();
     }
   });
-
-  // The first helper was spawned before that replay was registered, so it gets the
-  // account list only here, once main knows what the accounts are.
-  pruneFocusFilterAccounts();
 
   // Also after the window: an import needs the accounts and their partitions. Anything
   // `open-file` caught during launch is replayed here.

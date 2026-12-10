@@ -75,6 +75,16 @@ export interface SerializedTrayPayload {
   hiddenCalendars: { accountId: string; calendarId: string }[];
   hiddenCalendarsRevision: number;
   showCompletedTasks: boolean;
+  /**
+   * Whether a Focus filter is holding anything back, and what it silences.
+   *
+   * The popover draws the agenda in this process, so it cannot read the filter itself;
+   * main resolves the set and sends it, the same as it does for the widget snapshot.
+   * Absent means no filter, which is also what a `tray.update` carrying only a filter
+   * toggle leaves it as.
+   */
+  isFocusActive?: boolean;
+  silencedCalendars?: { accountId: string; calendarId: string }[];
 }
 
 export interface BuildTrayPayloadInput {

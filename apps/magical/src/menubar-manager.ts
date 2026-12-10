@@ -188,16 +188,20 @@ export class MenuBarManager {
       settings,
     });
 
-    const payloadJson = JSON.stringify(payload);
-    if (payloadJson !== this.lastPayloadJson) {
-      this.lastPayloadJson = payloadJson;
-      pushTray(payload);
-    }
-
     const isFocusActive = isFocusFilterActive();
     const silencedCalendars = isFocusActive
       ? getSilencedCalendars(payload.calendars, this.cachedAccounts)
       : [];
+
+    // The popover draws the agenda in this process and cannot read the filter, so the
+    // resolved set rides along rather than the raw filter: one resolution, shared with the
+    // widget snapshot below, and no second copy of the predicate to keep in step.
+    const tray = { ...payload, isFocusActive, silencedCalendars };
+    const payloadJson = JSON.stringify(tray);
+    if (payloadJson !== this.lastPayloadJson) {
+      this.lastPayloadJson = payloadJson;
+      pushTray(tray);
+    }
 
     this.refreshWidgets({
       events: payload.events,

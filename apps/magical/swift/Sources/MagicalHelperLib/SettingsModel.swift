@@ -97,10 +97,29 @@ public final class SettingsModel: ObservableObject {
 
     // MARK: - Focus Filter
 
-    /// Read aloud in Settings → Notifications. Written by `FocusFilterController` as the
-    /// filter changes rather than pushed from the main process, which knows the filter only
-    /// through the helper's `focusFilter.changed` event.
+    /// Read aloud in Settings → Notifications, from the state main pushed.
+    ///
+    /// Main reads `focus-filter.json` and owns the filter, so the counts arrive over the pipe
+    /// and only the wording is decided here. The strings stay in the String Catalog rather
+    /// than crossing the process boundary as English.
     @Published public var focusFilterStatus = String(localized: "Inactive (All calendars active)")
+
+    /// Re-renders the status from what main last reported.
+    public func updateFocusFilter(_ json: [String: Any]) {
+        let isActive = json["isActive"] as? Bool ?? false
+        let accountCount = json["accountCount"] as? Int ?? 0
+        let preventAccess = json["preventAccess"] as? Bool ?? false
+
+        if !isActive {
+            focusFilterStatus = String(localized: "Inactive (All calendars active)")
+        } else if preventAccess {
+            focusFilterStatus =
+                String(localized: "Active: \(accountCount) accounts visible (others hidden)")
+        } else {
+            focusFilterStatus =
+                String(localized: "Active: \(accountCount) accounts active (others silenced)")
+        }
+    }
 
     // MARK: - Accounts & Calendars
 

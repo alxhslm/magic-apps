@@ -1,8 +1,25 @@
+import * as path from 'node:path';
+
+import { app } from 'electron';
+
+import { readFocusFilterFile, watchFocusFilterNotification } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
+
 import type { CalendarAccount } from './accounts.js';
 import { resolveCanonicalCalendarId, resolvePrimaryEmail } from './calendars.js';
+import { focusNotificationSource } from './native-addon.js';
+import { appGroupContainerPath } from './native-widgets.js';
 
 const log = createLogger('FocusFilter');
+
+/**
+ * The name `MagicalAppIntents.appex` posts after it rewrites `focus-filter.json`.
+ *
+ * It carries no payload: a sandboxed process cannot deliver a `userInfo` dictionary over
+ * `DistributedNotificationCenter`, so the name is the whole signal and the file is the
+ * state.
+ */
+const FOCUS_NOTIFICATION = 'com.alexhaslam.magical.focusFilterChanged';
 
 /**
  * focus-filter-manager.ts
@@ -39,6 +56,90 @@ export interface FocusFilterState {
 }
 
 export type FocusFilterChangeCallback = (filter: FocusFilterState | null) => void;
+
+/** The string entries of a JSON array, ignoring anything that is not one. */
+function strings(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [];
+}
+
+/**
+ * Where the extension may have written the filter, most specific first.
+ *
+ * The App Group container is where it writes now, and is null on an unsigned build and in
+ * a demo, since the container is keyed to the bundle rather than to `--profile`. The
+ * userData copy is the pre-group location, read so an existing filter survives the
+ * upgrade, and it is also what a demo and a custom profile fall back to.
+ */
+function focusFilterPaths(): (string | null)[] {
+  const group = appGroupContainerPath();
+  return [
+    group ? path.join(group, 'focus-filter.json') : null,
+    path.join(app.getPath('userData'), 'focus-filter.json'),
+  ];
+}
+
+/**
+ * Turns the extension's file into the filter this process holds.
+ *
+ * The stored Focus names accounts and calendars, and an account removed since leaves both
+ * pointing at nothing. A filter that named only that account would silence every account
+ * that remains, so its entries go. An empty `liveAccountIds` is "not known yet" rather
+ * than "all removed", and prunes nothing.
+ *
+ * A calendar key is `<accountId>|<calendarId>`, so it is pruned on the half before the
+ * separator. A key with no separator names no account and is kept.
+ */
+export function focusFilterFromFile(
+  json: Record<string, unknown> | null,
+  liveAccountIds: readonly string[],
+): FocusFilterState | null {
+  const accounts = strings(json?.activeAccounts);
+  const calendars = strings(json?.activeCalendars);
+  const live = new Set(liveAccountIds);
+
+  const keptAccounts = live.size > 0 ? accounts.filter((id) => live.has(id)) : accounts;
+  const keptCalendars =
+    live.size > 0
+      ? calendars.filter((entry) => {
+          const separator = entry.indexOf('|');
+          return separator < 0 || live.has(entry.slice(0, separator));
+        })
+      : calendars;
+
+  const dropped = accounts.length - keptAccounts.length + (calendars.length - keptCalendars.length);
+  if (dropped > 0) log.info(`Dropped ${dropped} filter entries naming removed accounts`);
+
+  return keptAccounts.length + keptCalendars.length > 0
+    ? {
+        activeAccounts: keptAccounts,
+        activeCalendars: keptCalendars,
+        preventAccess: json?.preventAccess === true,
+      }
+    : null;
+}
+
+/** Reads the filter the extension last wrote, prunes it, and applies it. */
+export function reloadFocusFilter(liveAccountIds: readonly string[]): void {
+  setFocusFilter(focusFilterFromFile(readFocusFilterFile(focusFilterPaths()), liveAccountIds));
+}
+
+/**
+ * Reads the filter now, then again whenever the extension says it has rewritten it.
+ *
+ * Watching starts before the first read because the read is idempotent and the other order
+ * has a window in it: a Focus that changed between the two would be missed until the next
+ * transition.
+ *
+ * Called once at launch. `getLiveAccountIds` is a callback because the account list is not
+ * final when this runs and changes afterwards.
+ */
+export function startFocusFilterWatcher(getLiveAccountIds: () => readonly string[]): void {
+  const source = focusNotificationSource() ?? {};
+  watchFocusFilterNotification(source, FOCUS_NOTIFICATION, () => {
+    reloadFocusFilter(getLiveAccountIds());
+  });
+  reloadFocusFilter(getLiveAccountIds());
+}
 
 let currentFilter: FocusFilterState | null = null;
 const listeners = new Set<FocusFilterChangeCallback>();
@@ -212,23 +313,4 @@ export function isAccountDisabledByFocus(
   if (!currentFilter?.preventAccess) return false;
   if (account.id === activeAccountId) return false;
   return isAccountSilencedByFocus(account);
-}
-
-/**
- * Reads a `focusFilter.changed` event from the helper.
- *
- * Returns whether the event was ours, so the caller can go on trying other handlers.
- */
-export function handleFocusFilterEvent(method: string, params: Record<string, unknown>): boolean {
-  if (method !== 'focusFilter.changed') return false;
-
-  const strings = (value: unknown): string[] =>
-    Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [];
-
-  setFocusFilter({
-    activeAccounts: strings(params.activeAccounts),
-    activeCalendars: strings(params.activeCalendars),
-    preventAccess: params.preventAccess === true,
-  });
-  return true;
 }

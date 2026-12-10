@@ -362,12 +362,20 @@ public final class TrayModel: ObservableObject {
         didSet { invalidateCaches() }
     }
 
-    /// Bumped by `FocusFilterController` when the active Focus filter changes.
+    /// What the active Focus filter silences, each keyed by account and calendar.
     ///
-    /// The filter itself is held there. The popover reads it through this model, and SwiftUI
-    /// redraws on a change to the object it observes, not on a change to whatever that
-    /// object's properties consult.
-    @Published public var focusFilterRevision: Int = 0 {
+    /// Main reads `focus-filter.json` and owns the filter; this process draws the agenda, so
+    /// the resolved set arrives in `tray.update` rather than being read here. Main resolves
+    /// it once and hands the same set to the widget snapshot.
+    @Published public var silencedByFocus: Set<CalendarRef> = [] {
+        didSet { invalidateCaches() }
+    }
+
+    /// Whether a Focus filter is holding anything back at all.
+    ///
+    /// Kept apart from the set because a filter can be active and silence nothing this
+    /// account has, which is the difference between a filled filter glyph and an empty one.
+    @Published public var isFocusActive: Bool = false {
         didSet { invalidateCaches() }
     }
 
@@ -496,6 +504,21 @@ public final class TrayModel: ObservableObject {
                 )
             }
         }
+        // Absent means this push did not carry the filter, which is the case for the
+        // filter-only update that follows a calendar toggle.
+        if let focusActive = params["isFocusActive"] as? Bool, focusActive != isFocusActive {
+            isFocusActive = focusActive
+        }
+        if let silenced = params["silencedCalendars"] as? [[String: Any]] {
+            let parsed: Set<CalendarRef> = Set(silenced.compactMap { entry in
+                guard let accountId = entry["accountId"] as? String,
+                      let calendarId = entry["calendarId"] as? String else { return nil }
+                return CalendarRef(accountId: accountId, calendarId: calendarId)
+            })
+            if parsed != silencedByFocus {
+                silencedByFocus = parsed
+            }
+        }
         if let rawEvents = params["events"] as? [[String: Any]] {
             // Validate timestamps are within the plausible calendar century span (1900–2100)
             let minDate = Date(timeIntervalSince1970: -2_208_988_800) // 1900-01-01
@@ -584,7 +607,7 @@ public final class TrayModel: ObservableObject {
     /// the filled filter glyph, which is the only thing on the popover that says the
     /// agenda is not the whole day.
     public var isFilteringCalendars: Bool {
-        !disabledCalendars.isEmpty || FocusFilterController.shared.isFilterActive
+        !disabledCalendars.isEmpty || isFocusActive
     }
 
     /// Whether the user's own filter is holding something back, which is the only part
@@ -629,13 +652,12 @@ public final class TrayModel: ObservableObject {
     /// every account, so an id looked up across the whole list finds whichever account
     /// happens to come first and answers for that one.
     ///
-    /// Kept apart from `disabledCalendarIds` rather than folded into it. That set is the
+    /// Kept apart from `disabledCalendars` rather than folded into it. That set is the
     /// user's own filter and is persisted by the main process, so a Focus writing into it
     /// would edit a choice the user made and not give it back when the Focus ended.
     public func isSilencedByFocus(_ calendar: TrayCalendarItem) -> Bool {
-        FocusFilterController.shared.isSilenced(
-            calendarId: calendar.id,
-            accountId: calendar.accountId
+        silencedByFocus.contains(
+            CalendarRef(accountId: calendar.accountId, calendarId: calendar.id)
         )
     }
 
@@ -646,7 +668,7 @@ public final class TrayModel: ObservableObject {
     private func isSilencedByFocus(_ event: TrayEvent) -> Bool {
         guard !event.calendarIds.isEmpty else { return false }
         return event.calendarIds.allSatisfy {
-            FocusFilterController.shared.isSilenced(calendarId: $0, accountId: event.accountId)
+            silencedByFocus.contains(CalendarRef(accountId: event.accountId, calendarId: $0))
         }
     }
 
