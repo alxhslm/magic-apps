@@ -113,6 +113,14 @@ struct GeneralTab: View {
 
             Divider()
 
+            DefaultReaderRow(
+                appName: "Magical",
+                summary: "Calendar feed links (webcal://, ical://)",
+                isDefault: model.handlesDefaultReader
+            ) {
+                model.claimDefaultReader()
+            }
+
             Section("Calendar Files") {
                 Text(
                     "To open .ics invitations in Magical, right-click any .ics file in Finder, choose Get Info, pick Magical under Open With, then press Change All."

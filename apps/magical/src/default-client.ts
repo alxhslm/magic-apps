@@ -26,7 +26,7 @@ export interface DefaultClientSettingsStore {
 const FEED_SCHEMES = ['webcal', 'ical'] as const;
 
 /** Whether Magical opens both feed schemes today. */
-function holdsFeedSchemes(): boolean {
+export function holdsDefaultReader(): boolean {
   return FEED_SCHEMES.every((scheme) => {
     try {
       return app.isDefaultProtocolClient(scheme);
@@ -38,7 +38,7 @@ function holdsFeedSchemes(): boolean {
 }
 
 /** Claims both feed schemes. Returns whether macOS took every one. */
-function claimFeedSchemes(): boolean {
+export function claimDefaultReader(): boolean {
   const claimed = FEED_SCHEMES.map((scheme) => {
     try {
       if (app.isDefaultProtocolClient(scheme)) return true;
@@ -78,7 +78,7 @@ export async function promptSetAsDefault(parentWindow: BaseWindow | null): Promi
           title: uiString('dialog.defaultCalendar.title'),
         });
 
-  if (holdsFeedSchemes()) {
+  if (holdsDefaultReader()) {
     await say(
       'info',
       uiString('dialog.defaultCalendar.alreadyDefault.message'),
@@ -87,7 +87,7 @@ export async function promptSetAsDefault(parentWindow: BaseWindow | null): Promi
     return;
   }
 
-  const claimed = claimFeedSchemes();
+  const claimed = claimDefaultReader();
   await say(
     claimed ? 'info' : 'warning',
     claimed
@@ -113,7 +113,7 @@ export async function offerToBecomeDefault(
   settingsStore: DefaultClientSettingsStore,
 ): Promise<void> {
   if (!settingsStore.loadSettings().askAboutDefaultCalendarApp) return;
-  if (holdsFeedSchemes()) return;
+  if (holdsDefaultReader()) return;
 
   const parent = parentWindow && !parentWindow.isDestroyed() ? parentWindow : null;
   const options = {
@@ -134,6 +134,6 @@ export async function offerToBecomeDefault(
     ? await dialog.showMessageBox(parent, options)
     : await dialog.showMessageBox(options);
 
-  if (response === 0) claimFeedSchemes();
+  if (response === 0) claimDefaultReader();
   else if (response === 2) settingsStore.saveSetting('askAboutDefaultCalendarApp', false);
 }

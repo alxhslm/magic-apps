@@ -117,6 +117,16 @@ struct GeneralTab: View {
 
             Toggle("Always open calls in the browser", isOn: $model.alwaysJoinInBrowser)
                 .help("Zoom and Teams calls open in their desktop apps by default. Turn this on if you are signed in to the meeting's account in a browser rather than in the desktop app.")
+
+            Divider()
+
+            DefaultReaderRow(
+                appName: "Magimail",
+                summary: "Email links (mailto:)",
+                isDefault: model.handlesDefaultReader
+            ) {
+                model.claimDefaultReader()
+            }
         }
     }
 }

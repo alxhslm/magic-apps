@@ -193,6 +193,19 @@ public final class SettingsModel: ObservableObject {
 
     @Published public var appVersion: String = ""
 
+    // MARK: - Default reader
+
+    /// Whether Magical holds the reader claim today, pushed from main.
+    ///
+    /// Electron answers this with `isDefaultProtocolClient`, so nothing here asks
+    /// LaunchServices and the row never names another app: only the boolean crosses.
+    @Published public var handlesDefaultReader = false
+
+    /// Asks main to claim, which answers by pushing the new state back.
+    public func claimDefaultReader() {
+        transport?.sendEvent(method: "settings.changed", params: ["key": "claimDefaultReader", "value": true])
+    }
+
     /// Set while the main process is writing its own state in, so replaying it
     /// does not echo every value straight back as a user edit.
     private var suppressEvents = false
@@ -201,6 +214,9 @@ public final class SettingsModel: ObservableObject {
         suppressEvents = true
         defer { suppressEvents = false }
 
+        if let v = dict["handlesDefaultReader"] as? Bool {
+            handlesDefaultReader = v
+        }
         if let v = dict["theme"] as? String {
             theme = v
         }

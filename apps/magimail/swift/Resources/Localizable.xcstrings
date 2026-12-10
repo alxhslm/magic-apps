@@ -4,6 +4,9 @@
     "%@ (%@)": {
       "extractionState": "manual"
     },
+    "%@ is not the default reader": {
+      "extractionState": "manual"
+    },
     "%@ is the default reader": {
       "extractionState": "manual"
     },
@@ -126,6 +129,9 @@
     "Dark": {
       "extractionState": "manual"
     },
+    "Default Reader": {
+      "extractionState": "manual"
+    },
     "Delete": {
       "extractionState": "manual"
     },
@@ -246,9 +252,6 @@
     "No accounts configured": {
       "extractionState": "manual"
     },
-    "No default reader": {
-      "extractionState": "manual"
-    },
     "No unread messages": {
       "extractionState": "manual"
     },
@@ -268,9 +271,6 @@
       "extractionState": "manual"
     },
     "On power adapter:": {
-      "extractionState": "manual"
-    },
-    "Only the installed app can be the default reader": {
       "extractionState": "manual"
     },
     "Open Focus Settings…": {

@@ -162,8 +162,8 @@ import { chooseComposeAccount, setAccountPickerSettingsStore } from './account-p
 import { handleShareUrl } from './share-handler.js';
 
 import { ThemeManager } from './theme-manager.js';
-import { DefaultClientManager } from './default-client.js';
-import { openSettingsWindow } from './settings.js';
+import { DefaultClientManager, setDefaultClientManager } from './default-client.js';
+import { openSettingsWindow, pushDefaultReaderState } from './settings.js';
 import { buildWidgetCache, writeWidgetCache } from './widget-cache.js';
 import { syncExtensionLogs } from './extension-logs.js';
 import { handleCollectDiagnostics } from './diagnostics.js';
@@ -1274,6 +1274,7 @@ if (!hasLock) {
     // 1. Initialize Managers
     themeManager = new ThemeManager();
     defaultClientManager = new DefaultClientManager();
+    setDefaultClientManager(defaultClientManager);
 
     // The free-function modules read settings through an injected store rather
     // than reaching for the file themselves; wired once here, before any of
@@ -1313,6 +1314,14 @@ if (!hasLock) {
       if (method === 'settings.changed') {
         const key = params.key as string;
         const value = params.value;
+        if (key === 'claimDefaultReader') {
+          // Settings → General, the row's button. The row is redrawn from the push below
+          // rather than assuming the claim took.
+          const claimed = defaultClientManager?.setAsDefault() ?? false;
+          log.info(`Claiming mailto: from Settings: ${claimed ? 'ok' : 'refused'}`);
+          pushDefaultReaderState();
+          return;
+        }
         if (key === 'theme') {
           themeManager?.setTheme(value as 'system' | 'light' | 'dark');
           updateApplicationMenu(preloadPath);

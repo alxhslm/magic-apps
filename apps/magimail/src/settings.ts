@@ -3,6 +3,7 @@ import { getAllChromiumProfiles, getDefaultBrowser, SUPPORTED_BROWSERS } from '@
 import { createLogger } from '@magic-apps/core/logger';
 import { sendToHelper } from './swift-helper.js';
 import { loadSettings } from './settings-store.js';
+import { isDefaultReader } from './default-client.js';
 
 /** Every browser we can launch ourselves, which is not the same as one we have profiles for. */
 const CHOOSABLE_BROWSERS = SUPPORTED_BROWSERS.filter((b) => b.id !== 'system').map((b) => ({
@@ -19,11 +20,20 @@ export function openSettingsWindow(pane?: string, accounts?: unknown[]): void {
   log.info(`Opening the settings window, pane=${pane ?? 'default'}`);
   sendToHelper('settings.show', {
     pane,
-    settings,
+    // `handlesDefaultReader` is not a stored setting: it is Electron's answer to a question the
+    // Settings window cannot ask itself, carried in the same push.
+    settings: { ...settings, handlesDefaultReader: isDefaultReader() },
     accounts: accounts ?? [],
     browserProfiles: getAllChromiumProfiles(),
     defaultBrowser: getDefaultBrowser(),
     browsers: CHOOSABLE_BROWSERS,
     appVersion: app.getVersion(),
+  });
+}
+
+/** Pushes the claim state to an open Settings window, after a claim changed it. */
+export function pushDefaultReaderState(): void {
+  sendToHelper('settings.update', {
+    settings: { handlesDefaultReader: isDefaultReader() },
   });
 }

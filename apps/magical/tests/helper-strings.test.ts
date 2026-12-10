@@ -44,9 +44,9 @@ describe('apps/magical helper String Catalog', () => {
         'Sign in required',
         'Remove Account',
         'Use %@',
-        'Only the installed app can be the default reader',
         '%@ is the default reader',
-        'No default reader',
+        '%@ is not the default reader',
+        'Default Reader',
       ]),
     );
   });
