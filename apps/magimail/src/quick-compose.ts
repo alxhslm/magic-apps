@@ -45,6 +45,7 @@ export async function openQuickCompose({
     account.partition,
     undefined,
     themeManager ?? undefined,
+    accountsManager.getAccounts(),
   );
   win.setTitle(uiString('window.compose.accountTitle', { account: account.name }));
   win.once('ready-to-show', () => {

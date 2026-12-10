@@ -16,6 +16,7 @@ import {
   UnreadCountStore,
 } from '../src/mailbox/unread-count-store.js';
 import { makeFakeSettingsStore } from './helpers/fake-settings-store.js';
+import { makeFakeAccounts } from './helpers/fake-accounts.js';
 import type { NotificationCategory } from '../src/constants.js';
 import type { ThreadActionDriver } from '../src/thread-actions/index.js';
 import type { ViewStub } from './native-stubs.js';
@@ -116,7 +117,12 @@ describe('AccountsManager', () => {
     logWarn.mockClear();
     mockWin = new BaseWindow();
     settingsStore = makeFakeSettingsStore();
-    accountsManager = new AccountsManager(mockWin, '/path/to/preload.js', settingsStore);
+    accountsManager = new AccountsManager(
+      mockWin,
+      '/path/to/preload.js',
+      settingsStore,
+      makeFakeAccounts(),
+    );
     accountsManager.initialize();
   });
 
@@ -197,7 +203,12 @@ describe('AccountsManager', () => {
     fs.writeFileSync(keepFile, JSON.stringify({ seenIds: ['msg-keep'] }));
     fs.writeFileSync(orphanFile, JSON.stringify({ seenIds: ['msg-orphan'] }));
 
-    const manager = new AccountsManager(mockWin, '/path/to/preload.js', makeFakeSettingsStore());
+    const manager = new AccountsManager(
+      mockWin,
+      '/path/to/preload.js',
+      makeFakeSettingsStore(),
+      makeFakeAccounts(),
+    );
     manager.initialize();
 
     expect(fs.existsSync(keepFile)).toBe(true);
@@ -260,7 +271,12 @@ describe('AccountsManager', () => {
     settingsStore.saveSetting('lastActiveAccountId', 'orphaned_123');
     expect(settingsStore.loadSettings().lastActiveAccountId).toBe('orphaned_123');
 
-    const freshManager = new AccountsManager(new BaseWindow(), '/preload.js', settingsStore);
+    const freshManager = new AccountsManager(
+      new BaseWindow(),
+      '/preload.js',
+      settingsStore,
+      makeFakeAccounts(),
+    );
     freshManager.initialize();
     expect(settingsStore.loadSettings().lastActiveAccountId).toBe('account_personal');
   });
@@ -493,6 +509,7 @@ describe('AccountsManager', () => {
       new BaseWindow(),
       '/path/to/preload.js',
       makeFakeSettingsStore(),
+      makeFakeAccounts(),
     );
     coldManager.setInitialAccountId('account_personal', {
       threadId: 'msg_cold_1',
@@ -518,6 +535,7 @@ describe('AccountsManager', () => {
       new BaseWindow(),
       '/path/to/preload.js',
       makeFakeSettingsStore(),
+      makeFakeAccounts(),
     );
     coldManager.setInitialAccountId('account_personal', {
       threadId: 'msg_cold_1',
@@ -545,6 +563,7 @@ describe('AccountsManager', () => {
       new BaseWindow(),
       '/path/to/preload.js',
       makeFakeSettingsStore(),
+      makeFakeAccounts(),
     );
     coldManager.setInitialAccountId('account_deleted', {
       threadId: 'msg_cold_1',
@@ -1221,6 +1240,7 @@ describe('the verdict performThreadAction reports', () => {
       new BaseWindow(),
       '/path/to/preload.js',
       makeFakeSettingsStore(),
+      makeFakeAccounts(),
       undefined,
       {
         perform,
@@ -1267,7 +1287,12 @@ describe('action diagnostics', () => {
 
   beforeEach(() => {
     viewHooks.onViewCreated = undefined;
-    manager = new AccountsManager(new BaseWindow(), '/path/to/preload.js', makeFakeSettingsStore());
+    manager = new AccountsManager(
+      new BaseWindow(),
+      '/path/to/preload.js',
+      makeFakeSettingsStore(),
+      makeFakeAccounts(),
+    );
     manager.initialize();
   });
 
@@ -1481,7 +1506,12 @@ describe('holding triage while the view is busy', () => {
   let manager: AccountsManager;
 
   beforeEach(() => {
-    manager = new AccountsManager(new BaseWindow(), '/path/to/preload.js', makeFakeSettingsStore());
+    manager = new AccountsManager(
+      new BaseWindow(),
+      '/path/to/preload.js',
+      makeFakeSettingsStore(),
+      makeFakeAccounts(),
+    );
     manager.initialize();
   });
 
@@ -1621,7 +1651,12 @@ describe('holding triage while the view is busy', () => {
 describe('releasing account views on teardown', () => {
   it('releases the views when the window has gone, without touching its contentView', () => {
     const win = new BaseWindow();
-    const manager = new AccountsManager(win, '/path/to/preload.js', makeFakeSettingsStore());
+    const manager = new AccountsManager(
+      win,
+      '/path/to/preload.js',
+      makeFakeSettingsStore(),
+      makeFakeAccounts(),
+    );
     manager.initialize();
     const wc = manager.getActiveWebContentsView()!.webContents;
 
@@ -1639,7 +1674,12 @@ describe('calendar event source resolution', () => {
 
   beforeEach(() => {
     win = new BaseWindow();
-    manager = new AccountsManager(win, '/path/to/preload.js', makeFakeSettingsStore());
+    manager = new AccountsManager(
+      win,
+      '/path/to/preload.js',
+      makeFakeSettingsStore(),
+      makeFakeAccounts(),
+    );
     manager.initialize();
   });
 

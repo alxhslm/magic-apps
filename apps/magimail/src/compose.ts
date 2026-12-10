@@ -1,5 +1,5 @@
 import { openExternalUrl, unwrapRedirectors } from './links.js';
-import { loadAccounts } from './account-store.js';
+import type { AccountConfig } from '@magic-apps/core';
 import { BrowserWindow } from 'electron';
 import { GMAIL_COMPOSE_URL, DEFAULT_PARTITION } from './constants.js';
 import { createComposeWindowOptions, createThreadWindowOptions } from './window.js';
@@ -25,6 +25,7 @@ export function openDetachedComposeWindow(
   partitionName: string = DEFAULT_PARTITION,
   draftUrl?: string,
   themeManager?: import('./theme-manager.js').ThemeManager,
+  accounts?: AccountConfig[],
 ): BrowserWindow {
   const options = createComposeWindowOptions({
     preloadPath,
@@ -72,7 +73,7 @@ export function openDetachedComposeWindow(
     // go: the same browser, and the profile signed in as the same person.
     void openExternalUrl(unwrapRedirectors(url), {
       browser: settingsStore?.loadSettings().openLinksIn ?? 'system',
-      account: loadAccounts().find((a) => a.partition === partitionName),
+      account: accounts?.find((a) => a.partition === partitionName),
     });
     return { action: 'deny' };
   });
@@ -88,6 +89,7 @@ export function openDetachedThreadWindow(
   partitionName: string = DEFAULT_PARTITION,
   threadUrl: string,
   themeManager?: import('./theme-manager.js').ThemeManager,
+  accounts?: AccountConfig[],
 ): BrowserWindow {
   const options = createThreadWindowOptions({
     preloadPath,
@@ -117,7 +119,7 @@ export function openDetachedThreadWindow(
   // Compose links from within a thread open a compose pop-out
   threadWin.webContents.setWindowOpenHandler(({ url }) => {
     if (url.includes('view=cm')) {
-      openDetachedComposeWindow(preloadPath, partitionName, url, themeManager);
+      openDetachedComposeWindow(preloadPath, partitionName, url, themeManager, accounts);
       return { action: 'deny' };
     }
     if (
@@ -130,7 +132,7 @@ export function openDetachedThreadWindow(
     // go: the same browser, and the profile signed in as the same person.
     void openExternalUrl(unwrapRedirectors(url), {
       browser: settingsStore?.loadSettings().openLinksIn ?? 'system',
-      account: loadAccounts().find((a) => a.partition === partitionName),
+      account: accounts?.find((a) => a.partition === partitionName),
     });
     return { action: 'deny' };
   });

@@ -12,7 +12,6 @@ setComposeSettingsStore({ loadSettings: () => ({ openLinksIn: 'chrome' }) });
 const accounts = [
   { id: 'a1', partition: 'persist:one', browserProfile: 'Default', email: 'one@example.com' },
 ];
-vi.mock('../src/account-store.js', () => ({ loadAccounts: () => accounts }));
 
 vi.mock('../src/window.js', () => ({
   createComposeWindowOptions: () => ({}),
@@ -50,7 +49,7 @@ describe('links clicked in a pop-out', () => {
   });
 
   it('keeps Gmail and sign-in links inside the pop-out', () => {
-    openDetachedComposeWindow('/preload.js', 'persist:one');
+    openDetachedComposeWindow('/preload.js', 'persist:one', undefined, undefined, accounts);
 
     for (const url of [
       'https://mail.google.com/mail/u/0/#inbox',
@@ -62,7 +61,7 @@ describe('links clicked in a pop-out', () => {
   });
 
   it('routes regular links as the account that owns the pop-out', () => {
-    openDetachedComposeWindow('/preload.js', 'persist:one');
+    openDetachedComposeWindow('/preload.js', 'persist:one', undefined, undefined, accounts);
 
     expect(windowOpenHandler()({ url: 'https://app.notion.com/p/page' })).toEqual({
       action: 'deny',

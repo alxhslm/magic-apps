@@ -159,6 +159,7 @@ describe('openQuickCompose', () => {
       'persist:w',
       undefined,
       undefined,
+      ACCOUNTS,
     );
     expect(mgr.switchAccount).not.toHaveBeenCalled();
     expect(focusToField).toHaveBeenCalled();

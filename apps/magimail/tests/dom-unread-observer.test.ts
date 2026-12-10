@@ -4,6 +4,7 @@ import { BaseWindow } from 'electron';
 import { AccountsManager } from '../src/accounts-manager.js';
 import { AtomFeedPoller, type NotificationCategory } from '../src/atom-poller.js';
 import { makeFakeSettingsStore } from './helpers/fake-settings-store.js';
+import { makeFakeAccounts } from './helpers/fake-accounts.js';
 
 const TEST_USER_DATA = vi.hoisted(
   () => `/tmp/magimail-dom-unread-test-${process.pid}-${Date.now()}`,
@@ -58,21 +59,14 @@ describe('DOM unread observation and adaptive polling', () => {
 
   beforeEach(() => {
     settingsStore = makeObserverSettingsStore();
-    fs.mkdirSync(TEST_USER_DATA, { recursive: true });
-    const accountsData = [
-      {
-        id: 'account_personal',
-        name: 'Personal',
-        email: 'test@example.com',
-        color: '#4285f4',
-        partition: 'persist:magimail_personal',
-        unreadCount: 0,
-      },
-    ];
-    fs.writeFileSync(`${TEST_USER_DATA}/accounts.json`, JSON.stringify(accountsData));
 
     mainWindow = new BaseWindow();
-    accountsManager = new AccountsManager(mainWindow, '/mock/preload.js', settingsStore);
+    accountsManager = new AccountsManager(
+      mainWindow,
+      '/mock/preload.js',
+      settingsStore,
+      makeFakeAccounts(),
+    );
     accountsManager.bannerSettleDelayMs = 0;
     accountsManager.initialize();
   });
@@ -190,7 +184,12 @@ describe('DOM unread observation and adaptive polling', () => {
     const legacyStore = makeFakeSettingsStore({
       dismissedApiPrompts: ['account_personal_category_banner', 'other_prompt'],
     });
-    const newMgr = new AccountsManager(mainWindow, '/mock/preload.js', legacyStore);
+    const newMgr = new AccountsManager(
+      mainWindow,
+      '/mock/preload.js',
+      legacyStore,
+      makeFakeAccounts(),
+    );
     newMgr.initialize();
 
     expect(legacyStore.data.dismissedApiPrompts).toEqual(['other_prompt']);
@@ -339,31 +338,28 @@ describe('a sidebar count off screen', () => {
     ]);
 
   beforeEach(() => {
-    fs.mkdirSync(TEST_USER_DATA, { recursive: true });
-    fs.writeFileSync(
-      `${TEST_USER_DATA}/accounts.json`,
-      JSON.stringify([
+    mainWindow = new BaseWindow();
+    accountsManager = new AccountsManager(
+      mainWindow,
+      '/mock/preload.js',
+      settingsStore,
+      makeFakeAccounts([
         {
           id: 'account_personal',
           name: 'Personal',
-          email: 'test@example.com',
-          color: '#4285f4',
           partition: 'persist:magimail_personal',
+          color: '#4285f4',
           unreadCount: 0,
         },
         {
           id: 'account_work',
           name: 'Work',
-          email: 'work@example.com',
-          color: '#db4437',
           partition: 'persist:magimail_work',
+          color: '#db4437',
           unreadCount: 0,
         },
       ]),
     );
-
-    mainWindow = new BaseWindow();
-    accountsManager = new AccountsManager(mainWindow, '/mock/preload.js', settingsStore);
     accountsManager.bannerSettleDelayMs = 0;
     accountsManager.initialize();
   });

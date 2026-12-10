@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { BaseWindow } from 'electron';
 import { AccountsManager } from '../src/accounts-manager.js';
 import { makeFakeSettingsStore } from './helpers/fake-settings-store.js';
+import { makeFakeAccounts } from './helpers/fake-accounts.js';
 import { updateNativeToolbarAccounts } from '../src/native-toolbar.js';
 import { updateDockBadge } from '../src/dock.js';
 
@@ -18,22 +19,6 @@ vi.mock('../src/dock.js', () => ({
 }));
 
 vi.mock('../src/account-store.js', () => ({
-  loadAccounts: vi.fn().mockReturnValue([
-    {
-      id: 'account_personal',
-      name: 'Personal',
-      partition: 'persist:magimail_personal',
-      color: '#a855f7',
-      unreadCount: 0,
-    },
-    {
-      id: 'account_work',
-      name: 'Work',
-      partition: 'persist:magimail_work',
-      color: '#3b82f6',
-      unreadCount: 0,
-    },
-  ]),
   saveAccounts: vi.fn(),
   createNewAccount: vi.fn(),
 }));
@@ -67,7 +52,27 @@ describe('AccountsManager Focus Filter Integration', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockWindow = new BaseWindow();
-    accountsManager = new AccountsManager(mockWindow, '/mock/preload.js', makeFakeSettingsStore());
+    accountsManager = new AccountsManager(
+      mockWindow,
+      '/mock/preload.js',
+      makeFakeSettingsStore(),
+      makeFakeAccounts([
+        {
+          id: 'account_personal',
+          name: 'Personal',
+          partition: 'persist:magimail_personal',
+          color: '#a855f7',
+          unreadCount: 0,
+        },
+        {
+          id: 'account_work',
+          name: 'Work',
+          partition: 'persist:magimail_work',
+          color: '#3b82f6',
+          unreadCount: 0,
+        },
+      ]),
+    );
     accountsManager.initialize();
   });
 
