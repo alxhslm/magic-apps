@@ -158,7 +158,7 @@ popover repeatedly is not a way to hammer Gmail.
 
 The gear menu's **Refresh Inbox**, on ⌘R, is the way to force one. It calls `pollNow()` on every
 account, waits for them all, and then pushes `tray.messages` per account. That push is what makes the
-refresh visible: messages are otherwise pulled, with the helper asking through `tray.getMessages` as
+refresh visible: messages are otherwise pulled, with the popover asking through `tray.getMessages` as
 the popover opens, so a poll answered after that would sit in the main process until the popover was
 closed and reopened. `TrayModel.isRefreshing` disables the item while a poll is out, and any state
 arriving from Electron clears it, whether that is a changed unread count or a fresh message list.

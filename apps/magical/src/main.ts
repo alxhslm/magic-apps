@@ -42,6 +42,7 @@ import {
   openSettingsWindow,
   pushAccountsToSettings,
   pushCalendarsToSettings,
+  pushDefaultReaderState,
   pushSettingsToHelper,
 } from './settings.js';
 import { applyLaunchAtLogin, reconcileLaunchAtLogin } from './login-item.js';
@@ -94,7 +95,7 @@ import {
 } from './event-links.js';
 import { openExternalUrl, setLinksSettingsStore } from './links.js';
 import { onIcsFile, readIcsFile, watchForIcsFiles } from './ics-handler.js';
-import { offerToBecomeDefault, promptSetAsDefault } from './default-client.js';
+import { claimDefaultReader, offerToBecomeDefault, promptSetAsDefault } from './default-client.js';
 import { describeIcs, summariseIcs } from './ics-file.js';
 import type { IcsImportOutcome } from './ics-import.js';
 import type { WebcalSubscriptionOutcome } from './webcal-import.js';
@@ -877,6 +878,14 @@ function handleHelperEvent(method: string, params: Record<string, unknown>): voi
   if (method === 'settings.changed') {
     if (params.key === 'collectDiagnostics') {
       void handleCollectDiagnostics(mainWindow, accounts);
+      return;
+    }
+    if (params.key === 'claimDefaultReader') {
+      // Settings → General, the row's button. The row is redrawn from the push below rather
+      // than assuming the claim took.
+      const claimed = claimDefaultReader();
+      log.info(`Claiming webcal: and ical: from Settings: ${claimed ? 'ok' : 'refused'}`);
+      pushDefaultReaderState();
       return;
     }
     applySettingChange(String(params.key), params.value);

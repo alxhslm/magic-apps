@@ -3,6 +3,7 @@ import { getAllChromiumProfiles, getDefaultBrowser, SUPPORTED_BROWSERS } from '@
 import { createLogger } from '@magic-apps/core/logger';
 import { sendToHelper } from './swift-helper.js';
 import { loadSettings } from './settings-store.js';
+import { holdsDefaultReader } from './default-client.js';
 
 /** Every browser we can launch ourselves, which is not the same as one we have profiles for. */
 const CHOOSABLE_BROWSERS = SUPPORTED_BROWSERS.filter((b) => b.id !== 'system').map((b) => ({
@@ -33,7 +34,9 @@ export function openSettingsWindow(
   const { calendars } = buildSerializedCalendars(accounts.getAccounts(), events);
   sendToHelper('settings.show', {
     pane,
-    settings: loadSettings(),
+    // `handlesDefaultReader` is not a stored setting: it is Electron's answer to a question the
+    // Settings window cannot ask itself, carried in the same push.
+    settings: { ...loadSettings(), handlesDefaultReader: holdsDefaultReader() },
     accounts: accountPayload(accounts, needsSignIn),
     browserProfiles: getAllChromiumProfiles(),
     defaultBrowser: getDefaultBrowser(),
@@ -90,4 +93,11 @@ function accountPayload(accounts: AccountsManager, needsSignIn?: ReadonlySet<str
     // The profile menu names the profile this account would match, and cannot without it.
     email: a.email ?? '',
   }));
+}
+
+/** Pushes the claim state to an open Settings window, after a claim changed it. */
+export function pushDefaultReaderState(): void {
+  sendToHelper('settings.update', {
+    settings: { handlesDefaultReader: holdsDefaultReader() },
+  });
 }

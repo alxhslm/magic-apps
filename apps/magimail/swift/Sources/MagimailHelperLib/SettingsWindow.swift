@@ -86,7 +86,6 @@ struct GeneralTab: View {
     var body: some View {
         Form {
             Toggle("Launch Magimail at login", isOn: $model.launchAtLogin)
-                .onAppear { model.refreshHandlers() }
 
             Divider()
 
@@ -121,19 +120,12 @@ struct GeneralTab: View {
 
             Divider()
 
-            ForEach(model.handlerRows) { row in
-                DefaultHandlerRow(
-                    item: DefaultHandlerRow.Item(
-                        id: row.id,
-                        label: row.label,
-                        handler: row.handler,
-                        isClaimed: row.isMagimail
-                    ),
-                    appName: "Magimail",
-                    canClaim: model.canClaimDefaults
-                ) {
-                    model.claimHandler(row.target)
-                }
+            DefaultReaderRow(
+                appName: "Magimail",
+                summary: "Email links (mailto:)",
+                isDefault: model.handlesDefaultReader
+            ) {
+                model.claimDefaultReader()
             }
         }
     }

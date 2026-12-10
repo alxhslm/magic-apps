@@ -223,8 +223,8 @@ app does with the filter: which surfaces drop an excluded account, and which onl
 
 1. **The Swift binary is missing, or the helper crashes.** `isHelperAvailable()` returns `false` and
    `isHelperRunning()` gates every call site, so nothing throws. Nothing takes its place either: the
-   menu bar item, the settings window and notifications are absent for that run. Mail itself is
-   unaffected, because it lives entirely in the Chromium views and the mailbox poller.
+   settings window is absent for that run. Mail itself is unaffected, because it lives entirely in the
+   Chromium views and the mailbox poller, and the menu bar item and the banners are drawn by the app.
 2. **The widget snapshot is missing or unreadable.** `WidgetCache.load()` returns `.empty`, so a
    widget renders its "Open Magimail to sync" placeholder rather than failing to load. The 15-minute
    timeline policy keeps widgets refreshing even when the app is not running to poke them.

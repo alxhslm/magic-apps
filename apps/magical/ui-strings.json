@@ -1,7 +1,7 @@
 {
   "version": 1,
   "strings": {
-    "menu.setAsDefault": { "en": "Set Magical as Default for Calendar Files…" },
+    "menu.setAsDefault": { "en": "Set Magical as Default for Calendar Feeds…" },
     "menu.settings": { "en": "Settings…" },
     "menu.app.removeAllData": { "en": "Remove All App Data and Quit…" },
     "menu.file": { "en": "File" },
@@ -48,42 +48,27 @@
     "dialog.defaultCalendar.useMagical": { "en": "Use Magical" },
     "dialog.defaultCalendar.notNow": { "en": "Not Now" },
     "dialog.defaultCalendar.dontAskAgain": { "en": "Don't Ask Again" },
-    "dialog.defaultCalendar.question": { "en": "Open calendar files in Magical?" },
-    "dialog.defaultCalendar.explanationHandler": {
-      "en": "Invitations that arrive by email currently open in {handler}, which puts them in a calendar you may not work in."
-    },
-    "dialog.defaultCalendar.explanationNoHandler": {
-      "en": "Invitations that arrive by email would then open in the account you choose."
-    },
-    "dialog.defaultCalendar.couldNotRead.message": {
-      "en": "Magical could not read the current setting."
-    },
-    "dialog.defaultCalendar.couldNotRead.detail": {
-      "en": "The helper that talks to macOS is not running. Reopening Magical usually fixes it."
-    },
-    "dialog.defaultCalendar.devBuild.message": {
-      "en": "Only the installed Magical can be the default reader."
-    },
-    "dialog.defaultCalendar.devBuild.detail": {
-      "en": "This only works in the installed app, not a development build."
+    "dialog.defaultCalendar.question": { "en": "Open calendar feed links in Magical?" },
+    "dialog.defaultCalendar.detail": {
+      "en": "Links to webcal:// and ical:// feeds will open in Magical."
     },
     "dialog.defaultCalendar.alreadyDefault.message": {
-      "en": "Magical is already the default reader for calendar files."
+      "en": "Magical already opens calendar feed links."
     },
     "dialog.defaultCalendar.alreadyDefault.detail": {
-      "en": "Double-clicking a .ics invitation opens it here. To change that back, use Get Info on any .ics file in Finder."
+      "en": "Another app claiming webcal:// is the only way back."
     },
     "dialog.defaultCalendar.claimed.message": {
-      "en": "Magical is now the default reader for calendar files."
+      "en": "Magical now opens calendar feed links."
     },
     "dialog.defaultCalendar.claimed.detail": {
-      "en": "Double-clicking a .ics invitation will open it here. To change it back, use Get Info on any .ics file in Finder."
+      "en": "Links to webcal:// and ical:// feeds open here."
     },
     "dialog.defaultCalendar.refused.message": {
-      "en": "Magical could not be made the default reader."
+      "en": "Magical could not be made the feed handler."
     },
     "dialog.defaultCalendar.refused.detail": {
-      "en": "macOS refused the change. You can set it yourself with Get Info on any .ics file in Finder."
+      "en": "macOS refused the change."
     },
     "dialog.diagnosticsError.title": { "en": "Diagnostics Error" },
     "dialog.diagnosticsError.message": { "en": "Failed to collect diagnostic bundle" },

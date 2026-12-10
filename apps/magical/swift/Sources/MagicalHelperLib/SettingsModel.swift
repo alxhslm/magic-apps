@@ -193,49 +193,17 @@ public final class SettingsModel: ObservableObject {
 
     @Published public var appVersion: String = ""
 
-    // MARK: - Default handlers
+    // MARK: - Default reader
 
-    /// One row per type Magical can claim, read live from LaunchServices.
+    /// Whether Magical holds the reader claim today, pushed from main.
     ///
-    /// Not mirrored from `settings.json` like everything above it, because the answer is
-    /// not Magical's to remember: the user can change the handler in Finder at any time,
-    /// and a row showing what Magical last set would be a row that lies.
-    public struct HandlerRow: Identifiable {
-        public let target: String
-        public let label: String
-        /// The app that opens this type today, by its display name.
-        public let handler: String
-        public let isMagical: Bool
+    /// Electron answers this with `isDefaultProtocolClient`, so nothing here asks
+    /// LaunchServices and the row never names another app: only the boolean crosses.
+    @Published public var handlesDefaultReader = false
 
-        public var id: String {
-            target
-        }
-    }
-
-    @Published public var handlerRows: [HandlerRow] = []
-    /// False outside an app bundle, as under `pnpm dev`, where there is nothing to register.
-    @Published public var canClaimDefaults = false
-
-    /// Re-reads LaunchServices. Called when the window appears and after every claim.
-    public func refreshHandlers() {
-        let report = DefaultHandler.report()
-        canClaimDefaults = report["canClaim"] as? Bool ?? false
-        handlerRows = (report["handlers"] as? [[String: Any]] ?? []).map {
-            HandlerRow(
-                target: $0["target"] as? String ?? "",
-                label: $0["label"] as? String ?? "",
-                handler: $0["handler"] as? String ?? "",
-                isMagical: $0["isMagical"] as? Bool ?? false
-            )
-        }
-    }
-
-    /// Claims one type, then re-reads rather than assuming it worked.
-    public func claimHandler(_ target: String) {
-        guard let parsed = DefaultHandler.Target(rawValue: target) else { return }
-        DefaultHandler.claim(parsed) { [weak self] _ in
-            self?.refreshHandlers()
-        }
+    /// Asks main to claim, which answers by pushing the new state back.
+    public func claimDefaultReader() {
+        transport?.sendEvent(method: "settings.changed", params: ["key": "claimDefaultReader", "value": true])
     }
 
     /// Set while the main process is writing its own state in, so replaying it
@@ -246,6 +214,9 @@ public final class SettingsModel: ObservableObject {
         suppressEvents = true
         defer { suppressEvents = false }
 
+        if let v = dict["handlesDefaultReader"] as? Bool {
+            handlesDefaultReader = v
+        }
         if let v = dict["theme"] as? String {
             theme = v
         }

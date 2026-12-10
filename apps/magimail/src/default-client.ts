@@ -7,6 +7,23 @@ import { uiString } from './strings.js';
 
 const log = createLogger('DefaultClient');
 
+/**
+ * The manager `main.ts` built, for the Settings window to ask about the claim.
+ *
+ * Registered rather than imported, so the settings module does not construct a second one and
+ * read a different preference file.
+ */
+let manager: DefaultClientManager | null = null;
+
+export function setDefaultClientManager(next: DefaultClientManager): void {
+  manager = next;
+}
+
+/** Whether Magimail opens `mailto:` links today. False before the manager exists. */
+export function isDefaultReader(): boolean {
+  return manager?.isDefault() ?? false;
+}
+
 export class DefaultClientManager {
   private configPath: string;
 

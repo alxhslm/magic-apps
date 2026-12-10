@@ -292,8 +292,9 @@ worse than none.
 
 ## Swift helper
 
-The helper is a separate native binary (`apps/magical/swift/`) that owns the settings window and reads
-the Focus filter. The menu bar and the banners belong to main, not to it.
+The helper is a separate native binary (`apps/magical/swift/`) that owns the settings window and the
+Focus filter state, and nothing else. The menu bar, the banners, the widget reloads and the default
+claims all belong to the app process.
 
 - **The helper talks to the Electron main process over newline-delimited JSON-RPC** on
   `stdin`/`stdout` (`SuiteRPC`).

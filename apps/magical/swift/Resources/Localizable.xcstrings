@@ -1,6 +1,9 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ is not the default reader": {
+      "extractionState": "manual"
+    },
     "%@ is the default reader": {
       "extractionState": "manual"
     },
@@ -121,7 +124,7 @@
     "Calendar access blocked": {
       "extractionState": "manual"
     },
-    "Calendar files (.ics)": {
+    "Calendar feed links (webcal://, ical://)": {
       "extractionState": "manual"
     },
     "Cancel": {
@@ -160,6 +163,9 @@
       "extractionState": "manual"
     },
     "Day of month": {
+      "extractionState": "manual"
+    },
+    "Default Reader": {
       "extractionState": "manual"
     },
     "Delete": {
@@ -368,9 +374,6 @@
     "No calendars available": {
       "extractionState": "manual"
     },
-    "No default reader": {
-      "extractionState": "manual"
-    },
     "No events scheduled": {
       "extractionState": "manual"
     },
@@ -399,9 +402,6 @@
       "extractionState": "manual"
     },
     "Offline": {
-      "extractionState": "manual"
-    },
-    "Only the installed app can be the default reader": {
       "extractionState": "manual"
     },
     "Open Calendar": {
@@ -513,6 +513,9 @@
       "extractionState": "manual"
     },
     "Theme:": {
+      "extractionState": "manual"
+    },
+    "To open .ics invitations in Magical, right-click any .ics file in Finder, choose Get Info, pick Magical under Open With, then press Change All.": {
       "extractionState": "manual"
     },
     "Transparent background": {

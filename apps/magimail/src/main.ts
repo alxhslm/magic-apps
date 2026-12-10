@@ -162,8 +162,8 @@ import { chooseComposeAccount, setAccountPickerSettingsStore } from './account-p
 import { handleShareUrl } from './share-handler.js';
 
 import { ThemeManager } from './theme-manager.js';
-import { DefaultClientManager } from './default-client.js';
-import { openSettingsWindow } from './settings.js';
+import { DefaultClientManager, setDefaultClientManager } from './default-client.js';
+import { openSettingsWindow, pushDefaultReaderState } from './settings.js';
 import { buildWidgetCache, writeWidgetCache } from './widget-cache.js';
 import { syncExtensionLogs } from './extension-logs.js';
 import { handleCollectDiagnostics } from './diagnostics.js';
@@ -543,13 +543,12 @@ function updateApplicationMenu(preloadPath: string, isThreadSelected?: boolean):
   Menu.setApplicationMenu(menu);
 }
 
-// Register default protocol handlers. Without `magimail://`, every widget tap,
-// notification click and Share extension hand-off stops working at once, and
-// the report is "the widget does nothing".
+// Register the app's own deep-link scheme. Without `magimail://`, every widget tap,
+// notification click and Share extension hand-off stops working at once, and the report is
+// "the widget does nothing". Nothing else claims the scheme, so it needs no prompt.
+// `mailto:` is the opposite case: Mail holds it, so taking it is the user's decision and
+// `default-client.ts` asks for it.
 try {
-  if (!app.isDefaultProtocolClient('mailto') && !app.setAsDefaultProtocolClient('mailto')) {
-    log.warn('macOS refused the mailto: claim; links will open in another client');
-  }
   if (!app.isDefaultProtocolClient('magimail') && !app.setAsDefaultProtocolClient('magimail')) {
     log.error('macOS refused the magimail: claim; deep links and widgets will not reach the app');
   }
@@ -1275,6 +1274,7 @@ if (!hasLock) {
     // 1. Initialize Managers
     themeManager = new ThemeManager();
     defaultClientManager = new DefaultClientManager();
+    setDefaultClientManager(defaultClientManager);
 
     // The free-function modules read settings through an injected store rather
     // than reaching for the file themselves; wired once here, before any of
@@ -1314,6 +1314,14 @@ if (!hasLock) {
       if (method === 'settings.changed') {
         const key = params.key as string;
         const value = params.value;
+        if (key === 'claimDefaultReader') {
+          // Settings → General, the row's button. The row is redrawn from the push below
+          // rather than assuming the claim took.
+          const claimed = defaultClientManager?.setAsDefault() ?? false;
+          log.info(`Claiming mailto: from Settings: ${claimed ? 'ok' : 'refused'}`);
+          pushDefaultReaderState();
+          return;
+        }
         if (key === 'theme') {
           themeManager?.setTheme(value as 'system' | 'light' | 'dark');
           updateApplicationMenu(preloadPath);

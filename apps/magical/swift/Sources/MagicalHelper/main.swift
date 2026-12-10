@@ -102,30 +102,6 @@ transport.onMessage { request in
             transport.sendResponse(id: id, result: "ok")
         }
 
-    // MARK: - Default handlers
-
-    case "defaults.query":
-        if let id = request.id {
-            transport.sendResponse(id: id, result: DefaultHandler.report())
-        }
-
-    case "defaults.claim":
-        let raw = request.params?.dict?["target"] as? String ?? ""
-        guard let target = DefaultHandler.Target(rawValue: raw) else {
-            if let id = request.id {
-                transport.sendResponse(id: id, error: "Unknown target \(raw)")
-            }
-            break
-        }
-        DefaultHandler.claim(target) { error in
-            // Reported as an event as well as a response: the settings window has to
-            // redraw its row whether the claim came from there or from the launch prompt.
-            transport.sendEvent(method: "defaults.changed", params: DefaultHandler.report())
-            if let id = request.id {
-                transport.sendResponse(id: id, result: ["ok": error == nil, "error": error ?? ""])
-            }
-        }
-
     case "accounts.update":
         let accounts = request.params?.dict?["accounts"] as? [[String: Any]] ?? []
         HelperLog.info("Accounts", "Accounts updated: \(accounts.count) account(s)")

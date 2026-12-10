@@ -21,8 +21,8 @@ Google Tasks is [`google-tasks.md`](google-tasks.md).
 
 ## How an action travels
 
-Three routes reach the main process. The tray RPC carries every press made on a surface the helper
-draws; a notification action and a `magical://` link arrive from outside it.
+Three routes reach the main process. The tray callbacks carry every press made on a surface the addon
+draws, in the app process; a notification action and a `magical://` link arrive from outside it.
 
 ```mermaid
 flowchart LR

@@ -29,7 +29,7 @@ Google Calendar instead of Gmail.
 | [`conference-links.md`](conference-links.md)         | Resolving a meeting URL, native schemes and the join controls                   |
 | [`widgets.md`](widgets.md)                           | The six widgets, the App Group snapshot, the calendar picker, links and build   |
 | [`deep-links.md`](deep-links.md)                     | `magical://` route taxonomy, event reveal, actions and search                   |
-| [`ics-import.md`](ics-import.md)                     | `open-file` queueing, the account picker, Google's pane and the default claim   |
+| [`ics-import.md`](ics-import.md)                     | `open-file` queueing, the account picker, Google's pane and being the default   |
 | [`focus-filters.md`](focus-filters.md)               | What a Focus silences, the App Intents extension and how it reaches the app     |
 
 Unbuilt work is specified in [`../../specs/magical/`](../../specs/magical/).
