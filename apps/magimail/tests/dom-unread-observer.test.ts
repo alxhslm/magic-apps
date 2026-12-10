@@ -87,8 +87,6 @@ vi.mock('electron', () => {
     BaseWindow: MockBaseWindow,
     WebContentsView: MockWebContentsView,
     webFrameMain: { fromId: vi.fn() },
-    // configureGoogleSession runs for real against this, so it carries every method the
-    // function calls rather than being an empty spy.
     session: {
       fromPartition: vi.fn().mockReturnValue({
         setUserAgent: vi.fn(),

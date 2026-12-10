@@ -1271,11 +1271,9 @@ if (!hasLock) {
 
     // Sanitize sessions
     configureGoogleSession(session.defaultSession);
-    for (const partition of [
-      DEFAULT_PARTITION,
-      'persist:magimail_personal',
-      'persist:magimail_work',
-    ]) {
+    // DEFAULT_PARTITION is `persist:magimail_personal`, so naming both would install the
+    // header listener on that partition twice.
+    for (const partition of [DEFAULT_PARTITION, 'persist:magimail_work']) {
       configureGoogleSession(session.fromPartition(partition));
     }
 

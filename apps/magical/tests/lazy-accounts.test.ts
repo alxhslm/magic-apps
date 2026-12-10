@@ -20,6 +20,34 @@ const DEFAULT_SUSPEND_DELAY_MS = 5 * 60 * 1000;
 
 const TEST_USER_DATA = vi.hoisted(() => `/tmp/magical-lazy-test-${process.pid}-${Date.now()}`);
 
+/**
+ * One session per partition name, so a test can assert what was configured on it.
+ *
+ * `session.fromPartition` is called by the calendar observers as well as by
+ * `configureGoogleSession`, so counting the calls proves nothing; asserting on the
+ * session object the partition handed out is what pins the configuration itself.
+ */
+const sessionFor = vi.hoisted(() => {
+  const sessions = new Map<string, Record<string, ReturnType<typeof vi.fn>>>();
+  const make = (name: string): Record<string, ReturnType<typeof vi.fn>> => {
+    const made: Record<string, ReturnType<typeof vi.fn>> = {
+      setUserAgent: vi.fn(),
+      setPermissionRequestHandler: vi.fn(),
+      setPermissionCheckHandler: vi.fn(),
+      clearStorageData: vi.fn().mockResolvedValue(undefined),
+      clearCache: vi.fn().mockResolvedValue(undefined),
+      webRequest: { onBeforeSendHeaders: vi.fn(), onBeforeRequest: vi.fn() },
+    };
+    sessions.set(name, made);
+    return made;
+  };
+  return {
+    get: (name: string) => sessions.get(name),
+    clear: () => sessions.clear(),
+    fromPartition: vi.fn((name: string) => sessions.get(name) ?? make(name)),
+  };
+});
+
 /** Every view the manager has constructed, in order, with its mock webContents. */
 const constructedViews = vi.hoisted(() => [] as MockView[]);
 
@@ -37,11 +65,6 @@ interface MockWebContents {
 interface MockView {
   webContents: MockWebContents;
 }
-
-vi.mock('@magic-apps/core', async () => {
-  const actual = await vi.importActual<typeof import('@magic-apps/core')>('@magic-apps/core');
-  return actual;
-});
 
 vi.mock('electron', () => {
   class MockWebContentsView {
@@ -120,24 +143,7 @@ vi.mock('electron', () => {
   return {
     BaseWindow: MockBaseWindow,
     WebContentsView: MockWebContentsView,
-    session: {
-      // configureGoogleSession runs for real here, so the partition must carry every
-      // method it calls, including the permission handlers it installs.
-      fromPartition: vi.fn().mockReturnValue({
-        setUserAgent: vi.fn(),
-        setPermissionRequestHandler: vi.fn(),
-        setPermissionCheckHandler: vi.fn(),
-        webRequest: { onBeforeSendHeaders: vi.fn(), onBeforeRequest: vi.fn() },
-        clearStorageData: vi.fn().mockResolvedValue(undefined),
-        clearCache: vi.fn().mockResolvedValue(undefined),
-      }),
-      defaultSession: {
-        setUserAgent: vi.fn(),
-        setPermissionRequestHandler: vi.fn(),
-        setPermissionCheckHandler: vi.fn(),
-        webRequest: { onBeforeSendHeaders: vi.fn(), onBeforeRequest: vi.fn() },
-      },
-    },
+    session: { fromPartition: sessionFor.fromPartition },
     app: { getPath: vi.fn().mockReturnValue(TEST_USER_DATA) },
     shell: { openExternal: vi.fn() },
     ipcMain: { on: vi.fn() },
@@ -189,7 +195,7 @@ describe('lazy account views in Magical', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     constructedViews.length = 0;
-    vi.mocked(session.fromPartition).mockClear();
+    sessionFor.clear();
     seedTwoAccounts();
     // Every test starts from "nothing remembered", so one test's choice is not the
     // next one's cold-start answer.
@@ -211,10 +217,9 @@ describe('lazy account views in Magical', () => {
   });
 
   it('configures the partition of every account, including unopened ones', () => {
-    const partitions = vi.mocked(session.fromPartition).mock.calls.map(([partition]) => partition);
-
-    expect(partitions).toContain('persist:magical_personal');
-    expect(partitions).toContain('persist:magical_work');
+    expect(sessionFor.get('persist:magical_personal')!.setUserAgent).toHaveBeenCalled();
+    expect(sessionFor.get('persist:magical_work')!.setUserAgent).toHaveBeenCalled();
+    expect(sessionFor.get('persist:magical_work')!.setPermissionRequestHandler).toHaveBeenCalled();
     expect(manager.isAccountLoaded(ACCOUNT_B)).toBe(false);
   });
 

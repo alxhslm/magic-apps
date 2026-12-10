@@ -96,10 +96,10 @@ re-imports the constants with and without a `process.versions.chrome` to check b
 ### Where the session comes from
 
 `configureGoogleSession` takes the `Session` to configure rather than resolving a partition name
-itself. Importing Electron's `session` at module scope would put a runtime Electron dependency in
-`packages/core`, and every consumer test would then need a package-level mock to stand in for it.
-The apps call `session.fromPartition(name)` and pass the result; core imports only the `Session`
-type, which erases at compile time.
+itself, so a test hands it a stub instead of mocking the module. Magimail passes
+`session.defaultSession` at startup and `session.fromPartition(name)` per account; Magical passes
+`session.fromPartition(name)`. Core imports only the `Session` type here, which erases at compile
+time.
 
 ### What is sent, and what is deliberately not
 

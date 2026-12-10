@@ -50,11 +50,6 @@ interface MockWebContentsViewCtor {
 
 const constructedViews = vi.hoisted(() => [] as MockView[]);
 
-vi.mock('@magic-apps/core', async () => {
-  const actual = await vi.importActual<typeof import('@magic-apps/core')>('@magic-apps/core');
-  return actual;
-});
-
 vi.mock('electron', () => {
   class MockWebContentsView {
     webContents: MockWebContents;
@@ -126,8 +121,6 @@ vi.mock('electron', () => {
     BaseWindow: MockBaseWindow,
     WebContentsView: MockWebContentsView as unknown as MockWebContentsViewCtor,
     session: {
-      // configureGoogleSession runs for real against this, so a partition carries every
-      // method it calls, permission handlers included.
       fromPartition: vi.fn().mockReturnValue({
         setUserAgent: vi.fn(),
         setPermissionRequestHandler: vi.fn(),

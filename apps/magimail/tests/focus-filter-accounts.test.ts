@@ -91,8 +91,6 @@ vi.mock('electron', () => {
   return {
     BaseWindow: MockBaseWindow,
     WebContentsView: MockWebContentsView,
-    // configureGoogleSession runs for real against these, so a partition carries every
-    // method it calls, permission handlers included.
     session: {
       fromPartition: vi.fn().mockReturnValue({
         setUserAgent: vi.fn(),

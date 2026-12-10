@@ -171,8 +171,6 @@ vi.mock('electron', () => {
       writeText: vi.fn(),
     },
     session: {
-      // configureGoogleSession runs for real against these, so a partition carries every
-      // method it calls, permission handlers included.
       fromPartition: vi.fn().mockReturnValue({
         setUserAgent: vi.fn(),
         setPermissionRequestHandler: vi.fn(),
@@ -181,12 +179,6 @@ vi.mock('electron', () => {
         clearStorageData: vi.fn().mockResolvedValue(undefined),
         clearCache: vi.fn().mockResolvedValue(undefined),
       }),
-      defaultSession: {
-        setUserAgent: vi.fn(),
-        setPermissionRequestHandler: vi.fn(),
-        setPermissionCheckHandler: vi.fn(),
-        webRequest: { onBeforeSendHeaders: vi.fn() },
-      },
     },
     app: {
       getPath: vi.fn().mockReturnValue(TEST_USER_DATA),
