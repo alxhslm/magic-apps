@@ -18,7 +18,12 @@ import type { Mock } from 'vitest';
 
 type Handler = (...args: unknown[]) => void;
 
-type Dispatcher = Handler & { listeners: Handler[] };
+/** Fires an event a suite drives, the way the OS or Chromium would. */
+type Trigger = (event: string, ...args: unknown[]) => void;
+
+type Listener = { handler: Handler; once: boolean };
+
+type Dispatcher = Handler & { listeners: Listener[] };
 
 function makeListeners() {
   /**
@@ -29,24 +34,31 @@ function makeListeners() {
    */
   const handlers = new Map<string, Dispatcher>();
 
-  function register(event: string, handler: Handler): void {
+  function register(event: string, handler: Handler, once = false): void {
     const existing = handlers.get(event);
     if (existing) {
-      existing.listeners.push(handler);
+      existing.listeners.push({ handler, once });
       return;
     }
 
     const dispatcher = ((...args: unknown[]) => {
-      for (const listener of [...dispatcher.listeners]) listener(...args);
+      // A `once` listener is dropped before it runs, as Electron does, so a test
+      // that fires an event twice does not see it handled twice.
+      for (const listener of [...dispatcher.listeners]) {
+        if (listener.once) {
+          dispatcher.listeners = dispatcher.listeners.filter((entry) => entry !== listener);
+        }
+        listener.handler(...args);
+      }
     }) as Dispatcher;
-    dispatcher.listeners = [handler];
+    dispatcher.listeners = [{ handler, once }];
     handlers.set(event, dispatcher);
   }
 
   function remove(event: string, handler: Handler): void {
     const dispatcher = handlers.get(event);
     if (!dispatcher) return;
-    dispatcher.listeners = dispatcher.listeners.filter((listener) => listener !== handler);
+    dispatcher.listeners = dispatcher.listeners.filter((entry) => entry.handler !== handler);
     if (dispatcher.listeners.length === 0) handlers.delete(event);
   }
 
@@ -69,7 +81,7 @@ function makeEmitter() {
     __handlers: handlers,
     _trigger: trigger,
     on: vi.fn((event: string, handler: Handler) => register(event, handler)),
-    once: vi.fn((event: string, handler: Handler) => register(event, handler)),
+    once: vi.fn((event: string, handler: Handler) => register(event, handler, true)),
     off: vi.fn((event: string, handler: Handler) => remove(event, handler)),
     removeListener: vi.fn((event: string, handler: Handler) => remove(event, handler)),
   };
@@ -83,7 +95,7 @@ export interface WebContentsStub {
   /** Point `getURL` at a page without going through `loadURL`. */
   setUrl: (url: string) => void;
   /** Fire an event the production code subscribed to. */
-  _trigger: Handler;
+  _trigger: Trigger;
   loadURL: Mock;
   loadFile: Mock;
   reload: Mock;
@@ -152,7 +164,7 @@ export function makeWebContentsStub(options: WebContentsStubOptions = {}): WebCo
     getURL: vi.fn(() => currentUrl),
     getTitle: vi.fn(() => ''),
     on: vi.fn((event: string, handler: Handler) => register(event, handler)),
-    once: vi.fn((event: string, handler: Handler) => register(event, handler)),
+    once: vi.fn((event: string, handler: Handler) => register(event, handler, true)),
     off: vi.fn((event: string, handler: Handler) => remove(event, handler)),
     removeListener: vi.fn((event: string, handler: Handler) => remove(event, handler)),
     isLoading: vi.fn(() => false),
@@ -183,15 +195,13 @@ export function makeWebContentsStub(options: WebContentsStubOptions = {}): WebCo
     ...overrides,
   } as unknown as WebContentsStub;
 
-  /** Fire an event the production code subscribed to. */
-  (webContents as unknown as { _trigger: Handler })._trigger = trigger;
+  (webContents as unknown as { _trigger: Trigger })._trigger = trigger;
 
   return webContents;
 }
 
 export interface ViewStub {
   webContents: WebContentsStub;
-  _trigger: Handler;
   setBounds: Mock;
   setBackgroundColor: Mock;
   setVisible: Mock;
@@ -199,7 +209,7 @@ export interface ViewStub {
 }
 
 export interface WindowStub {
-  _trigger: Handler;
+  _trigger: Trigger;
   contentView: {
     children: unknown[];
     addChildView: Mock;
@@ -223,6 +233,8 @@ export interface WindowStubClass {
   __lastCreated: WindowStub | undefined;
   /** One map for every window the class made, as the hand-rolled copies had. */
   __handlers: Map<string, Handler>;
+  /** Electron's own accessor, over the windows this class made. */
+  getAllWindows: Mock;
 }
 
 export interface ViewStubClass {
@@ -268,16 +280,24 @@ function makeWindowStub(webContents: WebContentsStub, handlers: Map<string, Hand
       }),
     },
     webContents,
+    // The shared map is what a suite fires a window event through, and it holds one
+    // handler per event; the window's own dispatcher keeps them all.
     on: vi.fn((event: string, handler: Handler) => {
       register(event, handler);
       handlers.set(event, handler);
     }),
     once: vi.fn((event: string, handler: Handler) => {
-      register(event, handler);
+      register(event, handler, true);
       handlers.set(event, handler);
     }),
-    off: vi.fn((event: string, handler: Handler) => remove(event, handler)),
-    removeListener: vi.fn((event: string, handler: Handler) => remove(event, handler)),
+    off: vi.fn((event: string, handler: Handler) => {
+      remove(event, handler);
+      if (handlers.get(event) === handler) handlers.delete(event);
+    }),
+    removeListener: vi.fn((event: string, handler: Handler) => {
+      remove(event, handler);
+      if (handlers.get(event) === handler) handlers.delete(event);
+    }),
     // A real window emits these, and production code reacts to them: a window shown
     // only to let its page run hides itself again on `show`.
     show: vi.fn(() => trigger('show')),
@@ -348,6 +368,7 @@ export function makeElectronStub(overrides: ElectronStubOverrides = {}): Electro
   WindowClass.__all = windows;
   WindowClass.__lastCreated = undefined;
   WindowClass.__handlers = windowHandlers;
+  WindowClass.getAllWindows = vi.fn(() => windows);
 
   const ViewClass = function WebContentsView(this: ViewStub, options?: ViewInit) {
     const partition = options?.webPreferences?.partition ?? '';
@@ -405,7 +426,7 @@ export function makeElectronStub(overrides: ElectronStubOverrides = {}): Electro
     quit: vi.fn(),
     exit: vi.fn(),
     focus: vi.fn(),
-    hide: vi.fn(() => trigger('hide')),
+    hide: vi.fn(),
     show: vi.fn(),
     requestSingleInstanceLock: vi.fn(() => true),
     releaseSingleInstanceLock: vi.fn(),
@@ -429,7 +450,7 @@ export function makeElectronStub(overrides: ElectronStubOverrides = {}): Electro
       bounce: vi.fn(() => 0),
       cancelBounce: vi.fn(),
       setIcon: vi.fn(),
-      hide: vi.fn(() => trigger('hide')),
+      hide: vi.fn(),
       show: vi.fn(),
     },
   };
@@ -454,6 +475,8 @@ export function makeElectronStub(overrides: ElectronStubOverrides = {}): Electro
     session: {
       defaultSession,
       fromPartition: vi.fn((partition: string) => {
+        // An empty partition is the default session, as Electron has it.
+        if (!partition) return defaultSession;
         const existing = partitions.get(partition);
         if (existing) return existing;
         const created = sessionStub();
@@ -534,7 +557,9 @@ export function makeElectronStub(overrides: ElectronStubOverrides = {}): Electro
       fromId: vi.fn(() => null),
       fromFrameToken: vi.fn(() => null),
     },
-    net: {},
+    net: {
+      fetch: vi.fn(() => Promise.resolve(new Response(''))),
+    },
     Notification: Object.assign(
       function Notification(this: Record<string, unknown>) {
         this.show = vi.fn();
@@ -569,6 +594,8 @@ export function makeLoggerStub(options: LoggerStubOptions = {}): Record<string, 
       ...logger,
     })),
     initLogging: vi.fn(),
+    logStartupBanner: vi.fn(),
+    logDisplayEnvironment: vi.fn(),
     logDirectory: vi.fn(() => os.tmpdir()),
     logFilePath: vi.fn(() => `${os.tmpdir()}/main.log`),
     redactText: (text: string) => text,

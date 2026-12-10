@@ -39,6 +39,8 @@ describe('triggerCalendarAction', () => {
     const manager = new AccountsManager(mockWindow, '/fake/preload.js');
     const activeView = manager.getActiveView();
     expect(activeView).toBeDefined();
+    // The driver reports what the page answered, so the page has to answer.
+    vi.mocked(activeView!.webContents.executeJavaScript).mockResolvedValueOnce(true);
 
     const result = await manager.triggerCalendarAction('createEvent');
     expect(result).toBe(true);
