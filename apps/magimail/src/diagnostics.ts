@@ -8,7 +8,6 @@ import {
 } from '@magic-apps/core';
 import { logDirectory, createLogger } from '@magic-apps/core/logger';
 import { syncExtensionLogs } from './extension-logs.js';
-import { isHelperRunning, getHelperPid } from './swift-helper.js';
 import { isTrayCreated } from './menubar-manager.js';
 import type { AccountsManager } from './accounts-manager.js';
 import { uiString } from './strings.js';
@@ -36,10 +35,6 @@ export async function collectMagimailDiagnostics(
     state: {
       accountCount: accounts.length,
       activeAccountIndex: activeIndex !== -1 ? activeIndex : null,
-      helper: {
-        running: isHelperRunning(),
-        pid: getHelperPid(),
-      },
       trayCreated: isTrayCreated(),
       pollersCount: accountsManager?.getMailboxSources().size ?? 0,
     },

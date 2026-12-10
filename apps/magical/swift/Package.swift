@@ -2,7 +2,7 @@
 import PackageDescription
 
 let package = Package(
-    name: "MagicalHelper",
+    name: "MagicalSwift",
     platforms: [.macOS(.v14)],
     products: [
         // Exposed so `tools/shots` can render the popover for the website.
@@ -22,14 +22,6 @@ let package = Package(
                 .product(name: "HelperUI", package: "swift-ui"),
             ],
             path: "Sources/MagicalHelperLib"
-        ),
-        .executableTarget(
-            name: "MagicalHelper",
-            dependencies: [
-                "MagicalHelperLib",
-                .product(name: "HelperRPC", package: "swift-rpc"),
-            ],
-            path: "Sources/MagicalHelper"
         ),
         .testTarget(
             name: "MagicalHelperLibTests",

@@ -3,7 +3,7 @@
 # Build the complete Magimail.app bundle, and optionally install it.
 #
 # Magimail is four build systems in a trench coat — tsup for the Electron main
-# process, SwiftPM for the helper and the toolbar dylib, node-gyp for the N-API
+# process, SwiftPM for the toolbar dylib, node-gyp for the N-API
 # addon, and xcodebuild for the Share and Widget extensions — and
 # electron-builder only *warns* when the native artefacts it is told to bundle
 # are missing. A bundle built without them launches with no toolbar, no tray, no
@@ -28,8 +28,8 @@
 # Signing:
 #   A local build takes the best certificate in your keychain: Developer ID,
 #   then Apple Distribution, then Apple Development, then Mac Developer. With
-#   none of them it stops rather than producing a bundle whose helper and
-#   extensions macOS will silently refuse to load. --adhoc builds one anyway,
+#   none of them it stops rather than producing a bundle whose extensions
+#   macOS will silently refuse to load. --adhoc builds one anyway,
 #   for working on the Electron side without an Apple account.
 #
 #   --dist is different. A release opens on a Mac that has never seen the
@@ -102,7 +102,7 @@ die() {
 IDENTITY_ARGS=""
 if [ "$FORCE_ADHOC" = "1" ]; then
     IDENTITY="-"
-    # Inherited by the helper and extension scripts this shells out to, so one
+    # Inherited by the extension scripts this shells out to, so one
     # --adhoc covers the whole build rather than each script deciding again.
     export MAGIC_SUITE_ALLOW_ADHOC=1
 elif [ "$DIST" = "1" ]; then
@@ -232,12 +232,10 @@ if grep -q '__BUILD_TIMESTAMP__' "$APP_DIR/dist/main.js"; then
 fi
 
 if [ "$FAST" = "1" ]; then
-    warn "--fast: reusing existing Swift helper, toolbar addon and Share/Widget extensions."
+    warn "--fast: reusing the compiled String Catalog, toolbar addon and Share/Widget extensions."
 else
-    step "Building Swift helper (release)"
-    # build.sh, not a bare `swift build`: the helper has to be signed as the app
-    # itself (--identifier), or macOS refuses to let it post notifications.
-    (cd "$APP_DIR/swift" && ./build.sh release)
+    step "Compiling the String Catalog (release)"
+    (cd "$APP_DIR/swift" && ./build.sh)
 
     step "Building native toolbar dylib (release)"
     # Release, not debug: electron-builder bundles .build/release/, so a debug
@@ -259,7 +257,7 @@ else
     step "Building App Intents extension (release)"
     # Vends the macOS Focus Filter. Must be a separate ExtensionKit bundle: the
     # AppIntents runtime discovers intents from bundles it can enumerate, and
-    # neither the Electron executable nor MagimailHelper is one — they share
+    # neither the Electron executable nor the toolbar dylib is one — they share
     # Magimail.app's identity but are not themselves bundles.
     (cd "$APP_DIR/app-intents-extension" && ./build.sh release)
 fi
@@ -277,18 +275,15 @@ step "Generating app icon"
 # and packages anyway. Assert here so a half-built bundle can never ship.
 
 step "Verifying bundle inputs"
-# The helper is checked here like any other artefact, but where it lands
-# matters as much as that it exists: electron-builder puts it in Contents/MacOS
-# (see electron-builder.json), which is what gives it Magimail.app's bundle
-# identity. Notifications and widget reloads need it — see
-# docs/shared/notifications.md#bundle-identity.
+# The String Catalog is checked like any other artefact: a bundle that ships it
+# uncompiled reads the English keys it was written against and nothing else, so
+# the compiled copy has to be here before electron-builder runs.
 REQUIRED=(
     "dist/main.js"
     "dist/preload.js"
     "build/icon.icns"
-    "swift/.build/release/MagimailHelper"
-    "swift/.build/release/HelperResources/en.lproj/Localizable.strings"
-    "swift/.build/release/HelperResources/en-GB.lproj/Localizable.strings"
+    "swift/build/Compiled/en.lproj/Localizable.strings"
+    "swift/build/Compiled/en-GB.lproj/Localizable.strings"
     "native/.build/release/libMagimailNative.dylib"
     "native/build/Release/magimail_addon.node"
     "share-extension/.build/release/MagimailShare.appex"
@@ -327,12 +322,10 @@ step "Verifying the packaged bundle"
 # The preflight above proves the artefacts were built; this proves
 # electron-builder put them in the bundle. It logs a copy it did not make and
 # carries on, and where a file lands decides whether macOS honours it at all:
-# the helper takes Magimail.app's identity from Contents/MacOS, and an .appex
-# outside Contents/PlugIns goes missing from the gallery rather than failing
-# loudly. These are the destinations electron-builder.json declares, written out
+# an .appex outside Contents/PlugIns goes missing from the gallery rather than
+# failing loudly. These are the destinations electron-builder.json declares, written out
 # so a wrong one is caught rather than followed.
 BUNDLED=(
-    "Contents/MacOS/MagimailHelper"
     "Contents/Resources/en.lproj/Localizable.strings"
     "Contents/Resources/en-GB.lproj/Localizable.strings"
     "Contents/Resources/libMagimailNative.dylib"
@@ -359,9 +352,9 @@ fi
 if [ "$DO_INSTALL" = "1" ]; then
     step "Installing to $INSTALL_PATH"
 
-    # Anchored with $: MagimailHelper lives in Contents/MacOS too, and an
-    # unanchored pattern matches it as a prefix, reporting the app as still
-    # running and refusing a perfectly good install.
+    # Anchored with $ so the pattern matches the executable and not any path
+    # that begins with it; an unanchored one reports the app as still running
+    # and refuses a perfectly good install.
     if pgrep -f "$INSTALL_PATH/Contents/MacOS/Magimail$" >/dev/null 2>&1; then
         echo "  Quitting the running Magimail..."
         osascript -e 'tell application "Magimail" to quit' >/dev/null 2>&1 || true

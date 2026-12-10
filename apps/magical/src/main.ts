@@ -29,7 +29,7 @@ import {
   WindowRebuilder,
   findAccountByIdOrEmail,
 } from '@magic-apps/core';
-import { localCacheKey } from './native-addon.js';
+import { localCacheKey, setSettingsEventHandler } from './native-addon.js';
 import { AccountsManager, calendarPreloadPath } from './accounts-manager.js';
 import { loadSettings, saveSetting, type MagicalSettings } from './settings-store.js';
 import { buildWidgetCache, writeWidgetCache } from './widget-cache.js';
@@ -43,10 +43,9 @@ import {
   pushAccountsToSettings,
   pushCalendarsToSettings,
   pushDefaultReaderState,
-  pushSettingsToHelper,
+  pushSettingsToWindow,
 } from './settings.js';
 import { applyLaunchAtLogin, reconcileLaunchAtLogin } from './login-item.js';
-import { killHelper, onHelperEvent, onHelperSpawned, spawnHelper } from './swift-helper.js';
 import {
   attachNativeToolbar,
   onNativeToolbarAction,
@@ -326,7 +325,7 @@ function pushFilterStateToSurfaces(): void {
   menuBarManager?.pushFilterUpdate();
   sidebarManager?.pushFilterState();
   // The settings window is in the helper and reads the same settings.
-  pushSettingsToHelper();
+  pushSettingsToWindow();
   // The full payload still follows for the widget cache and the popover's event list;
   // it rides behind the filter rather than in front of it.
   setTimeout(() => menuBarManager?.pushUpdate(), 0);
@@ -428,7 +427,7 @@ function applyTheme(theme: MagicalSettings['theme']): void {
   saveSetting('theme', theme);
   // The View menu and the General tab write the same value, so whichever was
   // not used has to be told.
-  pushSettingsToHelper();
+  pushSettingsToWindow();
   applyMenu();
 }
 
@@ -546,7 +545,7 @@ function applySettingChange(key: string, value: unknown): void {
   // A change made in one surface has to reach the settings window in the helper, or
   // its toggle keeps the old value until the window is reopened. The helper applies
   // this with events suppressed, so the echo cannot become a loop.
-  pushSettingsToHelper();
+  pushSettingsToWindow();
 
   switch (key) {
     case 'theme':
@@ -841,13 +840,14 @@ function startCalendarService(): void {
   calendarService.start();
 }
 
-function handleHelperEvent(method: string, params: Record<string, unknown>): void {
-  // Menu bar tray events (opening app, settings, create, calls, rsvps, etc.)
-  if (menuBarManager?.handleEvent(method, params)) return;
-
-  // Settings come from the helper's own window, which outlives the main one; the helper holds only
-  // what a `settings.show` last carried, so a change made with no window has to be saved here.
-  // Everything below needs the manager the main window owns.
+/**
+ * The Settings window's events: the edits it posts and the account actions its tabs raise.
+ *
+ * The window outlives the main one and holds only what the last push carried, so a change
+ * made with no window open has to be saved here. Everything below needs the manager the
+ * main window owns.
+ */
+function handleSettingsEvent(method: string, params: Record<string, unknown>): void {
   if (method === 'settings.changed') {
     if (params.key === 'collectDiagnostics') {
       void handleCollectDiagnostics(mainWindow, accounts);
@@ -919,10 +919,6 @@ function handleHelperEvent(method: string, params: Record<string, unknown>): voi
       ) {
         manager.reorderAccounts(params.accountIds as string[]);
       }
-      break;
-
-    case 'app.quit':
-      app.quit();
       break;
   }
 }
@@ -1741,7 +1737,7 @@ function createWindow(
     pushToolbarAccounts();
     applyMenu();
     menuBarManager?.applyFocusFilter();
-    pushSettingsToHelper();
+    pushSettingsToWindow();
   });
   startFocusFilterWatcher(() => accounts?.getAccounts().map((a) => a.id) ?? []);
 
@@ -1881,8 +1877,9 @@ app.whenReady().then(async () => {
     sidebarManager?.setTransparency(isTransparent, nativeTheme.shouldUseDarkColors);
   });
 
-  onHelperEvent(handleHelperEvent);
-  spawnHelper();
+  if (!setSettingsEventHandler(handleSettingsEvent)) {
+    log.warn('The native addon will not load; the Settings window cannot open');
+  }
   onNativeToolbarAction(handleToolbarAction);
   initDock();
 
@@ -1904,16 +1901,6 @@ app.whenReady().then(async () => {
   // After the window, because the service needs AccountsManager to navigate on a
   // notification click.
   startCalendarService();
-
-  // A replacement helper is a blank one; re-populate its settings and accounts when one
-  // spawns. The status item is drawn here, so it survives. Registered after startup so it
-  // runs only for replacements.
-  onHelperSpawned(() => {
-    pushSettingsToHelper();
-    if (accounts) {
-      pushAccountsToSettings(accounts, calendarService?.getCachedEvents(), accountsNeedingSignIn());
-    }
-  });
 
   // Also after the window: an import needs the accounts and their partitions. Anything
   // `open-file` caught during launch is replayed here.
@@ -1944,10 +1931,9 @@ app.whenReady().then(async () => {
 
 app.on('before-quit', () => {
   quitting = true;
-  log.info('App shutting down; terminating helper and suspending accounts');
+  log.info('App shutting down; suspending accounts');
   calendarService?.stop();
   menuBarManager?.destroyTray();
-  killHelper();
   accounts?.persistActiveAccount();
   accounts?.suspendAllAccounts();
   accounts?.flushAccountSessions();

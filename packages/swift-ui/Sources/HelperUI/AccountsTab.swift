@@ -25,7 +25,7 @@ public protocol AccountListModel: ObservableObject {
     var defaultBrowser: [String: Any] { get }
     /// Which browser links open in, or `system` to follow the Mac's default.
     var openLinksIn: String { get }
-    var transport: StdioTransport? { get }
+    var transport: EventTransport? { get }
 }
 
 /// Accounts are edited in place: click a row's swatch to recolour it, its name

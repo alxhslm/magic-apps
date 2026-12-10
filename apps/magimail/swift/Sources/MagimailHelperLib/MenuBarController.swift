@@ -16,14 +16,14 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     /// costs a parse each time it is asked for.
     private lazy var glyphImage: NSImage? = BrandArtwork.mark.menuBarGlyph.statusItemImage()
         ?? NSImage(systemSymbolName: "envelope", accessibilityDescription: "Magimail")
-    var transport: StdioTransport?
+    var transport: EventTransport?
     public private(set) var popoverClosedTimestamp: CFAbsoluteTime = 0
 
     override public init() {
         super.init()
     }
 
-    public func create(transport: StdioTransport) {
+    public func create(transport: EventTransport) {
         self.transport = transport
         guard statusItem == nil else { return }
 

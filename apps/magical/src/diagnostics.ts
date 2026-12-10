@@ -8,7 +8,6 @@ import {
 } from '@magic-apps/core';
 import { logDirectory, createLogger } from '@magic-apps/core/logger';
 import { syncExtensionLogs } from './extension-logs.js';
-import { isHelperRunning, getHelperPid } from './swift-helper.js';
 import type { AccountsManager } from './accounts-manager.js';
 import { uiString } from './strings.js';
 
@@ -32,10 +31,6 @@ export async function collectMagicalDiagnostics(
     logsDir: dir,
     state: {
       accountCount: accounts.length,
-      helper: {
-        running: isHelperRunning(),
-        pid: getHelperPid(),
-      },
     },
   });
 }

@@ -112,7 +112,6 @@ describe('formatSummaryText and formatDiagnosticsMarkdown', () => {
     },
     state: {
       accountCount: 2,
-      helper: { running: true, pid: 12345 },
     },
     generatedAt: '2026-10-02T10:00:00.000Z',
     files: ['main.log', 'share-extension.log', 'diagnostics.json', 'diagnostics.md'],
@@ -127,7 +126,6 @@ describe('formatSummaryText and formatDiagnosticsMarkdown', () => {
     expect(text).toContain('Display: 1 display(s)');
     expect(text).toContain('3024x1964 @2x');
     expect(text).toContain('2 account(s)');
-    expect(text).toContain('Helper running (PID 12345)');
   });
 
   it('formats full markdown with privacy statement', () => {

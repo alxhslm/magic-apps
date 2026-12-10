@@ -28,16 +28,12 @@
       "to": "magimail_addon.node"
     },
     {
-      "from": "swift/.build/release/HelperResources",
+      "from": "swift/build/Compiled",
       "to": ".",
       "filter": ["*.lproj/**/*"]
     }
   ],
   "extraFiles": [
-    {
-      "from": "swift/.build/release/MagimailHelper",
-      "to": "MacOS/MagimailHelper"
-    },
     {
       "from": "share-extension/.build/release/MagimailShare.appex",
       "to": "PlugIns/MagimailShare.appex"
@@ -59,10 +55,7 @@
   ],
   "mac": {
     "category": "public.app-category.productivity",
-    "signIgnore": [
-      "Contents/Extensions/MagimailAppIntents\\.appex",
-      "Contents/MacOS/MagimailHelper"
-    ],
+    "signIgnore": ["Contents/Extensions/MagimailAppIntents\\.appex"],
     "target": [
       {
         "target": "dmg",

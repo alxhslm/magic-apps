@@ -6,8 +6,8 @@ import MagicalHelperLib
 // MARK: - C-callable bridge for the Node addon
 
 @_cdecl("tray_set_callback")
-public func traySetCallback(_ cb: @escaping TrayEventCallback) {
-    TrayEventBridge.setCallback(cb)
+public func traySetCallback(_ cb: @escaping EventCallback) {
+    EventBridge.setTrayCallback(cb)
 }
 
 /// Creates the status item in this process.
@@ -17,7 +17,7 @@ public func traySetCallback(_ cb: @escaping TrayEventCallback) {
 /// the requirement explicit rather than relying on it.
 @_cdecl("tray_create")
 public func trayCreate() {
-    let transport = TrayEventBridge.transport()
+    let transport = EventBridge.trayTransport()
     DispatchQueue.main.async {
         MainActor.assumeIsolated {
             MenuBarController.shared.create(transport: transport)
@@ -31,9 +31,7 @@ public func trayUpdate(_ json: UnsafePointer<CChar>) {
     let text = String(cString: json)
     DispatchQueue.main.async {
         MainActor.assumeIsolated {
-            guard let data = text.data(using: .utf8),
-                  let params = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-            else { return }
+            guard let params = decodeEventParams(text) else { return }
             MenuBarController.shared.updateData(params: params)
         }
     }

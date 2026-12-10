@@ -219,14 +219,6 @@ export function formatSummaryText(summary: SystemEnvironmentSummary): string {
     if (typeof summary.state.accountCount === 'number') {
       stateParts.push(`${summary.state.accountCount} account(s)`);
     }
-    if (summary.state.helper && typeof summary.state.helper === 'object') {
-      const helper = summary.state.helper as { running?: boolean; pid?: number | null };
-      if (helper.running) {
-        stateParts.push(`Helper running${helper.pid ? ` (PID ${helper.pid})` : ''}`);
-      } else {
-        stateParts.push('Helper stopped');
-      }
-    }
     if (stateParts.length > 0) {
       lines.push(`State: ${stateParts.join(', ')}`);
     }

@@ -141,19 +141,19 @@ describe('apps/magical helper String Catalog', () => {
     }
   });
 
-  it('compiles the catalog into the app bundle the helper runs inside', () => {
-    // The helper is a bare executable at Contents/MacOS, so Bundle.main is the
-    // app; its catalog has to be compiled and copied into Contents/Resources.
+  it('compiles the catalog into the app bundle the views run inside', () => {
+    // The views are a dylib in the app process, so Bundle.main is the app; the
+    // catalog has to be compiled and copied into Contents/Resources.
     const build = fs.readFileSync(path.join(APP_DIR, 'swift/build.sh'), 'utf8');
     expect(build).toContain('tools/localization.sh');
     expect(build).toContain('compile_string_catalog');
-    expect(build).toContain('HelperResources');
+    expect(build).toContain('build/Compiled');
 
     const builder = JSON.parse(
       fs.readFileSync(path.join(APP_DIR, 'electron-builder.json'), 'utf8'),
     );
     const sources = (builder.extraResources ?? []).map((entry: { from: string }) => entry.from);
-    expect(sources).toContain('swift/.build/release/HelperResources');
+    expect(sources).toContain('swift/build/Compiled');
 
     const app = fs.readFileSync(path.join(APP_DIR, 'scripts/build-app.sh'), 'utf8');
     expect(app).toContain('Contents/Resources/en.lproj/Localizable.strings');

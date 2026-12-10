@@ -8,7 +8,7 @@ import SwiftUI
 public final class SettingsModel: ObservableObject {
     public static let shared = SettingsModel()
 
-    public var transport: StdioTransport?
+    public var transport: EventTransport?
 
     // MARK: - General
 
@@ -143,6 +143,37 @@ public final class SettingsModel: ObservableObject {
         } else {
             focusFilterStatus =
                 String(localized: "Active: \(accountCount) accounts active (others silenced)")
+        }
+    }
+
+    // MARK: - State pushes
+
+    /// Applies one state push from Electron.
+    ///
+    /// `settings.show` carries everything the window renders from and a later push carries
+    /// whichever part changed, so every key is optional and an absent one leaves the last
+    /// value alone.
+    public func apply(_ params: [String: Any]) {
+        if let settings = params["settings"] as? [String: Any] {
+            update(from: settings)
+        }
+        if let focusFilter = params["focusFilter"] as? [String: Any] {
+            updateFocusFilter(focusFilter)
+        }
+        if let accounts = params["accounts"] as? [[String: Any]] {
+            self.accounts = accounts
+        }
+        if let browserProfiles = params["browserProfiles"] as? [String: [[String: String]]] {
+            self.browserProfiles = browserProfiles
+        }
+        if let browsers = params["browsers"] as? [[String: Any]] {
+            self.browsers = browsers
+        }
+        if let defaultBrowser = params["defaultBrowser"] as? [String: Any] {
+            self.defaultBrowser = defaultBrowser
+        }
+        if let version = params["appVersion"] as? String {
+            appVersion = version
         }
     }
 

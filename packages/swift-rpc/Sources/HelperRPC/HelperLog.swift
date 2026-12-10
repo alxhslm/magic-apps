@@ -1,19 +1,15 @@
 import Foundation
 import os.log
 
-/// Diagnostics from a helper process, routed to the app's log file.
+/// Diagnostics from the Swift side, which is now the app's own process.
 ///
-/// Writes to **stderr**, never stdout. Stdout is the JSON-RPC pipe, and the
-/// Electron side drops anything on it that does not parse as JSON — so a bare
-/// `print()` here is not merely untidy, it is invisible.
+/// Nothing here reaches `main.log`: this is a dylib inside Electron, so stderr goes wherever
+/// the app's does. Apple's Unified Logging is the channel that works — the writes below
+/// stream in real time in Console.app and `log stream`, and that is where to look when the
+/// Settings window or the status item misbehaves.
 ///
-/// Each line is `LEVEL|Category|message`, which the supervisor in
-/// `packages/core/src/swift-helper.ts` splits to recover the level. Without it
-/// a helper error arrives in the log as an info line that happens to read like
-/// an error.
-///
-/// Also mirrors to Apple's Unified Logging (`os.Logger`) so helper diagnostics
-/// stream in real-time in Console.app and `log stream`.
+/// Writes to **stderr**, never stdout, and each line is `LEVEL|Category|message` so a level
+/// survives being interleaved with Electron's own output in a terminal.
 ///
 /// Redaction is the caller's job, as it is on the Electron side: the log is
 /// written to be attached to a bug report. See `docs/shared/logging.md`.

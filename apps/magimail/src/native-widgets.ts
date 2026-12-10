@@ -12,7 +12,7 @@ const log = createLogger('Widgets');
  * executable to match `CFBundleExecutable` (`Magimail`) in the app bundle's
  * Info.plist.
  *
- * Called from `MagimailHelper`, BaseBoard logs:
+ * A child process sharing the app's bundle ID still fails: BaseBoard logs
  *   `Resolved bundle path <private> does not match executable <private>`
  * and `chronod` rejects the call with `ChronoCoreErrorDomain Code=10`.
  * Only the Electron main process matches `CFBundleExecutable`.

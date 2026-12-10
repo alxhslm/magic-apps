@@ -2,7 +2,7 @@
 import PackageDescription
 
 let package = Package(
-    name: "MagimailHelper",
+    name: "MagimailSwift",
     platforms: [.macOS(.v14)],
     products: [
         .library(name: "MagimailHelperLib", targets: ["MagimailHelperLib"]),
@@ -21,14 +21,6 @@ let package = Package(
                 .product(name: "HelperUI", package: "swift-ui"),
             ],
             path: "Sources/MagimailHelperLib"
-        ),
-        .executableTarget(
-            name: "MagimailHelper",
-            dependencies: [
-                "MagimailHelperLib",
-                .product(name: "HelperRPC", package: "swift-rpc"),
-            ],
-            path: "Sources/MagimailHelper"
         ),
         .testTarget(
             name: "MagimailHelperLibTests",

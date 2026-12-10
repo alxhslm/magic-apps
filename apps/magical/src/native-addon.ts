@@ -44,6 +44,14 @@ export interface MagicalNativeAddon extends NativeToolbarAddon {
    */
   setFocusCallback?: (callback: () => void) => void;
   focusWatch?: (notificationName: string) => void;
+  /**
+   * The Settings window's events: the edits it posts and the account actions it raises.
+   *
+   * The window is an `NSWindow` in this process, so its events arrive here as callbacks.
+   */
+  setSettingsCallback?: (callback: (method: string, paramsJson: string) => void) => void;
+  settingsShow?: (json: string) => void;
+  settingsUpdate?: (json: string) => void;
   sidebarSetScrollPosition?: (
     hour: number,
     hourHeight: number,
@@ -84,9 +92,10 @@ export function setActionHandler(handler: ActionHandler): void {
   toolbarManager.setActionHandler(handler);
 }
 
-type TrayEventHandler = (method: string, params: Record<string, unknown>) => void;
+type SurfaceEventHandler = (method: string, params: Record<string, unknown>) => void;
 
-let trayHandler: TrayEventHandler | null = null;
+let trayHandler: SurfaceEventHandler | null = null;
+let settingsHandler: SurfaceEventHandler | null = null;
 
 function trayAddon(): MagicalNativeAddon | null {
   try {
@@ -96,12 +105,27 @@ function trayAddon(): MagicalNativeAddon | null {
   }
 }
 
+/** Wraps a JSON-text callback as the `(method, params)` pair both surfaces use. */
+function decodeEvent(
+  handler: SurfaceEventHandler | null,
+): (method: string, paramsJson: string) => void {
+  return (method, paramsJson) => {
+    let params: Record<string, unknown> = {};
+    try {
+      params = paramsJson ? (JSON.parse(paramsJson) as Record<string, unknown>) : {};
+    } catch {
+      log.warn(`Unparseable params on ${method}`);
+    }
+    handler?.(method, params);
+  };
+}
+
 /**
  * Creates the status item in this process, or says why it could not.
  *
  * False when the addon will not load, which the caller logs.
  */
-export function showTray(onEvent: TrayEventHandler): boolean {
+export function showTray(onEvent: SurfaceEventHandler): boolean {
   const addon = trayAddon();
   if (!addon?.setTrayCallback || !addon.trayCreate || !addon.trayUpdate || !addon.trayDestroy) {
     return false;
@@ -112,19 +136,44 @@ export function showTray(onEvent: TrayEventHandler): boolean {
   }
   if (!trayHandler) {
     trayHandler = onEvent;
-    addon.setTrayCallback((method, paramsJson) => {
-      let params: Record<string, unknown> = {};
-      try {
-        params = paramsJson ? (JSON.parse(paramsJson) as Record<string, unknown>) : {};
-      } catch {
-        log.warn(`Unparseable params on ${method}`);
-      }
-      trayHandler?.(method, params);
-    });
+    addon.setTrayCallback(decodeEvent(trayHandler));
   }
 
   addon.trayCreate();
   return true;
+}
+
+/**
+ * Registers the Settings window's event handler, or says why it could not.
+ *
+ * False when the addon will not load, which the caller logs: without it the window
+ * cannot be drawn at all.
+ */
+export function setSettingsEventHandler(onEvent: SurfaceEventHandler): boolean {
+  const addon = trayAddon();
+  if (!addon?.setSettingsCallback || !addon.settingsShow || !addon.settingsUpdate) {
+    return false;
+  }
+
+  if (settingsHandler && settingsHandler !== onEvent) {
+    log.warn('A settings event handler is already registered; keeping the first');
+  }
+  if (!settingsHandler) {
+    settingsHandler = onEvent;
+    addon.setSettingsCallback(decodeEvent(settingsHandler));
+  }
+
+  return true;
+}
+
+/** Opens the Settings window, with the state it renders from. */
+export function showSettings(payload: unknown): void {
+  loadedAddon()?.settingsShow?.(JSON.stringify(payload));
+}
+
+/** Pushes state to the Settings window, which holds the last push and nothing else. */
+export function pushSettings(payload: unknown): void {
+  loadedAddon()?.settingsUpdate?.(JSON.stringify(payload));
 }
 
 export function pushTray(payload: unknown): void {

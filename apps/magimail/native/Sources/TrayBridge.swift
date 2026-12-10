@@ -6,8 +6,8 @@ import MagimailHelperLib
 // MARK: - C-callable bridge for the Node addon
 
 @_cdecl("tray_set_callback")
-public func traySetCallback(_ cb: @escaping TrayEventCallback) {
-    TrayEventBridge.setCallback(cb)
+public func traySetCallback(_ cb: @escaping EventCallback) {
+    EventBridge.setTrayCallback(cb)
 }
 
 /// Creates the status item in this process.
@@ -17,7 +17,7 @@ public func traySetCallback(_ cb: @escaping TrayEventCallback) {
 /// the requirement explicit rather than relying on it.
 @_cdecl("tray_create")
 public func trayCreate() {
-    let transport = TrayEventBridge.transport()
+    let transport = EventBridge.trayTransport()
     DispatchQueue.main.async {
         MainActor.assumeIsolated {
             MenuBarController.shared.create(transport: transport)
@@ -31,7 +31,7 @@ public func trayUpdate(_ json: UnsafePointer<CChar>) {
     let text = String(cString: json)
     DispatchQueue.main.async {
         MainActor.assumeIsolated {
-            guard let params = decodeObject(text) else { return }
+            guard let params = decodeEventParams(text) else { return }
             MenuBarController.shared.updateData(params: params)
         }
     }
@@ -44,7 +44,7 @@ public func trayMessages(_ json: UnsafePointer<CChar>) {
     let text = String(cString: json)
     DispatchQueue.main.async {
         MainActor.assumeIsolated {
-            guard let params = decodeObject(text),
+            guard let params = decodeEventParams(text),
                   let accountId = params["accountId"] as? String,
                   let messages = params["messages"] as? [[String: Any]]
             else { return }
@@ -58,7 +58,7 @@ public func trayVerificationCode(_ json: UnsafePointer<CChar>) {
     let text = String(cString: json)
     DispatchQueue.main.async {
         MainActor.assumeIsolated {
-            MenuBarController.shared.updateVerificationCode(params: decodeObject(text))
+            MenuBarController.shared.updateVerificationCode(params: decodeEventParams(text))
         }
     }
 }
@@ -70,11 +70,4 @@ public func trayDestroy() {
             MenuBarController.shared.destroy()
         }
     }
-}
-
-/// An empty object is the code being withdrawn, which `updateVerificationCode` reads as
-/// nil. `JSONSerialization` decodes `{}` as a dictionary with no keys, not as nil.
-private func decodeObject(_ text: String) -> [String: Any]? {
-    guard let data = text.data(using: .utf8) else { return nil }
-    return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
 }

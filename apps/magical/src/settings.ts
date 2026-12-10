@@ -1,7 +1,7 @@
 import { app } from 'electron';
 import { getAllChromiumProfiles, getDefaultBrowser, SUPPORTED_BROWSERS } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
-import { sendToHelper } from './swift-helper.js';
+import { pushSettings, showSettings } from './native-addon.js';
 import { loadSettings } from './settings-store.js';
 import { holdsDefaultReader } from './default-client.js';
 
@@ -20,10 +20,9 @@ import type { NormalizedCalendarEvent } from './calendar-decoder.js';
 const log = createLogger('Settings');
 
 /**
- * The settings window lives in the Swift helper, so opening it is a message
- * rather than a call. State is pushed with the request instead of the helper
- * asking for it: the helper may have been respawned and be blank, and a window
- * that opens showing stale toggles is worse than one that takes a moment.
+ * State travels with the request rather than being asked for: the window holds the last
+ * push and nothing else, so a window that opens showing stale toggles would be worse than
+ * one that takes a moment.
  */
 export function openSettingsWindow(
   accounts: AccountsManager,
@@ -33,7 +32,7 @@ export function openSettingsWindow(
 ): void {
   log.info(`Opening settings window, pane=${pane ?? 'default'}`);
   const { calendars } = buildSerializedCalendars(accounts.getAccounts(), events);
-  sendToHelper('settings.show', {
+  showSettings({
     pane,
     // `handlesDefaultReader` is not a stored setting: it is Electron's answer to a question the
     // Settings window cannot ask itself, carried in the same push.
@@ -56,7 +55,7 @@ export function pushAccountsToSettings(
 ): void {
   log.info(`Pushing ${accounts.getAccounts().length} account(s) to settings`);
   const { calendars } = buildSerializedCalendars(accounts.getAccounts(), events);
-  sendToHelper('accounts.update', {
+  pushSettings({
     accounts: accountPayload(accounts, needsSignIn),
     browserProfiles: getAllChromiumProfiles(),
     calendars,
@@ -69,14 +68,14 @@ export function pushCalendarsToSettings(
   events?: Map<string, NormalizedCalendarEvent[]>,
 ): void {
   const { calendars } = buildSerializedCalendars(accounts.getAccounts(), events);
-  sendToHelper('calendars.update', { calendars });
+  pushSettings({ calendars });
 }
 
 /** Pushes settings to an already-open window, after a change made elsewhere —
  *  the View menu's Appearance items write the same value the General tab does. */
-export function pushSettingsToHelper(): void {
-  log.info('Pushing settings updates to helper');
-  sendToHelper('settings.update', {
+export function pushSettingsToWindow(): void {
+  log.info('Pushing settings updates to the settings window');
+  pushSettings({
     settings: loadSettings(),
     focusFilter: focusFilterSummary(),
   });
@@ -122,7 +121,5 @@ function accountPayload(accounts: AccountsManager, needsSignIn?: ReadonlySet<str
 
 /** Pushes the claim state to an open Settings window, after a claim changed it. */
 export function pushDefaultReaderState(): void {
-  sendToHelper('settings.update', {
-    settings: { handlesDefaultReader: holdsDefaultReader() },
-  });
+  pushSettings({ settings: { handlesDefaultReader: holdsDefaultReader() } });
 }

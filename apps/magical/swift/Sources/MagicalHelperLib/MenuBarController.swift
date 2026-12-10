@@ -11,7 +11,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
 
     private var statusItem: MenuBarStatusItem?
     private var popover: NSPopover?
-    var transport: StdioTransport?
+    var transport: EventTransport?
     private var tickTimer: Timer?
     private var transitionTimer: Timer?
     private var lastActiveEventId: String?
@@ -26,7 +26,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         super.init()
     }
 
-    public func create(transport: StdioTransport) {
+    public func create(transport: EventTransport) {
         self.transport = transport
         guard statusItem == nil else { return }
 

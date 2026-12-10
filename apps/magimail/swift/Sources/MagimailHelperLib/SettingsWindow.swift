@@ -19,7 +19,7 @@ public enum SettingsWindow {
         "#ef4444", "#eab308", "#f472b6", "#78716c",
     ]
 
-    public static func show(transport: StdioTransport, pane: String? = nil) {
+    public static func show(transport: EventTransport, pane: String? = nil) {
         let model = SettingsModel.shared
         model.transport = transport
 

@@ -2,21 +2,7 @@ import Foundation
 
 // MARK: - JSON-RPC Messages
 
-/// Request from Electron → Swift
-public struct RPCRequest: Codable {
-    public let id: Int?
-    public let method: String
-    public let params: AnyCodable?
-}
-
-/// Response from Swift → Electron
-public struct RPCResponse: Codable {
-    public let id: Int
-    public let result: AnyCodable?
-    public let error: String?
-}
-
-/// Event from Swift → Electron (no id)
+/// Event from Swift → Electron (no id, no reply)
 public struct RPCEvent: Codable {
     public let method: String
     public let params: AnyCodable?

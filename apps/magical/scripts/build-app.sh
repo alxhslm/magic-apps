@@ -3,7 +3,7 @@
 # Build Magical.app, and optionally install it.
 #
 # Builds the complete standalone bundle — Electron host, native toolbar dylib,
-# native N-API addon, Swift helper, App Intents extension and WidgetKit
+# native N-API addon, App Intents extension and WidgetKit
 # extension — asserting all native artefacts exist before assembling the bundle.
 #
 # Usage:
@@ -19,8 +19,8 @@
 # Signing:
 #   A local build takes the best certificate in your keychain: Developer ID,
 #   then Apple Distribution, then Apple Development, then Mac Developer. With
-#   none of them it stops rather than producing a bundle whose helper and
-#   extensions macOS will silently refuse to load. --adhoc builds one anyway,
+#   none of them it stops rather than producing a bundle whose extensions
+#   macOS will silently refuse to load. --adhoc builds one anyway,
 #   for working on the Electron side without an Apple account.
 #
 #   --dist is different. A release opens on a Mac that has never seen the
@@ -86,7 +86,7 @@ die() {
 IDENTITY_ARGS=""
 if [ "$FORCE_ADHOC" = "1" ]; then
     IDENTITY="-"
-    # Inherited by the helper and extension scripts this shells out to, so one
+    # Inherited by the extension scripts this shells out to, so one
     # --adhoc covers the whole build rather than each script deciding again.
     export MAGIC_SUITE_ALLOW_ADHOC=1
 elif [ "$DIST" = "1" ]; then
@@ -189,16 +189,10 @@ if grep -q '__BUILD_TIMESTAMP__' "$APP_DIR/dist/main.js"; then
 fi
 
 if [ "$FAST" = "1" ]; then
-    warn "--fast: reusing existing Swift helper, toolbar addon, App Intents and WidgetKit extensions."
+    warn "--fast: reusing the compiled String Catalog, toolbar addon, App Intents and WidgetKit extensions."
 else
-    step "Building Swift helper (release)"
-    # build.sh, not a bare `swift build`: the helper has to claim the app's own
-    # bundle identifier, which is what a packaged sidecar needs to be treated as
-    # part of the app rather than a stray executable.
-    #
-    # Release, not debug: electron-builder bundles .build/release, so a debug build
-    # leaves the packaged app with no settings window.
-    (cd "$APP_DIR/swift" && ./build.sh release)
+    step "Compiling the String Catalog (release)"
+    (cd "$APP_DIR/swift" && ./build.sh)
 
     step "Building native toolbar dylib (release)"
     (cd "$APP_DIR/native" && swift build -c release)
@@ -209,7 +203,7 @@ else
     step "Building App Intents extension (release)"
     # Vends the macOS Focus filter. Must be a separate ExtensionKit bundle: the
     # AppIntents runtime discovers intents from bundles it can enumerate, and
-    # neither the Electron executable nor MagicalHelper is one — they share
+    # neither the Electron executable nor the toolbar dylib is one — they share
     # Magical.app's identity but are not themselves bundles.
     (cd "$APP_DIR/app-intents-extension" && ./build.sh release)
 
@@ -235,9 +229,8 @@ REQUIRED=(
     "dist/main.js"
     "dist/calendar-preload.js"
     "build/icon.icns"
-    "swift/.build/release/MagicalHelper"
-    "swift/.build/release/HelperResources/en.lproj/Localizable.strings"
-    "swift/.build/release/HelperResources/en-GB.lproj/Localizable.strings"
+    "swift/build/Compiled/en.lproj/Localizable.strings"
+    "swift/build/Compiled/en-GB.lproj/Localizable.strings"
     "native/.build/release/libMagicalNative.dylib"
     "native/build/Release/magical_addon.node"
     "app-intents-extension/.build/release/MagicalAppIntents.appex"
@@ -274,11 +267,9 @@ echo "  Built: $BUILT_APP"
 step "Verifying the packaged bundle"
 # The preflight above proves the artefacts were built; this proves
 # electron-builder put them in the bundle. It logs a copy it did not make and
-# carries on, and the helper only takes Magical.app's identity from
-# Contents/MacOS. These are the destinations electron-builder.json declares,
+# carries on. These are the destinations electron-builder.json declares,
 # written out so a wrong one is caught rather than followed.
 BUNDLED=(
-    "Contents/MacOS/MagicalHelper"
     "Contents/Resources/en.lproj/Localizable.strings"
     "Contents/Resources/en-GB.lproj/Localizable.strings"
     "Contents/Resources/libMagicalNative.dylib"
