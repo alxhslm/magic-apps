@@ -795,6 +795,8 @@ static Napi::Value SetSettingsCallback(const Napi::CallbackInfo& info) {
   // One callback slot, for the reason `setTrayCallback` has one.
   if (settingsTsfn) return env.Undefined();
 
+  // max_queue_size 0 is unbounded, and that is load-bearing: `settingsEventBridge` runs on
+  // this same thread and uses BlockingCall, which would wait for room the caller is blocking.
   settingsTsfn = Napi::ThreadSafeFunction::New(
     env, info[0].As<Napi::Function>(), "MagimailSettingsEvent", 0, 1);
 
