@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { app } from 'electron';
-import { loadAccounts } from '../src/account-store.js';
+import { loadAccounts, saveAccounts, createNewAccount } from '../src/account-store.js';
 import { appGroupContainerPath } from '../src/native-widgets.js';
 import { DEFAULT_ACCOUNTS } from '@magic-apps/core';
 
@@ -129,5 +129,37 @@ describe('loadAccounts', () => {
 
     expect(app.getPath).not.toHaveBeenCalled();
     expect(loadAccounts()).toEqual(ACCOUNTS);
+  });
+});
+
+describe('saveAccounts', () => {
+  it('writes the account list without the unread counts', () => {
+    vi.mocked(appGroupContainerPath).mockReturnValue(GROUP_DIR);
+    const withCounts = ACCOUNTS.map((account) => ({
+      ...account,
+      unreadCount: 7,
+      badgeUnreadCount: 4,
+    }));
+
+    saveAccounts(withCounts);
+
+    // The shared file the App Intents extension reads carries the account list and
+    // nothing else; the sealed counts stay in unread-count-store.
+    expect(readAccounts(GROUP_DIR)).toEqual(
+      withCounts.map(({ unreadCount: _u, badgeUnreadCount: _b, ...rest }) => rest),
+    );
+  });
+});
+
+describe('createNewAccount', () => {
+  it('mints a new account with its own partition and zero unread', () => {
+    const created = createNewAccount('Work', '#ef4444');
+
+    expect(created.name).toBe('Work');
+    expect(created.color).toBe('#ef4444');
+    expect(created.unreadCount).toBe(0);
+    // A random id, never reused, and the partition is private to this app.
+    expect(created.partition).toBe(`persist:magimail_${created.id}`);
+    expect(created.partition).toContain(created.id);
   });
 });
