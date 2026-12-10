@@ -702,7 +702,7 @@ export class AccountsManager {
     pruneOrphanPartitions(this.accounts.map((a) => a.partition));
     sweepOrphanedMailboxState(this.accounts.map((a) => a.id));
     for (const account of this.accounts) {
-      configureGoogleSession(account.partition);
+      configureGoogleSession(session.fromPartition(account.partition));
     }
 
     // Clean up any legacy persisted category banner dismissals so that prompts
@@ -852,7 +852,7 @@ export class AccountsManager {
   }
 
   private createAccountView(account: AccountConfig): WebContentsView {
-    configureGoogleSession(account.partition);
+    configureGoogleSession(session.fromPartition(account.partition));
 
     const view = new WebContentsView({
       webPreferences: {
@@ -1092,6 +1092,23 @@ export class AccountsManager {
   }
 
   /** Tear down every account view that isn't needed right now. Used on quit. */
+  /**
+   * Writes each account's session storage to disk before the process goes.
+   *
+   * Driven by the account list: the partitions are `persist:<app>_<id>`, so any
+   * fixed pair of names would flush partitions that do not exist and miss the
+   * ones that do.
+   */
+  public flushAccountSessions(): void {
+    for (const account of this.accounts) {
+      try {
+        session.fromPartition(account.partition).flushStorageData();
+      } catch {
+        // Teardown: a partition that has already gone is not worth failing the quit.
+      }
+    }
+  }
+
   public suspendAllAccounts(): void {
     // The banner and the mail-action queue are one per window rather than one per view, so
     // they are released here, once, whether or not any account view is still open.
@@ -2901,7 +2918,7 @@ export class AccountsManager {
     // No view yet — a brand new account gets one when it is first switched to.
     // Its partition still needs configuring for the poller that main.ts starts
     // straight away; that poller reports 401 until the user signs in.
-    configureGoogleSession(account.partition);
+    configureGoogleSession(session.fromPartition(account.partition));
     this.mailboxSources.set(account.id, this.createMailboxSource(account));
     this.notifyToolbar();
     this.onAccountsChanged?.();

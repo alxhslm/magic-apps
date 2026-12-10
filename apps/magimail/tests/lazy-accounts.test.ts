@@ -12,7 +12,6 @@ import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vites
 import fs from 'node:fs';
 import path from 'node:path';
 import { BaseWindow } from 'electron';
-import { configureGoogleSession } from '@magic-apps/core';
 import { AccountsManager, SUSPEND_NEVER } from '../src/accounts-manager.js';
 import { makeFakeSettingsStore } from './helpers/fake-settings-store.js';
 
@@ -20,6 +19,27 @@ import { makeFakeSettingsStore } from './helpers/fake-settings-store.js';
 const DEFAULT_SUSPEND_DELAY_MS = 5 * 60 * 1000;
 
 const TEST_USER_DATA = vi.hoisted(() => `/tmp/magimail-lazy-test-${process.pid}-${Date.now()}`);
+
+const sessionFor = vi.hoisted(() => {
+  const sessions = new Map<string, Record<string, ReturnType<typeof vi.fn>>>();
+  const make = (name: string): Record<string, ReturnType<typeof vi.fn>> => {
+    const made: Record<string, ReturnType<typeof vi.fn>> = {
+      setUserAgent: vi.fn(),
+      setPermissionRequestHandler: vi.fn(),
+      setPermissionCheckHandler: vi.fn(),
+      clearStorageData: vi.fn().mockResolvedValue(undefined),
+      clearCache: vi.fn().mockResolvedValue(undefined),
+      webRequest: { onBeforeSendHeaders: vi.fn() },
+    };
+    sessions.set(name, made);
+    return made;
+  };
+  return {
+    get: (name: string) => sessions.get(name),
+    clear: () => sessions.clear(),
+    fromPartition: vi.fn((name: string) => sessions.get(name) ?? make(name)),
+  };
+});
 
 /** Every view the manager has constructed, in order, with its mock webContents. */
 const constructedViews = vi.hoisted(() => [] as MockView[]);
@@ -46,7 +66,7 @@ vi.mock('../src/native-toolbar.js', () => ({
 
 vi.mock('@magic-apps/core', async () => {
   const actual = await vi.importActual<typeof import('@magic-apps/core')>('@magic-apps/core');
-  return { ...actual, configureGoogleSession: vi.fn(), injectGmailStyles: vi.fn() };
+  return { ...actual, injectGmailStyles: vi.fn() };
 });
 
 vi.mock('electron', () => {
@@ -118,16 +138,7 @@ vi.mock('electron', () => {
     webFrameMain: { fromId: vi.fn() },
     dialog: { showMessageBox: vi.fn(), showSaveDialog: vi.fn() },
     clipboard: { writeText: vi.fn() },
-    session: {
-      fromPartition: vi.fn().mockReturnValue({
-        setUserAgent: vi.fn(),
-        webRequest: { onBeforeSendHeaders: vi.fn() },
-      }),
-      defaultSession: {
-        setUserAgent: vi.fn(),
-        webRequest: { onBeforeSendHeaders: vi.fn() },
-      },
-    },
+    session: { fromPartition: sessionFor.fromPartition },
     app: { getPath: vi.fn().mockReturnValue(TEST_USER_DATA), dock: { setBadge: vi.fn() } },
     shell: { openExternal: vi.fn() },
   };
@@ -180,7 +191,7 @@ describe('lazy account views', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     constructedViews.length = 0;
-    vi.mocked(configureGoogleSession).mockClear();
+    sessionFor.clear();
     seedTwoAccounts();
     // Every test starts from "nothing remembered", so one test's choice is not the
     // next one's cold-start answer.
@@ -208,19 +219,16 @@ describe('lazy account views', () => {
   // feed request. Before views became lazy this happened as a side effect of
   // building a view per account, which is exactly why it needs pinning here.
   it('configures the partition of every account, including unopened ones', () => {
-    const partitions = vi.mocked(configureGoogleSession).mock.calls.map(([partition]) => partition);
-
-    expect(partitions).toContain('persist:a');
-    expect(partitions).toContain('persist:b');
+    expect(sessionFor.get('persist:a')!.setUserAgent).toHaveBeenCalled();
+    expect(sessionFor.get('persist:b')!.setUserAgent).toHaveBeenCalled();
+    expect(sessionFor.get('persist:b')!.setPermissionRequestHandler).toHaveBeenCalled();
     expect(manager.isAccountLoaded(ACCOUNT_B)).toBe(false);
   });
 
   it('configures the partition of a newly added account that has no view', () => {
-    vi.mocked(configureGoogleSession).mockClear();
     const added = manager.addAccount('C', '#333333');
 
-    const partitions = vi.mocked(configureGoogleSession).mock.calls.map(([partition]) => partition);
-    expect(partitions).toContain(`persist:magimail_${added.id}`);
+    expect(sessionFor.get(`persist:magimail_${added.id}`)!.setUserAgent).toHaveBeenCalled();
     expect(manager.isAccountLoaded(added.id)).toBe(false);
   });
 

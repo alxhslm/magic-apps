@@ -1953,6 +1953,7 @@ app.on('before-quit', () => {
   killHelper();
   accounts?.persistActiveAccount();
   accounts?.suspendAllAccounts();
+  accounts?.flushAccountSessions();
 });
 
 app.on('window-all-closed', () => {

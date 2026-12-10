@@ -8,8 +8,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { BaseWindow } from 'electron';
-import { configureGoogleSession } from '@magic-apps/core';
+import { BaseWindow, session } from 'electron';
 import { AccountsManager } from '../src/accounts-manager.js';
 import { loadSettings, saveSetting } from '../src/settings-store.js';
 
@@ -39,11 +38,6 @@ interface MockView {
   setBounds: ReturnType<typeof vi.fn>;
   setVisible: ReturnType<typeof vi.fn>;
 }
-
-vi.mock('@magic-apps/core', async () => {
-  const actual = await vi.importActual<typeof import('@magic-apps/core')>('@magic-apps/core');
-  return { ...actual, configureGoogleSession: vi.fn() };
-});
 
 vi.mock('electron', () => {
   class MockWebContentsView {
@@ -138,14 +132,13 @@ vi.mock('electron', () => {
     session: {
       fromPartition: vi.fn().mockReturnValue({
         setUserAgent: vi.fn(),
+        setPermissionRequestHandler: vi.fn(),
+        setPermissionCheckHandler: vi.fn(),
         webRequest: { onBeforeSendHeaders: vi.fn(), onBeforeRequest: vi.fn() },
         clearStorageData: vi.fn().mockResolvedValue(undefined),
         clearCache: vi.fn().mockResolvedValue(undefined),
+        flushStorageData: vi.fn(),
       }),
-      defaultSession: {
-        setUserAgent: vi.fn(),
-        webRequest: { onBeforeSendHeaders: vi.fn(), onBeforeRequest: vi.fn() },
-      },
     },
     app: { getPath: vi.fn().mockReturnValue(TEST_USER_DATA) },
     shell: { openExternal: vi.fn() },
@@ -198,7 +191,6 @@ describe('AccountsManager in Magical', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     constructedViews.length = 0;
-    vi.mocked(configureGoogleSession).mockClear();
     seedTwoAccounts();
     // Every test starts from "nothing remembered", so one test's choice is not the
     // next one's cold-start answer.
@@ -210,6 +202,18 @@ describe('AccountsManager in Magical', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('flushes every account partition, not a fixed pair', () => {
+    const partitions = manager.getAccounts().map((a) => a.partition);
+
+    manager.flushAccountSessions();
+
+    const flushed = vi
+      .mocked(session.fromPartition)
+      .mock.calls.filter(([name]) => partitions.includes(name))
+      .map(([name]) => name);
+    expect(new Set(flushed)).toEqual(new Set(partitions));
   });
 
   describe('waking suspended accounts for event actions', () => {

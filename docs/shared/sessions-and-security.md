@@ -93,6 +93,14 @@ placeholder rather than a version: nothing renders it, and it cannot be mistaken
 no dependency bump needs a matching edit here. `packages/core/tests/browser-identity.test.ts`
 re-imports the constants with and without a `process.versions.chrome` to check both paths.
 
+### Where the session comes from
+
+`configureGoogleSession` takes the `Session` to configure rather than resolving a partition name
+itself, so a test hands it a stub instead of mocking the module. Magimail passes
+`session.defaultSession` at startup and `session.fromPartition(name)` per account; Magical passes
+`session.fromPartition(name)`. Core imports only the `Session` type here, which erases at compile
+time.
+
 ### What is sent, and what is deliberately not
 
 | Surface                                                           | Value                                                                                  | Source                          |

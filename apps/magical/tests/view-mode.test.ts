@@ -10,7 +10,6 @@ import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { BaseWindow } from 'electron';
-import { configureGoogleSession } from '@magic-apps/core';
 import { AccountsManager } from '../src/accounts-manager.js';
 
 const TEST_USER_DATA = vi.hoisted(() => `/tmp/magical-view-mode-${process.pid}-${Date.now()}`);
@@ -50,11 +49,6 @@ interface MockWebContentsViewCtor {
 }
 
 const constructedViews = vi.hoisted(() => [] as MockView[]);
-
-vi.mock('@magic-apps/core', async () => {
-  const actual = await vi.importActual<typeof import('@magic-apps/core')>('@magic-apps/core');
-  return { ...actual, configureGoogleSession: vi.fn() };
-});
 
 vi.mock('electron', () => {
   class MockWebContentsView {
@@ -129,6 +123,8 @@ vi.mock('electron', () => {
     session: {
       fromPartition: vi.fn().mockReturnValue({
         setUserAgent: vi.fn(),
+        setPermissionRequestHandler: vi.fn(),
+        setPermissionCheckHandler: vi.fn(),
         webRequest: { onBeforeSendHeaders: vi.fn(), onBeforeRequest: vi.fn() },
         clearStorageData: vi.fn().mockResolvedValue(undefined),
       }),
@@ -212,7 +208,6 @@ describe('Calendar vs Tasks view mode', () => {
 
   beforeEach(() => {
     constructedViews.length = 0;
-    vi.mocked(configureGoogleSession).mockClear();
     seedTwoAccounts();
     manager = new AccountsManager(new BaseWindow(), '/preload.js');
     view = viewFor('persist:magical_personal')!;
