@@ -247,10 +247,7 @@ function pruneOrphanPartitions(partitions: readonly string[]): void {
   }
 }
 
-/**
- * The slice of the settings store the manager needs, injected so tests can supply
- * their own instead of reading the settings file.
- */
+/** The settings the manager reads and writes. */
 export interface AccountsSettingsStore {
   loadSettings: () => AppSettings;
   saveSetting: (key: string, value: unknown) => AppSettings;
@@ -1100,6 +1097,23 @@ export class AccountsManager {
   }
 
   /** Tear down every account view that isn't needed right now. Used on quit. */
+  /**
+   * Writes each account's session storage to disk before the process goes.
+   *
+   * Driven by the account list: the partitions are `persist:<app>_<id>`, so any
+   * fixed pair of names would flush partitions that do not exist and miss the
+   * ones that do.
+   */
+  public flushAccountSessions(): void {
+    for (const account of this.accounts) {
+      try {
+        session.fromPartition(account.partition).flushStorageData();
+      } catch {
+        // Teardown: a partition that has already gone is not worth failing the quit.
+      }
+    }
+  }
+
   public suspendAllAccounts(): void {
     // The banner and the mail-action queue are one per window rather than one per view, so
     // they are released here, once, whether or not any account view is still open.

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach, afterAll, type Mock } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { BaseWindow, shell } from 'electron';
+import { BaseWindow, session, shell } from 'electron';
 import { DOM_DRIVE_PREAMBLE } from '@magic-apps/core';
 import {
   AccountsManager,
@@ -178,6 +178,7 @@ vi.mock('electron', () => {
         webRequest: { onBeforeSendHeaders: vi.fn() },
         clearStorageData: vi.fn().mockResolvedValue(undefined),
         clearCache: vi.fn().mockResolvedValue(undefined),
+        flushStorageData: vi.fn(),
       }),
     },
     app: {
@@ -221,6 +222,19 @@ describe('AccountsManager', () => {
     expect(accounts.length).toBe(1);
     expect(accounts[0].name).toBe('Personal');
     expect(accountsManager.getActiveAccountId()).toBe('account_personal');
+  });
+
+  it('flushes every account partition, not a fixed pair', () => {
+    accountsManager.addAccount('Work', '#ef4444');
+    const partitions = accountsManager.getAccounts().map((a) => a.partition);
+
+    accountsManager.flushAccountSessions();
+
+    const flushed = vi
+      .mocked(session.fromPartition)
+      .mock.calls.filter(([name]) => partitions.includes(name))
+      .map(([name]) => name);
+    expect(new Set(flushed)).toEqual(new Set(partitions));
   });
 
   it('calls onAccountsChanged when adding, updating, and removing accounts', () => {

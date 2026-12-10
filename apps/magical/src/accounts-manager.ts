@@ -579,6 +579,23 @@ export class AccountsManager {
   }
 
   /** Tear down every account view that isn't needed right now. Used on quit. */
+  /**
+   * Writes each account's session storage to disk before the process goes.
+   *
+   * Driven by the account list: the partitions are `persist:<app>_<id>`, so any
+   * fixed pair of names would flush partitions that do not exist and miss the
+   * ones that do.
+   */
+  public flushAccountSessions(): void {
+    for (const account of this.accounts) {
+      try {
+        session.fromPartition(account.partition).flushStorageData();
+      } catch {
+        // Teardown: a partition that has already gone is not worth failing the quit.
+      }
+    }
+  }
+
   public suspendAllAccounts(): void {
     this.cancelContentAnimation();
     if (this.windowAnimationTimer) {

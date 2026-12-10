@@ -7,7 +7,6 @@ import {
   Menu,
   net,
   powerMonitor,
-  session,
   shell,
   type Rectangle,
 } from 'electron';
@@ -1775,12 +1774,7 @@ if (!hasLock) {
       accountsManager?.stopMailboxSources();
       accountsManager?.persistActiveAccount();
       accountsManager?.suspendAllAccounts();
-      try {
-        session.fromPartition('persist:magimail_work').flushStorageData();
-        session.fromPartition('persist:magimail_personal').flushStorageData();
-      } catch {
-        // Ignore on teardown
-      }
+      accountsManager?.flushAccountSessions();
     });
   });
 
