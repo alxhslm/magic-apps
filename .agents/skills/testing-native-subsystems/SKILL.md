@@ -16,13 +16,13 @@ clicking or waiting for live cloud sync.
 
 ## Route what to test
 
-| Subsystem to test               | Tool / Command                                                                               | What it verifies                                                    |
-| :------------------------------ | :------------------------------------------------------------------------------------------- | :------------------------------------------------------------------ |
-| **Notification & deep links**   | `open "magimail://thread/<id>?account=<id>"`                                                 | The whole notification-click path, without a notification           |
-| **Live Gmail / Calendar DOM**   | `node tools/cdp-eval.mjs [--port 9223] "<expr>"`                                             | What an account view actually rendered, and what its DOM contains   |
-| **Native Settings UI & layout** | `.agents/skills/testing-native-subsystems/scripts/inspect-native-ui.sh [app] [--screenshot]` | Accessibility tree, control counts, dimensions, and visual snapshot |
-| **Live Main logs**              | `tail -f ~/Library/Logs/<App>/main.log`                                                      | What Main recorded, including the extension logs it folds in        |
-| **Native surface logs**         | `log stream --predicate 'subsystem == "com.alexhaslam.magimail"'`                            | What the dylib drew and why, which never reaches `main.log`         |
+| Subsystem to test               | Tool / Command                                                                               | What it verifies                                                     |
+| :------------------------------ | :------------------------------------------------------------------------------------------- | :------------------------------------------------------------------- |
+| **Notification & deep links**   | `open "magimail://thread/<id>?account=<id>"`                                                 | The whole notification-click path, without a notification            |
+| **Live Gmail / Calendar DOM**   | `node tools/cdp-eval.mjs [--port 9223] "<expr>"`                                             | What an account view actually rendered, and what its DOM contains    |
+| **Native Settings UI & layout** | `.agents/skills/testing-native-subsystems/scripts/inspect-native-ui.sh [app] [--screenshot]` | Accessibility tree, control counts, dimensions, and visual snapshot  |
+| **Live Main logs**              | `tail -f ~/Library/Logs/<App>/main.log`                                                      | What Main recorded, including the extension logs it folds in         |
+| **Native surface logs**         | `log stream --predicate 'subsystem == "com.alexhaslam.magimail"'`                            | What the dylib drew and why, live; the same lines land in `main.log` |
 
 ## 0. Before the first run in a fresh worktree
 

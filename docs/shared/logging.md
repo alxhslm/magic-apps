@@ -115,34 +115,39 @@ leaked one.
 
 ## Swift side
 
-There is no single "Swift side". The native surfaces write through `HelperLog`; Magimail's N-API
-addon writes to OSLog and Magical's writes nothing; the three `.appex` bundles write a file in the App
-Group container and mirror that to OSLog. The Swift dylib in `packages/swift-native` logs nothing at all, so an AppKit toolbar
-fault leaves no trace of its own.
+There is no single "Swift side". The native surfaces write through `HelperLog`, which lands in
+`main.log`; Magimail's N-API addon writes to OSLog and Magical's writes nothing; the three `.appex`
+bundles write a file in the App Group container and mirror that to OSLog. The Swift dylib in
+`packages/swift-native` logs nothing at all, so an AppKit toolbar fault leaves no trace of its own.
 
-### Native surfaces: stderr, with a level marker
+### Native surfaces: stderr, Unified Logging and the app's log file
 
-`HelperLog` in `packages/swift-rpc` writes to stderr as
+`HelperLog` in `packages/swift-rpc` writes a line three ways.
 
-```plain text
-LEVEL|Category|message
-```
-
-and mirrors every line to Apple's Unified Logging. The marker is a leftover: a supervisor in the main
-process used to split stderr to recover the level, and nothing splits it now. It is kept because a
-dylib's stderr interleaves with Electron's own output, where a bare message would lose its level.
-
-**These lines do not reach `main.log`.** The surfaces are a dylib inside Electron, so their stderr
-goes wherever the app's does, which for a packaged build is nowhere. Unified Logging is the channel
-that works: watch a surface live in Console.app, or with
+- **To the app's log file**, through a sink the addon installs. The dylib exports
+  `helper_log_set_sink`; the addon's `setLogSink` hands it a bridge that forwards the level, category
+  and message to Electron over a `ThreadSafeFunction`, and `wireHelperLog` in `packages/core` maps the
+  level onto `createLogger(category)`. A `Tray` line therefore arrives in `~/Library/Logs/<App>/main.log`
+  beside the TypeScript ones, under the scope Swift wrote it with.
+- **To stderr**, as `LEVEL|Category|message`. In this process that is Electron's own stderr, so it is
+  a dev-run convenience and reaches no file in a packaged build. The marker is a leftover from when a
+  supervisor split stderr to recover the level; it stays because a dylib's stderr interleaves with
+  Electron's own output, where a bare message would lose its level.
+- **To Apple's Unified Logging**, under the app's bundle identifier and the diagnostic category. This
+  is the mirror that works before the addon has wired the sink, and the one to watch live in
+  Console.app or `log stream`:
 
 ```bash
 log stream --predicate 'subsystem == "com.alexhaslam.magimail"'
 log stream --predicate 'subsystem == "com.alexhaslam.magical"'
 ```
 
-and the same lines appear under the category they were written with. The subsystem is each app's
-bundle identifier, so the two predicates are not interchangeable.
+The subsystem is each app's bundle identifier, so the two predicates are not interchangeable.
+
+Every line the sink carries is flattened to one line first, because a second line in the file would
+arrive with no level and no category. The addon's bridge uses `NonBlockingCall` rather than the
+`BlockingCall` the surfaces use for their events: a log line must not hold up the thread AppKit draws
+on, and a full queue drops the line, which is the right trade for a diagnostic.
 
 ### N-API addon: in-process
 
@@ -151,6 +156,10 @@ under the subsystem `com.alexhaslam.magimail` and its own category `NativeToolba
 of its own; `log stream --predicate 'category == "NativeToolbar"'` follows it live. Every call site is
 on the drag-and-drop path: which view was picked to accept a drop, what `draggingEntered` returned, and
 whether `performDragOperation` succeeded.
+
+The addon is also the pipe for the dylib's own lines, which is a different job from logging its own:
+`setLogSink` is what carries `HelperLog` into `main.log`, and the addon's `os_log` calls stay where
+they are.
 
 ### Extensions: App Group files and OSLog, folded into reveal logs
 

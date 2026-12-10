@@ -14,14 +14,14 @@ called into at all. Magical has the same shape without the extensions.
 
 ## Route the symptom
 
-| Symptom                                                            | Process                       | Where to look                                                     |
-| :----------------------------------------------------------------- | :---------------------------- | :---------------------------------------------------------------- |
-| Gmail is the wrong colour, spacing or an icon is invisible         | Renderer, under injected CSS  | Attach and query the page; see below                              |
-| No toolbar, broken drag, account switcher rendered as loose labels | N-API addon, in Electron Main | `apps/magimail/native/src/magimail_addon.mm`, then `main.log`     |
-| Settings window or tray does nothing                               | N-API addon, in Electron Main | `log stream --predicate 'subsystem == "com.alexhaslam.magimail"'` |
-| A notification does nothing                                        | Electron Main                 | `main.log`                                                        |
-| Share sheet, widget or Focus Filter is stale, empty or wrong       | An OS-hosted `.appex`         | **Help → Reveal Logs in Finder**, then the per-extension log      |
-| Window opens with no Gmail view, and no CDP target ever appears    | Missing native artefacts      | The worktree has never built them; see the guidelines             |
+| Symptom                                                            | Process                       | Where to look                                                 |
+| :----------------------------------------------------------------- | :---------------------------- | :------------------------------------------------------------ |
+| Gmail is the wrong colour, spacing or an icon is invisible         | Renderer, under injected CSS  | Attach and query the page; see below                          |
+| No toolbar, broken drag, account switcher rendered as loose labels | N-API addon, in Electron Main | `apps/magimail/native/src/magimail_addon.mm`, then `main.log` |
+| Settings window or tray does nothing                               | N-API addon, in Electron Main | `main.log`, then the same subsystem in OSLog                  |
+| A notification does nothing                                        | Electron Main                 | `main.log`                                                    |
+| Share sheet, widget or Focus Filter is stale, empty or wrong       | An OS-hosted `.appex`         | **Help → Reveal Logs in Finder**, then the per-extension log  |
+| Window opens with no Gmail view, and no CDP target ever appears    | Missing native artefacts      | The worktree has never built them; see the guidelines         |
 
 That last one wastes a whole cycle if you take it at face value. A worktree that has never
 built the native artefacts aborts account initialisation with an unhandled
@@ -94,8 +94,10 @@ worktree needs.
 
 `~/Library/Logs/Magimail/main.log` and `~/Library/Logs/Magical/main.log` hold `info` and
 above, opening with a startup banner that names the app, Electron, Chromium, Node and the
-macOS version. What the dylib draws is **not** in there: it is a library inside Electron, so
-its stderr goes nowhere and its diagnostics are in Apple's Unified Logging instead.
+macOS version. The dylib's own `HelperLog` lines are in there too, under the category they
+were written with — `(Tray)` for the status item, `(Settings)` for the window — because the
+addon forwards them into the TypeScript logger. The same lines are mirrored to Apple's
+Unified Logging, which is what to watch when they stop arriving.
 
 ```bash
 tail -f ~/Library/Logs/Magimail/main.log
@@ -111,11 +113,11 @@ copies them across on startup, on a deep link, and whenever **Help → Reveal Lo
 is used; `share-extension.log`, `widgets-extension.log` and `app-intents-extension.log` then
 sit beside `main.log`. Reveal the logs before reading them, or you are reading a stale copy.
 
-The addon is the blind spot. It runs inside Electron Main and, apart from the few `os_log`
-calls on the drag path, logs nothing, so a toolbar, tray or settings-window defect is
-diagnosed by reading the `.mm` and the dylib's `HelperLog` lines, and by what Main logged
-either side of the call. Those `HelperLog` lines reach OSLog only, never `main.log`. Do not add a file-writing debug hook; one shipped
-in a signed bundle once, writing to world-readable `/tmp`.
+The addon's own `os_log` calls, on the drag path, are the one set of lines still absent from
+`main.log`; `log stream --predicate 'category == "NativeToolbar"'` follows them. A toolbar,
+tray or settings-window defect is otherwise diagnosed from `main.log`: the dylib's lines sit
+in it beside what Main logged either side of the call. Do not add a file-writing debug hook;
+one shipped in a signed bundle once, writing to world-readable `/tmp`.
 
 Magical has no equivalent launcher. Debug it with `npx electron .` from `apps/magical` and
 its own log file — but not against the real profile. An unpackaged build cannot get the key the
