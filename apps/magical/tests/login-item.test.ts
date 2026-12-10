@@ -16,8 +16,6 @@ function osSays(openAtLogin: boolean) {
   } as ReturnType<typeof app.getLoginItemSettings>);
 }
 
-// The store is a parameter of reconcileLaunchAtLogin, so the fake is passed in rather
-// than stubbing the module.
 let storedLaunchAtLogin = false;
 const settingsStore = {
   loadSettings: () => ({ launchAtLogin: storedLaunchAtLogin }),

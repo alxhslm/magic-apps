@@ -11,14 +11,14 @@ export { unwrapRedirectors, toNativeMeetingUrl } from '@magic-apps/core';
 
 const log = createLogger('Links');
 
-/** The slice of the settings store the link gate needs, injected so tests can supply their own. */
+/** The settings the link gate reads. */
 export interface LinksSettingsStore {
   loadSettings: () => Pick<AppSettings, 'openLinksIn' | 'alwaysJoinInBrowser'>;
 }
 
 let settingsStore: LinksSettingsStore | null = null;
 
-/** Wires the real settings store; called once from `main.ts` before the first click. */
+/** Set once at startup, before any link can open. */
 export function setLinksSettingsStore(store: LinksSettingsStore): void {
   settingsStore = store;
 }

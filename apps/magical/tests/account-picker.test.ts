@@ -3,8 +3,6 @@ import { chooseEventAccount, setAccountPickerSettingsStore } from '../src/accoun
 import type { AccountsManager } from '../src/accounts-manager.js';
 import { dialog } from 'electron';
 
-// The picker reads settings through an injected store, so the fake is supplied rather
-// than stubbing the module.
 const addEventAccountPicker = { value: 'active' as 'active' | 'ask' };
 setAccountPickerSettingsStore({
   loadSettings: () => ({ addEventAccountPicker: addEventAccountPicker.value }),

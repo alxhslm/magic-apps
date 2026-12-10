@@ -19,7 +19,7 @@ import { GCAL_SCROLL_TO_HOUR_CHANNEL } from './constants.js';
 
 const log = createLogger('SidebarManager');
 
-/** The slice of the settings store the sidebar needs, injected so tests can supply their own. */
+/** The settings the sidebar reads. */
 export interface SidebarSettingsStore {
   loadSettings: () => MagicalSettings;
   saveSetting: <K extends keyof MagicalSettings>(key: K, value: MagicalSettings[K]) => void;

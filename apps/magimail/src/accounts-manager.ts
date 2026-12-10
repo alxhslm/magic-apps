@@ -242,10 +242,7 @@ function pruneOrphanPartitions(partitions: readonly string[]): void {
   }
 }
 
-/**
- * The slice of the settings store the manager needs, injected so tests can supply
- * their own instead of reading the settings file.
- */
+/** The settings the manager reads and writes. */
 export interface AccountsSettingsStore {
   loadSettings: () => AppSettings;
   saveSetting: (key: string, value: unknown) => AppSettings;

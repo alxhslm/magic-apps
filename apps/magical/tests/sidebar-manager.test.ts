@@ -42,7 +42,6 @@ describe('SidebarManager', () => {
   let sidebarUpdateData: ReturnType<typeof vi.fn>;
   let sidebarSetTransparency: ReturnType<typeof vi.fn>;
   let sidebarSetScrollPosition: ReturnType<typeof vi.fn>;
-  // Typed as the real classes and cast once here, so no test site needs a cast.
   let mockMainWindow: BaseWindow;
   let mockAccountsManager: AccountsManager;
 

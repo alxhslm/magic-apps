@@ -11,7 +11,7 @@ export { isOpenAtLogin } from '@magic-apps/core';
 
 const log = createLogger('LoginItem');
 
-/** The slice of the settings store the login item needs, injected so tests can supply their own. */
+/** The setting the login item reads and writes. */
 export interface LoginItemSettingsStore {
   loadSettings: () => Pick<AppSettings, 'launchAtLogin'>;
   saveSetting: (key: 'launchAtLogin', value: boolean) => void;

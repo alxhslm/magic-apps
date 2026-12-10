@@ -13,8 +13,6 @@ vi.mock('../src/native-handlers.js', () => ({
   hasApplicationForUrl: (url: string) => hasApplicationForUrl(url),
 }));
 
-// The gate reads settings through an injected store, so the fake is supplied rather
-// than stubbing the module.
 let mockAlwaysJoinInBrowser = false;
 setLinksSettingsStore({
   loadSettings: () => ({
