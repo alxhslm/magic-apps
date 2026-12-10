@@ -1,7 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { BaseWindow } from 'electron';
 import { SidebarManager } from '../src/sidebar-manager.js';
+import type { AccountsManager } from '../src/accounts-manager.js';
+import type { CalendarService } from '../src/calendar-service.js';
 import type { CalendarAccount } from '../src/accounts.js';
 import type { NormalizedCalendarEvent } from '../src/calendar-decoder.js';
+import type { SerializedTrayPayload } from '../src/tray-payload.js';
 import * as nativeAddon from '../src/native-addon.js';
 
 vi.mock('../src/native-addon.js', async () => {
@@ -38,13 +42,8 @@ describe('SidebarManager', () => {
   let sidebarUpdateData: ReturnType<typeof vi.fn>;
   let sidebarSetTransparency: ReturnType<typeof vi.fn>;
   let sidebarSetScrollPosition: ReturnType<typeof vi.fn>;
-  let mockMainWindow: { getNativeWindowHandle: ReturnType<typeof vi.fn> };
-  let mockAccountsManager: {
-    updateLayout: ReturnType<typeof vi.fn>;
-    navigateToDate: ReturnType<typeof vi.fn>;
-    revealEvent: ReturnType<typeof vi.fn>;
-    getActiveAccountId: ReturnType<typeof vi.fn>;
-  };
+  let mockMainWindow: BaseWindow;
+  let mockAccountsManager: AccountsManager;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -73,7 +72,7 @@ describe('SidebarManager', () => {
       getSize: vi.fn().mockReturnValue([1280, 820]),
       setSize: vi.fn(),
       setMinimumSize: vi.fn(),
-    };
+    } as unknown as BaseWindow;
 
     mockAccountsManager = {
       updateLayout: vi.fn(),
@@ -81,17 +80,17 @@ describe('SidebarManager', () => {
       revealEvent: vi.fn().mockResolvedValue('revealed'),
       switchAccount: vi.fn(),
       getActiveAccountId: vi.fn().mockReturnValue('acc_personal'),
-    };
+    } as unknown as AccountsManager;
   });
 
   it('attaches to native window and pushes initial mode', () => {
     const manager = new SidebarManager(
-      () => mockMainWindow as any,
-      () => mockAccountsManager as any,
+      () => mockMainWindow,
+      () => mockAccountsManager,
       settingsStore,
     );
 
-    manager.attach(mockMainWindow as any);
+    manager.attach(mockMainWindow);
 
     expect(sidebarAttach).toHaveBeenCalledWith(Buffer.from('handle'));
     expect(sidebarSetVisible).toHaveBeenCalledWith(true, false);
@@ -102,8 +101,8 @@ describe('SidebarManager', () => {
   it('toggles sidebar visibility, saves setting, and triggers layout update', () => {
     vi.useFakeTimers();
     const manager = new SidebarManager(
-      () => mockMainWindow as any,
-      () => mockAccountsManager as any,
+      () => mockMainWindow,
+      () => mockAccountsManager,
       settingsStore,
     );
 
@@ -127,8 +126,8 @@ describe('SidebarManager', () => {
       animateContentResize,
     };
     const manager = new SidebarManager(
-      () => mockMainWindow as any,
-      () => accountsWithAnimate as any,
+      () => mockMainWindow,
+      () => accountsWithAnimate as unknown as AccountsManager,
       settingsStore,
     );
 
@@ -150,8 +149,8 @@ describe('SidebarManager', () => {
     sidebarSetVisible.mockReturnValue(1320);
 
     const manager = new SidebarManager(
-      () => mockMainWindow as any,
-      () => accountsWithWindowAnim as any,
+      () => mockMainWindow,
+      () => accountsWithWindowAnim as unknown as AccountsManager,
       settingsStore,
     );
 
@@ -160,10 +159,10 @@ describe('SidebarManager', () => {
   });
 
   it('updates window minimum size without conflicting manual setSize', () => {
-    mockMainWindow.getSize.mockReturnValue([1600, 820]);
+    vi.mocked(mockMainWindow.getSize).mockReturnValue([1600, 820]);
     const manager = new SidebarManager(
-      () => mockMainWindow as any,
-      () => mockAccountsManager as any,
+      () => mockMainWindow,
+      () => mockAccountsManager,
       settingsStore,
     );
 
@@ -181,8 +180,8 @@ describe('SidebarManager', () => {
 
   it('relays timeframe and anchor date changes to native addon', () => {
     const manager = new SidebarManager(
-      () => mockMainWindow as any,
-      () => mockAccountsManager as any,
+      () => mockMainWindow,
+      () => mockAccountsManager,
       settingsStore,
     );
 
@@ -201,20 +200,20 @@ describe('SidebarManager', () => {
       firstWeekdayByAccount: { acc_personal: 1 },
     });
     const manager = new SidebarManager(
-      () => mockMainWindow as any,
-      () => mockAccountsManager as any,
+      () => mockMainWindow,
+      () => mockAccountsManager,
       settingsStore,
     );
 
-    manager.attach(mockMainWindow as any);
+    manager.attach(mockMainWindow);
 
     expect(sidebarSetViewMode).toHaveBeenCalledWith('day', undefined, 1);
   });
 
   it('remembers the reported weekday per account and republishes when it changes', () => {
     const manager = new SidebarManager(
-      () => mockMainWindow as any,
-      () => mockAccountsManager as any,
+      () => mockMainWindow,
+      () => mockAccountsManager,
       settingsStore,
     );
 
@@ -237,14 +236,14 @@ describe('SidebarManager', () => {
       firstWeekdayByAccount: { acc_work: 7 },
     });
     const manager = new SidebarManager(
-      () => mockMainWindow as any,
-      () => mockAccountsManager as any,
+      () => mockMainWindow,
+      () => mockAccountsManager,
       settingsStore,
     );
     manager.setTimeframe('week', '2026-11-04', 1);
 
     // The new account's own Start of the week, which can differ from the one on screen.
-    mockAccountsManager.getActiveAccountId.mockReturnValue('acc_work');
+    vi.mocked(mockAccountsManager.getActiveAccountId).mockReturnValue('acc_work');
     manager.updateAccounts([{ id: 'acc_work' } as CalendarAccount]);
 
     expect(sidebarSetViewMode).toHaveBeenLastCalledWith('week', '2026-11-04', 7);
@@ -255,8 +254,8 @@ describe('SidebarManager', () => {
     vi.setSystemTime(new Date('2026-10-14T08:00:00Z'));
     try {
       const manager = new SidebarManager(
-        () => mockMainWindow as any,
-        () => mockAccountsManager as any,
+        () => mockMainWindow,
+        () => mockAccountsManager,
         settingsStore,
       );
 
@@ -317,10 +316,10 @@ describe('SidebarManager', () => {
     };
 
     const manager = new SidebarManager(
-      () => mockMainWindow as any,
-      () => mockAccountsManager as any,
+      () => mockMainWindow,
+      () => mockAccountsManager,
       settingsStore,
-      () => mockCalendarService as any,
+      () => mockCalendarService as unknown as CalendarService,
     );
 
     // 1. Date select does not force web navigation
@@ -394,8 +393,8 @@ describe('SidebarManager', () => {
 
   it('relays transparency and appearance updates to native addon', () => {
     const manager = new SidebarManager(
-      () => mockMainWindow as any,
-      () => mockAccountsManager as any,
+      () => mockMainWindow,
+      () => mockAccountsManager,
       settingsStore,
     );
 
@@ -414,8 +413,8 @@ describe('SidebarManager', () => {
     day.setUTCHours(0, 0, 0, 0);
     const at = (hour: number): Date => new Date(day.getTime() + hour * 3_600_000);
     const manager = new SidebarManager(
-      () => mockMainWindow as any,
-      () => mockAccountsManager as any,
+      () => mockMainWindow,
+      () => mockAccountsManager,
       settingsStore,
     );
 
@@ -464,7 +463,7 @@ describe('SidebarManager', () => {
     manager.updateEvents(new Map([['acc_1', [event1, event2]]]));
 
     expect(sidebarUpdateData).toHaveBeenCalled();
-    const payload = JSON.parse(sidebarUpdateData.mock.calls.at(-1)![0]);
+    const payload = JSON.parse(sidebarUpdateData.mock.calls.at(-1)![0]) as SerializedTrayPayload;
     expect(payload.calendars).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ id: 'alex@example.com', colorHex: '#f1c40f' }),
@@ -472,16 +471,16 @@ describe('SidebarManager', () => {
       ]),
     );
 
-    const pEvt = payload.events.find((e: any) => e.id === 'evt_personal');
-    const wEvt = payload.events.find((e: any) => e.id === 'evt_work');
+    const pEvt = payload.events.find((e) => e.id === 'evt_personal');
+    const wEvt = payload.events.find((e) => e.id === 'evt_work');
     expect(pEvt?.colorHex).toBe('#f1c40f'); // Calendar color (Yellow), not account color (#0096ff)
     expect(wEvt?.colorHex).toBe('#7cb342'); // Calendar color (Green), not account color (#0096ff)
   });
 
   it('sends the stored filter revision with the sidebar payload', () => {
     const manager = new SidebarManager(
-      () => mockMainWindow as any,
-      () => mockAccountsManager as any,
+      () => mockMainWindow,
+      () => mockAccountsManager,
       settingsStore,
     );
     mockLoadSettings.mockReturnValue({
@@ -501,15 +500,15 @@ describe('SidebarManager', () => {
       },
     ]);
 
-    const payload = JSON.parse(sidebarUpdateData.mock.calls.at(-1)![0]);
+    const payload = JSON.parse(sidebarUpdateData.mock.calls.at(-1)![0]) as SerializedTrayPayload;
     expect(payload.hiddenCalendarsRevision).toBe(4);
     expect(payload.showCompletedTasks).toBe(false);
   });
 
   it('bumps the filter revision when the sidebar changes the filter', () => {
     const manager = new SidebarManager(
-      () => mockMainWindow as any,
-      () => mockAccountsManager as any,
+      () => mockMainWindow,
+      () => mockAccountsManager,
       settingsStore,
     );
     const onFilterChanged = vi.fn();
@@ -529,8 +528,8 @@ describe('SidebarManager', () => {
 
   it('persists the completed-task toggle made in the sidebar', () => {
     const manager = new SidebarManager(
-      () => mockMainWindow as any,
-      () => mockAccountsManager as any,
+      () => mockMainWindow,
+      () => mockAccountsManager,
       settingsStore,
     );
     const onFilterChanged = vi.fn();
@@ -545,10 +544,10 @@ describe('SidebarManager', () => {
   it('asks the poller for events around an agenda scroll and widens the payload', () => {
     const ensureRange = vi.fn().mockResolvedValue(undefined);
     const manager = new SidebarManager(
-      () => mockMainWindow as any,
-      () => mockAccountsManager as any,
+      () => mockMainWindow,
+      () => mockAccountsManager,
       settingsStore,
-      () => ({ ensureRange, getCachedEvents: () => new Map() }) as any,
+      () => ({ ensureRange, getCachedEvents: () => new Map() }) as unknown as CalendarService,
     );
     manager.updateAccounts([
       {
@@ -572,14 +571,14 @@ describe('SidebarManager', () => {
 
   it('pushes only the filter fields for a live toggle', () => {
     const manager = new SidebarManager(
-      () => mockMainWindow as any,
-      () => mockAccountsManager as any,
+      () => mockMainWindow,
+      () => mockAccountsManager,
       settingsStore,
     );
 
     manager.pushFilterState();
 
-    const payload = JSON.parse(sidebarUpdateData.mock.calls.at(-1)![0]);
+    const payload = JSON.parse(sidebarUpdateData.mock.calls.at(-1)![0]) as SerializedTrayPayload;
     expect(payload).toHaveProperty('hiddenCalendarsRevision');
     expect(payload).toHaveProperty('showCompletedTasks');
     expect(payload).not.toHaveProperty('events');
@@ -587,8 +586,8 @@ describe('SidebarManager', () => {
 
   it('relays grid scroll position to native addon when sidebar is visible', () => {
     const manager = new SidebarManager(
-      () => mockMainWindow as any,
-      () => mockAccountsManager as any,
+      () => mockMainWindow,
+      () => mockAccountsManager,
       settingsStore,
     );
 

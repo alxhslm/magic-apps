@@ -2,14 +2,14 @@ import { app } from 'electron';
 import { formatDockBadge } from '@magic-apps/core';
 import type { AppSettings } from './settings-store.js';
 
-/** The slice of the settings store the badge needs, injected so tests can supply their own. */
+/** The setting the dock badge reads. */
 export interface DockSettingsStore {
   loadSettings: () => Pick<AppSettings, 'dockBadgeMode'>;
 }
 
 let settingsStore: DockSettingsStore | null = null;
 
-/** Wires the real settings store; called once from `main.ts` before the first count. */
+/** Set once at startup, before the first count. */
 export function setDockSettingsStore(store: DockSettingsStore): void {
   settingsStore = store;
 }

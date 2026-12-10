@@ -699,7 +699,7 @@ async function handleCalendarSourceNavigation({
 
 export async function dispatchProtocolUrl(
   url: string,
-  manager: any = accountsManager,
+  manager: AccountsManager | null | undefined = accountsManager,
   win: BaseWindow | null = mainWindow,
 ): Promise<void> {
   // Composing needs the manager the window owns, so a window is built for a mailto: link.

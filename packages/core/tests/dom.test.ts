@@ -40,14 +40,14 @@ describe('DOM driving preamble execution', () => {
       }
     }
 
-    const elements = new Map<string, any>();
+    const elements = new Map<string, Record<string, unknown>>();
 
     const doc = {
       body: {},
       querySelector: (sel: string) => elements.get(sel) || null,
     };
 
-    const win: any = {
+    const win: Record<string, unknown> = {
       document: doc,
       Date,
       setTimeout,
@@ -134,7 +134,7 @@ describe('DOM driving preamble execution', () => {
     let clicked = false;
 
     const btn = {
-      dispatchEvent: (e: any) => eventsDispatched.push(e.type),
+      dispatchEvent: (e: { type: string }) => eventsDispatched.push(e.type),
       click: () => {
         clicked = true;
       },

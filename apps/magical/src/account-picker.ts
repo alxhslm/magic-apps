@@ -28,14 +28,14 @@ export interface EventAccountOptions {
   forceAsk?: boolean;
 }
 
-/** The slice of the settings store the picker needs, injected so tests can supply their own. */
+/** The setting the event picker reads. */
 export interface AccountPickerSettingsStore {
   loadSettings: () => Pick<MagicalSettings, 'addEventAccountPicker'>;
 }
 
 let settingsStore: AccountPickerSettingsStore | null = null;
 
-/** Wires the real settings store; called once from `main.ts` before the first picker. */
+/** Set once at startup, before the first picker. */
 export function setAccountPickerSettingsStore(store: AccountPickerSettingsStore): void {
   settingsStore = store;
 }

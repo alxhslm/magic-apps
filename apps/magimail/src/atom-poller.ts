@@ -446,7 +446,9 @@ export class AtomFeedPoller {
   private isWindowFocused = false;
   private powerListenersAttached = false;
   private isDisposed = false;
-  private powerListeners: Partial<Record<string, () => void>> = {};
+  private powerListeners: Partial<
+    Record<'on-battery' | 'on-ac' | 'suspend' | 'resume', () => void>
+  > = {};
   private missingCategories = new Set<NotificationCategory>();
   private latestEntries: AtomMessage[] = [];
   private lastFullCount: number | null = null;
@@ -1170,13 +1172,15 @@ export class AtomFeedPoller {
       return;
     }
 
+    // Electron overloads `removeListener` per event name, and a union never resolves
+    // across overloads — the base EventEmitter signature does take one.
+    const emitter = pm as NodeJS.EventEmitter;
     for (const [event, listener] of Object.entries(this.powerListeners)) {
-      if (listener) {
-        try {
-          pm.removeListener(event as any, listener);
-        } catch {
-          // Best-effort
-        }
+      if (!listener) continue;
+      try {
+        emitter.removeListener(event, listener);
+      } catch {
+        // Best-effort
       }
     }
     this.powerListeners = {};

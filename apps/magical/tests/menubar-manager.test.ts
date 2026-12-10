@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { CalendarAccount } from '../src/accounts.js';
 import type { NormalizedCalendarEvent } from '../src/calendar-decoder.js';
+import type { SerializedTrayPayload } from '../src/tray-payload.js';
 
 import * as nativeAddon from '../src/native-addon.js';
 
@@ -1374,8 +1375,8 @@ describe('MenuBarManager', () => {
         new Map([['acc_work', [nearEvent, distantPastEvent, distantFutureEvent]]]),
       );
 
-      const last = mockPushTray.mock.calls.at(-1)?.[0] as any;
-      const ids = last.events.map((e: any) => e.id);
+      const last = mockPushTray.mock.calls.at(-1)?.[0] as SerializedTrayPayload;
+      const ids = last.events.map((e) => e.id);
       expect(ids).toContain('near');
       expect(ids).not.toContain('distant_past');
       expect(ids).not.toContain('distant_future');
@@ -1409,7 +1410,7 @@ describe('MenuBarManager', () => {
       };
 
       manager.updateEvents(new Map([['acc_work', [distantEvent]]]));
-      let last = mockPushTray.mock.calls.at(-1)?.[0] as any;
+      let last = mockPushTray.mock.calls.at(-1)?.[0] as SerializedTrayPayload;
       expect(last.events).toHaveLength(0);
 
       // ensureRange for target date in 2027
@@ -1417,8 +1418,8 @@ describe('MenuBarManager', () => {
         targetDateMs: new Date('2027-01-01T10:00:00Z').getTime(),
       });
 
-      last = mockPushTray.mock.calls.at(-1)?.[0] as any;
-      expect(last.events.map((e: any) => e.id)).toContain('distant_future');
+      last = mockPushTray.mock.calls.at(-1)?.[0] as SerializedTrayPayload;
+      expect(last.events.map((e) => e.id)).toContain('distant_future');
     });
 
     it('does not dispatch a second tray.update when the payload is identical', () => {

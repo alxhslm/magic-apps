@@ -16,8 +16,6 @@ vi.mock('electron', () => ({
   dialog: { showMessageBox: vi.fn() },
 }));
 
-// The launch prompt takes its settings store as a parameter, so the fake is passed in
-// rather than stubbing the module.
 const settingsStore = {
   loadSettings: () => ({ ...settings }),
   saveSetting: (key: string, value: unknown) => {

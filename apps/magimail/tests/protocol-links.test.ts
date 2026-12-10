@@ -35,8 +35,8 @@ import {
   isAllowedGmailNavigationUrl,
   parsePopout,
 } from '../src/protocol-links.js';
-import { openDetachedThreadWindow } from '../src/compose.js';
 import { dispatchProtocolUrl, MAILBOX_ROUTES } from '../src/main.js';
+import type { AccountsManager } from '../src/accounts-manager.js';
 
 describe('accountIdFromLink', () => {
   it('reads the account a thread, inbox, search or compose link names', () => {
@@ -93,7 +93,10 @@ describe('dispatchProtocolUrl', () => {
       openInAccount: vi.fn(),
     };
 
-    await dispatchProtocolUrl('magimail://snoozed', mockAccountsManager);
+    await dispatchProtocolUrl(
+      'magimail://snoozed',
+      mockAccountsManager as unknown as AccountsManager,
+    );
 
     expect(mockAccountsManager.openInAccount).toHaveBeenCalledWith(
       undefined,
@@ -106,7 +109,10 @@ describe('dispatchProtocolUrl', () => {
       openInAccount: vi.fn(),
     };
 
-    await dispatchProtocolUrl('magimail://snoozed?account=work', mockAccountsManager);
+    await dispatchProtocolUrl(
+      'magimail://snoozed?account=work',
+      mockAccountsManager as unknown as AccountsManager,
+    );
 
     expect(mockAccountsManager.openInAccount).toHaveBeenCalledWith(
       'work',
@@ -128,7 +134,7 @@ describe('dispatchProtocolUrl', () => {
 
     await dispatchProtocolUrl(
       'magimail://thread/1a1450dda5e47153?account=work&popout=1',
-      mockAccountsManager,
+      mockAccountsManager as unknown as AccountsManager,
       null,
     );
 
@@ -145,7 +151,7 @@ describe('dispatchProtocolUrl', () => {
 
     await dispatchProtocolUrl(
       'magimail://compose?account=work&popout=0',
-      mockAccountsManager,
+      mockAccountsManager as unknown as AccountsManager,
       null,
     );
 
@@ -160,14 +166,18 @@ describe('dispatchProtocolUrl', () => {
       triggerMailAction: vi.fn(),
     };
 
-    await dispatchProtocolUrl('magimail://compose?account=work', mockAccountsManager, null);
+    await dispatchProtocolUrl(
+      'magimail://compose?account=work',
+      mockAccountsManager as unknown as AccountsManager,
+      null,
+    );
 
     expect(mockAccountsManager.triggerMailAction).toHaveBeenCalledWith('compose', 'work');
     expect(mockAccountsManager.triggerComposePopout).not.toHaveBeenCalled();
 
     await dispatchProtocolUrl(
       'magimail://compose?account=work&popout=1',
-      mockAccountsManager,
+      mockAccountsManager as unknown as AccountsManager,
       null,
     );
 

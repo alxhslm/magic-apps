@@ -2,14 +2,13 @@ import { describe, it, expect, vi, beforeEach, afterEach, afterAll, type Mock } 
 import fs from 'node:fs';
 import path from 'node:path';
 import { BaseWindow, session, shell } from 'electron';
-import { DOM_DRIVE_PREAMBLE } from '@magic-apps/core';
 import {
   AccountsManager,
   asThreadAction,
   THREAD_ACTIONS,
   TRIAGE_ACTIONS,
 } from '../src/accounts-manager.js';
-import { forgetMailboxAccount, sweepOrphanedMailboxState } from '../src/mailbox/index.js';
+import { sweepOrphanedMailboxState } from '../src/mailbox/index.js';
 import {
   loadUnreadCounts,
   saveUnreadCounts,

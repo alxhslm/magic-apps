@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { PowerMonitor } from 'electron';
 import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import {
@@ -123,9 +124,9 @@ describe('apps/magical: dock date and badge unit tests', () => {
             delete listeners[event];
           }
         }),
-      };
+      } as unknown as PowerMonitor;
 
-      const cleanup = initDock(mockPowerMonitor as any);
+      const cleanup = initDock(mockPowerMonitor);
 
       expect(mockPowerMonitor.on).toHaveBeenCalledWith('resume', expect.any(Function));
       expect(mockPowerMonitor.on).toHaveBeenCalledWith('speed-limit-change', expect.any(Function));

@@ -1,9 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { chooseEventAccount, setAccountPickerSettingsStore } from '../src/account-picker.js';
+import type { AccountsManager } from '../src/accounts-manager.js';
 import { dialog } from 'electron';
 
-// The picker reads settings through an injected store, so the fake is supplied rather
-// than stubbing the module.
 const addEventAccountPicker = { value: 'active' as 'active' | 'ask' };
 setAccountPickerSettingsStore({
   loadSettings: () => ({ addEventAccountPicker: addEventAccountPicker.value }),
@@ -21,14 +20,15 @@ describe('chooseEventAccount', () => {
     addEventAccountPicker.value = 'active';
   });
 
-  const mockManager = (accounts: { id: string; name: string }[], activeId: string) => ({
-    getAccounts: () => accounts as any,
-    getActiveAccountId: () => activeId,
-  });
+  const mockManager = (accounts: { id: string; name: string }[], activeId: string) =>
+    ({
+      getAccounts: () => accounts,
+      getActiveAccountId: () => activeId,
+    }) as unknown as AccountsManager;
 
   it('returns active account without asking when only 1 account exists', async () => {
     const manager = mockManager([{ id: 'acc1', name: 'Work' }], 'acc1');
-    const result = await chooseEventAccount(manager as any, { fromMainWindow: true });
+    const result = await chooseEventAccount(manager, { fromMainWindow: true });
     expect(result?.id).toBe('acc1');
     expect(dialog.showMessageBox).not.toHaveBeenCalled();
   });
@@ -42,7 +42,7 @@ describe('chooseEventAccount', () => {
       'acc2',
     );
     addEventAccountPicker.value = 'active';
-    const result = await chooseEventAccount(manager as any, { fromMainWindow: true });
+    const result = await chooseEventAccount(manager, { fromMainWindow: true });
     expect(result?.id).toBe('acc2');
     expect(dialog.showMessageBox).not.toHaveBeenCalled();
   });
@@ -56,7 +56,7 @@ describe('chooseEventAccount', () => {
       'acc2',
     );
     addEventAccountPicker.value = 'ask';
-    const result = await chooseEventAccount(manager as any, { fromMainWindow: true });
+    const result = await chooseEventAccount(manager, { fromMainWindow: true });
     expect(result?.id).toBe('acc2');
     expect(dialog.showMessageBox).not.toHaveBeenCalled();
   });
@@ -70,7 +70,7 @@ describe('chooseEventAccount', () => {
       'acc2',
     );
     addEventAccountPicker.value = 'active';
-    const result = await chooseEventAccount(manager as any, { fromMainWindow: false });
+    const result = await chooseEventAccount(manager, { fromMainWindow: false });
     expect(result?.id).toBe('acc2');
     expect(dialog.showMessageBox).not.toHaveBeenCalled();
   });
@@ -86,7 +86,7 @@ describe('chooseEventAccount', () => {
     addEventAccountPicker.value = 'ask';
     vi.mocked(dialog.showMessageBox).mockResolvedValue({ response: 1, checkboxChecked: false });
 
-    const result = await chooseEventAccount(manager as any, { fromMainWindow: false });
+    const result = await chooseEventAccount(manager, { fromMainWindow: false });
     expect(dialog.showMessageBox).toHaveBeenCalled();
     expect(result?.id).toBe('acc2');
   });
@@ -102,7 +102,7 @@ describe('chooseEventAccount', () => {
     addEventAccountPicker.value = 'active';
     vi.mocked(dialog.showMessageBox).mockResolvedValue({ response: 1, checkboxChecked: false });
 
-    const result = await chooseEventAccount(manager as any, { forceAsk: true });
+    const result = await chooseEventAccount(manager, { forceAsk: true });
     expect(dialog.showMessageBox).toHaveBeenCalled();
     expect(result?.id).toBe('acc2');
   });
@@ -118,7 +118,7 @@ describe('chooseEventAccount', () => {
     addEventAccountPicker.value = 'ask';
     vi.mocked(dialog.showMessageBox).mockResolvedValue({ response: 2, checkboxChecked: false });
 
-    const result = await chooseEventAccount(manager as any, { fromMainWindow: false });
+    const result = await chooseEventAccount(manager, { fromMainWindow: false });
     expect(result).toBeNull();
   });
 });

@@ -8,14 +8,14 @@ import type { AppSettings } from './settings-store.js';
 
 const openComposeWindows = new Set<BrowserWindow>();
 
-/** The slice of the settings store the pop-outs need, injected so tests can supply their own. */
+/** The settings the compose and thread pop-outs read. */
 export interface ComposeSettingsStore {
   loadSettings: () => Pick<AppSettings, 'openLinksIn' | 'hidePromotionAds' | 'hideSidebar'>;
 }
 
 let settingsStore: ComposeSettingsStore | null = null;
 
-/** Wires the real settings store; called once from `main.ts` before the first pop-out. */
+/** Set once at startup, before a pop-out can open. */
 export function setComposeSettingsStore(store: ComposeSettingsStore): void {
   settingsStore = store;
 }

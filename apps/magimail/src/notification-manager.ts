@@ -21,14 +21,14 @@ export interface NotificationAction {
 export type NotificationClickCallback = (action: NotificationAction) => void;
 export type NotificationActionCallback = (action: NotificationAction) => void;
 
-/** The slice of the settings store banners need, injected so tests can supply their own. */
+/** The settings notification dispatch reads. */
 export interface NotificationSettingsStore {
   loadSettings: () => Pick<AppSettings, 'notifications' | 'menuBarVerificationCodes'>;
 }
 
 let settingsStore: NotificationSettingsStore | null = null;
 
-/** Wires the real settings store; called once from `main.ts` before the first poll. */
+/** Set once at startup, before the first poll. */
 export function setNotificationSettingsStore(store: NotificationSettingsStore): void {
   settingsStore = store;
 }

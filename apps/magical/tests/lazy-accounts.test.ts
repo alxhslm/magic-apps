@@ -11,7 +11,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { BaseWindow, session } from 'electron';
+import { BaseWindow } from 'electron';
 import { AccountsManager, SUSPEND_NEVER } from '../src/accounts-manager.js';
 import { saveSetting } from '../src/settings-store.js';
 

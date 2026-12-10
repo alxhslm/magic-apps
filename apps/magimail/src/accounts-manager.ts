@@ -34,12 +34,7 @@ import {
   readAccountEmail,
 } from '@magic-apps/core';
 import { openExternalUrl } from './links.js';
-import {
-  GMAIL_LOGIN_URL,
-  type DomUnreadReport,
-  type NotificationCategory,
-  IPC_CHANNELS,
-} from './constants.js';
+import { GMAIL_LOGIN_URL, type DomUnreadReport, type NotificationCategory } from './constants.js';
 import {
   getGmailCustomCss,
   getGmailLightModeCss,
