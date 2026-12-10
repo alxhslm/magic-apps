@@ -36,6 +36,63 @@ struct HelperLogTests {
     }
 }
 
+/// Records what `HelperLog` handed the addon.
+///
+/// The sink is `@convention(c)`, so it cannot capture: the records are file-scope state and
+/// the suite is serialised to keep one test's lines out of another's.
+private final class HelperLogSinkRecords: @unchecked Sendable {
+    static var lines: [(level: String, category: String, message: String)] = []
+
+    static func reset() {
+        lines = []
+    }
+}
+
+private let recordHelperLog: HelperLog.Sink = { level, category, message in
+    HelperLogSinkRecords.lines.append(
+        (String(cString: level), String(cString: category), String(cString: message))
+    )
+}
+
+@Suite("HelperLogSink Tests", .serialized)
+struct HelperLogSinkTests {
+    @Test func handsTheLevelCategoryAndMessageToTheSink() {
+        HelperLogSinkRecords.reset()
+        HelperLog.setSink(recordHelperLog)
+        defer { HelperLog.setSink(nil) }
+
+        HelperLog.warn("Tray", "Popover opened with nothing to show")
+
+        #expect(HelperLogSinkRecords.lines.count == 1)
+        #expect(HelperLogSinkRecords.lines.first?.level == "W")
+        #expect(HelperLogSinkRecords.lines.first?.category == "Tray")
+        #expect(HelperLogSinkRecords.lines.first?.message == "Popover opened with nothing to show")
+    }
+
+    /// A message with a newline would arrive in the file as a second line with no level.
+    @Test func flattensNewlinesBeforeTheSink() {
+        HelperLogSinkRecords.reset()
+        HelperLog.setSink(recordHelperLog)
+        defer { HelperLog.setSink(nil) }
+
+        HelperLog.error("Settings", "Failed\nretrying")
+
+        #expect(HelperLogSinkRecords.lines.first?.message == "Failed retrying")
+    }
+
+    @Test func stopsWritingOnceTheSinkIsCleared() {
+        HelperLogSinkRecords.reset()
+        HelperLog.setSink(recordHelperLog)
+        HelperLog.info("Tray", "One")
+        HelperLog.setSink(nil)
+
+        HelperLog.info("Tray", "Two")
+
+        #expect(HelperLogSinkRecords.lines.count == 1)
+        #expect(HelperLogSinkRecords.lines.first?.message == "One")
+    }
+}
+
 @Suite("Protocol Tests")
 struct ProtocolTests {
     private let encoder = JSONEncoder()
