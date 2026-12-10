@@ -968,7 +968,7 @@ export class AccountsManager {
         openDetachedThreadWindow(
           this.preloadPath,
           account.partition,
-          this.accounts,
+          this.getAccounts(),
           url,
           this.themeManager,
         );
