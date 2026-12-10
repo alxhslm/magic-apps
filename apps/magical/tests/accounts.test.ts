@@ -82,9 +82,38 @@ describe('loadAccounts', () => {
     expect(accounts[0].id).toBe('acc');
     expect(accounts[0].partition).toBe('persist:magical_acc');
   });
+  it('falls back to the defaults when the accounts file is unreadable', () => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, 'not json');
+
+    expect(loadAccounts()).toEqual(DEFAULT_ACCOUNTS);
+  });
 
   it('falls back to the defaults when no accounts file exists', () => {
     expect(loadAccounts()).toEqual(DEFAULT_ACCOUNTS);
+  });
+  it('prefers the App Group file over the legacy one when both exist', () => {
+    const groupDir = '/tmp/magical-test-group-pref';
+    const groupFile = path.join(groupDir, 'accounts.json');
+    mockGroupPath.mockReturnValue(groupDir);
+    fs.rmSync(groupDir, { recursive: true, force: true });
+    fs.mkdirSync(groupDir, { recursive: true });
+    fs.writeFileSync(
+      groupFile,
+      JSON.stringify([
+        { id: 'group', name: 'Group', partition: 'persist:magical_group', color: '#3b82f6' },
+      ]),
+    );
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(
+      file,
+      JSON.stringify([
+        { id: 'legacy', name: 'Legacy', partition: 'persist:magical_legacy', color: '#3b82f6' },
+      ]),
+    );
+
+    expect(loadAccounts()[0].id).toBe('group');
+    mockGroupPath.mockReturnValue(null);
   });
 
   it('migrates a legacy accounts file into the group container on first read', () => {
