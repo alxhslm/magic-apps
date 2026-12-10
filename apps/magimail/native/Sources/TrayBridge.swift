@@ -63,11 +63,27 @@ public func trayVerificationCode(_ json: UnsafePointer<CChar>) {
     }
 }
 
+/// Runs `body` on the main actor and does not return until it has.
+///
+/// The addon calls in from JavaScript, which in Electron is the main thread; this keeps that
+/// from being an assumption. Teardown uses it so the line the controller logs is in the log
+/// sink before Main closes the sink on quit.
+private func onMainActorNow(_ body: @MainActor () -> Void) {
+    if Thread.isMainThread {
+        MainActor.assumeIsolated { body() }
+    } else {
+        DispatchQueue.main.sync { MainActor.assumeIsolated { body() } }
+    }
+}
+
+/// Removes the status item, before returning.
+///
+/// Synchronous because it is the first thing a quit does: the line it logs has to be queued
+/// while the sink is still open, or the log that a bug report carries ends without saying the
+/// item went away.
 @_cdecl("tray_destroy")
 public func trayDestroy() {
-    DispatchQueue.main.async {
-        MainActor.assumeIsolated {
-            MenuBarController.shared.destroy()
-        }
+    onMainActorNow {
+        MenuBarController.shared.destroy()
     }
 }
