@@ -1708,6 +1708,7 @@ function createWindow(
     () => mainWindow,
     () => accounts,
     { loadSettings, saveSetting },
+    loadAccounts(),
     () => calendarService,
   );
   sidebarManager.onFilterChanged = pushFilterStateToSurfaces;
@@ -1742,7 +1743,9 @@ function createWindow(
     sidebarManager = null;
   });
 
-  accounts = new AccountsManager(mainWindow, calendarPreloadPath(), { initialAccountId });
+  accounts = new AccountsManager(mainWindow, calendarPreloadPath(), loadAccounts(), {
+    initialAccountId,
+  });
   forgetAccountSettings(new Set(accounts.getAccounts().map((a) => a.id)));
 
   // Coming back to the window is when a blank one is most likely to be seen, so the

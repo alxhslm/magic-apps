@@ -45,13 +45,11 @@ vi.mock('electron', async () => {
   return electron;
 });
 
-// The service resolves a call or link's account through `loadAccounts`, which reads the
-// accounts file the running app also uses. The mock keeps real account data out of the
-// run and gives every test a known id to pass.
+// The service resolves a call or link's account through the injected `getAccounts`,
+// so the suite passes this known array and never reads the real accounts file.
 const accounts: CalendarAccount[] = [
   { id: 'account_work', name: 'Work', partition: 'persist:magical_work', color: '#3b82f6' },
 ];
-vi.mock('../src/accounts', () => ({ loadAccounts: () => accounts }));
 
 // The settings the service reads, mutated by individual tests. Passed to the service
 // as `loadSettings`, so a change takes effect on the next read.
@@ -134,7 +132,7 @@ function makeService() {
   return new CalendarService(
     loadSettings,
     openExternalUrl,
-    () => [],
+    () => accounts,
     () => {},
     async () => 'ok' as const,
   );

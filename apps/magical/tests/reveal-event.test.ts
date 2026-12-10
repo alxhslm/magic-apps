@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import vm from 'node:vm';
 import { AccountsManager } from '../src/accounts-manager.js';
+import { makeFakeAccounts } from './helpers/fake-accounts.js';
 
 vi.mock('electron', async () => {
   const { makeElectronStub, makeWebContentsStub } = await import('./native-stubs.js');
@@ -49,7 +50,7 @@ function harness({
   taskCompleted = false,
   btnRect = { x: 100, y: 100, width: 50, height: 30 },
 } = {}) {
-  const manager = new AccountsManager(mockWindow, '/fake/preload.js');
+  const manager = new AccountsManager(mockWindow, '/fake/preload.js', makeFakeAccounts());
   const view = manager.getActiveView();
   const scripts: string[] = [];
 
@@ -509,7 +510,7 @@ describe('the guard against acting mid-edit', () => {
 describe('performRsvp', () => {
   it("routes to the event's date, clicks the RSVP control, and restores the route", async () => {
     let path = '/calendar/u/0/r/week/2026/9/14';
-    const manager = new AccountsManager(mockWindow, '/fake/preload.js');
+    const manager = new AccountsManager(mockWindow, '/fake/preload.js', makeFakeAccounts());
     const view = manager.getActiveView();
     const scripts: string[] = [];
     trackRoute(view!, () => path);
@@ -595,7 +596,7 @@ describe('performRsvp', () => {
 
   it('does not restore route if user navigated away while RSVP was in progress', async () => {
     let path = '/calendar/u/0/r/week/2026/9/14';
-    const manager = new AccountsManager(mockWindow, '/fake/preload.js');
+    const manager = new AccountsManager(mockWindow, '/fake/preload.js', makeFakeAccounts());
     const view = manager.getActiveView();
     const scripts: string[] = [];
     trackRoute(view!, () => path);
@@ -714,7 +715,7 @@ describe('deleteEvent', () => {
     // already holds its new text, so a delete that happened reports failed. The page
     // here flips on the delete click and the real script is run against it.
     const page = { dialogOpen: true, announcement: 'Loading…' };
-    const manager = new AccountsManager(mockWindow, '/fake/preload.js');
+    const manager = new AccountsManager(mockWindow, '/fake/preload.js', makeFakeAccounts());
     const view = manager.getActiveView()!;
     let path = '/calendar/u/0/r/week/2026/9/14';
     trackRoute(view, () => path);
@@ -758,7 +759,7 @@ describe('deleteEvent', () => {
 
   it('does not restore route if user navigated away during deletion', async () => {
     let path = '/calendar/u/0/r/week/2026/9/14';
-    const manager = new AccountsManager(mockWindow, '/fake/preload.js');
+    const manager = new AccountsManager(mockWindow, '/fake/preload.js', makeFakeAccounts());
     const view = manager.getActiveView();
     const scripts: string[] = [];
     trackRoute(view!, () => path);

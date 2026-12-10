@@ -37,7 +37,7 @@ import { getCalendarCss, getCalendarSubframeCss, isCalendarSubframeUrl } from '.
 import { decodeEid } from './event-links.js';
 import { isEditableEid, openEventEditWindow } from './event-edit-window.js';
 import { isInternalUrl, openExternalUrl, withoutQuery } from './links.js';
-import { createAccount, loadAccounts, saveAccounts, type CalendarAccount } from './accounts.js';
+import { createAccount, saveAccounts, type CalendarAccount } from './accounts.js';
 import { DOMCalendarMetadataProvider } from './calendar-provider.js';
 import { observeCalendarIds } from './calendar-identity.js';
 import { observeSyncState } from './calendar-sync-state.js';
@@ -124,10 +124,11 @@ function pruneOrphanPartitions(partitions: readonly string[]): void {
  * to keep memory footprint minimal, matching Magimail's architecture.
  */
 export class AccountsManager {
-  private accounts: CalendarAccount[] = loadAccounts();
+  /** The accounts the manager owns, seeded from the constructor argument. */
+  private accounts: CalendarAccount[];
   /** Accounts whose address has been asked of the page, so a reload does not ask again. */
   private emailCaptured = new Set<string>();
-  private activeAccountId: string = this.accounts[0]?.id ?? '';
+  private activeAccountId: string;
   private readonly pool: RendererPool<CalendarAccount, WebContentsView>;
   /**
    * What each account's view was trying to load when the network took it out.
@@ -211,8 +212,11 @@ export class AccountsManager {
   constructor(
     private mainWindow: BaseWindow,
     private preloadPath: string,
+    /** The accounts to start from, injected so the manager never reads the accounts file itself. */
+    accounts: CalendarAccount[],
     options: { initialAccountId?: string } = {},
   ) {
+    this.accounts = accounts;
     // Chosen before the first `switchAccount`, because that call is what builds and
     // loads an account's view.
     const initial = this.resolveInitialAccountId(options.initialAccountId);
