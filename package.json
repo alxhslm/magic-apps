@@ -11,7 +11,6 @@
     "site": "pnpm --filter @magic-apps/website dev",
     "build": "pnpm -r run build",
     "test": "install-electron && vitest run",
-    "test:e2e": "install-electron && vitest run --config vitest.e2e.config.ts",
     "test:watch": "install-electron && vitest",
     "typecheck": "pnpm -r run typecheck",
     "lint": "eslint .",
