@@ -62,7 +62,7 @@ const { postNotification } = await import('@magic-apps/core/notifications');
 const { dispatchInvite } = await import('../src/notification-manager.js');
 const { CalendarService } = await import('../src/calendar-service.js');
 const { AccountsManager } = await import('../src/accounts-manager.js');
-const { loadAccounts } = await import('../src/accounts.js');
+const { makeFakeAccounts } = await import('./helpers/fake-accounts.js');
 
 /** The private ledger state these tests seed directly. */
 interface CalendarServiceLedger {
@@ -289,7 +289,7 @@ const mockWindow = {
 } as never;
 
 function revealHarness(currentPath = '/calendar/u/0/r/week/2026/9/14') {
-  const manager = new AccountsManager(mockWindow, '/fake/preload.js', loadAccounts);
+  const manager = new AccountsManager(mockWindow, '/fake/preload.js', makeFakeAccounts);
   const view = manager.getActiveView();
   const scripts: string[] = [];
   let livePath = currentPath;

@@ -102,6 +102,22 @@ describe('SidebarManager', () => {
     expect(mockMainWindow.setMinimumSize).toHaveBeenCalledWith(1320, 600);
   });
 
+  it('falls back to the injected account reader when the manager holds none', () => {
+    const emptyManager = {
+      ...mockAccountsManager,
+      getAccounts: () => [],
+    } as unknown as AccountsManager;
+    const fallback = [{ id: 'fb', name: 'Fallback', partition: 'persist:fb', color: '#000000' }];
+    const manager = new SidebarManager(
+      () => mockMainWindow,
+      () => emptyManager,
+      settingsStore,
+      () => fallback,
+    );
+
+    expect(manager.getAccounts()).toEqual(fallback);
+  });
+
   it('toggles sidebar visibility, saves setting, and triggers layout update', () => {
     vi.useFakeTimers();
     const manager = new SidebarManager(

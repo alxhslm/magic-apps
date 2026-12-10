@@ -25,8 +25,14 @@ vi.mock('../src/native-widgets.js', async () => {
   return makeWidgetsStub({ appGroupContainerPath: vi.fn() });
 });
 
-const { ACCOUNT_COLORS, DEFAULT_ACCOUNTS, loadAccounts, createAccount } =
-  await import('../src/accounts.js');
+const {
+  ACCOUNT_COLORS,
+  DEFAULT_ACCOUNTS,
+  loadAccounts,
+  saveAccounts,
+  nextAccountColor,
+  createAccount,
+} = await import('../src/accounts.js');
 
 /** The legacy accounts file, and the group container `loadAccounts` migrates into. */
 const legacyFile = () => path.join(LEGACY_DIR, 'accounts.json');
@@ -68,6 +74,15 @@ describe('accounts', () => {
       color: ACCOUNT_COLORS[i],
     }));
     expect(createAccount('Overflow', filler).color).toBe(ACCOUNT_COLORS[0]);
+  });
+  it('hands an account a colour nothing else in the list uses', () => {
+    const withOne = [createAccount('a', [])];
+    const second = createAccount('b', withOne);
+    expect(second.color).not.toBe(withOne[0].color);
+    expect(
+      nextAccountColor([{ id: 'x', name: 'x', partition: 'p', color: ACCOUNT_COLORS[0] }]),
+    ).toBe(ACCOUNT_COLORS[1]);
+    expect(ACCOUNT_COLORS.includes(second.color)).toBe(true);
   });
 
   it('never reuses an id within a run', () => {
@@ -124,6 +139,15 @@ describe('loadAccounts', () => {
     ]);
 
     expect(loadAccounts()[0].id).toBe('group');
+  });
+  it('round-trips accounts through saveAccounts and loadAccounts', () => {
+    saveAccounts([
+      { id: 'saved', name: 'Saved', partition: 'persist:magical_saved', color: '#a855f7' },
+    ]);
+
+    const accounts = loadAccounts();
+    expect(accounts).toHaveLength(1);
+    expect(accounts[0].id).toBe('saved');
   });
 
   it('migrates a legacy accounts file into the group container on first read', () => {

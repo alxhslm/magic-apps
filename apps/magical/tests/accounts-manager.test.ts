@@ -9,6 +9,8 @@ import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vites
 import fs from 'node:fs';
 import { BaseWindow, session } from 'electron';
 import { AccountsManager } from '../src/accounts-manager.js';
+import type { CalendarAccount } from '../src/accounts.js';
+import { makeFakeAccounts } from './helpers/fake-accounts.js';
 import { loadSettings, saveSetting } from '../src/settings-store.js';
 
 /** The default `inactiveAccountSuspendMinutes`, in milliseconds. */
@@ -71,10 +73,11 @@ const ACCOUNT_A = 'account_a';
 const ACCOUNT_B = 'account_b';
 
 /** The two accounts the manager is built against, injected so it never reads the file. */
-const twoAccounts = (): CalendarAccount[] => [
-  { id: ACCOUNT_A, name: 'Personal', partition: 'persist:magical_personal', color: '#a855f7' },
-  { id: ACCOUNT_B, name: 'Work', partition: 'persist:magical_work', color: '#3b82f6' },
-];
+const twoAccounts = (): CalendarAccount[] =>
+  makeFakeAccounts([
+    { id: ACCOUNT_A, name: 'Personal', partition: 'persist:magical_personal', color: '#a855f7' },
+    { id: ACCOUNT_B, name: 'Work', partition: 'persist:magical_work', color: '#3b82f6' },
+  ]);
 
 /** The view the manager built for a partition, or undefined if it never built one. */
 function viewFor(partition: string): MockView | undefined {

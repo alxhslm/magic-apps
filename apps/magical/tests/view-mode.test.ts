@@ -8,10 +8,10 @@
  */
 import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
 import fs from 'node:fs';
-import path from 'node:path';
 import { BaseWindow } from 'electron';
 import { AccountsManager } from '../src/accounts-manager.js';
-import { loadAccounts } from '../src/accounts.js';
+import type { CalendarAccount } from '../src/accounts.js';
+import { makeFakeAccounts } from './helpers/fake-accounts.js';
 import type { ViewStub } from './native-stubs.js';
 
 const TEST_USER_DATA = vi.hoisted(() => `/tmp/magical-view-mode-${process.pid}-${Date.now()}`);
@@ -40,15 +40,11 @@ vi.mock('electron', async () => {
 const ACCOUNT_A = 'account_a';
 const ACCOUNT_B = 'account_b';
 
-function seedTwoAccounts(): void {
-  fs.mkdirSync(TEST_USER_DATA, { recursive: true });
-  fs.writeFileSync(
-    path.join(TEST_USER_DATA, 'accounts.json'),
-    JSON.stringify([
-      { id: ACCOUNT_A, name: 'Personal', partition: 'persist:magical_personal', color: '#a855f7' },
-      { id: ACCOUNT_B, name: 'Work', partition: 'persist:magical_work', color: '#3b82f6' },
-    ]),
-  );
+function seedTwoAccounts(): CalendarAccount[] {
+  return makeFakeAccounts([
+    { id: ACCOUNT_A, name: 'Personal', partition: 'persist:magical_personal', color: '#a855f7' },
+    { id: ACCOUNT_B, name: 'Work', partition: 'persist:magical_work', color: '#3b82f6' },
+  ]);
 }
 
 function viewFor(partition: string): MockView | undefined {
@@ -109,8 +105,7 @@ describe('Calendar vs Tasks view mode', () => {
 
   beforeEach(() => {
     constructedViews.length = 0;
-    seedTwoAccounts();
-    manager = new AccountsManager(new BaseWindow(), '/preload.js', loadAccounts);
+    manager = new AccountsManager(new BaseWindow(), '/preload.js', seedTwoAccounts);
     view = viewFor('persist:magical_personal')!;
     wireScripts(view);
   });
