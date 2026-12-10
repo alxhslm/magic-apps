@@ -67,10 +67,8 @@ edit them:
 
 ## Code integrity
 
-- `no-explicit-any` and `no-unused-vars` are errors, not warnings. `pnpm lint` is a required check,
-  and ESLint exits 0 on warnings, so as warnings they accumulated to 185 with CI green. A cast to
-  `any` is the one place the compiler cannot help, and a double that needs one is a double that
-  should be typed where it is built, once, rather than at every use.
+- Lint must pass. `pnpm lint` is a required check, and `no-explicit-any` and `no-unused-vars` are
+  errors rather than warnings.
 - Preserve existing comments, docstrings and architectural rationale when editing files.
 - Do not delete the non-obvious request headers or partition arguments in `session.ts`.
 - Never pin a browser version by hand. Derive it from `process.versions.chrome`, so the identity the
