@@ -86,8 +86,7 @@ Magimail's.
 
 `swift/build.sh` signs `MagimailHelper` with `--identifier com.alexhaslam.magimail`, the app's bundle
 id rather than the identifier codesign would derive from the filename. `mac.signIgnore` then stops
-electron-builder re-signing it back. It carries no entitlement: the App Group was only ever there for
-reading `focus-filter.json`, and main reads that now, under the entitlement the app already has.
+electron-builder re-signing it back.
 
 Banners are posted by Electron main, which is the app and already carries its identity. The helper
 still shares the bundle identifier, which is why a quit addressed to the application by name can reach

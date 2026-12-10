@@ -60,8 +60,8 @@ be out of date. See [`notifications.md`](notifications.md).
 
 The extension is sandboxed and holds only `app-sandbox` and the App Group. `accounts.json` and
 `focus-filter.json` live in the App Group container, and Electron main is entitled for the same group,
-which is what lets it read both. The Swift helper holds no entitlement: nothing in it reads the group.
-The packaging and signing rules are in [`building-and-signing.md`](building-and-signing.md) and
+which is what lets it read both. The packaging and signing rules are in
+[`building-and-signing.md`](building-and-signing.md) and
 [`process-model-and-ipc.md`](process-model-and-ipc.md).
 
 ## Accounts and calendars model
