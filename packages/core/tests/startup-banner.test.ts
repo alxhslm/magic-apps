@@ -13,10 +13,13 @@ const { info, theme, displays, primary, readFileSync } = vi.hoisted(() => ({
 // to run them rather than what the banner builds.
 vi.mock('node:fs', () => ({ readFileSync, renameSync: vi.fn() }));
 
-vi.mock('electron', () => ({
-  nativeTheme: theme,
-  screen: { getAllDisplays: () => displays, getPrimaryDisplay: () => primary },
-}));
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./stubs.js');
+  return makeElectronStub({
+    nativeTheme: theme,
+    screen: { getAllDisplays: () => displays, getPrimaryDisplay: () => primary },
+  });
+});
 
 vi.mock('electron-log/main', () => ({
   default: {

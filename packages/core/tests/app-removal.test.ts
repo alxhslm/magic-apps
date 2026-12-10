@@ -12,7 +12,10 @@ vi.mock('node:fs', async (importOriginal) => ({
   ...(await importOriginal<typeof import('node:fs')>()),
   readdirSync,
 }));
-vi.mock('../src/logger.js', () => ({ createLogger: () => ({ info }) }));
+vi.mock('../src/logger.js', async () => {
+  const { makeLoggerStub } = await import('./stubs.js');
+  return makeLoggerStub({ logger: { info } });
+});
 
 const { removalTargets, deferredRemovalShell, scheduleRemoval } =
   await import('../src/app-removal.js');

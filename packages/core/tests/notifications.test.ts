@@ -35,7 +35,10 @@ const { FakeNotification, instances, removeAll, isSupported } = vi.hoisted(() =>
   return { FakeNotification, instances, removeAll, isSupported };
 });
 
-vi.mock('electron', () => ({ Notification: FakeNotification }));
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./stubs.js');
+  return makeElectronStub({ Notification: FakeNotification });
+});
 
 import {
   clearAllNotifications,

@@ -7,143 +7,38 @@ const t: UiTranslator = (key) => key;
 
 type TestListener = (...args: unknown[]) => void;
 
-interface MockView {
-  webContents: {
-    isDestroyed: ReturnType<typeof vi.fn>;
-    loadURL: ReturnType<typeof vi.fn>;
-    close: ReturnType<typeof vi.fn>;
-    once: ReturnType<typeof vi.fn>;
-    on: ReturnType<typeof vi.fn>;
-    executeJavaScript: ReturnType<typeof vi.fn>;
-    _trigger: (event: string, ...args: unknown[]) => void;
-  };
-  setBounds: ReturnType<typeof vi.fn>;
-  setBackgroundColor: ReturnType<typeof vi.fn>;
-  _domReadyCb?: () => void;
-}
-
-let mockViewInstances: MockView[] = [];
-
-vi.mock('electron', () => {
-  return {
-    TOOLBAR_HEIGHT: 52,
-    BaseWindow: vi.fn(),
-    WebContentsView: vi.fn().mockImplementation(function (this: MockView) {
-      const viewListeners: Record<string, TestListener[]> = {};
-      this.webContents = {
-        isDestroyed: vi.fn().mockReturnValue(false),
-        loadURL: vi.fn(),
-        close: vi.fn(),
-        focus: vi.fn(),
-        once: vi.fn((event: string, cb: () => void) => {
-          if (event === 'dom-ready') {
-            this._domReadyCb = cb;
-          }
-        }),
-        on: vi.fn((event: string, handler: TestListener) => {
-          viewListeners[event] = viewListeners[event] || [];
-          viewListeners[event].push(handler);
-        }),
-        executeJavaScript: vi.fn().mockResolvedValue(undefined),
-        _trigger: (event: string, ...args: unknown[]) => {
-          if (viewListeners[event]) {
-            viewListeners[event].forEach((h) => h(...args));
-          }
-        },
-      };
-      this.setBounds = vi.fn();
-      this.setBackgroundColor = vi.fn();
-      mockViewInstances.push(this);
-    }),
-  };
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./stubs.js');
+  return makeElectronStub();
 });
 
-interface MockWebContents {
-  isDestroyed: ReturnType<typeof vi.fn>;
-  findInPage: ReturnType<typeof vi.fn>;
-  stopFindInPage: ReturnType<typeof vi.fn>;
-  focus: ReturnType<typeof vi.fn>;
-  on: ReturnType<typeof vi.fn>;
-  removeListener: ReturnType<typeof vi.fn>;
-  _trigger: (event: string, ...args: unknown[]) => void;
-}
+const { BaseWindow, WebContentsView } = await import('electron');
+const { makeWebContentsStub } = await import('./stubs.js');
 
-interface MockWindow {
-  isDestroyed: ReturnType<typeof vi.fn>;
-  getContentBounds: ReturnType<typeof vi.fn>;
-  on: ReturnType<typeof vi.fn>;
-  removeListener: ReturnType<typeof vi.fn>;
-  _trigger: (event: string, ...args: unknown[]) => void;
-  contentView: {
-    children: unknown[];
-    addChildView: ReturnType<typeof vi.fn>;
-    removeChildView: ReturnType<typeof vi.fn>;
-  };
+type ViewStub = InstanceType<typeof WebContentsView>;
+type WindowStub = InstanceType<typeof BaseWindow>;
+
+/** Every view the controller has constructed, in order. */
+function constructedViews(): ViewStub[] {
+  return (WebContentsView as unknown as { __all: ViewStub[] }).__all;
 }
 
 describe('FindInPageController', () => {
-  let mockWindow: MockWindow;
-  let mockTargetWebContents: MockWebContents;
-  let getTarget: () => MockWebContents;
+  let mockWindow: WindowStub;
+  let mockTargetWebContents: ReturnType<typeof makeWebContentsStub>;
+  let getTarget: () => ReturnType<typeof makeWebContentsStub>;
   let controller: FindInPageController;
 
   beforeEach(() => {
-    mockViewInstances = [];
+    constructedViews().length = 0;
 
-    const listeners: Record<string, TestListener[]> = {};
-
-    mockTargetWebContents = {
-      isDestroyed: vi.fn().mockReturnValue(false),
-      findInPage: vi.fn().mockReturnValue(1),
-      stopFindInPage: vi.fn(),
-      focus: vi.fn(),
-      on: vi.fn((event: string, handler: TestListener) => {
-        listeners[event] = listeners[event] || [];
-        listeners[event].push(handler);
-      }),
-      removeListener: vi.fn((event: string, handler: TestListener) => {
-        if (listeners[event]) {
-          listeners[event] = listeners[event].filter((h) => h !== handler);
-        }
-      }),
-      _trigger: (event: string, ...args: unknown[]) => {
-        if (listeners[event]) {
-          listeners[event].forEach((h) => h(...args));
-        }
-      },
-    };
+    mockTargetWebContents = makeWebContentsStub({
+      overrides: { findInPage: vi.fn(() => 1) },
+    });
     getTarget = () => mockTargetWebContents;
 
-    const windowListeners: Record<string, TestListener[]> = {};
-
-    mockWindow = {
-      isDestroyed: vi.fn().mockReturnValue(false),
-      getContentBounds: vi.fn().mockReturnValue({ x: 0, y: 0, width: 1400, height: 900 }),
-      on: vi.fn((event: string, handler: TestListener) => {
-        windowListeners[event] = windowListeners[event] || [];
-        windowListeners[event].push(handler);
-      }),
-      removeListener: vi.fn((event: string, handler: TestListener) => {
-        if (windowListeners[event]) {
-          windowListeners[event] = windowListeners[event].filter((h) => h !== handler);
-        }
-      }),
-      _trigger: (event: string, ...args: unknown[]) => {
-        if (windowListeners[event]) {
-          windowListeners[event].forEach((h) => h(...args));
-        }
-      },
-      contentView: {
-        children: [],
-        addChildView: vi.fn(function (view: unknown) {
-          mockWindow.contentView.children.push(view);
-        }),
-        removeChildView: vi.fn(function (view: unknown) {
-          const idx = mockWindow.contentView.children.indexOf(view);
-          if (idx !== -1) mockWindow.contentView.children.splice(idx, 1);
-        }),
-      },
-    };
+    mockWindow = new BaseWindow();
+    mockWindow.contentView.children.length = 0;
 
     controller = new FindInPageController(
       mockWindow as unknown as import('electron').BaseWindow,
@@ -179,7 +74,7 @@ describe('FindInPageController', () => {
     controller.show();
     expect(controller.isVisible()).toBe(true);
     expect(mockWindow.contentView.children.length).toBe(1);
-    const view = mockViewInstances[0];
+    const view = constructedViews()[0];
     expect(view.setBackgroundColor).toHaveBeenCalledWith('rgba(0, 0, 0, 0)');
     expect(view.setBounds).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -209,7 +104,7 @@ describe('FindInPageController', () => {
   it('hides when close event is received from view', () => {
     controller.show();
     expect(controller.isVisible()).toBe(true);
-    const view = mockViewInstances[0];
+    const view = constructedViews()[0];
     view.webContents._trigger(
       'page-title-updated',
       { preventDefault: vi.fn() },
@@ -221,7 +116,7 @@ describe('FindInPageController', () => {
 
   it('forwards query to target webContents', () => {
     controller.show();
-    const view = mockViewInstances[0];
+    const view = constructedViews()[0];
     view.webContents._trigger(
       'page-title-updated',
       { preventDefault: vi.fn() },
@@ -235,7 +130,7 @@ describe('FindInPageController', () => {
 
   it('clears selection when query is cleared', () => {
     controller.show();
-    const view = mockViewInstances[0];
+    const view = constructedViews()[0];
     view.webContents._trigger(
       'page-title-updated',
       { preventDefault: vi.fn() },
@@ -255,7 +150,7 @@ describe('FindInPageController', () => {
 
   it('advances next and previous', () => {
     controller.show();
-    const view = mockViewInstances[0];
+    const view = constructedViews()[0];
     view.webContents._trigger(
       'page-title-updated',
       { preventDefault: vi.fn() },
@@ -277,7 +172,7 @@ describe('FindInPageController', () => {
 
   it('updates match counter from target found-in-page event', () => {
     controller.show();
-    const view = mockViewInstances[0];
+    const view = constructedViews()[0];
     view.webContents._trigger(
       'page-title-updated',
       { preventDefault: vi.fn() },
@@ -301,7 +196,7 @@ describe('FindInPageController', () => {
 
   it('updates position when window resizes', () => {
     controller.show();
-    const view = mockViewInstances[0];
+    const view = constructedViews()[0];
     view.setBounds.mockClear();
 
     mockWindow.getContentBounds.mockReturnValue({ x: 0, y: 0, width: 1400, height: 900 });
@@ -333,7 +228,7 @@ describe('FindInPageController', () => {
       removeListener: vi.fn(),
     };
 
-    const view = mockViewInstances[0];
+    const view = constructedViews()[0];
     view.webContents._trigger(
       'page-title-updated',
       { preventDefault: vi.fn() },
@@ -358,13 +253,13 @@ describe('FindInPageController', () => {
     );
     expect(preventDefault).toHaveBeenCalled();
 
-    const view = mockViewInstances[0];
+    const view = constructedViews()[0];
     expect(view.webContents.focus).toHaveBeenCalled();
   });
 
   it('allows target input events after blur and closes on Escape', () => {
     controller.show();
-    const view = mockViewInstances[0];
+    const view = constructedViews()[0];
 
     // Simulate input blur
     view.webContents._trigger(
@@ -394,7 +289,7 @@ describe('FindInPageController', () => {
 
   it('destroys all resources on destroy()', () => {
     controller.show();
-    const view = mockViewInstances[0];
+    const view = constructedViews()[0];
 
     controller.destroy();
     expect(mockWindow.removeListener).toHaveBeenCalled();

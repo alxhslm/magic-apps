@@ -12,14 +12,13 @@ vi.mock('node:child_process', () => ({
   execFileSync: vi.fn(),
 }));
 
-vi.mock('electron', () => ({
-  app: {
-    getApplicationNameForProtocol: vi.fn(() => 'Firefox'),
-  },
-  shell: {
-    openExternal: vi.fn(),
-  },
-}));
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./stubs.js');
+  const electron = makeElectronStub();
+  (electron.app as { getApplicationNameForProtocol: unknown }).getApplicationNameForProtocol =
+    vi.fn(() => 'Firefox');
+  return electron;
+});
 
 import {
   getChromiumProfiles,
