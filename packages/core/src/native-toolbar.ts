@@ -123,18 +123,22 @@ export function wireHelperLog(
   options: Pick<NativeToolbarOptions, 'logger' | 'loggerForCategory' | 'logPrefix'>,
 ): void {
   const fallback = options.logger ?? console;
+  const prefix = options.logPrefix ?? '[NativeToolbar]';
+  if (!addon.setLogSink) {
+    // Both halves of a version skew look the same from here: nothing arrives. Say which one
+    // it is, or the next person reads a log with no `(Tray)` lines and no reason why.
+    fallback.warn(`${prefix} this addon exposes no log sink; the dylib's lines stay on OSLog`);
+    return;
+  }
   try {
-    addon.setLogSink?.((level, category, message) => {
+    addon.setLogSink((level, category, message) => {
       const scoped = options.loggerForCategory?.(category) ?? fallback;
       const write = level === 'E' ? scoped.error : level === 'W' ? scoped.warn : scoped.info;
       // Called on the scope, because electron-log's methods read `this`.
       write.call(scoped, message);
     });
   } catch (err) {
-    fallback.warn(
-      `${options.logPrefix ?? '[NativeToolbar]'} the dylib's diagnostics will not reach this log:`,
-      err,
-    );
+    fallback.warn(`${prefix} the dylib's diagnostics will not reach this log:`, err);
   }
 }
 

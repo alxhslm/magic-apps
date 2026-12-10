@@ -1,3 +1,6 @@
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 import {
   NativeToolbarManager,
@@ -120,8 +123,12 @@ describe('wireHelperLog', () => {
     expect(logger.error).toHaveBeenCalledWith('Status item failed');
   });
 
-  it('does nothing when the addon has no sink, rather than failing to load', () => {
-    expect(() => wireHelperLog({}, { logger: silent() })).not.toThrow();
+  it('says so when the addon has no sink, rather than failing to load', () => {
+    const logger = silent();
+    expect(() => wireHelperLog({}, { logger, logPrefix: '[MagimailToolbar]' })).not.toThrow();
+    expect(logger.warn).toHaveBeenCalledWith(
+      "[MagimailToolbar] this addon exposes no log sink; the dylib's lines stay on OSLog",
+    );
   });
 
   it('warns rather than throwing when the dylib refuses the sink', () => {
@@ -139,5 +146,46 @@ describe('wireHelperLog', () => {
       "[MagimailToolbar] the dylib's diagnostics will not reach this log:",
       expect.any(Error),
     );
+  });
+});
+
+describe('NativeToolbarManager.loadAddon', () => {
+  /** A stand-in `.node` that records the sink it is handed. */
+  function fakeAddon(): { addonPath: string; calls: () => number; sink: () => unknown } {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'magic-toolbar-'));
+    const addonPath = path.join(dir, 'addon.cjs');
+    fs.writeFileSync(
+      addonPath,
+      `
+      const state = (globalThis.__magicToolbar = { calls: 0, sink: undefined });
+      module.exports = {
+        init() {},
+        attach() {},
+        detach() {},
+        updateAccounts() {},
+        runCustomization() {},
+        setItemEnabled() {},
+        setLogSink(fn) {
+          state.calls += 1;
+          state.sink = fn;
+        },
+      };
+      `,
+    );
+    const state = () =>
+      (globalThis as unknown as { __magicToolbar: { calls: number; sink: unknown } })
+        .__magicToolbar;
+    return { addonPath, calls: () => state().calls, sink: () => state().sink };
+  }
+
+  it('wires the dylib log sink, once, however often the addon is loaded', () => {
+    const { addonPath, calls, sink } = fakeAddon();
+    const manager = new NativeToolbarManager({ addonPaths: [addonPath], dylibPaths: [addonPath] });
+
+    manager.loadAddon();
+    manager.loadAddon();
+
+    expect(calls()).toBe(1);
+    expect(typeof sink()).toBe('function');
   });
 });
