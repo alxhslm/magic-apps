@@ -288,7 +288,7 @@ letting overlapping operations collide.
 Unlike every other row action, triage does not dismiss the popover. Triage comes in runs, and closing
 after each action would mean reopening it to reach the next row.
 
-`TrayModel.apply` marks the row read in the helper's own row state as the action is sent, rather than
+`TrayModel.apply` marks the row read in the addon's own row state as the action is sent, rather than
 waiting for the poll that will confirm it. A poll is far enough away that a row left unread reads as
 the click having missed. An archived or trashed row stays in the list as read rather than
 disappearing, matching how the ledger treats a reduced thread; the list does not reshuffle under the

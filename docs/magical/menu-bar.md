@@ -213,7 +213,7 @@ The filter lives in the header menu, shown when more than one calendar or a task
 a calendar hides its events from `filteredEvents`, so the dots, the agenda, the hero band and the title
 change together. The set persists through `tray.setHiddenCalendars` into `hiddenCalendars`, each entry
 naming its account as well as its calendar, because a calendar id alone is not unique across accounts.
-The menu bar popover and the companion sidebar run in different processes, so each holds its own
+The menu bar popover and the companion sidebar are separate Swift models, so each holds its own
 `TrayModel`. Both toggle the filter optimistically and both persist through the main process, which
 bumps `hiddenCalendarsRevision` on every save and pushes the stored set to both surfaces. A surface
 applies a push only when the revision is newer than the last one it saw: an update already in flight
@@ -232,8 +232,9 @@ as the app-wide preference, and that path pushes both surfaces too.
 
 Every setting change is echoed back to the helper as `settings.update` after it is saved, so an open
 settings window matches a toggle made in the filter or gear menu. The helper applies the echo with
-its change events suppressed, so the echo cannot become a loop. This rides the existing helper RPC:
-the sidebar's half is in-process with Main, and the popover's half needs no channel of its own.
+its change events suppressed, so the echo cannot become a loop. This rides the existing helper RPC;
+the sidebar and the popover both hold their state in the app process, so neither needs a channel of
+its own.
 
 A macOS Focus can silence a calendar too, and that set is kept apart from this one. A Focus-silenced
 calendar is listed in the menu unticked and not tickable, so the menu still says which calendars exist
@@ -282,10 +283,10 @@ and a dead network look identical from the agenda.
 
 ## Rendering constraints
 
-1. **Opening the popover must not wait on the network.** The helper renders from the state
+1. **Opening the popover must not wait on the network.** The addon renders from the state
    `tray.update` last pushed, and `tray.popoverOpened` may trigger a poll whose result arrives after
    the popover is already on screen.
 2. **The agenda is lazy.** `ScheduleAgendaView` uses `LazyVStack`, so a feed spanning months across
    several accounts still scrolls smoothly.
-3. **No web views.** The popover is AppKit and SwiftUI throughout. The helper is a separate process
-   with no Electron in it, and a `WebContentsView` must never be embedded in the popover.
+3. **No web views.** The popover is AppKit and SwiftUI throughout. It is drawn in the app process,
+   but a `WebContentsView` must never be embedded in it.
