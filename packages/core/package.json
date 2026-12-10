@@ -36,6 +36,11 @@
       "types": "./dist/debug-flags.d.ts",
       "import": "./dist/debug-flags.mjs",
       "require": "./dist/debug-flags.js"
+    },
+    "./testing": {
+      "types": "./tests/stubs.ts",
+      "import": "./tests/stubs.ts",
+      "require": "./tests/stubs.ts"
     }
   },
   "scripts": {

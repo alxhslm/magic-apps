@@ -95,15 +95,11 @@ export function makeWidgetsStub(
  * The Electron and logger boundaries are the same shape in every package, so
  * they share one implementation rather than a copy per app.
  */
-export {
-  makeElectronStub,
-  makeLoggerStub,
-  makeWebContentsStub,
-} from '../../../packages/core/tests/stubs.js';
+export { makeElectronStub, makeLoggerStub, makeWebContentsStub } from '@magic-apps/core/testing';
 export type {
   ElectronStub,
   ElectronStubOverrides,
   ViewStub,
   WebContentsStub,
   WindowStub,
-} from '../../../packages/core/tests/stubs.js';
+} from '@magic-apps/core/testing';

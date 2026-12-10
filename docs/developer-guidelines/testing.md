@@ -12,7 +12,9 @@ TypeScript tests run with **Vitest**; the Swift helpers and the RPC transport ru
   reaches the spies through the mocked module with `vi.mocked`. Import the factory inside the
   `vi.mock` factory, which is the hoisting-safe way to call it.
   - **Electron**: `makeElectronStub` and `makeWebContentsStub` from
-    `packages/core/tests/stubs.ts`, re-exported by each app's `tests/native-stubs.ts`. The stub
+    `packages/core/tests/stubs.ts`, reached as `@magic-apps/core/testing` and re-exported by each
+    app's `tests/native-stubs.ts`. That subpath is the source file rather than a build output, so
+    it is there for tests and never enters `dist`. The stub
     models Electron's own behaviour where production code reacts to it: `BaseWindow` and
     `BrowserWindow` are one class, `showInactive()` fires `show`, `hide()` fires `hide`, a `once`
     listener runs once, and `fromPartition` returns the same session for the same partition. What
