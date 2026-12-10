@@ -157,6 +157,7 @@ describe('openQuickCompose', () => {
     expect(openDetachedComposeWindow).toHaveBeenCalledWith(
       '/preload.js',
       'persist:w',
+      ACCOUNTS,
       undefined,
       undefined,
     );

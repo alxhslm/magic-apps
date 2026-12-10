@@ -1,5 +1,5 @@
 import { openExternalUrl, unwrapRedirectors } from './links.js';
-import { loadAccounts } from './account-store.js';
+import type { AccountConfig } from '@magic-apps/core';
 import { BrowserWindow } from 'electron';
 import { GMAIL_COMPOSE_URL, DEFAULT_PARTITION } from './constants.js';
 import { createComposeWindowOptions, createThreadWindowOptions } from './window.js';
@@ -23,6 +23,8 @@ export function setComposeSettingsStore(store: ComposeSettingsStore): void {
 export function openDetachedComposeWindow(
   preloadPath: string,
   partitionName: string = DEFAULT_PARTITION,
+  /** The account list, so a pop-out's links open in its own account's browser profile. */
+  accounts: AccountConfig[],
   draftUrl?: string,
   themeManager?: import('./theme-manager.js').ThemeManager,
 ): BrowserWindow {
@@ -72,7 +74,7 @@ export function openDetachedComposeWindow(
     // go: the same browser, and the profile signed in as the same person.
     void openExternalUrl(unwrapRedirectors(url), {
       browser: settingsStore?.loadSettings().openLinksIn ?? 'system',
-      account: loadAccounts().find((a) => a.partition === partitionName),
+      account: accounts.find((a) => a.partition === partitionName),
     });
     return { action: 'deny' };
   });
@@ -86,6 +88,8 @@ export function openDetachedComposeWindow(
 export function openDetachedThreadWindow(
   preloadPath: string,
   partitionName: string = DEFAULT_PARTITION,
+  /** The account list, so a pop-out's links open in its own account's browser profile. */
+  accounts: AccountConfig[],
   threadUrl: string,
   themeManager?: import('./theme-manager.js').ThemeManager,
 ): BrowserWindow {
@@ -117,7 +121,7 @@ export function openDetachedThreadWindow(
   // Compose links from within a thread open a compose pop-out
   threadWin.webContents.setWindowOpenHandler(({ url }) => {
     if (url.includes('view=cm')) {
-      openDetachedComposeWindow(preloadPath, partitionName, url, themeManager);
+      openDetachedComposeWindow(preloadPath, partitionName, accounts, url, themeManager);
       return { action: 'deny' };
     }
     if (
@@ -130,7 +134,7 @@ export function openDetachedThreadWindow(
     // go: the same browser, and the profile signed in as the same person.
     void openExternalUrl(unwrapRedirectors(url), {
       browser: settingsStore?.loadSettings().openLinksIn ?? 'system',
-      account: loadAccounts().find((a) => a.partition === partitionName),
+      account: accounts.find((a) => a.partition === partitionName),
     });
     return { action: 'deny' };
   });

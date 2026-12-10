@@ -50,7 +50,7 @@ import { getCssOverride } from './css-override.js';
 import { uiString } from './strings.js';
 import { updateDockBadge, type ArrivalBadgeState } from './dock.js';
 import { openDetachedThreadWindow } from './compose.js';
-import { loadAccounts, saveAccounts, createNewAccount } from './account-store.js';
+import { saveAccounts, createNewAccount } from './account-store.js';
 import type { AppSettings } from './settings-store.js';
 import { pressRefreshControl } from './thread-actions/sync-driver.js';
 import {
@@ -61,7 +61,6 @@ import {
   HybridFeedSource,
   forgetMailboxAccount,
   sweepOrphanedMailboxState,
-  withStoredUnreadCounts,
 } from './mailbox/index.js';
 import {
   attachNativeToolbar,
@@ -249,8 +248,8 @@ export interface AccountsSettingsStore {
 }
 
 export class AccountsManager {
-  private accounts: AccountConfig[] = withStoredUnreadCounts(loadAccounts());
-  private activeAccountId: string = this.accounts[0]?.id ?? '';
+  private accounts: AccountConfig[];
+  private activeAccountId: string;
   /** The account a cold-launch link named, resolved in `initialize()`. */
   private requestedInitialAccountId?: string;
   /** Thread URL a cold-launch `open` link targets before the first view builds. */
@@ -339,12 +338,16 @@ export class AccountsManager {
     mainWindow: BaseWindow,
     preloadPath: string,
     settingsStore: AccountsSettingsStore,
+    /** The accounts to manage, injected so the manager never reads the accounts file. */
+    accounts: AccountConfig[],
     themeManager?: import('./theme-manager.js').ThemeManager,
     threadActionDriver?: ThreadActionDriver,
   ) {
     this.mainWindow = mainWindow;
     this.preloadPath = preloadPath;
     this.settingsStore = settingsStore;
+    this.accounts = accounts;
+    this.activeAccountId = accounts[0]?.id ?? '';
     this.themeManager = themeManager;
     this.threadActionDriver = threadActionDriver;
 
@@ -962,7 +965,13 @@ export class AccountsManager {
           url.includes('#sent/') ||
           url.includes('#all/'))
       ) {
-        openDetachedThreadWindow(this.preloadPath, account.partition, url, this.themeManager);
+        openDetachedThreadWindow(
+          this.preloadPath,
+          account.partition,
+          this.getAccounts(),
+          url,
+          this.themeManager,
+        );
         return { action: 'deny' };
       }
 

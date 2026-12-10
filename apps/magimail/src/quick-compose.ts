@@ -43,6 +43,7 @@ export async function openQuickCompose({
   const win = openDetachedComposeWindow(
     preloadPath,
     account.partition,
+    accountsManager.getAccounts(),
     undefined,
     themeManager ?? undefined,
   );
