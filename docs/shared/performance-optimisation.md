@@ -202,18 +202,17 @@ Measured with `ps -Ao rss` on a running two-account install, both accounts signe
 projected. "Idle" is after the inactive account has aged out (see
 [What actually reclaims renderer memory (measured)](#what-actually-reclaims-renderer-memory-measured)).
 
-| Process / Component             | Unoptimised  | Idle                                                                                                              |
-| :------------------------------ | :----------- | :---------------------------------------------------------------------------------------------------------------- |
-| Main (Browser)                  | 231 MB       | 231 MB                                                                                                            |
-| GPU helper                      | 100 MB       | 100 MB                                                                                                            |
-| NetworkService                  | 55 MB        | 55 MB                                                                                                             |
-| Swift helper (`MagimailHelper`) | 71 MB        | 71 MB                                                                                                             |
-| audio utility                   | 30 MB        | 30 MB                                                                                                             |
-| video_capture utility           | 40 MB        | 40 MB                                                                                                             |
-| `dragView` renderer             | 79 MB        | **0 MB** (removed, [Remove extra `dragView` WebContents processes](#remove-extra-dragview-webcontents-processes)) |
-| Gmail renderer, active          | 502 MB       | ~500 MB                                                                                                           |
-| Gmail renderer, inactive        | 414 MB       | **0 MB** (unloaded)                                                                                               |
-| **TOTAL**                       | **~1.52 GB** | **~1.03 GB**                                                                                                      |
+| Process / Component      | Unoptimised  | Idle                                                                                                              |
+| :----------------------- | :----------- | :---------------------------------------------------------------------------------------------------------------- |
+| Main (Browser)           | 231 MB       | 231 MB                                                                                                            |
+| GPU helper               | 100 MB       | 100 MB                                                                                                            |
+| NetworkService           | 55 MB        | 55 MB                                                                                                             |
+| audio utility            | 30 MB        | 30 MB                                                                                                             |
+| video_capture utility    | 40 MB        | 40 MB                                                                                                             |
+| `dragView` renderer      | 79 MB        | **0 MB** (removed, [Remove extra `dragView` WebContents processes](#remove-extra-dragview-webcontents-processes)) |
+| Gmail renderer, active   | 502 MB       | ~500 MB                                                                                                           |
+| Gmail renderer, inactive | 414 MB       | **0 MB** (unloaded)                                                                                               |
+| **TOTAL**                | **~1.52 GB** | **~1.03 GB**                                                                                                      |
 
 With the window hidden (tray-only), the active account ages out too and the total falls to **~530
 MB**: no Gmail renderers at all, with badges and notifications still arriving from the main-process
@@ -226,4 +225,6 @@ Mailbox pollers.
   libraries.
 - **The audio and video_capture utilities cost 70 MB combined**, and a mail client uses neither.
   Chromium switches are the thing to try.
-- **The Swift helper at 71 MB** is large for a settings window.
+- **The SwiftUI surfaces are 71 MB of the app process.** That is what a separate Settings process
+  used to cost on its own; it is now shared with the tray and the toolbar, and it is worth measuring
+  again before adding to it.

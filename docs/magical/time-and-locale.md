@@ -67,7 +67,7 @@ clock. Those are deliberately independent of the user's clock and region, becaus
 must not change a key or an ordering:
 
 - `calendar-recurrence.ts`'s `hourCycle: 'h23'` builds a sortable key in a fixed locale.
-- The helpers' `yyyy-MM-dd` day keys name a day in a snapshot or a dots map.
+- The `yyyy-MM-dd` day keys name a day in a snapshot or a dots map.
 - The `yyyy-MM-dd HH:mm:ss` log stamps exist to be read in a log.
 
 ## First day of the week

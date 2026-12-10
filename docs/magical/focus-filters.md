@@ -68,9 +68,9 @@ only ever silences, the scheduler being left unaware, the packaging requirements
 limitation are all shared and in [`../shared/focus-filters.md`](../shared/focus-filters.md).
 
 Settings → Notifications shows the filter's current state and opens the macOS Focus settings, as
-Magimail's does. The window is drawn in the Swift helper, so the counts are pushed to it, and the
-helper formats the wording from `apps/magical/swift/Resources/Localizable.xcstrings`, which
-`SettingsModel.updateFocusFilter` resolves.
+Magimail's does. The counts are pushed to the window, and the window formats the wording from
+`apps/magical/swift/Resources/Localizable.xcstrings`, which `SettingsModel.updateFocusFilter`
+resolves.
 
 ### Picker behaviour when a calendar is added
 

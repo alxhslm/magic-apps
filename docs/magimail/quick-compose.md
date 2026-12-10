@@ -25,10 +25,10 @@ the times the app has been sitting in the background. It does need the account m
 belongs to the main window: with the window closed (tray off) the hotkey builds one **hidden**, so
 the compose window is what appears and the mail window does not come up behind it.
 
-The chord is registered with Electron's `globalShortcut` rather than in the Swift helper: it is the
-same Carbon `RegisterEventHotKey` underneath, and a hotkey has no appearance for a native surface
-to get right, so routing it through the helper would only add a stdio round trip and a second place
-for the setting to fall out of sync.
+The chord is registered with Electron's `globalShortcut` rather than through the native dylib: it is
+the same Carbon `RegisterEventHotKey` underneath, and a hotkey has no appearance for a native surface
+to get right, so a second registration would only be a second place for the setting to fall out of
+sync.
 
 ## Which account, and who asks
 
@@ -64,5 +64,5 @@ it — absent.
 `globalShortcut.register()` returns false when another application asked for the chord first. That
 is logged, and the setting is left exactly as the user set it rather than silently flipped to `Off`
 behind their back; they picked it, and the picker offers three others. The settings window is not
-told, so a refused chord looks chosen but does nothing. Telling it would need an event back down the
-stdio transport.
+told, so a refused chord looks chosen but does nothing. Telling it would need a push back into an
+open window.

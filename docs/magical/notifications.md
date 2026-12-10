@@ -76,7 +76,7 @@ back to the setting; the range payload does not carry a calendar's default notif
 fallback is `meetingAlertLeadMinutes`. [`calendar-wire-format.md`](calendar-wire-format.md) owns what
 the payload carries.
 
-The Swift helper sends a settings change as `settings.changed`, and `applySettingChange()` in
+The settings window sends a settings change as `settings.changed`, and `applySettingChange()` in
 `main.ts` routes the keys to `CalendarService.applySettings()`, which re-reads the settings,
 re-filters and reschedules cached events through `rearmCachedAlerts()` without a network round trip,
 calls `setLeadMinutes()` if the lead time moved, and polls. `setLeadMinutes()` drops every armed timer, since

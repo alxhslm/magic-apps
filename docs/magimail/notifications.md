@@ -164,7 +164,6 @@ are in [`unread-counts.md`](unread-counts.md#feed).
 
 ## Process identity
 
-Banners carry the app's identity because main posts them. The helper still shares the bundle
-identifier, which is why a quit addressed to the application by name can reach it; see
+Banners carry the app's identity because the app is what posts them; see
 [`../shared/process-model-and-ipc.md`](../shared/process-model-and-ipc.md). A development build posts
 under Electron's identity.

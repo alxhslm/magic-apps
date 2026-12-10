@@ -1,9 +1,9 @@
 # Process model and IPC
 
-Both apps run the same shape. An Electron main process orchestrates; a Swift helper draws the native
-UI in a child process; a C++ N-API addon reaches the window from inside Electron; and OS-hosted
-extensions, which nothing can call into, are reached through files, URL schemes and notifications.
-The Google Workspace pages run in Chromium renderers, isolated one per account.
+Both apps run the same shape. One Electron main process orchestrates, draws every native surface and
+runs the network pollers; OS-hosted extensions, which nothing can call into, are reached through
+files, URL schemes and notifications. The Google Workspace pages run in Chromium renderers, isolated
+one per account.
 
 ## Process shape
 
@@ -19,13 +19,10 @@ flowchart TD
         Views["WebContentsView per account partition"]
     end
 
-    subgraph Helper["Swift helper (child process)"]
-        SettingsWin["Settings window"]
-    end
-
     subgraph Addon["Native N-API addon (in-process)"]
         Cocoa["Cocoa window and toolbar"]
         Tray["Menu bar status item and popover"]
+        SettingsWin["Settings window"]
         Drag["Share picker and synthesised drag"]
         WidgetReload["WidgetKit timeline reloads"]
     end
@@ -37,7 +34,6 @@ flowchart TD
     end
 
     Main -->|"WebContentsView API"| Views
-    Main <-->|"newline-delimited JSON-RPC on stdio"| Helper
     Main <-->|"N-API callbacks"| Addon
     Share -->|"URL scheme through LaunchServices"| Main
     Widgets -->|"App Group snapshot file"| Main
@@ -46,49 +42,35 @@ flowchart TD
 
 ## Process roles
 
-| Process            | Runtime                           | Role                                                                        | Lifetime                                                                                                |
-| :----------------- | :-------------------------------- | :-------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------ |
-| Electron main      | Node.js / Electron                | Orchestration, window management, session storage, routing, network pollers | The application                                                                                         |
-| Chromium renderers | Chromium / V8                     | Isolated views for the Google Workspace pages                               | Per partition, [released once the account has been idle](window-lifecycle.md#account-renderer-lifetime) |
-| Swift helper       | Swift / AppKit / SwiftUI          | Settings window                                                             | Child of main, over stdio                                                                               |
-| Native N-API addon | Objective-C++ / C                 | Cocoa window and toolbar controls, share picker, synthesised drag           | In-process with main                                                                                    |
-| Share extension    | Swift app extension               | The system Share Sheet target                                               | Ephemeral, OS-managed                                                                                   |
-| Widget extension   | SwiftUI / WidgetKit               | Desktop and Notification Centre widgets                                     | Ephemeral, `chronod`-managed                                                                            |
-| App Intents        | Swift / AppIntents / ExtensionKit | Focus Filters and their account pickers                                     | Ephemeral, `linkd`-managed                                                                              |
+| Process            | Runtime                           | Role                                                                                               | Lifetime                                                                                                |
+| :----------------- | :-------------------------------- | :------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------ |
+| Electron main      | Node.js / Electron                | Orchestration, window management, session storage, routing, network pollers                        | The application                                                                                         |
+| Chromium renderers | Chromium / V8                     | Isolated views for the Google Workspace pages                                                      | Per partition, [released once the account has been idle](window-lifecycle.md#account-renderer-lifetime) |
+| Native N-API addon | Objective-C++ / C / Swift         | Cocoa window and toolbar, status item and popover, Settings window, share picker, synthesised drag | In-process with main                                                                                    |
+| Share extension    | Swift app extension               | The system Share Sheet target                                                                      | Ephemeral, OS-managed                                                                                   |
+| Widget extension   | SwiftUI / WidgetKit               | Desktop and Notification Centre widgets                                                            | Ephemeral, `chronod`-managed                                                                            |
+| App Intents        | Swift / AppIntents / ExtensionKit | Focus Filters and their account pickers                                                            | Ephemeral, `linkd`-managed                                                                              |
 
 Not every app ships every extension; the shape is shared, the set is not.
 
-## Swift helper
+## Native surfaces drawn in the app process
 
-The helper owns the Settings window: SwiftUI over AppKit, in a window that outlives the app's own. It
-holds no state of its own, so a restart costs nothing but a redraw, and the settings are replayed into
-it on the next spawn. The Focus filter belongs to the app; see [`focus-filters.md`](focus-filters.md).
+The Settings window, the status item and its popover are SwiftUI over AppKit, hosted by the Swift
+dylib the N-API addon links. They are the app's own windows and items, so they outlive the main
+window and a quit addressed to the application reaches the only process there is. The Focus filter is
+main's, and the surfaces are told what it silences; see [`focus-filters.md`](focus-filters.md).
 
-Main spawns the helper with `child_process.spawn(helperPath, [], { stdio: ['pipe', 'pipe', 'pipe'] })`
-and exchanges newline-delimited JSON on it. Three envelopes carry everything:
+Each surface posts its actions over an `EventTransport`, which encodes the same `{ method, params }`
+line it once wrote to a pipe and hands it to the addon, which calls back into JavaScript. The line
+format survives because the JavaScript side takes one `(method, params)` pair per surface either way,
+and because a test can assert what a controller raised without a running addon. Tray methods are
+`tray.*`; the Settings window posts `settings.changed` and the `account.*` actions its tabs raise.
 
-- **A request** from main to the helper is `{ method, params }`. `id` is optional and most calls are
-  fire-and-forget.
-- **A response** from the helper is `{ id, result }`, sent only when the request carried an `id`.
-- **An event** from the helper is `{ method, params }` with no `id`. That missing `id` is how the
-  main process tells an event from a response.
-
-Method names are dotted and namespaced by surface, so `settings.show`, `accounts.update` and
-`calendars.update` name both the surface and the call. Tray events keep the same dotted names but do
-not use this pipe: the item is drawn in-process, so they arrive as addon callbacks.
-
-Two rules keep the pipe intact:
-
-- **stdout is the protocol.** A bare `print()` in the helper interleaves with it and is dropped as
-  unparseable. Helper diagnostics go to stderr as `LEVEL|Category|message`; see [`logging.md`](logging.md).
-- **The helper is a child process, so it can go away.** It is respawned transparently on the next
-  call, and anything the main process needs it to know again, such as the current tray contents, is
-  replayed from state the main process holds. A helper that was never found leaves the native
-  surfaces absent for the run, which is a packaging failure rather than a runtime one.
-- **The helper shares the app's bundle identity.** Both register with LaunchServices under the same
-  bundle id, so a quit addressed by name can reach the helper instead of the app. The helper
-  implements `applicationShouldTerminate` and forwards the request as an `app.quit` event, which
-  main answers by quitting. Cmd-Q is unaffected, because it reaches the frontmost application.
+Nothing blocks Electron's main thread. The Settings window is ordered front and returns; no surface
+runs `NSApp.run()`, and the only nested loops are the two `NSAlert.runModal()` confirmations, which
+keep processing events while they are up. The cost of the arrangement is that a Swift fault takes the
+app down rather than one window, and that SwiftUI drawing shares a thread with the Node event loop.
+Renderers are unaffected either way, because they are separate processes.
 
 ## Reaching an app extension
 
@@ -113,7 +95,7 @@ machinery behind them, all of it shared by every `.appex` in the project.
 ### App Group container
 
 The widget snapshot, the focus state and each extension's log live in an App Group container the app
-and its extensions are entitled for. The Swift helper is not, because nothing in it reads the group:
+and its extensions are entitled for:
 
 ```plain text
 ~/Library/Group Containers/<TEAM_ID>.group.com.alexhaslam.<app>/
@@ -144,9 +126,9 @@ App Groups need no provisioning profile and so no Developer Program enrolment; s
 
 `WidgetCenter` asks macOS `chronod` _which_ widgets to reload, and `chronod` uses Apple's internal
 `BaseBoard` framework to check that the caller's process executable matches `CFBundleExecutable` in
-the bundle's `Info.plist`. A helper in `Contents/MacOS` shares the app's bundle ID and still fails
-that check: BaseBoard logs `Resolved bundle path does not match executable` and `chronod` rejects the
-reload with `ChronoCoreErrorDomain` code 10.
+the bundle's `Info.plist`. A child process in `Contents/MacOS` shares the app's bundle ID and still
+fails that check: BaseBoard logs `Resolved bundle path does not match executable` and `chronod`
+rejects the reload with `ChronoCoreErrorDomain` code 10.
 
 Only the Electron main process matches `CFBundleExecutable`, so the call goes through the native
 addon. When the host app is idle, a 15-minute policy on the widget's timeline refreshes it anyway.
@@ -155,7 +137,7 @@ addon. When the host app is idle, a 15-minute policy on the widget's timeline re
 
 The App Intents extension and the app both reach `accounts.json` and `focus-filter.json` through the
 same App Group container that holds the widget snapshot and the logs. The extension holds only
-`app-sandbox` and the group; the app carries the group entitlement, and the Swift helper carries none.
+`app-sandbox` and the group; the app carries the group entitlement.
 
 A build with no group, such as an ad-hoc build or one signed without a team, falls back to
 Application Support for `accounts.json` and `focus-filter.json`. The extension does not load in that
@@ -189,16 +171,6 @@ LaunchServices stops resolving to it.
 
 ## Fault tolerance
 
-- **The helper crashes or stops answering.** Main respawns it before the next write, and replays the
-  state it must know. An RPC has 5000ms from the write to reply. A first miss resolves that request
-  null and leaves the helper running, because that deadline also covers helper start-up, a blocked
-  main actor and an Electron process still waking; killing on the first miss loses the menu bar item and
-  settings window along with it. A second consecutive miss, with no reply in
-  between, terminates the helper so the next write can respawn a healthy one. Any reply resets the
-  count, including one that arrives after its own deadline. A write to a helper that has gone logs
-  the stdin stream error rather than surfacing as an unhandled `EPIPE`, which covers a request still
-  in flight when `killHelper()` runs at quit. Mail and calendar data are unaffected, because they
-  live in the renderers and the pollers, and notifications are posted by main.
 - **A renderer or child process dies.** `render-process-gone` and `child-process-gone` are recorded;
   nothing else captures them, and a dead renderer otherwise leaves a blank pane.
 - **The machine sleeps.** Pollers pause on `powerMonitor` suspend and refresh on resume, so a wake

@@ -79,7 +79,7 @@ joins in the browser.
 ## Opening in the browser instead
 
 `alwaysJoinInBrowser` is off by default. Its control is **Always open calls in the browser** under
-_Joining calls_ in the settings window; the helper writes the setting back over JSON-RPC and
+_Joining calls_ in the settings window; the window writes the setting back as an event and
 `CalendarService.joinCall` re-reads it with `loadSettings()` on every call, so a change applies to
 the next join without a restart.
 

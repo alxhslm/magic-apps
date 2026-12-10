@@ -8,7 +8,7 @@ shared; what each app shows in the popover is not. Magimail's unread feed is in
 ## Status item and the popover run in the app process
 
 The `NSStatusItem` and its `NSPopover` are created by the native addon inside the Electron main
-process, not by the Swift helper. The main process serialises the state the item and popover need
+process. The main process serialises the state the item and popover need
 into one tray payload and hands it straight to the addon, which calls
 `MenuBarController` in the dylib it loaded:
 
@@ -21,18 +21,17 @@ flowchart LR
 ```
 
 **The item has to come from the app itself.** macOS attributes a status item to the process that
-creates it, so a helper binary cannot stand in: the item is filed under the helper rather than the app
-and managers cannot place or conceal it. Nesting the helper as an `.app` does not help either,
+creates it, so a separate binary cannot stand in: the item is filed under that process rather than
+the app, and managers cannot place or conceal it. Nesting it as an `.app` does not help either,
 because it shares the app's bundle identifier deliberately (see
 [`notifications.md`](notifications.md#bundle-identity)).
 
-Opening the popover never waits on a request, because everything it shows arrives in the push. The
-helper no longer holds a tray at all, so a helper that is missing or has crashed, as it is under
-`pnpm run dev`, leaves the item in place; an addon that will not load leaves it absent, which is a
-packaging failure rather than a runtime one.
+Opening the popover never waits on a request, because everything it shows arrives in the push. An
+addon that will not load leaves the item absent, which is a packaging failure rather than a runtime
+one.
 
-The events the popover raises reach the manager through `setTrayCallback`, as the JSON-RPC method and
-its params, the same pair the helper's pipe used to carry. `createTray`, `destroyTray`,
+The events the popover raises reach the manager through `setTrayCallback`, as a method name and its
+params. `createTray`, `destroyTray`,
 `pushTrayMessages` and `pushTrayVerificationCode` in `apps/*/src/native-addon.ts` are the whole of
 the JavaScript side of that.
 
@@ -50,8 +49,8 @@ keeps a black copy: both draw one `MarkArtwork` from `packages/swift-brand`, and
 only in that flag and in width. Everywhere but the menu bar the flag stays false and the image is
 pinned `.renderingMode(.original)`, or SwiftUI flattens the brand's colours to a single tint.
 
-Each app's glyph is compiled into the addon's dylib (`MenuBarGlyph`, in `packages/swift-brand`, which
-the addon and the helper both link), so there is no external resource bundle to load it from. If vector
+Each app's glyph is compiled into the addon's dylib (`MenuBarGlyph`, in `packages/swift-brand`), so
+there is no external resource bundle to load it from. If vector
 rasterisation fails, the status controllers fall back to a standard SF Symbol such as `envelope` or
 `calendar`.
 

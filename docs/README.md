@@ -26,8 +26,8 @@ to contribute.
 1. **Before changing code**: read the relevant architecture document in `docs/magimail/` or
    `docs/magical/`. Never assume Electron does all the work. Check
    [`shared/process-model-and-ipc.md`](shared/process-model-and-ipc.md) and
-   [`magimail/process-model-and-ipc.md`](magimail/process-model-and-ipc.md) to see whether the Swift helper, C++
-   N-API addon, or an App Extension owns the behaviour.
+   [`magimail/process-model-and-ipc.md`](magimail/process-model-and-ipc.md) to see whether the C++ N-API addon
+   or an App Extension owns the behaviour.
 2. **Keep these files up to date.** Before opening a PR, check what your change invalidated and fix
    it in the same PR, not as a follow-up:
    - _Changed how the code works?_ → update the matching document in `docs/magimail/` or

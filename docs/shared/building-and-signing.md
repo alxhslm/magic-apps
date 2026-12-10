@@ -32,24 +32,25 @@ routes URLs, notifications and file opens only to `/Applications/`. Move the rol
 > Replacing or rolling back the app bundle does not affect accounts, settings or Chromium sessions,
 > as these live in `~/Library/Application Support/`.
 
-`--fast` reuses the existing Swift helper, native dylib, N-API addon and extensions (the Share and
-Widget extensions in Magimail; App Intents and WidgetKit in Magical), which skips roughly two minutes
-of SwiftPM, node-gyp and xcodebuild work. Use it when only TypeScript changed; drop it whenever
+`--fast` reuses the existing native dylib, N-API addon, compiled String Catalog and extensions (the
+Share and Widget extensions in Magimail; App Intents and WidgetKit in Magical), which skips roughly
+two minutes of SwiftPM, node-gyp and xcodebuild work. Use it when only TypeScript changed; drop it whenever
 anything under `swift/`, `native/`, `share-extension/`, `app-intents-extension/` or `widgets/`
 changed.
 
 Even with `--fast` a packaged build takes ~2.5 minutes, because electron-builder re-extracts the
 Electron runtime and re-runs `@electron/rebuild` every time. For iterating on TypeScript, use
 `pnpm run dev` (`tsup --watch` plus `electron .`), which reloads in seconds. A packaged build verifies
-the real bundle: the native helpers, the Share extension, the signature.
+the real bundle: the native dylib, the Share extension, the signature.
 
 ### Build script checks every artefact exists
 
 Both apps build several native subsystems on top of the Electron main (`tsup`):
 
-- **SwiftPM** builds the Swift helper and the toolbar dylib. The helper's `build.sh` also compiles
-  its String Catalog with the same `xcstringstool` step the App Intents extension uses, because a
-  helper is a bare executable and its strings resolve against the containing app's `Resources`.
+- **SwiftPM** builds the toolbar dylib, which also hosts the Settings window and the status item.
+  `swift/build.sh` compiles the String Catalog with the same `xcstringstool` step the App Intents
+  extension uses, because the SwiftUI views resolve their strings against `Bundle.main`, which is
+  the app.
 - **node-gyp** builds the N-API addon.
 - **xcodebuild** builds the Widget extension in both apps, and the Share extension in Magimail.
 - **A bare `swiftc` invocation** builds the App Intents extension in both apps, which has no Xcode
@@ -61,7 +62,7 @@ Both apps build several native subsystems on top of the Electron main (`tsup`):
 files is missing electron-builder only warns, then packages anyway:
 
 ```plain text
-• file source doesn't exist  from=.../swift/.build/release/MagimailHelper
+• file source doesn't exist  from=.../native/build/Release/magimail_addon.node
 ```
 
 The result launches with no toolbar, no tray, no settings window and no notifications. A missing
@@ -73,8 +74,7 @@ It checks the artefacts twice. Before packaging, every artefact must exist on di
 electron-builder returns, every `to:` destination in `electron-builder.json` must exist inside the
 packaged `.app`. A file copied nowhere and a file copied to the wrong place leave the same working
 build and the same dead feature, and which directory a file lands in decides whether macOS honours
-it: the helper takes the app's bundle identity from `Contents/MacOS`, and an `.appex` outside
-`Contents/PlugIns` is absent from the gallery rather than broken in it. The second list is written
+it: an `.appex` outside `Contents/PlugIns` is absent from the gallery rather than broken in it. The second list is written
 out rather than read back from `electron-builder.json`, so a `to:` aimed at the wrong directory is
 caught instead of followed.
 
@@ -82,15 +82,13 @@ Magical checks the same two ways over a shorter list of five native artefacts, b
 Share extension. Its App Intents extension is built by the same bare `swiftc` invocation as
 Magimail's.
 
-### Swift helper signs with the app's bundle id
+### Every native surface signs as the app
 
-`swift/build.sh` signs `MagimailHelper` with `--identifier com.alexhaslam.magimail`, the app's bundle
-id rather than the identifier codesign would derive from the filename. `mac.signIgnore` then stops
-electron-builder re-signing it back.
-
-Banners are posted by Electron main, which is the app and already carries its identity. The helper
-still shares the bundle identifier, which is why a quit addressed to the application by name can reach
-it. See [`notifications.md`'s Bundle identity](notifications.md#bundle-identity).
+There is one process, so there is one identity. The dylib, the addon and each `.appex` are signed with
+the team resolved from the app's own signature, and the Settings window and status item inherit the
+app's identity because they are not processes at all. Nothing needs a `--identifier` override or a
+`signIgnore` entry to keep a second process in line; see
+[`notifications.md`'s Bundle identity](notifications.md#bundle-identity) for what that used to be for.
 
 ## Three grades of signature
 
@@ -115,8 +113,8 @@ still escapes, for exercising the packaging path without an Apple account.
 
 [`../../tools/signing.sh`](../../tools/signing.sh) resolves the identity, and every script that
 signs anything calls it: `build-app.sh`, `swift/build.sh` and each extension's `build.sh`. The
-resolved identity signs the app bundle, the Electron framework, the dylib, the addon, the helper and
-every extension, so the app and everything inside it carry one team. macOS validates an extension
+resolved identity signs the app bundle, the Electron framework, the dylib, the addon and every
+extension, so the app and everything inside it carry one team. macOS validates an extension
 against the host app's signature, so a team mismatch means the extension does not load, with no
 message from macOS.
 
@@ -162,8 +160,8 @@ in its Resources phase, which is how both widget extensions ship theirs and how 
 copies its already-readable `InfoPlist.strings`. This extension has no Xcode target, so its
 `build.sh` runs `xcstringstool` through `compile_string_catalog` in `tools/localization.sh` — the
 one part of the build that still needs full Xcode, and the reason `ensure_xcode` is called there.
-SwiftPM cannot stand in: it copies a `.xcstrings` into the resource bundle uncompiled, so each
-helper's `build.sh` compiles its own the same way and `electron-builder` copies the result into
+SwiftPM cannot stand in: it copies a `.xcstrings` into the resource bundle uncompiled, so each app's
+`swift/build.sh` compiles its own the same way and `electron-builder` copies the result into
 `Contents/Resources`.
 
 **It has an explicit entry point.** Both apps' `app-intents-extension/build.sh` compiles with a bare
@@ -178,8 +176,8 @@ it.
 
 Both apps sign every Mach-O they ship with `--options runtime --timestamp`, because notarisation
 refuses a bundle holding one without either, and the rejection names the requirement rather than the
-file that broke it. `sign_hardened` in `tools/signing.sh` owns both options, so the helper, the
-dylib, the addon and each extension cannot be signed without them. `--timestamp` needs the network
+file that broke it. `sign_hardened` in `tools/signing.sh` owns both options, so the dylib, the addon
+and each extension cannot be signed without them. `--timestamp` needs the network
 and a real certificate; under `--sign -` codesign ignores it instead of failing, so an ad-hoc build
 needs no separate path, while offline with a certificate the build stops rather than producing
 something Apple would reject.
@@ -242,9 +240,9 @@ An ad-hoc build gives up three things:
   for `accounts.json` and `focus-filter.json`.
 
 `--adhoc` also turns the app bundle's hardened runtime off, because an ad-hoc signature carries no
-team and library validation otherwise rejects the Electron framework's own signature. The helper,
-dylib, addon and extensions still sign themselves with `--options runtime`, so only the app bundle
-and its framework are affected.
+team and library validation otherwise rejects the Electron framework's own signature. The dylib,
+addon and extensions still sign themselves with `--options runtime`, so only the app bundle and its
+framework are affected.
 
 `mac.identity` is **not** set in `electron-builder.json`. The script passes the identity through
 electron-builder's `CSC_NAME`, so swapping certificates is a one-variable change. Ad-hoc is the
@@ -290,8 +288,8 @@ and manifest.
 
 ## Packaging in CI
 
-The packaging jobs go through this script, so a bundle missing the Swift helper, the native addon or
-an extension fails the job instead of packaging with a warning and reporting success. `build.yml`
+The packaging jobs go through this script, so a bundle missing the native dylib, the addon or an
+extension fails the job instead of packaging with a warning and reporting success. `build.yml`
 packages both apps' unpacked bundles on every push to `main` on GitHub-hosted macOS (`macos-latest`).
 Because CI runners have no Apple certificates installed, `build.yml` passes `--adhoc` so the job
 proves every native artefact compiles and assembles cleanly without requiring developer credentials.

@@ -41,8 +41,7 @@ imports nothing from the Electron main process and holds what both apps use unch
 - Shared types, constants, CSS injection, session configuration and window option factories.
 
 **`apps/`** owns everything that reaches Electron or the OS: window lifecycle (`BrowserWindow` /
-`WebContentsView`), the AppKit toolbar bridge, the Swift process supervisor (`swift-helper.ts`) and
-Gmail DOM CSS injection.
+`WebContentsView`), the AppKit toolbar bridge and Gmail DOM CSS injection.
 
 ## CSS injection
 
@@ -56,13 +55,14 @@ Gmail DOM CSS injection.
 
 ## Native macOS integration
 
-The N-API addon and the Swift helper are the two native processes, and their mechanics are in
+The N-API addon is the one native mechanism, and its mechanics are in
 [`../shared/process-model-and-ipc.md`](../shared/process-model-and-ipc.md). Two rules apply when you
-edit them:
+edit it:
 
 - Keep the Objective-C++ methods in `native/src/magimail_addon.mm` minimal and non-blocking, and
   dispatch user clicks through `ThreadSafeFunction`. The addon runs in-process on the main thread,
-  because it attaches `NSToolbar` to the real `NSWindow*`.
+  because it attaches `NSToolbar` to the real `NSWindow*` and draws the Settings window and the
+  status item there too.
 - Format Swift files with `swiftformat` before committing.
 
 ## Code integrity

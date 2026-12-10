@@ -112,8 +112,8 @@ The Node-side helpers are:
 This catalogue is the **Node side only**, namely the Electron main
 process: menus, dialogs, notification text and window titles.
 
-The native surfaces — the Swift helpers' settings windows and menu bars, and the Share, Widget and
-App Intents extension bundles — each localise with a String Catalog
+The native surfaces; the Swift settings windows and menu bars, and the Share, Widget and App Intents
+extension bundles; each localise with a String Catalog
 (`.xcstrings`), the mechanism macOS localises with. Generating `.xcstrings`
 from this JSON was considered and rejected: it would put a build step between a translator and the
 string the OS reads, and it would have to reimplement String Catalog's own plural and substitution
@@ -124,19 +124,19 @@ into. An Xcode target does that from its Resources phase, which is how both widg
 theirs. The App Intents extensions have no Xcode target and are built by a bare `swiftc`
 invocation, so their build scripts call `compile_string_catalog` in
 [`tools/localization.sh`](../../tools/localization.sh). SwiftPM is not an alternative: it copies a
-`.xcstrings` resource into the target's bundle uncompiled, so the two helpers compile theirs the
-same way. A helper is a bare executable at `Contents/MacOS`, not a bundle, so `Bundle.main` is the
-containing app; `swift/build.sh` compiles its catalog and `electron-builder` carries the
-compiled `*.lproj` (`en.lproj`, `en-GB.lproj`) into `Contents/Resources`, which is where the helper's own code and the shared `HelperUI` chrome
-both resolve their strings. `HelperUI` (`packages/swift-ui`) still holds no catalog of its own: the
+`.xcstrings` resource into the target's bundle uncompiled, so both apps compile theirs the same way.
+The views are a dylib inside the Electron process, so `Bundle.main` is the app; `swift/build.sh`
+compiles the catalog and `electron-builder` carries the compiled `*.lproj` (`en.lproj`,
+`en-GB.lproj`) into `Contents/Resources`, which is where the app's own views and the shared
+`HelperUI` chrome both resolve their strings. `HelperUI` (`packages/swift-ui`) still holds no catalog of its own: the
 app passes its name in and the rows derive their sentences from it, so the keys they need sit in
 each app's catalog, exactly as the toolbar's labels stay in the app's catalogue rather than the
 addon's. Each `.appex` is also its own resource namespace, so the catalogs stay one per bundle even
 when several bundles compile the same Swift source — `MailCategory.swift` in Magimail, and the
 widget views in both apps, are localised once at the call site and carry their keys in each bundle
 that renders them. The reverse does not follow: a catalog lists only the keys its own compiled
-sources draw, so a sentence only the widget can render stays out of the helper's catalog rather
-than sitting there for a translator to work on and never be shown.
+sources draw, so a sentence only the widget can render stays out of the app's catalog rather than
+sitting there for a translator to work on and never be shown.
 
 The Share extension draws no interface of its own, so it carries only
 `Resources/en.lproj/InfoPlist.strings`, for its bundle display name. The App Intents extensions'

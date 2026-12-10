@@ -210,7 +210,7 @@ plaintext JSON and is returned as it stands; every write is encrypted, so an exi
 converts each file the first time it writes it. Reading a legacy file needs no key, so a build that
 cannot reach the keychain still starts.
 
-The Swift half is one source file per app rather than a shared target, compiled into the helper, the
+The Swift half is one source file per app rather than a shared target, compiled into the dylib, the
 widget extension and the App Intents extension. The App Intents extension is built by a bare
 `swiftc` invocation, which cannot consume a SwiftPM library without building and passing the module
 by hand, so that file is named on the command line in each target that needs it.
@@ -220,7 +220,7 @@ because xcodebuild resolves a local package for them.
 
 Both test suites seal and open the same pinned vector, sealed under the name `settings.json` with a
 key of the bytes `0x00` to `0x1f`, so the two implementations cannot drift apart without a test
-failing. CI runs `swift test` for both helpers.
+failing. CI runs `swift test` for both apps.
 
 ### Which files are sealed
 

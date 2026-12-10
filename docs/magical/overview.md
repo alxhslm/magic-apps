@@ -11,9 +11,10 @@ The runtime, build tooling and workspace layout are true of both apps and live i
 
 ## System overview
 
-Magical runs the shared process shape: an Electron main process orchestrates and posts notifications,
-the Swift helper draws the settings window in a child process, a C++ N-API addon reaches the window
-from inside Electron, and the OS-hosted extensions are reached through files and notifications. Google Calendar itself runs in a
+Magical runs the shared process shape: an Electron main process orchestrates, posts notifications and
+draws every native surface, a C++ N-API addon reaches the window, the settings window, the menu bar,
+the Dock tile and the sidebar from inside Electron, and the OS-hosted extensions are reached through
+files and notifications. Google Calendar itself runs in a
 Chromium renderer, one per account partition. The shared mechanism is in
 [`../shared/process-model-and-ipc.md`](../shared/process-model-and-ipc.md).
 
@@ -30,15 +31,12 @@ flowchart TD
         Views["WebContentsView per calendar account partition"]
     end
 
-    subgraph Helper["Swift helper (MagicalHelper)"]
-        SettingsWin["Settings window"]
-    end
-
     subgraph Addon["Native N-API addon (in-process)"]
         Cocoa["Cocoa window and NSToolbar"]
         Tray["Menu bar status item and popover"]
         DockTile["NSDockTile date icon"]
         Sidebar["Native companion sidebar (SwiftUI)"]
+        SettingsWin["Settings window"]
     end
 
     subgraph Ext["App extensions (OS-hosted .appex)"]
@@ -47,7 +45,6 @@ flowchart TD
     end
 
     Main -->|"WebContentsView API"| Views
-    Main <-->|"newline-delimited JSON-RPC on stdio"| Helper
     Main <-->|"N-API callbacks"| Addon
     Widgets -->|"App Group snapshot file"| Main
     Intents -->|"distributed notification and state file"| Addon
@@ -193,8 +190,7 @@ folds smoothly via `NSAnimationContext`, and supports `Cmd+\` keyboard toggling.
 
 ## Menu bar
 
-The status item and its popover run in the app process, drawn by the native dylib rather than the
-helper; the mechanism is in
+The status item and its popover run in the app process, drawn by the native dylib; the mechanism is in
 [`../shared/menu-bar.md`](../shared/menu-bar.md). Magical's four title modes, the countdown formatter
 both surfaces share, the popover's metrics, the mini-month grid, the hero band and the day-grouped
 agenda are in [`menu-bar.md`](menu-bar.md), and how the surfaces act on an event, with every tray RPC,
@@ -289,19 +285,18 @@ format, XSSI guard, unauthenticated-response check and pinned-index decoding rul
 event date throws, because the alert engine is built on this decoder and a banner at the wrong hour is
 worse than none.
 
-## Swift helper
+## Settings window
 
-The helper is a separate native binary (`apps/magical/swift/`) that owns the settings window and
-nothing else. The menu bar, the banners, the widget reloads, the Focus filter and the default claims
-all belong to the app.
+The Settings window is SwiftUI in the swift dylib the addon links (`apps/magical/swift/`), so it is an
+`NSWindow` of the app's own: it outlives the main window, it appears in the app's own menu bar, and it
+closes with the app. The menu bar, the banners, the widget reloads, the Focus filter and the default
+claims are in the same process for the same reason.
 
-- **The helper talks to the Electron main process over newline-delimited JSON-RPC** on
-  `stdin`/`stdout` (`SuiteRPC`).
-- **It runs under the `.accessory` activation policy**, so it adds no extra icon to the macOS Dock.
-- **It ships inside `Magical.app/Contents/MacOS/MagicalHelper`** and shares the main app's bundle
-  identifier, so a quit addressed to the application by name can reach it.
-- **The main process pushes the state on every open** (`settings.show`), so a restarted helper never
-  shows stale controls.
+- **The main process pushes the state on every open** (`settingsShow`), so the window never shows
+  stale controls; it holds only what the last push carried.
+- **Edits come back as events**, not replies: `settings.changed` for a toggle and `account.*` for the
+  account list, over the addon's settings callback.
+- **It adds no Dock icon**, because there is no second process to give one to.
 
 ## Removing app data
 

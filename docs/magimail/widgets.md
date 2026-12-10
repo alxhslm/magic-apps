@@ -48,7 +48,7 @@ below.
   subject/snippet preview, and the Gmail category as an SF Symbol on the trailing edge of the subject
   line, directly under the timestamp. [`menu-bar.md`'s category symbols](menu-bar.md#category-symbols-mapping)
   give the mapping. This extension keeps its own copy in `WidgetCache.swift`, because it shares no
-  module with the helper.
+  module with the app.
 - **Unread**: the same treatment the popover gives a row — a filled dot in the account's accent
   colour at the end of the subject line, semibold sender, subject and timestamp at full strength, and
   a faint accent wash over the row. A read thread loses the dot and drops to muted text on the

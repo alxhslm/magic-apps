@@ -50,16 +50,14 @@ has been posted is the whole of what the app can do from inside itself.
 
 ## Bundle identity
 
-`UNUserNotificationCenter` aborts without a bundle identity, which is why the helper was once placed
-in `Contents/MacOS` under the app's signing identifier and posted the banners itself. Posting from main
-removes that requirement: the process that posts is the app. The helper no longer calls
-`UNUserNotificationCenter` and makes no LaunchServices claims either, so the identity it still shares
-buys one thing, a quit addressed to the app by name reaching it.
+`UNUserNotificationCenter` aborts without a bundle identity, which is why the process that posts the
+banners has to be the app. It is: Electron main posts them, under the app's own signing identifier.
+There is no second process holding the same identity, so nothing needs a `--identifier` override or a
+`signIgnore` entry to keep one in line.
 
 The signing rules and `signIgnore` are in [`building-and-signing.md`](building-and-signing.md); the
-identity the widget extension needs, and the quit that follows from sharing an identity, are in
-[`process-model-and-ipc.md`](process-model-and-ipc.md); the Focus filter's identity requirement is in
-[`focus-filters.md`](focus-filters.md).
+identity the widget extension needs is in [`process-model-and-ipc.md`](process-model-and-ipc.md); the
+Focus filter's identity requirement is in [`focus-filters.md`](focus-filters.md).
 
 ## Buttons
 
@@ -99,4 +97,4 @@ remains the final say.
 
 Electron's macOS delegate presents a notification with sound whenever the app is frontmost, whatever
 `silent` says, so a Magimail category set to silent can sound in that one case. That is the cost of
-letting Electron own the banner instead of the helper's `willPresent` hook.
+letting Electron own the banner rather than a `willPresent` hook.
