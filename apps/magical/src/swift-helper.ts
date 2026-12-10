@@ -7,9 +7,7 @@ import { createLogger } from '@magic-apps/core/logger';
  * item, the banners and the widget reloads are the app's own.
  *
  * Only the binary's whereabouts are local; the JSON-RPC framing and respawn
- * live in core. In a packaged app the helper is `Contents/MacOS/MagicalHelper`,
- * one level inside the app bundle, because sharing the bundle identifier is what
- * lets a quit addressed to the app by name reach the helper.
+ * live in core.
  */
 const helper = new SwiftHelper({
   logger: createLogger('SwiftHelper'),

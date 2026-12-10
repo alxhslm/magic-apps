@@ -151,9 +151,6 @@ Nothing claims the scheme at launch. Mail holds `mailto:` on every Mac, so takin
 app asks for rather than takes. `magimail:` is the other way round: nothing competes for it, so
 `main.ts` claims it at launch, and the widgets and deep links depend on that.
 
-Magical cannot do the same for calendar files, because `.ics` is a content type rather than a scheme.
-See [`ics-import.md`'s Being the default](../magical/ics-import.md#being-the-default).
-
 ## Staging and cleanup
 
 Both halves of sharing put readable mail on disk: an outbound share renders the thread to a PDF the
