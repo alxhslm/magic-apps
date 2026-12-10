@@ -1269,10 +1269,9 @@ if (!hasLock) {
       await e2eWin.loadURL('about:blank');
     }
 
-    // Sanitize sessions
-    configureGoogleSession(session.defaultSession);
-    // DEFAULT_PARTITION is `persist:magimail_personal`, so naming both would install the
-    // header listener on that partition twice.
+    // Every Google page loads in an account's own partition, so the default session is
+    // left alone. DEFAULT_PARTITION is `persist:magimail_personal`, so naming both would
+    // install the header listener on that partition twice.
     for (const partition of [DEFAULT_PARTITION, 'persist:magimail_work']) {
       configureGoogleSession(session.fromPartition(partition));
     }

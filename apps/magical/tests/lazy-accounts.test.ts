@@ -20,13 +20,6 @@ const DEFAULT_SUSPEND_DELAY_MS = 5 * 60 * 1000;
 
 const TEST_USER_DATA = vi.hoisted(() => `/tmp/magical-lazy-test-${process.pid}-${Date.now()}`);
 
-/**
- * One session per partition name, so a test can assert what was configured on it.
- *
- * `session.fromPartition` is called by the calendar observers as well as by
- * `configureGoogleSession`, so counting the calls proves nothing; asserting on the
- * session object the partition handed out is what pins the configuration itself.
- */
 const sessionFor = vi.hoisted(() => {
   const sessions = new Map<string, Record<string, ReturnType<typeof vi.fn>>>();
   const make = (name: string): Record<string, ReturnType<typeof vi.fn>> => {
