@@ -9,9 +9,6 @@ const mockSession = {
   webRequest: { onBeforeSendHeaders: vi.fn() },
 };
 
-// No `electron` mock: the module imports only the `Session` type, so a plain object
-// stands in for the partition and the test proves core keeps no runtime dependency.
-
 describe('sanitizeUserAgent', () => {
   it('returns default clean macOS Chrome UA if none provided', () => {
     expect(sanitizeUserAgent()).toBe(DEFAULT_CLEAN_USER_AGENT);
