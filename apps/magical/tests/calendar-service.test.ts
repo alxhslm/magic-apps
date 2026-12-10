@@ -444,7 +444,7 @@ describe('deleteEvent', () => {
     const result = await service.deleteEvent('acc1', 'event-123');
     expect(result).toBe(true);
     expect(performDelete).toHaveBeenCalledWith('acc1', 'ABC123xyz', testEvent.startTime, false);
-    expect(internals(service).cachedEvents.get('acc1')).toEqual([]);
+    expect(service.getCachedEvents().get('acc1')).toEqual([]);
   });
 
   it('shows the day, not the edit form, when a background delete fails', async () => {
@@ -595,7 +595,7 @@ describe('setTaskCompleted', () => {
 
     await service.setTaskCompleted('acc1', 'task-1', true);
 
-    const cached = internals(service).cachedEvents.get('acc1');
+    const cached = service.getCachedEvents().get('acc1');
     expect(cached).toHaveLength(1);
     expect(cached[0].isCompleted).toBe(true);
     expect(cached[0].completedAt).toBeInstanceOf(Date);
@@ -607,7 +607,7 @@ describe('setTaskCompleted', () => {
     await service.setTaskCompleted('acc1', 'task-1', false);
 
     expect(performComplete).toHaveBeenCalledWith('acc1', 'TASKEID', task.startTime, false);
-    const cached = internals(service).cachedEvents.get('acc1');
+    const cached = service.getCachedEvents().get('acc1');
     expect(cached[0].isCompleted).toBe(false);
     expect(cached[0].completedAt).toBeNull();
   });
