@@ -105,7 +105,7 @@ describe('Calendar vs Tasks view mode', () => {
 
   beforeEach(() => {
     constructedViews.length = 0;
-    manager = new AccountsManager(new BaseWindow(), '/preload.js', seedTwoAccounts);
+    manager = new AccountsManager(new BaseWindow(), '/preload.js', seedTwoAccounts());
     view = viewFor('persist:magical_personal')!;
     wireScripts(view);
   });

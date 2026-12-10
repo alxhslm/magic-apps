@@ -105,7 +105,7 @@ describe('AccountsManager in Magical', () => {
     saveSetting('lastActiveAccountId', '');
     win = new BaseWindow();
     win.contentView.children.length = 0;
-    manager = new AccountsManager(win, '/preload.js', twoAccounts);
+    manager = new AccountsManager(win, '/preload.js', twoAccounts());
   });
 
   afterEach(() => {
@@ -403,7 +403,7 @@ describe('AccountsManager in Magical', () => {
 
     it('builds the launch-linked account, not the first in the list', () => {
       constructedViews.length = 0;
-      const linked = new AccountsManager(new BaseWindow(), '/preload.js', twoAccounts, {
+      const linked = new AccountsManager(new BaseWindow(), '/preload.js', twoAccounts(), {
         initialAccountId: ACCOUNT_B,
       });
 
@@ -417,7 +417,7 @@ describe('AccountsManager in Magical', () => {
       saveSetting('lastActiveAccountId', ACCOUNT_B);
       constructedViews.length = 0;
 
-      const restored = new AccountsManager(new BaseWindow(), '/preload.js', twoAccounts);
+      const restored = new AccountsManager(new BaseWindow(), '/preload.js', twoAccounts());
 
       expect(restored.getActiveAccountId()).toBe(ACCOUNT_B);
       expect(constructedViews).toHaveLength(1);
@@ -426,7 +426,7 @@ describe('AccountsManager in Magical', () => {
 
     it('falls back to the first account when the link names one that is gone', () => {
       constructedViews.length = 0;
-      const linked = new AccountsManager(new BaseWindow(), '/preload.js', twoAccounts, {
+      const linked = new AccountsManager(new BaseWindow(), '/preload.js', twoAccounts(), {
         initialAccountId: 'account_removed',
       });
 

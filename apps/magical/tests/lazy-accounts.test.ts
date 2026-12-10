@@ -93,7 +93,7 @@ describe('lazy account views in Magical', () => {
     saveSetting('lastActiveAccountId', '');
     win = new BaseWindow();
     win.contentView.children.length = 0;
-    manager = new AccountsManager(win, '/preload.js', seedTwoAccounts);
+    manager = new AccountsManager(win, '/preload.js', seedTwoAccounts());
   });
 
   afterEach(() => {
@@ -406,7 +406,7 @@ describe('rebuilding an account view', () => {
     saveSetting('lastActiveAccountId', '');
     win = new BaseWindow();
     win.contentView.children.length = 0;
-    manager = new AccountsManager(win, '/preload.js', seedTwoAccounts);
+    manager = new AccountsManager(win, '/preload.js', seedTwoAccounts());
   });
 
   afterEach(() => {

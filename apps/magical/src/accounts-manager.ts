@@ -124,7 +124,7 @@ function pruneOrphanPartitions(partitions: readonly string[]): void {
  * to keep memory footprint minimal, matching Magimail's architecture.
  */
 export class AccountsManager {
-  /** Loaded from the injected source in the constructor. */
+  /** The accounts the manager owns, seeded from the constructor argument. */
   private accounts: CalendarAccount[];
   /** Accounts whose address has been asked of the page, so a reload does not ask again. */
   private emailCaptured = new Set<string>();
@@ -212,11 +212,11 @@ export class AccountsManager {
   constructor(
     private mainWindow: BaseWindow,
     private preloadPath: string,
-    /** Reads the accounts, injected so the manager never reaches for the accounts file itself. */
-    private loadAccounts: () => CalendarAccount[],
+    /** The accounts to start from, injected so the manager never reads the accounts file itself. */
+    accounts: CalendarAccount[],
     options: { initialAccountId?: string } = {},
   ) {
-    this.accounts = this.loadAccounts();
+    this.accounts = accounts;
     // Chosen before the first `switchAccount`, because that call is what builds and
     // loads an account's view.
     const initial = this.resolveInitialAccountId(options.initialAccountId);

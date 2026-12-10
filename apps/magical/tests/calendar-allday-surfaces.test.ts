@@ -289,7 +289,7 @@ const mockWindow = {
 } as never;
 
 function revealHarness(currentPath = '/calendar/u/0/r/week/2026/9/14') {
-  const manager = new AccountsManager(mockWindow, '/fake/preload.js', makeFakeAccounts);
+  const manager = new AccountsManager(mockWindow, '/fake/preload.js', makeFakeAccounts());
   const view = manager.getActiveView();
   const scripts: string[] = [];
   let livePath = currentPath;

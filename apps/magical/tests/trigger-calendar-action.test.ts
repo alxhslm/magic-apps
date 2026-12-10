@@ -37,7 +37,7 @@ describe('triggerCalendarAction', () => {
   } as unknown as BaseWindow;
 
   it('triggers action by executing semantic DOM selector script', async () => {
-    const manager = new AccountsManager(mockWindow, '/fake/preload.js', makeFakeAccounts);
+    const manager = new AccountsManager(mockWindow, '/fake/preload.js', makeFakeAccounts());
     const activeView = manager.getActiveView();
     expect(activeView).toBeDefined();
     // The driver reports what the page answered, so the page has to answer.
@@ -49,7 +49,7 @@ describe('triggerCalendarAction', () => {
   });
 
   it('returns to calendar view when navToday is called in search view', async () => {
-    const manager = new AccountsManager(mockWindow, '/fake/preload.js', makeFakeAccounts);
+    const manager = new AccountsManager(mockWindow, '/fake/preload.js', makeFakeAccounts());
     const activeView = manager.getActiveView();
     vi.mocked(activeView!.webContents.executeJavaScript).mockResolvedValueOnce(false);
     vi.mocked(activeView!.webContents.getURL).mockReturnValueOnce(
@@ -65,7 +65,7 @@ describe('triggerCalendarAction', () => {
   });
 
   it('returns to calendar view when navToday is called in eventedit view', async () => {
-    const manager = new AccountsManager(mockWindow, '/fake/preload.js', makeFakeAccounts);
+    const manager = new AccountsManager(mockWindow, '/fake/preload.js', makeFakeAccounts());
     const activeView = manager.getActiveView();
     vi.mocked(activeView!.webContents.executeJavaScript).mockResolvedValueOnce(false);
     vi.mocked(activeView!.webContents.getURL).mockReturnValueOnce(
@@ -81,7 +81,7 @@ describe('triggerCalendarAction', () => {
   });
 
   it('never sends simulated keyboard events', async () => {
-    const manager = new AccountsManager(mockWindow, '/fake/preload.js', makeFakeAccounts);
+    const manager = new AccountsManager(mockWindow, '/fake/preload.js', makeFakeAccounts());
     const activeView = manager.getActiveView();
     vi.mocked(activeView!.webContents.executeJavaScript).mockResolvedValueOnce(false);
     vi.mocked(activeView!.webContents.getURL).mockReturnValueOnce(
@@ -96,7 +96,7 @@ describe('triggerCalendarAction', () => {
   });
 
   it('does not fall back to the eventedit URL when the Create control is missing', async () => {
-    const manager = new AccountsManager(mockWindow, '/fake/preload.js', makeFakeAccounts);
+    const manager = new AccountsManager(mockWindow, '/fake/preload.js', makeFakeAccounts());
     const activeView = manager.getActiveView();
     const load = activeView!.webContents.loadURL as unknown as Mock;
     load.mockClear();
@@ -110,7 +110,7 @@ describe('triggerCalendarAction', () => {
   });
 
   it('drives createEvent through the map, not an appointment-schedule exclusion', async () => {
-    const manager = new AccountsManager(mockWindow, '/fake/preload.js', makeFakeAccounts);
+    const manager = new AccountsManager(mockWindow, '/fake/preload.js', makeFakeAccounts());
     const activeView = manager.getActiveView();
     let executedScript = '';
     vi.mocked(activeView!.webContents.executeJavaScript).mockImplementationOnce(
@@ -130,7 +130,7 @@ describe('triggerCalendarAction', () => {
   });
 
   it('generates DOM script that expands search bar when search input is not visible', async () => {
-    const manager = new AccountsManager(mockWindow, '/fake/preload.js', makeFakeAccounts);
+    const manager = new AccountsManager(mockWindow, '/fake/preload.js', makeFakeAccounts());
     const activeView = manager.getActiveView();
     let executedScript = '';
     vi.mocked(activeView!.webContents.executeJavaScript).mockImplementationOnce(
@@ -149,7 +149,7 @@ describe('triggerCalendarAction', () => {
   });
 
   it('waits for the Create menu rather than guessing a delay', async () => {
-    const manager = new AccountsManager(mockWindow, '/fake/preload.js', makeFakeAccounts);
+    const manager = new AccountsManager(mockWindow, '/fake/preload.js', makeFakeAccounts());
     const activeView = manager.getActiveView();
     let executedScript = '';
     vi.mocked(activeView!.webContents.executeJavaScript).mockImplementationOnce(
@@ -166,7 +166,7 @@ describe('triggerCalendarAction', () => {
   });
 
   it('generates a script that parses as page JavaScript', async () => {
-    const manager = new AccountsManager(mockWindow, '/fake/preload.js', makeFakeAccounts);
+    const manager = new AccountsManager(mockWindow, '/fake/preload.js', makeFakeAccounts());
     const activeView = manager.getActiveView();
     let executedScript = '';
     vi.mocked(activeView!.webContents.executeJavaScript).mockImplementationOnce(
@@ -184,7 +184,7 @@ describe('triggerCalendarAction', () => {
   });
 
   it('waits for Today after Back rather than guessing a delay', async () => {
-    const manager = new AccountsManager(mockWindow, '/fake/preload.js', makeFakeAccounts);
+    const manager = new AccountsManager(mockWindow, '/fake/preload.js', makeFakeAccounts());
     const activeView = manager.getActiveView();
     let executedScript = '';
     vi.mocked(activeView!.webContents.executeJavaScript).mockImplementationOnce(
@@ -201,7 +201,7 @@ describe('triggerCalendarAction', () => {
   });
 
   it('wakes a suspended account before dispatching the action', async () => {
-    const manager = new AccountsManager(mockWindow, '/fake/preload.js', makeFakeAccounts);
+    const manager = new AccountsManager(mockWindow, '/fake/preload.js', makeFakeAccounts());
     const before = manager.getActiveView()!;
     (before.webContents.getURL as unknown as Mock).mockReturnValue(
       'https://calendar.google.com/calendar/u/0/r',
@@ -219,7 +219,7 @@ describe('triggerCalendarAction', () => {
   });
 
   it('wakes a suspended account for a notification navigation', async () => {
-    const manager = new AccountsManager(mockWindow, '/fake/preload.js', makeFakeAccounts);
+    const manager = new AccountsManager(mockWindow, '/fake/preload.js', makeFakeAccounts());
     const before = manager.getActiveView()!;
     (before.webContents.getURL as unknown as Mock).mockReturnValue(
       'https://calendar.google.com/calendar/u/0/r',

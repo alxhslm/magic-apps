@@ -56,8 +56,8 @@ export class SidebarManager {
     private readonly getMainWindow: () => BaseWindow | null,
     private readonly getAccountsManager: () => AccountsManager | null,
     private readonly settingsStore: SidebarSettingsStore,
-    /** Last-resort account reader, injected so the sidebar never reaches for the file itself. */
-    private readonly getAccountsFallback: () => CalendarAccount[],
+    /** Last-resort accounts, injected so the sidebar never reads the accounts file itself. */
+    private readonly accountsFallback: CalendarAccount[],
     private readonly getCalendarService?: () => CalendarService | null | undefined,
   ) {
     const settings = this.settingsStore.loadSettings();
@@ -79,7 +79,7 @@ export class SidebarManager {
     if (this.cachedAccounts.length > 0) return this.cachedAccounts;
     const fromMgr = this.getAccountsManager?.()?.getAccounts();
     if (fromMgr && fromMgr.length > 0) return fromMgr;
-    return this.getAccountsFallback();
+    return this.accountsFallback;
   }
 
   public attach(window: BaseWindow): void {
