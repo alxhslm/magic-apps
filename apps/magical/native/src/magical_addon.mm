@@ -32,7 +32,6 @@ typedef void (*TrayUpdateFn)(const char*);
 typedef void (*TrayDestroyFn)(void);
 typedef void (*FocusSetCallbackFn)(void (*)(void));
 typedef void (*FocusWatchFn)(const char*);
-typedef void (*FocusUnwatchFn)(void);
 
 static SetCallbackFn fn_set_callback = nullptr;
 static AttachFn fn_attach = nullptr;
@@ -61,7 +60,6 @@ static TrayUpdateFn fn_tray_update = nullptr;
 static TrayDestroyFn fn_tray_destroy = nullptr;
 static FocusSetCallbackFn fn_focus_set_callback = nullptr;
 static FocusWatchFn fn_focus_watch = nullptr;
-static FocusUnwatchFn fn_focus_unwatch = nullptr;
 static void* dylibHandle = nullptr;
 
 // JavaScript callback reference (called from Swift via C bridge)
@@ -148,7 +146,6 @@ static bool loadDylib(Napi::Env env, const std::string& path) {
   fn_tray_destroy = (TrayDestroyFn)dlsym(dylibHandle, "tray_destroy");
   fn_focus_set_callback = (FocusSetCallbackFn)dlsym(dylibHandle, "focus_set_callback");
   fn_focus_watch = (FocusWatchFn)dlsym(dylibHandle, "focus_watch");
-  fn_focus_unwatch = (FocusUnwatchFn)dlsym(dylibHandle, "focus_unwatch");
 
   // The Focus symbols are required rather than optional: a dylib without them loads and
   // then silently never updates the filter, which looks like a Focus that does nothing.
@@ -581,12 +578,6 @@ static Napi::Value FocusWatch(const Napi::CallbackInfo& info) {
   return env.Undefined();
 }
 
-// JS: focusUnwatch()
-static Napi::Value FocusUnwatch(const Napi::CallbackInfo& info) {
-  if (fn_focus_unwatch) fn_focus_unwatch();
-  return info.Env().Undefined();
-}
-
 Napi::Object InitAll(Napi::Env env, Napi::Object exports) {
   exports.Set("init", Napi::Function::New(env, Init));
   exports.Set("attach", Napi::Function::New(env, Attach));
@@ -616,7 +607,6 @@ Napi::Object InitAll(Napi::Env env, Napi::Object exports) {
   exports.Set("trayDestroy", Napi::Function::New(env, TrayDestroy));
   exports.Set("setFocusCallback", Napi::Function::New(env, SetFocusCallback));
   exports.Set("focusWatch", Napi::Function::New(env, FocusWatch));
-  exports.Set("focusUnwatch", Napi::Function::New(env, FocusUnwatch));
   return exports;
 }
 

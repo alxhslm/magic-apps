@@ -46,7 +46,6 @@ export interface MagimailNativeAddon extends NativeToolbarAddon {
    */
   setFocusCallback?: (callback: () => void) => void;
   focusWatch?: (notificationName: string) => void;
-  focusUnwatch?: () => void;
 }
 
 export type NativeAddon = MagimailNativeAddon;

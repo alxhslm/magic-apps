@@ -207,6 +207,7 @@ import { canRemoveAllAppData, removeAllAppDataAndQuit } from './remove-all-data.
 import {
   getActiveFocusFilter,
   onFocusFilterChanged,
+  reloadFocusFilter,
   startFocusFilterWatcher,
 } from './focus-filter-manager.js';
 import {
@@ -1001,6 +1002,9 @@ function createMainWindow(
     // renamed — otherwise its Accounts pane goes stale while the toolbar
     // switcher updates.
     sendToHelper('accounts.update', { accounts: currentAccounts });
+    // The stored Focus names accounts, so removing one leaves an entry pointing at nothing,
+    // and a filter that named only that account would silence everything that remains.
+    reloadFocusFilter([...liveIds]);
     const focused = accountsManager?.getFocusedAccounts() ?? [];
     const total = calculateAggregateUnread(focused);
     updateTrayData(focused, total, { isRestricted: restrictedAccounts.size > 0 });

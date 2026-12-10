@@ -256,7 +256,7 @@ unsigned binary.
 ## Building with a Developer ID certificate
 
 The code is already set up for this grade: a local build detects a
-`Developer ID Application` certificate and uses it, `swift/build.sh` reads the team from it for the
+`Developer ID Application` certificate and uses it, the extension builds read the team from it for the
 App Group, and `electron-builder.json` turns on `mac.hardenedRuntime` and points `mac.entitlements`
 and `mac.entitlementsInherit` at the team-resolved plists. What is left is your Apple account, the
 certificate and the notarisation credential, and none of them is a code change.

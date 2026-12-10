@@ -2,7 +2,7 @@ import * as path from 'node:path';
 
 import { app } from 'electron';
 
-import { readFocusFilterFile, watchFocusFilterNotification } from '@magic-apps/core';
+import { isDemoMode, readFocusFilterFile, watchFocusFilterNotification } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
 
 import { focusNotificationSource } from './native-addon.js';
@@ -47,7 +47,10 @@ const listeners = new Set<FocusFilterChangeCallback>();
  * upgrade, and it is also what a demo and a custom profile fall back to.
  */
 function focusFilterPaths(): (string | null)[] {
-  const group = appGroupContainerPath();
+  // The container is shared whatever profile is in use, so a demo that read it would pick
+  // up the real install's filter. `appGroupContainerPath` gates that too; the check is here
+  // so this function does not depend on which of the two apps it is in.
+  const group = isDemoMode() ? null : appGroupContainerPath();
   return [
     group ? path.join(group, 'focus-filter.json') : null,
     path.join(app.getPath('userData'), 'focus-filter.json'),

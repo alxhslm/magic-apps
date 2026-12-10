@@ -875,8 +875,8 @@ export class CalendarService {
   /**
    * Whether the active macOS Focus filter silences every calendar this invitation is on.
    *
-   * Only the Dock badge asks. The banner is dropped by `MagicalHelper` at the moment it
-   * would be posted, and the popover filters itself; both are drawn there.
+   * Only the Dock badge asks. The banner is dropped where it would be posted, and the
+   * popover hides a calendar by the set pushed to it in `tray.update`.
    */
   private isSilencedByFocus(invite: PendingInvite): boolean {
     const accountId = invite.sourceId.replace(/^google:/, '');

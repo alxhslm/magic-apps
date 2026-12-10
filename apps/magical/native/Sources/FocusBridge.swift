@@ -16,8 +16,3 @@ public func focusSetCallback(_ cb: @escaping FocusChangedCallback) {
 public func focusWatch(_ name: UnsafePointer<CChar>) {
     FocusNotificationBridge.watch(String(cString: name))
 }
-
-@_cdecl("focus_unwatch")
-public func focusUnwatch() {
-    FocusNotificationBridge.unwatch()
-}

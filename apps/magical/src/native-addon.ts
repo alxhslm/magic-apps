@@ -44,7 +44,6 @@ export interface MagicalNativeAddon extends NativeToolbarAddon {
    */
   setFocusCallback?: (callback: () => void) => void;
   focusWatch?: (notificationName: string) => void;
-  focusUnwatch?: () => void;
   sidebarSetScrollPosition?: (
     hour: number,
     hourHeight: number,

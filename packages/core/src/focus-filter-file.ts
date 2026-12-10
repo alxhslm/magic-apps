@@ -18,7 +18,6 @@ export interface FocusNotificationSource {
   /** One callback slot; a second registration is ignored by the addon. */
   setFocusCallback?(callback: () => void): void;
   focusWatch?(notificationName: string): void;
-  focusUnwatch?(): void;
 }
 
 /**
