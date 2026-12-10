@@ -37,8 +37,11 @@ export default tseslint.config(
   },
   {
     rules: {
-      '@typescript-eslint/no-explicit-any': 'warn',
-      '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
+      // Errors, not warnings: ESLint exits 0 on warnings, so as warnings these two
+      // could accumulate to 185 with CI green. `pnpm lint` is a required check, and
+      // these rules are now only worth having if they fail it.
+      '@typescript-eslint/no-explicit-any': 'error',
+      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
     },
   },
 );
