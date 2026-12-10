@@ -80,6 +80,30 @@ struct HelperLogSinkTests {
         #expect(HelperLogSinkRecords.lines.first?.message == "Failed retrying")
     }
 
+    /// The entry point the addon calls, not just `setSink`: a symbol that links and then
+    /// does nothing is the failure this test exists to catch.
+    @Test func theAddonsEntryPointInstallsTheSink() {
+        HelperLogSinkRecords.reset()
+        HelperLog.setSink(nil)
+        helperLogSetSink(recordHelperLog)
+        defer { HelperLog.setSink(nil) }
+
+        HelperLog.info("Settings", "Pane changed")
+
+        #expect(HelperLogSinkRecords.lines.first?.category == "Settings")
+    }
+
+    @Test func aSecondSinkReplacesTheFirst() {
+        HelperLogSinkRecords.reset()
+        HelperLog.setSink(recordHelperLog)
+        HelperLog.setSink(recordHelperLog)
+        defer { HelperLog.setSink(nil) }
+
+        HelperLog.info("Tray", "One")
+
+        #expect(HelperLogSinkRecords.lines.count == 1)
+    }
+
     @Test func stopsWritingOnceTheSinkIsCleared() {
         HelperLogSinkRecords.reset()
         HelperLog.setSink(recordHelperLog)

@@ -20,8 +20,8 @@ public enum HelperLog {
 
     /// Where a line goes once the addon has asked for it: level, category, message.
     ///
-    /// The level is the one letter the stderr form uses, so the addon maps it back to
-    /// `info`, `warn` or `error` on the other side.
+    /// The level is the one letter the stderr form uses. The addon passes it through, and
+    /// `wireHelperLog` in `packages/core` reads it as `info`, `warn` or `error`.
     public typealias Sink = @convention(c) (
         UnsafePointer<CChar>, UnsafePointer<CChar>, UnsafePointer<CChar>
     ) -> Void
@@ -62,9 +62,10 @@ public enum HelperLog {
     }
 
     private static func write(_ level: String, _ category: String, _ message: String) {
-        let flattened = flatten(message)
+        let record = formatRecord(level, category, message)
 
         let currentSink = sinkLock.withLock { sink }
+        let flattened = flatten(message)
         level.withCString { levelPtr in
             category.withCString { categoryPtr in
                 flattened.withCString { messagePtr in
@@ -73,7 +74,7 @@ public enum HelperLog {
             }
         }
 
-        guard let data = "\(level)|\(category)|\(flattened)\n".data(using: .utf8) else { return }
+        guard let data = record.data(using: .utf8) else { return }
         FileHandle.standardError.write(data)
     }
 
