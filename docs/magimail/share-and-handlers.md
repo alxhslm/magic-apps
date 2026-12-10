@@ -129,11 +129,12 @@ and cold-launch lifecycle are documented in [`deep-links.md`](deep-links.md).
 
 ### Becoming the app macOS opens `mailto:` with
 
-Two surfaces reach the claim:
+Three surfaces reach the claim:
 
 | Surface                                              | Behaviour                                       |
 | :--------------------------------------------------- | :---------------------------------------------- |
 | **Magimail → Set Magimail as Default Email Reader…** | Always answers, including "already the default" |
+| **Settings → General**, the Default Reader row       | A button while Mail holds the scheme            |
 | The launch prompt, once                              | Claim it, not now, or stop asking               |
 
 `promptSetAsDefault` is the menu item and `checkOnStartup` the launch prompt, both in
@@ -141,10 +142,14 @@ Two surfaces reach the claim:
 `app.setAsDefaultProtocolClient('mailto')`, which Electron exposes because `mailto:` is a URL scheme.
 Only "don't ask again" is stored, in `default-client-preference.json` under the user data directory.
 
-Nothing claims the scheme at launch, and nothing reads the current handler beyond
-`app.isDefaultProtocolClient`. Mail holds `mailto:` on every Mac, so taking it is a decision the app
-asks for rather than takes. `magimail:` is the other way round: nothing competes for it, so `main.ts`
-claims it at launch, and the widgets and deep links depend on that.
+The row shows one boolean, `handlesDefaultReader`, which main pushes inside the settings payload from
+`isDefaultProtocolClient`. It does not name the app that holds the scheme instead, because that answer
+needs LaunchServices. The button raises `settings.changed` with `claimDefaultReader`, and main claims
+then pushes the new value back, so the row reports what macOS did rather than what was asked for.
+
+Nothing claims the scheme at launch. Mail holds `mailto:` on every Mac, so taking it is a decision the
+app asks for rather than takes. `magimail:` is the other way round: nothing competes for it, so
+`main.ts` claims it at launch, and the widgets and deep links depend on that.
 
 Magical cannot do the same for calendar files, because `.ics` is a content type rather than a scheme.
 See [`ics-import.md`'s Being the default](../magical/ics-import.md#being-the-default).

@@ -189,12 +189,18 @@ entry, which puts Magical in the Open With menu; taking the type from Apple Cale
 user, with Get Info on any `.ics` file and Change All. The General settings pane says where.
 
 Feed links are schemes, so `app.setAsDefaultProtocolClient` claims `webcal:` and `ical:` from
-`default-client.ts`. `offerToBecomeDefault` is the launch prompt and `promptSetAsDefault` the menu
-item. The prompt runs after the `open-file` handler is installed, so a launch that came from a
-double-clicked file imports it rather than meeting a dialog first. The menu item always answers,
-ignoring `askAboutDefaultCalendarApp` and answering even when Magical already holds both schemes,
-because the user chose it deliberately. Only "don't ask again" is stored, as
-`askAboutDefaultCalendarApp` in `settings.json`.
+`default-client.ts`. Three surfaces reach it: the launch prompt (`offerToBecomeDefault`), the menu
+item (`promptSetAsDefault`), and the Settings → General row. The prompt runs after the `open-file`
+handler is installed, so a launch that came from a double-clicked file imports it rather than meeting
+a dialog first. The menu item always answers, ignoring `askAboutDefaultCalendarApp` and answering even
+when Magical already holds both schemes, because the user chose it deliberately. Only "don't ask
+again" is stored, as `askAboutDefaultCalendarApp` in `settings.json`.
+
+The Settings row carries one boolean and nothing else. `isDefaultProtocolClient` answers whether
+Magical holds the schemes, and the row shows that; it never names the app that holds them instead,
+because that answer needs LaunchServices. The boolean travels inside the settings payload as
+`handlesDefaultReader`, and the row's button raises `settings.changed` with `claimDefaultReader`,
+which main answers by claiming and pushing the new value back.
 
 macOS exposes no "default calendar app" role. Mail and the browser are the only two roles System
 Settings offers; everything else is tracked per content type and per URL scheme, which is why `.ics`,

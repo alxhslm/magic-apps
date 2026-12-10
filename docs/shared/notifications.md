@@ -50,9 +50,11 @@ has been posted is the whole of what the app can do from inside itself.
 
 ## Bundle identity
 
-`UNUserNotificationCenter` aborts without a bundle identity, which is why the helper used to live in
-`Contents/MacOS` and carry the app's signing identifier. Posting from main removes that requirement:
-the process that posts is the app. The helper no longer calls `UNUserNotificationCenter`.
+`UNUserNotificationCenter` aborts without a bundle identity, which is why the helper was once placed
+in `Contents/MacOS` under the app's signing identifier and posted the banners itself. Posting from main
+removes that requirement: the process that posts is the app. The helper no longer calls
+`UNUserNotificationCenter` and makes no LaunchServices claims either, so the identity it still shares
+buys one thing, a quit addressed to the app by name reaching it.
 
 The signing rules and `signIgnore` are in [`building-and-signing.md`](building-and-signing.md); the
 identity the widget extension needs, and the quit that follows from sharing an identity, are in

@@ -51,7 +51,7 @@ flowchart TD
 | :----------------- | :-------------------------------- | :-------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------ |
 | Electron main      | Node.js / Electron                | Orchestration, window management, session storage, routing, network pollers | The application                                                                                         |
 | Chromium renderers | Chromium / V8                     | Isolated views for the Google Workspace pages                               | Per partition, [released once the account has been idle](window-lifecycle.md#account-renderer-lifetime) |
-| Swift helper       | Swift / AppKit / SwiftUI          | Settings and Focus filter state                                             | Child of main, over stdio                                                                               |
+| Swift helper       | Swift / AppKit / SwiftUI          | Settings window and Focus filter state                                      | Child of main, over stdio                                                                               |
 | Native N-API addon | Objective-C++ / C                 | Cocoa window and toolbar controls, share picker, synthesised drag           | In-process with main                                                                                    |
 | Share extension    | Swift app extension               | The system Share Sheet target                                               | Ephemeral, OS-managed                                                                                   |
 | Widget extension   | SwiftUI / WidgetKit               | Desktop and Notification Centre widgets                                     | Ephemeral, `chronod`-managed                                                                            |
@@ -60,6 +60,16 @@ flowchart TD
 Not every app ships every extension; the shape is shared, the set is not.
 
 ## Swift helper
+
+Two surfaces, and neither can move. Settings is SwiftUI over AppKit, in a window that outlives the
+main one. Focus state has to survive a helper restart, because a Focus already on when the helper came
+back posts no notification of its own, and it has to read the file the App Intents extension writes.
+
+Everything else native is not here. The status item, the popover, the toolbar, the Dock tile, the
+share picker and the WidgetKit reloads are the addon's, in the app process; the banners are Electron's;
+and every default-handler claim is main's, because `setAsDefaultProtocolClient` reaches a URL scheme
+without native code. A helper missing from the bundle therefore costs the Settings window and the Focus
+filter, and nothing else.
 
 Main spawns the helper with `child_process.spawn(helperPath, [], { stdio: ['pipe', 'pipe', 'pipe'] })`
 and exchanges newline-delimited JSON on it. Three envelopes carry everything:
