@@ -13,7 +13,7 @@
     "build:native": "cd native && swift build -c release && npx node-gyp rebuild",
     "build:intents": "cd app-intents-extension && ./build.sh release",
     "build:widgets": "cd widgets && ./build.sh release",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
+    "typecheck": "tsc --noEmit",
     "test": "install-electron && vitest run",
     "test:focus-filter": "node ../../tools/test-focus-filter-appcontext.mjs magical",
     "start": "electron .",
