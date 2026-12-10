@@ -543,13 +543,12 @@ function updateApplicationMenu(preloadPath: string, isThreadSelected?: boolean):
   Menu.setApplicationMenu(menu);
 }
 
-// Register default protocol handlers. Without `magimail://`, every widget tap,
-// notification click and Share extension hand-off stops working at once, and
-// the report is "the widget does nothing".
+// Register the app's own deep-link scheme. Without `magimail://`, every widget tap,
+// notification click and Share extension hand-off stops working at once, and the report is
+// "the widget does nothing". Nothing else claims the scheme, so it needs no prompt.
+// `mailto:` is the opposite case: Mail holds it, so taking it is the user's decision and
+// `default-client.ts` asks for it.
 try {
-  if (!app.isDefaultProtocolClient('mailto') && !app.setAsDefaultProtocolClient('mailto')) {
-    log.warn('macOS refused the mailto: claim; links will open in another client');
-  }
   if (!app.isDefaultProtocolClient('magimail') && !app.setAsDefaultProtocolClient('magimail')) {
     log.error('macOS refused the magimail: claim; deep links and widgets will not reach the app');
   }

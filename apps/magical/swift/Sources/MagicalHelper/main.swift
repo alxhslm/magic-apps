@@ -102,30 +102,6 @@ transport.onMessage { request in
             transport.sendResponse(id: id, result: "ok")
         }
 
-    // MARK: - Default handlers
-
-    case "defaults.query":
-        if let id = request.id {
-            transport.sendResponse(id: id, result: DefaultHandler.report())
-        }
-
-    case "defaults.claim":
-        let raw = request.params?.dict?["target"] as? String ?? ""
-        guard let target = DefaultHandler.Target(rawValue: raw) else {
-            if let id = request.id {
-                transport.sendResponse(id: id, error: "Unknown target \(raw)")
-            }
-            break
-        }
-        DefaultHandler.claim(target) { error in
-            // The response is the whole report. The settings row re-reads LaunchServices when
-            // it appears and after a claim made from the row itself, so nothing needs an
-            // event to tell it the answer changed.
-            if let id = request.id {
-                transport.sendResponse(id: id, result: ["ok": error == nil, "error": error ?? ""])
-            }
-        }
-
     case "accounts.update":
         let accounts = request.params?.dict?["accounts"] as? [[String: Any]] ?? []
         HelperLog.info("Accounts", "Accounts updated: \(accounts.count) account(s)")

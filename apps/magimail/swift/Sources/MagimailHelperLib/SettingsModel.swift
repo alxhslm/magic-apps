@@ -133,50 +133,6 @@ public final class SettingsModel: ObservableObject {
     /// The browser macOS opens `https` links with, as `{ id, name, bundleId, isChromium }`.
     @Published public var defaultBrowser: [String: Any] = [:]
 
-    // MARK: - Default handlers
-
-    /// One row per scheme Magimail can claim, read live from LaunchServices.
-    ///
-    /// Not mirrored from the main process like everything above it, because the answer is
-    /// not Magimail's to remember: the user can change the reader in System Settings at any
-    /// time, and a row showing what Magimail last set would be a row that lies.
-    public struct HandlerRow: Identifiable {
-        public let target: DefaultHandler.Target
-        public let label: String
-        /// The app that opens this scheme today, by its display name.
-        public let handler: String
-        public let isMagimail: Bool
-
-        public var id: String {
-            target.rawValue
-        }
-    }
-
-    @Published public var handlerRows: [HandlerRow] = []
-    /// False outside an app bundle, as under `pnpm dev`, where there is nothing to register.
-    @Published public var canClaimDefaults = false
-
-    /// Re-reads LaunchServices. Called when the window appears and after every claim.
-    public func refreshHandlers() {
-        canClaimDefaults = DefaultHandler.canClaim
-        handlerRows = DefaultHandler.Target.allCases.map { target in
-            let state = DefaultHandler.current(target)
-            return HandlerRow(
-                target: target,
-                label: target.label,
-                handler: state?.name ?? "",
-                isMagimail: state?.isMagimail ?? false
-            )
-        }
-    }
-
-    /// Claims one scheme, then re-reads rather than assuming it worked.
-    public func claimHandler(_ target: DefaultHandler.Target) {
-        DefaultHandler.claim(target) { [weak self] _ in
-            self?.refreshHandlers()
-        }
-    }
-
     // MARK: - Info
 
     @Published public var appVersion: String = ""

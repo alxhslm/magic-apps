@@ -3,12 +3,13 @@ import { SwiftHelper, type HelperEventCallback } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
 
 /**
- * `MagicalHelper` — the settings window's process.
+ * `MagicalHelper` — the settings window and the Focus filter state. The menu bar
+ * item, the banners and the widget reloads are the app's own.
  *
  * Only the binary's whereabouts are local; the JSON-RPC framing and respawn
  * live in core. In a packaged app the helper is `Contents/MacOS/MagicalHelper`,
- * and that directory is load-bearing: it is what gives the helper the app's
- * bundle identity.
+ * one level inside the app bundle, because sharing the bundle identifier is what
+ * lets a quit addressed to the app by name reach the helper.
  */
 const helper = new SwiftHelper({
   logger: createLogger('SwiftHelper'),

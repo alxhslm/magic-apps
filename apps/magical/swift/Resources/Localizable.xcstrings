@@ -515,6 +515,9 @@
     "Theme:": {
       "extractionState": "manual"
     },
+    "To open .ics invitations in Magical, right-click any .ics file in Finder, choose Get Info, pick Magical under Open With, then press Change All.": {
+      "extractionState": "manual"
+    },
     "Transparent background": {
       "extractionState": "manual"
     },

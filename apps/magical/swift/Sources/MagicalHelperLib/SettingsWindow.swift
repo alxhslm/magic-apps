@@ -90,7 +90,6 @@ struct GeneralTab: View {
     var body: some View {
         Form {
             Toggle("Launch Magical at login", isOn: $model.launchAtLogin)
-                .onAppear { model.refreshHandlers() }
 
             Divider()
 
@@ -114,19 +113,13 @@ struct GeneralTab: View {
 
             Divider()
 
-            ForEach(model.handlerRows) { row in
-                DefaultHandlerRow(
-                    item: DefaultHandlerRow.Item(
-                        id: row.id,
-                        label: row.label,
-                        handler: row.handler,
-                        isClaimed: row.isMagical
-                    ),
-                    appName: "Magical",
-                    canClaim: model.canClaimDefaults
-                ) {
-                    model.claimHandler(row.target)
-                }
+            Section("Calendar Files") {
+                Text(
+                    "To open .ics invitations in Magical, right-click any .ics file in Finder, choose Get Info, pick Magical under Open With, then press Change All."
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
     }

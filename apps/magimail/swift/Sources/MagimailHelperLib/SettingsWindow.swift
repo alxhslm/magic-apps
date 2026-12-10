@@ -86,7 +86,6 @@ struct GeneralTab: View {
     var body: some View {
         Form {
             Toggle("Launch Magimail at login", isOn: $model.launchAtLogin)
-                .onAppear { model.refreshHandlers() }
 
             Divider()
 
@@ -118,23 +117,6 @@ struct GeneralTab: View {
 
             Toggle("Always open calls in the browser", isOn: $model.alwaysJoinInBrowser)
                 .help("Zoom and Teams calls open in their desktop apps by default. Turn this on if you are signed in to the meeting's account in a browser rather than in the desktop app.")
-
-            Divider()
-
-            ForEach(model.handlerRows) { row in
-                DefaultHandlerRow(
-                    item: DefaultHandlerRow.Item(
-                        id: row.id,
-                        label: row.label,
-                        handler: row.handler,
-                        isClaimed: row.isMagimail
-                    ),
-                    appName: "Magimail",
-                    canClaim: model.canClaimDefaults
-                ) {
-                    model.claimHandler(row.target)
-                }
-            }
         }
     }
 }
