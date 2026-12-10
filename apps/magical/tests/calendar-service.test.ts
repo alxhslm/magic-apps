@@ -7,36 +7,41 @@ import type { NormalizedCalendarEvent } from '../src/calendar-decoder';
 import type { CalendarService } from '../src/calendar-service';
 import type { TasksPoller } from '../src/tasks-poller';
 
-/**
- * The private state and methods these tests read and write directly, typed once here
- * rather than cast `as any` at every use. Anything reached through it is a dependency
- * the test is choosing to pin, so adding a member means saying why.
- */
-function internals(service: CalendarService) {
-  return service as unknown as {
-    cachedEvents: Map<string, NormalizedCalendarEvent[]>;
-    tasksPollers: Map<string, Pick<TasksPoller, 'fetchTasks'>>;
-    recentCompletions: Map<string, number>;
-    isPolling: boolean;
-    needsFollowUpPoll: boolean;
-    applyLocalCompletion(
-      accountId: string,
-      event: NormalizedCalendarEvent,
-      completed: boolean,
-    ): void;
-    syncTasksCompletion(
-      accountId: string,
-      events: NormalizedCalendarEvent[],
-      range: { start: Date; end: Date },
-    ): Promise<void>;
-    persistEventCache(): void;
-    pollAll(): Promise<void>;
-  };
-}
 import { buildEventLink, extractEid } from '../src/event-links';
 import { isAlertable } from '../src/alert-scheduler';
 import { calendarAlertKey } from '../src/calendars';
 import type { CalendarAccount } from '../src/accounts';
+
+/**
+ * The private state and methods these tests read and write directly.
+ *
+ * An interface is structural, so `CalendarService` satisfies this by shape alone and
+ * nothing has to declare that it does. Anything reached through it is a dependency the
+ * test is choosing to pin, so adding a member means saying why.
+ */
+interface CalendarServiceInternals {
+  cachedEvents: Map<string, NormalizedCalendarEvent[]>;
+  tasksPollers: Map<string, Pick<TasksPoller, 'fetchTasks'>>;
+  recentCompletions: Map<string, number>;
+  isPolling: boolean;
+  needsFollowUpPoll: boolean;
+  applyLocalCompletion(accountId: string, event: NormalizedCalendarEvent, completed: boolean): void;
+  syncTasksCompletion(
+    accountId: string,
+    events: NormalizedCalendarEvent[],
+    range: { start: Date; end: Date },
+  ): Promise<void>;
+  persistEventCache(): void;
+  pollAll(): Promise<void>;
+}
+
+/**
+ * The one cast, so no test site repeats it. `as unknown as` is needed rather than a plain
+ * `as`: the class holds these members privately, and the two types do not otherwise overlap.
+ */
+function internals(service: CalendarService): CalendarServiceInternals {
+  return service as unknown as CalendarServiceInternals;
+}
 
 // A fresh state directory per run. CalendarService persists fired alerts and seen
 // invitations to a real file, and a shared path lets one run's state decide the next
