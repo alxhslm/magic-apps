@@ -100,3 +100,80 @@ struct EventTransportTests {
         #expect(decoded.params == nil)
     }
 }
+
+/// Records what a surface raised.
+///
+/// The bridge's callbacks are `@convention(c)`, so they cannot capture: the sink is
+/// file-scope state and the suite is serialised to keep one test's records out of another's.
+private final class EventSink: @unchecked Sendable {
+    static var tray: [(method: String, params: String)] = []
+    static var settings: [(method: String, params: String)] = []
+
+    static func reset() {
+        tray = []
+        settings = []
+    }
+}
+
+private let recordTray: EventCallback = { method, params in
+    EventSink.tray.append((String(cString: method), String(cString: params)))
+}
+
+private let recordSettings: EventCallback = { method, params in
+    EventSink.settings.append((String(cString: method), String(cString: params)))
+}
+
+@Suite("EventBridge Tests", .serialized)
+struct EventBridgeTests {
+    /// The whole point of two slots: a status item action must never reach the Settings
+    /// window's handler, which reads a different set of methods.
+    @Test func routesEachSurfaceToItsOwnCallback() {
+        EventSink.reset()
+        EventBridge.setTrayCallback(recordTray)
+        EventBridge.setSettingsCallback(recordSettings)
+
+        EventBridge.trayTransport().sendEvent(method: "tray.refresh", params: ["accountId": "acc_1"])
+        EventBridge.settingsTransport().sendEvent(method: "settings.changed", params: ["key": "theme"])
+
+        #expect(EventSink.tray.count == 1)
+        #expect(EventSink.tray.first?.method == "tray.refresh")
+        #expect(EventSink.settings.count == 1)
+        #expect(EventSink.settings.first?.method == "settings.changed")
+    }
+
+    /// The addon parses the params as JSON text, so the bridge has to hand it an object
+    /// rather than a description of one.
+    @Test func handsParamsThroughAsJSONText() throws {
+        EventSink.reset()
+        EventBridge.setSettingsCallback(recordSettings)
+
+        EventBridge.settingsTransport().sendEvent(
+            method: "settings.changed",
+            params: ["key": "theme", "value": "dark"]
+        )
+
+        let params = try #require(EventSink.settings.first?.params)
+        let decoded = try JSONDecoder().decode([String: String].self, from: Data(params.utf8))
+        #expect(decoded["key"] == "theme")
+        #expect(decoded["value"] == "dark")
+    }
+
+    /// An event with no params still arrives, as `{}`: the JavaScript side reads a missing
+    /// params as "nothing to apply" and a dropped event as "the surface is dead".
+    @Test func sendsAnEmptyObjectWhenThereAreNoParams() throws {
+        EventSink.reset()
+        EventBridge.setTrayCallback(recordTray)
+
+        EventBridge.trayTransport().sendEvent(method: "tray.popoverOpened")
+
+        #expect(EventSink.tray.count == 1)
+        let params = try #require(EventSink.tray.first?.params)
+        #expect(params == "{}")
+    }
+
+    @Test func decodesOnlyJSONObjects() {
+        #expect(decodeEventParams(#"{"pane":"notifications"}"#)?["pane"] as? String == "notifications")
+        #expect(decodeEventParams("[1,2,3]") == nil)
+        #expect(decodeEventParams("not json") == nil)
+    }
+}
