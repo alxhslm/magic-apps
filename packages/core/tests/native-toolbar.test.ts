@@ -4,6 +4,7 @@ import {
   SHARED_TOOLBAR_LABEL_KEYS,
   SHARED_TOOLBAR_TEMPLATE_KEYS,
   sharedToolbarLabels,
+  wireHelperLog,
 } from '../src/native-toolbar.js';
 
 describe('SHARED_TOOLBAR_LABEL_KEYS', () => {
@@ -70,5 +71,73 @@ describe('NativeToolbarManager.updateLabels', () => {
   it('does nothing when the addon has not loaded', () => {
     const manager = new NativeToolbarManager({ addonPaths: [], dylibPaths: [] });
     expect(() => manager.updateLabels({ 'toolbar.search': 'Search' })).not.toThrow();
+  });
+});
+
+describe('wireHelperLog', () => {
+  type Sink = (level: string, category: string, message: string) => void;
+
+  /** An addon that keeps the sink, so the test can emit a line as Swift would. */
+  function recordingAddon() {
+    let sink: Sink | undefined;
+    return {
+      addon: {
+        setLogSink: (fn: Sink) => {
+          sink = fn;
+        },
+      },
+      emit: (level: string, category: string, message: string) => sink?.(level, category, message),
+    };
+  }
+
+  const silent = () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() });
+
+  it('writes each line at its own level, in the logger the category names', () => {
+    const tray = silent();
+    const settings = silent();
+    const { addon, emit } = recordingAddon();
+    wireHelperLog(addon, {
+      loggerForCategory: (category) => (category === 'Tray' ? tray : settings),
+    });
+
+    emit('I', 'Tray', 'Popover opened');
+    emit('W', 'Settings', 'Unknown key');
+    emit('E', 'Settings', 'Window failed');
+
+    expect(tray.info).toHaveBeenCalledWith('Popover opened');
+    expect(settings.warn).toHaveBeenCalledWith('Unknown key');
+    expect(settings.error).toHaveBeenCalledWith('Window failed');
+    expect(tray.error).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the manager log when no factory is given', () => {
+    const logger = silent();
+    const { addon, emit } = recordingAddon();
+    wireHelperLog(addon, { logger });
+
+    emit('E', 'Tray', 'Status item failed');
+
+    expect(logger.error).toHaveBeenCalledWith('Status item failed');
+  });
+
+  it('does nothing when the addon has no sink, rather than failing to load', () => {
+    expect(() => wireHelperLog({}, { logger: silent() })).not.toThrow();
+  });
+
+  it('warns rather than throwing when the dylib refuses the sink', () => {
+    const logger = silent();
+    wireHelperLog(
+      {
+        setLogSink: () => {
+          throw new Error('The toolbar dylib exports no helper_log_set_sink');
+        },
+      },
+      { logger, logPrefix: '[MagimailToolbar]' },
+    );
+
+    expect(logger.warn).toHaveBeenCalledWith(
+      "[MagimailToolbar] the dylib's diagnostics will not reach this log:",
+      expect.any(Error),
+    );
   });
 });

@@ -77,6 +77,12 @@ export interface NativeToolbarAddon {
   runCustomization(): void;
   setItemEnabled(itemId: string, enabled: boolean): void;
   hasApplicationForUrl?(url: string): boolean;
+  /**
+   * The dylib's own diagnostics, as the level Swift wrote them under and the category.
+   *
+   * Optional: an addon built before the sink existed does not expose it.
+   */
+  setLogSink?(sink: (level: string, category: string, message: string) => void): void;
 }
 
 export function findFirstCandidate(candidates: string[]): string {
@@ -92,6 +98,44 @@ export interface NativeToolbarOptions {
   logPrefix?: string;
   /** Where diagnostics go. Defaults to `console`. */
   logger?: LogSink;
+  /**
+   * The logger a Swift category's lines go to, built from the category itself.
+   *
+   * The category is Swift's own name for a surface, such as `Tray` or `Settings`, so it
+   * belongs in the scope rather than in the message, exactly as `createLogger('Share')`
+   * puts a TypeScript subsystem there. Defaults to `logger`.
+   */
+  loggerForCategory?: (category: string) => LogSink;
+}
+
+/**
+ * Sends the dylib's `HelperLog` lines into the app's log file.
+ *
+ * The surfaces run inside Electron Main, so their stderr is Electron's and reaches nothing
+ * in a packaged build. Without this the only trace of a tray or Settings fault is OSLog, on
+ * the machine that produced it, and a bug report arrives missing the lines that explain it.
+ *
+ * A dylib that cannot wire the sink costs those lines and nothing else, so a failure is a
+ * warning rather than a thrown error: the toolbar still works and the tray still opens.
+ */
+export function wireHelperLog(
+  addon: Pick<NativeToolbarAddon, 'setLogSink'>,
+  options: Pick<NativeToolbarOptions, 'logger' | 'loggerForCategory' | 'logPrefix'>,
+): void {
+  const fallback = options.logger ?? console;
+  try {
+    addon.setLogSink?.((level, category, message) => {
+      const scoped = options.loggerForCategory?.(category) ?? fallback;
+      const write = level === 'E' ? scoped.error : level === 'W' ? scoped.warn : scoped.info;
+      // Called on the scope, because electron-log's methods read `this`.
+      write.call(scoped, message);
+    });
+  } catch (err) {
+    fallback.warn(
+      `${options.logPrefix ?? '[NativeToolbar]'} the dylib's diagnostics will not reach this log:`,
+      err,
+    );
+  }
 }
 
 /**
@@ -126,6 +170,8 @@ export class NativeToolbarManager<TAddon extends NativeToolbarAddon = NativeTool
     // `init`, and caching it first left every later call handing back an object whose
     // symbol pointers aimed at an image that had already been closed.
     this.addon = addon;
+
+    wireHelperLog(addon, this.options);
 
     return addon;
   }

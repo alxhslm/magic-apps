@@ -32,6 +32,8 @@ typedef void (*TrayUpdateFn)(const char*);
 typedef void (*TrayDestroyFn)(void);
 typedef void (*FocusSetCallbackFn)(void (*)(void));
 typedef void (*FocusWatchFn)(const char*);
+typedef void (*LogSinkFn)(const char*, const char*, const char*);
+typedef void (*SetLogSinkFn)(LogSinkFn);
 typedef void (*SettingsSetCallbackFn)(void (*)(const char*, const char*));
 typedef void (*SettingsShowFn)(const char*);
 typedef void (*SettingsUpdateFn)(const char*);
@@ -63,6 +65,7 @@ static TrayUpdateFn fn_tray_update = nullptr;
 static TrayDestroyFn fn_tray_destroy = nullptr;
 static FocusSetCallbackFn fn_focus_set_callback = nullptr;
 static FocusWatchFn fn_focus_watch = nullptr;
+static SetLogSinkFn fn_set_log_sink = nullptr;
 static SettingsSetCallbackFn fn_settings_set_callback = nullptr;
 static SettingsShowFn fn_settings_show = nullptr;
 static SettingsUpdateFn fn_settings_update = nullptr;
@@ -82,6 +85,27 @@ static Napi::ThreadSafeFunction focusTsfn;
 // The Settings window's own events: the edits it posts and the account actions its tabs
 // raise. Separate from the tray's, which are a different surface with different methods.
 static Napi::ThreadSafeFunction settingsTsfn;
+
+// The dylib's `HelperLog` lines. In this process its stderr is Electron's, so without this
+// route a tray or Settings fault leaves nothing in `main.log` to attach to a report.
+static Napi::ThreadSafeFunction logTsfn;
+
+// `NonBlockingCall` rather than the `BlockingCall` the surfaces use: a log line must never
+// hold the thread up, and AppKit draws on the same one. A full queue drops the line, which
+// is the right trade for a diagnostic.
+static void helperLogBridge(const char* level, const char* category, const char* message) {
+  if (!logTsfn) return;
+  std::string l(level);
+  std::string c(category);
+  std::string m(message);
+  logTsfn.NonBlockingCall([l, c, m](Napi::Env env, Napi::Function jsCallback) {
+    jsCallback.Call({
+      Napi::String::New(env, l),
+      Napi::String::New(env, c),
+      Napi::String::New(env, m),
+    });
+  });
+}
 
 static void focusChangedBridge() {
   if (focusTsfn) {
@@ -169,6 +193,7 @@ static bool loadDylib(Napi::Env env, const std::string& path) {
   fn_tray_destroy = (TrayDestroyFn)dlsym(dylibHandle, "tray_destroy");
   fn_focus_set_callback = (FocusSetCallbackFn)dlsym(dylibHandle, "focus_set_callback");
   fn_focus_watch = (FocusWatchFn)dlsym(dylibHandle, "focus_watch");
+  fn_set_log_sink = (SetLogSinkFn)dlsym(dylibHandle, "helper_log_set_sink");
   fn_settings_set_callback =
     (SettingsSetCallbackFn)dlsym(dylibHandle, "settings_set_callback");
   fn_settings_show = (SettingsShowFn)dlsym(dylibHandle, "settings_show");
@@ -654,6 +679,36 @@ static Napi::Value FocusWatch(const Napi::CallbackInfo& info) {
   return env.Undefined();
 }
 
+// JS: setLogSink(callback: (level, category, message) => void)
+//
+// The dylib writes its diagnostics to stderr, which in this process is Electron's own and
+// reaches no file in a packaged build. The callback is how those lines land in `main.log`
+// beside the TypeScript ones.
+static Napi::Value SetLogSink(const Napi::CallbackInfo& info) {
+  Napi::Env env = info.Env();
+
+  if (info.Length() < 1 || !info[0].IsFunction()) {
+    Napi::TypeError::New(env, "Expected (callback: function)").ThrowAsJavaScriptException();
+    return env.Undefined();
+  }
+
+  // One slot: a second registration would leave the first ThreadSafeFunction unreleased.
+  if (logTsfn) return env.Undefined();
+
+  if (!fn_set_log_sink) {
+    Napi::Error::New(env, "The toolbar dylib exports no helper_log_set_sink")
+      .ThrowAsJavaScriptException();
+    return env.Undefined();
+  }
+
+  logTsfn = Napi::ThreadSafeFunction::New(
+    env, info[0].As<Napi::Function>(), "MagicalHelperLog", 0, 1);
+
+  fn_set_log_sink(helperLogBridge);
+
+  return env.Undefined();
+}
+
 Napi::Object InitAll(Napi::Env env, Napi::Object exports) {
   exports.Set("init", Napi::Function::New(env, Init));
   exports.Set("attach", Napi::Function::New(env, Attach));
@@ -686,6 +741,7 @@ Napi::Object InitAll(Napi::Env env, Napi::Object exports) {
   exports.Set("settingsUpdate", Napi::Function::New(env, SettingsUpdate));
   exports.Set("setFocusCallback", Napi::Function::New(env, SetFocusCallback));
   exports.Set("focusWatch", Napi::Function::New(env, FocusWatch));
+  exports.Set("setLogSink", Napi::Function::New(env, SetLogSink));
   return exports;
 }
 

@@ -78,6 +78,9 @@ export const toolbarManager = new NativeToolbarManager<MagicalNativeAddon>({
   ],
   logPrefix: '[MagicalToolbar]',
   logger: createLogger('NativeToolbar'),
+  // The dylib's own lines carry Swift's category (`Tray`, `Settings`), which is a subsystem
+  // in the same sense as the ones `createLogger` is given in TypeScript.
+  loggerForCategory: createLogger,
 });
 
 export function loadAddon(): MagicalNativeAddon {
