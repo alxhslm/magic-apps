@@ -60,10 +60,9 @@ Not every app ships every extension; the shape is shared, the set is not.
 
 ## Swift helper
 
-The helper owns the Settings window: SwiftUI over AppKit, in a window that outlives the main one. It
-holds no state of its own, so a restart costs nothing but a redraw, and main replays the current
-settings into it on the next spawn. The Focus filter is main's, not the helper's; see
-[`focus-filters.md`](focus-filters.md).
+The helper owns the Settings window: SwiftUI over AppKit, in a window that outlives the app's own. It
+holds no state of its own, so a restart costs nothing but a redraw, and the settings are replayed into
+it on the next spawn. The Focus filter belongs to the app; see [`focus-filters.md`](focus-filters.md).
 
 Main spawns the helper with `child_process.spawn(helperPath, [], { stdio: ['pipe', 'pipe', 'pipe'] })`
 and exchanges newline-delimited JSON on it. Three envelopes carry everything:
@@ -102,7 +101,7 @@ to it and no call back, so every channel is one of three:
   scheme the app registers, and main handles them in `open-url`.
 - **A distributed notification carrying a name only.** A sandboxed process cannot deliver a
   `userInfo` payload, so the notification says which file changed and the state lives in the file.
-  An App Intents extension writes its decision, then posts the notification main is watching. Node
+  An App Intents extension writes its decision, then posts the notification the app is watching. Node
   cannot observe that centre, so the observer lives in the addon's Swift dylib and calls back into
   JavaScript.
 

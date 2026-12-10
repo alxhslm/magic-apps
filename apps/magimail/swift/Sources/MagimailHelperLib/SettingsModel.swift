@@ -122,14 +122,14 @@ public final class SettingsModel: ObservableObject {
 
     // MARK: - Focus Filter
 
-    /// Read aloud in Settings → Notifications, from the state main pushed.
+    /// Read aloud in Settings → Notifications, from the counts the app pushed.
     ///
-    /// Main reads `focus-filter.json` and owns the filter, so the counts arrive over the pipe
+    /// The app reads `focus-filter.json` and owns the filter, so the counts arrive over the pipe
     /// and only the wording is decided here. The strings stay in the String Catalog rather
     /// than crossing the process boundary as English.
     @Published public var focusFilterStatus = String(localized: "Inactive (All accounts active)")
 
-    /// Re-renders the status from what main last reported.
+    /// Re-renders the status from what the app last reported.
     public func updateFocusFilter(_ json: [String: Any]) {
         let isActive = json["isActive"] as? Bool ?? false
         let accountCount = json["accountCount"] as? Int ?? 0

@@ -78,8 +78,8 @@ export interface SerializedTrayPayload {
   /**
    * Whether a Focus filter is holding anything back, and what it silences.
    *
-   * The popover draws the agenda in this process, so it cannot read the filter itself;
-   * main resolves the set and sends it, the same as it does for the widget snapshot.
+   * The popover draws the agenda in Swift, so it cannot read the filter itself; the set is
+   * resolved once and sent, the same as it is for the widget snapshot.
    * Absent means no filter, which is also what a `tray.update` carrying only a filter
    * toggle leaves it as.
    */

@@ -14,8 +14,8 @@
 # See docs/shared/notifications.md#bundle-identity for why, and for the
 # packaging destination that goes with it.
 #
-# The helper carries no entitlements: the App Group was only ever for reading
-# focus-filter.json, and the main process reads that now.
+# The helper carries no entitlements: the App Group is only needed to read
+# focus-filter.json, and the app reads that itself.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"

@@ -34,9 +34,9 @@ dot rather than grey text, are in [`../shared/focus-filters.md`](../shared/focus
 ## How the filter reaches the app
 
 The intent, the state file and the distributed notification are the shared mechanism in
-[`../shared/focus-filters.md`](../shared/focus-filters.md). The banner is filtered by main before it is
-posted, using the filter main reads itself, rather than by an `appContext` `NSPredicate` over each
-notification: main checks the filter first, so the predicate could only agree or be out of date, and
+[`../shared/focus-filters.md`](../shared/focus-filters.md). The banner is filtered before it is
+posted, from the filter the app reads itself, rather than by an `appContext` `NSPredicate` over each
+notification: the filter is checked first, so the predicate could only agree or be out of date, and
 the snapshot it would carry is taken when the filter is configured and so cannot name an account added
 since. `appContext` therefore vends an empty context, as Magical's does.
 

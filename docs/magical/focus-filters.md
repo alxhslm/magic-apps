@@ -53,24 +53,24 @@ the popover's filter list, and the events are still polled, cached and scheduled
 ## How the filter reaches the app
 
 The intent, the state file and the distributed notification are the shared mechanism in
-[`../shared/focus-filters.md`](../shared/focus-filters.md). The banner is filtered by main before it is
-posted, using the filter main reads itself, rather than by an `appContext` `NSPredicate` over each
-notification: main checks the filter first, so the predicate could only agree or be out of date, and
+[`../shared/focus-filters.md`](../shared/focus-filters.md). The banner is filtered before it is
+posted, from the filter the app reads itself, rather than by an `appContext` `NSPredicate` over each
+notification: the filter is checked first, so the predicate could only agree or be out of date, and
 the snapshot it would carry is taken when the filter is configured and so cannot name a calendar
 created since.
 
-Main resolves which calendars a Focus silences and sends that set in `tray.update`, because the
-popover is SwiftUI in the native addon and cannot read the filter. The set is the same one the widget
-snapshot carries, so the popover and a widget cannot disagree about the same calendar.
+Which calendars a Focus silences is resolved once and sent in `tray.update`, because the popover is
+SwiftUI in the native addon and cannot read the filter. The set is the same one the widget snapshot
+carries, so the popover and a widget cannot disagree about the same calendar.
 
 The picker's constraints, the accounts-and-calendars model, the prefixing rule, the rule that a Focus
 only ever silences, the scheduler being left unaware, the packaging requirements and the known
 limitation are all shared and in [`../shared/focus-filters.md`](../shared/focus-filters.md).
 
 Settings → Notifications shows the filter's current state and opens the macOS Focus settings, as
-Magimail's does. The window is drawn in the Swift helper and the filter is main's, so main pushes the
-counts and the helper formats the wording from `apps/magical/swift/Resources/Localizable.xcstrings`,
-which `SettingsModel.updateFocusFilter` resolves.
+Magimail's does. The window is drawn in the Swift helper, so the counts are pushed to it, and the
+helper formats the wording from `apps/magical/swift/Resources/Localizable.xcstrings`, which
+`SettingsModel.updateFocusFilter` resolves.
 
 ### Picker behaviour when a calendar is added
 

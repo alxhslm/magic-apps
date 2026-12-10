@@ -364,9 +364,9 @@ public final class TrayModel: ObservableObject {
 
     /// What the active Focus filter silences, each keyed by account and calendar.
     ///
-    /// Main reads `focus-filter.json` and owns the filter; this process draws the agenda, so
-    /// the resolved set arrives in `tray.update` rather than being read here. Main resolves
-    /// it once and hands the same set to the widget snapshot.
+    /// The app reads `focus-filter.json` and owns the filter, and the agenda is drawn here in
+    /// Swift, so the resolved set arrives in `tray.update` rather than being read here. It is
+    /// resolved once, and the same set goes into the widget snapshot.
     @Published public var silencedByFocus: Set<CalendarRef> = [] {
         didSet { invalidateCaches() }
     }

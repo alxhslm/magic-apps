@@ -212,8 +212,8 @@ Three things here are easy to get wrong, and getting any of them wrong fails sil
 
 The extension is sandboxed and the app is not, so it reaches the focus state through the App Group
 container. The appex keeps its signature through packaging only because it is listed in `signIgnore`;
-see [`../shared/building-and-signing.md`](../shared/building-and-signing.md). Main is entitled for the
-same group, which is what lets it read `focus-filter.json` and `accounts.json` from there.
+see [`../shared/building-and-signing.md`](../shared/building-and-signing.md). The app is entitled for
+the same group, which is what lets it read `focus-filter.json` and `accounts.json` from there.
 
 Node cannot observe `DistributedNotificationCenter`, so the observer lives in the addon's Swift
 dylib and calls back into JavaScript through a `ThreadSafeFunction`, the same route the status item's

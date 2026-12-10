@@ -14,8 +14,8 @@
 # `Contents/MacOS/MagicalHelper` is in `mac.signIgnore` so electron-builder does
 # not sign it back to the default.
 #
-# The helper carries no entitlements: the App Group was only ever for reading
-# focus-filter.json, and the main process reads that now.
+# The helper carries no entitlements: the App Group is only needed to read
+# focus-filter.json, and the app reads that itself.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"

@@ -24,12 +24,13 @@ const FOCUS_NOTIFICATION = 'com.alexhaslam.magical.focusFilterChanged';
 /**
  * focus-filter-manager.ts
  *
- * Electron's copy of the macOS Focus filter Magical is under.
+ * The macOS Focus filter Magical is under.
  *
- * The filter is written by `MagicalAppIntents.appex` and read by `MagicalHelper`, which
- * forwards it here; see `docs/magical/focus-filters.md`. The helper silences the banner and
- * filters the popover because both are drawn there. This copy exists for the Dock badge,
- * which counts invitations across every account and belongs to the main process.
+ * The filter is written by `MagicalAppIntents.appex` and read from `focus-filter.json` by
+ * `startFocusFilterWatcher`; see `docs/magical/focus-filters.md`. It decides whether a
+ * banner is posted, what the Dock badge counts and what the popover lists, and the popover
+ * is SwiftUI in the addon, so the silenced calendars are resolved here and pushed to it in
+ * `tray.update`.
  *
  * An allow-list: a filter names the calendars that stay active, and silences everything it
  * could have named and did not. Naming nothing is no filter at all.
@@ -79,7 +80,7 @@ function focusFilterPaths(): (string | null)[] {
 }
 
 /**
- * Turns the extension's file into the filter this process holds.
+ * Turns the extension's file into the filter the app holds.
  *
  * The stored Focus names accounts and calendars, and an account removed since leaves both
  * pointing at nothing. A filter that named only that account would silence every account

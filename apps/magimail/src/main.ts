@@ -1289,10 +1289,10 @@ if (!hasLock) {
     // value rather than a stale one the user already changed in System Settings.
     reconcileLaunchAtLogin({ loadSettings, saveSetting });
 
-    // The filter decides what the tray lists and what the banners say, so it is read
-    // before anything that draws or posts. Read here rather than in the helper because
-    // this process is what posts the banners: with the reader over a pipe, a helper that
-    // had not re-read yet forwarded a filter that was already stale.
+    // The filter decides what the tray lists and what the banners say, so it is read before
+    // anything that draws or posts. It is read here because this is what posts the banners,
+    // and a reader behind anything else hands over a filter that is already stale by the
+    // time the decision is made.
     onFocusFilterChanged((filter) => {
       accountsManager?.setFocusFilter(filter);
       pushFocusFilterState();

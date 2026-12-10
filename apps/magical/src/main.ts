@@ -1730,11 +1730,10 @@ function createWindow(
   });
   forgetAccountSettings(new Set(accounts.getAccounts().map((a) => a.id)));
 
-  // Read before the tray is created, because the popover is told what a Focus silences and
-  // a filter that was already on when this process started posts no notification of its
-  // own. Reading here rather than in the helper closes the window where a helper that had
-  // not re-read yet forwarded a filter that was already stale, which is the window that
-  // matters: main is what decides whether to post a banner.
+  // Read before the tray is created, because the popover is told what a Focus silences and a
+  // filter that was already on when the app started posts no notification of its own. It is
+  // read here because this is what decides whether to post a banner, and a reader behind
+  // anything else hands over a filter that is already stale by the time the decision is made.
   onFocusFilterChanged(() => {
     calendarService?.applyFocusFilter();
     // The switcher's dots and the Accounts menu carry the filter as emphasis, so both are

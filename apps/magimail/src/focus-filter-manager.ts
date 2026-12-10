@@ -55,7 +55,7 @@ function focusFilterPaths(): (string | null)[] {
 }
 
 /**
- * Turns the extension's file into the filter this process holds.
+ * Turns the extension's file into the filter the app holds.
  *
  * The stored Focus names accounts, and an account removed since leaves an entry pointing
  * at nothing. A filter naming only that account would mute every account that remains,
@@ -91,7 +91,7 @@ export function reloadFocusFilter(liveAccountIds: readonly string[]): void {
  * Reads the filter now, then again whenever the extension says it has rewritten it.
  *
  * Reading before watching would miss a Focus that changed in between, and watching before
- * reading would trust a notification for a file this process has not seen; the read is
+ * reading would trust a notification for a file the app has not seen; the read is
  * idempotent, so watching first and reading second is the order with no window in it.
  *
  * Called once at launch. `getLiveAccountIds` is a callback because the account list is not

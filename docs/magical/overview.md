@@ -293,7 +293,7 @@ worse than none.
 
 The helper is a separate native binary (`apps/magical/swift/`) that owns the settings window and
 nothing else. The menu bar, the banners, the widget reloads, the Focus filter and the default claims
-all belong to the app process.
+all belong to the app.
 
 - **The helper talks to the Electron main process over newline-delimited JSON-RPC** on
   `stdin`/`stdout` (`SuiteRPC`).
