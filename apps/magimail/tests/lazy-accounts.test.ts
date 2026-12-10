@@ -10,7 +10,6 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest';
 import fs from 'node:fs';
-import path from 'node:path';
 import { BaseWindow, session } from 'electron';
 import { AccountsManager, SUSPEND_NEVER } from '../src/accounts-manager.js';
 import { makeFakeSettingsStore } from './helpers/fake-settings-store.js';
@@ -68,28 +67,11 @@ vi.mock('electron', async () => {
 const ACCOUNT_A = 'account_a';
 const ACCOUNT_B = 'account_b';
 
-function seedTwoAccounts(): void {
-  fs.mkdirSync(TEST_USER_DATA, { recursive: true });
-  fs.writeFileSync(
-    path.join(TEST_USER_DATA, 'accounts.json'),
-    JSON.stringify([
-      {
-        id: ACCOUNT_A,
-        name: 'A',
-        partition: 'persist:a',
-        color: '#111111',
-        unreadCount: 0,
-      },
-      {
-        id: ACCOUNT_B,
-        name: 'B',
-        partition: 'persist:b',
-        color: '#222222',
-        unreadCount: 0,
-      },
-    ]),
-  );
-}
+/** The two accounts every lazy-view scenario starts from. */
+const TWO_ACCOUNTS = [
+  { id: ACCOUNT_A, name: 'A', partition: 'persist:a', color: '#111111', unreadCount: 0 },
+  { id: ACCOUNT_B, name: 'B', partition: 'persist:b', color: '#222222', unreadCount: 0 },
+];
 
 /** The view the manager built for a partition, or undefined if it never built one. */
 function viewFor(partition: string): MockView | undefined {
@@ -112,13 +94,12 @@ describe('lazy account views', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     constructedViews.length = 0;
-    seedTwoAccounts();
     // Every test starts from "nothing remembered", so one test's choice is not the
     // next one's cold-start answer.
     settingsStore = makeFakeSettingsStore();
     const win = new BaseWindow();
     win.contentView.children.length = 0;
-    manager = new AccountsManager(win, '/preload.js', settingsStore);
+    manager = new AccountsManager(win, '/preload.js', settingsStore, TWO_ACCOUNTS);
     manager.initialize();
   });
 
@@ -411,7 +392,12 @@ describe('lazy account views', () => {
   describe('cold start account selection', () => {
     it('builds the launch-linked account, not the first in the list', () => {
       constructedViews.length = 0;
-      const linked = new AccountsManager(new BaseWindow(), '/preload.js', makeFakeSettingsStore());
+      const linked = new AccountsManager(
+        new BaseWindow(),
+        '/preload.js',
+        makeFakeSettingsStore(),
+        TWO_ACCOUNTS,
+      );
       linked.setInitialAccountId(ACCOUNT_B);
       linked.initialize();
 
@@ -426,7 +412,7 @@ describe('lazy account views', () => {
       settings.saveSetting('lastActiveAccountId', ACCOUNT_B);
       constructedViews.length = 0;
 
-      const restored = new AccountsManager(new BaseWindow(), '/preload.js', settings);
+      const restored = new AccountsManager(new BaseWindow(), '/preload.js', settings, TWO_ACCOUNTS);
       restored.initialize();
 
       expect(restored.getActiveAccountId()).toBe(ACCOUNT_B);
@@ -436,7 +422,12 @@ describe('lazy account views', () => {
 
     it('falls back to the first account when the link names one that is gone', () => {
       constructedViews.length = 0;
-      const linked = new AccountsManager(new BaseWindow(), '/preload.js', makeFakeSettingsStore());
+      const linked = new AccountsManager(
+        new BaseWindow(),
+        '/preload.js',
+        makeFakeSettingsStore(),
+        TWO_ACCOUNTS,
+      );
       linked.setInitialAccountId('account_removed');
       linked.initialize();
 

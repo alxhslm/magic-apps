@@ -156,6 +156,8 @@ import { initCssOverride, watchCssOverride } from './css-override.js';
 import { handleMailtoUrl, pickAccount } from './mailto-handler.js';
 import { setComposeSettingsStore } from './compose.js';
 import { setLinksSettingsStore } from './links.js';
+import { loadAccounts } from './account-store.js';
+import { withStoredUnreadCounts } from './mailbox/index.js';
 import { chooseComposeAccount, setAccountPickerSettingsStore } from './account-picker.js';
 import { handleShareUrl } from './share-handler.js';
 
@@ -959,6 +961,7 @@ function createMainWindow(
     win,
     preloadPath,
     { loadSettings, saveSetting },
+    withStoredUnreadCounts(loadAccounts()),
     themeManager || undefined,
   );
 
