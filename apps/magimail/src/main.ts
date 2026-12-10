@@ -102,7 +102,7 @@ const log = createLogger('Main');
 
 /**
  * Refuse to start a packaged pre-release bundle that has outlived its 90-day
- * window, before a window, helper or session exists. Returns true when the app
+ * window, before a window or session exists. Returns true when the app
  * is on its way out and the caller must stop the launch.
  */
 async function enforcePrereleaseBuildExpiry(): Promise<boolean> {

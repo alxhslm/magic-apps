@@ -35,12 +35,12 @@ enum BrandArtwork {
 and every surface — the status item, the popover header, the widget headers — goes through
 `BrandArtwork.mark`. That file is also compiled into the widget extension by reference; the
 extension links `HelperBrand` as a local SwiftPM package, because a `.appex` cannot link the
-app's helper library.
+app's own view library.
 
 ## What does not belong here
 
 Anything that knows where a mark is drawn. The popover header, the widget layouts, the
-status-item title and the fallback SF Symbols all stay in their app's own helper. A new
+status-item title and the fallback SF Symbols all stay in their app's own library. A new
 surface draws whatever `BrandArtwork.mark` gives it rather than reaching for the SVG.
 
 It is not a node package and has no `package.json`, so pnpm's `packages/*` workspace glob

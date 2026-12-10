@@ -42,16 +42,16 @@ in the same PR. [`docs/README.md`](docs/README.md) carries the full rules.
 - Unit testing: `pnpm run test` (`vitest`)
 - Type checking: `pnpm run typecheck` (`tsc --noEmit`)
 - Swift formatting: `swiftformat` (enforced on all `*.swift` files)
-- Native Swift helper build: `pnpm --filter magimail run build:swift`
+- Native Swift surfaces: the Settings window, status item and popover are SwiftUI in the dylib the addon links; build it with `pnpm --filter magimail run build:swift`, and `swift/build.sh` separately compiles the String Catalog the views read
 - Debugging a running build: `pnpm run magimail:debug`. Read [`debugging-the-app`](.agents/skills/debugging-the-app/SKILL.md) before diagnosing any defect in a running app; devtools on their own will mislead you.
 - Full signed app build: `pnpm run magimail:install` (build all six targets, sign, replace `/Applications/Magimail.app`) or `pnpm run magimail` to build only
 
-Never hand-assemble a bundle with `electron-builder` directly. It downgrades a missing `extraResources`/`extraFiles` entry to a _warning_, so a bundle without the Swift helper, native dylib, N-API addon, Share extension, Widget extension or App Intents extension packages happily and then launches with no toolbar, tray, settings window, widgets or Focus Filter. `scripts/build-app.sh` builds all six and refuses to package unless each artefact exists; see `docs/shared/building-and-signing.md`.
+Never hand-assemble a bundle with `electron-builder` directly. It downgrades a missing `extraResources`/`extraFiles` entry to a _warning_, so a bundle without the native dylib, N-API addon, Share extension, Widget extension or App Intents extension packages happily and then launches with no toolbar, tray, settings window, widgets or Focus Filter. `scripts/build-app.sh` builds all six and refuses to package unless each artefact exists; see `docs/shared/building-and-signing.md`.
 
 ## Architectural Invariants
 
 - **Monorepo Boundary**: `packages/core` must remain clean, reusable and free of DOM in the host processes that import it: nothing reachable from a main-process import may touch `document`, because that graph runs in Node. Window lifecycles, DOM injection, and native supervisor logic belong strictly in `apps/`.
-- **Multi-Process Model**: Never assume Electron does everything. Both apps share one shape: Electron Main orchestrates, posts notifications and owns the status item; a Swift helper runs Settings and the Focus filter state over newline-delimited JSON-RPC on `stdin`/`stdout`; a C++ N-API addon owns the Cocoa window and toolbar controls; and the Share, WidgetKit and App Intents extensions are OS-hosted `.appex` bundles reached only through files, distributed notifications and URL schemes. See `docs/shared/process-model-and-ipc.md`.
+- **Multi-Process Model**: Never assume Electron does everything. Both apps share one shape: Electron Main orchestrates, posts notifications, reads the Focus filter and draws every native surface through a C++ N-API addon that links a Swift dylib; and the Share, WidgetKit and App Intents extensions are OS-hosted `.appex` bundles reached only through files, distributed notifications and URL schemes. There is no second app process. See `docs/shared/process-model-and-ipc.md`.
 - **Minimum macOS 14 (Sonoma)**: Both Swift packages declare `.macOS(.v14)` and the bundle sets `LSMinimumSystemVersion 14.0.0`. Everything from Sonoma to Tahoe is supported, which is precisely why native controls are not optional; see below.
 
 ## Privacy

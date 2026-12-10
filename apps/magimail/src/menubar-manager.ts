@@ -310,9 +310,8 @@ export function handleTrayEvent(
       return true;
     }
 
-    // The settings live here, and a helper restarted since the last `settings.show`
-    // would draw the built-in defaults; the answer is a `settings.show` with the state
-    // attached.
+    // The settings live here, and the window only holds what the last push carried; the
+    // answer is a `settingsShow` with the state attached.
     case 'tray.openSettings': {
       deps.openSettings?.();
       return true;

@@ -7,7 +7,7 @@ const log = createLogger('Widgets');
 /**
  * Ask WidgetKit to re-read the snapshot `widget-cache.ts` just wrote.
  *
- * Goes through the native addon rather than the Swift helper because
+ * Goes through the native addon rather than a Swift surface because
  * `WidgetCenter` (via `chronod` and BaseBoard) requires the calling process's
  * executable to match `CFBundleExecutable` (`Magimail`) in the app bundle's
  * Info.plist.

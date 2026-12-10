@@ -30,9 +30,8 @@ export function openSettingsWindow(
   events?: Map<string, NormalizedCalendarEvent[]>,
   needsSignIn?: ReadonlySet<string>,
 ): void {
-  log.info(`Opening settings window, pane=${pane ?? 'default'}`);
   const { calendars } = buildSerializedCalendars(accounts.getAccounts(), events);
-  showSettings({
+  const shown = showSettings({
     pane,
     // `handlesDefaultReader` is not a stored setting: it is Electron's answer to a question the
     // Settings window cannot ask itself, carried in the same push.
@@ -45,6 +44,7 @@ export function openSettingsWindow(
     calendars,
     appVersion: app.getVersion(),
   });
+  if (shown) log.info(`Opened the settings window, pane=${pane ?? 'default'}`);
 }
 
 /** Pushes the account list and their calendars to an already-open settings window. */
@@ -84,8 +84,8 @@ export function pushSettingsToWindow(): void {
 /**
  * The Focus filter as the Settings window reads it out.
  *
- * Counts rather than the filter itself: the wording is localised in the helper's String
- * Catalog, so only the numbers cross the pipe. `accountCount` is of accounts, not
+ * Counts rather than the filter itself: the wording is localised in the String Catalog, so
+ * only the numbers cross the bridge. `accountCount` is of accounts, not
  * calendars, because an account is the unit the access toggle acts on.
  */
 function focusFilterSummary(): {

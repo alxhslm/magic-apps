@@ -175,13 +175,13 @@ jobs:
       - name: Install swiftformat
         run: brew install swiftformat
 
-      # A helper's stdout is the JSON-RPC pipe, so `print()` is dropped by the
-      # supervisor as malformed JSON and the diagnostic is never seen anywhere.
-      # Every helper diagnostic goes through HelperLog, which writes to stderr.
-      - name: Check helpers log to stderr, not the RPC pipe
+      # Nothing collects stdout from the dylib, so `print()` is a diagnostic that
+      # goes nowhere. Every surface diagnostic goes through HelperLog, which writes
+      # to stderr and mirrors to OSLog, and that is where to look for it.
+      - name: Check surfaces log to stderr, not stdout
         run: |
           if grep -rn '^[[:space:]]*print(' apps/magimail/swift/Sources apps/magical/swift/Sources packages/swift-rpc/Sources packages/swift-brand/Sources packages/swift-ui/Sources; then
-            echo "::error::print() writes to the JSON-RPC pipe and is dropped. Use HelperLog."
+            echo "::error::print() writes to stdout, which nothing collects. Use HelperLog."
             exit 1
           fi
 
@@ -231,7 +231,7 @@ jobs:
 
       # Before any build, so the key never hashes a .build. One cache per root
       # package; see the shared packages job.
-      - name: Restore helper and toolbar build caches
+      - name: Restore Swift and toolbar build caches
         uses: actions/cache@v4
         with:
           path: |
@@ -257,10 +257,10 @@ jobs:
           restore-keys: |
             swift-magimail-appex-${{ runner.os }}-${{ runner.arch }}-
 
-      - name: Build Magimail Swift helper
+      - name: Build Magimail Swift library
         run: cd apps/magimail/swift && swift build
 
-      - name: Test Magimail Swift helper
+      - name: Test Magimail Swift library
         run: cd apps/magimail/swift && swift test
 
       - name: Build Magimail native toolbar
@@ -305,7 +305,7 @@ jobs:
         uses: actions/checkout@v7
 
       # As in the Magimail job; see its comments.
-      - name: Restore helper and toolbar build caches
+      - name: Restore Swift and toolbar build caches
         uses: actions/cache@v4
         with:
           path: |
@@ -330,10 +330,10 @@ jobs:
           restore-keys: |
             swift-magical-appex-${{ runner.os }}-${{ runner.arch }}-
 
-      - name: Build Magical Swift helper
+      - name: Build Magical Swift library
         run: cd apps/magical/swift && swift build
 
-      - name: Test Magical Swift helper
+      - name: Test Magical Swift library
         run: cd apps/magical/swift && swift test
 
       - name: Build Magical native toolbar

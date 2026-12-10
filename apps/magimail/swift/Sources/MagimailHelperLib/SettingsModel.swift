@@ -56,9 +56,9 @@ public final class SettingsModel: ObservableObject {
 
     /// What the dock badge counts: "allUnread", "newArrivals" or "off".
     ///
-    /// A string rather than an enum because the whole settings bridge is
-    /// JSON-RPC over stdio, and every other choice on it — theme, compose
-    /// picker, hotkey — is already spelled the same way.
+    /// A string rather than an enum because the bridge carries one JSON object per
+    /// event, and every other choice on it — theme, compose picker, hotkey — is
+    /// already spelled the same way.
     @Published public var dockBadgeMode: String = "allUnread" {
         didSet { emit("dockBadgeMode", dockBadgeMode) }
     }
@@ -124,9 +124,9 @@ public final class SettingsModel: ObservableObject {
 
     /// Read aloud in Settings → Notifications, from the counts the app pushed.
     ///
-    /// The app reads `focus-filter.json` and owns the filter, so the counts arrive over the pipe
-    /// and only the wording is decided here. The strings stay in the String Catalog rather
-    /// than crossing the process boundary as English.
+    /// The app reads `focus-filter.json` and owns the filter, so the counts arrive over the
+    /// bridge and only the wording is decided here. The strings stay in the String Catalog
+    /// rather than being sent across the bridge as English.
     @Published public var focusFilterStatus = String(localized: "Inactive (All accounts active)")
 
     /// Re-renders the status from what the app last reported.

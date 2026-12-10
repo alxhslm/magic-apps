@@ -6,8 +6,8 @@ import path from 'node:path';
 
 const log = createLogger('Settings');
 
-/** One calendar on one account, which is what it takes to name a calendar; the helper
- *  models the same pair as `CalendarRef` in `TrayModel.swift`. */
+/** One calendar on one account, which is what it takes to name a calendar; `TrayModel.swift`
+ *  models the same pair as `CalendarRef`. */
 export interface CalendarRef {
   accountId: string;
   calendarId: string;
@@ -72,8 +72,8 @@ export interface MagicalSettings {
   /**
    * Calendars the user has hidden in the menu bar popover's filter.
    *
-   * Held here rather than in the helper because the helper is restarted freely — on a
-   * crash, on a rebuild — and a filter that forgets itself every time reads as broken.
+   * Held here rather than in the surfaces, so a crash or a rebuild cannot lose it; a filter
+   * that forgets itself every time reads as broken.
    *
    * Each entry names the account as well as the calendar, because a calendar id does not
    * identify a calendar on its own: Google gives Birthdays, Tasks and each locale's
@@ -94,7 +94,7 @@ export interface MagicalSettings {
   /**
    * Calendars the user has muted for meeting alerts and invitation banners.
    *
-   * Held here rather than in the helper so alerts stay muted across restarts.
+   * Held here so alerts stay muted across restarts.
    * Empty by default, so every calendar raises alerts until explicitly turned off.
    *
    * Each entry is `accountId|calendarId` (`calendarAlertKey`), because Google gives

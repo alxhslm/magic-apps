@@ -110,7 +110,7 @@ describe('apps/magimail extension String Catalogs', () => {
 
   it('compiles each catalog into the bundle that ships it', () => {
     // The widget target compiles its catalog from the Xcode Resources phase; the
-    // App Intents extension has no Xcode target, so it calls the shared helper.
+    // App Intents extension has no Xcode target, so it calls the shared shell function.
     const widgetProject = fs.readFileSync(
       path.join(APP_DIR, 'widgets/MagimailWidgets.xcodeproj/project.pbxproj'),
       'utf8',

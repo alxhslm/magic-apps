@@ -470,17 +470,18 @@ public final class TrayModel: ObservableObject {
                 explicitCalendars = parsed
             }
         }
-        // The menu bar and the companion sidebar run in different processes, and each
-        // toggles its own copy at once while the main process persists it. Revision order
+        // The menu bar and the companion sidebar each hold their own copy, and each toggles
+        // it at once while the main process persists it. Revision order
         // is what keeps those copies agreeing: a push that is not newer than the last one
         // applied is a payload from before the user's toggle and must not undo it, while a
         // newer one is the other surface's change and must be applied. A permanent
         // "this session's choice wins" flag cannot do both, and is why a filter set in one
         // surface stayed stale in the other.
         //
-        // Logged because the two halves fail identically from the outside: a filter that
-        // was never saved and one that was saved and never applied both read as a filter
-        // that forgot itself, and only the main process logs the saving half.
+        // Logged because the two halves fail identically from the outside: a filter that was
+        // never saved and one that was saved and never applied both read as a filter that
+        // forgot itself. The saving half goes to `main.log` and this one to OSLog, so
+        // comparing the two means reading both.
         if let hidden = params["hiddenCalendars"] as? [[String: Any]] {
             let revision = params["hiddenCalendarsRevision"] as? Int
             let isNewer = revision.map { $0 > lastAppliedFilterRevision } ?? true

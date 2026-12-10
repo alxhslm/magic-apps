@@ -135,14 +135,6 @@ try {
     appDataPath: app.getPath('appData'),
   });
   app.setPath('userData', userData);
-  if (isDemoMode()) {
-    // Inherited by the helper, which spawns later: `MAGIC_SUITE_DEMO` tells it to read the
-    // demo profile's focus-filter.json rather than the App Group, and `MAGICAL_USER_DATA_DIR`
-    // is the exact profile even when it came from `--user-data-dir`. Both apps spawn the same
-    // helper shape, so the flag is suite-wide.
-    process.env.MAGIC_SUITE_DEMO = '1';
-    process.env.MAGICAL_USER_DATA_DIR = userData;
-  }
 } catch {
   // Already set.
 }
@@ -193,7 +185,7 @@ const log = createLogger('Main');
 
 /**
  * Refuse to start a packaged pre-release bundle that has outlived its 90-day
- * window, before a window, helper or session exists. Returns true when the app
+ * window, before a window or session exists. Returns true when the app
  * is on its way out and the caller must stop the launch.
  */
 async function enforcePrereleaseBuildExpiry(): Promise<boolean> {
@@ -312,8 +304,7 @@ const menuBarWidgetCache: MenuBarWidgetCache = {
 /**
  * Sends the stored filter state to both surfaces after either one changes it.
  *
- * The menu bar popover runs in the Swift helper and the companion sidebar in the main
- * window, so each holds its own `TrayModel`. Pushing only the surface that did not change
+ * The menu bar popover and the companion sidebar each hold their own `TrayModel`. Pushing only the surface that did not change
  * leaves the other's copy of the filter stale until something unrelated triggers a
  * redraw, which is why hiding a calendar in one place did not hide it in the other. The
  * filter is the hidden-calendar set plus the completed-task toggle, which the same menu
@@ -324,7 +315,7 @@ function pushFilterStateToSurfaces(): void {
   // wait for every event to be serialised before the tick moves.
   menuBarManager?.pushFilterUpdate();
   sidebarManager?.pushFilterState();
-  // The settings window is in the helper and reads the same settings.
+  // The settings window reads the same settings.
   pushSettingsToWindow();
   // The full payload still follows for the widget cache and the popover's event list;
   // it rides behind the filter rather than in front of it.
@@ -432,11 +423,10 @@ function applyTheme(theme: MagicalSettings['theme']): void {
 }
 
 /**
- * Settings edited in the helper's window arrive one key at a time.
+ * Settings edited in the settings window arrive one key at a time.
  *
- * Only keys the settings file declares are accepted. The helper is a separate
- * process on the other side of a text protocol, and a typo'd key would
- * otherwise be written into the file and persist forever.
+ * Only keys the settings file declares are accepted, so a typo'd key cannot be written
+ * into the file and persist forever.
  */
 /**
  * Redraws the toolbar's account switcher.
@@ -542,8 +532,8 @@ function applySettingChange(key: string, value: unknown): void {
 
   log.info(`Setting ${key} = ${String(value)}`);
   saveSetting(key as keyof MagicalSettings, value as never);
-  // A change made in one surface has to reach the settings window in the helper, or
-  // its toggle keeps the old value until the window is reopened. The helper applies
+  // A change made in one surface has to reach the settings window, or
+  // its toggle keeps the old value until the window is reopened. The window applies
   // this with events suppressed, so the echo cannot become a loop.
   pushSettingsToWindow();
 
@@ -1788,7 +1778,7 @@ function createWindow(
     // when nothing changed, and it runs the prune that `syncPollers` owns.
     calendarService?.syncPollers();
     // Cheap, and it keeps an open settings window in step with the Accounts
-    // menu. The helper ignores it when no window is showing.
+    // menu. The window ignores it when it is not showing.
     pushAccountsToSettings(accounts, calendarService?.getCachedEvents(), accountsNeedingSignIn());
   };
   accounts.onTimeframeChanged = (timeframe, dateStr, firstWeekday) => {

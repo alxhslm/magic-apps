@@ -46,7 +46,7 @@ import type { SerializedTrayEvent } from '../src/tray-payload.js';
 
 const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'magical-allday-tz-'));
 
-// `calendar-service.ts` reaches for Electron, the settings store and the helper surfaces as it
+// `calendar-service.ts` reaches for Electron, the settings store and the native surfaces as it
 // loads. The ledger below is driven through its own fields, so none of them is exercised.
 vi.mock('electron', async () => {
   const { makeElectronStub } = await import('./native-stubs.js');

@@ -95,7 +95,11 @@ let settingsHandler: SurfaceEventHandler | null = null;
 function trayAddon(): MagimailNativeAddon | null {
   try {
     return loadAddon();
-  } catch {
+  } catch (error) {
+    // The addon raises the reason it refused: a missing `.node`, a missing dylib, or a symbol
+    // the dylib does not export. Swallowing it left the surfaces simply absent with nothing
+    // saying which of the three it was.
+    log.warn(`The native addon will not load: ${String(error)}`);
     return null;
   }
 }
@@ -169,13 +173,22 @@ export function setSettingsEventHandler(onEvent: SurfaceEventHandler): boolean {
 }
 
 /** Opens the Settings window, with the state it renders from. */
-export function showSettings(payload: unknown): void {
-  loadedAddon()?.settingsShow?.(JSON.stringify(payload));
+export function showSettings(payload: unknown): boolean {
+  const addon = loadedAddon();
+  if (!addon?.settingsShow) {
+    log.warn('No native addon, so the Settings window cannot open');
+    return false;
+  }
+  addon.settingsShow(JSON.stringify(payload));
+  return true;
 }
 
 /** Pushes state to the Settings window, which holds the last push and nothing else. */
-export function pushSettings(payload: unknown): void {
-  loadedAddon()?.settingsUpdate?.(JSON.stringify(payload));
+export function pushSettings(payload: unknown): boolean {
+  const addon = loadedAddon();
+  if (!addon?.settingsUpdate) return false;
+  addon.settingsUpdate(JSON.stringify(payload));
+  return true;
 }
 
 export function pushTray(payload: unknown): void {
@@ -196,11 +209,9 @@ export function hideTray(): void {
 
 /** The addon's Focus notification functions, for `watchFocusFilterNotification`. */
 export function focusNotificationSource(): MagimailNativeAddon | null {
-  try {
-    return loadAddon();
-  } catch {
-    return null;
-  }
+  // Shares `trayAddon` so a dylib that refuses to load says why once, rather than twice in
+  // two different words.
+  return trayAddon();
 }
 
 /**

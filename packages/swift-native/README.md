@@ -2,7 +2,7 @@
 
 The shared in-process AppKit & macOS native foundation for Magimail and Magical.
 
-Both applications host a native dynamic library (`lib<App>Native.dylib`) loaded via an N-API addon directly into Electron's main process. This package holds the plumbing that must run inside Electron's process rather than the Swift helper subprocess:
+Both applications host a native dynamic library (`lib<App>Native.dylib`) loaded via an N-API addon directly into Electron's main process. This package holds the plumbing that must run inside Electron's own process:
 
 - **AppKit NSToolbar Lifecycle & Boilerplate**:
   - `ToolbarManagerBase`: Attaching an `NSToolbar` to `NSWindow`, managing window destruction/recreation from the Dock, unified styling (`.unified`, `.hidden` title, `.none` separator), and toolbar customization palette presentation.

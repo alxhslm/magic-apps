@@ -370,7 +370,7 @@ export class MenuBarManager {
       case 'tray.setTaskCompleted': {
         const accountId = typeof params.accountId === 'string' ? params.accountId : '';
         const eventId = typeof params.eventId === 'string' ? params.eventId : '';
-        // Absent means complete, so an older helper that only ever ticked tasks off
+        // Absent means complete, so an older payload that only ever ticked tasks off
         // still does that rather than reopening them.
         const completed = typeof params.completed === 'boolean' ? params.completed : true;
         const service = this.getCalendarService();
@@ -476,7 +476,7 @@ export class MenuBarManager {
         return true;
       }
 
-      // Persisted here rather than in the helper, which is restarted freely; a filter that
+      // Persisted here rather than in the surface, so a rebuild cannot lose it; a filter that
       // forgets itself on every rebuild reads as broken.
       case 'tray.setHiddenCalendars': {
         const raw = params.hiddenCalendars;

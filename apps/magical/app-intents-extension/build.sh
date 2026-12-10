@@ -77,7 +77,7 @@ if compile_only; then
     exit 0
 fi
 
-# Stamp the app's version onto the extension, matching the helper.
+# Stamp the app's version onto the extension, matching the app.
 APP_VERSION="${MAGIC_BUILD_VERSION:-$(node -p "require('$SCRIPT_DIR/../package.json').version")}"
 stamp_bundle_version "$CONTENTS_DIR/Info.plist" "$APP_VERSION"
 

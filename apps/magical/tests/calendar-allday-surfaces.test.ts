@@ -33,7 +33,7 @@ import { buildEventLink, parseEventLink, resolveToCalendarUrl } from '../src/eve
 
 const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'magical-allday-surfaces-'));
 
-// `calendar-service.ts` reaches for Electron, the settings store and the helper surfaces as it
+// `calendar-service.ts` reaches for Electron, the settings store and the native surfaces as it
 // loads, and `accounts-manager.ts` for a window and a session. The ledger and the reveal below
 // are driven through their own fields, so none of the rest is exercised.
 vi.mock('electron', async () => {
@@ -164,7 +164,7 @@ describe('the day link an all-day event carries', () => {
   });
 });
 
-/** The invitation a banner posts for one event, read back as the helper would receive it. */
+/** The invitation a banner posts for one event, read back as the surface would receive it. */
 const INVITE = {
   key: 'invite_1',
   accountId: 'acc_1',

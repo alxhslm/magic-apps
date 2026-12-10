@@ -4,7 +4,7 @@ import AppKit
 ///
 /// `BrandMark` and `MenuBarGlyph` both come here, and each chooses only a width
 /// and whether the result is a template image. The artwork is a compiled-in
-/// string rather than a bundled `.svg`: the helper ships as a bare executable and
+/// string rather than a bundled `.svg`: the surfaces ship inside the addon's dylib and
 /// the widget extension links this package into an `.appex`, so neither wants a
 /// resource bundle for two files.
 enum MarkArtwork {

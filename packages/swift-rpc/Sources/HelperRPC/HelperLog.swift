@@ -11,8 +11,9 @@ import os.log
 /// Writes to **stderr**, never stdout, and each line is `LEVEL|Category|message` so a level
 /// survives being interleaved with Electron's own output in a terminal.
 ///
-/// Redaction is the caller's job, as it is on the Electron side: the log is
-/// written to be attached to a bug report. See `docs/shared/logging.md`.
+/// Redaction is the caller's job, as it is on the Electron side. These lines never reach
+/// `main.log` or the diagnostic bundle, but OSLog is readable locally and inside a
+/// sysdiagnose, so the same rule holds. See `docs/shared/logging.md`.
 public enum HelperLog {
     public static var subsystem = Bundle.main.bundleIdentifier ?? "com.alexhaslam.magimail"
 
@@ -35,7 +36,8 @@ public enum HelperLog {
     }
 
     public static func formatRecord(_ level: String, _ category: String, _ message: String) -> String {
-        // Newlines would be read as separate records and lose their level.
+        // A newline would split one record into two lines, and the second would arrive
+        // without a level in front of it.
         let flattened = message
             .replacingOccurrences(of: "\r\n", with: " ")
             .replacingOccurrences(of: "\n", with: " ")

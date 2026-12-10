@@ -140,8 +140,8 @@ describe('the corpus that must never leak', () => {
     'Handling share URL: magimail://share?text=my%20bank%20details',
     `Failed to write cache to ${HOME}/Library/Group Containers/${appGroup}/widget-cache.json`,
     'Poll error for account-1: Error: 401 for casey@example.com',
-    // Magical's tray. A calendar id is routinely an address, and the helper's own lines
-    // reach the file through `handleStderr` rather than a call site that could redact them.
+    // Magical's tray. A calendar id is routinely an address, and a line the surface formats
+    // itself goes straight to OSLog rather than through a call site that could redact it.
     'Revealing _mock_event_id_0000000000000001 in acc_work',
     'INFO|Tray|Calendar filter changed; 2 hidden (casey@example.com)',
   ];

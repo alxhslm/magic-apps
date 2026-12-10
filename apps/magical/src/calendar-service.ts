@@ -1165,7 +1165,7 @@ export class CalendarService {
   public async ensureRange(requestedStart: Date, requestedEnd: Date): Promise<void> {
     const startMs = requestedStart.getTime();
     const endMs = requestedEnd.getTime();
-    // Reject anything outside the 1900–2100 span, so a malformed message from the helper
+    // Reject anything outside the 1900–2100 span, so a malformed request from the sidebar
     // cannot ask Google for ten thousand years.
     if (
       Number.isNaN(startMs) ||
@@ -1239,7 +1239,7 @@ export class CalendarService {
   /**
    * The parts of a requested range that lie outside the baseline window.
    *
-   * The helper asks for 60 days either side of the date the user paged to, so most of a
+   * The sidebar asks for 60 days either side of the date the user paged to, so most of a
    * request is days the poll already reads. Fetching the lot costs about 44 KiB a day
    * across two accounts (`docs/magical/calendar-sync.md#window-and-paging`), which is several MiB
    * to see one month nobody has fetched yet.

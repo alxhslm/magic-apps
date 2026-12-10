@@ -36,9 +36,9 @@ export class SidebarManager {
    * The weekday Google Calendar's grid is starting its weeks on for the account on screen,
    * as Apple's `.weekday` number, or undefined until a grid has reported one.
    *
-   * Kept here rather than in the helper because the helper is restarted freely and a week
-   * start that forgets itself on a crash is the bug this exists to avoid; it is stored per
-   * account in settings and re-read whenever the account changes.
+   * Kept here rather than in the sidebar because a week start that forgets itself on a crash
+   * is the bug this exists to avoid; it is stored per account in settings and re-read
+   * whenever the account changes.
    */
   private activeFirstWeekday?: number;
   /**
@@ -248,8 +248,8 @@ export class SidebarManager {
    * The weekday Google's grid last reported for the account on screen.
    *
    * Undefined on the very first launch for an account, and in any view whose grid cannot
-   * say which day a week starts on before that account has ever shown one. The helper
-   * falls back to the Mac's first day for that frame.
+   * say which day a week starts on before that account has ever shown one. The sidebar falls
+   * back to the Mac's first day for that frame.
    */
   private resolveFirstWeekday(): number | undefined {
     if (this.activeFirstWeekday !== undefined) return this.activeFirstWeekday;

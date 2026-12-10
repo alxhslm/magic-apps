@@ -115,9 +115,9 @@ leaked one.
 
 ## Swift side
 
-There is no single "Swift side". The native surfaces write through `HelperLog`; the N-API addon
-writes to OSLog alone; the three `.appex` bundles write a file in the App Group container and mirror
-that to OSLog. The Swift dylib in `packages/swift-native` logs nothing at all, so an AppKit toolbar
+There is no single "Swift side". The native surfaces write through `HelperLog`; Magimail's N-API
+addon writes to OSLog and Magical's writes nothing; the three `.appex` bundles write a file in the App
+Group container and mirror that to OSLog. The Swift dylib in `packages/swift-native` logs nothing at all, so an AppKit toolbar
 fault leaves no trace of its own.
 
 ### Native surfaces: stderr, with a level marker
@@ -138,9 +138,11 @@ that works: watch a surface live in Console.app, or with
 
 ```bash
 log stream --predicate 'subsystem == "com.alexhaslam.magimail"'
+log stream --predicate 'subsystem == "com.alexhaslam.magical"'
 ```
 
-and the same lines appear under the category they were written with.
+and the same lines appear under the category they were written with. The subsystem is each app's
+bundle identifier, so the two predicates are not interchangeable.
 
 ### N-API addon: in-process
 

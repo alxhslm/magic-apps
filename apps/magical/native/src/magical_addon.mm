@@ -21,8 +21,8 @@ typedef char* (*LocalCacheKeyFn)(void);
 typedef void (*SidebarAttachFn)(void*);
 typedef double (*SidebarSetVisibleFn)(bool, bool);
 typedef void (*SidebarUpdateDataFn)(const char*);
-// firstWeekday is 0 when the caller has no value yet, which the helper reads as "use the
-// Mac's region"; Apple's .weekday numbering uses 1-7, so 0 is free to mean absent.
+// firstWeekday is 0 when the caller has no value yet, which `SidebarModel` reads as "use
+// the Mac's region"; Apple's .weekday numbering uses 1-7, so 0 is free to mean absent.
 typedef void (*SidebarSetViewModeFn)(const char*, const char*, int);
 typedef void (*SidebarSetTransparencyFn)(bool, bool);
 typedef void (*SidebarSetScrollPositionFn)(double, double, double, double, double);

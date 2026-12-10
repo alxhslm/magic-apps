@@ -229,7 +229,7 @@ describe('Magimail Tray Payload Contracts', () => {
     handleTrayEvent('tray.refresh', {}, deps);
     expect(mockPollAllNow).toHaveBeenCalled();
 
-    // tray.openSettings: the helper asks, it does not open the window itself
+    // tray.openSettings: the popover asks, it does not open the window itself
     handleTrayEvent('tray.openSettings', {}, deps);
     expect(mockOpenSettings).toHaveBeenCalled();
 

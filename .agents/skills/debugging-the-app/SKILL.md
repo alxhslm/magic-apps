@@ -111,9 +111,10 @@ copies them across on startup, on a deep link, and whenever **Help → Reveal Lo
 is used; `share-extension.log`, `widgets-extension.log` and `app-intents-extension.log` then
 sit beside `main.log`. Reveal the logs before reading them, or you are reading a stale copy.
 
-The addon is the blind spot. It runs inside Electron Main with no pipe to tap and logs
-nothing by design, so a toolbar defect is diagnosed by reading `magimail_addon.mm` and by
-what Main logged either side of the call. Do not add a file-writing debug hook; one shipped
+The addon is the blind spot. It runs inside Electron Main and, apart from the few `os_log`
+calls on the drag path, logs nothing, so a toolbar, tray or settings-window defect is
+diagnosed by reading the `.mm` and the dylib's `HelperLog` lines, and by what Main logged
+either side of the call. Those `HelperLog` lines reach OSLog only, never `main.log`. Do not add a file-writing debug hook; one shipped
 in a signed bundle once, writing to world-readable `/tmp`.
 
 Magical has no equivalent launcher. Debug it with `npx electron .` from `apps/magical` and
