@@ -20,7 +20,6 @@ vi.mock('@magic-apps/core', async () => {
   const actual = await vi.importActual<typeof import('@magic-apps/core')>('@magic-apps/core');
   return {
     ...actual,
-    configureGoogleSession: vi.fn(),
     injectGmailStyles: vi.fn().mockResolvedValue(undefined),
   };
 });
@@ -90,12 +89,18 @@ vi.mock('electron', () => {
       writeText: vi.fn(),
     },
     session: {
+      // configureGoogleSession runs for real against these, so a partition carries every
+      // method it calls, permission handlers included.
       fromPartition: vi.fn().mockReturnValue({
         setUserAgent: vi.fn(),
+        setPermissionRequestHandler: vi.fn(),
+        setPermissionCheckHandler: vi.fn(),
         webRequest: { onBeforeSendHeaders: vi.fn() },
       }),
       defaultSession: {
         setUserAgent: vi.fn(),
+        setPermissionRequestHandler: vi.fn(),
+        setPermissionCheckHandler: vi.fn(),
         webRequest: { onBeforeSendHeaders: vi.fn() },
       },
     },

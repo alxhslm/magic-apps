@@ -11,8 +11,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { BaseWindow } from 'electron';
-import { configureGoogleSession } from '@magic-apps/core';
+import { BaseWindow, session } from 'electron';
 import { AccountsManager, SUSPEND_NEVER } from '../src/accounts-manager.js';
 import { makeFakeSettingsStore } from './helpers/fake-settings-store.js';
 
@@ -46,7 +45,7 @@ vi.mock('../src/native-toolbar.js', () => ({
 
 vi.mock('@magic-apps/core', async () => {
   const actual = await vi.importActual<typeof import('@magic-apps/core')>('@magic-apps/core');
-  return { ...actual, configureGoogleSession: vi.fn(), injectGmailStyles: vi.fn() };
+  return { ...actual, injectGmailStyles: vi.fn() };
 });
 
 vi.mock('electron', () => {
@@ -119,12 +118,18 @@ vi.mock('electron', () => {
     dialog: { showMessageBox: vi.fn(), showSaveDialog: vi.fn() },
     clipboard: { writeText: vi.fn() },
     session: {
+      // configureGoogleSession runs for real here, so the partition must carry every
+      // method it calls, including the permission handlers it installs.
       fromPartition: vi.fn().mockReturnValue({
         setUserAgent: vi.fn(),
+        setPermissionRequestHandler: vi.fn(),
+        setPermissionCheckHandler: vi.fn(),
         webRequest: { onBeforeSendHeaders: vi.fn() },
       }),
       defaultSession: {
         setUserAgent: vi.fn(),
+        setPermissionRequestHandler: vi.fn(),
+        setPermissionCheckHandler: vi.fn(),
         webRequest: { onBeforeSendHeaders: vi.fn() },
       },
     },
@@ -180,7 +185,7 @@ describe('lazy account views', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     constructedViews.length = 0;
-    vi.mocked(configureGoogleSession).mockClear();
+    vi.mocked(session.fromPartition).mockClear();
     seedTwoAccounts();
     // Every test starts from "nothing remembered", so one test's choice is not the
     // next one's cold-start answer.
@@ -208,7 +213,7 @@ describe('lazy account views', () => {
   // feed request. Before views became lazy this happened as a side effect of
   // building a view per account, which is exactly why it needs pinning here.
   it('configures the partition of every account, including unopened ones', () => {
-    const partitions = vi.mocked(configureGoogleSession).mock.calls.map(([partition]) => partition);
+    const partitions = vi.mocked(session.fromPartition).mock.calls.map(([partition]) => partition);
 
     expect(partitions).toContain('persist:a');
     expect(partitions).toContain('persist:b');
@@ -216,10 +221,10 @@ describe('lazy account views', () => {
   });
 
   it('configures the partition of a newly added account that has no view', () => {
-    vi.mocked(configureGoogleSession).mockClear();
+    vi.mocked(session.fromPartition).mockClear();
     const added = manager.addAccount('C', '#333333');
 
-    const partitions = vi.mocked(configureGoogleSession).mock.calls.map(([partition]) => partition);
+    const partitions = vi.mocked(session.fromPartition).mock.calls.map(([partition]) => partition);
     expect(partitions).toContain(`persist:magimail_${added.id}`);
     expect(manager.isAccountLoaded(added.id)).toBe(false);
   });

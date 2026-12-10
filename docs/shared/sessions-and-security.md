@@ -93,6 +93,14 @@ placeholder rather than a version: nothing renders it, and it cannot be mistaken
 no dependency bump needs a matching edit here. `packages/core/tests/browser-identity.test.ts`
 re-imports the constants with and without a `process.versions.chrome` to check both paths.
 
+### Where the session comes from
+
+`configureGoogleSession` takes the `Session` to configure rather than resolving a partition name
+itself. Importing Electron's `session` at module scope would put a runtime Electron dependency in
+`packages/core`, and every consumer test would then need a package-level mock to stand in for it.
+The apps call `session.fromPartition(name)` and pass the result; core imports only the `Session`
+type, which erases at compile time.
+
 ### What is sent, and what is deliberately not
 
 | Surface                                                           | Value                                                                                  | Source                          |

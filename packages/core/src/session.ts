@@ -1,4 +1,4 @@
-import { session, type Session } from 'electron';
+import type { Session } from 'electron';
 import { DEFAULT_CLEAN_USER_AGENT, CHROME_USER_AGENT } from './constants.js';
 import { chromeBrands, chromeFullVersionBrands, serialiseBrands } from './browser-identity.js';
 
@@ -41,12 +41,15 @@ function denyWebNotifications(ses: Session): void {
  * headers, Client Hints and the page's own `navigator` all name the Chromium
  * actually running. There is no auth-endpoint branching — see
  * `docs/shared/sessions-and-security.md#browser-identity-and-authentication` for why the Safari split went.
+ *
+ * The session arrives as an argument rather than being resolved here: importing Electron's
+ * `session` at module scope makes the whole core package unreachable from a test without a
+ * package-level mock, and this is the only place core would need one.
  */
 export function configureGoogleSession(
-  partitionName?: string,
+  ses: Session,
   customUA: string = DEFAULT_CLEAN_USER_AGENT,
 ): Session {
-  const ses = partitionName ? session.fromPartition(partitionName) : session.defaultSession;
   const cleanUA = sanitizeUserAgent(customUA);
 
   denyWebNotifications(ses);

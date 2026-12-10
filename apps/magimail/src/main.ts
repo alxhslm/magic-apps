@@ -1270,10 +1270,14 @@ if (!hasLock) {
     }
 
     // Sanitize sessions
-    configureGoogleSession('');
-    configureGoogleSession(DEFAULT_PARTITION);
-    configureGoogleSession('persist:magimail_personal');
-    configureGoogleSession('persist:magimail_work');
+    configureGoogleSession(session.defaultSession);
+    for (const partition of [
+      DEFAULT_PARTITION,
+      'persist:magimail_personal',
+      'persist:magimail_work',
+    ]) {
+      configureGoogleSession(session.fromPartition(partition));
+    }
 
     const preloadPath = getPreloadPath();
 

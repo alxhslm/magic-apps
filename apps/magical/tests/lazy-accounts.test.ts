@@ -11,8 +11,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { BaseWindow } from 'electron';
-import { configureGoogleSession } from '@magic-apps/core';
+import { BaseWindow, session } from 'electron';
 import { AccountsManager, SUSPEND_NEVER } from '../src/accounts-manager.js';
 import { saveSetting } from '../src/settings-store.js';
 
@@ -41,7 +40,7 @@ interface MockView {
 
 vi.mock('@magic-apps/core', async () => {
   const actual = await vi.importActual<typeof import('@magic-apps/core')>('@magic-apps/core');
-  return { ...actual, configureGoogleSession: vi.fn() };
+  return actual;
 });
 
 vi.mock('electron', () => {
@@ -122,14 +121,20 @@ vi.mock('electron', () => {
     BaseWindow: MockBaseWindow,
     WebContentsView: MockWebContentsView,
     session: {
+      // configureGoogleSession runs for real here, so the partition must carry every
+      // method it calls, including the permission handlers it installs.
       fromPartition: vi.fn().mockReturnValue({
         setUserAgent: vi.fn(),
+        setPermissionRequestHandler: vi.fn(),
+        setPermissionCheckHandler: vi.fn(),
         webRequest: { onBeforeSendHeaders: vi.fn(), onBeforeRequest: vi.fn() },
         clearStorageData: vi.fn().mockResolvedValue(undefined),
         clearCache: vi.fn().mockResolvedValue(undefined),
       }),
       defaultSession: {
         setUserAgent: vi.fn(),
+        setPermissionRequestHandler: vi.fn(),
+        setPermissionCheckHandler: vi.fn(),
         webRequest: { onBeforeSendHeaders: vi.fn(), onBeforeRequest: vi.fn() },
       },
     },
@@ -184,7 +189,7 @@ describe('lazy account views in Magical', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     constructedViews.length = 0;
-    vi.mocked(configureGoogleSession).mockClear();
+    vi.mocked(session.fromPartition).mockClear();
     seedTwoAccounts();
     // Every test starts from "nothing remembered", so one test's choice is not the
     // next one's cold-start answer.
@@ -206,7 +211,7 @@ describe('lazy account views in Magical', () => {
   });
 
   it('configures the partition of every account, including unopened ones', () => {
-    const partitions = vi.mocked(configureGoogleSession).mock.calls.map(([partition]) => partition);
+    const partitions = vi.mocked(session.fromPartition).mock.calls.map(([partition]) => partition);
 
     expect(partitions).toContain('persist:magical_personal');
     expect(partitions).toContain('persist:magical_work');

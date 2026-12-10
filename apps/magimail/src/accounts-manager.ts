@@ -710,7 +710,7 @@ export class AccountsManager {
     pruneOrphanPartitions(this.accounts.map((a) => a.partition));
     sweepOrphanedMailboxState(this.accounts.map((a) => a.id));
     for (const account of this.accounts) {
-      configureGoogleSession(account.partition);
+      configureGoogleSession(session.fromPartition(account.partition));
     }
 
     // Clean up any legacy persisted category banner dismissals so that prompts
@@ -860,7 +860,7 @@ export class AccountsManager {
   }
 
   private createAccountView(account: AccountConfig): WebContentsView {
-    configureGoogleSession(account.partition);
+    configureGoogleSession(session.fromPartition(account.partition));
 
     const view = new WebContentsView({
       webPreferences: {
@@ -2909,7 +2909,7 @@ export class AccountsManager {
     // No view yet — a brand new account gets one when it is first switched to.
     // Its partition still needs configuring for the poller that main.ts starts
     // straight away; that poller reports 401 until the user signs in.
-    configureGoogleSession(account.partition);
+    configureGoogleSession(session.fromPartition(account.partition));
     this.mailboxSources.set(account.id, this.createMailboxSource(account));
     this.notifyToolbar();
     this.onAccountsChanged?.();

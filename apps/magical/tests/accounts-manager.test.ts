@@ -9,7 +9,6 @@ import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vites
 import fs from 'node:fs';
 import path from 'node:path';
 import { BaseWindow } from 'electron';
-import { configureGoogleSession } from '@magic-apps/core';
 import { AccountsManager } from '../src/accounts-manager.js';
 import { loadSettings, saveSetting } from '../src/settings-store.js';
 
@@ -39,11 +38,6 @@ interface MockView {
   setBounds: ReturnType<typeof vi.fn>;
   setVisible: ReturnType<typeof vi.fn>;
 }
-
-vi.mock('@magic-apps/core', async () => {
-  const actual = await vi.importActual<typeof import('@magic-apps/core')>('@magic-apps/core');
-  return { ...actual, configureGoogleSession: vi.fn() };
-});
 
 vi.mock('electron', () => {
   class MockWebContentsView {
@@ -136,14 +130,20 @@ vi.mock('electron', () => {
     BaseWindow: MockBaseWindow,
     WebContentsView: MockWebContentsView,
     session: {
+      // configureGoogleSession runs for real against these, so a partition carries every
+      // method it calls, permission handlers included.
       fromPartition: vi.fn().mockReturnValue({
         setUserAgent: vi.fn(),
+        setPermissionRequestHandler: vi.fn(),
+        setPermissionCheckHandler: vi.fn(),
         webRequest: { onBeforeSendHeaders: vi.fn(), onBeforeRequest: vi.fn() },
         clearStorageData: vi.fn().mockResolvedValue(undefined),
         clearCache: vi.fn().mockResolvedValue(undefined),
       }),
       defaultSession: {
         setUserAgent: vi.fn(),
+        setPermissionRequestHandler: vi.fn(),
+        setPermissionCheckHandler: vi.fn(),
         webRequest: { onBeforeSendHeaders: vi.fn(), onBeforeRequest: vi.fn() },
       },
     },
@@ -198,7 +198,6 @@ describe('AccountsManager in Magical', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     constructedViews.length = 0;
-    vi.mocked(configureGoogleSession).mockClear();
     seedTwoAccounts();
     // Every test starts from "nothing remembered", so one test's choice is not the
     // next one's cold-start answer.

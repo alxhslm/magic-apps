@@ -2,19 +2,15 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { sanitizeUserAgent, configureGoogleSession } from '../src/session.js';
 import { DEFAULT_CLEAN_USER_AGENT } from '../src/constants.js';
 
-const mockSession = vi.hoisted(() => ({
+const mockSession = {
   setUserAgent: vi.fn(),
   setPermissionRequestHandler: vi.fn(),
   setPermissionCheckHandler: vi.fn(),
   webRequest: { onBeforeSendHeaders: vi.fn() },
-}));
+};
 
-vi.mock('electron', () => ({
-  session: {
-    defaultSession: mockSession,
-    fromPartition: vi.fn(() => mockSession),
-  },
-}));
+// No `electron` mock: the module imports only the `Session` type, so a plain object
+// stands in for the partition and the test proves core keeps no runtime dependency.
 
 describe('sanitizeUserAgent', () => {
   it('returns default clean macOS Chrome UA if none provided', () => {
@@ -41,7 +37,7 @@ describe('configureGoogleSession permissions', () => {
   });
 
   it('denies web notifications on request and on check', () => {
-    configureGoogleSession('persist:test');
+    configureGoogleSession(mockSession);
 
     const requestHandler = mockSession.setPermissionRequestHandler.mock.calls[0]?.[0];
     const checkHandler = mockSession.setPermissionCheckHandler.mock.calls[0]?.[0];

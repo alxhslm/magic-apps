@@ -49,13 +49,10 @@ vi.mock('../src/native-toolbar.js', () => ({
   showNativeSharingPicker: vi.fn(),
 }));
 
-// Mock @magic-apps/core — configureGoogleSession imports `session` from electron
-// internally and the test-level electron mock doesn't reach into the core package
 vi.mock('@magic-apps/core', async () => {
   const actual = await vi.importActual<typeof import('@magic-apps/core')>('@magic-apps/core');
   return {
     ...actual,
-    configureGoogleSession: vi.fn(),
     injectGmailStyles: vi.fn().mockResolvedValue(undefined),
     // Link routing adopts the Mac's default browser, and a test has no opinion about which
     // one that is. Pinning it to a browser we cannot launch keeps external links on the
@@ -174,14 +171,20 @@ vi.mock('electron', () => {
       writeText: vi.fn(),
     },
     session: {
+      // configureGoogleSession runs for real against these, so a partition carries every
+      // method it calls, permission handlers included.
       fromPartition: vi.fn().mockReturnValue({
         setUserAgent: vi.fn(),
+        setPermissionRequestHandler: vi.fn(),
+        setPermissionCheckHandler: vi.fn(),
         webRequest: { onBeforeSendHeaders: vi.fn() },
         clearStorageData: vi.fn().mockResolvedValue(undefined),
         clearCache: vi.fn().mockResolvedValue(undefined),
       }),
       defaultSession: {
         setUserAgent: vi.fn(),
+        setPermissionRequestHandler: vi.fn(),
+        setPermissionCheckHandler: vi.fn(),
         webRequest: { onBeforeSendHeaders: vi.fn() },
       },
     },

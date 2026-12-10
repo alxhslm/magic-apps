@@ -309,7 +309,7 @@ export class AccountsManager {
     );
     pruneOrphanPartitions(this.accounts.map((a) => a.partition));
     for (const account of this.accounts) {
-      configureGoogleSession(account.partition);
+      configureGoogleSession(session.fromPartition(account.partition));
       this.observeCalendars(account);
     }
     this.receiveCalendarLists();
@@ -419,7 +419,7 @@ export class AccountsManager {
   // MARK: - Views
 
   private createAccountView(account: CalendarAccount): WebContentsView {
-    configureGoogleSession(account.partition);
+    configureGoogleSession(session.fromPartition(account.partition));
 
     const view = new WebContentsView({
       webPreferences: {
@@ -1279,7 +1279,7 @@ export class AccountsManager {
     log.info(`Adding account ${account.id}`);
     this.accounts.push(account);
     saveAccounts(this.accounts);
-    configureGoogleSession(account.partition);
+    configureGoogleSession(session.fromPartition(account.partition));
     this.observeCalendars(account);
 
     // Switched to immediately: a new account's entire purpose is the sign-in
