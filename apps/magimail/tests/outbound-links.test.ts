@@ -7,8 +7,6 @@ vi.mock('../src/links.js', () => ({
   unwrapRedirectors: (u: string) => u,
 }));
 
-// The pop-out reads settings through an injected store, so the fake is supplied rather
-// than stubbing the module.
 setComposeSettingsStore({ loadSettings: () => ({ openLinksIn: 'chrome' }) });
 
 const accounts = [

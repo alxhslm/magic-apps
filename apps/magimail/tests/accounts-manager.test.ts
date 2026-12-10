@@ -1,15 +1,14 @@
-import { describe, it, expect, vi, beforeEach, afterEach, afterAll, type Mock } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterAll, type Mock } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { BaseWindow, session, shell } from 'electron';
-import { DOM_DRIVE_PREAMBLE } from '@magic-apps/core';
 import {
   AccountsManager,
   asThreadAction,
   THREAD_ACTIONS,
   TRIAGE_ACTIONS,
 } from '../src/accounts-manager.js';
-import { forgetMailboxAccount, sweepOrphanedMailboxState } from '../src/mailbox/index.js';
+import { sweepOrphanedMailboxState } from '../src/mailbox/index.js';
 import {
   loadUnreadCounts,
   saveUnreadCounts,
@@ -1286,7 +1285,6 @@ describe('action diagnostics', () => {
   });
 
   it('wakes a suspended account to toggle read state', async () => {
-    const { WebContentsView } = await import('electron');
     const prevWc = manager.getActiveWebContentsView()!.webContents;
     (prevWc.getURL as unknown as Mock).mockReturnValue('https://mail.google.com/mail/u/0/#inbox');
     manager.suspendAllAccounts();
@@ -1309,7 +1307,6 @@ describe('action diagnostics', () => {
   });
 
   it('wakes a suspended account to focus search', async () => {
-    const { WebContentsView } = await import('electron');
     const prevWc = manager.getActiveWebContentsView()!.webContents;
     (prevWc.getURL as unknown as Mock).mockReturnValue('https://mail.google.com/mail/u/0/#inbox');
     manager.suspendAllAccounts();
@@ -1330,7 +1327,6 @@ describe('action diagnostics', () => {
   });
 
   it('wakes a suspended account for a compose pop-out', async () => {
-    const { WebContentsView } = await import('electron');
     const prevWc = manager.getActiveWebContentsView()!.webContents;
     (prevWc.getURL as unknown as Mock).mockReturnValue('https://mail.google.com/mail/u/0/#inbox');
     manager.suspendAllAccounts();

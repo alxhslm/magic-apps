@@ -25,8 +25,7 @@ vi.mock('../src/verification-code.js', () => ({
   extractVerificationCode: vi.fn(),
 }));
 
-// The manager reads settings through an injected store, so a fake is supplied per test
-// rather than stubbing the module. `settings` is reassigned to override single keys.
+// Reassigned per test to override single keys.
 let settings = {
   menuBarVerificationCodes: false,
   notifications: {

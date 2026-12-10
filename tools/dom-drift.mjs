@@ -38,7 +38,6 @@
  * Requires `pnpm --filter @magic-apps/core run build`, because the shared preamble is
  * loaded from the package's built entry (whose own entry imports electron).
  */
-import { Buffer } from 'node:buffer';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 

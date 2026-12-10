@@ -9,8 +9,6 @@ vi.mock('electron', async () => {
   return electron;
 });
 
-// The picker reads settings through an injected store, so the fake is supplied rather
-// than stubbing the module.
 setAccountPickerSettingsStore({ loadSettings: () => ({ composeAccountPicker: 'ask' }) });
 
 function mockAccountsManager(accounts: { id: string; name: string; partition: string }[]) {

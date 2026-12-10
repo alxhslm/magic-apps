@@ -67,6 +67,8 @@ edit them:
 
 ## Code integrity
 
+- Lint must pass. `pnpm lint` is a required check, and `no-explicit-any` and `no-unused-vars` are
+  errors rather than warnings.
 - Preserve existing comments, docstrings and architectural rationale when editing files.
 - Do not delete the non-obvious request headers or partition arguments in `session.ts`.
 - Never pin a browser version by hand. Derive it from `process.versions.chrome`, so the identity the

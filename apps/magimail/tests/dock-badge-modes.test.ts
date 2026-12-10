@@ -31,8 +31,6 @@ vi.mock('electron', async () => {
   return electron;
 });
 
-// The dock reads settings through an injected store, so the fake is supplied rather
-// than stubbing the module.
 let mode = 'allUnread';
 setDockSettingsStore({ loadSettings: () => ({ dockBadgeMode: mode as DockBadgeMode }) });
 

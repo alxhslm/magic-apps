@@ -1,13 +1,35 @@
-import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { EVENT_TYPE, RESPONSE_NEEDS_ACTION } from '../src/calendar-decoder';
 import type { NormalizedCalendarEvent } from '../src/calendar-decoder';
+import type { TasksPoller } from '../src/tasks-poller';
 import { buildEventLink, extractEid } from '../src/event-links';
 import { isAlertable } from '../src/alert-scheduler';
 import { calendarAlertKey } from '../src/calendars';
 import type { CalendarAccount } from '../src/accounts';
+
+/** The private state these tests seed and call directly. */
+interface CalendarServiceInternals {
+  cachedEvents: Map<string, NormalizedCalendarEvent[]>;
+  tasksPollers: Map<string, Pick<TasksPoller, 'fetchTasks'>>;
+  recentCompletions: Map<string, number>;
+  isPolling: boolean;
+  needsFollowUpPoll: boolean;
+  applyLocalCompletion(accountId: string, event: NormalizedCalendarEvent, completed: boolean): void;
+  syncTasksCompletion(
+    accountId: string,
+    events: NormalizedCalendarEvent[],
+    range: { start: Date; end: Date },
+  ): Promise<void>;
+  persistEventCache(): void;
+  pollAll(): Promise<void>;
+}
+
+function internals(service: InstanceType<typeof CalendarService>): CalendarServiceInternals {
+  return service as unknown as CalendarServiceInternals;
+}
 
 // A fresh state directory per run. CalendarService persists fired alerts and seen
 // invitations to a real file, and a shared path lets one run's state decide the next
@@ -384,38 +406,40 @@ describe('deleteEvent', () => {
 
   it('optimistically removes the event and calls performDelete', async () => {
     const performDelete = vi.fn().mockResolvedValue('ok' as const);
-    let navigatedUrl = '';
     const service = new CalendarService(
       loadSettings,
       openExternalUrl,
       () => [{ id: 'acc1', name: 'Personal', color: '#000', email: 'test@example.com' }],
-      (_acc, url) => {
-        navigatedUrl = url;
-      },
+      () => {},
       async () => 'ok' as const,
       undefined,
       undefined,
       performDelete,
     );
 
-    const testEvent = {
+    const testEvent: NormalizedCalendarEvent = {
       id: 'event-123',
       calendarIds: ['primary'],
       summary: 'Test Meeting',
+      webUrl: 'https://www.google.com/calendar/event?eid=ABC123xyz',
+      created: null,
+      updated: null,
       startTime: new Date('2026-09-17T10:00:00Z'),
       endTime: new Date('2026-09-17T11:00:00Z'),
       isAllDay: false,
+      eventType: EVENT_TYPE.DEFAULT,
+      attendees: [],
       myResponseStatus: 1,
-      webUrl: 'https://www.google.com/calendar/event?eid=ABC123xyz',
+      reminders: [],
     };
 
     // Populate cachedEvents
-    (service as any).cachedEvents.set('acc1', [testEvent]);
+    internals(service).cachedEvents.set('acc1', [testEvent]);
 
     const result = await service.deleteEvent('acc1', 'event-123');
     expect(result).toBe(true);
     expect(performDelete).toHaveBeenCalledWith('acc1', 'ABC123xyz', testEvent.startTime, false);
-    expect((service as any).cachedEvents.get('acc1')).toEqual([]);
+    expect(service.getCachedEvents().get('acc1')).toEqual([]);
   });
 
   it('shows the day, not the edit form, when a background delete fails', async () => {
@@ -434,18 +458,23 @@ describe('deleteEvent', () => {
       performDelete,
     );
 
-    const testEvent = {
+    const testEvent: NormalizedCalendarEvent = {
       id: 'event-123',
       calendarIds: ['primary'],
       summary: 'Test Meeting',
+      webUrl: 'https://www.google.com/calendar/event?eid=ABC123xyz',
+      created: null,
+      updated: null,
       startTime: new Date('2026-09-17T10:00:00Z'),
       endTime: new Date('2026-09-17T11:00:00Z'),
       isAllDay: false,
+      eventType: EVENT_TYPE.DEFAULT,
+      attendees: [],
       myResponseStatus: 1,
-      webUrl: 'https://www.google.com/calendar/event?eid=ABC123xyz',
+      reminders: [],
     };
 
-    (service as any).cachedEvents.set('acc1', [testEvent]);
+    internals(service).cachedEvents.set('acc1', [testEvent]);
 
     const result = await service.deleteEvent('acc1', 'event-123');
     expect(result).toBe(false);
@@ -469,18 +498,22 @@ describe('deleteEvent', () => {
       performDelete,
     );
 
-    const task = {
+    const task: NormalizedCalendarEvent = {
       id: 'task-1',
       calendarIds: ['tasks@tasks.google.com'],
       summary: 'Book the venue',
+      webUrl: 'https://www.google.com/calendar/event?eid=TASKEID',
+      created: null,
+      updated: null,
       startTime: new Date('2026-09-17T10:00:00Z'),
       endTime: new Date('2026-09-17T11:00:00Z'),
       isAllDay: false,
       eventType: EVENT_TYPE.TASK,
+      attendees: [],
       myResponseStatus: 'notInvited',
-      webUrl: 'https://www.google.com/calendar/event?eid=TASKEID',
+      reminders: [],
     };
-    (service as any).cachedEvents.set('acc1', [task]);
+    internals(service).cachedEvents.set('acc1', [task]);
 
     await service.deleteEvent('acc1', 'task-1');
 
@@ -522,16 +555,20 @@ describe('deleteEvent', () => {
 });
 
 describe('setTaskCompleted', () => {
-  const task = {
+  const task: NormalizedCalendarEvent = {
     id: 'task-1',
     calendarIds: ['tasks@tasks.google.com'],
     summary: 'Book the venue',
+    webUrl: 'https://www.google.com/calendar/event?eid=TASKEID',
+    created: null,
+    updated: null,
     startTime: new Date('2026-09-17T10:00:00Z'),
     endTime: new Date('2026-09-17T11:00:00Z'),
     isAllDay: false,
     eventType: EVENT_TYPE.TASK,
+    attendees: [],
     myResponseStatus: 'notInvited',
-    webUrl: 'https://www.google.com/calendar/event?eid=TASKEID',
+    reminders: [],
   };
 
   function serviceWith(outcome: 'ok' | 'busy' | 'failed') {
@@ -550,7 +587,7 @@ describe('setTaskCompleted', () => {
       undefined,
       performComplete,
     );
-    (service as any).cachedEvents.set('acc1', [task]);
+    internals(service).cachedEvents.set('acc1', [task]);
     return { service, performComplete, navigatedUrl: () => navigatedUrl };
   }
 
@@ -566,7 +603,7 @@ describe('setTaskCompleted', () => {
 
     await service.setTaskCompleted('acc1', 'task-1', true);
 
-    const cached = (service as any).cachedEvents.get('acc1');
+    const cached = service.getCachedEvents().get('acc1');
     expect(cached).toHaveLength(1);
     expect(cached[0].isCompleted).toBe(true);
     expect(cached[0].completedAt).toBeInstanceOf(Date);
@@ -578,7 +615,7 @@ describe('setTaskCompleted', () => {
     await service.setTaskCompleted('acc1', 'task-1', false);
 
     expect(performComplete).toHaveBeenCalledWith('acc1', 'TASKEID', task.startTime, false);
-    const cached = (service as any).cachedEvents.get('acc1');
+    const cached = service.getCachedEvents().get('acc1');
     expect(cached[0].isCompleted).toBe(false);
     expect(cached[0].completedAt).toBeNull();
   });
@@ -2416,8 +2453,8 @@ describe('task completion sync and persistence', () => {
       () => {},
       async () => 'ok' as const,
     );
-    (service as any).cachedEvents.set('a', [task]);
-    (service as any).persistEventCache();
+    internals(service).cachedEvents.set('a', [task]);
+    internals(service).persistEventCache();
 
     const next = new CalendarService(
       loadSettings,
@@ -2474,11 +2511,11 @@ describe('task completion sync and persistence', () => {
       occurrences: [],
     });
 
-    (service as any).tasksPollers.set('a', {
+    internals(service).tasksPollers.set('a', {
       fetchTasks: mockFetchTasks,
     });
 
-    await (service as any).syncTasksCompletion('a', taskEvents, WIDE_RANGE);
+    await internals(service).syncTasksCompletion('a', taskEvents, WIDE_RANGE);
 
     expect(taskEvents[0].isCompleted).toBe(true);
     expect(taskEvents[0].completedAt?.toISOString()).toBe('2026-09-17T10:15:00.000Z');
@@ -2494,14 +2531,21 @@ describe('task completion sync and persistence', () => {
       async () => 'ok' as const,
     );
 
-    (service as any).cachedEvents.set('a', [
+    internals(service).cachedEvents.set('a', [
       {
         id: 'cal-event-1',
         calendarIds: ['tasks@tasks.google.com'],
         summary: 'Call dentist',
+        webUrl: '',
+        created: null,
+        updated: null,
         startTime: new Date(),
         endTime: new Date(),
+        isAllDay: false,
         eventType: EVENT_TYPE.TASK,
+        attendees: [],
+        myResponseStatus: 'notInvited',
+        reminders: [],
         isCompleted: true,
         completedAt: new Date('2026-09-17T10:15:00Z'),
       },
@@ -2522,11 +2566,11 @@ describe('task completion sync and persistence', () => {
       },
     ];
 
-    (service as any).tasksPollers.set('a', {
+    internals(service).tasksPollers.set('a', {
       fetchTasks: vi.fn().mockRejectedValue(new Error('Network error')),
     });
 
-    await (service as any).syncTasksCompletion('a', freshFetched, WIDE_RANGE);
+    await internals(service).syncTasksCompletion('a', freshFetched, WIDE_RANGE);
 
     expect(freshFetched[0].isCompleted).toBe(true);
     expect(freshFetched[0].completedAt?.toISOString()).toBe('2026-09-17T10:15:00.000Z');
@@ -2542,14 +2586,21 @@ describe('task completion sync and persistence', () => {
       async () => 'ok' as const,
     );
 
-    (service as any).cachedEvents.set('a', [
+    internals(service).cachedEvents.set('a', [
       {
         id: 'cal-event-1',
         calendarIds: ['tasks@tasks.google.com'],
         summary: 'Call dentist',
+        webUrl: '',
+        created: null,
+        updated: null,
         startTime: new Date(),
         endTime: new Date(),
+        isAllDay: false,
         eventType: EVENT_TYPE.TASK,
+        attendees: [],
+        myResponseStatus: 'notInvited',
+        reminders: [],
         isCompleted: true,
         completedAt: new Date('2026-09-17T10:15:00Z'),
       },
@@ -2572,7 +2623,7 @@ describe('task completion sync and persistence', () => {
 
     // The task was reopened in the browser, so Google's answer no longer holds it as
     // complete. Without this the popover greyed the row out for good.
-    (service as any).tasksPollers.set('a', {
+    internals(service).tasksPollers.set('a', {
       fetchTasks: vi.fn().mockResolvedValue({
         tasksById: new Map(),
         tasks: new Map([
@@ -2590,7 +2641,7 @@ describe('task completion sync and persistence', () => {
       }),
     });
 
-    await (service as any).syncTasksCompletion('a', freshFetched, WIDE_RANGE);
+    await internals(service).syncTasksCompletion('a', freshFetched, WIDE_RANGE);
 
     expect(freshFetched[0].isCompleted).toBe(false);
     expect(freshFetched[0].completedAt).toBeNull();
@@ -2618,18 +2669,18 @@ describe('task completion sync and persistence', () => {
       eventType: EVENT_TYPE.TASK,
       myResponseStatus: 'notInvited',
     };
-    (service as any).cachedEvents.set('a', [task]);
-    (service as any).applyLocalCompletion('a', task, true);
+    internals(service).cachedEvents.set('a', [task]);
+    internals(service).applyLocalCompletion('a', task, true);
 
     // Google Tasks has not recorded the click yet, and the poll that follows it answers
     // in well under a second.
-    (service as any).tasksPollers.set('a', {
+    internals(service).tasksPollers.set('a', {
       fetchTasks: vi
         .fn()
         .mockResolvedValue({ tasks: new Map(), tasksById: new Map(), occurrences: [] }),
     });
 
-    await (service as any).syncTasksCompletion('a', [task], WIDE_RANGE);
+    await internals(service).syncTasksCompletion('a', [task], WIDE_RANGE);
 
     expect(task.isCompleted).toBe(true);
     service.stop();
@@ -2656,12 +2707,12 @@ describe('task completion sync and persistence', () => {
       eventType: EVENT_TYPE.TASK,
       myResponseStatus: 'notInvited',
     };
-    (service as any).cachedEvents.set('a', [task]);
-    (service as any).applyLocalCompletion('a', task, true);
-    (service as any).recentCompletions.set('a:cal-event-1', Date.now() - 1);
+    internals(service).cachedEvents.set('a', [task]);
+    internals(service).applyLocalCompletion('a', task, true);
+    internals(service).recentCompletions.set('a:cal-event-1', Date.now() - 1);
 
     // Google holds the task open: the completion never reached it.
-    (service as any).tasksPollers.set('a', {
+    internals(service).tasksPollers.set('a', {
       fetchTasks: vi.fn().mockResolvedValue({
         tasksById: new Map(),
         tasks: new Map([
@@ -2679,7 +2730,7 @@ describe('task completion sync and persistence', () => {
       }),
     });
 
-    await (service as any).syncTasksCompletion('a', [task], WIDE_RANGE);
+    await internals(service).syncTasksCompletion('a', [task], WIDE_RANGE);
 
     expect(task.isCompleted).toBe(false);
     service.stop();
@@ -2694,14 +2745,21 @@ describe('task completion sync and persistence', () => {
       async () => 'ok' as const,
     );
 
-    (service as any).cachedEvents.set('a', [
+    internals(service).cachedEvents.set('a', [
       {
         id: 'cal-event-1',
         calendarIds: ['tasks@tasks.google.com'],
         summary: 'Call dentist',
+        webUrl: '',
+        created: null,
+        updated: null,
         startTime: new Date(),
         endTime: new Date(),
+        isAllDay: false,
         eventType: EVENT_TYPE.TASK,
+        attendees: [],
+        myResponseStatus: 'notInvited',
+        reminders: [],
         isCompleted: true,
         completedAt: new Date('2026-09-17T10:15:00Z'),
       },
@@ -2736,7 +2794,7 @@ describe('task completion sync and persistence', () => {
 
     // The sync names the second task, so it is plainly an answer about this account's
     // tasks, and the first one's absence from it means something.
-    (service as any).tasksPollers.set('a', {
+    internals(service).tasksPollers.set('a', {
       fetchTasks: vi.fn().mockResolvedValue({
         tasksById: new Map(),
         tasks: new Map([
@@ -2754,7 +2812,7 @@ describe('task completion sync and persistence', () => {
       }),
     });
 
-    await (service as any).syncTasksCompletion('a', freshFetched, WIDE_RANGE);
+    await internals(service).syncTasksCompletion('a', freshFetched, WIDE_RANGE);
 
     expect(freshFetched[0].isCompleted).toBe(false);
     expect(freshFetched[0].completedAt).toBeNull();
@@ -2770,7 +2828,7 @@ describe('task completion sync and persistence', () => {
       async () => 'ok' as const,
     );
 
-    (service as any).tasksPollers.set('a', {
+    internals(service).tasksPollers.set('a', {
       fetchTasks: vi.fn().mockResolvedValue({
         tasksById: new Map(),
         tasks: new Map(),
@@ -2790,7 +2848,7 @@ describe('task completion sync and persistence', () => {
     });
 
     const fetched: NormalizedCalendarEvent[] = [];
-    await (service as any).syncTasksCompletion('a', fetched, WIDE_RANGE);
+    await internals(service).syncTasksCompletion('a', fetched, WIDE_RANGE);
 
     expect(fetched).toHaveLength(1);
     expect(fetched[0].summary).toBe('Weekly review');
@@ -2818,7 +2876,7 @@ describe('task completion sync and persistence', () => {
 
     // Two tasks the read holds: one Google draws on the calendar, and one date-only task
     // it draws nowhere. A third is finished, and Tasks holds no row to draw for it.
-    (service as any).tasksPollers.set('a', {
+    internals(service).tasksPollers.set('a', {
       fetchTasks: vi.fn().mockResolvedValue({
         tasks: new Map([
           [
@@ -2874,7 +2932,7 @@ describe('task completion sync and persistence', () => {
     });
 
     const fetched: NormalizedCalendarEvent[] = [];
-    await (service as any).syncTasksCompletion('a', fetched, WIDE_RANGE);
+    await internals(service).syncTasksCompletion('a', fetched, WIDE_RANGE);
 
     // The bound task is already drawn from the range feed under the event it is drawn as,
     // so it is skipped here: drawing it again would list it twice. Both of the tasks
@@ -2915,7 +2973,7 @@ describe('task completion sync and persistence', () => {
       async () => 'ok' as const,
     );
 
-    (service as any).tasksPollers.set('a', {
+    internals(service).tasksPollers.set('a', {
       fetchTasks: vi.fn().mockResolvedValue({
         tasksById: new Map(),
         tasks: new Map(),
@@ -2935,7 +2993,7 @@ describe('task completion sync and persistence', () => {
     });
 
     const fetched: NormalizedCalendarEvent[] = [];
-    await (service as any).syncTasksCompletion('a', fetched, WIDE_RANGE);
+    await internals(service).syncTasksCompletion('a', fetched, WIDE_RANGE);
 
     // A due time is the moment, not some minutes before it, and the global lead would
     // make it the latter.
@@ -2953,7 +3011,7 @@ describe('task completion sync and persistence', () => {
       async () => 'ok' as const,
     );
 
-    (service as any).tasksPollers.set('a', {
+    internals(service).tasksPollers.set('a', {
       fetchTasks: vi.fn().mockResolvedValue({
         tasksById: new Map(),
         tasks: new Map(),
@@ -2973,7 +3031,7 @@ describe('task completion sync and persistence', () => {
     });
 
     const fetched: NormalizedCalendarEvent[] = [];
-    await (service as any).syncTasksCompletion('a', fetched, {
+    await internals(service).syncTasksCompletion('a', fetched, {
       start: new Date('2026-09-01T00:00:00Z'),
       end: new Date('2026-10-01T00:00:00Z'),
     });
@@ -3005,17 +3063,17 @@ describe('task completion sync and persistence', () => {
       completedAt: new Date('2026-09-17T10:15:00Z'),
       myResponseStatus: 'notInvited',
     };
-    (service as any).cachedEvents.set('a', [task]);
+    internals(service).cachedEvents.set('a', [task]);
 
     // Tasks holds a record for an open task as much as a finished one, so an answer
     // naming none of them is a decode that failed rather than an empty account.
-    (service as any).tasksPollers.set('a', {
+    internals(service).tasksPollers.set('a', {
       fetchTasks: vi
         .fn()
         .mockResolvedValue({ tasks: new Map(), tasksById: new Map(), occurrences: [] }),
     });
 
-    await (service as any).syncTasksCompletion('a', [task], WIDE_RANGE);
+    await internals(service).syncTasksCompletion('a', [task], WIDE_RANGE);
 
     expect(task.isCompleted).toBe(true);
     service.stop();
@@ -3031,7 +3089,7 @@ describe('task completion sync and persistence', () => {
         () => {},
         async () => 'ok' as const,
       );
-      const pollAllSpy = vi.spyOn(service as any, 'pollAll').mockResolvedValue(undefined);
+      const pollAllSpy = vi.spyOn(internals(service), 'pollAll').mockResolvedValue(undefined);
 
       service.requestImmediatePoll();
       service.requestImmediatePoll();
@@ -3054,11 +3112,11 @@ describe('task completion sync and persistence', () => {
         () => {},
         async () => 'ok' as const,
       );
-      (service as any).isPolling = true;
+      internals(service).isPolling = true;
 
       service.requestImmediatePoll();
 
-      expect((service as any).needsFollowUpPoll).toBe(true);
+      expect(internals(service).needsFollowUpPoll).toBe(true);
       service.stop();
     });
   });

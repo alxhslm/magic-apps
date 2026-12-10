@@ -62,6 +62,17 @@ vi.mock('../src/native-toolbar', () => ({ updateNativeToolbarInvites: vi.fn() })
 
 const { formatInviteWhen, CalendarService } = await import('../src/calendar-service.js');
 
+/** The private ledger state these tests seed directly. */
+interface CalendarServiceLedger {
+  loadedDays: Map<string, Map<number, { at: number; from: number; to: number }>>;
+  cachedEvents: Map<string, NormalizedCalendarEvent[]>;
+  pruneEventCache(): void;
+}
+
+function internals(service: InstanceType<typeof CalendarService>): CalendarServiceLedger {
+  return service as unknown as CalendarServiceLedger;
+}
+
 const DAY_MS = 86_400_000;
 
 /**
@@ -169,12 +180,12 @@ function surviveSweep(loadedDays: number[], events: NormalizedCalendarEvent[]): 
     () => {},
     async () => 'ok' as const,
   );
-  (service as any).loadedDays.set(
+  internals(service).loadedDays.set(
     'a',
     new Map(loadedDays.map((day) => [day, { at: Date.now(), from: 0, to: 0 }])),
   );
-  (service as any).cachedEvents.set('a', events);
-  (service as any).pruneEventCache();
+  internals(service).cachedEvents.set('a', events);
+  internals(service).pruneEventCache();
   return (service.getCachedEvents().get('a') ?? []).map((event) => event.id);
 }
 

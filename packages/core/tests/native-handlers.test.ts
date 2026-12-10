@@ -12,7 +12,10 @@ describe('createNativeHandlerRegistry', () => {
     addonAnswer.mockReturnValue(true);
     getAddon.mockClear();
     getAddon.mockReturnValue({ hasApplicationForUrl: addonAnswer });
-    registry = createNativeHandlerRegistry(() => (getAddon() as any)?.hasApplicationForUrl);
+    registry = createNativeHandlerRegistry(
+      () =>
+        (getAddon() as { hasApplicationForUrl?: (url: string) => boolean })?.hasApplicationForUrl,
+    );
   });
 
   it('reports what macOS says about the URL', () => {

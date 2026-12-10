@@ -17,8 +17,6 @@ vi.mock('electron', async () => {
   return electron;
 });
 
-// The picker reads settings through an injected store, so the fake is supplied rather
-// than stubbing the module; the chord constants come from the real store module.
 const composeAccountPicker = { value: 'active' as 'active' | 'ask' };
 setAccountPickerSettingsStore({
   loadSettings: () => ({ composeAccountPicker: composeAccountPicker.value }),

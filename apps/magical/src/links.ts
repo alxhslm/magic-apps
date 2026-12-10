@@ -13,7 +13,7 @@ export { unwrapRedirectors, toNativeMeetingUrl } from '@magic-apps/core';
 
 const log = createLogger('Links');
 
-/** The slice of the settings store navigation needs, injected so tests can supply their own. */
+/** The settings navigation reads. */
 export interface LinksSettingsStore {
   loadSettings: () => Pick<
     MagicalSettings,
@@ -23,7 +23,7 @@ export interface LinksSettingsStore {
 
 let settingsStore: LinksSettingsStore | null = null;
 
-/** Wires the real settings store; called once from `main.ts` before the first click. */
+/** Set once at startup, before any link can open. */
 export function setLinksSettingsStore(store: LinksSettingsStore): void {
   settingsStore = store;
 }

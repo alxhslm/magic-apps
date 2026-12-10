@@ -1,7 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { UnreadLedger, ATOM_READ_PATH_GRACE_MS } from '../src/mailbox/unread-ledger.js';
 import type { AtomMessage, MailboxChangeEvent, TrayMessageItem } from '../src/mailbox/types.js';
+
+/** A cache row: a message plus the timestamp the ledger sorts on. */
+type CacheRow = TrayMessageItem & { timestampMs?: number };
+import type { WebContentsView } from 'electron';
 import { HybridFeedSource } from '../src/mailbox/hybrid-feed-source.js';
+import type { AtomFeedPoller, AtomPollCallback } from '../src/atom-poller.js';
+import type { TriageAction } from '../src/thread-actions/types.js';
 import * as syncDriverModule from '../src/thread-actions/sync-driver.js';
 
 const { logInfo, logWarn } = vi.hoisted(() => ({ logInfo: vi.fn(), logWarn: vi.fn() }));
@@ -64,7 +70,7 @@ describe('UnreadLedger State Machine', () => {
         modified: new Date(1000),
       };
 
-      const cacheReconcile = ledger.reconcileWithCache([staleCacheItem], triageTime + 600_000);
+      ledger.reconcileWithCache([staleCacheItem], triageTime + 600_000);
 
       // 6. Expected Outcome:
       // - msg-1 is NOT added to activeUnread because Atom has authoritative fullCount <= 20
@@ -915,9 +921,9 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
       isLoading: () => false,
       executeJavaScript: vi.fn().mockResolvedValue({ messages: [], stats: {} }),
     };
-    const mockView = { webContents: mockWebContents } as any;
+    const mockView = { webContents: mockWebContents } as unknown as WebContentsView;
 
-    let pollCallback: (result: any) => void = () => {};
+    let pollCallback: AtomPollCallback = () => {};
 
     const mockPoller = {
       pollNow: vi.fn().mockResolvedValue(undefined),
@@ -934,14 +940,13 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
       getAccountContext: () => ({ partition: 'persist:acc-1' }),
       pollerFactory: (_accountId, _partition, cb) => {
         pollCallback = cb;
-        return mockPoller as any;
+        return mockPoller as unknown as AtomFeedPoller;
       },
     });
 
     // 1. Initial baseline poll (count 5)
     pollCallback({
       accountId: 'acc-1',
-      totalUnread: 5,
       newMessages: [],
       newArrivalCount: 5,
       arrivalsIncomplete: false,
@@ -953,7 +958,6 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
     // 2. Feed poll detects delta: count changed from 5 to 6
     pollCallback({
       accountId: 'acc-1',
-      totalUnread: 6,
       newMessages: [
         {
           id: 'new-msg',
@@ -985,7 +989,7 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
 
   it('optimistically triages thread and notifies listeners immediately', async () => {
     const fetchImpl = vi.fn(async () => new Response('[]', { status: 200 }));
-    let pollCallback: (result: any) => void = () => {};
+    let pollCallback: AtomPollCallback = () => {};
 
     const mockPoller = {
       pollNow: vi.fn().mockResolvedValue(undefined),
@@ -1015,13 +1019,12 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
       threadActionDriver: { perform: async () => true },
       pollerFactory: (_accId, _part, cb) => {
         pollCallback = cb;
-        return mockPoller as any;
+        return mockPoller as unknown as AtomFeedPoller;
       },
     });
 
     pollCallback({
       accountId: 'acc-triage',
-      totalUnread: 1,
       newMessages: [],
       newArrivalCount: 1,
       arrivalsIncomplete: false,
@@ -1030,12 +1033,12 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
 
     expect(source.getUnreadCounts().total).toBe(1);
 
-    const events: any[] = [];
+    const events: MailboxChangeEvent[] = [];
     const unsubscribe = source.onChanged((evt) => {
       events.push(evt);
     });
 
-    const success = await source.triageThread('th-triage-1', 'archive');
+    await source.triageThread('th-triage-1', 'archive');
     // Note: fetchImpl wasn't called because gmailSyncState wasn't mocked, but optimistic triage still ran
     expect(events.length).toBeGreaterThan(0);
     expect(events[0].delta.removedMessageIds).toContain('th-triage-1');
@@ -1046,7 +1049,7 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
   });
 
   it('does not discard a local triage when the user refreshes', async () => {
-    let pollCallback: (result: any) => void = () => {};
+    let pollCallback: AtomPollCallback = () => {};
     const mockPoller = {
       pollNow: vi.fn().mockResolvedValue(undefined),
       stop: vi.fn(),
@@ -1073,13 +1076,12 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
       threadActionDriver: { perform: async () => true },
       pollerFactory: (_accId, _part, cb) => {
         pollCallback = cb;
-        return mockPoller as any;
+        return mockPoller as unknown as AtomFeedPoller;
       },
     });
 
     pollCallback({
       accountId: 'acc-refresh',
-      totalUnread: 1,
       newMessages: [],
       newArrivalCount: 1,
       arrivalsIncomplete: false,
@@ -1109,13 +1111,12 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
       modified: new Date(1000).toISOString(),
       category: 'primary',
     };
-    let pollCallback: (result: any) => void = () => {};
+    let pollCallback: AtomPollCallback = () => {};
     const mockPoller = {
       // A refresh asks Atom again, and Atom returns the pre-action state.
       pollNow: vi.fn(async () => {
         pollCallback({
           accountId: 'acc-stale-refresh',
-          totalUnread: 1,
           newMessages: [],
           newArrivalCount: 1,
           arrivalsIncomplete: false,
@@ -1135,13 +1136,12 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
       threadActionDriver: { perform: async () => true },
       pollerFactory: (_accId, _part, cb) => {
         pollCallback = cb;
-        return mockPoller as any;
+        return mockPoller as unknown as AtomFeedPoller;
       },
     });
 
     pollCallback({
       accountId: 'acc-stale-refresh',
-      totalUnread: 1,
       newMessages: [],
       newArrivalCount: 1,
       arrivalsIncomplete: false,
@@ -1161,7 +1161,7 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
   });
 
   it('rolls the optimistic row back when the driver fails', async () => {
-    let pollCallback: (result: any) => void = () => {};
+    let pollCallback: AtomPollCallback = () => {};
     const entry = {
       id: 'm1',
       threadId: 't1',
@@ -1187,13 +1187,12 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
       threadActionDriver: { perform: async () => false },
       pollerFactory: (_accId, _part, cb) => {
         pollCallback = cb;
-        return mockPoller as any;
+        return mockPoller as unknown as AtomFeedPoller;
       },
     });
 
     pollCallback({
       accountId: 'acc-rollback',
-      totalUnread: 1,
       newMessages: [],
       newArrivalCount: 1,
       arrivalsIncomplete: false,
@@ -1231,8 +1230,8 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
 
     const source = new HybridFeedSource('acc-torn-down', {
       partition: 'persist:acc-torn-down',
-      getView: () => ({ webContents: undefined }) as any,
-      pollerFactory: () => mockPoller as any,
+      getView: () => ({ webContents: undefined }) as unknown as WebContentsView,
+      pollerFactory: () => mockPoller as unknown as AtomFeedPoller,
     });
 
     await expect(source.handleMailboxChangeHint()).resolves.toBeUndefined();
@@ -1254,7 +1253,7 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
     const source = new HybridFeedSource('acc-driver', {
       partition: 'persist:acc-driver',
       threadActionDriver: { perform },
-      pollerFactory: () => mockPoller as any,
+      pollerFactory: () => mockPoller as unknown as AtomFeedPoller,
     });
 
     const ok = await source.triageThread('th-1', 'archive');
@@ -1270,7 +1269,7 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
    * indistinguishable from a click that never arrived.
    */
   it('logs the triage as it starts and again when the driver refuses', async () => {
-    let pollCallback: (result: any) => void = () => {};
+    let pollCallback: AtomPollCallback = () => {};
     const mockPoller = {
       pollNow: vi.fn().mockResolvedValue(undefined),
       stop: vi.fn(),
@@ -1297,12 +1296,11 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
       threadActionDriver: { perform: async () => false },
       pollerFactory: (_accountId, _partition, cb) => {
         pollCallback = cb;
-        return mockPoller as any;
+        return mockPoller as unknown as AtomFeedPoller;
       },
     });
     pollCallback({
       accountId: 'acc-triage-log',
-      totalUnread: 1,
       newMessages: [],
       newArrivalCount: 1,
       arrivalsIncomplete: false,
@@ -1337,7 +1335,7 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
       partition: 'persist:acc-fallback',
       wake,
       fetchImpl: vi.fn(async () => new Response('[]', { status: 200 })),
-      pollerFactory: () => mockPoller as any,
+      pollerFactory: () => mockPoller as unknown as AtomFeedPoller,
     });
 
     // No captured /sync/ headers for the partition, so the direct write returns false.
@@ -1351,7 +1349,7 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
   });
 
   it('emits change when getRecentMessages reconciles cache and moves unread count', async () => {
-    let changedEvent: any = null;
+    const changes: MailboxChangeEvent[] = [];
     const mockWebContents = {
       isDestroyed: () => false,
       isLoading: () => false,
@@ -1368,9 +1366,9 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
         categoryCounts: {},
       }),
     };
-    const mockView = { webContents: mockWebContents } as any;
+    const mockView = { webContents: mockWebContents } as unknown as WebContentsView;
 
-    let pollCallback: (result: any) => void = () => {};
+    let pollCallback: AtomPollCallback = () => {};
     const mockPoller = {
       pollNow: vi.fn().mockResolvedValue(undefined),
       stop: vi.fn(),
@@ -1393,18 +1391,17 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
       getView: () => mockView,
       pollerFactory: (_accId, _part, cb) => {
         pollCallback = cb;
-        return mockPoller as any;
+        return mockPoller as unknown as AtomFeedPoller;
       },
     });
 
     source.onChanged((event) => {
-      changedEvent = event;
+      changes.push(event);
     });
 
     // 1. Initial poll establishes 1 unread message
     pollCallback({
       accountId: 'acc-cache-emit',
-      totalUnread: 1,
       newMessages: [],
       newArrivalCount: 1,
       arrivalsIncomplete: false,
@@ -1412,9 +1409,9 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
       status: 'ok',
     });
     expect(source.getUnreadCounts().total).toBe(1);
-    expect(changedEvent?.unread.total).toBe(1);
+    expect(changes.at(-1)?.unread.total).toBe(1);
 
-    changedEvent = null;
+    changes.length = 0;
 
     // 2. getRecentMessages reads cache where m1 is read (total moves 1 -> 0)
     const messages = await source.getRecentMessages(5);
@@ -1423,15 +1420,14 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
     expect(source.getUnreadCounts().total).toBe(0);
 
     // HybridFeedSource must manage its own change event when getRecentMessages moves count
-    expect(changedEvent).not.toBeNull();
-    expect(changedEvent.unread.total).toBe(0);
+    expect(changes.at(-1)?.unread.total).toBe(0);
 
     source.destroy();
   });
 
   it('emits initial change event on first poll establishing state even with 0 unread', async () => {
-    let changedEvent: any = null;
-    let pollCallback: (result: any) => void = () => {};
+    const changes: MailboxChangeEvent[] = [];
+    let pollCallback: AtomPollCallback = () => {};
     const mockPoller = {
       pollNow: vi.fn().mockResolvedValue(undefined),
       stop: vi.fn(),
@@ -1444,18 +1440,17 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
     const source = new HybridFeedSource('acc-zero-poll', {
       pollerFactory: (_accId, _part, cb) => {
         pollCallback = cb;
-        return mockPoller as any;
+        return mockPoller as unknown as AtomFeedPoller;
       },
     });
 
     source.onChanged((event) => {
-      changedEvent = event;
+      changes.push(event);
     });
 
     // Initial poll with 0 unread
     pollCallback({
       accountId: 'acc-zero-poll',
-      totalUnread: 0,
       newMessages: [],
       newArrivalCount: 0,
       arrivalsIncomplete: false,
@@ -1464,8 +1459,7 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
     });
 
     expect(source.getUnreadCounts().total).toBe(0);
-    expect(changedEvent).not.toBeNull();
-    expect(changedEvent.unread.total).toBe(0);
+    expect(changes.at(-1)?.unread.total).toBe(0);
 
     source.destroy();
   });
@@ -1486,16 +1480,16 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
     accountId: string,
     options: {
       threadDriverPerform?: (
-        webContents: any,
+        view: WebContentsView | undefined,
         accountId: string,
         threadId: string,
-        action: any,
+        action: TriageAction,
       ) => Promise<boolean>;
       notificationSettings?: Record<string, string>;
     } = {},
   ) {
     let currentCachePayload: {
-      messages: any[];
+      messages: CacheRow[];
       categoryCounts: Record<string, number>;
       stats?: { scanned?: number; inbox?: number };
       cacheUpdatedAt?: number;
@@ -1506,20 +1500,19 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
     };
     let currentPollerEntries: AtomMessage[] = [];
     let currentFullCount = 0;
-    let pollCallback: (result: any) => void = () => {};
+    let pollCallback: AtomPollCallback = () => {};
 
     const mockWebContents = {
       isDestroyed: () => false,
       isLoading: () => false,
       executeJavaScript: vi.fn(async () => currentCachePayload),
     };
-    const mockView = { webContents: mockWebContents } as any;
+    const mockView = { webContents: mockWebContents } as unknown as WebContentsView;
 
     const mockPoller = {
       pollNow: vi.fn(async () => {
         pollCallback({
           accountId,
-          totalUnread: currentFullCount,
           newMessages: currentPollerEntries,
           newArrivalCount: currentFullCount,
           rawFullCount: currentFullCount,
@@ -1544,7 +1537,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
       },
       pollerFactory: (_accId, _part, cb) => {
         pollCallback = cb;
-        return mockPoller as any;
+        return mockPoller as unknown as AtomFeedPoller;
       },
     });
 
@@ -1564,7 +1557,6 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
       if (fullCount !== undefined) currentFullCount = fullCount;
       pollCallback({
         accountId,
-        totalUnread: currentFullCount,
         newMessages: currentPollerEntries,
         newArrivalCount: currentFullCount,
         rawFullCount: currentFullCount,
@@ -1577,7 +1569,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
     };
 
     const setCache = (
-      messages: any[],
+      messages: CacheRow[],
       categoryCounts: Record<string, number> = {},
       cacheUpdatedAt: number = Date.now(),
     ) => {
@@ -1605,7 +1597,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
     };
   }
 
-  const primaryMsg = (id = 'p-1', threadId = 'th-p-1', unread = true): AtomMessage => ({
+  const primaryMsg = (id = 'p-1', threadId = 'th-p-1'): AtomMessage => ({
     id,
     threadId,
     from: 'Alice <alice@example.com>',
@@ -1617,7 +1609,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
     category: 'primary',
   });
 
-  const promoMsg = (id = 'pr-1', threadId = 'th-pr-1', unread = true): AtomMessage => ({
+  const promoMsg = (id = 'pr-1', threadId = 'th-pr-1'): AtomMessage => ({
     id,
     threadId,
     from: 'Store <store@example.com>',
@@ -1778,7 +1770,6 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
 
     it('Primary: local markUnread reflects immediately and resists lagging cache and Atom edge responses', async () => {
       const h = createHarness('acc-p1-unread');
-      const p1 = primaryMsg('p-1', 'th-p-1', false);
 
       // Starts read (0 unread)
       h.setPollerState([], 0);
@@ -1893,7 +1884,6 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
 
     it('Promotions: local markUnread reflects immediately and resists lagging cache and Atom edge responses', async () => {
       const h = createHarness('acc-pr1-unread');
-      const pr1 = promoMsg('pr-1', 'th-pr-1', false);
 
       h.setPollerState([], 0);
       h.setCache([cacheRow('pr-1', 'th-pr-1', 'promotions', false)]);
@@ -2138,8 +2128,6 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
 
     it('Remote markUnread flip in Primary and Promotions discovered via getRecentMessages moves count and resists lagging Atom omission', async () => {
       const h = createHarness('acc-remote-unread');
-      const p1 = primaryMsg('p-1', 'th-p-1', false);
-      const pr1 = promoMsg('pr-1', 'th-pr-1', false);
 
       // Both start read (total = 0)
       h.setPollerState([], 0);
@@ -2206,10 +2194,8 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
 
     it('Concurrent multi-category remote read/unread flips accurately update breakdown and total in single event', async () => {
       const h = createHarness('acc-multi-flip');
-      const p1 = primaryMsg('p-1', 'th-p-1', true);
-      const p2 = primaryMsg('p-2', 'th-p-2', false);
-      const pr1 = promoMsg('pr-1', 'th-pr-1', true);
-      const pr2 = promoMsg('pr-2', 'th-pr-2', false);
+      const p1 = primaryMsg('p-1', 'th-p-1');
+      const pr1 = promoMsg('pr-1', 'th-pr-1');
 
       // Initial state: p1 unread, p2 read, pr1 unread, pr2 read (total = 2)
       h.setPollerState([p1, pr1], 2);
@@ -2784,7 +2770,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
 
       // 2. Cache read: item-01 is marked read; item-21 shifts into window as unread
       // Cache snapshot contains item-01 (read), item-02..20 (unread), item-21 (unread)
-      const cacheRows: any[] = [
+      const cacheRows: CacheRow[] = [
         createCategoryCacheRow(
           'item-01',
           'primary',
@@ -3225,18 +3211,6 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
  */
 describe('every category tab', () => {
   const CATEGORIES = ['primary', 'updates', 'promotions', 'social', 'forums'] as const;
-
-  const atomEntry = (id: string, threadId: string) => ({
-    id,
-    threadId,
-    from: 'someone',
-    subject: 'subject',
-    snippet: 'snippet',
-    link: '',
-    issued: new Date(1000).toISOString(),
-    modified: new Date(1000).toISOString(),
-    category: 'primary' as const,
-  });
 
   const row = (id: string, threadId: string, unread: boolean, category: string) => ({
     id,

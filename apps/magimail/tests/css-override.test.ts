@@ -60,10 +60,14 @@ describe('css override', () => {
   it('notifies on save, debounced', () => {
     vi.useFakeTimers();
     let watcherCb: ((event: string, filename: string) => void) | undefined;
-    vi.spyOn(fs, 'watch').mockImplementation((_dir: any, cb: any) => {
+    // fs.watch is overloaded; the spy is installed against the two-argument form.
+    vi.spyOn(fs, 'watch').mockImplementation(((
+      _dir: string,
+      cb: (event: string, filename: string) => void,
+    ) => {
       watcherCb = cb;
-      return { close: vi.fn() } as any;
-    });
+      return { close: vi.fn() } as unknown as fs.FSWatcher;
+    }) as typeof fs.watch);
 
     const file = tempCss('a {}');
     initCssOverride(['--css-override=' + file]);
@@ -94,10 +98,14 @@ describe('css override', () => {
   it('survives an atomic save that replaces the file', () => {
     vi.useFakeTimers();
     let watcherCb: ((event: string, filename: string) => void) | undefined;
-    vi.spyOn(fs, 'watch').mockImplementation((_dir: any, cb: any) => {
+    // fs.watch is overloaded; the spy is installed against the two-argument form.
+    vi.spyOn(fs, 'watch').mockImplementation(((
+      _dir: string,
+      cb: (event: string, filename: string) => void,
+    ) => {
       watcherCb = cb;
-      return { close: vi.fn() } as any;
-    });
+      return { close: vi.fn() } as unknown as fs.FSWatcher;
+    }) as typeof fs.watch);
 
     const file = tempCss('a {}');
     initCssOverride(['--css-override=' + file]);

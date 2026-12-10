@@ -6,7 +6,7 @@ import { uiString } from './strings.js';
 
 const log = createLogger('DefaultClient');
 
-/** The slice of the settings store the launch prompt needs, injected so tests can supply their own. */
+/** The setting the launch prompt reads and writes. */
 export interface DefaultClientSettingsStore {
   loadSettings: () => Pick<MagicalSettings, 'askAboutDefaultCalendarApp'>;
   saveSetting: (key: 'askAboutDefaultCalendarApp', value: boolean) => void;
