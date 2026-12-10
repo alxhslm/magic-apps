@@ -20,7 +20,6 @@ import {
   findAccountByIdOrEmail,
   configureSecretFiles,
   createMainWindowOptions,
-  configureGoogleSession,
   DEFAULT_CLEAN_USER_AGENT,
   FindInPageController,
   getGoogleSurfaceColor,
@@ -35,7 +34,7 @@ import {
   viewIsAlive,
   WindowRebuilder,
 } from '@magic-apps/core';
-import { DEFAULT_PARTITION, IPC_CHANNELS } from './constants.js';
+import { IPC_CHANNELS } from './constants.js';
 import {
   createLogger,
   initLogging,
@@ -1267,13 +1266,6 @@ if (!hasLock) {
     if (isE2E) {
       const e2eWin = new BrowserWindow({ show: false, width: 1, height: 1 });
       await e2eWin.loadURL('about:blank');
-    }
-
-    // Every Google page loads in an account's own partition, so the default session is
-    // left alone. DEFAULT_PARTITION is `persist:magimail_personal`, so naming both would
-    // install the header listener on that partition twice.
-    for (const partition of [DEFAULT_PARTITION, 'persist:magimail_work']) {
-      configureGoogleSession(session.fromPartition(partition));
     }
 
     const preloadPath = getPreloadPath();
