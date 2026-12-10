@@ -93,3 +93,20 @@ export function makeWidgetsStub(
     ...overrides,
   } as unknown as WidgetsModule;
 }
+
+/**
+ * The Electron and logger boundaries are the same shape in every package, so
+ * they share one implementation rather than a copy per app.
+ */
+export {
+  makeElectronStub,
+  makeLoggerStub,
+  makeWebContentsStub,
+} from '../../../packages/core/tests/stubs.js';
+export type {
+  ElectronStub,
+  ElectronStubOverrides,
+  ViewStub,
+  WebContentsStub,
+  WindowStub,
+} from '../../../packages/core/tests/stubs.js';
