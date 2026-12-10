@@ -1,6 +1,7 @@
 #import <napi.h>
 #import <AppKit/AppKit.h>
 #import <dlfcn.h>
+#include <mutex>
 
 // C function pointers loaded from the Swift dylib
 typedef void (*SetCallbackFn)(void (*)(const char*, const char*));
@@ -34,6 +35,7 @@ typedef void (*FocusSetCallbackFn)(void (*)(void));
 typedef void (*FocusWatchFn)(const char*);
 typedef void (*LogSinkFn)(const char*, const char*, const char*);
 typedef void (*SetLogSinkFn)(LogSinkFn);
+typedef void (*ClearLogSinkFn)(void);
 typedef void (*SettingsSetCallbackFn)(void (*)(const char*, const char*));
 typedef void (*SettingsShowFn)(const char*);
 typedef void (*SettingsUpdateFn)(const char*);
@@ -66,6 +68,7 @@ static TrayDestroyFn fn_tray_destroy = nullptr;
 static FocusSetCallbackFn fn_focus_set_callback = nullptr;
 static FocusWatchFn fn_focus_watch = nullptr;
 static SetLogSinkFn fn_set_log_sink = nullptr;
+static ClearLogSinkFn fn_clear_log_sink = nullptr;
 static SettingsSetCallbackFn fn_settings_set_callback = nullptr;
 static SettingsShowFn fn_settings_show = nullptr;
 static SettingsUpdateFn fn_settings_update = nullptr;
@@ -90,12 +93,18 @@ static Napi::ThreadSafeFunction settingsTsfn;
 // route a tray or Settings fault leaves nothing in `main.log` to attach to a report.
 static Napi::ThreadSafeFunction logTsfn;
 
+// Held while the handle is read or released. `CloseLogSink` finishes the handle on quit, and
+// a line arriving at that moment would otherwise call into one that no longer exists.
+static std::mutex logMutex;
+static bool logClosed = false;
+
 // `NonBlockingCall` rather than the `BlockingCall` the surfaces use: a log line must never
 // hold the thread up, and AppKit draws on the same one, so this hands the line to the event
 // loop and returns. The queue is unbounded, so a stalled loop delays a line rather than
-// dropping it, and a line queued as the app quits may never be written.
+// dropping it.
 static void helperLogBridge(const char* level, const char* category, const char* message) {
-  if (!logTsfn) return;
+  std::lock_guard<std::mutex> held(logMutex);
+  if (logClosed || !logTsfn) return;
   std::string l(level);
   std::string c(category);
   std::string m(message);
@@ -195,6 +204,7 @@ static bool loadDylib(Napi::Env env, const std::string& path) {
   fn_focus_set_callback = (FocusSetCallbackFn)dlsym(dylibHandle, "focus_set_callback");
   fn_focus_watch = (FocusWatchFn)dlsym(dylibHandle, "focus_watch");
   fn_set_log_sink = (SetLogSinkFn)dlsym(dylibHandle, "helper_log_set_sink");
+  fn_clear_log_sink = (ClearLogSinkFn)dlsym(dylibHandle, "helper_log_clear_sink");
   fn_settings_set_callback =
     (SettingsSetCallbackFn)dlsym(dylibHandle, "settings_set_callback");
   fn_settings_show = (SettingsShowFn)dlsym(dylibHandle, "settings_show");
@@ -693,6 +703,8 @@ static Napi::Value SetLogSink(const Napi::CallbackInfo& info) {
     return env.Undefined();
   }
 
+  std::lock_guard<std::mutex> held(logMutex);
+
   // One slot: a second registration would leave the first ThreadSafeFunction unreleased.
   if (logTsfn) return env.Undefined();
 
@@ -708,6 +720,23 @@ static Napi::Value SetLogSink(const Napi::CallbackInfo& info) {
   fn_set_log_sink(helperLogBridge);
 
   return env.Undefined();
+}
+
+// JS: closeLogSink()
+//
+// Called on quit, once the surfaces have been told to tear down. The dylib stops queueing
+// first; then the queue is released, which still delivers the lines already in it. Releasing
+// takes the thread count to zero, so the handle is finished afterwards, and `logClosed` is
+// what keeps a late line from reaching it.
+static Napi::Value CloseLogSink(const Napi::CallbackInfo& info) {
+  std::lock_guard<std::mutex> held(logMutex);
+  if (logClosed || !logTsfn) return info.Env().Undefined();
+
+  logClosed = true;
+  if (fn_clear_log_sink) fn_clear_log_sink();
+  logTsfn.Release();
+
+  return info.Env().Undefined();
 }
 
 Napi::Object InitAll(Napi::Env env, Napi::Object exports) {
@@ -743,6 +772,7 @@ Napi::Object InitAll(Napi::Env env, Napi::Object exports) {
   exports.Set("setFocusCallback", Napi::Function::New(env, SetFocusCallback));
   exports.Set("focusWatch", Napi::Function::New(env, FocusWatch));
   exports.Set("setLogSink", Napi::Function::New(env, SetLogSink));
+  exports.Set("closeLogSink", Napi::Function::New(env, CloseLogSink));
   return exports;
 }
 

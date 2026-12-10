@@ -150,8 +150,14 @@ Every line the sink carries is flattened to one line first, because a second lin
 arrive with no level and no category. The addon's bridge uses `NonBlockingCall` rather than the
 `BlockingCall` the surfaces use for their events: a log line must not hold up the thread AppKit draws
 on, so it hands the line to the event loop and returns. The queue is unbounded, which means a stalled
-loop delays a line rather than dropping it, and a line queued as the app quits can miss the file while
-still reaching stderr and Unified Logging.
+loop delays a line rather than dropping it.
+
+The sink is closed on quit, because a line raised after the environment is torn down would otherwise
+call into a handle that no longer exists. `closeLogSink` tells the dylib to stop queueing first, then
+releases the queue, which still delivers what is already in it; a mutex in the addon covers the moment
+the handle is released. Both apps call it on `will-quit`, after the tray teardown has run, so the
+status item's last line is queued by then and reaches the file. A line produced after the close goes
+to stderr and Unified Logging only.
 
 ### N-API addon: in-process
 

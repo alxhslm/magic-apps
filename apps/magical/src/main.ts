@@ -29,7 +29,7 @@ import {
   WindowRebuilder,
   findAccountByIdOrEmail,
 } from '@magic-apps/core';
-import { localCacheKey, setSettingsEventHandler } from './native-addon.js';
+import { closeNativeLog, localCacheKey, setSettingsEventHandler } from './native-addon.js';
 import { AccountsManager, calendarPreloadPath } from './accounts-manager.js';
 import { loadSettings, saveSetting, type MagicalSettings } from './settings-store.js';
 import { buildWidgetCache, writeWidgetCache } from './widget-cache.js';
@@ -1927,6 +1927,12 @@ app.on('before-quit', () => {
   accounts?.persistActiveAccount();
   accounts?.suspendAllAccounts();
   accounts?.flushAccountSessions();
+});
+
+// After the tray teardown above, which is what queues the status item's last line: closing the
+// sink releases its queue, and those lines still reach `main.log`.
+app.on('will-quit', () => {
+  closeNativeLog();
 });
 
 app.on('window-all-closed', () => {

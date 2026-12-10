@@ -6,6 +6,7 @@ import {
   NativeToolbarManager,
   SHARED_TOOLBAR_LABEL_KEYS,
   SHARED_TOOLBAR_TEMPLATE_KEYS,
+  closeHelperLog,
   sharedToolbarLabels,
   wireHelperLog,
 } from '../src/native-toolbar.js';
@@ -151,13 +152,18 @@ describe('wireHelperLog', () => {
 
 describe('NativeToolbarManager.loadAddon', () => {
   /** A stand-in `.node` that records the sink it is handed. */
-  function fakeAddon(): { addonPath: string; calls: () => number; sink: () => unknown } {
+  function fakeAddon(): {
+    addonPath: string;
+    calls: () => number;
+    sink: () => unknown;
+    closed: () => boolean;
+  } {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'magic-toolbar-'));
     const addonPath = path.join(dir, 'addon.cjs');
     fs.writeFileSync(
       addonPath,
       `
-      const state = (globalThis.__magicToolbar = { calls: 0, sink: undefined });
+      const state = (globalThis.__magicToolbar = { calls: 0, sink: undefined, closed: false });
       module.exports = {
         init() {},
         attach() {},
@@ -169,23 +175,67 @@ describe('NativeToolbarManager.loadAddon', () => {
           state.calls += 1;
           state.sink = fn;
         },
+        closeLogSink() {
+          state.closed = true;
+        },
       };
       `,
     );
     const state = () =>
-      (globalThis as unknown as { __magicToolbar: { calls: number; sink: unknown } })
-        .__magicToolbar;
-    return { addonPath, calls: () => state().calls, sink: () => state().sink };
+      (
+        globalThis as unknown as {
+          __magicToolbar: { calls: number; sink: unknown; closed: boolean };
+        }
+      ).__magicToolbar;
+    return {
+      addonPath,
+      calls: () => state().calls,
+      sink: () => state().sink,
+      closed: () => state().closed,
+    };
   }
 
   it('wires the dylib log sink, once, however often the addon is loaded', () => {
-    const { addonPath, calls, sink } = fakeAddon();
+    const { addonPath, calls, sink, closed } = fakeAddon();
     const manager = new NativeToolbarManager({ addonPaths: [addonPath], dylibPaths: [addonPath] });
 
     manager.loadAddon();
-    manager.loadAddon();
+    const addon = manager.loadAddon();
+    closeHelperLog(addon, { logger: console });
 
     expect(calls()).toBe(1);
     expect(typeof sink()).toBe('function');
+    expect(closed()).toBe(true);
+  });
+});
+
+describe('closeHelperLog', () => {
+  it('closes the sink once the surfaces have torn down', () => {
+    const closeLogSink = vi.fn();
+    closeHelperLog({ closeLogSink }, { logger: console });
+
+    expect(closeLogSink).toHaveBeenCalledTimes(1);
+  });
+
+  it('does nothing when the addon has no close, rather than failing the quit', () => {
+    expect(() => closeHelperLog({}, { logger: console })).not.toThrow();
+  });
+
+  it('warns rather than throwing, so the app still quits', () => {
+    const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const err = new Error('handle already released');
+    closeHelperLog(
+      {
+        closeLogSink: () => {
+          throw err;
+        },
+      },
+      { logger, logPrefix: '[MagimailToolbar]' },
+    );
+
+    expect(logger.warn).toHaveBeenCalledWith(
+      '[MagimailToolbar] the log sink did not close cleanly:',
+      err,
+    );
   });
 });

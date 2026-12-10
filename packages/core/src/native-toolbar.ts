@@ -83,6 +83,12 @@ export interface NativeToolbarAddon {
    * Optional: an addon built before the sink existed does not expose it.
    */
   setLogSink?(sink: (level: string, category: string, message: string) => void): void;
+  /**
+   * Finishes the log sink on quit, so nothing calls into a released handle.
+   *
+   * Optional: an addon built before the close existed does not expose it.
+   */
+  closeLogSink?(): void;
 }
 
 export function findFirstCandidate(candidates: string[]): string {
@@ -139,6 +145,30 @@ export function wireHelperLog(
     });
   } catch (err) {
     fallback.warn(`${prefix} the dylib's diagnostics will not reach this log:`, err);
+  }
+}
+
+/**
+ * Shuts the sink down before the process goes away.
+ *
+ * Called on quit, after the surfaces have been told to tear down, so the lines their teardown
+ * raises are already queued: releasing the queue still delivers those, and a line produced
+ * afterwards goes to stderr and Unified Logging only.
+ *
+ * A failure here cannot be worth a warning the user sees or an error that stops the quit, so
+ * it is a warning in the log and the app exits either way.
+ */
+export function closeHelperLog(
+  addon: Pick<NativeToolbarAddon, 'closeLogSink'>,
+  options: Pick<NativeToolbarOptions, 'logger' | 'logPrefix'>,
+): void {
+  try {
+    addon.closeLogSink?.();
+  } catch (err) {
+    (options.logger ?? console).warn(
+      `${options.logPrefix ?? '[NativeToolbar]'} the log sink did not close cleanly:`,
+      err,
+    );
   }
 }
 
