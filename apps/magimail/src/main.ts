@@ -7,7 +7,6 @@ import {
   Menu,
   net,
   powerMonitor,
-  session,
   shell,
   type Rectangle,
 } from 'electron';
@@ -20,7 +19,6 @@ import {
   findAccountByIdOrEmail,
   configureSecretFiles,
   createMainWindowOptions,
-  configureGoogleSession,
   DEFAULT_CLEAN_USER_AGENT,
   FindInPageController,
   getGoogleSurfaceColor,
@@ -35,7 +33,7 @@ import {
   viewIsAlive,
   WindowRebuilder,
 } from '@magic-apps/core';
-import { DEFAULT_PARTITION, IPC_CHANNELS } from './constants.js';
+import { IPC_CHANNELS } from './constants.js';
 import {
   createLogger,
   initLogging,
@@ -1269,12 +1267,6 @@ if (!hasLock) {
       await e2eWin.loadURL('about:blank');
     }
 
-    // Sanitize sessions
-    configureGoogleSession('');
-    configureGoogleSession(DEFAULT_PARTITION);
-    configureGoogleSession('persist:magimail_personal');
-    configureGoogleSession('persist:magimail_work');
-
     const preloadPath = getPreloadPath();
 
     // 1. Initialize Managers
@@ -1782,12 +1774,7 @@ if (!hasLock) {
       accountsManager?.stopMailboxSources();
       accountsManager?.persistActiveAccount();
       accountsManager?.suspendAllAccounts();
-      try {
-        session.fromPartition('persist:magimail_work').flushStorageData();
-        session.fromPartition('persist:magimail_personal').flushStorageData();
-      } catch {
-        // Ignore on teardown
-      }
+      accountsManager?.flushAccountSessions();
     });
   });
 

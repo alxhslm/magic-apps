@@ -26,7 +26,6 @@ vi.mock('@magic-apps/core', async () => {
   const actual = await vi.importActual<typeof import('@magic-apps/core')>('@magic-apps/core');
   return {
     ...actual,
-    configureGoogleSession: vi.fn(),
     injectGmailStyles: vi.fn().mockResolvedValue(undefined),
   };
 });
@@ -88,7 +87,14 @@ vi.mock('electron', () => {
     BaseWindow: MockBaseWindow,
     WebContentsView: MockWebContentsView,
     webFrameMain: { fromId: vi.fn() },
-    session: { fromPartition: vi.fn() },
+    session: {
+      fromPartition: vi.fn().mockReturnValue({
+        setUserAgent: vi.fn(),
+        setPermissionRequestHandler: vi.fn(),
+        setPermissionCheckHandler: vi.fn(),
+        webRequest: { onBeforeSendHeaders: vi.fn() },
+      }),
+    },
     powerMonitor: {
       isOnBatteryPower: vi.fn().mockReturnValue(false),
       on: vi.fn(),

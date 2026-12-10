@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach, afterAll, type Mock } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { BaseWindow, shell } from 'electron';
+import { BaseWindow, session, shell } from 'electron';
 import { DOM_DRIVE_PREAMBLE } from '@magic-apps/core';
 import {
   AccountsManager,
@@ -49,13 +49,10 @@ vi.mock('../src/native-toolbar.js', () => ({
   showNativeSharingPicker: vi.fn(),
 }));
 
-// Mock @magic-apps/core — configureGoogleSession imports `session` from electron
-// internally and the test-level electron mock doesn't reach into the core package
 vi.mock('@magic-apps/core', async () => {
   const actual = await vi.importActual<typeof import('@magic-apps/core')>('@magic-apps/core');
   return {
     ...actual,
-    configureGoogleSession: vi.fn(),
     injectGmailStyles: vi.fn().mockResolvedValue(undefined),
     // Link routing adopts the Mac's default browser, and a test has no opinion about which
     // one that is. Pinning it to a browser we cannot launch keeps external links on the
@@ -176,14 +173,13 @@ vi.mock('electron', () => {
     session: {
       fromPartition: vi.fn().mockReturnValue({
         setUserAgent: vi.fn(),
+        setPermissionRequestHandler: vi.fn(),
+        setPermissionCheckHandler: vi.fn(),
         webRequest: { onBeforeSendHeaders: vi.fn() },
         clearStorageData: vi.fn().mockResolvedValue(undefined),
         clearCache: vi.fn().mockResolvedValue(undefined),
+        flushStorageData: vi.fn(),
       }),
-      defaultSession: {
-        setUserAgent: vi.fn(),
-        webRequest: { onBeforeSendHeaders: vi.fn() },
-      },
     },
     app: {
       getPath: vi.fn().mockReturnValue(TEST_USER_DATA),
@@ -226,6 +222,19 @@ describe('AccountsManager', () => {
     expect(accounts.length).toBe(1);
     expect(accounts[0].name).toBe('Personal');
     expect(accountsManager.getActiveAccountId()).toBe('account_personal');
+  });
+
+  it('flushes every account partition, not a fixed pair', () => {
+    accountsManager.addAccount('Work', '#ef4444');
+    const partitions = accountsManager.getAccounts().map((a) => a.partition);
+
+    accountsManager.flushAccountSessions();
+
+    const flushed = vi
+      .mocked(session.fromPartition)
+      .mock.calls.filter(([name]) => partitions.includes(name))
+      .map(([name]) => name);
+    expect(new Set(flushed)).toEqual(new Set(partitions));
   });
 
   it('calls onAccountsChanged when adding, updating, and removing accounts', () => {
