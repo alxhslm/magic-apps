@@ -49,31 +49,27 @@ let powerMonitorCallbacks: Record<string, () => void> = {};
 let appCallbacks: Record<string, () => void> = {};
 let isWindowFocused = false;
 
-vi.mock('electron', () => ({
-  session: {
-    fromPartition: vi.fn(() => mockSession),
-  },
-  powerMonitor: {
-    isOnBatteryPower: vi.fn(() => false),
-    on: vi.fn((event: string, cb: () => void) => {
-      powerMonitorCallbacks[event] = cb;
-    }),
-    removeListener: vi.fn((event: string, cb: () => void) => {
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub();
+  vi.mocked(electron.app.getPath).mockImplementation(() => userData);
+  vi.mocked(electron.session.fromPartition).mockImplementation(() => mockSession);
+  vi.mocked(electron.app.on).mockImplementation((event: string, cb: () => void) => {
+    appCallbacks[event] = cb;
+  });
+  vi.mocked(electron.powerMonitor.on).mockImplementation((event: string, cb: () => void) => {
+    powerMonitorCallbacks[event] = cb;
+  });
+  vi.mocked(electron.powerMonitor.removeListener).mockImplementation(
+    (event: string, cb: () => void) => {
       if (powerMonitorCallbacks[event] === cb) {
         delete powerMonitorCallbacks[event];
       }
-    }),
-  },
-  app: {
-    getPath: vi.fn(() => userData),
-    on: vi.fn((event: string, cb: () => void) => {
-      appCallbacks[event] = cb;
-    }),
-  },
-  BrowserWindow: {
-    getAllWindows: vi.fn(() => [{ isFocused: () => isWindowFocused }]),
-  },
-}));
+    },
+  );
+  electron.BrowserWindow.getAllWindows = vi.fn(() => [{ isFocused: () => isWindowFocused }]);
+  return electron;
+});
 
 const feedResponse = (xml: string) => ({ ok: true, status: 200, text: async () => xml });
 

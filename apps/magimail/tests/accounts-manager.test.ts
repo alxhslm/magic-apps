@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach, afterAll, type Mock } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterAll, type Mock } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { BaseWindow, session, shell } from 'electron';
@@ -18,6 +18,7 @@ import {
 import { makeFakeSettingsStore } from './helpers/fake-settings-store.js';
 import type { NotificationCategory } from '../src/constants.js';
 import type { ThreadActionDriver } from '../src/thread-actions/index.js';
+import type { ViewStub } from './native-stubs.js';
 
 // Where account-store writes accounts.json: a per-run dir, removed in afterAll.
 // Hoisted because the vi.mock factory below is hoisted above the imports.
@@ -27,6 +28,10 @@ const TEST_USER_DATA = vi.hoisted(() => `/tmp/magimail-accounts-test-${process.p
 const logInfo = vi.hoisted(() => vi.fn());
 const logWarn = vi.hoisted(() => vi.fn());
 const hasApplicationForUrl = vi.hoisted(() => vi.fn((_url: string) => true));
+/** Set by a scenario that has something to say about the view built next. */
+const viewHooks = vi.hoisted(() => ({
+  onViewCreated: undefined as ((view: ViewStub) => void) | undefined,
+}));
 vi.mock('../src/native-handlers.js', () => ({
   hasApplicationForUrl: (url: string) => hasApplicationForUrl(url),
 }));
@@ -66,130 +71,29 @@ vi.mock('@magic-apps/core', async () => {
 });
 
 // Mock Electron components
-vi.mock('electron', () => {
-  const createMockWebContents = () => {
-    const handlers = new Map<string, (...args: unknown[]) => void>();
-    return {
-      loadURL: vi.fn().mockResolvedValue(undefined),
-      reload: vi.fn(),
-      loadFile: vi.fn().mockResolvedValue(undefined),
-      on: vi.fn((event: string, cb: (...args: unknown[]) => void) => {
-        handlers.set(event, cb);
+vi.mock('electron', async () => {
+  const { makeElectronStub, makeWebContentsStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub({
+    // The Gmail page the manager drives: a subject and a PDF a share can read, and
+    // scripts that answer nothing, so a test supplies only the answers it asserts on.
+    makeWebContents: ({ partition }) =>
+      makeWebContentsStub({
+        partition,
+        url: 'https://mail.google.com/mail/u/0/#inbox',
+        overrides: {
+          executeJavaScript: vi.fn().mockResolvedValue(false),
+          getTitle: vi.fn(() => 'Test Subject'),
+          printToPDF: vi.fn(() => Promise.resolve(Buffer.from('%PDF-1.4 test'))),
+        },
       }),
-      once: vi.fn(),
-      off: vi.fn(),
-      __handlers: handlers,
-      close: vi.fn(),
-      isLoading: vi.fn().mockReturnValue(false),
-      setBackgroundThrottling: vi.fn(),
-      setWindowOpenHandler: vi.fn(),
-      send: vi.fn(),
-      sendInputEvent: vi.fn(),
-      insertCSS: vi.fn().mockResolvedValue(''),
-      isDestroyed: vi.fn().mockReturnValue(false),
-      executeJavaScript: vi.fn().mockResolvedValue(false),
-      getURL: vi.fn().mockReturnValue('https://mail.google.com/mail/u/0/#inbox'),
-      getTitle: vi.fn().mockReturnValue('Test Subject'),
-      mainFrame: {
-        frames: [],
-      },
-      print: vi.fn(),
-      printToPDF: vi.fn().mockResolvedValue(Buffer.from('%PDF-1.4 test')),
-      navigationHistory: {
-        canGoBack: vi.fn().mockReturnValue(true),
-        goBack: vi.fn(),
-        canGoForward: vi.fn().mockReturnValue(true),
-        goForward: vi.fn(),
-      },
-    };
-  };
-
-  class MockWebContentsView {
-    static __onCreate: ((view: MockWebContentsView) => void) | undefined;
-    webContents = createMockWebContents();
-    setBounds = vi.fn();
-    setBackgroundColor = vi.fn();
-
-    constructor() {
-      MockWebContentsView.__onCreate?.(this);
-    }
-  }
-
-  const windowHandlers = new Map<string, (...args: unknown[]) => void>();
-
-  class MockBrowserWindow {
-    static __handlers = windowHandlers;
-    static __lastCreated: MockBrowserWindow | undefined;
-    isDestroyed = vi.fn().mockReturnValue(false);
-    isMinimized = vi.fn().mockReturnValue(false);
-    restore = vi.fn();
-    show = vi.fn();
-    focus = vi.fn();
-    destroy = vi.fn();
-    loadURL = vi.fn().mockResolvedValue(undefined);
-    contentView: {
-      children: unknown[];
-      addChildView: Mock;
-      removeChildView: Mock;
-    };
-    webContents = createMockWebContents();
-    on = vi.fn((event: string, cb: (...args: unknown[]) => void) => {
-      windowHandlers.set(event, cb);
-    });
-    getContentSize = vi.fn().mockReturnValue([1200, 800]);
-    getNativeWindowHandle = vi.fn().mockReturnValue(Buffer.alloc(8));
-
-    constructor() {
-      const children: unknown[] = [];
-      this.contentView = {
-        children,
-        addChildView: vi.fn((view: unknown) => {
-          children.push(view);
-        }),
-        removeChildView: vi.fn((view: unknown) => {
-          const idx = children.indexOf(view);
-          if (idx >= 0) children.splice(idx, 1);
-        }),
-      };
-      MockBrowserWindow.__lastCreated = this;
-    }
-  }
-
-  return {
-    BaseWindow: MockBrowserWindow,
-    BrowserWindow: MockBrowserWindow,
-    WebContentsView: MockWebContentsView,
-    webFrameMain: {
-      fromId: vi.fn(),
-    },
-    dialog: {
-      showMessageBox: vi.fn().mockResolvedValue({ response: 0 }),
-      showSaveDialog: vi.fn().mockResolvedValue({ canceled: false, filePath: '/tmp/test.pdf' }),
-    },
-    clipboard: {
-      writeText: vi.fn(),
-    },
-    session: {
-      fromPartition: vi.fn().mockReturnValue({
-        setUserAgent: vi.fn(),
-        setPermissionRequestHandler: vi.fn(),
-        setPermissionCheckHandler: vi.fn(),
-        webRequest: { onBeforeSendHeaders: vi.fn() },
-        clearStorageData: vi.fn().mockResolvedValue(undefined),
-        clearCache: vi.fn().mockResolvedValue(undefined),
-        flushStorageData: vi.fn(),
-      }),
-    },
-    app: {
-      getPath: vi.fn().mockReturnValue(TEST_USER_DATA),
-      dock: {
-        setBadge: vi.fn(),
-      },
-    },
-    shell: {
-      openExternal: vi.fn(),
-    },
-  };
+    onViewCreated: (view) => viewHooks.onViewCreated?.(view),
+  });
+  vi.mocked(electron.app.getPath).mockReturnValue(TEST_USER_DATA);
+  vi.mocked(electron.dialog.showSaveDialog).mockResolvedValue({
+    canceled: false,
+    filePath: '/tmp/test.pdf',
+  });
+  return electron;
 });
 
 /** The last enabled state pushed for a toolbar item, or undefined if never set. */
@@ -1361,16 +1265,10 @@ function emitWindowEvent(event: 'hide' | 'show'): void {
 describe('action diagnostics', () => {
   let manager: AccountsManager;
 
-  beforeEach(async () => {
-    const { WebContentsView } = await import('electron');
-    (WebContentsView as unknown as { __onCreate?: unknown }).__onCreate = undefined;
+  beforeEach(() => {
+    viewHooks.onViewCreated = undefined;
     manager = new AccountsManager(new BaseWindow(), '/path/to/preload.js', makeFakeSettingsStore());
     manager.initialize();
-  });
-
-  afterEach(async () => {
-    const { WebContentsView } = await import('electron');
-    (WebContentsView as unknown as { __onCreate?: unknown }).__onCreate = undefined;
   });
 
   it('warns when a mailbox action finds no control', async () => {
@@ -1387,17 +1285,12 @@ describe('action diagnostics', () => {
   });
 
   it('wakes a suspended account to toggle read state', async () => {
-    const { WebContentsView } = await import('electron');
     const prevWc = manager.getActiveWebContentsView()!.webContents;
     (prevWc.getURL as unknown as Mock).mockReturnValue('https://mail.google.com/mail/u/0/#inbox');
     manager.suspendAllAccounts();
 
-    (
-      WebContentsView as unknown as {
-        __onCreate?: (v: { webContents: { executeJavaScript: Mock } }) => void;
-      }
-    ).__onCreate = (v) => {
-      v.webContents.executeJavaScript.mockResolvedValue(true);
+    viewHooks.onViewCreated = (view) => {
+      (view.webContents.executeJavaScript as unknown as Mock).mockResolvedValue(true);
     };
 
     manager.toggleReadState();
@@ -1414,17 +1307,12 @@ describe('action diagnostics', () => {
   });
 
   it('wakes a suspended account to focus search', async () => {
-    const { WebContentsView } = await import('electron');
     const prevWc = manager.getActiveWebContentsView()!.webContents;
     (prevWc.getURL as unknown as Mock).mockReturnValue('https://mail.google.com/mail/u/0/#inbox');
     manager.suspendAllAccounts();
 
-    (
-      WebContentsView as unknown as {
-        __onCreate?: (v: { webContents: { executeJavaScript: Mock } }) => void;
-      }
-    ).__onCreate = (v) => {
-      v.webContents.executeJavaScript.mockResolvedValue(true);
+    viewHooks.onViewCreated = (view) => {
+      (view.webContents.executeJavaScript as unknown as Mock).mockResolvedValue(true);
     };
 
     manager.focusSearchInActiveView();
@@ -1439,17 +1327,12 @@ describe('action diagnostics', () => {
   });
 
   it('wakes a suspended account for a compose pop-out', async () => {
-    const { WebContentsView } = await import('electron');
     const prevWc = manager.getActiveWebContentsView()!.webContents;
     (prevWc.getURL as unknown as Mock).mockReturnValue('https://mail.google.com/mail/u/0/#inbox');
     manager.suspendAllAccounts();
 
-    (
-      WebContentsView as unknown as {
-        __onCreate?: (v: { webContents: { executeJavaScript: Mock } }) => void;
-      }
-    ).__onCreate = (v) => {
-      v.webContents.executeJavaScript.mockResolvedValue(true);
+    viewHooks.onViewCreated = (view) => {
+      (view.webContents.executeJavaScript as unknown as Mock).mockResolvedValue(true);
     };
 
     const pending = manager.triggerComposePopout();

@@ -6,13 +6,41 @@ TypeScript tests run with **Vitest**; the Swift helpers and the RPC transport ru
 (`swift test`)**.
 
 - Tests never make real network calls or start a Google login flow.
-- Mock Electron APIs (`session`, `webContents`, `BrowserWindow`, `nativeTheme`) with Vitest test
-  doubles.
-- Stub the native boundary with the shared factories in `apps/<app>/tests/native-stubs.ts`:
-  `makeAddonStub` for `native-addon.js`, `makeHelperStub` for `swift-helper.js` and
-  `makeWidgetsStub` for `native-widgets.js`. Each returns every export as a spy, so a test
-  overrides only the members its scenario touches and reaches the spies through the mocked module
-  with `vi.mocked`.
+- Stub a process boundary with a shared factory rather than a hand-rolled copy. Each factory
+  returns the whole mocked module: every member a suite reaches for is a spy, and the rest are the
+  values or classes production code tolerates. A test overrides only what its scenario touches and
+  reaches the spies through the mocked module with `vi.mocked`. Import the factory inside the
+  `vi.mock` factory, which is the hoisting-safe way to call it.
+  - **Electron**: `makeElectronStub` and `makeWebContentsStub` from
+    `packages/core/tests/stubs.ts`, reached as `@magic-apps/core/testing` and re-exported by each
+    app's `tests/native-stubs.ts`. That subpath is the source file rather than a build output, so
+    it is there for tests and never enters `dist`. The stub
+    models Electron's own behaviour where production code reacts to it: `BaseWindow` and
+    `BrowserWindow` are one class, `showInactive()` fires `show`, `hide()` fires `hide`, a `once`
+    listener runs once, and `fromPartition` returns the same session for the same partition. What
+    a suite would otherwise hoist comes from the stub instead: constructed views and windows are
+    its `__all` registry (and the last one `__lastCreated`), a webContents' per-event handlers are
+    its `handlers` map, and the same events are fired with `_trigger`. Windows keep one handler per
+    event in the class-level `__handlers`, which is what `emitWindowEvent`-style helpers read.
+    `makeWebContents` describes the page a suite drives, and `onViewCreated` the next view.
+  - **Logger**: `makeLoggerStub` for `@magic-apps/core/logger`, and for `packages/core`'s own
+    `src/logger.js`, with the logger members a test asserts on passed as `{ logger: { info } }`.
+  - **Native boundary**: `makeAddonStub` for `native-addon.js`, `makeHelperStub` for
+    `swift-helper.js` and `makeWidgetsStub` for `native-widgets.js`, in
+    `apps/<app>/tests/native-stubs.ts`.
+
+  The Electron and logger stubs live in `packages/core/tests/stubs.ts` rather than in each app
+  because their shape is identical across the packages, and three copies of one stub drift the
+  way the 56 copies it replaced did. A member added to a stub is added once, for every suite.
+
+  Nothing type-checks the test trees, so the stub file is only checked when a suite exercises it.
+  Type-check a change to it directly:
+
+  ```bash
+  npx tsc --noEmit --strict --module nodenext --moduleResolution nodenext \
+    --skipLibCheck packages/core/tests/stubs.ts
+  ```
+
 - Run these before opening a pull request:
 
 ```bash

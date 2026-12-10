@@ -10,17 +10,13 @@ import { isDemoMode, scheduleRemoval, setOpenAtLogin } from '@magic-apps/core';
 import { clearAllNotifications } from '@magic-apps/core/notifications';
 import { appGroupContainerPath } from '../src/native-widgets.js';
 
-vi.mock('electron', () => ({
-  app: {
-    name: 'Magical',
-    isPackaged: true,
-    getPath: vi.fn(),
-    quit: vi.fn(),
-  },
-  dialog: {
-    showMessageBox: vi.fn(),
-  },
-}));
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub();
+  electron.app.name = 'Magical';
+  electron.app.isPackaged = true;
+  return electron;
+});
 
 // The whole of core is replaced: only these three functions are reached, and the
 // real `scheduleRemoval` would spawn a shell that waits for this test process.
@@ -30,9 +26,10 @@ vi.mock('@magic-apps/core', () => ({
   setOpenAtLogin: vi.fn(),
 }));
 
-vi.mock('@magic-apps/core/logger', () => ({
-  createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
-}));
+vi.mock('@magic-apps/core/logger', async () => {
+  const { makeLoggerStub } = await import('./native-stubs.js');
+  return makeLoggerStub();
+});
 
 vi.mock('@magic-apps/core/notifications', () => ({
   clearAllNotifications: vi.fn(),

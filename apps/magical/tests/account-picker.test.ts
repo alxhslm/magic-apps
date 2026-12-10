@@ -8,11 +8,11 @@ setAccountPickerSettingsStore({
   loadSettings: () => ({ addEventAccountPicker: addEventAccountPicker.value }),
 });
 
-vi.mock('electron', () => ({
-  dialog: {
-    showMessageBox: vi.fn(),
-  },
-}));
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub();
+  return electron;
+});
 
 describe('chooseEventAccount', () => {
   beforeEach(() => {

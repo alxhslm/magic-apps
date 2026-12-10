@@ -35,43 +35,20 @@ const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'magical-allday-surfaces-
 // `calendar-service.ts` reaches for Electron, the settings store and the helper surfaces as it
 // loads, and `accounts-manager.ts` for a window and a session. The ledger and the reveal below
 // are driven through their own fields, so none of the rest is exercised.
-vi.mock('electron', () => ({
-  app: { getPath: () => stateDir },
-  powerMonitor: { on: vi.fn(), isOnBatteryPower: () => false },
-  shell: { openExternal: vi.fn() },
-  dialog: { showMessageBox: vi.fn(() => Promise.resolve({ response: 1 })) },
-  ipcMain: { on: vi.fn() },
-  nativeTheme: { on: vi.fn(), shouldUseDarkColors: false },
-  session: {
-    fromPartition: vi.fn(() => ({
-      webRequest: { onBeforeSendHeaders: vi.fn(), onBeforeRequest: vi.fn() },
-      setUserAgent: vi.fn(),
-      setPermissionRequestHandler: vi.fn(),
-      setPermissionCheckHandler: vi.fn(),
-    })),
-  },
-  WebContentsView: vi.fn().mockImplementation(function () {
-    return {
-      webContents: {
-        loadURL: vi.fn(),
-        getURL: vi.fn(() => 'https://calendar.google.com/calendar/u/0/r/week/2026/9/14'),
-        getTitle: vi.fn(() => 'Calendar'),
-        executeJavaScript: vi.fn().mockResolvedValue(true),
-        sendInputEvent: vi.fn(),
-        focus: vi.fn(),
-        isDestroyed: vi.fn(() => false),
-        isLoading: vi.fn(() => false),
-        on: vi.fn(),
-        once: vi.fn(),
-        off: vi.fn(),
-        setWindowOpenHandler: vi.fn(),
-        setBackgroundThrottling: vi.fn(),
-      },
-      setBackgroundColor: vi.fn(),
-      setBounds: vi.fn(),
-    };
-  }),
-}));
+vi.mock('electron', async () => {
+  const { makeElectronStub, makeWebContentsStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub({
+    makeWebContents: ({ partition }) =>
+      makeWebContentsStub({
+        partition,
+        url: 'https://calendar.google.com/calendar/u/0/r/week/2026/9/14',
+        overrides: { getTitle: vi.fn(() => 'Calendar') },
+      }),
+  });
+  electron.app.getPath = () => stateDir;
+  vi.mocked(electron.dialog.showMessageBox).mockResolvedValue({ response: 1 });
+  return electron;
+});
 
 vi.mock('../src/dock.js', () => ({ updateDockBadge: vi.fn() }));
 vi.mock('../src/native-handlers.js', () => ({ hasApplicationForUrl: () => true }));

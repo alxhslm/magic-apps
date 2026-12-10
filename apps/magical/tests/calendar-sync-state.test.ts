@@ -2,24 +2,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { session } from 'electron';
 import { observeSyncState, syncStateFor, setSyncStateForTest } from '../src/calendar-sync-state.js';
 
-vi.mock('electron', () => {
-  const listeners = new Map<string, (...args: unknown[]) => void>();
-  const mockSession = {
-    webRequest: {
-      onBeforeRequest: vi.fn((filter, listener) => {
-        listeners.set('onBeforeRequest', listener);
-      }),
-      onCompleted: vi.fn((filter, listener) => {
-        listeners.set('onCompleted', listener);
-      }),
-    },
-  };
-  return {
-    session: {
-      fromPartition: vi.fn(() => mockSession),
-    },
-    _listeners: listeners,
-  };
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./native-stubs.js');
+  return makeElectronStub();
 });
 
 describe('calendar-sync-state', () => {

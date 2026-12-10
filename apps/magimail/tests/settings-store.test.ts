@@ -18,11 +18,12 @@ import {
 let userData: string;
 let settingsPath: string;
 
-vi.mock('electron', () => ({
-  app: {
-    getPath: vi.fn(() => userData),
-  },
-}));
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub();
+  vi.mocked(electron.app.getPath).mockImplementation(() => userData);
+  return electron;
+});
 
 const KEY = Buffer.alloc(32, 1);
 const OTHER_KEY = Buffer.alloc(32, 2);

@@ -12,9 +12,12 @@ const state = vi.hoisted(() => ({
   userData: '',
 }));
 
-vi.mock('electron', () => ({
-  app: { getPath: vi.fn(() => state.userData) },
-}));
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub();
+  vi.mocked(electron.app.getPath).mockImplementation(() => state.userData);
+  return electron;
+});
 
 vi.mock('@magic-apps/core', () => ({
   isDemoMode: () => state.demo,

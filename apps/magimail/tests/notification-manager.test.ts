@@ -11,7 +11,11 @@ import { extractVerificationCode } from '../src/verification-code.js';
 import { clipboard } from 'electron';
 import { type AtomMessage } from '../src/atom-poller.js';
 
-vi.mock('electron', () => ({ clipboard: { writeText: vi.fn() } }));
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub();
+  return electron;
+});
 
 vi.mock('@magic-apps/core/notifications', () => ({
   postNotification: vi.fn(),

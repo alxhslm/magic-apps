@@ -12,9 +12,10 @@ import * as syncDriverModule from '../src/thread-actions/sync-driver.js';
 
 const { logInfo, logWarn } = vi.hoisted(() => ({ logInfo: vi.fn(), logWarn: vi.fn() }));
 
-vi.mock('@magic-apps/core/logger', () => ({
-  createLogger: () => ({ info: logInfo, warn: logWarn, error: vi.fn(), debug: vi.fn() }),
-}));
+vi.mock('@magic-apps/core/logger', async () => {
+  const { makeLoggerStub } = await import('./native-stubs.js');
+  return makeLoggerStub({ logger: { info: logInfo, warn: logWarn } });
+});
 
 describe('UnreadLedger State Machine', () => {
   let ledger: UnreadLedger;

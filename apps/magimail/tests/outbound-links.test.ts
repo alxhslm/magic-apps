@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { WindowStub } from './native-stubs.js';
 
 const openExternalUrl = vi.fn();
 vi.mock('../src/links.js', () => ({
@@ -25,28 +26,26 @@ vi.mock('../src/css.js', () => ({
 interface Handler {
   (details: { url: string }): { action: string };
 }
-const handlers: Handler[] = [];
 
-vi.mock('electron', () => ({
-  BrowserWindow: class {
-    webContents = {
-      setWindowOpenHandler: (handler: Handler) => handlers.push(handler),
-      once: vi.fn(),
-      on: vi.fn(),
-    };
-    on = vi.fn();
-    once = vi.fn();
-    show = vi.fn();
-    setTitle = vi.fn();
-    loadURL = vi.fn();
-  },
-}));
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./native-stubs.js');
+  return makeElectronStub();
+});
+
+const { BrowserWindow } = await import('electron');
+
+/** The handler the pop-out installed on the window it made last. */
+function windowOpenHandler(): Handler {
+  const window = (BrowserWindow as unknown as { __lastCreated: WindowStub }).__lastCreated;
+  const calls = vi.mocked(window.webContents.setWindowOpenHandler).mock.calls;
+  return calls.at(-1)![0] as Handler;
+}
 
 import { openDetachedComposeWindow, setComposeSettingsStore } from '../src/compose.js';
 
 describe('links clicked in a pop-out', () => {
   beforeEach(() => {
-    handlers.length = 0;
+    (BrowserWindow as unknown as { __all: unknown[] }).__all.length = 0;
     openExternalUrl.mockClear();
   });
 
@@ -57,7 +56,7 @@ describe('links clicked in a pop-out', () => {
       'https://mail.google.com/mail/u/0/#inbox',
       'https://accounts.google.com/ServiceLogin',
     ]) {
-      expect(handlers.at(-1)!({ url })).toEqual({ action: 'allow' });
+      expect(windowOpenHandler()({ url })).toEqual({ action: 'allow' });
     }
     expect(openExternalUrl).not.toHaveBeenCalled();
   });
@@ -65,7 +64,9 @@ describe('links clicked in a pop-out', () => {
   it('routes regular links as the account that owns the pop-out', () => {
     openDetachedComposeWindow('/preload.js', 'persist:one');
 
-    expect(handlers.at(-1)!({ url: 'https://app.notion.com/p/page' })).toEqual({ action: 'deny' });
+    expect(windowOpenHandler()({ url: 'https://app.notion.com/p/page' })).toEqual({
+      action: 'deny',
+    });
     expect(openExternalUrl).toHaveBeenCalledWith(
       'https://app.notion.com/p/page',
       expect.objectContaining({ browser: 'chrome', account: accounts[0] }),

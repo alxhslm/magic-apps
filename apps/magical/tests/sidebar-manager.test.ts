@@ -22,11 +22,12 @@ const defaultSettings = {
 const mockLoadSettings = vi.fn().mockReturnValue(defaultSettings);
 const mockOpenExternal = vi.fn();
 
-vi.mock('electron', () => ({
-  shell: {
-    openExternal: (url: string) => mockOpenExternal(url),
-  },
-}));
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub();
+  vi.mocked(electron.shell.openExternal).mockImplementation((url: string) => mockOpenExternal(url));
+  return electron;
+});
 
 // The manager takes its settings store as a constructor argument, so the fake is injected
 // per manager rather than stubbing the module.

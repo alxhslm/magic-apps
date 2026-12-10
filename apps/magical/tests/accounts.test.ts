@@ -2,9 +2,12 @@ import { describe, it, expect, vi } from 'vitest';
 
 // The module imports `app` to locate userData. Mocked so the suite never
 // resolves the real Electron binary — these are pure-function tests.
-vi.mock('electron', () => ({
-  app: { getPath: vi.fn(() => '/tmp/magical-test-accounts') },
-}));
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub();
+  vi.mocked(electron.app.getPath).mockReturnValue('/tmp/magical-test-accounts');
+  return electron;
+});
 
 const { ACCOUNT_COLORS, DEFAULT_ACCOUNTS, createAccount } = await import('../src/accounts.js');
 

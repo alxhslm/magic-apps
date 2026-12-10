@@ -12,9 +12,12 @@ import {
   CalendarRestrictedError,
 } from '../src/calendar-decoder';
 
-vi.mock('electron', () => ({
-  session: { fromPartition: () => ({ fetch: async () => undefined }) },
-}));
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub();
+  vi.mocked(electron.session.fromPartition).mockReturnValue({ fetch: async () => undefined });
+  return electron;
+});
 
 const RANGE = { start: new Date('2025-10-01T00:00:00Z'), end: new Date('2025-11-05T00:00:00Z') };
 

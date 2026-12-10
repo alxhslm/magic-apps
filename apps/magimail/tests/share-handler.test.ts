@@ -7,14 +7,12 @@ import * as os from 'node:os';
 /** Stands in for the OS temp directory, so the suite's own staging is cleaned up. */
 let tempRoot = '';
 
-vi.mock('electron', () => ({
-  app: {
-    getPath: vi.fn(() => tempRoot),
-    focus: vi.fn(),
-  },
-  BaseWindow: vi.fn(),
-  BrowserWindow: vi.fn(),
-}));
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub();
+  vi.mocked(electron.app.getPath).mockImplementation(() => tempRoot);
+  return electron;
+});
 
 vi.mock('../src/native-toolbar.js', () => ({
   nativeDropFiles: vi.fn(),

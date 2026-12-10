@@ -36,12 +36,14 @@ function internals(service: InstanceType<typeof CalendarService>): CalendarServi
 // run's badge.
 const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'magical-test-'));
 
-vi.mock('electron', () => ({
-  app: { getPath: () => stateDir },
-  powerMonitor: { on: vi.fn(), isOnBatteryPower: () => false },
-  shell: { openExternal: vi.fn() },
-  dialog: { showMessageBox: vi.fn(() => Promise.resolve({ response: 1 })) },
-}));
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub();
+  electron.app.getPath = () => stateDir;
+  // The suite answers every dialog with "not now".
+  vi.mocked(electron.dialog.showMessageBox).mockResolvedValue({ response: 1 });
+  return electron;
+});
 
 // The service resolves a call or link's account through `loadAccounts`, which reads the
 // accounts file the running app also uses. The mock keeps real account data out of the

@@ -25,82 +25,28 @@ vi.mock('@magic-apps/core', async () => {
 });
 
 // Mock Electron components
-vi.mock('electron', () => {
-  const createMockWebContents = () => ({
-    loadURL: vi.fn().mockResolvedValue(undefined),
-    loadFile: vi.fn().mockResolvedValue(undefined),
-    on: vi.fn(),
-    once: vi.fn(),
-    off: vi.fn(),
-    close: vi.fn(),
-    isLoading: vi.fn().mockReturnValue(false),
-    setBackgroundThrottling: vi.fn(),
-    setWindowOpenHandler: vi.fn(),
-    send: vi.fn(),
-    sendInputEvent: vi.fn(),
-    insertCSS: vi.fn().mockResolvedValue(''),
-    isDestroyed: vi.fn().mockReturnValue(false),
-    executeJavaScript: vi.fn().mockResolvedValue(false),
-    getURL: vi.fn().mockReturnValue('https://mail.google.com/mail/u/0/#inbox'),
-    getTitle: vi.fn().mockReturnValue('Test Subject'),
-    mainFrame: { frames: [] },
-    print: vi.fn(),
-    printToPDF: vi.fn().mockResolvedValue(Buffer.from('%PDF-1.4 mock content')),
-  });
-
-  class MockWebContentsView {
-    webContents = createMockWebContents();
-    setBounds = vi.fn();
-    setBackgroundColor = vi.fn();
-  }
-
-  const mockChildren: unknown[] = [];
-  const mockContentView = {
-    children: mockChildren,
-    addChildView: vi.fn((view: unknown) => mockChildren.push(view)),
-    removeChildView: vi.fn((view: unknown) => {
-      const idx = mockChildren.indexOf(view);
-      if (idx >= 0) mockChildren.splice(idx, 1);
-    }),
-  };
-
-  class MockBrowserWindow {
-    show = vi.fn();
-    focus = vi.fn();
-    destroy = vi.fn();
-    loadURL = vi.fn().mockResolvedValue(undefined);
-    contentView = mockContentView;
-    webContents = createMockWebContents();
-    on = vi.fn();
-    getContentSize = vi.fn().mockReturnValue([1200, 800]);
-    getNativeWindowHandle = vi.fn().mockReturnValue(Buffer.alloc(8));
-  }
-
-  return {
-    BaseWindow: MockBrowserWindow,
-    BrowserWindow: MockBrowserWindow,
-    WebContentsView: MockWebContentsView,
-    webFrameMain: { fromId: vi.fn() },
-    dialog: {
-      showMessageBox: vi.fn().mockResolvedValue({ response: 0 }),
-      showSaveDialog: vi.fn().mockResolvedValue({ canceled: false, filePath: '/tmp/test.pdf' }),
-    },
-    clipboard: {
-      writeText: vi.fn(),
-    },
-    session: {
-      fromPartition: vi.fn().mockReturnValue({
-        setUserAgent: vi.fn(),
-        setPermissionRequestHandler: vi.fn(),
-        setPermissionCheckHandler: vi.fn(),
-        webRequest: { onBeforeSendHeaders: vi.fn() },
+vi.mock('electron', async () => {
+  const { makeElectronStub, makeWebContentsStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub({
+    // The Gmail page a share reads: a subject, and a print that produces a PDF.
+    makeWebContents: ({ partition }) =>
+      makeWebContentsStub({
+        partition,
+        url: 'https://mail.google.com/mail/u/0/#inbox',
+        overrides: {
+          executeJavaScript: vi.fn().mockResolvedValue(false),
+          getTitle: vi.fn(() => 'Test Subject'),
+          printToPDF: vi.fn(() => Promise.resolve(Buffer.from('%PDF-1.4 mock content'))),
+        },
       }),
-    },
-    app: {
-      name: 'Magimail',
-      getPath: vi.fn(() => tempRoot),
-    },
-  };
+  });
+  electron.app.name = 'Magimail';
+  vi.mocked(electron.app.getPath).mockImplementation(() => tempRoot);
+  vi.mocked(electron.dialog.showSaveDialog).mockResolvedValue({
+    canceled: false,
+    filePath: '/tmp/test.pdf',
+  });
+  return electron;
 });
 
 import { AccountsManager } from '../src/accounts-manager.js';

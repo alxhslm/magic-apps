@@ -1,33 +1,29 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const { handlers, logInfo, logError, displayHandlers } = vi.hoisted(() => ({
-  handlers: new Map<string, (...args: unknown[]) => void>(),
+type Handler = (...args: unknown[]) => void;
+
+const { logInfo, logError } = vi.hoisted(() => ({
   logInfo: vi.fn(),
   logError: vi.fn(),
-  displayHandlers: new Map<string, (...args: unknown[]) => void>(),
 }));
 
-vi.mock('electron', () => ({
-  app: {
-    on: (event: string, handler: (...args: unknown[]) => void) => {
-      handlers.set(event, handler);
-    },
-    // Resolves straight away: the real `screen` cannot be read before the app is
-    // ready, so the module defers its listeners to this promise.
-    whenReady: () => Promise.resolve(),
-  },
-  screen: {
-    on: (event: string, handler: (...args: unknown[]) => void) => {
-      displayHandlers.set(event, handler);
-    },
-  },
-}));
+// The default `app.whenReady` resolves straight away: the real `screen` cannot be
+// read before the app is ready, so the module defers its listeners to that promise.
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./stubs.js');
+  return makeElectronStub();
+});
 
-vi.mock('../src/logger.js', () => ({
-  createLogger: () => ({ info: logInfo, warn: vi.fn(), error: logError }),
-}));
+vi.mock('../src/logger.js', async () => {
+  const { makeLoggerStub } = await import('./stubs.js');
+  return makeLoggerStub({ logger: { info: logInfo, error: logError } });
+});
 
 const { installCrashHandlers } = await import('../src/crash-handlers.js');
+const { app, screen } = await import('electron');
+
+const handlers = (app as unknown as { handlers: Map<string, Handler> }).handlers;
+const displayHandlers = (screen as unknown as { handlers: Map<string, Handler> }).handlers;
 
 /**
  * These are the events behind "it stopped working": a pane goes blank, or the
@@ -42,6 +38,7 @@ function fire(event: string, ...args: unknown[]) {
 
 beforeEach(() => {
   handlers.clear();
+  displayHandlers.clear();
   vi.clearAllMocks();
   // A test that settles a display with fake timers must not leave them installed.
   vi.useRealTimers();

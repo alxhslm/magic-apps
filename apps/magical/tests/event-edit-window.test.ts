@@ -1,37 +1,21 @@
-import { EventEmitter } from 'node:events';
+import type { WindowStub } from './native-stubs.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
  * The editor window is mostly Electron wiring, so the fakes are the seams that matter: what
  * URL it loads, whether it reuses a window, what it injects and where a link goes.
  */
-class FakeWebContents extends EventEmitter {
-  insertCSS = vi.fn(async () => 'css-key');
-  executeJavaScript = vi.fn(async () => undefined);
-  setWindowOpenHandler = vi.fn();
-  loadURL = vi.fn(async () => undefined);
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./native-stubs.js');
+  return makeElectronStub();
+});
+
+const { BrowserWindow } = await import('electron');
+
+/** Every window the editor has constructed, in order. */
+function constructed(): WindowStub[] {
+  return (BrowserWindow as unknown as { __all: WindowStub[] }).__all;
 }
-
-class FakeWindow extends EventEmitter {
-  webContents = new FakeWebContents();
-  loadURL = vi.fn(async () => undefined);
-  focus = vi.fn();
-  restore = vi.fn();
-  setBackgroundColor = vi.fn();
-  isDestroyed = vi.fn(() => false);
-  isMinimized = vi.fn(() => false);
-}
-
-const constructed: FakeWindow[] = [];
-
-vi.mock('electron', () => ({
-  BrowserWindow: vi.fn(function () {
-    const window = new FakeWindow();
-    constructed.push(window);
-    return window;
-  }),
-  nativeTheme: { shouldUseDarkColors: false, on: vi.fn(), off: vi.fn() },
-}));
 
 vi.mock('../src/links.js', () => ({
   isInternalUrl: (url: string) => url.startsWith('https://calendar.google.com'),
@@ -49,7 +33,7 @@ async function load() {
 describe('openEventEditWindow', () => {
   beforeEach(() => {
     vi.resetModules();
-    constructed.length = 0;
+    constructed().length = 0;
   });
 
   it('loads the editor for the account’s index and the event', async () => {
@@ -84,7 +68,7 @@ describe('openEventEditWindow', () => {
     });
 
     expect(window.loadURL).toHaveBeenCalledWith(templateUrl);
-    window.webContents.emit('did-finish-load');
+    window.webContents._trigger('did-finish-load');
     const scripts = window.webContents.executeJavaScript.mock.calls.map(
       (call) => call[0] as string,
     );
@@ -100,7 +84,7 @@ describe('openEventEditWindow', () => {
     const second = openEventEditWindow(options);
 
     expect(second).toBe(first);
-    expect(constructed).toHaveLength(1);
+    expect(constructed()).toHaveLength(1);
     expect(first.focus).toHaveBeenCalled();
   });
 
@@ -123,7 +107,7 @@ describe('openEventEditWindow', () => {
     first.isDestroyed = vi.fn(() => true);
     openEventEditWindow(options);
 
-    expect(constructed).toHaveLength(2);
+    expect(constructed()).toHaveLength(2);
   });
 
   it('stops following the theme once the window is closed', async () => {
@@ -132,7 +116,7 @@ describe('openEventEditWindow', () => {
     const window = openEventEditWindow({ eid: 'abc', partition: 'persist:one', accountIndex: 0 });
 
     const handler = (electron.nativeTheme.on as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[1];
-    window.emit('closed');
+    window._trigger('closed');
 
     expect(electron.nativeTheme.off).toHaveBeenCalledWith('updated', handler);
   });
@@ -143,7 +127,7 @@ describe('openEventEditWindow', () => {
     openEventEditWindow({ eid: 'abc', partition: 'persist:one', accountIndex: 0 });
     openEventEditWindow({ eid: 'def', partition: 'persist:one', accountIndex: 0 });
 
-    expect(constructed).toHaveLength(2);
+    expect(constructed()).toHaveLength(2);
   });
 
   it('opens a new window once the first has closed', async () => {
@@ -151,10 +135,10 @@ describe('openEventEditWindow', () => {
     const options = { eid: 'abc', partition: 'persist:one', accountIndex: 0 };
 
     const first = openEventEditWindow(options);
-    first.emit('closed');
+    first._trigger('closed');
     openEventEditWindow(options);
 
-    expect(constructed).toHaveLength(2);
+    expect(constructed()).toHaveLength(2);
   });
 
   it('opens a window per new-event request, since two drafts are two events', async () => {
@@ -163,14 +147,14 @@ describe('openEventEditWindow', () => {
     openEventEditWindow({ partition: 'persist:one', accountIndex: 0 });
     openEventEditWindow({ partition: 'persist:one', accountIndex: 0 });
 
-    expect(constructed).toHaveLength(2);
+    expect(constructed()).toHaveLength(2);
   });
 
   it('injects the editor text at navigation commit, before the first paint', async () => {
     const { openEventEditWindow } = await load();
     const window = openEventEditWindow({ eid: 'abc', partition: 'persist:one', accountIndex: 0 });
 
-    window.webContents.emit('did-navigate');
+    window.webContents._trigger('did-navigate');
 
     expect(window.webContents.insertCSS).toHaveBeenCalledTimes(1);
     const [css, options] = window.webContents.insertCSS.mock.calls[0] as [
@@ -191,7 +175,7 @@ describe('openEventEditWindow', () => {
       email: 'me@work.com',
     });
 
-    window.webContents.emit('did-finish-load');
+    window.webContents._trigger('did-finish-load');
 
     const scripts = window.webContents.executeJavaScript.mock.calls.map(
       (call) => call[0] as string,
@@ -207,12 +191,12 @@ describe('openEventEditWindow', () => {
     const window = openEventEditWindow({ eid: 'abc', partition: 'persist:one', accountIndex: 0 });
 
     const internal = { preventDefault: vi.fn() };
-    window.webContents.emit('will-navigate', internal, `${BASE}/calendar/u/0/r/week`);
+    window.webContents._trigger('will-navigate', internal, `${BASE}/calendar/u/0/r/week`);
     expect(internal.preventDefault).not.toHaveBeenCalled();
     expect(openExternalUrl).not.toHaveBeenCalled();
 
     const external = { preventDefault: vi.fn() };
-    window.webContents.emit('will-navigate', external, 'https://example.com/maps');
+    window.webContents._trigger('will-navigate', external, 'https://example.com/maps');
     expect(external.preventDefault).toHaveBeenCalled();
     expect(openExternalUrl).toHaveBeenCalledWith('https://example.com/maps', undefined);
   });
@@ -350,7 +334,7 @@ function standInPage({ startsWithField = true } = {}) {
 async function closeWatcherScript(): Promise<string> {
   const { openEventEditWindow } = await load();
   const window = openEventEditWindow({ eid: 'abc', partition: 'persist:one', accountIndex: 0 });
-  window.webContents.emit('did-finish-load');
+  window.webContents._trigger('did-finish-load');
   const scripts = window.webContents.executeJavaScript.mock.calls.map((call) => call[0] as string);
   return scripts[1];
 }
@@ -358,7 +342,7 @@ async function closeWatcherScript(): Promise<string> {
 describe('the editor window close watcher', () => {
   beforeEach(() => {
     vi.resetModules();
-    constructed.length = 0;
+    constructed().length = 0;
   });
 
   it('closes the window when the editor goes, once the absence has settled', async () => {

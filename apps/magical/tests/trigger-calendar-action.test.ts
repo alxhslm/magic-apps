@@ -3,50 +3,25 @@ import type { BaseWindow } from 'electron';
 import vm from 'node:vm';
 import { AccountsManager } from '../src/accounts-manager.js';
 
-vi.mock('electron', () => ({
-  app: { getPath: vi.fn(() => '/tmp/magical-test') },
-  WebContentsView: vi.fn().mockImplementation(function () {
-    return {
-      webContents: {
-        loadURL: vi.fn(),
-        getURL: vi.fn(() => 'https://calendar.google.com/calendar/u/0/r'),
-        executeJavaScript: vi.fn().mockResolvedValue(true),
-        sendInputEvent: vi.fn(),
-        isDestroyed: vi.fn(() => false),
-        isLoading: vi.fn(() => false),
-        on: vi.fn(),
-        off: vi.fn(),
-        once: vi.fn(),
-        reload: vi.fn(),
-        setWindowOpenHandler: vi.fn(),
-        setBackgroundThrottling: vi.fn(),
-        focus: vi.fn(),
-        close: vi.fn(),
-      },
-      setBackgroundColor: vi.fn(),
-      setBounds: vi.fn(),
-    };
-  }),
-  session: {
-    fromPartition: vi.fn(() => ({
-      webRequest: { onBeforeSendHeaders: vi.fn(), onBeforeRequest: vi.fn() },
-      setUserAgent: vi.fn(),
-      setPermissionRequestHandler: vi.fn(),
-      setPermissionCheckHandler: vi.fn(),
-    })),
-  },
-  ipcMain: { on: vi.fn() },
-}));
+vi.mock('electron', async () => {
+  const { makeElectronStub, makeWebContentsStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub({
+    makeWebContents: ({ partition }) =>
+      makeWebContentsStub({
+        partition,
+        url: 'https://calendar.google.com/calendar/u/0/r',
+        overrides: { getTitle: vi.fn(() => 'Calendar') },
+      }),
+  });
+  electron.app.getPath = () => '/tmp/magical-test';
+  return electron;
+});
 
 // Capture warnings so the action-diagnostic test can assert them.
 const logWarn = vi.hoisted(() => vi.fn());
 vi.mock('@magic-apps/core/logger', async () => {
-  const actual =
-    await vi.importActual<typeof import('@magic-apps/core/logger')>('@magic-apps/core/logger');
-  return {
-    ...actual,
-    createLogger: () => ({ info: vi.fn(), warn: logWarn, error: vi.fn(), debug: vi.fn() }),
-  };
+  const { makeLoggerStub } = await import('./native-stubs.js');
+  return makeLoggerStub({ logger: { warn: logWarn } });
 });
 
 describe('triggerCalendarAction', () => {
@@ -64,6 +39,8 @@ describe('triggerCalendarAction', () => {
     const manager = new AccountsManager(mockWindow, '/fake/preload.js');
     const activeView = manager.getActiveView();
     expect(activeView).toBeDefined();
+    // The driver reports what the page answered, so the page has to answer.
+    vi.mocked(activeView!.webContents.executeJavaScript).mockResolvedValueOnce(true);
 
     const result = await manager.triggerCalendarAction('createEvent');
     expect(result).toBe(true);

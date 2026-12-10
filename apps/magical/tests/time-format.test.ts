@@ -9,9 +9,11 @@ import {
 } from '../src/time-format';
 import { parseForced24Hour, readMacForced24Hour, readMacLocale } from '../src/mac-clock';
 
-vi.mock('electron', () => ({
-  systemPreferences: { getUserDefault: vi.fn() },
-}));
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub();
+  return electron;
+});
 
 /** 13:05 on a fixed date, built from local fields so the test holds in any zone. */
 const afternoon = (): Date => new Date(2026, 2, 3, 13, 5);

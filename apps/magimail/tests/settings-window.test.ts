@@ -6,7 +6,12 @@ import * as helper from '../src/swift-helper.js';
 
 const sendToHelper = vi.mocked(helper.sendToHelper);
 
-vi.mock('electron', () => ({ app: { getVersion: () => '1.2.3' } }));
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub();
+  electron.app.getVersion = () => '1.2.3';
+  return electron;
+});
 vi.mock('../src/swift-helper.js', async () => {
   const { makeHelperStub } = await import('./native-stubs.js');
   return makeHelperStub();
