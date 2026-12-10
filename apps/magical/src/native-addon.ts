@@ -1,6 +1,7 @@
 import * as path from 'node:path';
 import {
   NativeToolbarManager,
+  closeHelperLog,
   type NativeToolbarAddon,
   type ActionHandler,
 } from '@magic-apps/core';
@@ -78,6 +79,7 @@ export const toolbarManager = new NativeToolbarManager<MagicalNativeAddon>({
   ],
   logPrefix: '[MagicalToolbar]',
   logger: createLogger('NativeToolbar'),
+  loggerForCategory: createLogger,
 });
 
 export function loadAddon(): MagicalNativeAddon {
@@ -217,4 +219,13 @@ export function localCacheKey(): Buffer | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Closes the dylib's log sink on quit; see `closeHelperLog`.
+ */
+export function closeNativeLog(): void {
+  const addon = loadedAddon();
+  if (!addon) return;
+  closeHelperLog(addon, { logger: log, logPrefix: '[MagicalToolbar]' });
 }

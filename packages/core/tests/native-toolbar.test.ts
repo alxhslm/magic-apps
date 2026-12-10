@@ -1,9 +1,14 @@
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 import {
   NativeToolbarManager,
   SHARED_TOOLBAR_LABEL_KEYS,
   SHARED_TOOLBAR_TEMPLATE_KEYS,
+  closeHelperLog,
   sharedToolbarLabels,
+  wireHelperLog,
 } from '../src/native-toolbar.js';
 
 describe('SHARED_TOOLBAR_LABEL_KEYS', () => {
@@ -70,5 +75,167 @@ describe('NativeToolbarManager.updateLabels', () => {
   it('does nothing when the addon has not loaded', () => {
     const manager = new NativeToolbarManager({ addonPaths: [], dylibPaths: [] });
     expect(() => manager.updateLabels({ 'toolbar.search': 'Search' })).not.toThrow();
+  });
+});
+
+describe('wireHelperLog', () => {
+  type Sink = (level: string, category: string, message: string) => void;
+
+  /** An addon that keeps the sink, so the test can emit a line as Swift would. */
+  function recordingAddon() {
+    let sink: Sink | undefined;
+    return {
+      addon: {
+        setLogSink: (fn: Sink) => {
+          sink = fn;
+        },
+      },
+      emit: (level: string, category: string, message: string) => sink?.(level, category, message),
+    };
+  }
+
+  const silent = () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() });
+
+  it('writes each line at its own level, in the logger the category names', () => {
+    const tray = silent();
+    const settings = silent();
+    const { addon, emit } = recordingAddon();
+    wireHelperLog(addon, {
+      loggerForCategory: (category) => (category === 'Tray' ? tray : settings),
+    });
+
+    emit('I', 'Tray', 'Popover opened');
+    emit('W', 'Settings', 'Unknown key');
+    emit('E', 'Settings', 'Window failed');
+
+    expect(tray.info).toHaveBeenCalledWith('Popover opened');
+    expect(settings.warn).toHaveBeenCalledWith('Unknown key');
+    expect(settings.error).toHaveBeenCalledWith('Window failed');
+    expect(tray.error).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the manager log when no factory is given', () => {
+    const logger = silent();
+    const { addon, emit } = recordingAddon();
+    wireHelperLog(addon, { logger });
+
+    emit('E', 'Tray', 'Status item failed');
+
+    expect(logger.error).toHaveBeenCalledWith('Status item failed');
+  });
+
+  it('says so when the addon has no sink, rather than failing to load', () => {
+    const logger = silent();
+    expect(() => wireHelperLog({}, { logger, logPrefix: '[MagimailToolbar]' })).not.toThrow();
+    expect(logger.warn).toHaveBeenCalledWith(
+      "[MagimailToolbar] this addon exposes no log sink; the dylib's lines stay on OSLog",
+    );
+  });
+
+  it('warns rather than throwing when the dylib refuses the sink', () => {
+    const logger = silent();
+    wireHelperLog(
+      {
+        setLogSink: () => {
+          throw new Error('The toolbar dylib exports no helper_log_set_sink');
+        },
+      },
+      { logger, logPrefix: '[MagimailToolbar]' },
+    );
+
+    expect(logger.warn).toHaveBeenCalledWith(
+      "[MagimailToolbar] the dylib's diagnostics will not reach this log:",
+      expect.any(Error),
+    );
+  });
+});
+
+describe('NativeToolbarManager.loadAddon', () => {
+  /** A stand-in `.node` that records the sink it is handed. */
+  function fakeAddon(): {
+    addonPath: string;
+    calls: () => number;
+    sink: () => unknown;
+    closed: () => boolean;
+  } {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'magic-toolbar-'));
+    const addonPath = path.join(dir, 'addon.cjs');
+    fs.writeFileSync(
+      addonPath,
+      `
+      const state = (globalThis.__magicToolbar = { calls: 0, sink: undefined, closed: false });
+      module.exports = {
+        init() {},
+        attach() {},
+        detach() {},
+        updateAccounts() {},
+        runCustomization() {},
+        setItemEnabled() {},
+        setLogSink(fn) {
+          state.calls += 1;
+          state.sink = fn;
+        },
+        closeLogSink() {
+          state.closed = true;
+        },
+      };
+      `,
+    );
+    const state = () =>
+      (
+        globalThis as unknown as {
+          __magicToolbar: { calls: number; sink: unknown; closed: boolean };
+        }
+      ).__magicToolbar;
+    return {
+      addonPath,
+      calls: () => state().calls,
+      sink: () => state().sink,
+      closed: () => state().closed,
+    };
+  }
+
+  it('wires the dylib log sink, once, however often the addon is loaded', () => {
+    const { addonPath, calls, sink, closed } = fakeAddon();
+    const manager = new NativeToolbarManager({ addonPaths: [addonPath], dylibPaths: [addonPath] });
+
+    manager.loadAddon();
+    const addon = manager.loadAddon();
+    closeHelperLog(addon, { logger: console });
+
+    expect(calls()).toBe(1);
+    expect(typeof sink()).toBe('function');
+    expect(closed()).toBe(true);
+  });
+});
+
+describe('closeHelperLog', () => {
+  it('closes the sink once the surfaces have torn down', () => {
+    const closeLogSink = vi.fn();
+    closeHelperLog({ closeLogSink }, { logger: console });
+
+    expect(closeLogSink).toHaveBeenCalledTimes(1);
+  });
+
+  it('does nothing when the addon has no close, rather than failing the quit', () => {
+    expect(() => closeHelperLog({}, { logger: console })).not.toThrow();
+  });
+
+  it('warns rather than throwing, so the app still quits', () => {
+    const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const err = new Error('handle already released');
+    closeHelperLog(
+      {
+        closeLogSink: () => {
+          throw err;
+        },
+      },
+      { logger, logPrefix: '[MagimailToolbar]' },
+    );
+
+    expect(logger.warn).toHaveBeenCalledWith(
+      '[MagimailToolbar] the log sink did not close cleanly:',
+      err,
+    );
   });
 });

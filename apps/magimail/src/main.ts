@@ -47,7 +47,12 @@ import { buildAppMenu } from './menu.js';
 import { setUiLocale, uiString } from './strings.js';
 import { AccountsManager, asThreadAction, TRIAGE_ACTIONS } from './accounts-manager.js';
 import { updateDockBadge, refreshDockBadge, setDockSettingsStore } from './dock.js';
-import { localCacheKey, pushSettings, setSettingsEventHandler } from './native-addon.js';
+import {
+  closeNativeLog,
+  localCacheKey,
+  pushSettings,
+  setSettingsEventHandler,
+} from './native-addon.js';
 import {
   accountIdFromLink,
   initialThreadFromLink,
@@ -1763,6 +1768,12 @@ if (!hasLock) {
       accountsManager?.persistActiveAccount();
       accountsManager?.suspendAllAccounts();
       accountsManager?.flushAccountSessions();
+    });
+
+    // After the tray teardown above, which is what queues the status item's last line: closing
+    // the sink releases its queue, and those lines still reach `main.log`.
+    app.on('will-quit', () => {
+      closeNativeLog();
     });
   });
 

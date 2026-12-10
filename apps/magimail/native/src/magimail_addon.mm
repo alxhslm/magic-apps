@@ -3,6 +3,7 @@
 #import <dlfcn.h>
 #import <os/log.h>
 #include <memory>
+#include <mutex>
 
 static os_log_t MagimailAddonLog() {
   static os_log_t logger = nil;
@@ -34,6 +35,9 @@ typedef void (*TrayVerificationCodeFn)(const char*);
 typedef void (*TrayDestroyFn)(void);
 typedef void (*FocusSetCallbackFn)(void (*)(void));
 typedef void (*FocusWatchFn)(const char*);
+typedef void (*LogSinkFn)(const char*, const char*, const char*);
+typedef void (*SetLogSinkFn)(LogSinkFn);
+typedef void (*ClearLogSinkFn)(void);
 typedef void (*SettingsSetCallbackFn)(void (*)(const char*, const char*));
 typedef void (*SettingsShowFn)(const char*);
 typedef void (*SettingsUpdateFn)(const char*);
@@ -58,6 +62,8 @@ static TrayVerificationCodeFn fn_tray_verification_code = nullptr;
 static TrayDestroyFn fn_tray_destroy = nullptr;
 static FocusSetCallbackFn fn_focus_set_callback = nullptr;
 static FocusWatchFn fn_focus_watch = nullptr;
+static SetLogSinkFn fn_set_log_sink = nullptr;
+static ClearLogSinkFn fn_clear_log_sink = nullptr;
 static SettingsSetCallbackFn fn_settings_set_callback = nullptr;
 static SettingsShowFn fn_settings_show = nullptr;
 static SettingsUpdateFn fn_settings_update = nullptr;
@@ -77,6 +83,34 @@ static Napi::ThreadSafeFunction focusTsfn;
 // The Settings window's own events: the edits it posts and the account actions its tabs
 // raise. Separate from the tray's, which are a different surface with different methods.
 static Napi::ThreadSafeFunction settingsTsfn;
+
+// The dylib's `HelperLog` lines. In this process its stderr is Electron's, so without this
+// route a tray or Settings fault leaves nothing in `main.log` to attach to a report.
+static Napi::ThreadSafeFunction logTsfn;
+
+// Held while the handle is read or released. `CloseLogSink` finishes the handle on quit, and
+// a line arriving at that moment would otherwise call into one that no longer exists.
+static std::mutex logMutex;
+static bool logClosed = false;
+
+// `NonBlockingCall` rather than the `BlockingCall` the surfaces use: a log line must never
+// hold the thread up, and AppKit draws on the same one, so this hands the line to the event
+// loop and returns. The queue is unbounded, so a stalled loop delays a line rather than
+// dropping it.
+static void helperLogBridge(const char* level, const char* category, const char* message) {
+  std::lock_guard<std::mutex> held(logMutex);
+  if (logClosed || !logTsfn) return;
+  std::string l(level);
+  std::string c(category);
+  std::string m(message);
+  logTsfn.NonBlockingCall([l, c, m](Napi::Env env, Napi::Function jsCallback) {
+    jsCallback.Call({
+      Napi::String::New(env, l),
+      Napi::String::New(env, c),
+      Napi::String::New(env, m),
+    });
+  });
+}
 
 static void focusChangedBridge() {
   if (focusTsfn) {
@@ -157,6 +191,8 @@ static bool loadDylib(Napi::Env env, const std::string& path) {
   fn_tray_destroy = (TrayDestroyFn)dlsym(dylibHandle, "tray_destroy");
   fn_focus_set_callback = (FocusSetCallbackFn)dlsym(dylibHandle, "focus_set_callback");
   fn_focus_watch = (FocusWatchFn)dlsym(dylibHandle, "focus_watch");
+  fn_set_log_sink = (SetLogSinkFn)dlsym(dylibHandle, "helper_log_set_sink");
+  fn_clear_log_sink = (ClearLogSinkFn)dlsym(dylibHandle, "helper_log_clear_sink");
   fn_settings_set_callback =
     (SettingsSetCallbackFn)dlsym(dylibHandle, "settings_set_callback");
   fn_settings_show = (SettingsShowFn)dlsym(dylibHandle, "settings_show");
@@ -875,6 +911,51 @@ static Napi::Value FocusWatch(const Napi::CallbackInfo& info) {
   return env.Undefined();
 }
 
+// JS: setLogSink(callback: (level, category, message) => void)
+static Napi::Value SetLogSink(const Napi::CallbackInfo& info) {
+  Napi::Env env = info.Env();
+
+  if (info.Length() < 1 || !info[0].IsFunction()) {
+    Napi::TypeError::New(env, "Expected (callback: function)").ThrowAsJavaScriptException();
+    return env.Undefined();
+  }
+
+  std::lock_guard<std::mutex> held(logMutex);
+
+  // One slot: a second registration would leave the first ThreadSafeFunction unreleased.
+  if (logTsfn) return env.Undefined();
+
+  if (!fn_set_log_sink) {
+    Napi::Error::New(env, "The toolbar dylib exports no helper_log_set_sink")
+      .ThrowAsJavaScriptException();
+    return env.Undefined();
+  }
+
+  logTsfn = Napi::ThreadSafeFunction::New(
+    env, info[0].As<Napi::Function>(), "MagimailHelperLog", 0, 1);
+
+  fn_set_log_sink(helperLogBridge);
+
+  return env.Undefined();
+}
+
+// JS: closeLogSink()
+//
+// Called on quit, once the surfaces have been told to tear down. The dylib stops queueing
+// first; then the queue is released, which still delivers the lines already in it. Releasing
+// takes the thread count to zero, so the handle is finished afterwards, and `logClosed` is
+// what keeps a late line from reaching it.
+static Napi::Value CloseLogSink(const Napi::CallbackInfo& info) {
+  std::lock_guard<std::mutex> held(logMutex);
+  if (logClosed || !logTsfn) return info.Env().Undefined();
+
+  logClosed = true;
+  if (fn_clear_log_sink) fn_clear_log_sink();
+  logTsfn.Release();
+
+  return info.Env().Undefined();
+}
+
 static bool trayJson(Napi::Env env, const Napi::CallbackInfo& info, std::string& json) {
   if (info.Length() < 1 || !info[0].IsString()) {
     Napi::TypeError::New(env, "Expected (json: string)").ThrowAsJavaScriptException();
@@ -933,6 +1014,8 @@ static Napi::Object InitModule(Napi::Env env, Napi::Object exports) {
   exports.Set("settingsUpdate", Napi::Function::New(env, SettingsUpdate));
   exports.Set("setFocusCallback", Napi::Function::New(env, SetFocusCallback));
   exports.Set("focusWatch", Napi::Function::New(env, FocusWatch));
+  exports.Set("setLogSink", Napi::Function::New(env, SetLogSink));
+  exports.Set("closeLogSink", Napi::Function::New(env, CloseLogSink));
   exports.Set("showSharingPicker", Napi::Function::New(env, ShowSharingPicker));
   exports.Set("reloadWidgets", Napi::Function::New(env, ReloadWidgets));
   exports.Set("hasApplicationForUrl", Napi::Function::New(env, HasApplicationForUrl));
