@@ -35,6 +35,8 @@ const settingsStore = {
   loadSettings: mockLoadSettings,
   saveSetting: mockSaveSetting,
 };
+/** The fallback account reader, injected so the sidebar never touches the accounts file. */
+const noAccountsFallback = (): CalendarAccount[] => [];
 
 describe('SidebarManager', () => {
   let sidebarAttach: ReturnType<typeof vi.fn>;
@@ -89,6 +91,7 @@ describe('SidebarManager', () => {
       () => mockMainWindow,
       () => mockAccountsManager,
       settingsStore,
+      noAccountsFallback,
     );
 
     manager.attach(mockMainWindow);
@@ -105,6 +108,7 @@ describe('SidebarManager', () => {
       () => mockMainWindow,
       () => mockAccountsManager,
       settingsStore,
+      noAccountsFallback,
     );
 
     manager.toggleSidebar();
@@ -130,6 +134,7 @@ describe('SidebarManager', () => {
       () => mockMainWindow,
       () => accountsWithAnimate as unknown as AccountsManager,
       settingsStore,
+      noAccountsFallback,
     );
 
     // Initial state is visible: true. Toggling hides it.
@@ -153,6 +158,7 @@ describe('SidebarManager', () => {
       () => mockMainWindow,
       () => accountsWithWindowAnim as unknown as AccountsManager,
       settingsStore,
+      noAccountsFallback,
     );
 
     manager.toggleSidebar();
@@ -165,6 +171,7 @@ describe('SidebarManager', () => {
       () => mockMainWindow,
       () => mockAccountsManager,
       settingsStore,
+      noAccountsFallback,
     );
 
     // Initial min size with sidebar visible (980 + 340 = 1320)
@@ -184,6 +191,7 @@ describe('SidebarManager', () => {
       () => mockMainWindow,
       () => mockAccountsManager,
       settingsStore,
+      noAccountsFallback,
     );
 
     manager.setTimeframe('week', '2026-10-14');
@@ -204,6 +212,7 @@ describe('SidebarManager', () => {
       () => mockMainWindow,
       () => mockAccountsManager,
       settingsStore,
+      noAccountsFallback,
     );
 
     manager.attach(mockMainWindow);
@@ -216,6 +225,7 @@ describe('SidebarManager', () => {
       () => mockMainWindow,
       () => mockAccountsManager,
       settingsStore,
+      noAccountsFallback,
     );
 
     manager.setTimeframe('week', '2026-11-04', 1);
@@ -240,6 +250,7 @@ describe('SidebarManager', () => {
       () => mockMainWindow,
       () => mockAccountsManager,
       settingsStore,
+      noAccountsFallback,
     );
     manager.setTimeframe('week', '2026-11-04', 1);
 
@@ -258,6 +269,7 @@ describe('SidebarManager', () => {
         () => mockMainWindow,
         () => mockAccountsManager,
         settingsStore,
+        noAccountsFallback,
       );
 
       const accounts: CalendarAccount[] = [
@@ -320,6 +332,7 @@ describe('SidebarManager', () => {
       () => mockMainWindow,
       () => mockAccountsManager,
       settingsStore,
+      noAccountsFallback,
       () => mockCalendarService as unknown as CalendarService,
     );
 
@@ -397,6 +410,7 @@ describe('SidebarManager', () => {
       () => mockMainWindow,
       () => mockAccountsManager,
       settingsStore,
+      noAccountsFallback,
     );
 
     manager.setTransparency(false, false);
@@ -417,6 +431,7 @@ describe('SidebarManager', () => {
       () => mockMainWindow,
       () => mockAccountsManager,
       settingsStore,
+      noAccountsFallback,
     );
 
     const account: CalendarAccount = {
@@ -483,6 +498,7 @@ describe('SidebarManager', () => {
       () => mockMainWindow,
       () => mockAccountsManager,
       settingsStore,
+      noAccountsFallback,
     );
     mockLoadSettings.mockReturnValue({
       sidebarVisible: true,
@@ -511,6 +527,7 @@ describe('SidebarManager', () => {
       () => mockMainWindow,
       () => mockAccountsManager,
       settingsStore,
+      noAccountsFallback,
     );
     const onFilterChanged = vi.fn();
     manager.onFilterChanged = onFilterChanged;
@@ -532,6 +549,7 @@ describe('SidebarManager', () => {
       () => mockMainWindow,
       () => mockAccountsManager,
       settingsStore,
+      noAccountsFallback,
     );
     const onFilterChanged = vi.fn();
     manager.onFilterChanged = onFilterChanged;
@@ -548,6 +566,7 @@ describe('SidebarManager', () => {
       () => mockMainWindow,
       () => mockAccountsManager,
       settingsStore,
+      noAccountsFallback,
       () => ({ ensureRange, getCachedEvents: () => new Map() }) as unknown as CalendarService,
     );
     manager.updateAccounts([
@@ -575,6 +594,7 @@ describe('SidebarManager', () => {
       () => mockMainWindow,
       () => mockAccountsManager,
       settingsStore,
+      noAccountsFallback,
     );
 
     manager.pushFilterState();
@@ -590,6 +610,7 @@ describe('SidebarManager', () => {
       () => mockMainWindow,
       () => mockAccountsManager,
       settingsStore,
+      noAccountsFallback,
     );
 
     manager.setScrollPosition(9.5, 48, 196, 619, 64);

@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { BaseWindow } from 'electron';
 import { AccountsManager } from '../src/accounts-manager.js';
+import { loadAccounts } from '../src/accounts.js';
 import type { ViewStub } from './native-stubs.js';
 
 const TEST_USER_DATA = vi.hoisted(() => `/tmp/magical-view-mode-${process.pid}-${Date.now()}`);
@@ -109,7 +110,7 @@ describe('Calendar vs Tasks view mode', () => {
   beforeEach(() => {
     constructedViews.length = 0;
     seedTwoAccounts();
-    manager = new AccountsManager(new BaseWindow(), '/preload.js');
+    manager = new AccountsManager(new BaseWindow(), '/preload.js', loadAccounts);
     view = viewFor('persist:magical_personal')!;
     wireScripts(view);
   });

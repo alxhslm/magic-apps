@@ -52,7 +52,7 @@ import {
   type EventLinkAction,
 } from './event-links.js';
 import type { MagicalSettings } from './settings-store.js';
-import { loadAccounts, type CalendarAccount } from './accounts.js';
+import type { CalendarAccount } from './accounts.js';
 import {
   calendarAlertKey,
   pollableCalendarIds,
@@ -2037,7 +2037,7 @@ export class CalendarService {
    * installed Zoom.
    */
   public async joinCall(conferenceUrl: string, accountId?: string): Promise<void> {
-    const account = accountId ? loadAccounts().find((a) => a.id === accountId) : undefined;
+    const account = accountId ? this.getAccounts().find((a) => a.id === accountId) : undefined;
     if (!account) {
       // Only a caller that has no account to give, which today is a notification action. The
       // browser profile decides which session the call joins as, so the difference is worth a line.
@@ -2051,7 +2051,7 @@ export class CalendarService {
    * browser and the event account's Chrome/Chromium profile when set.
    */
   public async openExternalLink(url: string, accountId?: string): Promise<void> {
-    const account = accountId ? loadAccounts().find((a) => a.id === accountId) : undefined;
+    const account = accountId ? this.getAccounts().find((a) => a.id === accountId) : undefined;
     await this.openExternalUrl(url, account);
   }
 

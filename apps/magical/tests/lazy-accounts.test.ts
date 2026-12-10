@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { BaseWindow, session } from 'electron';
 import { AccountsManager, SUSPEND_NEVER } from '../src/accounts-manager.js';
+import { loadAccounts } from '../src/accounts.js';
 import { saveSetting } from '../src/settings-store.js';
 
 /** The default `inactiveAccountSuspendMinutes`, in milliseconds. */
@@ -107,7 +108,7 @@ describe('lazy account views in Magical', () => {
     saveSetting('lastActiveAccountId', '');
     win = new BaseWindow();
     win.contentView.children.length = 0;
-    manager = new AccountsManager(win, '/preload.js');
+    manager = new AccountsManager(win, '/preload.js', loadAccounts);
   });
 
   afterEach(() => {
@@ -421,7 +422,7 @@ describe('rebuilding an account view', () => {
     saveSetting('lastActiveAccountId', '');
     win = new BaseWindow();
     win.contentView.children.length = 0;
-    manager = new AccountsManager(win, '/preload.js');
+    manager = new AccountsManager(win, '/preload.js', loadAccounts);
   });
 
   afterEach(() => {

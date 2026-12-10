@@ -7,7 +7,6 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest';
 import fs from 'node:fs';
-import path from 'node:path';
 import { BaseWindow, session } from 'electron';
 import { AccountsManager } from '../src/accounts-manager.js';
 import { loadSettings, saveSetting } from '../src/settings-store.js';
@@ -71,26 +70,11 @@ vi.mock('electron', async () => {
 const ACCOUNT_A = 'account_a';
 const ACCOUNT_B = 'account_b';
 
-function seedTwoAccounts(): void {
-  fs.mkdirSync(TEST_USER_DATA, { recursive: true });
-  fs.writeFileSync(
-    path.join(TEST_USER_DATA, 'accounts.json'),
-    JSON.stringify([
-      {
-        id: ACCOUNT_A,
-        name: 'Personal',
-        partition: 'persist:magical_personal',
-        color: '#a855f7',
-      },
-      {
-        id: ACCOUNT_B,
-        name: 'Work',
-        partition: 'persist:magical_work',
-        color: '#3b82f6',
-      },
-    ]),
-  );
-}
+/** The two accounts the manager is built against, injected so it never reads the file. */
+const twoAccounts = (): CalendarAccount[] => [
+  { id: ACCOUNT_A, name: 'Personal', partition: 'persist:magical_personal', color: '#a855f7' },
+  { id: ACCOUNT_B, name: 'Work', partition: 'persist:magical_work', color: '#3b82f6' },
+];
 
 /** The view the manager built for a partition, or undefined if it never built one. */
 function viewFor(partition: string): MockView | undefined {
@@ -113,13 +97,12 @@ describe('AccountsManager in Magical', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     constructedViews.length = 0;
-    seedTwoAccounts();
     // Every test starts from "nothing remembered", so one test's choice is not the
     // next one's cold-start answer.
     saveSetting('lastActiveAccountId', '');
     win = new BaseWindow();
     win.contentView.children.length = 0;
-    manager = new AccountsManager(win, '/preload.js');
+    manager = new AccountsManager(win, '/preload.js', twoAccounts);
   });
 
   afterEach(() => {
@@ -417,7 +400,7 @@ describe('AccountsManager in Magical', () => {
 
     it('builds the launch-linked account, not the first in the list', () => {
       constructedViews.length = 0;
-      const linked = new AccountsManager(new BaseWindow(), '/preload.js', {
+      const linked = new AccountsManager(new BaseWindow(), '/preload.js', twoAccounts, {
         initialAccountId: ACCOUNT_B,
       });
 
@@ -431,7 +414,7 @@ describe('AccountsManager in Magical', () => {
       saveSetting('lastActiveAccountId', ACCOUNT_B);
       constructedViews.length = 0;
 
-      const restored = new AccountsManager(new BaseWindow(), '/preload.js');
+      const restored = new AccountsManager(new BaseWindow(), '/preload.js', twoAccounts);
 
       expect(restored.getActiveAccountId()).toBe(ACCOUNT_B);
       expect(constructedViews).toHaveLength(1);
@@ -440,7 +423,7 @@ describe('AccountsManager in Magical', () => {
 
     it('falls back to the first account when the link names one that is gone', () => {
       constructedViews.length = 0;
-      const linked = new AccountsManager(new BaseWindow(), '/preload.js', {
+      const linked = new AccountsManager(new BaseWindow(), '/preload.js', twoAccounts, {
         initialAccountId: 'account_removed',
       });
 
