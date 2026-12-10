@@ -4,6 +4,7 @@ import {
   setFocusFilter,
   onFocusFilterChanged,
   clearFocusFilterListeners,
+  focusFilterFromFile,
   isAccountMutedByFocus,
   isAccountExcludedByFocus,
   isAccountDisabledByFocus,
@@ -91,5 +92,52 @@ describe('FocusFilterManager', () => {
     unsubscribe();
     setFocusFilter({ activeAccountIds: ['acc3'], disableExcludedAccounts: false });
     expect(events.length).toBe(2);
+  });
+});
+
+describe('focusFilterFromFile', () => {
+  it('reads the two keys the extension writes', () => {
+    expect(
+      focusFilterFromFile({ activeAccountIds: ['acc_work'], disableExcludedAccounts: true }, [
+        'acc_work',
+      ]),
+    ).toEqual({ activeAccountIds: ['acc_work'], disableExcludedAccounts: true });
+  });
+
+  it('treats a missing file as no filter', () => {
+    expect(focusFilterFromFile(null, ['acc_work'])).toBeNull();
+  });
+
+  it('drops an account that has gone', () => {
+    expect(
+      focusFilterFromFile(
+        { activeAccountIds: ['acc_work', 'acc_gone'], disableExcludedAccounts: false },
+        ['acc_work'],
+      ),
+    ).toEqual({ activeAccountIds: ['acc_work'], disableExcludedAccounts: false });
+  });
+
+  it('leaves no filter when the only account named has gone', () => {
+    // Nothing left to point at: the filter must stop muting every account that remains
+    // rather than locking the user out with no explanation.
+    expect(
+      focusFilterFromFile({ activeAccountIds: ['acc_gone'], disableExcludedAccounts: true }, [
+        'acc_work',
+      ]),
+    ).toBeNull();
+  });
+
+  it('prunes nothing before the accounts are known', () => {
+    expect(
+      focusFilterFromFile({ activeAccountIds: ['acc_work'], disableExcludedAccounts: false }, []),
+    ).toEqual({ activeAccountIds: ['acc_work'], disableExcludedAccounts: false });
+  });
+
+  it('ignores an account id that is not a string', () => {
+    expect(
+      focusFilterFromFile({ activeAccountIds: ['acc_work', 7], disableExcludedAccounts: false }, [
+        'acc_work',
+      ]),
+    ).toEqual({ activeAccountIds: ['acc_work'], disableExcludedAccounts: false });
   });
 });

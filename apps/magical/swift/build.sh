@@ -14,9 +14,8 @@
 # `Contents/MacOS/MagicalHelper` is in `mac.signIgnore` so electron-builder does
 # not sign it back to the default.
 #
-# The helper also carries the App Group entitlement, so it can read
-# focus-filter.json out of the group container the App Intents extension writes
-# to. Helper.entitlements.in holds it; the team comes from the certificate.
+# The helper carries no entitlements: the App Group is only needed to read
+# focus-filter.json, and the app reads that itself.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -64,17 +63,6 @@ APP_ID="$(node -p "require('$SCRIPT_DIR/../electron-builder.json').appId")"
 IDENTITY="$(resolve_signing_identity "${MAGICAL_SIGN_IDENTITY:-}")"
 assert_signing_identity "$IDENTITY" "the Magical helper" "notification permissions will reset on every rebuild"
 
-# The helper reads focus-filter.json out of the App Group container. The team
-# comes from the certificate, the same as the app and its extensions, so the
-# group it claims is one its signature can actually back.
-TEAM_ID="$(resolve_team_id "$IDENTITY")"
-ENTITLEMENTS="$SCRIPT_DIR/.build/generated/helper.entitlements.plist"
-prepare_entitlements "$SCRIPT_DIR/Helper.entitlements.in" "$ENTITLEMENTS" "$TEAM_ID"
-
-if [ -n "$TEAM_ID" ]; then
-    sign_hardened "$IDENTITY" "$BIN" --identifier "$APP_ID" --entitlements "$ENTITLEMENTS"
-else
-    sign_hardened "$IDENTITY" "$BIN" --identifier "$APP_ID"
-fi
+sign_hardened "$IDENTITY" "$BIN" --identifier "$APP_ID"
 
 echo "Built $BIN (signed with: $IDENTITY, identifier: $APP_ID)"

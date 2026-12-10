@@ -2,8 +2,8 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import {
   clearFocusFilterListeners,
   getActiveFocusFilter,
+  focusFilterFromFile,
   getSilencedCalendars,
-  handleFocusFilterEvent,
   isAccountDisabledByFocus,
   isAccountSilencedByFocus,
   isCalendarSilencedByFocus,
@@ -147,41 +147,82 @@ describe('an allow-list', () => {
   });
 });
 
-describe('the helper event', () => {
-  it('leaves other methods alone', () => {
-    expect(handleFocusFilterEvent('tray.openApp', {})).toBe(false);
-  });
-
-  it('applies what the helper forwards, and ignores anything that is not a string key', () => {
-    const handled = handleFocusFilterEvent('focusFilter.changed', {
-      activeAccounts: ['account_work'],
-      activeCalendars: ['account_work|me@work.com', 42],
-      preventAccess: true,
-    });
-
-    expect(handled).toBe(true);
-    expect(getActiveFocusFilter()).toEqual({
+describe('what the extension writes', () => {
+  it('reads the keys it writes, and ignores anything that is not a string', () => {
+    expect(
+      focusFilterFromFile(
+        {
+          activeAccounts: ['account_work'],
+          activeCalendars: ['account_work|me@work.com', 42],
+          preventAccess: true,
+        },
+        ['account_work'],
+      ),
+    ).toEqual({
       activeAccounts: ['account_work'],
       activeCalendars: ['account_work|me@work.com'],
       preventAccess: true,
-      isFilterActive: true,
     });
+  });
+
+  it('treats a missing file as no filter', () => {
+    expect(focusFilterFromFile(null, ['account_work'])).toBeNull();
+  });
+
+  it('treats both lists empty as no filter rather than silence everywhere', () => {
+    expect(
+      focusFilterFromFile({ activeAccounts: [], activeCalendars: [] }, ['account_work']),
+    ).toBeNull();
+  });
+
+  it('drops the account and calendar entries of an account that has gone', () => {
+    expect(
+      focusFilterFromFile(
+        {
+          activeAccounts: ['account_work', 'account_gone'],
+          activeCalendars: ['account_work|me@work.com', 'account_gone|me@gone.com'],
+          preventAccess: false,
+        },
+        ['account_work'],
+      ),
+    ).toEqual({
+      activeAccounts: ['account_work'],
+      activeCalendars: ['account_work|me@work.com'],
+      preventAccess: false,
+    });
+  });
+
+  it('leaves no filter when the only account named has gone', () => {
+    // Nothing left to point at: the filter must stop silencing every account that remains
+    // rather than locking the user out with no explanation.
+    expect(
+      focusFilterFromFile(
+        { activeAccounts: ['account_gone'], activeCalendars: ['account_gone|me@gone.com'] },
+        ['account_work'],
+      ),
+    ).toBeNull();
+  });
+
+  it('prunes nothing before the accounts are known', () => {
+    expect(
+      focusFilterFromFile({ activeAccounts: ['account_work'], activeCalendars: [] }, []),
+    ).toEqual({ activeAccounts: ['account_work'], activeCalendars: [], preventAccess: false });
   });
 
   it('tells listeners, so the Dock badge is redrawn without waiting for a poll', () => {
     const seen: (string[] | null)[] = [];
     onFocusFilterChanged((filter) => seen.push(filter?.activeCalendars ?? null));
 
-    handleFocusFilterEvent('focusFilter.changed', {
-      activeAccounts: ['account_work'],
-      activeCalendars: ['account_work|me@work.com'],
-      preventAccess: false,
-    });
-    handleFocusFilterEvent('focusFilter.changed', {
-      activeAccounts: [],
-      activeCalendars: [],
-      preventAccess: false,
-    });
+    setFocusFilter(
+      focusFilterFromFile(
+        {
+          activeAccounts: ['account_work'],
+          activeCalendars: ['account_work|me@work.com'],
+        },
+        ['account_work'],
+      ),
+    );
+    setFocusFilter(focusFilterFromFile({ activeAccounts: [], activeCalendars: [] }, []));
 
     expect(seen).toEqual([['account_work|me@work.com'], null]);
   });

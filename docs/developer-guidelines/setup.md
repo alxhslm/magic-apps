@@ -31,14 +31,13 @@ identity. See [Build the Swift helper](#build-the-swift-helper).
 
 ## Build the Swift helper
 
-The helper executable is `MagimailHelper`, the child process behind the Settings window and the Focus
-filter state:
+The helper executable is `MagimailHelper`, the child process behind the Settings window:
 
 ```bash
 pnpm --filter magimail run build:swift
 # or: cd apps/magimail/swift && ./build.sh release
 ```
 
-Use the script rather than a bare `swift build`. It signs the binary as the app, which is what lets it
-read the App Group. Widget reloads need an installed bundle, so under `pnpm run dev` they are skipped.
-See [`../magimail/notifications.md`](../magimail/notifications.md).
+Use the script rather than a bare `swift build`. It signs the binary as the app, which is the bundle
+identity a banner needs. Widget reloads need an installed bundle, so under `pnpm run dev` they are
+skipped. See [`../magimail/notifications.md`](../magimail/notifications.md).

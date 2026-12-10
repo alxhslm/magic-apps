@@ -30,6 +30,8 @@ typedef void (*TraySetCallbackFn)(void (*)(const char*, const char*));
 typedef void (*TrayCreateFn)(void);
 typedef void (*TrayUpdateFn)(const char*);
 typedef void (*TrayDestroyFn)(void);
+typedef void (*FocusSetCallbackFn)(void (*)(void));
+typedef void (*FocusWatchFn)(const char*);
 
 static SetCallbackFn fn_set_callback = nullptr;
 static AttachFn fn_attach = nullptr;
@@ -56,6 +58,8 @@ static TraySetCallbackFn fn_tray_set_callback = nullptr;
 static TrayCreateFn fn_tray_create = nullptr;
 static TrayUpdateFn fn_tray_update = nullptr;
 static TrayDestroyFn fn_tray_destroy = nullptr;
+static FocusSetCallbackFn fn_focus_set_callback = nullptr;
+static FocusWatchFn fn_focus_watch = nullptr;
 static void* dylibHandle = nullptr;
 
 // JavaScript callback reference (called from Swift via C bridge)
@@ -64,6 +68,18 @@ static Napi::ThreadSafeFunction tsfn;
 // The status item's own events, kept off `tsfn` so a toolbar action handler and a tray
 // handler are separate registrations rather than one function that inspects the name.
 static Napi::ThreadSafeFunction trayTsfn;
+
+// The App Intents extension's notification, kept off both of the above because it carries
+// no method and no params: it says the filter file may have changed, nothing more.
+static Napi::ThreadSafeFunction focusTsfn;
+
+static void focusChangedBridge() {
+  if (focusTsfn) {
+    focusTsfn.BlockingCall([](Napi::Env env, Napi::Function jsCallback) {
+      jsCallback.Call({});
+    });
+  }
+}
 
 static void trayEventBridge(const char* method, const char* paramsJson) {
   if (trayTsfn) {
@@ -128,9 +144,14 @@ static bool loadDylib(Napi::Env env, const std::string& path) {
   fn_tray_create = (TrayCreateFn)dlsym(dylibHandle, "tray_create");
   fn_tray_update = (TrayUpdateFn)dlsym(dylibHandle, "tray_update");
   fn_tray_destroy = (TrayDestroyFn)dlsym(dylibHandle, "tray_destroy");
+  fn_focus_set_callback = (FocusSetCallbackFn)dlsym(dylibHandle, "focus_set_callback");
+  fn_focus_watch = (FocusWatchFn)dlsym(dylibHandle, "focus_watch");
 
+  // The Focus symbols are required rather than optional: a dylib without them loads and
+  // then silently never updates the filter, which looks like a Focus that does nothing.
   if (!fn_set_callback || !fn_attach || !fn_detach || !fn_update_accounts ||
-      !fn_tray_set_callback || !fn_tray_create || !fn_tray_update || !fn_tray_destroy) {
+      !fn_tray_set_callback || !fn_tray_create || !fn_tray_update || !fn_tray_destroy ||
+      !fn_focus_set_callback || !fn_focus_watch) {
     Napi::Error::New(env, "Missing symbols in Magical toolbar dylib").ThrowAsJavaScriptException();
     dlclose(dylibHandle);
     dylibHandle = nullptr;
@@ -525,6 +546,38 @@ static Napi::Value TrayDestroy(const Napi::CallbackInfo& info) {
   return info.Env().Undefined();
 }
 
+// JS: setFocusCallback(callback: () => void)
+static Napi::Value SetFocusCallback(const Napi::CallbackInfo& info) {
+  Napi::Env env = info.Env();
+
+  if (info.Length() < 1 || !info[0].IsFunction()) {
+    Napi::TypeError::New(env, "Expected (callback: function)").ThrowAsJavaScriptException();
+    return env.Undefined();
+  }
+
+  if (focusTsfn) return env.Undefined();
+
+  focusTsfn = Napi::ThreadSafeFunction::New(
+    env, info[0].As<Napi::Function>(), "MagicalFocusChanged", 0, 1);
+
+  if (fn_focus_set_callback) fn_focus_set_callback(focusChangedBridge);
+
+  return env.Undefined();
+}
+
+// JS: focusWatch(notificationName: string)
+static Napi::Value FocusWatch(const Napi::CallbackInfo& info) {
+  Napi::Env env = info.Env();
+  if (info.Length() < 1 || !info[0].IsString()) {
+    Napi::TypeError::New(env, "Expected (notificationName: string)").ThrowAsJavaScriptException();
+    return env.Undefined();
+  }
+
+  std::string name = info[0].As<Napi::String>().Utf8Value();
+  if (fn_focus_watch) fn_focus_watch(name.c_str());
+  return env.Undefined();
+}
+
 Napi::Object InitAll(Napi::Env env, Napi::Object exports) {
   exports.Set("init", Napi::Function::New(env, Init));
   exports.Set("attach", Napi::Function::New(env, Attach));
@@ -552,6 +605,8 @@ Napi::Object InitAll(Napi::Env env, Napi::Object exports) {
   exports.Set("trayCreate", Napi::Function::New(env, TrayCreate));
   exports.Set("trayUpdate", Napi::Function::New(env, TrayUpdate));
   exports.Set("trayDestroy", Napi::Function::New(env, TrayDestroy));
+  exports.Set("setFocusCallback", Napi::Function::New(env, SetFocusCallback));
+  exports.Set("focusWatch", Napi::Function::New(env, FocusWatch));
   return exports;
 }
 

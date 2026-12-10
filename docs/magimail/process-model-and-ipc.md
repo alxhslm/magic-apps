@@ -183,15 +183,15 @@ sequenceDiagram
     participant Sys as System Settings / Focus
     participant Ext as MagimailAppIntents.appex
     participant DNC as DistributedNotificationCenter
-    participant Helper as MagimailHelper (Swift)
+    participant Addon as Native addon (in-process)
     participant Main as Electron Main
 
     Sys->>Ext: perform() on Focus change
     Ext->>Ext: write focus-filter.json (atomic)
     Ext->>DNC: post com.alexhaslam.magimail.focusFilterChanged
-    DNC->>Helper: observer fires (name only)
-    Helper->>Helper: re-read focus-filter.json
-    Helper->>Main: focusFilter.changed (JSON-RPC over stdio)
+    DNC->>Addon: observer fires (name only)
+    Addon->>Main: focus_watch callback
+    Main->>Main: re-read focus-filter.json
     Main->>Main: setFocusFilter() - silence excluded accounts, dim them in the switcher
 ```
 
@@ -212,12 +212,14 @@ Three things here are easy to get wrong, and getting any of them wrong fails sil
 
 The extension is sandboxed and the app is not, so it reaches the focus state through the App Group
 container. The appex keeps its signature through packaging only because it is listed in `signIgnore`;
-see [`../shared/building-and-signing.md`](../shared/building-and-signing.md). The Swift helper is
-entitled for the same group and reads `focus-filter.json` from there.
+see [`../shared/building-and-signing.md`](../shared/building-and-signing.md). The app is entitled for
+the same group, which is what lets it read `focus-filter.json` and `accounts.json` from there.
 
-Settings changes travel the other way as `focusFilter.set`, and the renderer reads the current state
-over `FOCUS_FILTER_GET` / `FOCUS_FILTER_SET`. [`focus-filters.md`](focus-filters.md) covers what the
-app does with the filter: which surfaces drop an excluded account, and which only dim it.
+Node cannot observe `DistributedNotificationCenter`, so the observer lives in the addon's Swift
+dylib and calls back into JavaScript through a `ThreadSafeFunction`, the same route the status item's
+events take. The callback carries nothing: it says the file may have changed. [`focus-filters.md`](focus-filters.md)
+covers what the app does with the filter: which surfaces drop an excluded account, and which only dim
+it.
 
 ## Fault tolerance and lifecycle
 

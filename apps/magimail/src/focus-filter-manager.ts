@@ -1,6 +1,23 @@
+import * as path from 'node:path';
+
+import { app } from 'electron';
+
+import { isDemoMode, readFocusFilterFile, watchFocusFilterNotification } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
 
+import { focusNotificationSource } from './native-addon.js';
+import { appGroupContainerPath } from './native-widgets.js';
+
 const log = createLogger('FocusFilter');
+
+/**
+ * The name `MagimailAppIntents.appex` posts after it rewrites `focus-filter.json`.
+ *
+ * It carries no payload: a sandboxed process cannot deliver a `userInfo` dictionary over
+ * `DistributedNotificationCenter`, so the name is the whole signal and the file is the
+ * state.
+ */
+const FOCUS_NOTIFICATION = 'com.alexhaslam.magimail.focusFilterChanged';
 
 export interface FocusFilterState {
   activeAccountIds: string[];
@@ -20,6 +37,95 @@ export type FocusFilterChangeCallback = (filter: FocusFilterState | null) => voi
 
 let currentFilter: FocusFilterState | null = null;
 const listeners = new Set<FocusFilterChangeCallback>();
+
+/**
+ * Where the extension may have written the filter, most specific first.
+ *
+ * The App Group container is where it writes now, and is null on an unsigned build and in
+ * a demo, since the container is keyed to the bundle rather than to `--profile`. The
+ * userData copy is the pre-group location, read so an existing filter survives the
+ * upgrade, and it is also what a demo and a custom profile fall back to.
+ */
+function focusFilterPaths(): (string | null)[] {
+  // The container is shared whatever profile is in use, so a demo that read it would pick
+  // up the real install's filter. `appGroupContainerPath` gates that too; the check is here
+  // so this function does not depend on which of the two apps it is in.
+  const group = isDemoMode() ? null : appGroupContainerPath();
+  return [
+    group ? path.join(group, 'focus-filter.json') : null,
+    path.join(app.getPath('userData'), 'focus-filter.json'),
+  ];
+}
+
+/**
+ * Turns the extension's file into the filter the app holds.
+ *
+ * The stored Focus names accounts, and an account removed since leaves an entry pointing
+ * at nothing. A filter naming only that account would mute every account that remains,
+ * with nothing on screen to say why, so entries for accounts this app no longer has are
+ * dropped. An empty `liveAccountIds` is "not known yet" rather than "all removed", and
+ * prunes nothing.
+ */
+export function focusFilterFromFile(
+  json: Record<string, unknown> | null,
+  liveAccountIds: readonly string[],
+): FocusFilterState | null {
+  const named = Array.isArray(json?.activeAccountIds)
+    ? (json.activeAccountIds as unknown[]).filter((id): id is string => typeof id === 'string')
+    : [];
+
+  const live = new Set(liveAccountIds);
+  const kept = live.size > 0 ? named.filter((id) => live.has(id)) : named;
+  if (kept.length !== named.length) {
+    log.info(`Dropped filter entries for ${named.length - kept.length} removed account(s)`);
+  }
+
+  return kept.length > 0
+    ? { activeAccountIds: kept, disableExcludedAccounts: json?.disableExcludedAccounts === true }
+    : null;
+}
+
+/** Whether two filters would silence the same accounts, in the same way. */
+function sameFilter(a: FocusFilterState | null, b: FocusFilterState | null): boolean {
+  if (!a || !b) return a === b;
+  return (
+    a.disableExcludedAccounts === b.disableExcludedAccounts &&
+    a.activeAccountIds.length === b.activeAccountIds.length &&
+    a.activeAccountIds.every((id, index) => id === b.activeAccountIds[index])
+  );
+}
+
+/**
+ * Reads the filter the extension last wrote, prunes it, and applies it.
+ *
+ * A filter matching the one already held is not applied again. `AccountsManager.setFocusFilter`
+ * announces an account change so the menu, the tray and the badge redraw, and that announcement
+ * arrives back here through `onAccountsChanged`; without this guard the two would call each other
+ * until the stack ran out.
+ */
+export function reloadFocusFilter(liveAccountIds: readonly string[]): void {
+  const next = focusFilterFromFile(readFocusFilterFile(focusFilterPaths()), liveAccountIds);
+  if (sameFilter(next, getActiveFocusFilter())) return;
+  setFocusFilter(next);
+}
+
+/**
+ * Reads the filter now, then again whenever the extension says it has rewritten it.
+ *
+ * Reading before watching would miss a Focus that changed in between, and watching before
+ * reading would trust a notification for a file the app has not seen; the read is
+ * idempotent, so watching first and reading second is the order with no window in it.
+ *
+ * Called once at launch. `getLiveAccountIds` is a callback because the account list is not
+ * final when this runs and changes afterwards.
+ */
+export function startFocusFilterWatcher(getLiveAccountIds: () => readonly string[]): void {
+  const source = focusNotificationSource() ?? {};
+  watchFocusFilterNotification(source, FOCUS_NOTIFICATION, () => {
+    reloadFocusFilter(getLiveAccountIds());
+  });
+  reloadFocusFilter(getLiveAccountIds());
+}
 
 /**
  * Get a copy of the current active Focus Filter, or null if no filter is active.

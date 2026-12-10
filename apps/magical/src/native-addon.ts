@@ -37,6 +37,13 @@ export interface MagicalNativeAddon extends NativeToolbarAddon {
   trayCreate?: () => void;
   trayUpdate?: (json: string) => void;
   trayDestroy?: () => void;
+  /**
+   * The App Intents extension's distributed notification, which Node cannot observe.
+   *
+   * It carries nothing: the callback says the filter file may have changed.
+   */
+  setFocusCallback?: (callback: () => void) => void;
+  focusWatch?: (notificationName: string) => void;
   sidebarSetScrollPosition?: (
     hour: number,
     hourHeight: number,
@@ -126,6 +133,15 @@ export function pushTray(payload: unknown): void {
 
 export function hideTray(): void {
   loadedAddon()?.trayDestroy?.();
+}
+
+/** The addon's Focus notification functions, for `watchFocusFilterNotification`. */
+export function focusNotificationSource(): MagicalNativeAddon | null {
+  try {
+    return loadAddon();
+  } catch {
+    return null;
+  }
 }
 
 /**

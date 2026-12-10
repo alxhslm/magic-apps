@@ -21,7 +21,6 @@ flowchart TD
 
     subgraph Helper["Swift helper (child process)"]
         SettingsWin["Settings window"]
-        FocusState["Focus filter state"]
     end
 
     subgraph Addon["Native N-API addon (in-process)"]
@@ -42,7 +41,7 @@ flowchart TD
     Main <-->|"N-API callbacks"| Addon
     Share -->|"URL scheme through LaunchServices"| Main
     Widgets -->|"App Group snapshot file"| Main
-    Intents -->|"distributed notification and state file"| Helper
+    Intents -->|"distributed notification and state file"| Addon
 ```
 
 ## Process roles
@@ -51,7 +50,7 @@ flowchart TD
 | :----------------- | :-------------------------------- | :-------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------ |
 | Electron main      | Node.js / Electron                | Orchestration, window management, session storage, routing, network pollers | The application                                                                                         |
 | Chromium renderers | Chromium / V8                     | Isolated views for the Google Workspace pages                               | Per partition, [released once the account has been idle](window-lifecycle.md#account-renderer-lifetime) |
-| Swift helper       | Swift / AppKit / SwiftUI          | Settings window and Focus filter state                                      | Child of main, over stdio                                                                               |
+| Swift helper       | Swift / AppKit / SwiftUI          | Settings window                                                             | Child of main, over stdio                                                                               |
 | Native N-API addon | Objective-C++ / C                 | Cocoa window and toolbar controls, share picker, synthesised drag           | In-process with main                                                                                    |
 | Share extension    | Swift app extension               | The system Share Sheet target                                               | Ephemeral, OS-managed                                                                                   |
 | Widget extension   | SwiftUI / WidgetKit               | Desktop and Notification Centre widgets                                     | Ephemeral, `chronod`-managed                                                                            |
@@ -61,9 +60,9 @@ Not every app ships every extension; the shape is shared, the set is not.
 
 ## Swift helper
 
-The helper owns the Settings window and the Focus filter state. Settings is SwiftUI over AppKit, in a
-window that outlives the main one. Focus state is read from the file the App Intents extension writes,
-held across a helper restart, and forwarded to main, which acts on it.
+The helper owns the Settings window: SwiftUI over AppKit, in a window that outlives the app's own. It
+holds no state of its own, so a restart costs nothing but a redraw, and the settings are replayed into
+it on the next spawn. The Focus filter belongs to the app; see [`focus-filters.md`](focus-filters.md).
 
 Main spawns the helper with `child_process.spawn(helperPath, [], { stdio: ['pipe', 'pipe', 'pipe'] })`
 and exchanges newline-delimited JSON on it. Three envelopes carry everything:
@@ -75,7 +74,7 @@ and exchanges newline-delimited JSON on it. Three envelopes carry everything:
   main process tells an event from a response.
 
 Method names are dotted and namespaced by surface, so `settings.show`, `accounts.update` and
-`focusFilter.set` name both the surface and the call. Tray events keep the same dotted names but do
+`calendars.update` name both the surface and the call. Tray events keep the same dotted names but do
 not use this pipe: the item is drawn in-process, so they arrive as addon callbacks.
 
 Two rules keep the pipe intact:
@@ -102,7 +101,9 @@ to it and no call back, so every channel is one of three:
   scheme the app registers, and main handles them in `open-url`.
 - **A distributed notification carrying a name only.** A sandboxed process cannot deliver a
   `userInfo` payload, so the notification says which file changed and the state lives in the file.
-  An App Intents extension writes its decision, then posts the notification the helper is watching.
+  An App Intents extension writes its decision, then posts the notification the app is watching. Node
+  cannot observe that centre, so the observer lives in the addon's Swift dylib and calls back into
+  JavaScript.
 
 ## Extension mechanics both apps share
 
@@ -111,8 +112,8 @@ machinery behind them, all of it shared by every `.appex` in the project.
 
 ### App Group container
 
-The widget snapshot, the focus state and each extension's log live in an App Group container every
-process is entitled for:
+The widget snapshot, the focus state and each extension's log live in an App Group container the app
+and its extensions are entitled for. The Swift helper is not, because nothing in it reads the group:
 
 ```plain text
 ~/Library/Group Containers/<TEAM_ID>.group.com.alexhaslam.<app>/
@@ -152,14 +153,13 @@ addon. When the host app is idle, a 15-minute policy on the widget's timeline re
 
 ### Focus state shares the App Group
 
-The App Intents extension, the Swift helper and the app all reach `accounts.json` and
-`focus-filter.json` through the same App Group container that holds the widget snapshot and the logs.
-The extension holds only `app-sandbox` and the group; the helper is signed with the group entitlement
-so it can read the focus state.
+The App Intents extension and the app both reach `accounts.json` and `focus-filter.json` through the
+same App Group container that holds the widget snapshot and the logs. The extension holds only
+`app-sandbox` and the group; the app carries the group entitlement, and the Swift helper carries none.
 
 A build with no group, such as an ad-hoc build or one signed without a team, falls back to
 Application Support for `accounts.json` and `focus-filter.json`. The extension does not load in that
-case, so nothing writes focus state there, and the app and helper agree on the fallback path.
+case, so nothing writes focus state there.
 
 ### Extension build number
 

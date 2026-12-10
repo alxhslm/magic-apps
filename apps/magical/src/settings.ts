@@ -13,6 +13,7 @@ const CHOOSABLE_BROWSERS = SUPPORTED_BROWSERS.filter((b) => b.id !== 'system').m
   isChromium: b.isChromium === true,
 }));
 import { buildSerializedCalendars } from './calendars.js';
+import { getActiveFocusFilter } from './focus-filter-manager.js';
 import type { AccountsManager } from './accounts-manager.js';
 import type { NormalizedCalendarEvent } from './calendar-decoder.js';
 
@@ -37,6 +38,7 @@ export function openSettingsWindow(
     // `handlesDefaultReader` is not a stored setting: it is Electron's answer to a question the
     // Settings window cannot ask itself, carried in the same push.
     settings: { ...loadSettings(), handlesDefaultReader: holdsDefaultReader() },
+    focusFilter: focusFilterSummary(),
     accounts: accountPayload(accounts, needsSignIn),
     browserProfiles: getAllChromiumProfiles(),
     defaultBrowser: getDefaultBrowser(),
@@ -74,7 +76,30 @@ export function pushCalendarsToSettings(
  *  the View menu's Appearance items write the same value the General tab does. */
 export function pushSettingsToHelper(): void {
   log.info('Pushing settings updates to helper');
-  sendToHelper('settings.update', { settings: loadSettings() });
+  sendToHelper('settings.update', {
+    settings: loadSettings(),
+    focusFilter: focusFilterSummary(),
+  });
+}
+
+/**
+ * The Focus filter as the Settings window reads it out.
+ *
+ * Counts rather than the filter itself: the wording is localised in the helper's String
+ * Catalog, so only the numbers cross the pipe. `accountCount` is of accounts, not
+ * calendars, because an account is the unit the access toggle acts on.
+ */
+function focusFilterSummary(): {
+  isActive: boolean;
+  accountCount: number;
+  preventAccess: boolean;
+} {
+  const filter = getActiveFocusFilter();
+  return {
+    isActive: filter !== null,
+    accountCount: filter?.activeAccounts.length ?? 0,
+    preventAccess: filter?.preventAccess ?? false,
+  };
 }
 
 /**

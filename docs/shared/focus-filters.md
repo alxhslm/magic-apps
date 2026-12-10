@@ -8,31 +8,36 @@ table is in [`../magimail/focus-filters.md`](../magimail/focus-filters.md) for M
 
 ## How the filter reaches the app
 
-Three processes, because no one of them can do all three jobs. Only an ExtensionKit bundle is
-enumerated by the AppIntents runtime, so only the `.appex` can vend the filter, and it is sandboxed
-and cannot call into anything. The Swift helper draws Settings and holds the filter state; the addon
-draws the popover. Electron owns the window, the Dock badge and the banners.
+The app does every job but one. Only an ExtensionKit bundle is enumerated by the AppIntents runtime,
+so only the `.appex` can vend the filter, and it is sandboxed and cannot call into anything. The
+window, the Dock badge, the banners and the menu bar popover are all the app's.
 
 ```mermaid
 sequenceDiagram
     participant Focus as macOS Focus
     participant Ext as AppIntents.appex
-    participant Helper as Swift helper
     participant Main as Electron Main
 
     Focus->>Ext: perform() on every Focus transition
     Ext->>Ext: write focus-filter.json (atomic)
-    Ext-->>Helper: com.alexhaslam.<app>.focusFilterChanged
-    Helper->>Helper: re-read focus-filter.json
-    Helper->>Helper: apply the filter
-    Helper-->>Main: focusFilter.changed
-    Main->>Main: update its own surfaces
+    Ext-->>Main: com.alexhaslam.<app>.focusFilterChanged
+    Main->>Main: re-read focus-filter.json
+    Main->>Main: apply the filter
 ```
 
 The notification says _when_ and the file says _what_. Both halves are needed: a distributed
-notification carries no payload worth trusting, and a helper that has just restarted has no
-notification to have missed. The helper's setup path reads the file at launch for exactly that reason,
-so a Focus that was already on when the helper came back is still applied.
+notification carries no payload worth trusting, and an app that has just started has no notification
+to have missed. The file is read at launch for exactly that reason, so a Focus that was already on
+when the app started is still applied.
+
+**The filter is read where it is acted on.** It decides whether to post a banner, what the Dock badge
+counts and what the popover lists, so a reader anywhere else is a second copy behind a pipe, and one
+that has not re-read yet hands over a filter that is already stale.
+
+Two surfaces cannot read the file for themselves. The menu bar popover is SwiftUI in the native addon,
+and a widget is a `.appex` that `chronod` launches whenever it likes. The silenced set is resolved
+once and sent to both: in `tray.update` for the popover, and in the snapshot the widget extension
+reads. Neither holds the predicate.
 
 The notification carries no payload because a sandboxed process cannot deliver a `userInfo` dictionary
 over `DistributedNotificationCenter`; it is dropped without error. The name alone is the signal, and the
@@ -49,12 +54,12 @@ Electron and holds no Swift intent types. With the appex as the only declaration
 and ship the intent in each binary; an Electron host cannot.
 
 A banner is not silenced by matching the notification's `content.filterCriteria` against an
-`appContext` predicate. Main checks the forwarded filter before it posts, so the predicate could only
+`appContext` predicate. The filter is checked before a banner is posted, so the predicate could only
 agree or be out of date. See [`notifications.md`](notifications.md).
 
 The extension is sandboxed and holds only `app-sandbox` and the App Group. `accounts.json` and
-`focus-filter.json` live in the App Group container, and the Swift helper is entitled for the same
-group so it can read `focus-filter.json` there. The packaging and signing rules are in
+`focus-filter.json` live in the App Group container, and the app is entitled for the same group, which
+is what lets it read both. The packaging and signing rules are in
 [`building-and-signing.md`](building-and-signing.md) and
 [`process-model-and-ipc.md`](process-model-and-ipc.md).
 
@@ -121,9 +126,9 @@ curating, so a new calendar there stays quiet until they say otherwise.
 An account that has been removed takes its entries out of the filter. The picker offers what
 `accounts.json` holds, so an id left in the stored Focus points at nothing — and because the account
 list is an allow-list, a filter that named only that account would otherwise silence every account
-that remains, which is the lock-out the surfaces are never supposed to produce. The helper drops the
-removed account from `activeAccounts` and its `${accountId}|…` calendars every time it reads the
-filter and every time the account list changes, then reports the pruned filter to Electron as usual.
+that remains, which is the lock-out the surfaces are never supposed to produce. The removed account is
+dropped from `activeAccounts` and from its `${accountId}|…` calendars every time the filter is read and
+every time the account list changes.
 
 `focus-filter.json` itself is left alone. It is the App Intents extension's mirror of the macOS Focus
 configuration, rewritten whenever the Focus next runs; by then the removed account is no longer in the

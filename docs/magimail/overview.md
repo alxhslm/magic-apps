@@ -32,7 +32,6 @@ flowchart TD
 
     subgraph Helper["Swift helper (MagimailHelper)"]
         SettingsWin["Settings window"]
-        FocusState["Focus filter state"]
     end
 
     subgraph Addon["Native N-API addon (in-process)"]
@@ -52,7 +51,7 @@ flowchart TD
     Main <-->|"N-API callbacks"| Addon
     Share -->|"magimail://share URL scheme"| Main
     Widgets -->|"App Group snapshot file"| Main
-    Intents -->|"distributed notification and state file"| Helper
+    Intents -->|"distributed notification and state file"| Addon
 ```
 
 Each account view is a `WebContentsView` on its own `persist:magimail_<id>` partition, stacked in

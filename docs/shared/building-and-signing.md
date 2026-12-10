@@ -86,10 +86,7 @@ Magimail's.
 
 `swift/build.sh` signs `MagimailHelper` with `--identifier com.alexhaslam.magimail`, the app's bundle
 id rather than the identifier codesign would derive from the filename. `mac.signIgnore` then stops
-electron-builder re-signing it back. The script also signs it with the App Group entitlement
-(`swift/Helper.entitlements.in`, resolved from the certificate), because the helper reads
-`focus-filter.json` from the group container the App Intents extension writes. Where no team resolves,
-the group is dropped and the helper reads the pre-group file in Application Support instead.
+electron-builder re-signing it back.
 
 Banners are posted by Electron main, which is the app and already carries its identity. The helper
 still shares the bundle identifier, which is why a quit addressed to the application by name can reach
@@ -241,8 +238,8 @@ An ad-hoc build gives up three things:
 - **Extensions.** No `.appex` loads, so the Share Sheet, the widgets and the Focus Filter are absent.
 - **Stable notification permission.** Authorisation is tied to a signature that changes on every
   rebuild, so granted permissions are not kept.
-- **The App Group.** No team means no group entitlement, so the app and the helper fall back to
-  Application Support for `accounts.json` and `focus-filter.json`.
+- **The App Group.** No team means no group entitlement, so the app falls back to Application Support
+  for `accounts.json` and `focus-filter.json`.
 
 `--adhoc` also turns the app bundle's hardened runtime off, because an ad-hoc signature carries no
 team and library validation otherwise rejects the Electron framework's own signature. The helper,
@@ -259,7 +256,7 @@ unsigned binary.
 ## Building with a Developer ID certificate
 
 The code is already set up for this grade: a local build detects a
-`Developer ID Application` certificate and uses it, `swift/build.sh` reads the team from it for the
+`Developer ID Application` certificate and uses it, the extension builds read the team from it for the
 App Group, and `electron-builder.json` turns on `mac.hardenedRuntime` and points `mac.entitlements`
 and `mac.entitlementsInherit` at the team-resolved plists. What is left is your Apple account, the
 certificate and the notarisation credential, and none of them is a code change.

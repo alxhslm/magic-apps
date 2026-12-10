@@ -6,13 +6,17 @@ import * as path from 'node:path';
  * The Focus Filter state crosses three languages before it reaches the app, and
  * every boundary is a bare string:
  *
- *   MagimailAppIntents.appex  →  focus-filter.json  →  MagimailHelper  →  main.ts
+ *   MagimailAppIntents.appex  →  focus-filter.json  →  main.ts
  *
  * Nothing type-checks across those hops. Rename the Swift property without
  * touching the reader and the filter keeps registering, keeps appearing in
  * System Settings and keeps writing its file — it simply stops meaning
  * anything, because the far side reads a key that is no longer there and
  * silently falls back to `false`.
+ *
+ * The distributed notification is the same hazard on the other half: the
+ * extension posts a bare name and nothing checks it against the name the app
+ * watches, so a rename leaves both sides working and neither talking.
  *
  * The hand-written `Metadata.appintents` is the same hazard one layer up: it
  * names the intent's parameters independently of the Swift that implements
@@ -29,8 +33,7 @@ const APP = path.resolve(__dirname, '..');
 const read = (rel: string) => readFileSync(path.join(APP, rel), 'utf8');
 
 const INTENT = 'app-intents-extension/Sources/main.swift';
-const HELPER = 'swift/Sources/MagimailHelperLib/FocusFilter.swift';
-const MAIN = 'src/main.ts';
+const READER = 'src/focus-filter-manager.ts';
 const METADATA = 'app-intents-extension/Resources/Metadata.appintents/extract.actionsdata';
 
 /** The keys written into focus-filter.json by the extension's `perform()`. */
@@ -45,30 +48,30 @@ function payloadKeys(src: string): string[] {
 }
 
 describe('Focus Filter cross-language contract', () => {
-  it('every key the extension writes is read by the helper', () => {
+  it('every key the extension writes is read by the app', () => {
     const written = payloadKeys(read(INTENT));
-    const helper = read(HELPER);
+    const reader = read(READER);
 
     expect(written).toContain('activeAccountIds');
     expect(written).toContain('disableExcludedAccounts');
 
     for (const key of written) {
       // `timestamp` and `isFilterActive` are written for humans and for future
-      // use; only the keys the helper consumes are part of the contract.
+      // use; only the keys the reader consumes are part of the contract.
       if (key === 'timestamp' || key === 'isFilterActive') continue;
-      expect(helper, `helper never reads "${key}" out of focus-filter.json`).toContain(
-        `json["${key}"]`,
-      );
+      expect(reader, `nothing reads "${key}" out of focus-filter.json`).toContain(`json?.${key}`);
     }
   });
 
-  it('every key the helper forwards is read by the main process', () => {
-    const main = read(MAIN);
-    for (const key of ['activeAccountIds', 'disableExcludedAccounts']) {
-      expect(main, `main.ts never reads "${key}" off focusFilter.changed`).toContain(
-        `params.${key}`,
-      );
-    }
+  it('the app watches the notification the extension posts', () => {
+    const intent = read(INTENT);
+    const reader = read(READER);
+
+    const posted = /NSNotification\.Name\("([^"]+)"\)/.exec(intent)?.[1];
+    expect(posted, 'the intent no longer posts a distributed notification').toBeTruthy();
+    expect(reader, `the extension posts  and nothing in the app watches it`).toContain(
+      `'${posted}'`,
+    );
   });
 
   it('the hand-written metadata names parameters the intent actually declares', () => {
@@ -140,15 +143,15 @@ describe('Focus Filter cross-language contract', () => {
     expect(body).not.toContain('NSPredicate');
   });
 
-  // With no notification predicate, main's own check is the only thing that keeps a
+  // With no notification predicate, the check in this app is the only thing that keeps a
   // Focus-muted account quiet, so it has to run before any banner is built or posted.
   // See `docs/magimail/focus-filters.md`.
-  it('silences a Focus-muted account in main, before posting', () => {
+  it('silences a Focus-muted account before posting', () => {
     const manager = read('src/notification-manager.ts');
 
     const guard = manager.indexOf('isAccountMutedByFocus(accountId)');
     const post = manager.indexOf('postNotification({');
-    expect(guard, 'main no longer checks the Focus filter before posting').toBeGreaterThan(-1);
+    expect(guard, 'the Focus filter is not checked before posting').toBeGreaterThan(-1);
     expect(post).toBeGreaterThan(guard);
   });
 });

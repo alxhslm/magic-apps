@@ -3,8 +3,8 @@ import { SwiftHelper, type HelperEventCallback } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
 
 /**
- * `MagicalHelper` — the settings window and the Focus filter state. The menu bar
- * item, the banners and the widget reloads are the app's own.
+ * `MagicalHelper` — the settings window. The menu bar item, the banners, the
+ * widget reloads and the Focus filter are the app's own.
  *
  * Only the binary's whereabouts are local; the JSON-RPC framing and respawn
  * live in core.

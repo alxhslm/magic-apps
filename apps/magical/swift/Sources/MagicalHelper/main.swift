@@ -38,22 +38,6 @@ app.delegate = appDelegate
 HelperLog.subsystem = "com.alexhaslam.magical"
 HelperLog.info("Lifecycle", "MagicalHelper started")
 
-// Before `startReading`, not from `applicationDidFinishLaunching`: requests are answered from
-// the moment reading starts, and a launch that has not read the filter yet forwards stale
-// state to main, which posts the banners. The helper is respawned freely, on a crash or a
-// rebuild, so that window can fall anywhere — including just before a meeting alert.
-//
-// Top-level code runs on the main thread, which is what `assumeIsolated` is asserting.
-MainActor.assumeIsolated {
-    FocusFilterController.shared.onFilterChanged = {
-        // The status item is drawn by AppKit, so nothing redraws it on its own.
-        MenuBarController.shared.updateTitle()
-    }
-    // A Focus already on when the helper came back posts no notification of its own, so the
-    // file the App Intents extension last wrote is the only way to learn about it.
-    FocusFilterController.shared.setup(transport: transport)
-}
-
 transport.onMessage { request in
     switch request.method {
     case "settings.show":
@@ -84,6 +68,9 @@ transport.onMessage { request in
             if let version = params["appVersion"] as? String {
                 SettingsModel.shared.appVersion = version
             }
+            if let focusFilter = params["focusFilter"] as? [String: Any] {
+                SettingsModel.shared.updateFocusFilter(focusFilter)
+            }
         }
         SettingsWindow.show(transport: transport, pane: pane)
         if let id = request.id {
@@ -94,6 +81,9 @@ transport.onMessage { request in
         HelperLog.info("Settings", "Settings updated")
         if let settings = request.params?.dict?["settings"] as? [String: Any] {
             SettingsModel.shared.update(from: settings)
+        }
+        if let focusFilter = request.params?.dict?["focusFilter"] as? [String: Any] {
+            SettingsModel.shared.updateFocusFilter(focusFilter)
         }
         if let calendars = request.params?.dict?["calendars"] as? [[String: Any]] {
             SettingsModel.shared.calendars = calendars.map { TrayCalendarItem(from: $0) }
@@ -120,18 +110,6 @@ transport.onMessage { request in
         let calendars = request.params?.dict?["calendars"] as? [[String: Any]] ?? []
         HelperLog.info("Calendars", "Calendars updated: \(calendars.count) calendar(s)")
         SettingsModel.shared.calendars = calendars.map { TrayCalendarItem(from: $0) }
-        if let id = request.id {
-            transport.sendResponse(id: id, result: "ok")
-        }
-
-    // MARK: - Focus filter
-
-    // The stored Focus names accounts, and an account that has since been removed leaves
-    // an entry pointing at nothing. Main owns the account list, so it is what says which
-    // entries are still live; the tray says nothing about accounts and is not consulted.
-    case "focus.prune":
-        let accountIds = request.params?.dict?["accountIds"] as? [String] ?? []
-        FocusFilterController.shared.prune(to: Set(accountIds))
         if let id = request.id {
             transport.sendResponse(id: id, result: "ok")
         }

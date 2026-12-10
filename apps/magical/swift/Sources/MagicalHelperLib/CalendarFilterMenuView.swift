@@ -88,7 +88,7 @@ public struct CalendarFilterMenuView: View {
     }
 
     private var filterHelp: LocalizedStringKey {
-        if FocusFilterController.shared.isFilterActive {
+        if model.isFocusActive {
             return "Filter Calendars (a Focus is silencing some)"
         }
         return model.isFilteringCalendars ? "Filter Calendars (Active)" : "Filter Calendars"
