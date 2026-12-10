@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, type Mock } from 'vitest';
+import type { BaseWindow } from 'electron';
 import vm from 'node:vm';
 import { AccountsManager } from '../src/accounts-manager.js';
 
@@ -53,11 +54,11 @@ describe('triggerCalendarAction', () => {
     getContentSize: () => [1000, 800],
     on: vi.fn(),
     contentView: {
-      children: [] as any[],
+      children: [],
       addChildView: vi.fn(),
       removeChildView: vi.fn(),
     },
-  } as any;
+  } as unknown as BaseWindow;
 
   it('triggers action by executing semantic DOM selector script', async () => {
     const manager = new AccountsManager(mockWindow, '/fake/preload.js');

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -411,14 +411,11 @@ describe('deleteEvent', () => {
 
   it('optimistically removes the event and calls performDelete', async () => {
     const performDelete = vi.fn().mockResolvedValue('ok' as const);
-    let navigatedUrl = '';
     const service = new CalendarService(
       loadSettings,
       openExternalUrl,
       () => [{ id: 'acc1', name: 'Personal', color: '#000', email: 'test@example.com' }],
-      (_acc, url) => {
-        navigatedUrl = url;
-      },
+      () => {},
       async () => 'ok' as const,
       undefined,
       undefined,
@@ -3058,7 +3055,7 @@ describe('task completion sync and persistence', () => {
         () => {},
         async () => 'ok' as const,
       );
-      const pollAllSpy = vi.spyOn(service as any, 'pollAll').mockResolvedValue(undefined);
+      const pollAllSpy = vi.spyOn(internals(service), 'pollAll').mockResolvedValue(undefined);
 
       service.requestImmediatePoll();
       service.requestImmediatePoll();

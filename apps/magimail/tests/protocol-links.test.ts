@@ -35,7 +35,6 @@ import {
   isAllowedGmailNavigationUrl,
   parsePopout,
 } from '../src/protocol-links.js';
-import { openDetachedThreadWindow } from '../src/compose.js';
 import { dispatchProtocolUrl, MAILBOX_ROUTES } from '../src/main.js';
 
 describe('accountIdFromLink', () => {

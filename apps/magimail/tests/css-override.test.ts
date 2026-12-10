@@ -59,10 +59,12 @@ describe('css override', () => {
   it('notifies on save, debounced', () => {
     vi.useFakeTimers();
     let watcherCb: ((event: string, filename: string) => void) | undefined;
-    vi.spyOn(fs, 'watch').mockImplementation((_dir: any, cb: any) => {
-      watcherCb = cb;
-      return { close: vi.fn() } as any;
-    });
+    vi.spyOn(fs, 'watch').mockImplementation(
+      (_dir: string, cb: (event: string, filename: string) => void) => {
+        watcherCb = cb;
+        return { close: vi.fn() } as unknown as fs.FSWatcher;
+      },
+    );
 
     const file = tempCss('a {}');
     initCssOverride(['--css-override=' + file]);
@@ -93,10 +95,12 @@ describe('css override', () => {
   it('survives an atomic save that replaces the file', () => {
     vi.useFakeTimers();
     let watcherCb: ((event: string, filename: string) => void) | undefined;
-    vi.spyOn(fs, 'watch').mockImplementation((_dir: any, cb: any) => {
-      watcherCb = cb;
-      return { close: vi.fn() } as any;
-    });
+    vi.spyOn(fs, 'watch').mockImplementation(
+      (_dir: string, cb: (event: string, filename: string) => void) => {
+        watcherCb = cb;
+        return { close: vi.fn() } as unknown as fs.FSWatcher;
+      },
+    );
 
     const file = tempCss('a {}');
     initCssOverride(['--css-override=' + file]);

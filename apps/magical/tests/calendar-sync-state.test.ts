@@ -3,7 +3,7 @@ import { session } from 'electron';
 import { observeSyncState, syncStateFor, setSyncStateForTest } from '../src/calendar-sync-state.js';
 
 vi.mock('electron', () => {
-  const listeners = new Map<string, any>();
+  const listeners = new Map<string, (...args: unknown[]) => void>();
   const mockSession = {
     webRequest: {
       onBeforeRequest: vi.fn((filter, listener) => {
@@ -46,7 +46,7 @@ describe('calendar-sync-state', () => {
         url: 'https://calendar.google.com/calendar/u/0/sync.sync',
         method: 'POST',
         uploadData: [{ bytes: Buffer.from(body, 'utf8') }],
-      } as any,
+      } as unknown as Electron.OnBeforeRequestListenerDetails,
       callback,
     );
 
@@ -71,7 +71,7 @@ describe('calendar-sync-state', () => {
       method: 'POST',
       statusCode: 200,
       webContentsId: 12,
-    } as any);
+    } as unknown as Electron.OnCompletedListenerDetails);
 
     expect(onMutation).toHaveBeenCalledTimes(1);
 
@@ -81,7 +81,7 @@ describe('calendar-sync-state', () => {
       method: 'GET',
       statusCode: 200,
       webContentsId: 12,
-    } as any);
+    } as unknown as Electron.OnCompletedListenerDetails);
     expect(onMutation).toHaveBeenCalledTimes(1);
 
     onCompleted!({
@@ -89,7 +89,7 @@ describe('calendar-sync-state', () => {
       method: 'POST',
       statusCode: 500,
       webContentsId: 12,
-    } as any);
+    } as unknown as Electron.OnCompletedListenerDetails);
     expect(onMutation).toHaveBeenCalledTimes(1);
 
     stop();
@@ -111,7 +111,7 @@ describe('calendar-sync-state', () => {
       url: 'https://tasks-pa.clients6.google.com/$rpc/google.internal.tasks.v1.TasksApiService/Sync',
       method: 'POST',
       statusCode: 200,
-    } as any);
+    } as unknown as Electron.OnCompletedListenerDetails);
 
     expect(onMutation).not.toHaveBeenCalled();
     stop();

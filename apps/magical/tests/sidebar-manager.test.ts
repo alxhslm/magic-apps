@@ -5,6 +5,7 @@ import type { AccountsManager } from '../src/accounts-manager.js';
 import type { CalendarService } from '../src/calendar-service.js';
 import type { CalendarAccount } from '../src/accounts.js';
 import type { NormalizedCalendarEvent } from '../src/calendar-decoder.js';
+import type { SerializedTrayPayload } from '../src/tray-payload.js';
 import * as nativeAddon from '../src/native-addon.js';
 
 vi.mock('../src/native-addon.js', async () => {
@@ -463,7 +464,7 @@ describe('SidebarManager', () => {
     manager.updateEvents(new Map([['acc_1', [event1, event2]]]));
 
     expect(sidebarUpdateData).toHaveBeenCalled();
-    const payload = JSON.parse(sidebarUpdateData.mock.calls.at(-1)![0]);
+    const payload = JSON.parse(sidebarUpdateData.mock.calls.at(-1)![0]) as SerializedTrayPayload;
     expect(payload.calendars).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ id: 'alex@example.com', colorHex: '#f1c40f' }),
@@ -471,8 +472,8 @@ describe('SidebarManager', () => {
       ]),
     );
 
-    const pEvt = payload.events.find((e: any) => e.id === 'evt_personal');
-    const wEvt = payload.events.find((e: any) => e.id === 'evt_work');
+    const pEvt = payload.events.find((e) => e.id === 'evt_personal');
+    const wEvt = payload.events.find((e) => e.id === 'evt_work');
     expect(pEvt?.colorHex).toBe('#f1c40f'); // Calendar color (Yellow), not account color (#0096ff)
     expect(wEvt?.colorHex).toBe('#7cb342'); // Calendar color (Green), not account color (#0096ff)
   });
@@ -500,7 +501,7 @@ describe('SidebarManager', () => {
       },
     ]);
 
-    const payload = JSON.parse(sidebarUpdateData.mock.calls.at(-1)![0]);
+    const payload = JSON.parse(sidebarUpdateData.mock.calls.at(-1)![0]) as SerializedTrayPayload;
     expect(payload.hiddenCalendarsRevision).toBe(4);
     expect(payload.showCompletedTasks).toBe(false);
   });
@@ -578,7 +579,7 @@ describe('SidebarManager', () => {
 
     manager.pushFilterState();
 
-    const payload = JSON.parse(sidebarUpdateData.mock.calls.at(-1)![0]);
+    const payload = JSON.parse(sidebarUpdateData.mock.calls.at(-1)![0]) as SerializedTrayPayload;
     expect(payload).toHaveProperty('hiddenCalendarsRevision');
     expect(payload).toHaveProperty('showCompletedTasks');
     expect(payload).not.toHaveProperty('events');

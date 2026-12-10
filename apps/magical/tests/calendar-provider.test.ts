@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { WebContentsView } from 'electron';
 import type { CalendarMeta } from '../src/accounts.js';
 import {
   CALENDAR_METADATA_EXTRACT_SCRIPT,
@@ -14,7 +15,7 @@ describe('calendar-provider', () => {
           isDestroyed: vi.fn().mockReturnValue(true),
           executeJavaScript: vi.fn(),
         },
-      } as any;
+      } as unknown as WebContentsView;
 
       const provider = new DOMCalendarMetadataProvider(mockView);
       const results = await provider.fetchCalendars();
@@ -39,7 +40,7 @@ describe('calendar-provider', () => {
           isDestroyed: vi.fn().mockReturnValue(false),
           executeJavaScript: vi.fn().mockResolvedValue(mockCalendars),
         },
-      } as any;
+      } as unknown as WebContentsView;
 
       const provider = new DOMCalendarMetadataProvider(mockView);
       const results = await provider.fetchCalendars();
@@ -52,7 +53,7 @@ describe('calendar-provider', () => {
           isDestroyed: vi.fn().mockReturnValue(false),
           executeJavaScript: vi.fn().mockRejectedValue(new Error('Script timeout')),
         },
-      } as any;
+      } as unknown as WebContentsView;
 
       const provider = new DOMCalendarMetadataProvider(mockView);
       const results = await provider.fetchCalendars();
@@ -82,7 +83,10 @@ describe('calendar-provider', () => {
         }),
       });
 
-      const provider = new OAuthCalendarMetadataProvider('mock-token-xyz', mockFetch as any);
+      const provider = new OAuthCalendarMetadataProvider(
+        'mock-token-xyz',
+        mockFetch as unknown as typeof fetch,
+      );
       const results = await provider.fetchCalendars();
 
       expect(mockFetch).toHaveBeenCalledWith(
@@ -115,7 +119,10 @@ describe('calendar-provider', () => {
         status: 401,
       });
 
-      const provider = new OAuthCalendarMetadataProvider('expired-token', mockFetch as any);
+      const provider = new OAuthCalendarMetadataProvider(
+        'expired-token',
+        mockFetch as unknown as typeof fetch,
+      );
       await expect(provider.fetchCalendars()).rejects.toThrow(
         'Google Calendar API v3 returned HTTP 401',
       );
