@@ -39,8 +39,8 @@ function denyWebNotifications(ses: Session): void {
 /**
  * Configures an isolated Google session partition with a single Chrome identity:
  * headers, Client Hints and the page's own `navigator` all name the Chromium
- * actually running. There is no auth-endpoint branching — see
- * `docs/shared/sessions-and-security.md#browser-identity-and-authentication` for why the Safari split went.
+ * actually running. There is no auth-endpoint branching; see
+ * `docs/shared/sessions-and-security.md#browser-identity-and-authentication`.
  */
 export function configureGoogleSession(
   ses: Session,
