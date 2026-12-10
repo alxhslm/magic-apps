@@ -338,6 +338,7 @@ export class AccountsManager {
     mainWindow: BaseWindow,
     preloadPath: string,
     settingsStore: AccountsSettingsStore,
+    /** The accounts to manage, injected so the manager never reads the accounts file. */
     accounts: AccountConfig[],
     themeManager?: import('./theme-manager.js').ThemeManager,
     threadActionDriver?: ThreadActionDriver,
@@ -967,9 +968,9 @@ export class AccountsManager {
         openDetachedThreadWindow(
           this.preloadPath,
           account.partition,
+          this.accounts,
           url,
           this.themeManager,
-          this.accounts,
         );
         return { action: 'deny' };
       }

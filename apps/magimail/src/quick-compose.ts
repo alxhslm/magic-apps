@@ -43,9 +43,9 @@ export async function openQuickCompose({
   const win = openDetachedComposeWindow(
     preloadPath,
     account.partition,
+    accountsManager.getAccounts(),
     undefined,
     themeManager ?? undefined,
-    accountsManager.getAccounts(),
   );
   win.setTitle(uiString('window.compose.accountTitle', { account: account.name }));
   win.once('ready-to-show', () => {

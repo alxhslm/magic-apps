@@ -157,9 +157,9 @@ describe('openQuickCompose', () => {
     expect(openDetachedComposeWindow).toHaveBeenCalledWith(
       '/preload.js',
       'persist:w',
-      undefined,
-      undefined,
       ACCOUNTS,
+      undefined,
+      undefined,
     );
     expect(mgr.switchAccount).not.toHaveBeenCalled();
     expect(focusToField).toHaveBeenCalled();

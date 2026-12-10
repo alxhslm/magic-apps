@@ -49,7 +49,7 @@ describe('links clicked in a pop-out', () => {
   });
 
   it('keeps Gmail and sign-in links inside the pop-out', () => {
-    openDetachedComposeWindow('/preload.js', 'persist:one', undefined, undefined, accounts);
+    openDetachedComposeWindow('/preload.js', 'persist:one', accounts, undefined, undefined);
 
     for (const url of [
       'https://mail.google.com/mail/u/0/#inbox',
@@ -61,7 +61,7 @@ describe('links clicked in a pop-out', () => {
   });
 
   it('routes regular links as the account that owns the pop-out', () => {
-    openDetachedComposeWindow('/preload.js', 'persist:one', undefined, undefined, accounts);
+    openDetachedComposeWindow('/preload.js', 'persist:one', accounts, undefined, undefined);
 
     expect(windowOpenHandler()({ url: 'https://app.notion.com/p/page' })).toEqual({
       action: 'deny',
