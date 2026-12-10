@@ -4,7 +4,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { EVENT_TYPE, RESPONSE_NEEDS_ACTION } from '../src/calendar-decoder';
 import type { NormalizedCalendarEvent } from '../src/calendar-decoder';
-import type { CalendarService } from '../src/calendar-service';
 import type { TasksPoller } from '../src/tasks-poller';
 import { buildEventLink, extractEid } from '../src/event-links';
 import { isAlertable } from '../src/alert-scheduler';
@@ -28,7 +27,7 @@ interface CalendarServiceInternals {
   pollAll(): Promise<void>;
 }
 
-function internals(service: CalendarService): CalendarServiceInternals {
+function internals(service: InstanceType<typeof CalendarService>): CalendarServiceInternals {
   return service as unknown as CalendarServiceInternals;
 }
 
@@ -416,15 +415,20 @@ describe('deleteEvent', () => {
       performDelete,
     );
 
-    const testEvent = {
+    const testEvent: NormalizedCalendarEvent = {
       id: 'event-123',
       calendarIds: ['primary'],
       summary: 'Test Meeting',
+      webUrl: 'https://www.google.com/calendar/event?eid=ABC123xyz',
+      created: null,
+      updated: null,
       startTime: new Date('2026-09-17T10:00:00Z'),
       endTime: new Date('2026-09-17T11:00:00Z'),
       isAllDay: false,
+      eventType: EVENT_TYPE.DEFAULT,
+      attendees: [],
       myResponseStatus: 1,
-      webUrl: 'https://www.google.com/calendar/event?eid=ABC123xyz',
+      reminders: [],
     };
 
     // Populate cachedEvents
@@ -452,15 +456,20 @@ describe('deleteEvent', () => {
       performDelete,
     );
 
-    const testEvent = {
+    const testEvent: NormalizedCalendarEvent = {
       id: 'event-123',
       calendarIds: ['primary'],
       summary: 'Test Meeting',
+      webUrl: 'https://www.google.com/calendar/event?eid=ABC123xyz',
+      created: null,
+      updated: null,
       startTime: new Date('2026-09-17T10:00:00Z'),
       endTime: new Date('2026-09-17T11:00:00Z'),
       isAllDay: false,
+      eventType: EVENT_TYPE.DEFAULT,
+      attendees: [],
       myResponseStatus: 1,
-      webUrl: 'https://www.google.com/calendar/event?eid=ABC123xyz',
+      reminders: [],
     };
 
     internals(service).cachedEvents.set('acc1', [testEvent]);
@@ -487,16 +496,20 @@ describe('deleteEvent', () => {
       performDelete,
     );
 
-    const task = {
+    const task: NormalizedCalendarEvent = {
       id: 'task-1',
       calendarIds: ['tasks@tasks.google.com'],
       summary: 'Book the venue',
+      webUrl: 'https://www.google.com/calendar/event?eid=TASKEID',
+      created: null,
+      updated: null,
       startTime: new Date('2026-09-17T10:00:00Z'),
       endTime: new Date('2026-09-17T11:00:00Z'),
       isAllDay: false,
       eventType: EVENT_TYPE.TASK,
+      attendees: [],
       myResponseStatus: 'notInvited',
-      webUrl: 'https://www.google.com/calendar/event?eid=TASKEID',
+      reminders: [],
     };
     internals(service).cachedEvents.set('acc1', [task]);
 
@@ -540,16 +553,20 @@ describe('deleteEvent', () => {
 });
 
 describe('setTaskCompleted', () => {
-  const task = {
+  const task: NormalizedCalendarEvent = {
     id: 'task-1',
     calendarIds: ['tasks@tasks.google.com'],
     summary: 'Book the venue',
+    webUrl: 'https://www.google.com/calendar/event?eid=TASKEID',
+    created: null,
+    updated: null,
     startTime: new Date('2026-09-17T10:00:00Z'),
     endTime: new Date('2026-09-17T11:00:00Z'),
     isAllDay: false,
     eventType: EVENT_TYPE.TASK,
+    attendees: [],
     myResponseStatus: 'notInvited',
-    webUrl: 'https://www.google.com/calendar/event?eid=TASKEID',
+    reminders: [],
   };
 
   function serviceWith(outcome: 'ok' | 'busy' | 'failed') {
@@ -2517,9 +2534,16 @@ describe('task completion sync and persistence', () => {
         id: 'cal-event-1',
         calendarIds: ['tasks@tasks.google.com'],
         summary: 'Call dentist',
+        webUrl: '',
+        created: null,
+        updated: null,
         startTime: new Date(),
         endTime: new Date(),
+        isAllDay: false,
         eventType: EVENT_TYPE.TASK,
+        attendees: [],
+        myResponseStatus: 'notInvited',
+        reminders: [],
         isCompleted: true,
         completedAt: new Date('2026-09-17T10:15:00Z'),
       },
@@ -2565,9 +2589,16 @@ describe('task completion sync and persistence', () => {
         id: 'cal-event-1',
         calendarIds: ['tasks@tasks.google.com'],
         summary: 'Call dentist',
+        webUrl: '',
+        created: null,
+        updated: null,
         startTime: new Date(),
         endTime: new Date(),
+        isAllDay: false,
         eventType: EVENT_TYPE.TASK,
+        attendees: [],
+        myResponseStatus: 'notInvited',
+        reminders: [],
         isCompleted: true,
         completedAt: new Date('2026-09-17T10:15:00Z'),
       },
@@ -2717,9 +2748,16 @@ describe('task completion sync and persistence', () => {
         id: 'cal-event-1',
         calendarIds: ['tasks@tasks.google.com'],
         summary: 'Call dentist',
+        webUrl: '',
+        created: null,
+        updated: null,
         startTime: new Date(),
         endTime: new Date(),
+        isAllDay: false,
         eventType: EVENT_TYPE.TASK,
+        attendees: [],
+        myResponseStatus: 'notInvited',
+        reminders: [],
         isCompleted: true,
         completedAt: new Date('2026-09-17T10:15:00Z'),
       },

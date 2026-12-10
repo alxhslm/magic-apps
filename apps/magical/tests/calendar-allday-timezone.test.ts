@@ -68,7 +68,7 @@ interface CalendarServiceLedger {
   pruneEventCache(): void;
 }
 
-function internals(service: CalendarService): CalendarServiceLedger {
+function internals(service: InstanceType<typeof CalendarService>): CalendarServiceLedger {
   return service as unknown as CalendarServiceLedger;
 }
 

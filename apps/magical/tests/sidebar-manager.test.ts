@@ -159,7 +159,7 @@ describe('SidebarManager', () => {
   });
 
   it('updates window minimum size without conflicting manual setSize', () => {
-    mockMainWindow.getSize.mockReturnValue([1600, 820]);
+    vi.mocked(mockMainWindow.getSize).mockReturnValue([1600, 820]);
     const manager = new SidebarManager(
       () => mockMainWindow,
       () => mockAccountsManager,
@@ -243,7 +243,7 @@ describe('SidebarManager', () => {
     manager.setTimeframe('week', '2026-11-04', 1);
 
     // The new account's own Start of the week, which can differ from the one on screen.
-    mockAccountsManager.getActiveAccountId.mockReturnValue('acc_work');
+    vi.mocked(mockAccountsManager.getActiveAccountId).mockReturnValue('acc_work');
     manager.updateAccounts([{ id: 'acc_work' } as CalendarAccount]);
 
     expect(sidebarSetViewMode).toHaveBeenLastCalledWith('week', '2026-11-04', 7);
