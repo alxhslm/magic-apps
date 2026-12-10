@@ -104,6 +104,17 @@ struct HelperLogSinkTests {
         #expect(HelperLogSinkRecords.lines.count == 1)
     }
 
+    /// What the addon calls on quit, before it releases its queue.
+    @Test func theAddonsClearEntryPointStopsTheSink() {
+        HelperLogSinkRecords.reset()
+        helperLogSetSink(recordHelperLog)
+        helperLogClearSink()
+
+        HelperLog.info("Tray", "After the close")
+
+        #expect(HelperLogSinkRecords.lines.isEmpty)
+    }
+
     @Test func stopsWritingOnceTheSinkIsCleared() {
         HelperLogSinkRecords.reset()
         HelperLog.setSink(recordHelperLog)

@@ -97,3 +97,12 @@ public func helperLogSetSink(_ sink: @convention(c) (
 ) -> Void) {
     HelperLog.setSink(sink)
 }
+
+/// The other half of the addon's bridge, called before it releases its queue on quit.
+///
+/// Clearing the sink first is what makes the release safe: once this has returned nothing
+/// new can be queued, so the addon only has to drain what is already there.
+@_cdecl("helper_log_clear_sink")
+public func helperLogClearSink() {
+    HelperLog.setSink(nil)
+}
