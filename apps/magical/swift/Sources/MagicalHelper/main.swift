@@ -118,9 +118,9 @@ transport.onMessage { request in
             break
         }
         DefaultHandler.claim(target) { error in
-            // Reported as an event as well as a response: the settings window has to
-            // redraw its row whether the claim came from there or from the launch prompt.
-            transport.sendEvent(method: "defaults.changed", params: DefaultHandler.report())
+            // The response is the whole report. The settings row re-reads LaunchServices when
+            // it appears and after a claim made from the row itself, so nothing needs an
+            // event to tell it the answer changed.
             if let id = request.id {
                 transport.sendResponse(id: id, result: ["ok": error == nil, "error": error ?? ""])
             }
