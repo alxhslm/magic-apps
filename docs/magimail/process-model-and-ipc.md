@@ -234,7 +234,6 @@ it.
    polling loops and timers; `powerMonitor.on('resume')` refreshes every account view at once and
    polls the mailbox straight away.
 
-A failure is recorded through `@magic-apps/core/logger` into `~/Library/Logs/<AppName>/main.log`. The
-native surfaces' own `HelperLog` lines arrive there too, forwarded by the addon, and are mirrored to
-Apple's Unified Logging. What is captured, at what level, and what is redacted out is in
-[`../shared/logging.md`](../shared/logging.md).
+A failure is recorded through `@magic-apps/core/logger` into `~/Library/Logs/<AppName>/main.log`, where
+the native surfaces' `HelperLog` lines arrive too. What is captured, at what level, and what is
+redacted out is in [`../shared/logging.md`](../shared/logging.md).

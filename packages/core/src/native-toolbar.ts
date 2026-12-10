@@ -121,8 +121,8 @@ export interface NativeToolbarOptions {
  * in a packaged build. Without this the only trace of a tray or Settings fault is OSLog, on
  * the machine that produced it, and a bug report arrives missing the lines that explain it.
  *
- * A dylib that cannot wire the sink costs those lines and nothing else, so a failure is a
- * warning rather than a thrown error: the toolbar still works and the tray still opens.
+ * A dylib that cannot wire the sink loses those lines and nothing else, so a failure is a
+ * warning rather than a thrown error.
  */
 export function wireHelperLog(
   addon: Pick<NativeToolbarAddon, 'setLogSink'>,
@@ -155,8 +155,7 @@ export function wireHelperLog(
  * raises are already queued: releasing the queue still delivers those, and a line produced
  * afterwards goes to stderr and Unified Logging only.
  *
- * A failure here cannot be worth a warning the user sees or an error that stops the quit, so
- * it is a warning in the log and the app exits either way.
+ * A failure here must not stop the quit, so it goes in the log and the app exits either way.
  */
 export function closeHelperLog(
   addon: Pick<NativeToolbarAddon, 'closeLogSink'>,

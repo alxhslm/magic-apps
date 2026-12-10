@@ -94,10 +94,9 @@ worktree needs.
 
 `~/Library/Logs/Magimail/main.log` and `~/Library/Logs/Magical/main.log` hold `info` and
 above, opening with a startup banner that names the app, Electron, Chromium, Node and the
-macOS version. The dylib's own `HelperLog` lines are in there too, under the category they
-were written with — `(Tray)` for the status item, `(Settings)` for the window — because the
-addon forwards them into the TypeScript logger. The same lines are mirrored to Apple's
-Unified Logging, which is what to watch when they stop arriving.
+macOS version. The dylib's `HelperLog` lines are in there too, under `(Tray)` for the status
+item and `(Settings)` for the window, and mirrored to Unified Logging; watch OSLog when they
+stop arriving.
 
 ```bash
 tail -f ~/Library/Logs/Magimail/main.log
@@ -113,7 +112,7 @@ copies them across on startup, on a deep link, and whenever **Help → Reveal Lo
 is used; `share-extension.log`, `widgets-extension.log` and `app-intents-extension.log` then
 sit beside `main.log`. Reveal the logs before reading them, or you are reading a stale copy.
 
-The addon's own `os_log` calls, on the drag path, are the one set of lines still absent from
+The addon's own `os_log` calls, on the drag path, are the one set of lines absent from
 `main.log`; `log stream --predicate 'category == "NativeToolbar"'` follows them. A toolbar,
 tray or settings-window defect is otherwise diagnosed from `main.log`: the dylib's lines sit
 in it beside what Main logged either side of the call. Do not add a file-writing debug hook;

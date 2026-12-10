@@ -691,10 +691,6 @@ static Napi::Value FocusWatch(const Napi::CallbackInfo& info) {
 }
 
 // JS: setLogSink(callback: (level, category, message) => void)
-//
-// The dylib writes its diagnostics to stderr, which in this process is Electron's own and
-// reaches no file in a packaged build. The callback is how those lines land in `main.log`
-// beside the TypeScript ones.
 static Napi::Value SetLogSink(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
 

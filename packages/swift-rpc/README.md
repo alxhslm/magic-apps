@@ -1,7 +1,7 @@
 # `HelperRPC`
 
 The event format Magimail's and Magical's in-process Swift surfaces raise their actions
-with, and the bridges that hand them to the N-API addon. Four files, no app-specific
+with, and the bridges that hand them to the N-API addon. Five files, no app-specific
 content:
 
 - `Protocol.swift` — `RPCEvent` and the `AnyCodable` used to carry arbitrary JSON payloads.

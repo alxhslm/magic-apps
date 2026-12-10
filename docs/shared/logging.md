@@ -115,10 +115,12 @@ leaked one.
 
 ## Swift side
 
-There is no single "Swift side". The native surfaces write through `HelperLog`, which lands in
-`main.log`; Magimail's N-API addon writes to OSLog and Magical's writes nothing; the three `.appex`
-bundles write a file in the App Group container and mirror that to OSLog. The Swift dylib in
-`packages/swift-native` logs nothing at all, so an AppKit toolbar fault leaves no trace of its own.
+Four things log here, each through its own channel:
+
+- **The native surfaces**, through `HelperLog`, which lands in `main.log`.
+- **Magimail's N-API addon**, which writes to OSLog. Magical's writes nothing.
+- **The three `.appex` bundles**, which write a file in the App Group container and mirror it to OSLog.
+- **`packages/swift-native`**, which logs nothing at all, so an AppKit toolbar fault leaves no trace.
 
 ### Native surfaces: stderr, Unified Logging and the app's log file
 
@@ -126,13 +128,12 @@ bundles write a file in the App Group container and mirror that to OSLog. The Sw
 
 - **To the app's log file**, through a sink the addon installs. The dylib exports
   `helper_log_set_sink`; the addon's `setLogSink` hands it a bridge that forwards the level, category
-  and message to Electron over a `ThreadSafeFunction`, and `wireHelperLog` in `packages/core` maps the
-  level onto `createLogger(category)`. A `Tray` line therefore arrives in `~/Library/Logs/<App>/main.log`
-  beside the TypeScript ones, under the scope Swift wrote it with.
+  and message to Electron over a `ThreadSafeFunction`, and `wireHelperLog` in `packages/core` sends
+  each line to the logger the app builds for that category, `createLogger(category)`. A `Tray` line
+  arrives in `~/Library/Logs/<AppName>/main.log` beside the TypeScript ones.
 - **To stderr**, as `LEVEL|Category|message`. In this process that is Electron's own stderr, so it is
-  a dev-run convenience and reaches no file in a packaged build. The marker is a leftover from when a
-  supervisor split stderr to recover the level; it stays because a dylib's stderr interleaves with
-  Electron's own output, where a bare message would lose its level.
+  a dev-run convenience and reaches no file in a packaged build. The marker stays because a dylib's
+  stderr interleaves with Electron's own output, where a bare message would lose its level.
 - **To Apple's Unified Logging**, under the app's bundle identifier and the diagnostic category. This
   is the mirror that works before the addon has wired the sink, and the one to watch live in
   Console.app or `log stream`:
@@ -146,20 +147,16 @@ The subsystem is each app's bundle identifier, so the two predicates are not int
 from `npx electron .` reads `Bundle.main` as `com.github.Electron` and matches neither, so watch a
 development run in the terminal or in `main.log` instead.
 
-Every line the sink carries is flattened to one line first, because a second line in the file would
-arrive with no level and no category. The addon's bridge uses `NonBlockingCall` rather than the
-`BlockingCall` the surfaces use for their events: a log line must not hold up the thread AppKit draws
-on, so it hands the line to the event loop and returns. The queue is unbounded, which means a stalled
-loop delays a line rather than dropping it.
+The bridge hands each line to the event loop rather than blocking on it, because the same thread
+draws AppKit. The queue is unbounded, so a stalled loop delays a line rather than dropping it.
 
 The sink is closed on quit, because a line raised after the environment is torn down would otherwise
-call into a handle that no longer exists. `closeLogSink` tells the dylib to stop queueing first, then
-releases the queue, which still delivers what is already in it; a mutex in the addon covers the moment
-the handle is released. Both apps call it on `will-quit`, after the tray teardown has run, so the
-status item's last line is queued by then and reaches the file. The teardown is the one surface
-call that waits for the main actor instead of hopping to it, and for that reason: a hop would put
-its line in the queue after the sink had closed. A line produced after the close goes
-to stderr and Unified Logging only.
+call into a handle that no longer exists. `closeLogSink` stops the dylib queueing first, then releases
+the queue, which still delivers what is already in it; a mutex in the addon covers the moment the
+handle is released. Both apps call it on `will-quit`, after the tray teardown, whose last line is
+queued by then. The teardown waits for the main actor instead of hopping to it, because a hop would
+queue its line after the sink had closed. A line produced after the close goes to stderr and Unified
+Logging only.
 
 ### N-API addon: in-process
 
@@ -169,9 +166,8 @@ of its own; `log stream --predicate 'category == "NativeToolbar"'` follows it li
 on the drag-and-drop path: which view was picked to accept a drop, what `draggingEntered` returned, and
 whether `performDragOperation` succeeded.
 
-The addon is also the pipe for the dylib's own lines, which is a different job from logging its own:
-`setLogSink` is what carries `HelperLog` into `main.log`, and the addon's `os_log` calls stay where
-they are.
+The addon also carries the dylib's own lines into `main.log` through `setLogSink`; its own `os_log`
+calls stay on OSLog.
 
 ### Extensions: App Group files and OSLog, folded into reveal logs
 

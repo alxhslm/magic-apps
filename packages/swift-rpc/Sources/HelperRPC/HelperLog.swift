@@ -1,20 +1,17 @@
 import Foundation
 import os.log
 
-/// Diagnostics from the Swift side, which is now the app's own process.
+/// Diagnostics from the Swift surfaces, which run in the app's own process.
 ///
 /// A line goes three ways. It is written to **stderr**, never stdout, with a `LEVEL|Category|message`
 /// prefix that keeps its level readable among Electron's own output in a terminal. It is mirrored to
 /// Apple's Unified Logging, so it streams live in Console.app and `log stream`. And once the addon has
-/// called `setSink`, it goes through that as well, which is the route into `main.log` and the
-/// diagnostic bundle.
+/// called `setSink`, it goes through that too, which is how it reaches `main.log`.
 ///
-/// stderr alone is not enough for the sink to be optional: this is a dylib inside Electron, so stderr
-/// is Electron's and a packaged build has nothing listening to it. The sink is what makes a tray or
-/// Settings line survive into a bug report.
+/// A packaged build has nothing reading Electron's stderr, so a tray or Settings line reaches a bug
+/// report only through the sink.
 ///
-/// Redaction is the caller's job, as it is on the Electron side: these lines reach the log file. See
-/// `docs/shared/logging.md`.
+/// Redaction is the caller's job; see `docs/shared/logging.md#redaction`.
 public enum HelperLog {
     public static var subsystem = Bundle.main.bundleIdentifier ?? "com.alexhaslam.magimail"
 
@@ -89,8 +86,8 @@ public enum HelperLog {
 
 /// The C entry point each app's addon calls with its bridge into the JavaScript logger.
 ///
-/// Declared once here rather than in either app's bridge targets, because `HelperLog` is what both
-/// surfaces and the shared `HelperUI` log through, and one declaration cannot drift between them.
+/// Declared once here: both apps' surfaces and the shared `HelperUI` log through `HelperLog`, and two
+/// copies would drift.
 @_cdecl("helper_log_set_sink")
 public func helperLogSetSink(_ sink: @convention(c) (
     UnsafePointer<CChar>, UnsafePointer<CChar>, UnsafePointer<CChar>

@@ -74,8 +74,6 @@ export const toolbarManager = new NativeToolbarManager<MagimailNativeAddon>({
   ],
   logPrefix: '[MagimailToolbar]',
   logger: createLogger('NativeToolbar'),
-  // The dylib's own lines carry Swift's category (`Tray`, `Settings`), which is a subsystem
-  // in the same sense as the ones `createLogger` is given in TypeScript.
   loggerForCategory: createLogger,
 });
 
@@ -234,10 +232,7 @@ export function localCacheKey(): Buffer | null {
 }
 
 /**
- * Closes the dylib's log sink on quit.
- *
- * The surfaces have already been told to tear down by then, so their last lines are queued and
- * still reach `main.log`; anything after this point goes to `stderr` and OSLog only.
+ * Closes the dylib's log sink on quit; see `closeHelperLog`.
  */
 export function closeNativeLog(): void {
   const addon = loadedAddon();
