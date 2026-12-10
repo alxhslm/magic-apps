@@ -60,18 +60,14 @@ vi.mock('../src/native-handlers', () => ({ hasApplicationForUrl: () => true }));
 vi.mock('../src/native-toolbar', () => ({ updateNativeToolbarInvites: vi.fn() }));
 
 const { formatInviteWhen, CalendarService } = await import('../src/calendar-service.js');
-/**
- * The private ledger state these tests seed directly.
- *
- * An interface is structural, so `CalendarService` satisfies this by shape alone.
- */
+
+/** The private ledger state these tests seed directly. */
 interface CalendarServiceLedger {
   loadedDays: Map<string, Map<number, { at: number; from: number; to: number }>>;
   cachedEvents: Map<string, NormalizedCalendarEvent[]>;
   pruneEventCache(): void;
 }
 
-/** The one cast, so no test site repeats it. */
 function internals(service: CalendarService): CalendarServiceLedger {
   return service as unknown as CalendarServiceLedger;
 }
