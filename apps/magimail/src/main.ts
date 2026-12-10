@@ -163,7 +163,7 @@ import { handleShareUrl } from './share-handler.js';
 
 import { ThemeManager } from './theme-manager.js';
 import { DefaultClientManager, setDefaultClientManager } from './default-client.js';
-import { openSettingsWindow, pushDefaultReaderState } from './settings.js';
+import { openSettingsWindow, pushDefaultReaderState, pushFocusFilterState } from './settings.js';
 import { buildWidgetCache, writeWidgetCache } from './widget-cache.js';
 import { syncExtensionLogs } from './extension-logs.js';
 import { handleCollectDiagnostics } from './diagnostics.js';
@@ -206,8 +206,8 @@ import { appGroupContainerPath, reloadNativeWidgets } from './native-widgets.js'
 import { canRemoveAllAppData, removeAllAppDataAndQuit } from './remove-all-data.js';
 import {
   getActiveFocusFilter,
-  setFocusFilter,
-  type FocusFilterState,
+  onFocusFilterChanged,
+  startFocusFilterWatcher,
 } from './focus-filter-manager.js';
 import {
   openQuickCompose,
@@ -968,9 +968,9 @@ function createMainWindow(
   // pair is logged: it dates the failure against the suspension that preceded it.
   win.on('show', () => log.info('Main window shown'));
   win.on('hide', () => log.info('Main window hidden'));
-  // The helper forwards the filter as soon as it reads it, which can be before the first window,
-  // and so before the manager the filter is applied to. Without this a filter that arrived with
-  // the window closed would be lost when the next window is built.
+  // The filter is read at launch, which can be before the first window and so before the
+  // manager it is applied to. Without this a filter that arrived with the window closed
+  // would be lost when the next window is built.
   accountsManager.setFocusFilter(getActiveFocusFilter());
   // Named before `initialize()` builds the first view, so a cold launch from a widget
   // or notification opens on the account and thread the link named.
@@ -1289,6 +1289,16 @@ if (!hasLock) {
     // value rather than a stale one the user already changed in System Settings.
     reconcileLaunchAtLogin({ loadSettings, saveSetting });
 
+    // The filter decides what the tray lists and what the banners say, so it is read
+    // before anything that draws or posts. Read here rather than in the helper because
+    // this process is what posts the banners: with the reader over a pipe, a helper that
+    // had not re-read yet forwarded a filter that was already stale.
+    onFocusFilterChanged((filter) => {
+      accountsManager?.setFocusFilter(filter);
+      pushFocusFilterState();
+    });
+    startFocusFilterWatcher(() => accountsManager?.getAccounts().map((a) => a.id) ?? []);
+
     // 1b. Spawn Swift helper for native UI
     spawnHelper();
     syncExtensionLogs(logDirectory());
@@ -1440,13 +1450,6 @@ if (!hasLock) {
           if (mainWindow?.isMinimized()) mainWindow.restore();
           accountsManager?.switchAccount(accountId);
         }
-      } else if (method === 'focusFilter.changed') {
-        const activeAccountIds = (params.activeAccountIds as string[]) || [];
-        const disableExcludedAccounts = Boolean(params.disableExcludedAccounts);
-        const filter =
-          activeAccountIds.length > 0 ? { activeAccountIds, disableExcludedAccounts } : null;
-        setFocusFilter(filter);
-        accountsManager?.setFocusFilter(filter);
       }
     });
 
@@ -1588,20 +1591,6 @@ if (!hasLock) {
         return res;
       },
     );
-
-    ipcMain.handle(IPC_CHANNELS.FOCUS_FILTER_GET, () => {
-      return accountsManager?.getFocusFilter() || null;
-    });
-
-    ipcMain.handle(IPC_CHANNELS.FOCUS_FILTER_SET, (_event, filter: FocusFilterState | null) => {
-      setFocusFilter(filter);
-      accountsManager?.setFocusFilter(filter);
-      sendToHelper('focusFilter.set', {
-        activeAccountIds: filter?.activeAccountIds || [],
-        disableExcludedAccounts: filter?.disableExcludedAccounts || false,
-      });
-      return true;
-    });
 
     // Handle poll interval changes
     ipcMain.handle(IPC_CHANNELS.SETTINGS_SET, (_event, key: string, value: unknown) => {

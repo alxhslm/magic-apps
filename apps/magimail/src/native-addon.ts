@@ -39,6 +39,14 @@ export interface MagimailNativeAddon extends NativeToolbarAddon {
   trayMessages?: (json: string) => void;
   trayVerificationCode?: (json: string) => void;
   trayDestroy?: () => void;
+  /**
+   * The App Intents extension's distributed notification, which Node cannot observe.
+   *
+   * It carries nothing: the callback says the filter file may have changed.
+   */
+  setFocusCallback?: (callback: () => void) => void;
+  focusWatch?: (notificationName: string) => void;
+  focusUnwatch?: () => void;
 }
 
 export type NativeAddon = MagimailNativeAddon;
@@ -136,6 +144,15 @@ export function pushTrayVerificationCode(payload: unknown): void {
 
 export function hideTray(): void {
   loadedAddon()?.trayDestroy?.();
+}
+
+/** The addon's Focus notification functions, for `watchFocusFilterNotification`. */
+export function focusNotificationSource(): MagimailNativeAddon | null {
+  try {
+    return loadAddon();
+  } catch {
+    return null;
+  }
 }
 
 /**

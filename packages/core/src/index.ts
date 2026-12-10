@@ -30,3 +30,4 @@ export * from './diagnostics.js';
 export * from './retry-scheduler.js';
 export * from './links.js';
 export * from './native-handlers.js';
+export * from './focus-filter-file.js';

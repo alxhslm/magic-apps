@@ -36,10 +36,6 @@ app.delegate = appDelegate
 
 HelperLog.info("Lifecycle", "MagimailHelper started")
 
-Task { @MainActor in
-    FocusFilterController.shared.setup(transport: transport)
-}
-
 transport.onMessage { request in
     switch request.method {
     case "settings.show":
@@ -67,6 +63,9 @@ transport.onMessage { request in
             if let version = params["appVersion"] as? String {
                 SettingsModel.shared.appVersion = version
             }
+            if let focusFilter = params["focusFilter"] as? [String: Any] {
+                SettingsModel.shared.updateFocusFilter(focusFilter)
+            }
         }
         HelperLog.info("Settings", "Showing settings window, pane=\(pane ?? "default")")
         SettingsWindow.show(transport: transport, pane: pane)
@@ -78,6 +77,9 @@ transport.onMessage { request in
         HelperLog.info("Settings", "Settings updated")
         if let settings = request.params?.dict?["settings"] as? [String: Any] {
             SettingsModel.shared.update(from: settings)
+        }
+        if let focusFilter = request.params?.dict?["focusFilter"] as? [String: Any] {
+            SettingsModel.shared.updateFocusFilter(focusFilter)
         }
         if let id = request.id {
             transport.sendResponse(id: id, result: "ok")
@@ -92,46 +94,6 @@ transport.onMessage { request in
         }
         if let id = request.id {
             transport.sendResponse(id: id, result: "ok")
-        }
-
-    // MARK: - Focus filter
-
-    // The stored Focus names accounts, and an account that has since been removed leaves
-    // an entry pointing at nothing. Main owns the account list, so it is what says which
-    // entries are still live; the tray says nothing about accounts and is not consulted.
-    case "focus.prune":
-        let accountIds = request.params?.dict?["accountIds"] as? [String] ?? []
-        FocusFilterController.shared.setLiveAccounts(Set(accountIds))
-        if let id = request.id {
-            transport.sendResponse(id: id, result: "ok")
-        }
-
-    // MARK: - Focus Filters
-
-    case "focusFilter.get":
-        Task { @MainActor in
-            if let id = request.id {
-                transport.sendResponse(id: id, result: [
-                    "activeAccountIds": FocusFilterController.shared.activeAccountIds,
-                    "disableExcludedAccounts": FocusFilterController.shared.disableExcludedAccounts,
-                    "isFilterActive": FocusFilterController.shared.isFilterActive,
-                ])
-            }
-        }
-
-    case "focusFilter.set":
-        Task { @MainActor in
-            if let params = request.params?.dict {
-                let activeAccountIds = params["activeAccountIds"] as? [String] ?? []
-                let disableExcludedAccounts = params["disableExcludedAccounts"] as? Bool ?? false
-                FocusFilterController.shared.applyFilter(
-                    activeAccountIds: activeAccountIds,
-                    disableExcludedAccounts: disableExcludedAccounts
-                )
-            }
-            if let id = request.id {
-                transport.sendResponse(id: id, result: "ok")
-            }
         }
 
     default:

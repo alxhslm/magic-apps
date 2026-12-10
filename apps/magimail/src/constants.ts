@@ -33,8 +33,6 @@ export const IPC_CHANNELS = {
   MAILBOX_CHANGE_HINT: 'magimail:mailbox-change-hint',
   DOM_UNREAD_UPDATE: 'magimail:dom-unread-update',
   UPDATE_MISSING_CATEGORIES: 'magimail:update-missing-categories',
-  FOCUS_FILTER_GET: 'magimail:focus-filter-get',
-  FOCUS_FILTER_SET: 'magimail:focus-filter-set',
   NETWORK_STATUS_CHANGED: 'magimail:network-status-changed',
 } as const;
 
