@@ -29,7 +29,7 @@ Native AppKit `NSVisualEffectView` materials back every translucent surface:
 
 - **`vibrancy: 'sidebar'`** on the main `BaseWindow`, for standard macOS sidebar translucency.
 - **`vibrancy: 'under-window'`** on pop-out compose and thread windows.
-- **The `.popover` material** behind the native SwiftUI menu bar popover, inside the Swift helper.
+- **The `.popover` material** behind the native SwiftUI menu bar popover, inside the addon.
 
 ### Transparency in CSS
 

@@ -35,8 +35,9 @@ flowchart TD
 | Toolbar                 | Native N-API addon, in-process | `native/` |
 | Dock tile               | Native N-API addon, in-process | `native/` |
 | Settings window         | Swift helper                   | `swift/`  |
-| Menu bar item & popover | Swift helper                   | `swift/`  |
-| Notifications           | Swift helper                   | `swift/`  |
+| Default reader claims   | Swift helper                   | `swift/`  |
+| Menu bar item & popover | Native N-API addon, in-process | `native/` |
+| Notifications           | Electron main                  | `src/`    |
 | Widgets                 | WidgetKit extension            | `.appex`  |
 | Focus filters           | App Intents extension          | `.appex`  |
 

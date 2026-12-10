@@ -10,8 +10,8 @@ table is in [`../magimail/focus-filters.md`](../magimail/focus-filters.md) for M
 
 Three processes, because no one of them can do all three jobs. Only an ExtensionKit bundle is
 enumerated by the AppIntents runtime, so only the `.appex` can vend the filter, and it is sandboxed
-and cannot call into anything. The Swift helper draws the popover and Settings. Electron owns the
-window, the Dock badge and the banners.
+and cannot call into anything. The Swift helper draws Settings and holds the filter state; the addon
+draws the popover. Electron owns the window, the Dock badge and the banners.
 
 ```mermaid
 sequenceDiagram

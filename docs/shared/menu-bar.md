@@ -50,8 +50,8 @@ keeps a black copy: both draw one `MarkArtwork` from `packages/swift-brand`, and
 only in that flag and in width. Everywhere but the menu bar the flag stays false and the image is
 pinned `.renderingMode(.original)`, or SwiftUI flattens the brand's colours to a single tint.
 
-Each app's glyph is compiled into the Swift helper binary (`MenuBarGlyph`, in
-`packages/swift-brand`), so there is no external resource bundle to load it from. If vector
+Each app's glyph is compiled into the addon's dylib (`MenuBarGlyph`, in `packages/swift-brand`, which
+the addon and the helper both link), so there is no external resource bundle to load it from. If vector
 rasterisation fails, the status controllers fall back to a standard SF Symbol such as `envelope` or
 `calendar`.
 
