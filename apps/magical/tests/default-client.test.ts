@@ -12,9 +12,11 @@ const helper = {
   } as unknown,
 };
 
-vi.mock('electron', () => ({
-  dialog: { showMessageBox: vi.fn() },
-}));
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub();
+  return electron;
+});
 
 // The launch prompt takes its settings store as a parameter, so the fake is passed in
 // rather than stubbing the module.

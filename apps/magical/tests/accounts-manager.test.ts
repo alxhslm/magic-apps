@@ -39,111 +39,33 @@ interface MockView {
   setVisible: ReturnType<typeof vi.fn>;
 }
 
-vi.mock('electron', () => {
-  class MockWebContentsView {
-    webContents: MockWebContents;
-    setBounds = vi.fn();
-    setBackgroundColor = vi.fn();
-    setVisible = vi.fn();
-
-    constructor(opts?: { webPreferences?: { partition?: string } }) {
-      let destroyed = false;
-      const handlers = new Map<string, (...args: unknown[]) => void>();
-      this.webContents = {
-        partition: opts?.webPreferences?.partition ?? '',
-        loadURL: vi.fn(),
-        close: vi.fn(() => {
-          destroyed = true;
-        }),
-        setBackgroundThrottling: vi.fn(),
-        isDestroyed: vi.fn(() => destroyed),
-        getURL: vi.fn().mockReturnValue('https://calendar.google.com/calendar/r'),
-        getTitle: vi.fn().mockReturnValue('Calendar'),
-        handlers,
-        on: vi.fn((event: string, handler: (...args: unknown[]) => void) => {
-          handlers.set(event, handler);
-        }),
-        once: vi.fn(),
-        off: vi.fn(),
-        isLoading: vi.fn().mockReturnValue(false),
-        insertCSS: vi.fn().mockResolvedValue(''),
-        removeInsertedCSS: vi.fn().mockResolvedValue(undefined),
-        setWindowOpenHandler: vi.fn(),
-        executeJavaScript: vi.fn().mockImplementation((script: string) => {
-          // A Calendar page the drivers can work against, so a test answers only the scripts
-          // it cares about.
-          if (script.includes('eventedit')) return Promise.resolve(false);
-          if (script.includes('location.pathname + location.search')) {
-            return Promise.resolve('/calendar/u/0/r/week/2026/9/14');
-          }
-          if (script.includes('getBoundingClientRect')) {
-            return Promise.resolve({ x: 100, y: 100, width: 50, height: 30 });
-          }
-          return Promise.resolve(true);
-        }),
-        sendInputEvent: vi.fn(),
-        focus: vi.fn(),
-        navigationHistory: {
-          canGoBack: vi.fn().mockReturnValue(true),
-          goBack: vi.fn(),
-          canGoForward: vi.fn().mockReturnValue(true),
-          goForward: vi.fn(),
+vi.mock('electron', async () => {
+  const { makeElectronStub, makeWebContentsStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub({
+    views: constructedViews,
+    // A Calendar page the drivers can work against, so a test answers only the
+    // scripts it cares about.
+    makeWebContents: ({ partition }) =>
+      makeWebContentsStub({
+        partition,
+        url: 'https://calendar.google.com/calendar/r',
+        overrides: {
+          getTitle: vi.fn(() => 'Calendar'),
+          executeJavaScript: vi.fn((script: string) => {
+            if (script.includes('eventedit')) return Promise.resolve(false);
+            if (script.includes('location.pathname + location.search')) {
+              return Promise.resolve('/calendar/u/0/r/week/2026/9/14');
+            }
+            if (script.includes('getBoundingClientRect')) {
+              return Promise.resolve({ x: 100, y: 100, width: 50, height: 30 });
+            }
+            return Promise.resolve(true);
+          }),
         },
-      } as unknown as MockWebContents;
-      constructedViews.push(this as unknown as MockView);
-    }
-  }
-
-  const children: unknown[] = [];
-  const windowHandlers = new Map<string, () => void>();
-
-  class MockBaseWindow {
-    static __handlers = windowHandlers;
-    contentView = {
-      children,
-      addChildView: vi.fn((v: unknown, index?: number) => {
-        if (typeof index === 'number') {
-          children.splice(index, 0, v);
-        } else {
-          children.push(v);
-        }
       }),
-      removeChildView: vi.fn((v: unknown) => {
-        const i = children.indexOf(v);
-        if (i >= 0) children.splice(i, 1);
-      }),
-    };
-    show = vi.fn();
-    showInactive = vi.fn(() => windowHandlers.get('show')?.());
-    hide = vi.fn(() => windowHandlers.get('hide')?.());
-    focus = vi.fn();
-    setBackgroundColor = vi.fn();
-    getContentSize = vi.fn().mockReturnValue([1200, 800]);
-    getNativeWindowHandle = vi.fn().mockReturnValue(Buffer.alloc(8));
-    isDestroyed = vi.fn().mockReturnValue(false);
-    on = vi.fn((event: string, cb: () => void) => {
-      windowHandlers.set(event, cb);
-    });
-  }
-
-  return {
-    BaseWindow: MockBaseWindow,
-    WebContentsView: MockWebContentsView,
-    session: {
-      fromPartition: vi.fn().mockReturnValue({
-        setUserAgent: vi.fn(),
-        setPermissionRequestHandler: vi.fn(),
-        setPermissionCheckHandler: vi.fn(),
-        webRequest: { onBeforeSendHeaders: vi.fn(), onBeforeRequest: vi.fn() },
-        clearStorageData: vi.fn().mockResolvedValue(undefined),
-        clearCache: vi.fn().mockResolvedValue(undefined),
-        flushStorageData: vi.fn(),
-      }),
-    },
-    app: { getPath: vi.fn().mockReturnValue(TEST_USER_DATA) },
-    shell: { openExternal: vi.fn() },
-    ipcMain: { on: vi.fn() },
-  };
+  });
+  vi.mocked(electron.app.getPath).mockReturnValue(TEST_USER_DATA);
+  return electron;
 });
 
 const ACCOUNT_A = 'account_a';

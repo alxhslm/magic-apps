@@ -3,12 +3,11 @@ import { handleMailtoUrl, pickAccount } from '../src/mailto-handler.js';
 import { setAccountPickerSettingsStore } from '../src/account-picker.js';
 import { dialog, type BaseWindow } from 'electron';
 
-vi.mock('electron', () => ({
-  dialog: {
-    showMessageBox: vi.fn(),
-  },
-  BaseWindow: vi.fn(),
-}));
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub();
+  return electron;
+});
 
 // The picker reads settings through an injected store, so the fake is supplied rather
 // than stubbing the module.

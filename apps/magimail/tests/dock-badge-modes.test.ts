@@ -22,11 +22,14 @@ afterAll(() => {
 import { setDockSettingsStore, updateDockBadge } from '../src/dock.js';
 import type { DockBadgeMode } from '../src/settings-store.js';
 
-const setBadge = vi.fn();
+const setBadge = vi.hoisted(() => vi.fn());
 
-vi.mock('electron', () => ({
-  app: { dock: { setBadge: (value: string) => setBadge(value) } },
-}));
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub();
+  electron.app.dock.setBadge = setBadge;
+  return electron;
+});
 
 // The dock reads settings through an injected store, so the fake is supplied rather
 // than stubbing the module.

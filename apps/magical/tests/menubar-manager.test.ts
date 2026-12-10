@@ -18,10 +18,15 @@ const mockLoadSettings = vi.fn().mockReturnValue({
   showCompletedTasks: false,
 });
 
-vi.mock('electron', () => ({
-  app: { quit: () => mockAppQuit(), focus: vi.fn() },
-  shell: { openExternal: (url: string) => mockShellOpenExternal(url) },
-}));
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub();
+  vi.mocked(electron.app.quit).mockImplementation(() => mockAppQuit());
+  vi.mocked(electron.shell.openExternal).mockImplementation((url: string) =>
+    mockShellOpenExternal(url),
+  );
+  return electron;
+});
 
 vi.mock('../src/native-addon.js', async () => {
   const { makeAddonStub } = await import('./native-stubs.js');
@@ -30,7 +35,10 @@ vi.mock('../src/native-addon.js', async () => {
 
 const mockLog = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 
-vi.mock('@magic-apps/core/logger', () => ({ createLogger: () => mockLog }));
+vi.mock('@magic-apps/core/logger', async () => {
+  const { makeLoggerStub } = await import('./native-stubs.js');
+  return makeLoggerStub({ logger: mockLog });
+});
 
 const mockBuildWidgetCache = vi.fn().mockReturnValue({ updatedAt: 0, events: [], densityDots: {} });
 const mockWriteWidgetCache = vi.fn().mockReturnValue(false);

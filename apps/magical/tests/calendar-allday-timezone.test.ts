@@ -47,13 +47,14 @@ const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'magical-allday-tz-'));
 
 // `calendar-service.ts` reaches for Electron, the settings store and the helper surfaces as it
 // loads. The ledger below is driven through its own fields, so none of them is exercised.
-vi.mock('electron', () => ({
-  app: { getPath: () => stateDir },
-  powerMonitor: { on: vi.fn(), isOnBatteryPower: () => false },
-  shell: { openExternal: vi.fn() },
-  dialog: { showMessageBox: vi.fn(() => Promise.resolve({ response: 1 })) },
-  session: {},
-}));
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub();
+  electron.app.getPath = () => stateDir;
+  // The suite answers every dialog with "not now".
+  vi.mocked(electron.dialog.showMessageBox).mockResolvedValue({ response: 1 });
+  return electron;
+});
 
 vi.mock('../src/dock', () => ({ updateDockBadge: vi.fn() }));
 vi.mock('../src/native-handlers', () => ({ hasApplicationForUrl: () => true }));

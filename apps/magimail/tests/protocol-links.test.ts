@@ -6,28 +6,16 @@ vi.mock('../src/compose.js', () => ({
   closeAllComposeWindows: vi.fn(),
 }));
 
-vi.mock('electron', () => ({
-  app: {
-    name: 'Magimail',
-    getPath: vi.fn().mockReturnValue('/tmp'),
-    setPath: vi.fn(),
-    commandLine: { appendSwitch: vi.fn() },
-    getVersion: vi.fn().mockReturnValue('1.0.0'),
-    isPackaged: false,
-    on: vi.fn(),
-    whenReady: vi.fn().mockReturnValue(new Promise(() => {})),
-    requestSingleInstanceLock: vi.fn().mockReturnValue(true),
-  },
-  BaseWindow: vi.fn(),
-  BrowserWindow: vi.fn(),
-  dialog: { showMessageBox: vi.fn() },
-  ipcMain: { handle: vi.fn(), on: vi.fn() },
-  Menu: { buildFromTemplate: vi.fn(), setApplicationMenu: vi.fn() },
-  net: {},
-  powerMonitor: { on: vi.fn() },
-  session: {},
-  shell: {},
-}));
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub();
+  electron.app.name = 'Magimail';
+  vi.mocked(electron.app.getPath).mockReturnValue('/tmp');
+  vi.mocked(electron.app.getVersion).mockReturnValue('1.0.0');
+  // A promise that never settles: the suite drives `whenReady` itself.
+  vi.mocked(electron.app.whenReady).mockReturnValue(new Promise(() => {}));
+  return electron;
+});
 
 import {
   accountIdFromLink,

@@ -30,76 +30,11 @@ vi.mock('@magic-apps/core', async () => {
   };
 });
 
-const mockChildren: unknown[] = [];
-const mockContentView = {
-  children: mockChildren,
-  addChildView: vi.fn((view: unknown) => {
-    mockChildren.push(view);
-  }),
-  removeChildView: vi.fn((view: unknown) => {
-    const idx = mockChildren.indexOf(view);
-    if (idx >= 0) mockChildren.splice(idx, 1);
-  }),
-};
-
-vi.mock('electron', () => {
-  const mockWebContents = {
-    loadURL: vi.fn().mockResolvedValue(undefined),
-    loadFile: vi.fn().mockResolvedValue(undefined),
-    on: vi.fn(),
-    once: vi.fn(),
-    off: vi.fn(),
-    close: vi.fn(),
-    isLoading: vi.fn().mockReturnValue(false),
-    setBackgroundThrottling: vi.fn(),
-    setWindowOpenHandler: vi.fn(),
-    send: vi.fn(),
-    insertCSS: vi.fn().mockResolvedValue(''),
-    isDestroyed: vi.fn().mockReturnValue(false),
-    executeJavaScript: vi.fn().mockResolvedValue(false),
-    getURL: vi.fn().mockReturnValue('https://mail.google.com/mail/u/0/#inbox'),
-    mainFrame: { frames: [] },
-  };
-
-  class MockWebContentsView {
-    webContents = { ...mockWebContents };
-    setBounds = vi.fn();
-    setBackgroundColor = vi.fn();
-  }
-
-  class MockBaseWindow {
-    contentView = mockContentView;
-    on = vi.fn();
-    isDestroyed = vi.fn().mockReturnValue(false);
-    isFocused = vi.fn().mockReturnValue(true);
-    isMinimized = vi.fn().mockReturnValue(false);
-    isVisible = vi.fn().mockReturnValue(true);
-    getBounds = vi.fn().mockReturnValue({ width: 1000, height: 800 });
-    getContentSize = vi.fn().mockReturnValue([1000, 800]);
-    setBackgroundColor = vi.fn();
-  }
-
-  return {
-    app: {
-      getPath: vi.fn().mockReturnValue(TEST_USER_DATA),
-      isPackaged: false,
-    },
-    BaseWindow: MockBaseWindow,
-    WebContentsView: MockWebContentsView,
-    webFrameMain: { fromId: vi.fn() },
-    session: {
-      fromPartition: vi.fn().mockReturnValue({
-        setUserAgent: vi.fn(),
-        setPermissionRequestHandler: vi.fn(),
-        setPermissionCheckHandler: vi.fn(),
-        webRequest: { onBeforeSendHeaders: vi.fn() },
-      }),
-    },
-    powerMonitor: {
-      isOnBatteryPower: vi.fn().mockReturnValue(false),
-      on: vi.fn(),
-    },
-  };
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub();
+  vi.mocked(electron.app.getPath).mockReturnValue(TEST_USER_DATA);
+  return electron;
 });
 
 function makeObserverSettingsStore() {
@@ -122,7 +57,6 @@ describe('DOM unread observation and adaptive polling', () => {
   let settingsStore: ReturnType<typeof makeObserverSettingsStore>;
 
   beforeEach(() => {
-    mockChildren.length = 0;
     settingsStore = makeObserverSettingsStore();
     fs.mkdirSync(TEST_USER_DATA, { recursive: true });
     const accountsData = [
@@ -405,7 +339,6 @@ describe('a sidebar count off screen', () => {
     ]);
 
   beforeEach(() => {
-    mockChildren.length = 0;
     fs.mkdirSync(TEST_USER_DATA, { recursive: true });
     fs.writeFileSync(
       `${TEST_USER_DATA}/accounts.json`,

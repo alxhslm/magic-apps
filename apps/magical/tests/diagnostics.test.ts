@@ -22,24 +22,22 @@ const { writeText } = vi.hoisted(() => ({
   writeText: vi.fn(),
 }));
 
-vi.mock('electron', () => ({
-  app: {
-    getVersion: () => '1.0.0',
-    getPath: () => '/fake/downloads',
-  },
-  dialog: { showMessageBox },
-  shell: { showItemInFolder, openExternal },
-  clipboard: { writeText },
-}));
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub();
+  electron.app.getVersion = () => '1.0.0';
+  electron.app.getPath = () => '/fake/downloads';
+  electron.dialog.showMessageBox = showMessageBox;
+  electron.shell.showItemInFolder = showItemInFolder;
+  electron.shell.openExternal = openExternal;
+  electron.clipboard.writeText = writeText;
+  return electron;
+});
 
-vi.mock('@magic-apps/core/logger', () => ({
-  logDirectory: () => '/fake/logs',
-  createLogger: () => ({
-    info: vi.fn(),
-    warn: vi.fn(),
-    error: vi.fn(),
-  }),
-}));
+vi.mock('@magic-apps/core/logger', async () => {
+  const { makeLoggerStub } = await import('./native-stubs.js');
+  return makeLoggerStub({ logDirectory: () => '/fake/logs' });
+});
 
 vi.mock('../src/extension-logs.js', () => ({ syncExtensionLogs }));
 vi.mock('../src/swift-helper.js', async () => {

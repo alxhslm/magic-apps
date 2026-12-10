@@ -5,10 +5,10 @@ import * as path from 'node:path';
 
 const warn = vi.fn();
 
-vi.mock('@magic-apps/core/logger', () => ({
-  createLogger: () => ({ info: vi.fn(), warn, error: vi.fn() }),
-  redactText: (s: string) => s,
-}));
+vi.mock('@magic-apps/core/logger', async () => {
+  const { makeLoggerStub } = await import('./native-stubs.js');
+  return makeLoggerStub({ logger: { warn } });
+});
 
 const { widgetCachePath, resetWidgetCachePath, resetWidgetCacheContent, writeWidgetCache } =
   await import('../src/widget-cache.js');

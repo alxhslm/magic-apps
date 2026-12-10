@@ -2,18 +2,12 @@ import { describe, it, expect, vi } from 'vitest';
 import { shell } from 'electron';
 import { buildAppMenu, type AppMenuOptions } from '../src/menu.js';
 
-vi.mock('electron', () => ({
-  app: {
-    name: 'Magical',
-    showAboutPanel: vi.fn(),
-  },
-  Menu: {
-    buildFromTemplate: vi.fn((template) => template),
-  },
-  shell: {
-    openExternal: vi.fn(),
-  },
-}));
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub();
+  electron.app.name = 'Magical';
+  return electron;
+});
 
 type TemplateItem = {
   label?: string;

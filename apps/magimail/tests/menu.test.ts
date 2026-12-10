@@ -2,18 +2,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { shell } from 'electron';
 import { buildAppMenu } from '../src/menu.js';
 
-vi.mock('electron', () => ({
-  app: {
-    name: 'Magimail',
-    showAboutPanel: vi.fn(),
-  },
-  Menu: {
-    buildFromTemplate: vi.fn((template) => template),
-  },
-  shell: {
-    openExternal: vi.fn(),
-  },
-}));
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub();
+  electron.app.name = 'Magimail';
+  return electron;
+});
 
 describe('buildAppMenu', () => {
   it('builds application menu containing File shortcuts', () => {

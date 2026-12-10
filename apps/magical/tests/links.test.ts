@@ -1,9 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const openExternal = vi.fn();
-vi.mock('electron', () => ({
-  shell: { openExternal: (url: string) => openExternal(url) },
-}));
+const openExternal = vi.hoisted(() => vi.fn());
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub();
+  electron.shell.openExternal = openExternal;
+  return electron;
+});
 
 const hasApplicationForUrl = vi.fn((_url: string) => true);
 vi.mock('../src/native-handlers.js', () => ({

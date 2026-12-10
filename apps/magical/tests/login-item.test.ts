@@ -2,13 +2,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { app } from 'electron';
 import { isOpenAtLogin, applyLaunchAtLogin, reconcileLaunchAtLogin } from '../src/login-item.js';
 
-vi.mock('electron', () => ({
-  app: {
-    getPath: vi.fn().mockReturnValue('/tmp/magical-test-userdata'),
-    getLoginItemSettings: vi.fn(),
-    setLoginItemSettings: vi.fn(),
-  },
-}));
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub();
+  vi.mocked(electron.app.getPath).mockReturnValue('/tmp/magical-test-userdata');
+  return electron;
+});
 
 function osSays(openAtLogin: boolean) {
   vi.mocked(app.getLoginItemSettings).mockReturnValue({

@@ -6,9 +6,12 @@ import path from 'node:path';
 // The module imports `app` to locate userData. Mocked so the suite never resolves the
 // real Electron binary, and so each test can point the store at its own directory.
 const userData = vi.hoisted(() => ({ dir: '/tmp/magical-test-settings' }));
-vi.mock('electron', () => ({
-  app: { getPath: vi.fn(() => userData.dir) },
-}));
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub();
+  vi.mocked(electron.app.getPath).mockImplementation(() => userData.dir);
+  return electron;
+});
 
 const { mergeSettings } = await import('../src/settings-store.js');
 

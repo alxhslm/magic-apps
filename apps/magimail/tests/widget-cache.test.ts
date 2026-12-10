@@ -6,10 +6,10 @@ import * as path from 'node:path';
 import type { AccountConfig } from '@magic-apps/core';
 import type { TrayMessageItem } from '../src/tray-payload.js';
 
-vi.mock('@magic-apps/core/logger', () => ({
-  createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
-  redactText: (s: string) => s,
-}));
+vi.mock('@magic-apps/core/logger', async () => {
+  const { makeLoggerStub } = await import('./native-stubs.js');
+  return makeLoggerStub();
+});
 
 const { buildWidgetCache, writeWidgetCache, resetWidgetCachePath, resetWidgetCacheContent } =
   await import('../src/widget-cache.js');

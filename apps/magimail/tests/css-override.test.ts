@@ -9,9 +9,10 @@ import {
   stopCssOverride,
 } from '../src/css-override.js';
 
-vi.mock('@magic-apps/core/logger', () => ({
-  createLogger: () => ({ info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }),
-}));
+vi.mock('@magic-apps/core/logger', async () => {
+  const { makeLoggerStub } = await import('./native-stubs.js');
+  return makeLoggerStub();
+});
 
 function tempCss(contents: string): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'magimail-css-'));

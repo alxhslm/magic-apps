@@ -1,12 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const listeners = new Map<string, (event: { preventDefault: () => void }, arg: string) => void>();
+type Handler = (event: { preventDefault: () => void }, arg: string) => void;
 
-vi.mock('electron', () => ({
-  app: {
-    on: vi.fn((name: string, handler: never) => listeners.set(name, handler)),
-  },
-}));
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./native-stubs.js');
+  return makeElectronStub();
+});
 
 /**
  * A fresh copy of the module per test. Its queue and its handler are process-wide by
@@ -14,8 +13,11 @@ vi.mock('electron', () => ({
  * each other's files.
  */
 async function freshHandler() {
-  listeners.clear();
   vi.resetModules();
+  // Read after the reset: the mock factory runs again, so the app the module
+  // subscribes to is a new object.
+  const { app } = await import('electron');
+  const listeners = (app as unknown as { handlers: Map<string, Handler> }).handlers;
   const module = await import('../src/ics-handler.js');
   module.watchForIcsFiles();
   return {
@@ -27,7 +29,7 @@ async function freshHandler() {
 
 describe('open-file queueing', () => {
   beforeEach(() => {
-    listeners.clear();
+    vi.resetModules();
   });
 
   it('replays a file that arrived before anything could handle it', async () => {

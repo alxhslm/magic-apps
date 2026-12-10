@@ -11,13 +11,11 @@ import { openDetachedComposeWindow } from '../src/compose.js';
 import { focusToField } from '../src/compose-fields.js';
 import { setAccountPickerSettingsStore } from '../src/account-picker.js';
 
-vi.mock('electron', () => ({
-  app: { focus: vi.fn() },
-  dialog: { showMessageBox: vi.fn() },
-  globalShortcut: { register: vi.fn(() => true), unregister: vi.fn() },
-  BrowserWindow: vi.fn(),
-  BaseWindow: vi.fn(),
-}));
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub();
+  return electron;
+});
 
 // The picker reads settings through an injected store, so the fake is supplied rather
 // than stubbing the module; the chord constants come from the real store module.

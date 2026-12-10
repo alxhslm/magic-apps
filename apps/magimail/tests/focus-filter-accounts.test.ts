@@ -46,66 +46,18 @@ vi.mock('@magic-apps/core', async () => {
   };
 });
 
-vi.mock('electron', () => {
-  const mockWebContents = {
-    loadURL: vi.fn(),
-    loadFile: vi.fn(),
-    on: vi.fn(),
-    setWindowOpenHandler: vi.fn(),
-    send: vi.fn(),
-    insertCSS: vi.fn().mockResolvedValue(''),
-    isDestroyed: vi.fn().mockReturnValue(false),
-    executeJavaScript: vi.fn().mockResolvedValue(false),
-    getURL: vi.fn().mockReturnValue('https://mail.google.com/mail/u/0/#inbox'),
-    setBackgroundThrottling: vi.fn(),
-    mainFrame: { frames: [] },
-  };
-
-  class MockWebContentsView {
-    webContents = { ...mockWebContents };
-    setBounds = vi.fn();
-    setBackgroundColor = vi.fn();
-  }
-
-  const mockChildren: unknown[] = [];
-  const mockContentView = {
-    children: mockChildren,
-    addChildView: vi.fn((view: unknown) => {
-      mockChildren.push(view);
-    }),
-    removeChildView: vi.fn((view: unknown) => {
-      const idx = mockChildren.indexOf(view);
-      if (idx !== -1) mockChildren.splice(idx, 1);
-    }),
-  };
-
-  class MockBaseWindow {
-    contentView = mockContentView;
-    on = vi.fn();
-    getContentSize = vi.fn().mockReturnValue([1024, 768]);
-    getNativeWindowHandle = vi.fn().mockReturnValue(Buffer.from('mock-handle'));
-    isDestroyed = vi.fn().mockReturnValue(false);
-    setBackgroundColor = vi.fn();
-  }
-
-  return {
-    BaseWindow: MockBaseWindow,
-    WebContentsView: MockWebContentsView,
-    session: {
-      fromPartition: vi.fn().mockReturnValue({
-        setUserAgent: vi.fn(),
-        setPermissionRequestHandler: vi.fn(),
-        setPermissionCheckHandler: vi.fn(),
-        webRequest: { onBeforeSendHeaders: vi.fn() },
+vi.mock('electron', async () => {
+  const { makeElectronStub, makeWebContentsStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub({
+    makeWebContents: ({ partition }) =>
+      makeWebContentsStub({
+        partition,
+        url: 'https://mail.google.com/mail/u/0/#inbox',
+        overrides: { executeJavaScript: vi.fn().mockResolvedValue(false) },
       }),
-    },
-    app: {
-      getPath: vi.fn().mockReturnValue('/tmp/test-magimail'),
-      focus: vi.fn(),
-    },
-    shell: { openExternal: vi.fn() },
-    dialog: { showSaveDialog: vi.fn() },
-  };
+  });
+  vi.mocked(electron.app.getPath).mockReturnValue('/tmp/test-magimail');
+  return electron;
 });
 
 describe('AccountsManager Focus Filter Integration', () => {

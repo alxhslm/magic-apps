@@ -2,39 +2,19 @@ import { describe, it, expect, vi } from 'vitest';
 import vm from 'node:vm';
 import { AccountsManager } from '../src/accounts-manager.js';
 
-vi.mock('electron', () => ({
-  ipcMain: { on: vi.fn() },
-  app: { getPath: vi.fn(() => '/tmp/magical-test') },
-  WebContentsView: vi.fn().mockImplementation(function () {
-    return {
-      webContents: {
-        loadURL: vi.fn(),
-        getURL: vi.fn(() => 'https://calendar.google.com/calendar/u/0/r/week/2026/9/14'),
-        getTitle: vi.fn(() => 'Calendar'),
-        executeJavaScript: vi.fn().mockResolvedValue(true),
-        sendInputEvent: vi.fn(),
-        focus: vi.fn(),
-        isDestroyed: vi.fn(() => false),
-        isLoading: vi.fn(() => false),
-        on: vi.fn(),
-        once: vi.fn(),
-        off: vi.fn(),
-        setWindowOpenHandler: vi.fn(),
-        setBackgroundThrottling: vi.fn(),
-      },
-      setBackgroundColor: vi.fn(),
-      setBounds: vi.fn(),
-    };
-  }),
-  session: {
-    fromPartition: vi.fn(() => ({
-      webRequest: { onBeforeSendHeaders: vi.fn(), onBeforeRequest: vi.fn() },
-      setUserAgent: vi.fn(),
-      setPermissionRequestHandler: vi.fn(),
-      setPermissionCheckHandler: vi.fn(),
-    })),
-  },
-}));
+vi.mock('electron', async () => {
+  const { makeElectronStub, makeWebContentsStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub({
+    makeWebContents: ({ partition }) =>
+      makeWebContentsStub({
+        partition,
+        url: 'https://calendar.google.com/calendar/u/0/r/week/2026/9/14',
+        overrides: { getTitle: vi.fn(() => 'Calendar') },
+      }),
+  });
+  electron.app.getPath = () => '/tmp/magical-test';
+  return electron;
+});
 
 const mockWindow = {
   getContentSize: () => [1000, 800],

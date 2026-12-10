@@ -9,17 +9,12 @@ import { app, dialog } from 'electron';
 let userData: string;
 let preferencePath: string;
 
-vi.mock('electron', () => ({
-  app: {
-    getPath: vi.fn(() => userData),
-    isDefaultProtocolClient: vi.fn(),
-    setAsDefaultProtocolClient: vi.fn(),
-  },
-  dialog: {
-    showMessageBox: vi.fn(),
-  },
-  BrowserWindow: vi.fn(),
-}));
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub();
+  vi.mocked(electron.app.getPath).mockImplementation(() => userData);
+  return electron;
+});
 
 const KEY = Buffer.alloc(32, 5);
 const OTHER_KEY = Buffer.alloc(32, 6);

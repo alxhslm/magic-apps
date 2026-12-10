@@ -7,9 +7,10 @@ vi.mock('../src/native-addon.js', async () => {
   return makeAddonStub();
 });
 
-vi.mock('@magic-apps/core/logger', () => ({
-  createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
-}));
+vi.mock('@magic-apps/core/logger', async () => {
+  const { makeLoggerStub } = await import('./native-stubs.js');
+  return makeLoggerStub();
+});
 
 /**
  * The group's team prefix is fixed when the app is signed, and only the

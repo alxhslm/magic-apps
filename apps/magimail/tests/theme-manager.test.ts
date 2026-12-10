@@ -9,16 +9,12 @@ import { nativeTheme } from 'electron';
 let userData: string;
 let preferencePath: string;
 
-vi.mock('electron', () => ({
-  nativeTheme: {
-    themeSource: 'system',
-    shouldUseDarkColors: false,
-    on: vi.fn(),
-  },
-  app: {
-    getPath: vi.fn(() => userData),
-  },
-}));
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub();
+  vi.mocked(electron.app.getPath).mockImplementation(() => userData);
+  return electron;
+});
 
 const KEY = Buffer.alloc(32, 3);
 const OTHER_KEY = Buffer.alloc(32, 4);

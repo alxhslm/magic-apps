@@ -10,9 +10,10 @@ vi.mock('../src/native-addon.js', async () => {
 // Hoisted: `vi.mock` is lifted above the file's other statements, so a plain
 // `const` would not exist yet when the factory runs.
 const { logError } = vi.hoisted(() => ({ logError: vi.fn() }));
-vi.mock('@magic-apps/core/logger', () => ({
-  createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: logError }),
-}));
+vi.mock('@magic-apps/core/logger', async () => {
+  const { makeLoggerStub } = await import('./native-stubs.js');
+  return makeLoggerStub({ logger: { error: logError } });
+});
 
 // A demo run is the case where userData and the App Group disagree: `--profile` moves
 // the first and not the second, which is keyed to the bundle id and its signature.

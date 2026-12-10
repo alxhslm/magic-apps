@@ -5,9 +5,12 @@ import * as path from 'node:path';
 
 let tempRoot = '';
 
-vi.mock('electron', () => ({
-  app: { getPath: vi.fn(() => tempRoot) },
-}));
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub();
+  vi.mocked(electron.app.getPath).mockImplementation(() => tempRoot);
+  return electron;
+});
 
 vi.mock('../src/native-widgets.js', async () => {
   const { makeWidgetsStub } = await import('./native-stubs.js');

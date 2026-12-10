@@ -20,27 +20,6 @@ const DEFAULT_SUSPEND_DELAY_MS = 5 * 60 * 1000;
 
 const TEST_USER_DATA = vi.hoisted(() => `/tmp/magimail-lazy-test-${process.pid}-${Date.now()}`);
 
-const sessionFor = vi.hoisted(() => {
-  const sessions = new Map<string, Record<string, ReturnType<typeof vi.fn>>>();
-  const make = (name: string): Record<string, ReturnType<typeof vi.fn>> => {
-    const made: Record<string, ReturnType<typeof vi.fn>> = {
-      setUserAgent: vi.fn(),
-      setPermissionRequestHandler: vi.fn(),
-      setPermissionCheckHandler: vi.fn(),
-      clearStorageData: vi.fn().mockResolvedValue(undefined),
-      clearCache: vi.fn().mockResolvedValue(undefined),
-      webRequest: { onBeforeSendHeaders: vi.fn() },
-    };
-    sessions.set(name, made);
-    return made;
-  };
-  return {
-    get: (name: string) => sessions.get(name),
-    clear: () => sessions.clear(),
-    fromPartition: vi.fn((name: string) => sessions.get(name) ?? make(name)),
-  };
-});
-
 /** Every view the manager has constructed, in order, with its mock webContents. */
 const constructedViews = vi.hoisted(() => [] as MockView[]);
 
@@ -69,79 +48,21 @@ vi.mock('@magic-apps/core', async () => {
   return { ...actual, injectGmailStyles: vi.fn() };
 });
 
-vi.mock('electron', () => {
-  class MockWebContentsView {
-    webContents: MockWebContents;
-    setBounds = vi.fn();
-    setBackgroundColor = vi.fn();
-    setVisible = vi.fn();
-
-    constructor(opts?: { webPreferences?: { partition?: string } }) {
-      let destroyed = false;
-      this.webContents = {
-        partition: opts?.webPreferences?.partition ?? '',
-        loadURL: vi.fn(),
-        close: vi.fn(() => {
-          destroyed = true;
-        }),
-        setBackgroundThrottling: vi.fn(),
-        isDestroyed: vi.fn(() => destroyed),
-        getURL: vi.fn().mockReturnValue('https://mail.google.com/mail/u/0/#inbox'),
-        // Unused by these tests, but the manager wires them on every view.
-        on: vi.fn(),
-        once: vi.fn(),
-        off: vi.fn(),
-        isLoading: vi.fn().mockReturnValue(false),
-        insertCSS: vi.fn().mockResolvedValue(''),
-        removeInsertedCSS: vi.fn().mockResolvedValue(undefined),
-        setWindowOpenHandler: vi.fn(),
-        executeJavaScript: vi.fn().mockResolvedValue(false),
-        mainFrame: { frames: [] },
-      } as unknown as MockWebContents;
-      constructedViews.push(this as unknown as MockView);
-    }
-  }
-
-  const children: unknown[] = [];
-  const windowHandlers = new Map<string, () => void>();
-
-  class MockBaseWindow {
-    static __handlers = windowHandlers;
-    contentView = {
-      children,
-      addChildView: vi.fn((v: unknown, index?: number) => {
-        if (typeof index === 'number') {
-          children.splice(index, 0, v);
-        } else {
-          children.push(v);
-        }
+vi.mock('electron', async () => {
+  const { makeElectronStub, makeWebContentsStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub({
+    views: constructedViews,
+    // The Gmail inbox every view starts on, and a page that answers nothing:
+    // these tests read construction and navigation, not what a script returned.
+    makeWebContents: ({ partition }) =>
+      makeWebContentsStub({
+        partition,
+        url: 'https://mail.google.com/mail/u/0/#inbox',
+        overrides: { executeJavaScript: vi.fn().mockResolvedValue(false) },
       }),
-      removeChildView: vi.fn((v: unknown) => {
-        const i = children.indexOf(v);
-        if (i >= 0) children.splice(i, 1);
-      }),
-    };
-    show = vi.fn();
-    focus = vi.fn();
-    setBackgroundColor = vi.fn();
-    getContentSize = vi.fn().mockReturnValue([1200, 800]);
-    getNativeWindowHandle = vi.fn().mockReturnValue(Buffer.alloc(8));
-    on = vi.fn((event: string, cb: () => void) => {
-      windowHandlers.set(event, cb);
-    });
-  }
-
-  return {
-    BaseWindow: MockBaseWindow,
-    BrowserWindow: MockBaseWindow,
-    WebContentsView: MockWebContentsView,
-    webFrameMain: { fromId: vi.fn() },
-    dialog: { showMessageBox: vi.fn(), showSaveDialog: vi.fn() },
-    clipboard: { writeText: vi.fn() },
-    session: { fromPartition: sessionFor.fromPartition },
-    app: { getPath: vi.fn().mockReturnValue(TEST_USER_DATA), dock: { setBadge: vi.fn() } },
-    shell: { openExternal: vi.fn() },
-  };
+  });
+  vi.mocked(electron.app.getPath).mockReturnValue(TEST_USER_DATA);
+  return electron;
 });
 
 const ACCOUNT_A = 'account_a';
@@ -191,7 +112,6 @@ describe('lazy account views', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     constructedViews.length = 0;
-    sessionFor.clear();
     seedTwoAccounts();
     // Every test starts from "nothing remembered", so one test's choice is not the
     // next one's cold-start answer.
@@ -219,16 +139,16 @@ describe('lazy account views', () => {
   // feed request. Before views became lazy this happened as a side effect of
   // building a view per account, which is exactly why it needs pinning here.
   it('configures the partition of every account, including unopened ones', () => {
-    expect(sessionFor.get('persist:a')!.setUserAgent).toHaveBeenCalled();
-    expect(sessionFor.get('persist:b')!.setUserAgent).toHaveBeenCalled();
-    expect(sessionFor.get('persist:b')!.setPermissionRequestHandler).toHaveBeenCalled();
+    expect(session.fromPartition('persist:a').setUserAgent).toHaveBeenCalled();
+    expect(session.fromPartition('persist:b').setUserAgent).toHaveBeenCalled();
+    expect(session.fromPartition('persist:b').setPermissionRequestHandler).toHaveBeenCalled();
     expect(manager.isAccountLoaded(ACCOUNT_B)).toBe(false);
   });
 
   it('configures the partition of a newly added account that has no view', () => {
     const added = manager.addAccount('C', '#333333');
 
-    expect(sessionFor.get(`persist:magimail_${added.id}`)!.setUserAgent).toHaveBeenCalled();
+    expect(session.fromPartition(`persist:magimail_${added.id}`).setUserAgent).toHaveBeenCalled();
     expect(manager.isAccountLoaded(added.id)).toBe(false);
   });
 

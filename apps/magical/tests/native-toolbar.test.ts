@@ -8,7 +8,10 @@ import {
 } from '../src/native-toolbar.js';
 import { loadAddon, setActionHandler, toolbarManager } from '../src/native-addon.js';
 
-vi.mock('electron', () => ({}));
+vi.mock('electron', async () => {
+  const { makeElectronStub } = await import('./native-stubs.js');
+  return makeElectronStub();
+});
 
 vi.mock('../src/native-addon.js', async () => {
   const { makeAddonStub } = await import('./native-stubs.js');
