@@ -50,13 +50,13 @@ public final class TitlebarDoubleClickMonitor {
     /// The AppKit class that draws the toolbar background. It is private, so it is
     /// found by name; an unknown name leaves the gesture to AppKit.
     private static let toolbarViewClassName = "NSToolbarView"
+    /// AppKit's own Fill action, which goes through the system tiling path and so
+    /// honours "Tiled windows have margins". Chromium and Zed guard the same selector.
+    private static let fillSelector = NSSelectorFromString("_zoomFill:")
 
     private let readPreference: () -> String?
     private var monitor: Any?
     private var pressLocation: NSPoint?
-    /// The frame Fill replaced, so a second double-click can restore it.
-    private weak var filledWindow: NSWindow?
-    private var frameBeforeFill: NSRect?
 
     public init(readPreference: (() -> String?)? = nil) {
         self.readPreference = readPreference ?? {
@@ -88,8 +88,6 @@ public final class TitlebarDoubleClickMonitor {
 
     public func remove() {
         pressLocation = nil
-        filledWindow = nil
-        frameBeforeFill = nil
         guard let monitor else { return }
         NSEvent.removeMonitor(monitor)
         self.monitor = nil
@@ -183,26 +181,17 @@ public final class TitlebarDoubleClickMonitor {
         }
     }
 
-    /// Fills the screen's visible frame, and restores the previous frame on a second
-    /// double-click. AppKit's own Fill does the same; the private selector behind it
-    /// is not used here, because the apps may also ship through the App Store.
+    /// Fills through AppKit's own action when it is present, so the tiling margin and
+    /// animation stay the OS's. The visible frame is the fallback for a build that no
+    /// longer answers the selector; unlike `performZoom`, it actually fills the screen.
     private func fill(_ window: NSWindow) {
-        guard !window.styleMask.contains(.fullScreen),
-              let screen = window.screen ?? NSScreen.main
-        else { return }
-
-        let target = window.constrainFrameRect(screen.visibleFrame, to: screen)
-        if filledWindow === window,
-           let frameBeforeFill,
-           window.frame.equalTo(target)
-        {
-            window.setFrame(frameBeforeFill, display: true, animate: true)
-            self.frameBeforeFill = nil
-            filledWindow = nil
-        } else {
-            filledWindow = window
-            frameBeforeFill = window.frame
-            window.setFrame(target, display: true, animate: true)
+        guard !window.styleMask.contains(.fullScreen) else { return }
+        if window.responds(to: Self.fillSelector) {
+            _ = window.perform(Self.fillSelector, with: nil)
+            return
         }
+        guard let screen = window.screen ?? NSScreen.main else { return }
+        let target = window.constrainFrameRect(screen.visibleFrame, to: screen)
+        window.setFrame(target, display: true, animate: true)
     }
 }

@@ -111,14 +111,17 @@ action string and parameters back into the Node event loop.
 
 Desktop & Dock's **Window title bar double-click action** is AppKit's gesture, not ours. macOS 26
 added **Fill** and stopped applying the gesture to the toolbar's empty space, so `TitlebarDoubleClickMonitor`
-reads `AppleActionOnDoubleClick` on each double-click and performs it: Fill expands the window to the
-screen's visible frame, Maximize zooms, Minimize minimises, and None does nothing. The preference
-still stores Zoom as `Maximize`.
+reads `AppleActionOnDoubleClick` on each double-click and performs it: Fill, Maximize, Minimize, or
+nothing. The preference still stores Zoom as `Maximize`.
+
+Fill calls AppKit’s private `_zoomFill:` when the window answers it, which is the same guarded route
+Chromium and Zed take. That keeps the tiling margin and animation with the OS. A window that no longer
+answers the selector falls back to the screen’s visible frame. Fill stays filled on a second
+double-click, as AppKit’s own Fill does; it does not zoom back like Maximize.
 
 The monitor acts on the release, and only when the pointer stayed within four points of the second
 press, so dragging the window by the toolbar is unchanged. It leaves the event alone over a toolbar
-item, so double-clicking an item still reaches it. Fill remembers the frame it replaced, and a second
-double-click restores it.
+item, so double-clicking an item still reaches it.
 
 ### Back and forward input
 
