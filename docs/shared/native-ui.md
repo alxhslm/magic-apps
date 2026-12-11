@@ -109,20 +109,11 @@ action string and parameters back into the Node event loop.
 
 ### Title bar double-click
 
-macOS 26 stopped applying Desktop & Dock's **Window title bar double-click action** to the toolbar's
-empty space. `TitlebarDoubleClickMonitor` reads `AppleActionOnDoubleClick` on each double-click and
-performs it: Fill, Zoom, Minimize or nothing. The preference stores Zoom as `Maximize`.
+macOS 26 stopped applying Desktop & Dock's **Window title bar double-click action** to the toolbar's empty space. `TitlebarDoubleClickMonitor` handles it instead. It reads `AppleActionOnDoubleClick` on each double-click and runs Fill, Zoom, Minimize or nothing; the preference stores Zoom as `Maximize`.
 
-Fill calls AppKit's private `_zoomFill:` when the window answers it, the same guarded route Chromium
-and Zed take. That keeps the tiling margin and animation with the OS. A window that no longer answers
-the selector falls back to the screen's visible frame. A second double-click leaves it filled, as
-AppKit's own Fill does.
+Fill uses AppKit's private `_zoomFill:` when the window responds to it, which keeps the tiling margin and animation with the OS. Without that selector it falls back to the screen's visible frame. A second double-click does not restore the old size.
 
-The monitor acts on the release, and only when the pointer stayed within four points of the second
-press, so dragging the window by the toolbar is unchanged. It leaves the event alone over a toolbar
-item. macOS 26 wraps the items in an `NSGlassContainerView`, so the item is found by walking up to its
-`NSToolbarItemViewer`. Treating the glass container as the item would make the whole toolbar read as
-occupied.
+It ignores single clicks. A double-click on empty toolbar space runs the action, while a double-click on an item still reaches the item and dragging the toolbar still moves the window. macOS 26 puts item hits inside an `NSGlassContainerView`, so the code walks up to `NSToolbarItemViewer` rather than treating the glass container as the item.
 
 ### Back and forward input
 
