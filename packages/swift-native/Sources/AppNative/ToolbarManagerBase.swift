@@ -10,12 +10,14 @@ import AppKit
 /// - Persisting customization palette layouts via autosavesConfiguration
 /// - Descending into groups to apply enabled/disabled states across AppKit validation passes
 /// - Updating the AccountSegmentedControl on account state updates
+/// - Applying the title bar's double-click action to the toolbar background
 @MainActor
 open class ToolbarManagerBase: NSObject, NSToolbarDelegate {
     public private(set) var toolbar: NSToolbar?
     public private(set) weak var window: NSWindow?
     public let model = ToolbarModel()
     private var mouseNavigation: MouseNavigationMonitor?
+    private var titlebarDoubleClick: TitlebarDoubleClickMonitor?
 
     /// The app's toolbar strings, pushed before the toolbar is built. See
     /// `ToolbarLabels` and `docs/shared/native-ui.md#localised-labels`.
@@ -46,6 +48,7 @@ open class ToolbarManagerBase: NSObject, NSToolbarDelegate {
         mouseNavigation?.shouldIgnore = { [weak self] event in
             self?.shouldIgnoreMouseNavigation(event) ?? false
         }
+        titlebarDoubleClick = TitlebarDoubleClickMonitor()
     }
 
     /// Whether a surface the app owns is under the pointer and wants this gesture for
@@ -76,6 +79,7 @@ open class ToolbarManagerBase: NSObject, NSToolbarDelegate {
 
         mouseNavigation?.sources = mouseNavigationSources
         mouseNavigation?.install(for: window)
+        titlebarDoubleClick?.install(for: window)
 
         let tb = NSToolbar(identifier: toolbarIdentifier)
         tb.delegate = self
@@ -94,6 +98,7 @@ open class ToolbarManagerBase: NSObject, NSToolbarDelegate {
 
     open func detach() {
         mouseNavigation?.remove()
+        titlebarDoubleClick?.remove()
         window?.toolbar = nil
         toolbar = nil
         window = nil

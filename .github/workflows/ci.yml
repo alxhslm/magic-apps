@@ -202,6 +202,7 @@ jobs:
         with:
           path: |
             packages/swift-rpc/.build
+            packages/swift-native/.build
             packages/swift-brand/.build
             packages/swift-ui/.build
           key: swift-shared-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/swift-*/**') }}
@@ -219,6 +220,10 @@ jobs:
       - name: Test AppUI
         if: needs.changes.outputs.packages_swift == 'true' || github.event_name == 'workflow_dispatch'
         run: cd packages/swift-ui && swift test
+
+      - name: Test AppNative
+        if: needs.changes.outputs.packages_swift == 'true' || github.event_name == 'workflow_dispatch'
+        run: cd packages/swift-native && swift test
 
   check-swift-magimail:
     name: Check Swift (Magimail)

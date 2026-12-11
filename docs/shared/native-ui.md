@@ -107,6 +107,14 @@ titlebar, so a sheet covered the toolbar it belonged to. `attachNativeToolbar` o
 AppKit fires the Objective-C action selector, which calls an N-API `ThreadSafeFunction` to send the
 action string and parameters back into the Node event loop.
 
+### Title bar double-click
+
+macOS 26 stopped applying Desktop & Dock's **Window title bar double-click action** to the toolbar's empty space. `TitlebarDoubleClickMonitor` handles it instead. It reads `AppleActionOnDoubleClick` on each double-click and runs Fill, Zoom, Minimize or nothing; the preference stores Zoom as `Maximize`.
+
+Fill uses AppKit's private `_zoomFill:` when the window responds to it, which keeps the tiling margin and animation with the OS. Without that selector it falls back to the screen's visible frame. A second double-click does not restore the old size.
+
+It ignores single clicks. A double-click on empty toolbar space runs the action, while a double-click on an item still reaches the item and dragging the toolbar still moves the window. macOS 26 puts item hits inside an `NSGlassContainerView`, so the code walks up to `NSToolbarItemViewer` rather than treating the glass container as the item.
+
 ### Back and forward input
 
 macOS delivers a mouse's side buttons three different ways, and none of them reach the web view.
@@ -170,10 +178,12 @@ Both apps build on `AppNative` (`packages/swift-native`):
 - **`AccountSegmentedControl`**: a real AppKit `NSSegmentedControl`, so the segmented chrome is
   whatever the running OS draws.
 - **`ToolbarManagerBase`**: manages the window lifecycle, re-attaches the toolbar when the window is
-  re-created, and persists palette customisation. It installs the mouse navigation monitor, because
-  that is bound to a window.
+  re-created, persists palette customisation, and installs the mouse navigation and title bar
+  double-click monitors.
 - **`MouseNavigationMonitor`**: turns the mouse and trackpad input described above into `goBack` and
   `goForward` actions across the native bridge.
+- **`TitlebarDoubleClickMonitor`**: applies the Desktop & Dock double-click action to the toolbar
+  background.
 - **`ItemValidation`**: a central validation registry that preserves enabled states through AppKit
   validation cycles.
 
