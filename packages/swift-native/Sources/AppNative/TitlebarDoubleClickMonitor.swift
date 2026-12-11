@@ -47,9 +47,13 @@ public final class TitlebarDoubleClickMonitor {
     /// How far the pointer may move between the second press and release and still
     /// count as a double-click rather than a drag.
     private static let dragTolerance: CGFloat = 4
-    /// The AppKit class that draws the toolbar background. It is private, so it is
-    /// found by name; an unknown name leaves the gesture to AppKit.
+    /// The AppKit classes that draw the toolbar and one item. They are private, so
+    /// they are found by name; an unknown toolbar name leaves the gesture to AppKit.
+    /// macOS 26 puts an `NSGlassContainerView` inside the toolbar, so the item
+    /// viewer has to be found by walking up to it rather than assuming it is the
+    /// toolbar's direct child.
     private static let toolbarViewClassName = "NSToolbarView"
+    private static let toolbarItemViewerClassName = "NSToolbarItemViewer"
     /// AppKit's own Fill action, which goes through the system tiling path and so
     /// honours "Tiled windows have margins". Chromium and Zed guard the same selector.
     private static let fillSelector = NSSelectorFromString("_zoomFill:")
@@ -126,20 +130,36 @@ public final class TitlebarDoubleClickMonitor {
         guard let frameView = topmostView(startingAt: window.contentView) else { return false }
         // `hitTest` takes a point in the receiver's superview coordinate system.
         let hitPoint = frameView.superview?.convert(point, from: nil) ?? point
-        guard let hit = frameView.hitTest(hitPoint), let toolbarView = ancestor(of: hit, named: Self.toolbarViewClassName) else {
-            return false
+        let hit = frameView.hitTest(hitPoint)
+
+        if let hit, let toolbarView = ancestor(of: hit, named: Self.toolbarViewClassName) {
+            return !isToolbarItem(hit, in: toolbarView)
         }
 
+        // A renamed toolbar class should not take the gesture with it. Fall back to
+        // the titlebar geometry, still leaving controls and their items alone.
+        guard point.y >= window.contentLayoutRect.maxY else { return false }
+        guard let hit else { return true }
+        return ancestor(of: hit, matching: { $0 is NSControl }) == nil
+    }
+
+    /// Whether the hit is a real item rather than the toolbar's background.
+    ///
+    /// macOS 26's glass container is a direct child of the toolbar and contains every
+    /// item, so it cannot stand in for the item itself. A real item's viewer contains
+    /// a control; the flexible and fixed spaces' viewers contain only a spacer view.
+    private func isToolbarItem(_ hit: NSView, in toolbarView: NSView) -> Bool {
         var view: NSView? = hit
-        while let current = view {
-            if current.superview === toolbarView {
-                // A real item's viewer contains a control; the flexible and fixed
-                // spaces' viewers contain only a spacer view.
-                return !containsControl(current)
+        while let current = view, current !== toolbarView {
+            if current is NSControl {
+                return true
+            }
+            if String(describing: type(of: current)) == Self.toolbarItemViewerClassName {
+                return containsControl(current)
             }
             view = current.superview
         }
-        return true
+        return false
     }
 
     private func topmostView(startingAt view: NSView?) -> NSView? {
@@ -151,9 +171,13 @@ public final class TitlebarDoubleClickMonitor {
     }
 
     private func ancestor(of view: NSView, named className: String) -> NSView? {
+        ancestor(of: view) { String(describing: type(of: $0)) == className }
+    }
+
+    private func ancestor(of view: NSView, matching predicate: (NSView) -> Bool) -> NSView? {
         var current: NSView? = view
         while let candidate = current {
-            if String(describing: type(of: candidate)) == className {
+            if predicate(candidate) {
                 return candidate
             }
             current = candidate.superview

@@ -121,7 +121,9 @@ double-click, as AppKit’s own Fill does; it does not zoom back like Maximize.
 
 The monitor acts on the release, and only when the pointer stayed within four points of the second
 press, so dragging the window by the toolbar is unchanged. It leaves the event alone over a toolbar
-item, so double-clicking an item still reaches it.
+item, so double-clicking an item still reaches it. macOS 26 wraps the toolbar’s items in an
+`NSGlassContainerView`, so the item is found by walking up to its `NSToolbarItemViewer`; treating the
+glass container as the item would classify the whole toolbar as occupied.
 
 ### Back and forward input
 
