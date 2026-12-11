@@ -1,3 +1,4 @@
+import AppSecretFile
 import Foundation
 import SwiftUI
 
@@ -25,6 +26,13 @@ public struct WidgetCache: Codable {
     }
 
     private static let fileName = "widget-cache.json"
+
+    /// The item the app seals this file under: the keychain access group the two
+    /// bundles share, which `native/Sources/KeychainBridge.swift` names for Node.
+    /// Nil on a build with no group, where the file is plaintext instead.
+    private static var keyItem: CacheKeyItem? {
+        CacheKeyItem.shared(service: "com.alexhaslam.magimail.widgetcache")
+    }
 
     /// Nil when this process is not entitled for the group, which is a build
     /// fault rather than a missing snapshot — `load()` renders the placeholder.
@@ -56,7 +64,7 @@ public struct WidgetCache: Codable {
 
         let data: Data
         do {
-            guard let contents = try SecretFile.readShared(at: url) else {
+            guard let contents = try SecretFile.read(at: url, item: keyItem) else {
                 logger.warn("widget-cache.json was removed while it was being read")
                 return .empty
             }

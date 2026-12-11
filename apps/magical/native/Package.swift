@@ -15,6 +15,7 @@ let package = Package(
         .package(path: "../swift"),
         .package(path: "../../../packages/swift-native"),
         .package(path: "../../../packages/swift-rpc"),
+        .package(path: "../../../packages/swift-secret-file"),
     ],
     targets: [
         .target(
@@ -23,6 +24,7 @@ let package = Package(
                 .product(name: "MagicalSwift", package: "swift"),
                 .product(name: "AppNative", package: "swift-native"),
                 .product(name: "AppRPC", package: "swift-rpc"),
+                .product(name: "AppSecretFile", package: "swift-secret-file"),
             ],
             path: "Sources"
         ),

@@ -46,6 +46,7 @@ pnpm run typecheck
 (cd packages/swift-rpc && swift test)
 (cd packages/swift-brand && swift test)
 (cd packages/swift-ui && swift test)
+(cd packages/swift-secret-file && swift test)
 (cd apps/magical/swift && swift test)
 (cd apps/magimail/swift && swift test)
 ```

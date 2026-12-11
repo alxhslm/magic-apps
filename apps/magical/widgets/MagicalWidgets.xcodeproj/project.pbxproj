@@ -13,11 +13,11 @@
 		F146B62C1B8E4CAC93CAAA9E /* WidgetsLogger.swift in Sources */ = {isa = PBXBuildFile; fileRef = F08E66CB4DA84E49BCCDE09F /* WidgetsLogger.swift */; };
 		B14A62C11B8E4CAC93CAAB1A /* BrandArtwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = B08E66CB4DA84E49BCCDAB1A /* BrandArtwork.swift */; };
 		C0DE0001A1B2C3D4E5F60013 /* AppBrand in Frameworks */ = {isa = PBXBuildFile; productRef = C0DE0001A1B2C3D4E5F60012 /* AppBrand */; };
+		C0DE0002A1B2C3D4E5F60003 /* AppSecretFile in Frameworks */ = {isa = PBXBuildFile; productRef = C0DE0002A1B2C3D4E5F60002 /* AppSecretFile */; };
 		D14A62C11B8E4CAC93CAAB03 /* CalendarFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = D08E66CB4DA84E49BCCDAB03 /* CalendarFilter.swift */; };
 		E14A62C11B8E4CAC93CAAB04 /* CalendarDot.swift in Sources */ = {isa = PBXBuildFile; fileRef = E08E66CB4DA84E49BCCDAB04 /* CalendarDot.swift */; };
 		A348749C598E41E7B8B51B78 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B27FE08A86EC49BDBFACC3AD /* SwiftUI.framework */; };
 		5D3C2BE183C94252B185D4A9 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C9DC677AFF254F82A949D456 /* WidgetKit.framework */; };
-		D14A62C11B8E4CAC93CDAB03 /* SecretFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = D08E66CB4DA84E49BCCDAB05 /* SecretFile.swift */; };
 		E2F1A7C3B9D84E6FA10C2401 /* TimeDisplay.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2F1A7C3B9D84E6FA10C2402 /* TimeDisplay.swift */; };
 		B1B2C3D4E5F60718293B0001 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F60718293B0002 /* Localizable.xcstrings */; };
 /* End PBXBuildFile section */
@@ -33,7 +33,6 @@
 		B27FE08A86EC49BDBFACC3AD /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		C9DC677AFF254F82A949D456 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		9698A01925174F21956AE16E /* MagicalWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MagicalWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
-		D08E66CB4DA84E49BCCDAB05 /* SecretFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SecretFile.swift; path = "../../swift/Sources/MagicalSwift/SecretFile.swift"; sourceTree = "<group>"; };
 		E2F1A7C3B9D84E6FA10C2402 /* TimeDisplay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TimeDisplay.swift; path = "../../swift/Sources/MagicalSwift/TimeDisplay.swift"; sourceTree = "<group>"; };
 		B1B2C3D4E5F60718293B0002 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -46,6 +45,7 @@
 				A348749C598E41E7B8B51B78 /* SwiftUI.framework in Frameworks */,
 				5D3C2BE183C94252B185D4A9 /* WidgetKit.framework in Frameworks */,
 				C0DE0001A1B2C3D4E5F60013 /* AppBrand in Frameworks */,
+				C0DE0002A1B2C3D4E5F60003 /* AppSecretFile in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -72,7 +72,6 @@
 				E08E66CB4DA84E49BCCDAB04 /* CalendarDot.swift */,
 				F08E66CB4DA84E49BCCDE09F /* WidgetsLogger.swift */,
 				B08E66CB4DA84E49BCCDAB1A /* BrandArtwork.swift */,
-				D08E66CB4DA84E49BCCDAB05 /* SecretFile.swift */,
 				E2F1A7C3B9D84E6FA10C2402 /* TimeDisplay.swift */,
 			);
 			name = Sources;
@@ -123,6 +122,7 @@
 			name = MagicalWidgets;
 			packageProductDependencies = (
 				C0DE0001A1B2C3D4E5F60012 /* AppBrand */,
+				C0DE0002A1B2C3D4E5F60002 /* AppSecretFile */,
 			);
 			productName = MagicalWidgets;
 			productReference = 9698A01925174F21956AE16E /* MagicalWidgets.appex */;
@@ -153,6 +153,7 @@
 			mainGroup = 749F0C751C9C4D9D939DD41A;
 			packageReferences = (
 				C0DE0001A1B2C3D4E5F60011 /* XCLocalSwiftPackageReference "../../../packages/swift-brand" */,
+				C0DE0002A1B2C3D4E5F60001 /* XCLocalSwiftPackageReference "../../../packages/swift-secret-file" */,
 			);
 			productRefGroup = 564B22731B5E494D931E1976 /* Products */;
 			projectDirPath = "";
@@ -186,7 +187,6 @@
 				E14A62C11B8E4CAC93CAAB04 /* CalendarDot.swift in Sources */,
 				F146B62C1B8E4CAC93CAAA9E /* WidgetsLogger.swift in Sources */,
 				B14A62C11B8E4CAC93CAAB1A /* BrandArtwork.swift in Sources */,
-				D14A62C11B8E4CAC93CDAB03 /* SecretFile.swift in Sources */,
 				E2F1A7C3B9D84E6FA10C2401 /* TimeDisplay.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -306,12 +306,20 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = "../../../packages/swift-brand";
 		};
+		C0DE0002A1B2C3D4E5F60001 /* XCLocalSwiftPackageReference "../../../packages/swift-secret-file" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "../../../packages/swift-secret-file";
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
 		C0DE0001A1B2C3D4E5F60012 /* AppBrand */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = AppBrand;
+		};
+		C0DE0002A1B2C3D4E5F60002 /* AppSecretFile */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = AppSecretFile;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

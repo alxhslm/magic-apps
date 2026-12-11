@@ -51,8 +51,7 @@ swiftc \
     -parse-as-library \
     -o "$MACOS_DIR/$PRODUCT_NAME" \
     "$SCRIPT_DIR/Sources/main.swift" \
-    "$SCRIPT_DIR/Sources/CalendarDot.swift" \
-    "$SCRIPT_DIR/../swift/Sources/MagicalSwift/SecretFile.swift"
+    "$SCRIPT_DIR/Sources/CalendarDot.swift"
 
 # Copy Info.plist
 cp "$SCRIPT_DIR/Info.plist" "$CONTENTS_DIR/Info.plist"

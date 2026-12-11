@@ -196,8 +196,8 @@ group container. [`building-and-signing.md`](building-and-signing.md) covers the
 ### Sealed file format
 
 `packages/core/src/secret-file.ts` reads and writes the format in the Electron process, and
-`apps/<app>/swift/Sources/<App>Swift/SecretFile.swift` does the same in Swift. The layout is
-pinned, because both sides open the same files:
+`packages/swift-secret-file` does the same in Swift. The layout is pinned, because both sides open
+the same files:
 
 ```plain text
 0    "MAGBOX"     6 bytes, ASCII
@@ -213,17 +213,19 @@ plaintext JSON and is returned as it stands; every write is encrypted, so an exi
 converts each file the first time it writes it. Reading a legacy file needs no key, so a build that
 cannot reach the keychain still starts.
 
-The Swift half is one source file per app rather than a shared target, compiled into the dylib, the
-widget extension and the App Intents extension. The App Intents extension is built by a bare
-`swiftc` invocation, which cannot consume a SwiftPM library without building and passing the module
-by hand, so that file is named on the command line in each target that needs it.
+The Swift half is `packages/swift-secret-file`, one copy for both apps. It is consumed by path
+dependency from `apps/*/native/Package.swift` and `apps/*/swift/Package.swift`, and by each widget
+extension's Xcode target, which links it as a local package the way it already links
+`packages/swift-brand`. The only part that differs between the apps is the keychain service name, and
+that stays in the app: `native/Sources/KeychainBridge.swift` for the Node side and
+`Widgets/WidgetCache.swift` for the widget.
 
-The widget extensions do link a SwiftPM package — the brand artwork, from `packages/swift-brand` —
-because xcodebuild resolves a local package for them.
+The App Intents extension compiles no part of this. It reads `accounts.json` and `focus-filter.json`,
+which are plaintext on every build, so it needs neither the format nor a key.
 
-Both test suites seal and open the same pinned vector, sealed under the name `settings.json` with a
-key of the bytes `0x00` to `0x1f`, so the two implementations cannot drift apart without a test
-failing. CI runs `swift test` for both apps.
+One test suite seals and opens the pinned vector, in `packages/swift-secret-file`, sealed under the
+name `settings.json` with a key of the bytes `0x00` to `0x1f`, so the Swift implementation cannot
+drift from the Node one without a test failing. CI runs `swift test` for it and for both apps.
 
 ### Which files are sealed
 
@@ -251,9 +253,8 @@ copy are stripped on load.
 
 The key is 32 bytes in a generic password item in the login keychain, created on first use. Magimail
 names its item `com.alexhaslam.magimail.localcache` and Magical `com.alexhaslam.magical.localcache`,
-both under account `v1`. Two files describe the item for each app,
-`native/Sources/KeychainBridge.swift` for Node and `SecretFile.swift` for Swift, and every field has
-to match across them or each side creates a key of its own and neither opens the other's files.
+both under account `v1`. `CacheKeyItem` in `packages/swift-secret-file` describes the item itself, so
+both sides build the same query from the same code; only the name is per app.
 
 Node cannot call `SecItem`, so the Electron process reaches the key through a
 `@_cdecl("localcache_key")` bridge in each app's native addon. It crosses base64-encoded, because

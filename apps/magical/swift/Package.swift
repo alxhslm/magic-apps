@@ -10,6 +10,7 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "../../../packages/swift-rpc"),
+        .package(path: "../../../packages/swift-secret-file"),
         .package(path: "../../../packages/swift-brand"),
         .package(path: "../../../packages/swift-ui"),
     ],
@@ -18,6 +19,7 @@ let package = Package(
             name: "MagicalSwift",
             dependencies: [
                 .product(name: "AppRPC", package: "swift-rpc"),
+                .product(name: "AppSecretFile", package: "swift-secret-file"),
                 .product(name: "AppBrand", package: "swift-brand"),
                 .product(name: "AppUI", package: "swift-ui"),
             ],
