@@ -5,10 +5,14 @@ import * as path from 'node:path';
 import {
   configureSecretFiles,
   isProtectedBuild,
+  isSharedKeyProtected,
   readSecretFile,
+  readSharedSecretFile,
   resetSecretFiles,
   SecretFileUnreadableError,
+  SecretKeyUnavailableError,
   writeSecretFile,
+  writeSharedSecretFile,
 } from '../src/secret-file.js';
 
 /**
@@ -219,6 +223,95 @@ describe('file permissions', () => {
   it('leaves no temporary file behind', () => {
     writeSecretFile(file('settings.json'), { theme: 'dark' });
     expect(fs.readdirSync(dir)).toEqual(['settings.json']);
+  });
+});
+
+describe('a file an extension also reads', () => {
+  /**
+   * The widget snapshot is the only such file. It is sealed under a key both
+   * bundles reach when the build carries a keychain access group, and plaintext
+   * when it does not, because a key the extension cannot reach would leave the
+   * widget permanently empty.
+   */
+  const SHARED_KEY = Buffer.alloc(32, 3);
+
+  function buildWithAccessGroup(): void {
+    keyFetches = 0;
+    configureSecretFiles({
+      isPackaged: true,
+      fetchKey: () => {
+        keyFetches += 1;
+        return KEY;
+      },
+      hasSharedKeychainAccess: true,
+      fetchSharedKey: () => SHARED_KEY,
+      logger: silentLogger(),
+    });
+  }
+
+  it('is sealed under the shared key when the build has an access group', () => {
+    buildWithAccessGroup();
+    writeSharedSecretFile(file('widget-cache.json'), { messages: [] });
+
+    const bytes = fs.readFileSync(file('widget-cache.json'));
+    expect(bytes.subarray(0, 7)).toEqual(Buffer.from('MAGBOX\x01', 'binary'));
+    expect(readSharedSecretFile(file('widget-cache.json'))).toEqual({ messages: [] });
+  });
+
+  it('is not sealed under the app key, which the extension cannot reach', () => {
+    buildWithAccessGroup();
+    writeSharedSecretFile(file('widget-cache.json'), { messages: [] });
+
+    expect(() => readSecretFile(file('widget-cache.json'))).toThrow(SecretFileUnreadableError);
+  });
+
+  it('is plaintext when the build has no access group, and asks for no key', () => {
+    packagedBuild();
+    writeSharedSecretFile(file('widget-cache.json'), { messages: [] });
+
+    expect(JSON.parse(fs.readFileSync(file('widget-cache.json'), 'utf8'))).toEqual({
+      messages: [],
+    });
+    expect(keyFetches).toBe(0);
+  });
+
+  it('reports whether it is sealed', () => {
+    packagedBuild();
+    expect(isSharedKeyProtected()).toBe(false);
+
+    buildWithAccessGroup();
+    expect(isSharedKeyProtected()).toBe(true);
+  });
+
+  it('reads a plaintext one written before the build had a group', () => {
+    fs.writeFileSync(file('widget-cache.json'), JSON.stringify({ messages: [] }), 'utf8');
+    buildWithAccessGroup();
+
+    expect(readSharedSecretFile(file('widget-cache.json'))).toEqual({ messages: [] });
+  });
+
+  it('refuses a sealed one when the group is gone rather than handing back its bytes', () => {
+    buildWithAccessGroup();
+    writeSharedSecretFile(file('widget-cache.json'), { messages: [] });
+
+    // A packaged build that lost its profile: the file stays sealed, and the
+    // widget renders its placeholder rather than reading ciphertext.
+    packagedBuild();
+    expect(() => readSharedSecretFile(file('widget-cache.json'))).toThrow(
+      SecretKeyUnavailableError,
+    );
+  });
+
+  it('warns on a packaged build that has no access group', () => {
+    const warnings: unknown[][] = [];
+    configureSecretFiles({
+      isPackaged: true,
+      fetchKey: () => KEY,
+      logger: { info: () => {}, warn: (...args) => warnings.push(args), error: () => {} },
+    });
+
+    expect(warnings).toHaveLength(1);
+    expect(String(warnings[0][0])).toContain('plaintext');
   });
 });
 
