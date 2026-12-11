@@ -69,9 +69,37 @@ if [ -n "$TEAM_ID" ]; then
     plutil -replace AppGroupIdentifier -string "${TEAM_ID}.group.${APP_ID}" \
         "$OUTPUT_DIR/$PRODUCT_NAME.appex/Contents/Info.plist"
 fi
-prepare_entitlements "$SCRIPT_DIR/entitlements.plist" "$ENTITLEMENTS_FILE" "$TEAM_ID"
+# The keychain access group the snapshot's key lives in is honoured only when the
+# bundle carries an Apple-issued provisioning profile, so the claim goes with the
+# profile rather than standing on its own. Without one prepare_entitlements drops
+# it, the app writes that file plaintext, and the widget still renders on a
+# machine with no Apple Developer account.
+WIDGET_BUNDLE_ID="$(plutil -extract CFBundleIdentifier raw "$OUTPUT_DIR/$PRODUCT_NAME.appex/Contents/Info.plist")"
+WIDGET_PROFILE="$(resolve_provisioning_profile "$SCRIPT_DIR/.." "$WIDGET_BUNDLE_ID")"
+prepare_entitlements "$SCRIPT_DIR/entitlements.plist" "$ENTITLEMENTS_FILE" "$TEAM_ID" "$WIDGET_PROFILE"
+
+# A profile that does not list the group gets the extension killed at exec, which
+# reads as a widget that never appears. Checked against the profile itself, and
+# against the group as resolved, so the two cannot disagree.
+if [ -n "$WIDGET_PROFILE" ]; then
+    WIDGET_KEYCHAIN_GROUP="$(plutil -extract keychain-access-groups.0 raw "$ENTITLEMENTS_FILE")"
+    if ! profile_authorises_group "$WIDGET_PROFILE" "$WIDGET_KEYCHAIN_GROUP"; then
+        echo "error: $(basename "$WIDGET_PROFILE") does not authorise $WIDGET_KEYCHAIN_GROUP." >&2
+        echo "       Turn on Keychain Sharing for that group on the App ID, then download the profile again." >&2
+        exit 1
+    fi
+fi
+
+# Before codesign, because the signature seals the profile: one copied in
+# afterwards is not covered by it, and macOS reads that as no profile at all.
+embed_provisioning_profile "$OUTPUT_DIR/$PRODUCT_NAME.appex" "$WIDGET_PROFILE"
 
 sign_hardened "$IDENTITY" "$OUTPUT_DIR/$PRODUCT_NAME.appex" \
     --entitlements "$ENTITLEMENTS_FILE"
 
 echo "Built $OUTPUT_DIR/$PRODUCT_NAME.appex (signed with: $IDENTITY)"
+if [ -n "$WIDGET_PROFILE" ]; then
+    echo "  Snapshot sealed: keychain access group authorised by $(basename "$WIDGET_PROFILE")."
+else
+    echo "  No provisioning profile: the snapshot is written plaintext."
+fi
