@@ -317,6 +317,8 @@ export interface OpenExternalUrlOptions {
   openCommandRunner?: (args: string[]) => Promise<void>;
   /** Injectable shell.openExternal fallback. */
   fallbackOpenExternal?: (url: string) => Promise<void>;
+  /** Injectable default browser lookup, mainly for testing. */
+  getDefaultBrowser?: () => DefaultBrowser;
   /** Custom home dir for profile reading (testing). */
   customHome?: string;
   /** Whether another app is installed. Injectable so a test does not need it to be. */
@@ -335,7 +337,8 @@ export interface OpenExternalUrlOptions {
 
 /**
  * Opens an external URL for an account in the chosen browser, with the account's Chromium profile
- * where one resolves. `system` and unknown browsers go to `shell.openExternal`.
+ * where one resolves. When `browser` is `system`, a Chromium default still routes to the resolved
+ * profile; non-Chromium defaults and unmatched profiles go to `shell.openExternal`.
  */
 export async function openExternalUrl(
   url: string,
@@ -378,7 +381,8 @@ export async function openExternalUrl(
   }
 
   const browserId = options.browser ?? 'system';
-  const browserDef = SUPPORTED_BROWSERS.find((b) => b.id === browserId);
+  let browserDef = SUPPORTED_BROWSERS.find((b) => b.id === browserId);
+  const fromSystem = browserId === 'system';
 
   const runner =
     options.openCommandRunner ??
@@ -409,6 +413,15 @@ export async function openExternalUrl(
     return;
   }
 
+  if (fromSystem) {
+    const sysDefault = options.getDefaultBrowser
+      ? options.getDefaultBrowser()
+      : getDefaultBrowser({ customHome: options.customHome });
+    if (sysDefault.isChromium) {
+      browserDef = SUPPORTED_BROWSERS.find((b) => b.id === sysDefault.id);
+    }
+  }
+
   // Anything we cannot launch ourselves goes to macOS, which is also what keeps a domain
   // owned by a desktop app (Universal Links) out of the browser.
   if (!browserDef || !browserDef.bundleId) {
@@ -418,9 +431,10 @@ export async function openExternalUrl(
 
   try {
     if (browserDef.isChromium) {
-      const lastUsed = getLastUsedProfile(browserId, options.customHome);
+      const targetBrowserId = browserDef.id;
+      const lastUsed = getLastUsedProfile(targetBrowserId, options.customHome);
       const profileDir = resolveChromiumProfile(
-        browserId,
+        targetBrowserId,
         options.account?.browserProfile,
         options.account?.email,
         options.customHome,
@@ -447,6 +461,13 @@ export async function openExternalUrl(
           `--profile-directory=${profileDir}`,
           destinationUrl,
         ]);
+        return;
+      }
+
+      // When following the Mac's default, no profile flag means macOS can handle the URL
+      // normally (preserving Universal Links for desktop apps).
+      if (fromSystem) {
+        await fallback(destinationUrl);
         return;
       }
 

@@ -597,6 +597,164 @@ describe('browser-router', () => {
 
     expect(fallback).toHaveBeenCalledWith('https://meet.google.com/abc-defg-hij');
   });
+
+  it('openExternalUrl routes system browser to a chosen profile when the default is Chromium', async () => {
+    const chromeDir = path.join(tmpDir, 'Library/Application Support/Google/Chrome');
+    fs.mkdirSync(chromeDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(chromeDir, 'Local State'),
+      JSON.stringify({
+        profile: {
+          info_cache: {
+            Default: { name: 'Personal', user_name: 'personal@gmail.com' },
+            'Profile 1': { name: 'Work', user_name: 'work@company.com' },
+          },
+          last_used: 'Profile 1',
+        },
+      }),
+    );
+
+    const fallback = vi.fn().mockResolvedValue(undefined);
+    const runner = vi.fn().mockResolvedValue(undefined);
+
+    await openExternalUrl('https://meet.google.com/abc-defg-hij', {
+      browser: 'system',
+      account: { browserProfile: 'Profile 1', email: 'work@company.com' },
+      customHome: tmpDir,
+      getDefaultBrowser: () => ({
+        id: 'chrome',
+        name: 'Google Chrome',
+        bundleId: 'com.google.Chrome',
+        isChromium: true,
+      }),
+      fallbackOpenExternal: fallback,
+      openCommandRunner: runner,
+    });
+
+    expect(runner).toHaveBeenCalledWith([
+      '-b',
+      'com.google.Chrome',
+      '-n',
+      '--args',
+      '--profile-directory=Profile 1',
+      'https://meet.google.com/abc-defg-hij',
+    ]);
+    expect(fallback).not.toHaveBeenCalled();
+  });
+
+  it('openExternalUrl routes system browser by email under _auto when the default is Chromium', async () => {
+    const chromeDir = path.join(tmpDir, 'Library/Application Support/Google/Chrome');
+    fs.mkdirSync(chromeDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(chromeDir, 'Local State'),
+      JSON.stringify({
+        profile: {
+          info_cache: {
+            Default: { name: 'Personal', user_name: 'personal@gmail.com' },
+            'Profile 2': { name: 'Work', user_name: 'alex@corp.com' },
+          },
+          last_used: 'Default',
+        },
+      }),
+    );
+
+    const fallback = vi.fn().mockResolvedValue(undefined);
+    const runner = vi.fn().mockResolvedValue(undefined);
+
+    await openExternalUrl('https://meet.google.com/abc-defg-hij', {
+      browser: 'system',
+      account: { browserProfile: '_auto', email: 'alex@corp.com' },
+      customHome: tmpDir,
+      getDefaultBrowser: () => ({
+        id: 'chrome',
+        name: 'Google Chrome',
+        bundleId: 'com.google.Chrome',
+        isChromium: true,
+      }),
+      fallbackOpenExternal: fallback,
+      openCommandRunner: runner,
+    });
+
+    expect(runner).toHaveBeenCalledWith([
+      '-b',
+      'com.google.Chrome',
+      '-n',
+      '--args',
+      '--profile-directory=Profile 2',
+      'https://meet.google.com/abc-defg-hij',
+    ]);
+    expect(fallback).not.toHaveBeenCalled();
+  });
+
+  it('openExternalUrl leaves system browser on macOS when no profile matches or _none is set', async () => {
+    const chromeDir = path.join(tmpDir, 'Library/Application Support/Google/Chrome');
+    fs.mkdirSync(chromeDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(chromeDir, 'Local State'),
+      JSON.stringify({
+        profile: {
+          info_cache: {
+            Default: { name: 'Personal', user_name: 'personal@gmail.com' },
+          },
+        },
+      }),
+    );
+
+    const chromeDefault = () => ({
+      id: 'chrome',
+      name: 'Google Chrome',
+      bundleId: 'com.google.Chrome',
+      isChromium: true,
+    });
+
+    const fallback = vi.fn().mockResolvedValue(undefined);
+    const runner = vi.fn().mockResolvedValue(undefined);
+
+    await openExternalUrl('https://meet.google.com/abc-defg-hij', {
+      browser: 'system',
+      account: { browserProfile: '_auto', email: 'unmatched@example.com' },
+      customHome: tmpDir,
+      getDefaultBrowser: chromeDefault,
+      fallbackOpenExternal: fallback,
+      openCommandRunner: runner,
+    });
+
+    await openExternalUrl('https://meet.google.com/xyz', {
+      browser: 'system',
+      account: { browserProfile: '_none', email: 'personal@gmail.com' },
+      customHome: tmpDir,
+      getDefaultBrowser: chromeDefault,
+      fallbackOpenExternal: fallback,
+      openCommandRunner: runner,
+    });
+
+    expect(fallback).toHaveBeenCalledTimes(2);
+    expect(fallback).toHaveBeenNthCalledWith(1, 'https://meet.google.com/abc-defg-hij');
+    expect(fallback).toHaveBeenNthCalledWith(2, 'https://meet.google.com/xyz');
+    expect(runner).not.toHaveBeenCalled();
+  });
+
+  it('openExternalUrl leaves system browser on macOS when the default is non-Chromium', async () => {
+    const fallback = vi.fn().mockResolvedValue(undefined);
+    const runner = vi.fn().mockResolvedValue(undefined);
+
+    await openExternalUrl('https://meet.google.com/abc-defg-hij', {
+      browser: 'system',
+      account: { browserProfile: 'Profile 1', email: 'alex@corp.com' },
+      customHome: tmpDir,
+      getDefaultBrowser: () => ({
+        id: 'firefox',
+        name: 'Firefox',
+        bundleId: 'org.mozilla.firefox',
+        isChromium: false,
+      }),
+      fallbackOpenExternal: fallback,
+      openCommandRunner: runner,
+    });
+
+    expect(fallback).toHaveBeenCalledWith('https://meet.google.com/abc-defg-hij');
+    expect(runner).not.toHaveBeenCalled();
+  });
 });
 
 describe('getDefaultBrowser', () => {

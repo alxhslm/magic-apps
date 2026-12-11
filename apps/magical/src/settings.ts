@@ -116,6 +116,7 @@ function accountPayload(accounts: AccountsManager, needsSignIn?: ReadonlySet<str
     needsAuth: needsSignIn?.has(a.id) ?? false,
     // The profile menu names the profile this account would match, and cannot without it.
     email: a.email ?? '',
+    browserProfile: a.browserProfile ?? '_auto',
   }));
 }
 
