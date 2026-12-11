@@ -81,6 +81,11 @@ public struct WidgetCache: Codable {
 
     /// Returns `.empty` when the file is absent or unreadable, so widgets render
     /// a sensible placeholder rather than failing to load.
+    ///
+    /// The app seals the snapshot under a key this extension shares through a
+    /// keychain access group, and writes it plaintext on a build that carries no
+    /// group, which is every build without a provisioning profile. `readShared`
+    /// accepts both, and needs no key for the plaintext one.
     static func load() -> WidgetCache {
         let logger = WidgetsLogger.shared
         guard let url = fileURL else {
@@ -95,7 +100,11 @@ public struct WidgetCache: Codable {
 
         let data: Data
         do {
-            data = try Data(contentsOf: url)
+            guard let contents = try SecretFile.readShared(at: url) else {
+                logger.warn("widget-cache.json was removed while it was being read")
+                return .empty
+            }
+            data = contents
         } catch {
             logger.error("Failed to read widget-cache.json: \(error.localizedDescription)")
             return .empty

@@ -27,6 +27,7 @@ typedef void (*ReloadWidgetsFn)(void);
 typedef char* (*GroupContainerPathFn)(const char*);
 typedef char* (*AppGroupIdentifierFn)(void);
 typedef char* (*LocalCacheKeyFn)(void);
+typedef int (*SharedKeyAvailableFn)(void);
 typedef void (*TraySetCallbackFn)(void (*)(const char*, const char*));
 typedef void (*TrayCreateFn)(void);
 typedef void (*TrayUpdateFn)(const char*);
@@ -54,6 +55,8 @@ static ReloadWidgetsFn fn_reload_widgets = nullptr;
 static GroupContainerPathFn fn_group_container_path = nullptr;
 static AppGroupIdentifierFn fn_app_group_identifier = nullptr;
 static LocalCacheKeyFn fn_local_cache_key = nullptr;
+static LocalCacheKeyFn fn_local_cache_shared_key = nullptr;
+static SharedKeyAvailableFn fn_local_cache_shared_key_available = nullptr;
 static TraySetCallbackFn fn_tray_set_callback = nullptr;
 static TrayCreateFn fn_tray_create = nullptr;
 static TrayUpdateFn fn_tray_update = nullptr;
@@ -183,6 +186,11 @@ static bool loadDylib(Napi::Env env, const std::string& path) {
   fn_app_group_identifier =
     (AppGroupIdentifierFn)dlsym(dylibHandle, "widgets_app_group_identifier");
   fn_local_cache_key = (LocalCacheKeyFn)dlsym(dylibHandle, "localcache_key");
+  // Optional: without them the widget cache is written plaintext, which is what
+  // a build with no keychain access group does anyway.
+  fn_local_cache_shared_key = (LocalCacheKeyFn)dlsym(dylibHandle, "localcache_shared_key");
+  fn_local_cache_shared_key_available =
+    (SharedKeyAvailableFn)dlsym(dylibHandle, "localcache_shared_key_available");
   fn_tray_set_callback = (TraySetCallbackFn)dlsym(dylibHandle, "tray_set_callback");
   fn_tray_create = (TrayCreateFn)dlsym(dylibHandle, "tray_create");
   fn_tray_update = (TrayUpdateFn)dlsym(dylibHandle, "tray_update");
@@ -759,21 +767,39 @@ static Napi::Value ShowSharingPicker(const Napi::CallbackInfo& info) {
   return env.Undefined();
 }
 
-// JS: localCacheKey() -> string | null
-// The base64 of the 32-byte key the local cache files are encrypted under,
-// created in the keychain on first use. Base64 because the key is random bytes
-// and a C string stops at the first NUL. Returns null on a build that carries
-// no keychain access group, which is every unsigned or ad-hoc one.
-static Napi::Value LocalCacheKey(const Napi::CallbackInfo& info) {
-  Napi::Env env = info.Env();
-  if (!fn_local_cache_key) return env.Null();
+// The base64 of a key the Swift side hands back, or null when it has none.
+// Base64 because a key is random bytes and a C string stops at the first NUL.
+static Napi::Value KeyOrNull(Napi::Env env, LocalCacheKeyFn fn) {
+  if (!fn) return env.Null();
 
-  char* keyBase64 = fn_local_cache_key();
+  char* keyBase64 = fn();
   if (!keyBase64) return env.Null();
 
   Napi::Value result = Napi::String::New(env, keyBase64);
   free(keyBase64);  // strdup'd on the Swift side
   return result;
+}
+
+// JS: localCacheKey() -> string | null
+// The app's own 32-byte key, created in the login keychain on first use. Null
+// when the keychain refuses, which is every unsigned or ad-hoc build.
+static Napi::Value LocalCacheKey(const Napi::CallbackInfo& info) {
+  return KeyOrNull(info.Env(), fn_local_cache_key);
+}
+
+// JS: localCacheSharedKey() -> string | null
+// The 32-byte key sealing widget-cache.json, from the keychain access group the
+// widget extension also reaches. Null when this build carries no group.
+static Napi::Value LocalCacheSharedKey(const Napi::CallbackInfo& info) {
+  return KeyOrNull(info.Env(), fn_local_cache_shared_key);
+}
+
+// JS: localCacheSharedKeyAvailable() -> boolean
+// Whether this build carries a keychain access group, which needs a provisioning
+// profile. Answered from the process's own entitlements by the dylib.
+static Napi::Value LocalCacheSharedKeyAvailable(const Napi::CallbackInfo& info) {
+  if (!fn_local_cache_shared_key_available) return Napi::Boolean::New(info.Env(), false);
+  return Napi::Boolean::New(info.Env(), fn_local_cache_shared_key_available() != 0);
 }
 
 // JS: hasApplicationForUrl(url: string) -> boolean
@@ -1003,6 +1029,9 @@ static Napi::Object InitModule(Napi::Env env, Napi::Object exports) {
   exports.Set("groupContainerPath", Napi::Function::New(env, GroupContainerPath));
   exports.Set("appGroupIdentifier", Napi::Function::New(env, AppGroupIdentifier));
   exports.Set("localCacheKey", Napi::Function::New(env, LocalCacheKey));
+  exports.Set("localCacheSharedKey", Napi::Function::New(env, LocalCacheSharedKey));
+  exports.Set("localCacheSharedKeyAvailable",
+              Napi::Function::New(env, LocalCacheSharedKeyAvailable));
   exports.Set("setTrayCallback", Napi::Function::New(env, SetTrayCallback));
   exports.Set("trayCreate", Napi::Function::New(env, TrayCreate));
   exports.Set("trayUpdate", Napi::Function::New(env, TrayUpdate));

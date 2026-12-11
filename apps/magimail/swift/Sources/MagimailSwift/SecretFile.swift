@@ -23,6 +23,11 @@ import Security
 ///
 /// Reads fail closed. A file that carries the header and does not decrypt
 /// throws; it is never handed back as plaintext.
+///
+/// Two keys exist. `read` and `write` use the app's own key in the login
+/// keychain. `readShared` uses a second key inside a keychain access group, which
+/// the widget extension belongs to as well, and is for the one file both
+/// processes touch: the app writes it from Node, the widget reads it here.
 public enum SecretFile {
     /// The parsed contents of `url`, or nil when there is no such file.
     ///
@@ -36,6 +41,16 @@ public enum SecretFile {
     /// Encrypts `plaintext` into `url`, mode 0600.
     public static func write(_ plaintext: Data, to url: URL) throws {
         try write(plaintext, to: url, key: fileKey)
+    }
+
+    /// The contents of a file the app also writes, under the shared key.
+    ///
+    /// A file without the header was written by a build with no access group,
+    /// and is returned as it stands. A sealed one needs the group; a build
+    /// without it throws rather than returning nothing, so a widget that cannot
+    /// open the snapshot is distinguishable from one that was never written.
+    public static func readShared(at url: URL) throws -> Data? {
+        try read(at: url, key: sharedFileKey)
     }
 
     // MARK: - Format
@@ -113,8 +128,45 @@ public enum SecretFile {
         }
     }
 
+    /// The one place the shared item is described, for the same reason as
+    /// `KeyItem`. `native/Sources/KeychainBridge.swift` describes it for Node,
+    /// and every field has to match.
+    private enum SharedKeyItem {
+        static let service = "com.alexhaslam.magimail.widgetcache"
+        static let account = "v1"
+        static let byteCount = 32
+
+        static func query(in group: String) -> [String: Any] {
+            [
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: service,
+                kSecAttrAccount as String: account,
+                kSecAttrAccessGroup as String: group,
+                // The data protection keychain is the one that honours an access
+                // group; the file-based keychain has no notion of one.
+                kSecUseDataProtectionKeychain as String: true,
+            ]
+        }
+    }
+
+    /// The keychain access group this process carries, or nil when it has none.
+    ///
+    /// Read from the process's own entitlements: the group is resolved from the
+    /// signing certificate at build time, so no source file knows it, and a
+    /// build with no provisioning profile carries no group at all.
+    private static func keychainAccessGroup() -> String? {
+        guard let task = SecTaskCreateFromSelf(nil),
+              let value = SecTaskCopyValueForEntitlement(task, "keychain-access-groups" as CFString, nil),
+              let groups = value as? [String]
+        else {
+            return nil
+        }
+        return groups.first
+    }
+
     private static let keyLock = NSLock()
     private static var memoisedKey: SymmetricKey?
+    private static var memoisedSharedKey: SymmetricKey?
 
     /// The 32-byte file key, held for the life of the process.
     ///
@@ -128,18 +180,38 @@ public enum SecretFile {
         if let memoisedKey {
             return memoisedKey
         }
-        let key = try fetchOrCreateKey()
+        let key = try fetchOrCreateKey(query: KeyItem.query, byteCount: KeyItem.byteCount)
         memoisedKey = key
         return key
     }
 
-    private static func fetchOrCreateKey() throws -> SymmetricKey {
-        if let existing = storedKey() {
+    /// The key for the widget snapshot, from the group the extension shares with
+    /// the app. Throws `keyUnavailable` on a build that carries no group.
+    static func sharedFileKey() throws -> SymmetricKey {
+        keyLock.lock()
+        defer { keyLock.unlock() }
+
+        if let memoisedSharedKey {
+            return memoisedSharedKey
+        }
+        guard let group = keychainAccessGroup() else {
+            throw SecretFileError.keyUnavailable(errSecMissingEntitlement)
+        }
+        let key = try fetchOrCreateKey(
+            query: SharedKeyItem.query(in: group),
+            byteCount: SharedKeyItem.byteCount
+        )
+        memoisedSharedKey = key
+        return key
+    }
+
+    private static func fetchOrCreateKey(query: [String: Any], byteCount: Int) throws -> SymmetricKey {
+        if let existing = storedKey(query: query, byteCount: byteCount) {
             return existing
         }
 
         let fresh = SymmetricKey(size: .bits256)
-        var attributes = KeyItem.query
+        var attributes = query
         attributes[kSecValueData as String] = fresh.withUnsafeBytes { Data($0) }
 
         let status = SecItemAdd(attributes as CFDictionary, nil)
@@ -150,7 +222,9 @@ public enum SecretFile {
             // Another process created the key between the read above and this
             // add. Theirs is the one on disk, so take it rather than the one
             // just made.
-            guard let existing = storedKey() else { throw SecretFileError.keyUnavailable(status) }
+            guard let existing = storedKey(query: query, byteCount: byteCount) else {
+                throw SecretFileError.keyUnavailable(status)
+            }
             return existing
         default:
             throw SecretFileError.keyUnavailable(status)
@@ -161,15 +235,15 @@ public enum SecretFile {
     ///
     /// An ad-hoc signed build gets nil here, then
     /// fails to add and reports `keyUnavailable`.
-    private static func storedKey() -> SymmetricKey? {
-        var query = KeyItem.query
-        query[kSecReturnData as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
+    private static func storedKey(query: [String: Any], byteCount: Int) -> SymmetricKey? {
+        var lookup = query
+        lookup[kSecReturnData as String] = true
+        lookup[kSecMatchLimit as String] = kSecMatchLimitOne
 
         var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+        guard SecItemCopyMatching(lookup as CFDictionary, &item) == errSecSuccess,
               let data = item as? Data,
-              data.count == KeyItem.byteCount
+              data.count == byteCount
         else {
             return nil
         }

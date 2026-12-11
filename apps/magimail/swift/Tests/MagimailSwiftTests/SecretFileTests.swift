@@ -123,6 +123,20 @@ private func temporaryFile(named name: String) -> URL {
     #expect(mode?.intValue == 0o600)
 }
 
+/// The widget snapshot on a build with no keychain access group: the app writes
+/// it plaintext, and reading that must ask for no key at all. Every build
+/// without a provisioning profile takes this path, so it is the one that keeps
+/// the widget working on a machine with no Apple Developer account.
+@Test func aPlaintextSnapshotReadsWithoutAKey() throws {
+    let url = temporaryFile(named: "widget-cache.json")
+    let plaintext = Data(#"{"totalUnread":3}"#.utf8)
+    try plaintext.write(to: url)
+
+    // `readShared` reaches for the shared key, which a test binary has no access
+    // group for; a plaintext file has to be returned before that is asked for.
+    #expect(try SecretFile.readShared(at: url) == plaintext)
+}
+
 /// The additional data is the basename, so the same file reached by a longer
 /// path still opens.
 @Test func theAdditionalDataIsTheBasenameNotThePath() throws {

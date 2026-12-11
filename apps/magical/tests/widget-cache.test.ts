@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -13,6 +13,7 @@ import {
 import type { SerializedTrayAccount, SerializedTrayEvent } from '../src/tray-payload.js';
 import type { WidgetCacheInput } from '../src/widget-cache.js';
 import { parseEventLink } from '../src/event-links.js';
+import { configureSecretFiles, resetSecretFiles } from '@magic-apps/core';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -283,6 +284,10 @@ describe('writeWidgetCache', () => {
     resetWidgetCacheContent();
   });
 
+  afterEach(() => {
+    resetSecretFiles();
+  });
+
   it('writes nothing when there is no App Group container', () => {
     expect(writeWidgetCache(cache([event()]), () => null)).toBe(false);
   });
@@ -293,6 +298,28 @@ describe('writeWidgetCache', () => {
     expect(wrote).toBe(true);
     const written = JSON.parse(fs.readFileSync(path.join(dir, 'widget-cache.json'), 'utf8'));
     expect(written.events[0].title).toBe('Standup');
+  });
+
+  /**
+   * The snapshot is the one file an app extension reads, so it is sealed only
+   * when this build carries a keychain access group the widget shares. A build
+   * without one, which is every build without a provisioning profile, writes it
+   * plaintext: the widget has to be able to read it either way.
+   */
+  it('is sealed when the build carries a keychain access group', () => {
+    configureSecretFiles({
+      isPackaged: true,
+      fetchKey: () => Buffer.alloc(32, 1),
+      hasSharedKeychainAccess: true,
+      fetchSharedKey: () => Buffer.alloc(32, 2),
+      logger: { info: () => {}, warn: () => {}, error: () => {} },
+    });
+
+    expect(writeWidgetCache(cache([event()]), () => dir)).toBe(true);
+
+    const bytes = fs.readFileSync(path.join(dir, 'widget-cache.json'));
+    expect(bytes.subarray(0, 6).toString()).toBe('MAGBOX');
+    expect(bytes.includes('Standup')).toBe(false);
   });
 
   it('leaves no temporary file behind, so the extension never sees half a document', () => {

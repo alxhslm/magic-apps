@@ -1,5 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { writeSharedSecretFile } from '@magic-apps/core';
 import { createLogger, redactText } from '@magic-apps/core/logger';
 import { allDayLastInstant, allDayLocalDate } from './all-day.js';
 import { conferenceLabel } from './notification-manager.js';
@@ -365,9 +366,11 @@ export function resetWidgetCacheContent(): void {
  * poll. WidgetKit throttles an extension that asks too often, and the poller
  * runs every five minutes on mains whether or not the diary moved.
  *
- * Writes via a temporary file and renames, so the extension never observes a
- * half-written JSON document. Reloading the timelines is the caller's job; see
- * `reloadNativeWidgets`.
+ * Sealed under the key shared with the widget extension when this build carries
+ * a keychain access group, and plaintext JSON when it does not; see
+ * `writeSharedSecretFile`. Written through a temporary file and renamed, so the
+ * extension never observes a half-written document. Reloading the timelines is
+ * the caller's job; see `reloadNativeWidgets`.
  */
 export function writeWidgetCache(
   cache: WidgetCache,
@@ -381,9 +384,7 @@ export function writeWidgetCache(
 
   try {
     fs.mkdirSync(path.dirname(target), { recursive: true });
-    const temp = `${target}.tmp`;
-    fs.writeFileSync(temp, JSON.stringify(cache), 'utf8');
-    fs.renameSync(temp, target);
+    writeSharedSecretFile(target, cache);
     lastWritten = key;
     return true;
   } catch (error) {

@@ -24,6 +24,13 @@ export interface MagicalNativeAddon extends NativeToolbarAddon {
   appGroupIdentifier?: () => string | null;
   /** Base64 of the 32-byte local cache key, created on first use. Null when unsigned. */
   localCacheKey?: () => string | null;
+  /**
+   * Base64 of the key sealing `widget-cache.json`, from the keychain access
+   * group the widget extension also reaches. Null when this build has no group.
+   */
+  localCacheSharedKey?: () => string | null;
+  /** Whether this build carries a keychain access group, so it can seal that file. */
+  localCacheSharedKeyAvailable?: () => boolean;
   sidebarAttach?: (handle: Buffer) => void;
   sidebarSetVisible?: (visible: boolean, animated: boolean) => number | undefined;
   sidebarUpdateData?: (json: string) => void;
@@ -218,6 +225,34 @@ export function localCacheKey(): Buffer | null {
     return base64 ? Buffer.from(base64, 'base64') : null;
   } catch {
     return null;
+  }
+}
+
+/**
+ * The 32-byte key sealing `widget-cache.json`, shared with the widget extension.
+ *
+ * Null when this build carries no keychain access group, which is every build
+ * without an Apple-issued provisioning profile. The snapshot is written
+ * plaintext in that case, so the widget still renders.
+ */
+export function localCacheSharedKey(): Buffer | null {
+  try {
+    const base64 = loadAddon().localCacheSharedKey?.();
+    return base64 ? Buffer.from(base64, 'base64') : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether this build carries a keychain access group, and can therefore seal the
+ * widget snapshot rather than writing it in the clear.
+ */
+export function localCacheSharedKeyAvailable(): boolean {
+  try {
+    return loadAddon().localCacheSharedKeyAvailable?.() === true;
+  } catch {
+    return false;
   }
 }
 
