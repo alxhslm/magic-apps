@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
-import HelperRPC
-import MagimailHelperLib
+import MagimailSwift
+import SuiteRPC
 
 // MARK: - C-callable bridge for the Node addon
 

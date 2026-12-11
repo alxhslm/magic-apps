@@ -84,7 +84,7 @@ static Napi::ThreadSafeFunction focusTsfn;
 // raise. Separate from the tray's, which are a different surface with different methods.
 static Napi::ThreadSafeFunction settingsTsfn;
 
-// The dylib's `HelperLog` lines. In this process its stderr is Electron's, so without this
+// The dylib's `SuiteLog` lines. In this process its stderr is Electron's, so without this
 // route a tray or Settings fault leaves nothing in `main.log` to attach to a report.
 static Napi::ThreadSafeFunction logTsfn;
 
@@ -97,7 +97,7 @@ static bool logClosed = false;
 // hold the thread up, and AppKit draws on the same one, so this hands the line to the event
 // loop and returns. The queue is unbounded, so a stalled loop delays a line rather than
 // dropping it.
-static void helperLogBridge(const char* level, const char* category, const char* message) {
+static void suiteLogBridge(const char* level, const char* category, const char* message) {
   std::lock_guard<std::mutex> held(logMutex);
   if (logClosed || !logTsfn) return;
   std::string l(level);
@@ -191,8 +191,8 @@ static bool loadDylib(Napi::Env env, const std::string& path) {
   fn_tray_destroy = (TrayDestroyFn)dlsym(dylibHandle, "tray_destroy");
   fn_focus_set_callback = (FocusSetCallbackFn)dlsym(dylibHandle, "focus_set_callback");
   fn_focus_watch = (FocusWatchFn)dlsym(dylibHandle, "focus_watch");
-  fn_set_log_sink = (SetLogSinkFn)dlsym(dylibHandle, "helper_log_set_sink");
-  fn_clear_log_sink = (ClearLogSinkFn)dlsym(dylibHandle, "helper_log_clear_sink");
+  fn_set_log_sink = (SetLogSinkFn)dlsym(dylibHandle, "suite_log_set_sink");
+  fn_clear_log_sink = (ClearLogSinkFn)dlsym(dylibHandle, "suite_log_clear_sink");
   fn_settings_set_callback =
     (SettingsSetCallbackFn)dlsym(dylibHandle, "settings_set_callback");
   fn_settings_show = (SettingsShowFn)dlsym(dylibHandle, "settings_show");
@@ -926,15 +926,15 @@ static Napi::Value SetLogSink(const Napi::CallbackInfo& info) {
   if (logTsfn) return env.Undefined();
 
   if (!fn_set_log_sink) {
-    Napi::Error::New(env, "The toolbar dylib exports no helper_log_set_sink")
+    Napi::Error::New(env, "The toolbar dylib exports no suite_log_set_sink")
       .ThrowAsJavaScriptException();
     return env.Undefined();
   }
 
   logTsfn = Napi::ThreadSafeFunction::New(
-    env, info[0].As<Napi::Function>(), "MagimailHelperLog", 0, 1);
+    env, info[0].As<Napi::Function>(), "MagimailSuiteLog", 0, 1);
 
-  fn_set_log_sink(helperLogBridge);
+  fn_set_log_sink(suiteLogBridge);
 
   return env.Undefined();
 }

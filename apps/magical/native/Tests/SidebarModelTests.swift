@@ -1,6 +1,6 @@
 import Foundation
-import MagicalHelperLib
 @testable import MagicalNative
+import MagicalSwift
 import Testing
 
 @MainActor

@@ -12,7 +12,7 @@
 		724A22A842C941BD93333D38 /* WidgetCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2340DFA970457CB64DDADC /* WidgetCache.swift */; };
 		F146B62C1B8E4CAC93CAAA9E /* WidgetsLogger.swift in Sources */ = {isa = PBXBuildFile; fileRef = F08E66CB4DA84E49BCCDE09F /* WidgetsLogger.swift */; };
 		B14A62C11B8E4CAC93CAE1A0 /* BrandArtwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = B08E66CB4DA84E49BCCDE1A0 /* BrandArtwork.swift */; };
-		C0DE0001A1B2C3D4E5F60003 /* HelperBrand in Frameworks */ = {isa = PBXBuildFile; productRef = C0DE0001A1B2C3D4E5F60002 /* HelperBrand */; };
+		C0DE0001A1B2C3D4E5F60003 /* SuiteBrand in Frameworks */ = {isa = PBXBuildFile; productRef = C0DE0001A1B2C3D4E5F60002 /* SuiteBrand */; };
 		A348749C598E41E7B8B51B78 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B27FE08A86EC49BDBFACC3AD /* SwiftUI.framework */; };
 		5D3C2BE183C94252B185D4A9 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C9DC677AFF254F82A949D456 /* WidgetKit.framework */; };
 		D14A62C11B8E4CAC93CAE0A1 /* SecretFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = D08E66CB4DA84E49BCCDE0A1 /* SecretFile.swift */; };
@@ -22,15 +22,15 @@
 
 /* Begin PBXFileReference section */
 		508E66CB4DA84E49BCCDE09F /* MagimailWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MagimailWidgets.swift; sourceTree = "<group>"; };
-		40E79E3D77A04D55ABC2F38D /* Views.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Views.swift; path = "../../swift/Sources/MagimailHelperLib/Widgets/Views.swift"; sourceTree = "<group>"; };
-		5A2340DFA970457CB64DDADC /* WidgetCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WidgetCache.swift; path = "../../swift/Sources/MagimailHelperLib/Widgets/WidgetCache.swift"; sourceTree = "<group>"; };
-		F08E66CB4DA84E49BCCDE09F /* WidgetsLogger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WidgetsLogger.swift; path = "../../swift/Sources/MagimailHelperLib/Widgets/WidgetsLogger.swift"; sourceTree = "<group>"; };
-		B08E66CB4DA84E49BCCDE1A0 /* BrandArtwork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = BrandArtwork.swift; path = "../../swift/Sources/MagimailHelperLib/BrandArtwork.swift"; sourceTree = "<group>"; };
+		40E79E3D77A04D55ABC2F38D /* Views.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Views.swift; path = "../../swift/Sources/MagimailSwift/Widgets/Views.swift"; sourceTree = "<group>"; };
+		5A2340DFA970457CB64DDADC /* WidgetCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WidgetCache.swift; path = "../../swift/Sources/MagimailSwift/Widgets/WidgetCache.swift"; sourceTree = "<group>"; };
+		F08E66CB4DA84E49BCCDE09F /* WidgetsLogger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WidgetsLogger.swift; path = "../../swift/Sources/MagimailSwift/Widgets/WidgetsLogger.swift"; sourceTree = "<group>"; };
+		B08E66CB4DA84E49BCCDE1A0 /* BrandArtwork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = BrandArtwork.swift; path = "../../swift/Sources/MagimailSwift/BrandArtwork.swift"; sourceTree = "<group>"; };
 		B27FE08A86EC49BDBFACC3AD /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		C9DC677AFF254F82A949D456 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		9698A01925174F21956AE16E /* MagimailWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MagimailWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
-		D08E66CB4DA84E49BCCDE0A1 /* SecretFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SecretFile.swift; path = "../../swift/Sources/MagimailHelperLib/SecretFile.swift"; sourceTree = "<group>"; };
-		E08E66CB4DA84E49BCCDE0A2 /* MailCategory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MailCategory.swift; path = "../../swift/Sources/MagimailHelperLib/MailCategory.swift"; sourceTree = "<group>"; };
+		D08E66CB4DA84E49BCCDE0A1 /* SecretFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SecretFile.swift; path = "../../swift/Sources/MagimailSwift/SecretFile.swift"; sourceTree = "<group>"; };
+		E08E66CB4DA84E49BCCDE0A2 /* MailCategory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MailCategory.swift; path = "../../swift/Sources/MagimailSwift/MailCategory.swift"; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A0002 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -41,7 +41,7 @@
 			files = (
 				A348749C598E41E7B8B51B78 /* SwiftUI.framework in Frameworks */,
 				5D3C2BE183C94252B185D4A9 /* WidgetKit.framework in Frameworks */,
-				C0DE0001A1B2C3D4E5F60003 /* HelperBrand in Frameworks */,
+				C0DE0001A1B2C3D4E5F60003 /* SuiteBrand in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -116,7 +116,7 @@
 			);
 			name = MagimailWidgets;
 			packageProductDependencies = (
-				C0DE0001A1B2C3D4E5F60002 /* HelperBrand */,
+				C0DE0001A1B2C3D4E5F60002 /* SuiteBrand */,
 			);
 			productName = MagimailWidgets;
 			productReference = 9698A01925174F21956AE16E /* MagimailWidgets.appex */;
@@ -301,9 +301,9 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		C0DE0001A1B2C3D4E5F60002 /* HelperBrand */ = {
+		C0DE0001A1B2C3D4E5F60002 /* SuiteBrand */ = {
 			isa = XCSwiftPackageProductDependency;
-			productName = HelperBrand;
+			productName = SuiteBrand;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

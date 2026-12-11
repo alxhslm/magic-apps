@@ -5,7 +5,7 @@ let package = Package(
     name: "MagimailSwift",
     platforms: [.macOS(.v14)],
     products: [
-        .library(name: "MagimailHelperLib", targets: ["MagimailHelperLib"]),
+        .library(name: "MagimailSwift", targets: ["MagimailSwift"]),
     ],
     dependencies: [
         .package(path: "../../../packages/swift-rpc"),
@@ -14,18 +14,18 @@ let package = Package(
     ],
     targets: [
         .target(
-            name: "MagimailHelperLib",
+            name: "MagimailSwift",
             dependencies: [
-                .product(name: "HelperRPC", package: "swift-rpc"),
-                .product(name: "HelperBrand", package: "swift-brand"),
-                .product(name: "HelperUI", package: "swift-ui"),
+                .product(name: "SuiteRPC", package: "swift-rpc"),
+                .product(name: "SuiteBrand", package: "swift-brand"),
+                .product(name: "SuiteUI", package: "swift-ui"),
             ],
-            path: "Sources/MagimailHelperLib"
+            path: "Sources/MagimailSwift"
         ),
         .testTarget(
-            name: "MagimailHelperLibTests",
-            dependencies: ["MagimailHelperLib"],
-            path: "Tests/MagimailHelperLibTests"
+            name: "MagimailSwiftTests",
+            dependencies: ["MagimailSwift"],
+            path: "Tests/MagimailSwiftTests"
         ),
     ]
 )

@@ -176,12 +176,12 @@ jobs:
         run: brew install swiftformat
 
       # Nothing collects stdout from the dylib, so `print()` is a diagnostic that
-      # goes nowhere. Every Swift surface diagnostic goes through HelperLog, which
+      # goes nowhere. Every Swift surface diagnostic goes through SuiteLog, which
       # mirrors to OSLog and forwards to main.log through the addon's sink.
       - name: Check surfaces log to stderr, not stdout
         run: |
           if grep -rn '^[[:space:]]*print(' apps/magimail/swift/Sources apps/magical/swift/Sources packages/swift-rpc/Sources packages/swift-brand/Sources packages/swift-ui/Sources; then
-            echo "::error::print() writes to stdout, which nothing collects. Use HelperLog."
+            echo "::error::print() writes to stdout, which nothing collects. Use SuiteLog."
             exit 1
           fi
 
@@ -208,15 +208,15 @@ jobs:
           restore-keys: |
             swift-shared-${{ runner.os }}-${{ runner.arch }}-
 
-      - name: Test HelperRPC
+      - name: Test SuiteRPC
         if: needs.changes.outputs.packages_swift == 'true' || github.event_name == 'workflow_dispatch'
         run: cd packages/swift-rpc && swift test
 
-      - name: Test HelperBrand
+      - name: Test SuiteBrand
         if: needs.changes.outputs.packages_swift == 'true' || github.event_name == 'workflow_dispatch'
         run: cd packages/swift-brand && swift test
 
-      - name: Test HelperUI
+      - name: Test SuiteUI
         if: needs.changes.outputs.packages_swift == 'true' || github.event_name == 'workflow_dispatch'
         run: cd packages/swift-ui && swift test
 

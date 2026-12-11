@@ -1,6 +1,6 @@
 import AppKit
 import Foundation
-import MagicalHelperLib
+import MagicalSwift
 import SuiteNative
 import SwiftUI
 

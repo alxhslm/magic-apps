@@ -94,7 +94,7 @@ worktree needs.
 
 `~/Library/Logs/Magimail/main.log` and `~/Library/Logs/Magical/main.log` hold `info` and
 above, opening with a startup banner that names the app, Electron, Chromium, Node and the
-macOS version. The dylib's `HelperLog` lines are in there too, under `(Tray)` for the status
+macOS version. The dylib's `SuiteLog` lines are in there too, under `(Tray)` for the status
 item and `(Settings)` for the window, and mirrored to Unified Logging; watch OSLog when they
 stop arriving.
 

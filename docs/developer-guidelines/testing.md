@@ -53,8 +53,8 @@ pnpm run typecheck
 ## Native views
 
 A change to a view the dylib draws; the popover, a widget header, the settings window; is checked by
-rendering it, not by launching the app. `tools/shots` builds the real `MagicalHelperLib` and
-`MagimailHelperLib` views into an `NSHostingView`, draws them with `cacheDisplay` and writes a PNG
+rendering it, not by launching the app. `tools/shots` builds the real `MagicalSwift` and
+`MagimailSwift` views into an `NSHostingView`, draws them with `cacheDisplay` and writes a PNG
 per composition:
 
 ```bash

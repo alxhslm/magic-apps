@@ -35,7 +35,7 @@ params. `createTray`, `destroyTray`,
 `pushTrayMessages` and `pushTrayVerificationCode` in `apps/*/src/native-addon.ts` are the whole of
 the JavaScript side of that.
 
-`MenuBarStatusItem` in `HelperUI` owns the `NSStatusItem`. Its renderer returns the button's image and
+`MenuBarStatusItem` in `SuiteUI` owns the `NSStatusItem`. Its renderer returns the button's image and
 the title to use if no image can be made, and takes the scale and appearance as arguments so neither
 controller resolves them. An `NSView` inside the button calls the renderer when the item joins a
 window, when the bar's appearance changes, and when the backing scale changes.

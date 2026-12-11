@@ -117,18 +117,18 @@ leaked one.
 
 Four things log here, each through its own channel:
 
-- **The native surfaces**, through `HelperLog`, which lands in `main.log`.
+- **The native surfaces**, through `SuiteLog`, which lands in `main.log`.
 - **Magimail's N-API addon**, which writes to OSLog. Magical's writes nothing.
 - **The three `.appex` bundles**, which write a file in the App Group container and mirror it to OSLog.
 - **`packages/swift-native`**, which logs nothing at all, so an AppKit toolbar fault leaves no trace.
 
 ### Native surfaces: stderr, Unified Logging and the app's log file
 
-`HelperLog` in `packages/swift-rpc` writes a line three ways.
+`SuiteLog` in `packages/swift-rpc` writes a line three ways.
 
 - **To the app's log file**, through a sink the addon installs. The dylib exports
-  `helper_log_set_sink`; the addon's `setLogSink` hands it a bridge that forwards the level, category
-  and message to Electron over a `ThreadSafeFunction`, and `wireHelperLog` in `packages/core` sends
+  `suite_log_set_sink`; the addon's `setLogSink` hands it a bridge that forwards the level, category
+  and message to Electron over a `ThreadSafeFunction`, and `wireSuiteLog` in `packages/core` sends
   each line to the logger the app builds for that category, `createLogger(category)`. A `Tray` line
   arrives in `~/Library/Logs/<AppName>/main.log` beside the TypeScript ones.
 - **To stderr**, as `LEVEL|Category|message`. In this process that is Electron's own stderr, so it is

@@ -235,5 +235,5 @@ it.
    polls the mailbox straight away.
 
 A failure is recorded through `@magic-apps/core/logger` into `~/Library/Logs/<AppName>/main.log`, where
-the native surfaces' `HelperLog` lines arrive too. What is captured, at what level, and what is
+the native surfaces' `SuiteLog` lines arrive too. What is captured, at what level, and what is
 redacted out is in [`../shared/logging.md`](../shared/logging.md).

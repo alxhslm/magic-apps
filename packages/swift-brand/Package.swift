@@ -14,20 +14,20 @@ import PackageDescription
 /// each widget extension's Xcode target, which links it as a local package rather
 /// than compiling the artwork files by reference.
 let package = Package(
-    name: "HelperBrand",
+    name: "SuiteBrand",
     platforms: [.macOS(.v14)],
     products: [
-        .library(name: "HelperBrand", targets: ["HelperBrand"]),
+        .library(name: "SuiteBrand", targets: ["SuiteBrand"]),
     ],
     targets: [
         .target(
-            name: "HelperBrand",
-            path: "Sources/HelperBrand"
+            name: "SuiteBrand",
+            path: "Sources/SuiteBrand"
         ),
         .testTarget(
-            name: "HelperBrandTests",
-            dependencies: ["HelperBrand"],
-            path: "Tests/HelperBrandTests"
+            name: "SuiteBrandTests",
+            dependencies: ["SuiteBrand"],
+            path: "Tests/SuiteBrandTests"
         ),
     ]
 )

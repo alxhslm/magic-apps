@@ -20,9 +20,9 @@ let package = Package(
         .target(
             name: "MagicalNative",
             dependencies: [
-                .product(name: "MagicalHelperLib", package: "swift"),
+                .product(name: "MagicalSwift", package: "swift"),
                 .product(name: "SuiteNative", package: "swift-native"),
-                .product(name: "HelperRPC", package: "swift-rpc"),
+                .product(name: "SuiteRPC", package: "swift-rpc"),
             ],
             path: "Sources"
         ),

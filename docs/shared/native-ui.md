@@ -193,7 +193,7 @@ request, and the window draws from whatever that push last carried. Opening Sett
 item therefore goes through the main process rather than instantiating the window locally, which would
 show the built-in defaults and miss an account added since.
 
-Both apps build that window on `HelperUI` (`packages/swift-ui`): the `NSWindow` and
+Both apps build that window on `SuiteUI` (`packages/swift-ui`): the `NSWindow` and
 `NSTabViewController` host, the account list editor and its row, the default-handler row, and the
 `#rrggbb` colour helpers. An app describes its own window with a `SettingsWindowSpec` — a title and a
 list of `SettingsTab` values, each carrying a pane id, label, SF Symbol and height — so the two

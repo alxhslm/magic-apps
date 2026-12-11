@@ -193,7 +193,7 @@ why `widget-cache.json`, `accounts.json` and `focus-filter.json` all live in the
 ### Sealed file format
 
 `packages/core/src/secret-file.ts` reads and writes the format in the Electron process, and
-`apps/<app>/swift/Sources/<App>HelperLib/SecretFile.swift` does the same in Swift. The layout is
+`apps/<app>/swift/Sources/<App>Swift/SecretFile.swift` does the same in Swift. The layout is
 pinned, because both sides open the same files:
 
 ```plain text

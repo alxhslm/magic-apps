@@ -6,7 +6,7 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [
         // Exposed so `tools/shots` can render the popover for the website.
-        .library(name: "MagicalHelperLib", targets: ["MagicalHelperLib"]),
+        .library(name: "MagicalSwift", targets: ["MagicalSwift"]),
     ],
     dependencies: [
         .package(path: "../../../packages/swift-rpc"),
@@ -15,18 +15,18 @@ let package = Package(
     ],
     targets: [
         .target(
-            name: "MagicalHelperLib",
+            name: "MagicalSwift",
             dependencies: [
-                .product(name: "HelperRPC", package: "swift-rpc"),
-                .product(name: "HelperBrand", package: "swift-brand"),
-                .product(name: "HelperUI", package: "swift-ui"),
+                .product(name: "SuiteRPC", package: "swift-rpc"),
+                .product(name: "SuiteBrand", package: "swift-brand"),
+                .product(name: "SuiteUI", package: "swift-ui"),
             ],
-            path: "Sources/MagicalHelperLib"
+            path: "Sources/MagicalSwift"
         ),
         .testTarget(
-            name: "MagicalHelperLibTests",
-            dependencies: ["MagicalHelperLib"],
-            path: "Tests/MagicalHelperLibTests"
+            name: "MagicalSwiftTests",
+            dependencies: ["MagicalSwift"],
+            path: "Tests/MagicalSwiftTests"
         ),
     ]
 )

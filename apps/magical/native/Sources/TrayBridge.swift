@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
-import HelperRPC
-import MagicalHelperLib
+import MagicalSwift
+import SuiteRPC
 
 // MARK: - C-callable bridge for the Node addon
 

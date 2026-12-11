@@ -1,6 +1,6 @@
 import AppKit
-import MagicalHelperLib
-import MagimailHelperLib
+import MagicalSwift
+import MagimailSwift
 import SwiftUI
 
 // Renders the website's native screenshots from the real views.
@@ -295,10 +295,10 @@ struct FocusFilterPane: View {
 
 // MARK: - Magical Fixtures
 
-let magicalWidgetCache = MagicalHelperLib.WidgetCache(
+let magicalWidgetCache = MagicalSwift.WidgetCache(
     updatedAt: now.timeIntervalSince1970 * 1000,
     events: fixtures.map { event in
-        MagicalHelperLib.CachedEvent(
+        MagicalSwift.CachedEvent(
             id: event.id,
             accountId: "personal",
             calendarIds: [event.calendar],
@@ -314,14 +314,14 @@ let magicalWidgetCache = MagicalHelperLib.WidgetCache(
     },
     densityDots: Fixtures.densityDots(now: now),
     calendars: [
-        MagicalHelperLib.CachedCalendar(
+        MagicalSwift.CachedCalendar(
             accountId: "personal",
             calendarId: "Personal",
             accountName: "you@example.com",
             name: "Personal",
             colorHex: Fixtures.calendarPersonal
         ),
-        MagicalHelperLib.CachedCalendar(
+        MagicalSwift.CachedCalendar(
             accountId: "personal",
             calendarId: "Work",
             accountName: "you@example.com",
@@ -485,15 +485,15 @@ let magimailWorkMessages = magimailMessages.filter {
     $0.id.hasPrefix("m5") || $0.id.hasPrefix("m6") || $0.id.hasPrefix("m7")
 }
 
-let magimailWidgetCache = MagimailHelperLib.WidgetCache(
+let magimailWidgetCache = MagimailSwift.WidgetCache(
     updatedAt: now.timeIntervalSince1970 * 1000,
     totalUnread: 7,
     accounts: [
-        MagimailHelperLib.CachedAccount(id: "personal", name: "Personal", color: Fixtures.mailPersonal, email: "you@example.com", unreadCount: 4),
-        MagimailHelperLib.CachedAccount(id: "work", name: "Work", color: Fixtures.mailWork, email: "taylor@example.com", unreadCount: 3),
+        MagimailSwift.CachedAccount(id: "personal", name: "Personal", color: Fixtures.mailPersonal, email: "you@example.com", unreadCount: 4),
+        MagimailSwift.CachedAccount(id: "work", name: "Work", color: Fixtures.mailWork, email: "taylor@example.com", unreadCount: 3),
     ],
     messages: magimailMessages.map { msg in
-        MagimailHelperLib.CachedMessage(
+        MagimailSwift.CachedMessage(
             id: msg.id,
             threadId: msg.threadId,
             accountId: msg.id.hasPrefix("m5") || msg.id.hasPrefix("m6") || msg.id.hasPrefix("m7") ? "work" : "personal",
@@ -617,12 +617,12 @@ MainActor.assumeIsolated {
     if CommandLine.arguments.contains("--notifications") {
         writeFitted(
             "shot-settings-notifications-magical",
-            MagicalHelperLib.MagicalNotificationsPreview().frame(width: 400).padding(30),
+            MagicalSwift.MagicalNotificationsPreview().frame(width: 400).padding(30),
             width: 460
         )
         writeFitted(
             "shot-settings-notifications-magimail",
-            MagimailHelperLib.MagimailNotificationsPreview().frame(width: 400).padding(30),
+            MagimailSwift.MagimailNotificationsPreview().frame(width: 400).padding(30),
             width: 460
         )
         exit(0)
@@ -632,14 +632,14 @@ MainActor.assumeIsolated {
     write("shot-widgets-magical", VStack(spacing: 22) {
         HStack(alignment: .top, spacing: 22) {
             Tile(size: CGSize(width: 155, height: 155), radius: 22) {
-                MagicalHelperLib.UpNextSmallView(cache: magicalWidgetCache, now: now)
+                MagicalSwift.UpNextSmallView(cache: magicalWidgetCache, now: now)
             }
             Tile(size: CGSize(width: 324, height: 155), radius: 24) {
-                MagicalHelperLib.AgendaMediumView(cache: magicalWidgetCache, now: now)
+                MagicalSwift.AgendaMediumView(cache: magicalWidgetCache, now: now)
             }
         }
         Tile(size: CGSize(width: 324, height: 324), radius: 26) {
-            MagicalHelperLib.MonthLargeView(cache: magicalWidgetCache, now: now)
+            MagicalSwift.MonthLargeView(cache: magicalWidgetCache, now: now)
         }
     }
     .padding(30)
@@ -647,18 +647,18 @@ MainActor.assumeIsolated {
     .environment(\.colorScheme, .light), size: CGSize(width: 561, height: 561))
 
     // 2. Magical popover
-    let magicalModel = MagicalHelperLib.TrayModel.shared
+    let magicalModel = MagicalSwift.TrayModel.shared
     magicalModel.update(from: magicalTrayPayload)
 
-    let magicalPopover = MagicalHelperLib.TrayPopoverView(
+    let magicalPopover = MagicalSwift.TrayPopoverView(
         onOpenApp: {}, onSearch: { _, _ in }, onQuickAdd: { _ in },
         onOpenSettings: {}, onQuit: {}, onJoinCall: { _, _ in },
         onSelectEvent: { _ in }, onRsvp: { _, _ in }, onShowAccount: { _ in },
         onRefresh: {}, onDeleteEvent: nil
     )
     .environmentObject(magicalModel)
-    .frame(width: MagicalHelperLib.TrayPopoverMetrics.defaultWidth,
-           height: MagicalHelperLib.TrayPopoverMetrics.expandedHeight)
+    .frame(width: MagicalSwift.TrayPopoverMetrics.defaultWidth,
+           height: MagicalSwift.TrayPopoverMetrics.expandedHeight)
     .background(Color(red: 0.98, green: 0.98, blue: 0.99))
     .clipShape(RoundedRectangle(cornerRadius: 12))
     .shadow(color: .black.opacity(0.18), radius: 12, x: 0, y: 6)
@@ -667,22 +667,22 @@ MainActor.assumeIsolated {
     .environment(\.colorScheme, .light)
 
     write("shot-popover-magical", magicalPopover,
-          size: CGSize(width: MagicalHelperLib.TrayPopoverMetrics.defaultWidth + 52,
-                       height: MagicalHelperLib.TrayPopoverMetrics.expandedHeight + 52))
+          size: CGSize(width: MagicalSwift.TrayPopoverMetrics.defaultWidth + 52,
+                       height: MagicalSwift.TrayPopoverMetrics.expandedHeight + 52))
 
     // 2b. Magical Invitation Popover with RSVP states & Reply Needed hero
-    let magicalInviteModel = MagicalHelperLib.TrayModel()
+    let magicalInviteModel = MagicalSwift.TrayModel()
     magicalInviteModel.update(from: magicalInviteTrayPayload)
 
-    let magicalInvitePopover = MagicalHelperLib.TrayPopoverView(
+    let magicalInvitePopover = MagicalSwift.TrayPopoverView(
         onOpenApp: {}, onSearch: { _, _ in }, onQuickAdd: { _ in },
         onOpenSettings: {}, onQuit: {}, onJoinCall: { _, _ in },
         onSelectEvent: { _ in }, onRsvp: { _, _ in }, onShowAccount: { _ in },
         onRefresh: {}, onDeleteEvent: nil
     )
     .environmentObject(magicalInviteModel)
-    .frame(width: MagicalHelperLib.TrayPopoverMetrics.defaultWidth,
-           height: MagicalHelperLib.TrayPopoverMetrics.expandedHeight)
+    .frame(width: MagicalSwift.TrayPopoverMetrics.defaultWidth,
+           height: MagicalSwift.TrayPopoverMetrics.expandedHeight)
     .background(Color(red: 0.98, green: 0.98, blue: 0.99))
     .clipShape(RoundedRectangle(cornerRadius: 12))
     .shadow(color: .black.opacity(0.18), radius: 12, x: 0, y: 6)
@@ -691,8 +691,8 @@ MainActor.assumeIsolated {
     .environment(\.colorScheme, .light)
 
     write("shot-invitations-magical", magicalInvitePopover,
-          size: CGSize(width: MagicalHelperLib.TrayPopoverMetrics.defaultWidth + 52,
-                       height: MagicalHelperLib.TrayPopoverMetrics.expandedHeight + 52))
+          size: CGSize(width: MagicalSwift.TrayPopoverMetrics.defaultWidth + 52,
+                       height: MagicalSwift.TrayPopoverMetrics.expandedHeight + 52))
 
     // 3. Magimail widgets
     //
@@ -702,18 +702,18 @@ MainActor.assumeIsolated {
     write("shot-widgets", HStack(alignment: .top, spacing: 22) {
         VStack(alignment: .leading, spacing: 22) {
             Tile(size: CGSize(width: 155, height: 155), radius: 22) {
-                MagimailHelperLib.SmallWidgetView(cache: magimailWidgetCache)
+                MagimailSwift.SmallWidgetView(cache: magimailWidgetCache)
             }
             Tile(size: CGSize(width: 324, height: 324), radius: 26) {
-                MagimailHelperLib.DashboardWidgetView(cache: magimailWidgetCache)
+                MagimailSwift.DashboardWidgetView(cache: magimailWidgetCache)
             }
         }
         VStack(alignment: .leading, spacing: 22) {
             Tile(size: CGSize(width: 324, height: 155), radius: 24) {
-                MagimailHelperLib.QuickActionsWidgetView(cache: magimailWidgetCache)
+                MagimailSwift.QuickActionsWidgetView(cache: magimailWidgetCache)
             }
             Tile(size: CGSize(width: 324, height: 155), radius: 24) {
-                MagimailHelperLib.RecentsWidgetView(cache: magimailWidgetCache)
+                MagimailSwift.RecentsWidgetView(cache: magimailWidgetCache)
             }
         }
     }
@@ -722,7 +722,7 @@ MainActor.assumeIsolated {
     .environment(\.colorScheme, .light), size: CGSize(width: 730, height: 561))
 
     // 4. Magimail popover
-    let magimailModel = MagimailHelperLib.TrayModel.shared
+    let magimailModel = MagimailSwift.TrayModel.shared
     magimailModel.update(from: magimailTrayParams)
     magimailModel.setMessages(accountId: "personal", incoming: magimailPersonalMessages)
     magimailModel.setMessages(accountId: "work", incoming: magimailWorkMessages)
@@ -737,7 +737,7 @@ MainActor.assumeIsolated {
         "receivedAt": Int(Date().timeIntervalSince1970 * 1000) - 2 * 60 * 1000,
     ])
 
-    let magimailPopover = MagimailHelperLib.TrayPopoverView(
+    let magimailPopover = MagimailSwift.TrayPopoverView(
         onCompose: { _ in },
         onShowAccount: { _ in },
         onShowThread: { _, _ in },
@@ -750,7 +750,7 @@ MainActor.assumeIsolated {
         onUnreadOnlyChanged: { _ in }
     )
     .environmentObject(magimailModel)
-    .frame(width: MagimailHelperLib.TrayPopoverMetrics.width, height: 480)
+    .frame(width: MagimailSwift.TrayPopoverMetrics.width, height: 480)
     .background(Color(red: 0.98, green: 0.98, blue: 0.99))
     .clipShape(RoundedRectangle(cornerRadius: 12))
     .shadow(color: .black.opacity(0.18), radius: 12, x: 0, y: 6)
@@ -759,7 +759,7 @@ MainActor.assumeIsolated {
     .environment(\.colorScheme, .light)
 
     write("shot-popover", magimailPopover,
-          size: CGSize(width: MagimailHelperLib.TrayPopoverMetrics.width + 52,
+          size: CGSize(width: MagimailSwift.TrayPopoverMetrics.width + 52,
                        height: 480 + 52))
 
     // 4b. The same popover with every thread read, so the header carries its trailing
@@ -769,7 +769,7 @@ MainActor.assumeIsolated {
     magimailModel.setMessages(accountId: "work", incoming: magimailWorkMessages.map { $0.markedRead() })
 
     write("shot-popover-caught-up", magimailPopover,
-          size: CGSize(width: MagimailHelperLib.TrayPopoverMetrics.width + 52,
+          size: CGSize(width: MagimailSwift.TrayPopoverMetrics.width + 52,
                        height: 480 + 52))
 
     // 5. Focus Filter panes
@@ -856,10 +856,10 @@ MainActor.assumeIsolated {
     ), width: 420)
 
     // 6. Magical tasks, drawn by the agenda the popover uses
-    let magicalTasksModel = MagicalHelperLib.TrayModel()
+    let magicalTasksModel = MagicalSwift.TrayModel()
     magicalTasksModel.update(from: magicalTasksPayload)
 
-    let magicalTasks = MagicalHelperLib.ScheduleAgendaView(
+    let magicalTasks = MagicalSwift.ScheduleAgendaView(
         feedItems: magicalTasksModel.scheduleFeedItems,
         selectedDate: Date(),
         onSelectEvent: { _ in }, onJoinCall: { _, _ in }, onRsvp: { _, _ in },
@@ -879,10 +879,10 @@ MainActor.assumeIsolated {
     // 7. Magical companion sidebar (Week, Month, Day views)
     @MainActor
     func makeSidebarShot(
-        mode: MagicalHelperLib.SidebarViewMode,
+        mode: MagicalSwift.SidebarViewMode,
         timeframe: String
     ) -> some View {
-        let model = MagicalHelperLib.SidebarModel()
+        let model = MagicalSwift.SidebarModel()
         model.trayModel.update(from: magicalSidebarTrayPayload)
         model.setViewMode(mode, anchor: now, timeframe: timeframe)
         model.setScrollPosition(
@@ -893,7 +893,7 @@ MainActor.assumeIsolated {
             cardTop: 64.0
         )
 
-        return MagicalHelperLib.SidebarRootView(model: model)
+        return MagicalSwift.SidebarRootView(model: model)
             .frame(width: 324, height: 600)
             .background(Color(red: 0.98, green: 0.98, blue: 0.99))
             .clipShape(RoundedRectangle(cornerRadius: 10))
