@@ -87,7 +87,7 @@ sharp one.
 - **Source of truth**: `apps/magimail/build/icon.svg` and `apps/magical/build/icon.svg`.
 - **In-app branding**: the native surfaces draw the mark from `packages/swift-brand`, which embeds
   the artwork rather than reading a file at runtime.
-- **Widgets**: a `.appex` cannot link `MagimailSwift`, so the extension links `SuiteBrand`
+- **Widgets**: a `.appex` cannot link `MagimailSwift`, so the extension links `AppBrand`
   (`packages/swift-brand`) as a local SwiftPM package and compiles the app's `BrandArtwork.swift` and
   `Views.swift` by relative path instead.
 - **Website**: the site shows `icon.svg` itself, copied from the app tree by `astro.config.mjs`.

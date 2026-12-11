@@ -1,5 +1,5 @@
 import AppKit
-import SuiteUI
+import AppUI
 import SwiftUI
 
 /// The glyph that says what a card is: birthday, focus time, task, working location.

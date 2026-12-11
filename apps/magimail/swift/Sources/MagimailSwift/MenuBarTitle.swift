@@ -1,5 +1,5 @@
 import AppKit
-import SuiteUI
+import AppUI
 
 /// One account's contribution to the status item.
 ///

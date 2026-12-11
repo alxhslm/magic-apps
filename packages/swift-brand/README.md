@@ -1,4 +1,4 @@
-# `SuiteBrand`
+# `AppBrand`
 
 The two brand marks, and the one rasteriser both apps draw them with. Three files of
 mechanism, no app-specific content:
@@ -25,7 +25,7 @@ SwiftPM path dependency, from an app's `swift/Package.swift`:
 Each app then binds its own mark once, in `BrandArtwork.swift`:
 
 ```swift
-import SuiteBrand
+import AppBrand
 
 enum BrandArtwork {
     static let mark = BrandMark(.magimail)
@@ -34,7 +34,7 @@ enum BrandArtwork {
 
 and every surface — the status item, the popover header, the widget headers — goes through
 `BrandArtwork.mark`. That file is also compiled into the widget extension by reference; the
-extension links `SuiteBrand` as a local SwiftPM package, because a `.appex` cannot link the
+extension links `AppBrand` as a local SwiftPM package, because a `.appex` cannot link the
 app's own view library.
 
 ## What does not belong here

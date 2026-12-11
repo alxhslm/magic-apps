@@ -10,15 +10,15 @@ import PackageDescription
 /// Not a node package, so it carries no package.json and pnpm ignores it. It is
 /// consumed by SwiftPM path dependency from apps/*/native/Package.swift.
 let package = Package(
-    name: "SuiteNative",
+    name: "AppNative",
     platforms: [.macOS(.v14)],
     products: [
-        .library(name: "SuiteNative", targets: ["SuiteNative"]),
+        .library(name: "AppNative", targets: ["AppNative"]),
     ],
     targets: [
         .target(
-            name: "SuiteNative",
-            path: "Sources/SuiteNative"
+            name: "AppNative",
+            path: "Sources/AppNative"
         ),
     ]
 )

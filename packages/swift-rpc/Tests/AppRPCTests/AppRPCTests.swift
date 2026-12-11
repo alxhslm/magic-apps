@@ -1,46 +1,46 @@
+@testable import AppRPC
 import Foundation
-@testable import SuiteRPC
 import Testing
 
-@Suite("SuiteLog Tests")
-struct SuiteLogTests {
+@Suite("AppLog Tests")
+struct AppLogTests {
     @Test func formatsErrorLineCorrectly() {
-        let line = SuiteLog.formatRecord("E", "Notifications", "Failed to dispatch: boom")
+        let line = AppLog.formatRecord("E", "Notifications", "Failed to dispatch: boom")
         #expect(line == "E|Notifications|Failed to dispatch: boom\n")
     }
 
     @Test func formatsWarnLineCorrectly() {
-        let line = SuiteLog.formatRecord("W", "Notifications", "Permission denied")
+        let line = AppLog.formatRecord("W", "Notifications", "Permission denied")
         #expect(line == "W|Notifications|Permission denied\n")
     }
 
     @Test func formatsInfoLineCorrectly() {
-        let line = SuiteLog.formatRecord("I", "Settings", "Window shown")
+        let line = AppLog.formatRecord("I", "Settings", "Window shown")
         #expect(line == "I|Settings|Window shown\n")
     }
 
     @Test func flattensNewlinesIntoSpaces() {
         let multiline = "Line one\nLine two\r\nLine three"
-        let line = SuiteLog.formatRecord("E", "Test", multiline)
+        let line = AppLog.formatRecord("E", "Test", multiline)
         #expect(line == "E|Test|Line one Line two Line three\n")
     }
 
     @Test func formatsWithEmptyCategory() {
-        let line = SuiteLog.formatRecord("E", "", "Something broke")
+        let line = AppLog.formatRecord("E", "", "Something broke")
         #expect(line == "E||Something broke\n")
     }
 
     @Test func preservesPipeCharactersInMessage() {
-        let line = SuiteLog.formatRecord("I", "Sync", "status=ok | count=42 | duration=12ms")
+        let line = AppLog.formatRecord("I", "Sync", "status=ok | count=42 | duration=12ms")
         #expect(line == "I|Sync|status=ok | count=42 | duration=12ms\n")
     }
 }
 
-/// Records what `SuiteLog` handed the addon.
+/// Records what `AppLog` handed the addon.
 ///
 /// The sink is `@convention(c)`, so it cannot capture: the records are file-scope state and
 /// the suite is serialised to keep one test's lines out of another's.
-private final class SuiteLogSinkRecords: @unchecked Sendable {
+private final class AppLogSinkRecords: @unchecked Sendable {
     static var lines: [(level: String, category: String, message: String)] = []
 
     static func reset() {
@@ -48,83 +48,83 @@ private final class SuiteLogSinkRecords: @unchecked Sendable {
     }
 }
 
-private let recordSuiteLog: SuiteLog.Sink = { level, category, message in
-    SuiteLogSinkRecords.lines.append(
+private let recordAppLog: AppLog.Sink = { level, category, message in
+    AppLogSinkRecords.lines.append(
         (String(cString: level), String(cString: category), String(cString: message))
     )
 }
 
-@Suite("SuiteLogSink Tests", .serialized)
-struct SuiteLogSinkTests {
+@Suite("AppLogSink Tests", .serialized)
+struct AppLogSinkTests {
     @Test func handsTheLevelCategoryAndMessageToTheSink() {
-        SuiteLogSinkRecords.reset()
-        SuiteLog.setSink(recordSuiteLog)
-        defer { SuiteLog.setSink(nil) }
+        AppLogSinkRecords.reset()
+        AppLog.setSink(recordAppLog)
+        defer { AppLog.setSink(nil) }
 
-        SuiteLog.warn("Tray", "Popover opened with nothing to show")
+        AppLog.warn("Tray", "Popover opened with nothing to show")
 
-        #expect(SuiteLogSinkRecords.lines.count == 1)
-        #expect(SuiteLogSinkRecords.lines.first?.level == "W")
-        #expect(SuiteLogSinkRecords.lines.first?.category == "Tray")
-        #expect(SuiteLogSinkRecords.lines.first?.message == "Popover opened with nothing to show")
+        #expect(AppLogSinkRecords.lines.count == 1)
+        #expect(AppLogSinkRecords.lines.first?.level == "W")
+        #expect(AppLogSinkRecords.lines.first?.category == "Tray")
+        #expect(AppLogSinkRecords.lines.first?.message == "Popover opened with nothing to show")
     }
 
     /// A message with a newline would arrive in the file as a second line with no level.
     @Test func flattensNewlinesBeforeTheSink() {
-        SuiteLogSinkRecords.reset()
-        SuiteLog.setSink(recordSuiteLog)
-        defer { SuiteLog.setSink(nil) }
+        AppLogSinkRecords.reset()
+        AppLog.setSink(recordAppLog)
+        defer { AppLog.setSink(nil) }
 
-        SuiteLog.error("Settings", "Failed\nretrying")
+        AppLog.error("Settings", "Failed\nretrying")
 
-        #expect(SuiteLogSinkRecords.lines.first?.message == "Failed retrying")
+        #expect(AppLogSinkRecords.lines.first?.message == "Failed retrying")
     }
 
     /// The entry point the addon calls, not just `setSink`: a symbol that links and then
     /// does nothing is the failure this test exists to catch.
     @Test func theAddonsEntryPointInstallsTheSink() {
-        SuiteLogSinkRecords.reset()
-        SuiteLog.setSink(nil)
-        suiteLogSetSink(recordSuiteLog)
-        defer { SuiteLog.setSink(nil) }
+        AppLogSinkRecords.reset()
+        AppLog.setSink(nil)
+        appLogSetSink(recordAppLog)
+        defer { AppLog.setSink(nil) }
 
-        SuiteLog.info("Settings", "Pane changed")
+        AppLog.info("Settings", "Pane changed")
 
-        #expect(SuiteLogSinkRecords.lines.first?.category == "Settings")
+        #expect(AppLogSinkRecords.lines.first?.category == "Settings")
     }
 
     @Test func aSecondSinkReplacesTheFirst() {
-        SuiteLogSinkRecords.reset()
-        SuiteLog.setSink(recordSuiteLog)
-        SuiteLog.setSink(recordSuiteLog)
-        defer { SuiteLog.setSink(nil) }
+        AppLogSinkRecords.reset()
+        AppLog.setSink(recordAppLog)
+        AppLog.setSink(recordAppLog)
+        defer { AppLog.setSink(nil) }
 
-        SuiteLog.info("Tray", "One")
+        AppLog.info("Tray", "One")
 
-        #expect(SuiteLogSinkRecords.lines.count == 1)
+        #expect(AppLogSinkRecords.lines.count == 1)
     }
 
     /// What the addon calls on quit, before it releases its queue.
     @Test func theAddonsClearEntryPointStopsTheSink() {
-        SuiteLogSinkRecords.reset()
-        suiteLogSetSink(recordSuiteLog)
-        suiteLogClearSink()
+        AppLogSinkRecords.reset()
+        appLogSetSink(recordAppLog)
+        appLogClearSink()
 
-        SuiteLog.info("Tray", "After the close")
+        AppLog.info("Tray", "After the close")
 
-        #expect(SuiteLogSinkRecords.lines.isEmpty)
+        #expect(AppLogSinkRecords.lines.isEmpty)
     }
 
     @Test func stopsWritingOnceTheSinkIsCleared() {
-        SuiteLogSinkRecords.reset()
-        SuiteLog.setSink(recordSuiteLog)
-        SuiteLog.info("Tray", "One")
-        SuiteLog.setSink(nil)
+        AppLogSinkRecords.reset()
+        AppLog.setSink(recordAppLog)
+        AppLog.info("Tray", "One")
+        AppLog.setSink(nil)
 
-        SuiteLog.info("Tray", "Two")
+        AppLog.info("Tray", "Two")
 
-        #expect(SuiteLogSinkRecords.lines.count == 1)
-        #expect(SuiteLogSinkRecords.lines.first?.message == "One")
+        #expect(AppLogSinkRecords.lines.count == 1)
+        #expect(AppLogSinkRecords.lines.first?.message == "One")
     }
 }
 

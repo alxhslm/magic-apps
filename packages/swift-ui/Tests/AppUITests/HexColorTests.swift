@@ -1,5 +1,5 @@
 import AppKit
-@testable import SuiteUI
+@testable import AppUI
 import SwiftUI
 import Testing
 

@@ -20,7 +20,7 @@ private enum Metrics {
 /// It was Apple's `envelope` symbol in terracotta with a `sparkle` overlaid,
 /// which put a system envelope where the brand's own belongs: no gap in the
 /// outline for the star to sit in, and a flap of the wrong shape. The artwork is
-/// `SuiteBrand`'s, which the widget links as a local package while `BrandArtwork`
+/// `AppBrand`'s, which the widget links as a local package while `BrandArtwork`
 /// is compiled in by reference, so the widget and the popover cannot drift apart.
 ///
 struct BrandMarkView: View {

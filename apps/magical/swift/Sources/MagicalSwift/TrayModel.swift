@@ -1,6 +1,6 @@
+import AppRPC
+import AppUI
 import Foundation
-import SuiteRPC
-import SuiteUI
 import SwiftUI
 
 // MARK: - Tray Models
@@ -497,9 +497,9 @@ public final class TrayModel: ObservableObject {
                 if parsed != disabledCalendars {
                     disabledCalendars = parsed
                 }
-                SuiteLog.info("Tray", "Applied \(hidden.count) stored hidden calendar(s)")
+                AppLog.info("Tray", "Applied \(hidden.count) stored hidden calendar(s)")
             } else if let revision {
-                SuiteLog.info(
+                AppLog.info(
                     "Tray",
                     "Ignored \(hidden.count) hidden calendar(s) at revision \(revision); already at \(lastAppliedFilterRevision)"
                 )
@@ -624,13 +624,13 @@ public final class TrayModel: ObservableObject {
         } else {
             disabledCalendars.insert(ref)
         }
-        SuiteLog.info("Tray", "Calendar filter changed; \(disabledCalendars.count) hidden")
+        AppLog.info("Tray", "Calendar filter changed; \(disabledCalendars.count) hidden")
         onCalendarFilterChanged?(serialisedFilter())
     }
 
     public func showAllCalendars() {
         disabledCalendars.removeAll()
-        SuiteLog.info("Tray", "Showing all calendars")
+        AppLog.info("Tray", "Showing all calendars")
         onCalendarFilterChanged?([])
     }
 

@@ -1,4 +1,4 @@
-import SuiteUI
+import AppUI
 import SwiftUI
 
 /// Prominent action button modifier matching Magical's tray prominent button style.

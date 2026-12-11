@@ -1,7 +1,7 @@
 import AppKit
+import AppNative
 import Foundation
 import MagicalSwift
-import SuiteNative
 import SwiftUI
 
 // MARK: - Sidebar Manager (AppKit Host)

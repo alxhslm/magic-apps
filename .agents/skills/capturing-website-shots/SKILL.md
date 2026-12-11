@@ -34,7 +34,7 @@ intent; `tools/shots` stands in for that one, and
 
 Sign in as the demo account only. Showing several accounts needs no second sign-in: the
 switcher in the toolbar is a real `NSSegmentedControl` that `ToolbarManagerBase` configures
-from an account list, and `packages/swift-native` already exports `SuiteNative` as a library
+from an account list, and `packages/swift-native` already exports `AppNative` as a library
 product, so it can be drawn from invented accounts the way the popover is. Draw that shot
 rather than signing a second mailbox in and then keeping it alive.
 

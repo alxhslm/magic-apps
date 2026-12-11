@@ -1,5 +1,5 @@
+import AppRPC
 import Foundation
-import SuiteRPC
 
 // MARK: - C-callable bridge for the Node addon
 

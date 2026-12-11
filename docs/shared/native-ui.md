@@ -76,7 +76,7 @@ it, so `String(localized:bundle:)` would return the key. The app already authors
 resolves these strings for its menus and dialogs, so the label the toolbar renders is the same string
 the rest of the app would render.
 
-The strings `SuiteNative` itself reads — the Search field's placeholder, the account switcher's
+The strings `AppNative` itself reads — the Search field's placeholder, the account switcher's
 tooltips and the “Sign in required” description — are supplied the same way; an app asserts they
 exist through `SHARED_TOOLBAR_LABEL_KEYS` and `SHARED_TOOLBAR_TEMPLATE_KEYS`. A label the app did not
 send renders as an empty string rather than an English fallback, so a gap is visible rather than
@@ -165,7 +165,7 @@ or a week changes, so there is nothing for a history move to traverse outside th
 
 ### Shared building blocks
 
-Both apps build on `SuiteNative` (`packages/swift-native`):
+Both apps build on `AppNative` (`packages/swift-native`):
 
 - **`AccountSegmentedControl`**: a real AppKit `NSSegmentedControl`, so the segmented chrome is
   whatever the running OS draws.
@@ -193,7 +193,7 @@ request, and the window draws from whatever that push last carried. Opening Sett
 item therefore goes through the main process rather than instantiating the window locally, which would
 show the built-in defaults and miss an account added since.
 
-Both apps build that window on `SuiteUI` (`packages/swift-ui`): the `NSWindow` and
+Both apps build that window on `AppUI` (`packages/swift-ui`): the `NSWindow` and
 `NSTabViewController` host, the account list editor and its row, the default-handler row, and the
 `#rrggbb` colour helpers. An app describes its own window with a `SettingsWindowSpec` — a title and a
 list of `SettingsTab` values, each carrying a pane id, label, SF Symbol and height — so the two

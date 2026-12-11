@@ -20,7 +20,7 @@ The log is written to be attached to a bug report, so it leaves the machine. Rea
   person or their mail.
 - **Import the logger from `@magic-apps/core/logger`, never the barrel.** The barrel pulls in Electron
   and fails in plain Node. Code inside `packages/core` takes an injected `LogSink` instead.
-- **The Swift side logs through `SuiteLog`; the addon's own `os_log` calls are the exception.** Which
+- **The Swift side logs through `AppLog`; the addon's own `os_log` calls are the exception.** Which
   channel each surface uses, and what is still missing from `main.log`, is in
   [`logging.md`](../../docs/shared/logging.md#swift-side).
 - **Mark dynamic OSLog values `.public`,** or the system log shows `<private>` where the value should

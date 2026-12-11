@@ -30,7 +30,7 @@ export type ActionHandler = (action: string, value: string) => void;
 export type ToolbarLabels = Record<string, string>;
 
 /**
- * The toolbar strings both apps define, because shared `SuiteNative` code reads
+ * The toolbar strings both apps define, because shared `AppNative` code reads
  * them (`ToolbarLabelKey` in Swift names the same keys). An app asserts they exist
  * with this list, which is what `DIAGNOSTICS_DIALOG_KEYS` does for the dialog.
  */
@@ -115,7 +115,7 @@ export interface NativeToolbarOptions {
 }
 
 /**
- * Sends the dylib's `SuiteLog` lines into the app's log file.
+ * Sends the dylib's `AppLog` lines into the app's log file.
  *
  * The surfaces run inside Electron Main, so their stderr is Electron's and reaches nothing
  * in a packaged build. Without this the only trace of a tray or Settings fault is OSLog, on
@@ -124,7 +124,7 @@ export interface NativeToolbarOptions {
  * A dylib that cannot wire the sink loses those lines and nothing else, so a failure is a
  * warning rather than a thrown error.
  */
-export function wireSuiteLog(
+export function wireAppLog(
   addon: Pick<NativeToolbarAddon, 'setLogSink'>,
   options: Pick<NativeToolbarOptions, 'logger' | 'loggerForCategory' | 'logPrefix'>,
 ): void {
@@ -157,7 +157,7 @@ export function wireSuiteLog(
  *
  * A failure here must not stop the quit, so it goes in the log and the app exits either way.
  */
-export function closeSuiteLog(
+export function closeAppLog(
   addon: Pick<NativeToolbarAddon, 'closeLogSink'>,
   options: Pick<NativeToolbarOptions, 'logger' | 'logPrefix'>,
 ): void {
@@ -204,7 +204,7 @@ export class NativeToolbarManager<TAddon extends NativeToolbarAddon = NativeTool
     // symbol pointers aimed at an image that had already been closed.
     this.addon = addon;
 
-    wireSuiteLog(addon, this.options);
+    wireAppLog(addon, this.options);
 
     return addon;
   }

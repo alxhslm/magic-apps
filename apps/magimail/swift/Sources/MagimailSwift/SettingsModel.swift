@@ -1,6 +1,6 @@
+import AppRPC
+import AppUI
 import Foundation
-import SuiteRPC
-import SuiteUI
 import SwiftUI
 
 /// Observable model for settings state. Sends events to Electron when values change.
@@ -304,5 +304,5 @@ public final class SettingsModel: ObservableObject {
 }
 
 /// The shared account list editor reads the account list and the transport, and
-/// nothing else of this model. Everything Magimail-specific stays out of `SuiteUI`.
+/// nothing else of this model. Everything Magimail-specific stays out of `AppUI`.
 extension SettingsModel: AccountListModel {}

@@ -1,6 +1,6 @@
+import AppRPC
+import AppUI
 import Foundation
-import SuiteRPC
-import SuiteUI
 import SwiftUI
 
 /// Observable settings state, mirrored from the main process and pushed back to
@@ -333,5 +333,5 @@ public final class SettingsModel: ObservableObject {
 }
 
 /// The shared account list editor reads the account list and the transport, and
-/// nothing else of this model. Everything Magical-specific stays out of `SuiteUI`.
+/// nothing else of this model. Everything Magical-specific stays out of `AppUI`.
 extension SettingsModel: AccountListModel {}

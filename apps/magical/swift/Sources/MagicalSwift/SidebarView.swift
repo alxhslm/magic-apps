@@ -1,6 +1,6 @@
 import AppKit
+import AppUI
 import Foundation
-import SuiteUI
 import SwiftUI
 
 // MARK: - View Mode

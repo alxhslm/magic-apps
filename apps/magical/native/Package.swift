@@ -21,8 +21,8 @@ let package = Package(
             name: "MagicalNative",
             dependencies: [
                 .product(name: "MagicalSwift", package: "swift"),
-                .product(name: "SuiteNative", package: "swift-native"),
-                .product(name: "SuiteRPC", package: "swift-rpc"),
+                .product(name: "AppNative", package: "swift-native"),
+                .product(name: "AppRPC", package: "swift-rpc"),
             ],
             path: "Sources"
         ),

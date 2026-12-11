@@ -1,4 +1,4 @@
-import SuiteUI
+import AppUI
 import SwiftUI
 
 // MARK: - Tray Accessory Modifiers (Matching Magimail 1:1)

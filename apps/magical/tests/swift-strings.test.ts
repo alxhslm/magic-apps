@@ -28,7 +28,7 @@ describe('apps/magical String Catalog', () => {
   });
 
   it('carries the settings chrome the two apps share', () => {
-    // SuiteUI holds no catalog of its own, so its sentences resolve against the
+    // AppUI holds no catalog of its own, so its sentences resolve against the
     // app bundle the views run inside. docs/shared/ui-strings.md records why.
     expect(keys(catalog)).toEqual(
       expect.arrayContaining([

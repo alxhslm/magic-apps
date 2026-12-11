@@ -1,5 +1,5 @@
 import AppKit
-import SuiteRPC
+import AppRPC
 import SwiftUI
 
 /// One tab in an app's settings window.
@@ -112,7 +112,7 @@ public final class SettingsWindowController {
     }
 
     private func selectPane(_ pane: String, in tabVC: NSTabViewController) {
-        SuiteLog.info("Settings", "Switched settings pane to \(pane)")
+        AppLog.info("Settings", "Switched settings pane to \(pane)")
         guard let spec,
               let index = spec.tabs.firstIndex(where: { $0.id == pane.lowercased() })
         else { return }
@@ -139,7 +139,7 @@ private final class WindowDelegate: NSObject, NSWindowDelegate {
     static let shared = WindowDelegate()
 
     func windowWillClose(_: Notification) {
-        SuiteLog.info("Settings", "Settings window closed")
+        AppLog.info("Settings", "Settings window closed")
         // Synchronous: this already runs on the main thread, and hopping let a `show` land
         // in the gap between the window closing and the references being dropped.
         MainActor.assumeIsolated {

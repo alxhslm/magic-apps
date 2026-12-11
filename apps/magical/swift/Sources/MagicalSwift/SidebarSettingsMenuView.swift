@@ -1,4 +1,4 @@
-import SuiteUI
+import AppUI
 import SwiftUI
 
 /// Settings gear menu for the Companion Sidebar with task display and refresh options.

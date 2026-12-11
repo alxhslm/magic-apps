@@ -128,7 +128,7 @@ invocation, so their build scripts call `compile_string_catalog` in
 The views are a dylib inside the Electron process, so `Bundle.main` is the app; `swift/build.sh`
 compiles the catalog and `electron-builder` carries the compiled `*.lproj` (`en.lproj`,
 `en-GB.lproj`) into `Contents/Resources`, which is where the app's own views and the shared
-`SuiteUI` chrome both resolve their strings. `SuiteUI` (`packages/swift-ui`) still holds no catalog of its own: the
+`AppUI` chrome both resolve their strings. `AppUI` (`packages/swift-ui`) still holds no catalog of its own: the
 app passes its name in and the rows derive their sentences from it, so the keys they need sit in
 each app's catalog, exactly as the toolbar's labels stay in the app's catalogue rather than the
 addon's. Each `.appex` is also its own resource namespace, so the catalogs stay one per bundle even

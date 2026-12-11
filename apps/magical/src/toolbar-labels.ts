@@ -18,7 +18,7 @@ import { uiString, uiStringTemplate } from './strings.js';
 export function toolbarLabels(): Record<string, string> {
   return {
     // The shared keys — Search, Sign in required and the account switcher's
-    // tooltips — are read by `SuiteNative` for both toolbars.
+    // tooltips — are read by `AppNative` for both toolbars.
     ...sharedToolbarLabels(uiString, uiStringTemplate),
     'toolbar.invite.noTitle': uiString('toolbar.invite.noTitle'),
     'toolbar.navigation': uiString('toolbar.navigation'),

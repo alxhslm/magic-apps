@@ -12,13 +12,13 @@ import os.log
 /// report only through the sink.
 ///
 /// Redaction is the caller's job; see `docs/shared/logging.md#redaction`.
-public enum SuiteLog {
+public enum AppLog {
     public static var subsystem = Bundle.main.bundleIdentifier ?? "com.alexhaslam.magimail"
 
     /// Where a line goes once the addon has asked for it: level, category, message.
     ///
     /// The level is the one letter the stderr form uses. The addon passes it through, and
-    /// `wireSuiteLog` in `packages/core` reads it as `info`, `warn` or `error`.
+    /// `wireAppLog` in `packages/core` reads it as `info`, `warn` or `error`.
     public typealias Sink = @convention(c) (
         UnsafePointer<CChar>, UnsafePointer<CChar>, UnsafePointer<CChar>
     ) -> Void
@@ -86,20 +86,20 @@ public enum SuiteLog {
 
 /// The C entry point each app's addon calls with its bridge into the JavaScript logger.
 ///
-/// Declared once here: both apps' surfaces and the shared `SuiteUI` log through `SuiteLog`, and two
+/// Declared once here: both apps' surfaces and the shared `AppUI` log through `AppLog`, and two
 /// copies would drift.
-@_cdecl("suite_log_set_sink")
-public func suiteLogSetSink(_ sink: @convention(c) (
+@_cdecl("app_log_set_sink")
+public func appLogSetSink(_ sink: @convention(c) (
     UnsafePointer<CChar>, UnsafePointer<CChar>, UnsafePointer<CChar>
 ) -> Void) {
-    SuiteLog.setSink(sink)
+    AppLog.setSink(sink)
 }
 
 /// The other half of the addon's bridge, called before it releases its queue on quit.
 ///
 /// Clearing the sink first is what makes the release safe: once this has returned nothing
 /// new can be queued, so the addon only has to drain what is already there.
-@_cdecl("suite_log_clear_sink")
-public func suiteLogClearSink() {
-    SuiteLog.setSink(nil)
+@_cdecl("app_log_clear_sink")
+public func appLogClearSink() {
+    AppLog.setSink(nil)
 }

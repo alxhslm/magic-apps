@@ -17,9 +17,9 @@ let package = Package(
         .target(
             name: "MagicalSwift",
             dependencies: [
-                .product(name: "SuiteRPC", package: "swift-rpc"),
-                .product(name: "SuiteBrand", package: "swift-brand"),
-                .product(name: "SuiteUI", package: "swift-ui"),
+                .product(name: "AppRPC", package: "swift-rpc"),
+                .product(name: "AppBrand", package: "swift-brand"),
+                .product(name: "AppUI", package: "swift-ui"),
             ],
             path: "Sources/MagicalSwift"
         ),

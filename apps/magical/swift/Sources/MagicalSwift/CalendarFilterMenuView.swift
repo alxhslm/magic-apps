@@ -1,4 +1,4 @@
-import SuiteUI
+import AppUI
 import SwiftUI
 
 /// Reusable calendar filter menu used by both the Menu Bar Tray and Companion Sidebar.

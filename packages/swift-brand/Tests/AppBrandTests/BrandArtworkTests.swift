@@ -1,5 +1,5 @@
+@testable import AppBrand
 import AppKit
-@testable import SuiteBrand
 import Testing
 
 @Suite("Brand artwork")

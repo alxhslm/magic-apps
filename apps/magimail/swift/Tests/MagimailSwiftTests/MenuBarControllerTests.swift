@@ -1,7 +1,7 @@
 import AppKit
+import AppRPC
 import Foundation
 @testable import MagimailSwift
-import SuiteRPC
 import Testing
 
 @Suite("Magimail MenuBarController Tests")

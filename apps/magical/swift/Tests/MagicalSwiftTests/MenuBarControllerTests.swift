@@ -1,6 +1,6 @@
+import AppRPC
 import Foundation
 @testable import MagicalSwift
-import SuiteRPC
 import SwiftUI
 import Testing
 

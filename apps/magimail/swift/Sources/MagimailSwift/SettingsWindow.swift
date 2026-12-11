@@ -1,6 +1,6 @@
 import AppKit
-import SuiteRPC
-import SuiteUI
+import AppRPC
+import AppUI
 import SwiftUI
 
 // MARK: - Settings Window
@@ -8,7 +8,7 @@ import SwiftUI
 /// Builds Magimail's settings window and hands it to the shared host.
 ///
 /// The window, the tab host, the account list editor, the two row views and the
-/// colour helpers are in `SuiteUI`. What is left here is the title, the tab order
+/// colour helpers are in `AppUI`. What is left here is the title, the tab order
 /// and the panes, which read Magimail's own settings model.
 @MainActor
 public enum SettingsWindow {

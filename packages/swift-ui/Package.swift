@@ -11,24 +11,24 @@ import PackageDescription
 /// Not a node package, so it carries no package.json and pnpm ignores it. It is
 /// consumed by SwiftPM path dependency from apps/*/swift/Package.swift.
 let package = Package(
-    name: "SuiteUI",
+    name: "AppUI",
     platforms: [.macOS(.v14)],
     products: [
-        .library(name: "SuiteUI", targets: ["SuiteUI"]),
+        .library(name: "AppUI", targets: ["AppUI"]),
     ],
     dependencies: [
         .package(path: "../swift-rpc"),
     ],
     targets: [
         .target(
-            name: "SuiteUI",
-            dependencies: [.product(name: "SuiteRPC", package: "swift-rpc")],
-            path: "Sources/SuiteUI"
+            name: "AppUI",
+            dependencies: [.product(name: "AppRPC", package: "swift-rpc")],
+            path: "Sources/AppUI"
         ),
         .testTarget(
-            name: "SuiteUITests",
-            dependencies: ["SuiteUI"],
-            path: "Tests/SuiteUITests"
+            name: "AppUITests",
+            dependencies: ["AppUI"],
+            path: "Tests/AppUITests"
         ),
     ]
 )

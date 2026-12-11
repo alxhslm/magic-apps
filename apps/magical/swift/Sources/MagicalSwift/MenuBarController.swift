@@ -1,6 +1,6 @@
 import AppKit
-import SuiteRPC
-import SuiteUI
+import AppRPC
+import AppUI
 import SwiftUI
 
 // MARK: - Menu Bar Controller
@@ -172,12 +172,12 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
             lastActiveEventId = currentActive?.id
             if let active = currentActive {
                 let remaining = max(0, Int(active.endTime.timeIntervalSince(now)))
-                SuiteLog.info(
+                AppLog.info(
                     "Tray",
                     "Active meeting transition: eventId=\(active.id) start=\(active.startTime) end=\(active.endTime) remainingSeconds=\(remaining)"
                 )
             } else {
-                SuiteLog.info("Tray", "Active meeting ended: no active meeting")
+                AppLog.info("Tray", "Active meeting ended: no active meeting")
             }
         }
 
@@ -185,12 +185,12 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
             lastUpcomingEventId = currentUpcoming?.event.id
             if let upcoming = currentUpcoming {
                 let secondsUntil = max(0, Int(upcoming.event.startTime.timeIntervalSince(now)))
-                SuiteLog.info(
+                AppLog.info(
                     "Tray",
                     "Upcoming meeting transition: eventId=\(upcoming.event.id) start=\(upcoming.event.startTime) end=\(upcoming.event.endTime) secondsUntilStart=\(secondsUntil)"
                 )
             } else {
-                SuiteLog.info("Tray", "Upcoming meeting transition: no upcoming meetings left today")
+                AppLog.info("Tray", "Upcoming meeting transition: no upcoming meetings left today")
             }
         }
     }
@@ -317,9 +317,9 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         let next = model.nextEvent(within: nil)
         if let next {
             let joinUrl = next.event.conferenceUrl
-            SuiteLog.info("Tray", "Quick menu opened: eventId=\(next.event.id) joinUrl=\(Self.redactUrl(joinUrl)) minutesUntil=\(next.minutesUntil)")
+            AppLog.info("Tray", "Quick menu opened: eventId=\(next.event.id) joinUrl=\(Self.redactUrl(joinUrl)) minutesUntil=\(next.minutesUntil)")
         } else {
-            SuiteLog.info("Tray", "Quick menu opened: no event resolved")
+            AppLog.info("Tray", "Quick menu opened: no event resolved")
         }
 
         if let next,
@@ -458,7 +458,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
                 self?.dismissPopover()
             },
             onRsvp: { [weak self] event, response in
-                SuiteLog.info("Tray", "RSVP \(response) chosen for \(event.id) on \(event.accountId)")
+                AppLog.info("Tray", "RSVP \(response) chosen for \(event.id) on \(event.accountId)")
                 self?.send(method: "tray.rsvp", params: [
                     "accountId": event.accountId,
                     "eventId": event.id,
@@ -524,9 +524,9 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         model.prepareForPresentation()
 
         if let hero = model.heroNextEvent {
-            SuiteLog.info("Tray", "Popover opened: heroEventId=\(hero.event.id) joinUrl=\(Self.redactUrl(hero.event.conferenceUrl)) minutesUntil=\(hero.minutesUntil)")
+            AppLog.info("Tray", "Popover opened: heroEventId=\(hero.event.id) joinUrl=\(Self.redactUrl(hero.event.conferenceUrl)) minutesUntil=\(hero.minutesUntil)")
         } else {
-            SuiteLog.info("Tray", "Popover opened: no hero event resolved")
+            AppLog.info("Tray", "Popover opened: no hero event resolved")
         }
 
         let pop = getOrCreatePopover()

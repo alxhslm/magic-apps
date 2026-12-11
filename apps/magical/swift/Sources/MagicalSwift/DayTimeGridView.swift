@@ -1,6 +1,6 @@
 import AppKit
+import AppUI
 import Foundation
-import SuiteUI
 import SwiftUI
 
 /// Day time grid for Day and Week companion views.

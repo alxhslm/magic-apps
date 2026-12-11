@@ -1,7 +1,7 @@
 import * as path from 'node:path';
 import {
   NativeToolbarManager,
-  closeSuiteLog,
+  closeAppLog,
   type NativeToolbarAddon,
   type ActionHandler,
 } from '@magic-apps/core';
@@ -232,10 +232,10 @@ export function localCacheKey(): Buffer | null {
 }
 
 /**
- * Closes the dylib's log sink on quit; see `closeSuiteLog`.
+ * Closes the dylib's log sink on quit; see `closeAppLog`.
  */
 export function closeNativeLog(): void {
   const addon = loadedAddon();
   if (!addon) return;
-  closeSuiteLog(addon, { logger: log, logPrefix: '[MagimailToolbar]' });
+  closeAppLog(addon, { logger: log, logPrefix: '[MagimailToolbar]' });
 }

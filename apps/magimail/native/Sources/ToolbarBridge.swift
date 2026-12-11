@@ -1,5 +1,5 @@
 import AppKit
-import SuiteNative
+import AppNative
 
 // MARK: - C-callable bridge for the Node addon
 

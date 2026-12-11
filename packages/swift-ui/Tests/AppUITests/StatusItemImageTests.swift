@@ -1,5 +1,5 @@
 import AppKit
-@testable import SuiteUI
+@testable import AppUI
 import Testing
 
 /// The status item is drawn as one image so macOS dims all of it on an inactive

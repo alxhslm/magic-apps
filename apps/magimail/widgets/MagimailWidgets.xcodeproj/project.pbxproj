@@ -12,7 +12,7 @@
 		724A22A842C941BD93333D38 /* WidgetCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2340DFA970457CB64DDADC /* WidgetCache.swift */; };
 		F146B62C1B8E4CAC93CAAA9E /* WidgetsLogger.swift in Sources */ = {isa = PBXBuildFile; fileRef = F08E66CB4DA84E49BCCDE09F /* WidgetsLogger.swift */; };
 		B14A62C11B8E4CAC93CAE1A0 /* BrandArtwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = B08E66CB4DA84E49BCCDE1A0 /* BrandArtwork.swift */; };
-		C0DE0001A1B2C3D4E5F60003 /* SuiteBrand in Frameworks */ = {isa = PBXBuildFile; productRef = C0DE0001A1B2C3D4E5F60002 /* SuiteBrand */; };
+		C0DE0001A1B2C3D4E5F60003 /* AppBrand in Frameworks */ = {isa = PBXBuildFile; productRef = C0DE0001A1B2C3D4E5F60002 /* AppBrand */; };
 		A348749C598E41E7B8B51B78 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B27FE08A86EC49BDBFACC3AD /* SwiftUI.framework */; };
 		5D3C2BE183C94252B185D4A9 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C9DC677AFF254F82A949D456 /* WidgetKit.framework */; };
 		D14A62C11B8E4CAC93CAE0A1 /* SecretFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = D08E66CB4DA84E49BCCDE0A1 /* SecretFile.swift */; };
@@ -41,7 +41,7 @@
 			files = (
 				A348749C598E41E7B8B51B78 /* SwiftUI.framework in Frameworks */,
 				5D3C2BE183C94252B185D4A9 /* WidgetKit.framework in Frameworks */,
-				C0DE0001A1B2C3D4E5F60003 /* SuiteBrand in Frameworks */,
+				C0DE0001A1B2C3D4E5F60003 /* AppBrand in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -116,7 +116,7 @@
 			);
 			name = MagimailWidgets;
 			packageProductDependencies = (
-				C0DE0001A1B2C3D4E5F60002 /* SuiteBrand */,
+				C0DE0001A1B2C3D4E5F60002 /* AppBrand */,
 			);
 			productName = MagimailWidgets;
 			productReference = 9698A01925174F21956AE16E /* MagimailWidgets.appex */;
@@ -301,9 +301,9 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		C0DE0001A1B2C3D4E5F60002 /* SuiteBrand */ = {
+		C0DE0001A1B2C3D4E5F60002 /* AppBrand */ = {
 			isa = XCSwiftPackageProductDependency;
-			productName = SuiteBrand;
+			productName = AppBrand;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

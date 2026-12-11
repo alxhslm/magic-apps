@@ -1,5 +1,5 @@
 import AppKit
-import SuiteRPC
+import AppRPC
 import SwiftUI
 
 /// The part of an app's settings model the account list editor reads.

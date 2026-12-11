@@ -1,6 +1,6 @@
 import AppKit
-import SuiteRPC
-import SuiteUI
+import AppRPC
+import AppUI
 import SwiftUI
 
 // MARK: - Menu Bar Controller
@@ -27,7 +27,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         self.transport = transport
         guard statusItem == nil else { return }
 
-        SuiteLog.info("Tray", "Status item attached to system menu bar")
+        AppLog.info("Tray", "Status item attached to system menu bar")
         let item = MenuBarStatusItem { [weak self] scale, appearance in
             self?.content(scale: scale, appearance: appearance)
                 ?? MenuBarStatusItem.Content(image: nil)
@@ -43,7 +43,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     public func destroy() {
-        SuiteLog.info("Tray", "Status item removed from system menu bar")
+        AppLog.info("Tray", "Status item removed from system menu bar")
         dismissPopover()
         statusItem?.remove()
         statusItem = nil
@@ -51,7 +51,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
 
     public func updateData(params: [String: Any]) {
         TrayModel.shared.update(from: params)
-        SuiteLog.info("Tray", "Updated tray data (\(TrayModel.shared.accounts.count) accounts, \(TrayModel.shared.totalUnread) unread)")
+        AppLog.info("Tray", "Updated tray data (\(TrayModel.shared.accounts.count) accounts, \(TrayModel.shared.totalUnread) unread)")
         updateTitle()
 
         // If popover is showing, also request fresh messages
@@ -209,7 +209,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         host.sizingOptions = [.preferredContentSize]
         pop.contentViewController = host
         popover = pop
-        SuiteLog.info("Tray", "Showing tray popover")
+        AppLog.info("Tray", "Showing tray popover")
         // The whole button, not the glyph's rect inside it. Anchoring to the
         // glyph made the popover close as soon as it opened, so the click
         // looked dead; the arrow's exact position is not worth that.
@@ -224,7 +224,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     private func dismissPopover() {
-        SuiteLog.info("Tray", "Dismissing tray popover")
+        AppLog.info("Tray", "Dismissing tray popover")
         popoverClosedTimestamp = CFAbsoluteTimeGetCurrent()
         popover?.performClose(nil)
         popover = nil

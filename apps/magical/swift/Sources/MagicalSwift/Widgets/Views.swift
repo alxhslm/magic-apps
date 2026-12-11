@@ -21,7 +21,7 @@ enum WidgetLink {
 
 /// The popover's brand mark, drawn from the same file.
 ///
-/// The artwork is `SuiteBrand`'s, which the widget links as a local package
+/// The artwork is `AppBrand`'s, which the widget links as a local package
 /// while `BrandArtwork` is compiled in by reference, so the widget and the
 /// popover header cannot drift apart. An SF Symbol pairing was tried first and
 /// is a different mark: the real one is a line-drawn calendar with two sparkles
