@@ -1,4 +1,4 @@
-# `HelperUI`
+# `AppUI`
 
 The SwiftUI chrome Magimail and Magical share for their settings windows. AppKit and SwiftUI only — no app-specific content:
 
@@ -26,7 +26,7 @@ SwiftPM path dependency, from an app's `swift/Package.swift`:
 .package(path: "../../../packages/swift-ui")
 ```
 
-then `import HelperUI` in any file that names these types. There is no re-export from the
+then `import AppUI` in any file that names these types. There is no re-export from the
 app's own library target, deliberately — `@_exported` is an underscored attribute, and an
 explicit import in the handful of files that need one is cheaper than depending on it.
 

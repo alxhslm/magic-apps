@@ -1,6 +1,6 @@
 import Foundation
-import MagicalHelperLib
-import MagimailHelperLib
+import MagicalSwift
+import MagimailSwift
 
 // MARK: - The diary every shot shows
 

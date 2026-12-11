@@ -23,7 +23,7 @@ flowchart TD
   Rollover -->|At 00:00:00.050| Render
   Wake -->|Mac wakes after midnight| Render
 
-  Render --> Addon["Native Addon (SuiteNative)"]
+  Render --> Addon["Native Addon (AppNative)"]
   Addon --> SwiftBridge["DockTileBridge.swift"]
   SwiftBridge --> AppKit["NSApp.dockTile.display()"]
 

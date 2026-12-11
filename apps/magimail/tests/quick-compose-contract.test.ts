@@ -21,8 +21,8 @@ const APP = path.resolve(__dirname, '..');
 const read = (rel: string) => readFileSync(path.join(APP, rel), 'utf8');
 
 const STORE = 'src/settings-store.ts';
-const WINDOW = 'swift/Sources/MagimailHelperLib/SettingsWindow.swift';
-const MODEL = 'swift/Sources/MagimailHelperLib/SettingsModel.swift';
+const WINDOW = 'swift/Sources/MagimailSwift/SettingsWindow.swift';
+const MODEL = 'swift/Sources/MagimailSwift/SettingsModel.swift';
 
 /** The accelerators `QUICK_COMPOSE_CHORDS` offers. */
 function chordsFromStore(src: string): string[] {

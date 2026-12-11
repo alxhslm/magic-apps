@@ -20,9 +20,9 @@ let package = Package(
         .target(
             name: "MagimailNative",
             dependencies: [
-                .product(name: "MagimailHelperLib", package: "swift"),
-                .product(name: "SuiteNative", package: "swift-native"),
-                .product(name: "HelperRPC", package: "swift-rpc"),
+                .product(name: "MagimailSwift", package: "swift"),
+                .product(name: "AppNative", package: "swift-native"),
+                .product(name: "AppRPC", package: "swift-rpc"),
             ],
             path: "Sources"
         ),

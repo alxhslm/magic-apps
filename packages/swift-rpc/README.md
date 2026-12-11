@@ -1,4 +1,4 @@
-# `HelperRPC`
+# `AppRPC`
 
 The event format Magimail's and Magical's in-process Swift surfaces raise their actions
 with, and the bridges that hand them to the N-API addon. Five files, no app-specific
@@ -11,7 +11,7 @@ content:
   surface, so the status item's actions cannot reach the Settings window's handler.
 - `FocusNotificationBridge.swift` — watches the distributed notification the App Intents
   extension posts, which Node cannot observe.
-- `HelperLog.swift` — `LEVEL|Category|message` to stderr, mirrored to OSLog, and handed to a sink
+- `AppLog.swift` — `LEVEL|Category|message` to stderr, mirrored to OSLog, and handed to a sink
   the addon installs so the lines reach `main.log`.
 
 The line format is kept even though no process boundary remains: the JavaScript side takes
@@ -26,7 +26,7 @@ SwiftPM path dependency, from an app's `swift/Package.swift`:
 .package(path: "../../../packages/swift-rpc")
 ```
 
-then `import HelperRPC` in any file that names `EventTransport` or `RPCEvent`. There
+then `import AppRPC` in any file that names `EventTransport` or `RPCEvent`. There
 is no re-export from the app's own library target, deliberately — `@_exported` is an
 underscored attribute, and an explicit import in the handful of files that need one is
 cheaper than depending on it.

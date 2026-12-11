@@ -1,4 +1,4 @@
-# `HelperBrand`
+# `AppBrand`
 
 The two brand marks, and the one rasteriser both apps draw them with. Three files of
 mechanism, no app-specific content:
@@ -11,7 +11,7 @@ mechanism, no app-specific content:
   template image, so AppKit can invert it for the bar it lands in.
 
 The paths are the one thing that differs between the marks. The box rule, the SVG
-rasterisation and the template flag used to exist twice, in `apps/*/swift/Sources/*HelperLib`,
+rasterisation and the template flag used to exist twice, in `apps/*/swift/Sources/*Swift`,
 and drifted apart a line at a time.
 
 ## Using it
@@ -25,7 +25,7 @@ SwiftPM path dependency, from an app's `swift/Package.swift`:
 Each app then binds its own mark once, in `BrandArtwork.swift`:
 
 ```swift
-import HelperBrand
+import AppBrand
 
 enum BrandArtwork {
     static let mark = BrandMark(.magimail)
@@ -34,7 +34,7 @@ enum BrandArtwork {
 
 and every surface — the status item, the popover header, the widget headers — goes through
 `BrandArtwork.mark`. That file is also compiled into the widget extension by reference; the
-extension links `HelperBrand` as a local SwiftPM package, because a `.appex` cannot link the
+extension links `AppBrand` as a local SwiftPM package, because a `.appex` cannot link the
 app's own view library.
 
 ## What does not belong here

@@ -6,17 +6,17 @@ import PackageDescription
 /// Not a node package, so it carries no package.json and pnpm ignores it. It is
 /// consumed by SwiftPM path dependency from apps/*/swift/Package.swift.
 let package = Package(
-    name: "HelperRPC",
+    name: "AppRPC",
     platforms: [.macOS(.v14)],
     products: [
-        .library(name: "HelperRPC", targets: ["HelperRPC"]),
+        .library(name: "AppRPC", targets: ["AppRPC"]),
     ],
     targets: [
-        .target(name: "HelperRPC", path: "Sources/HelperRPC"),
+        .target(name: "AppRPC", path: "Sources/AppRPC"),
         .testTarget(
-            name: "HelperRPCTests",
-            dependencies: ["HelperRPC"],
-            path: "Tests/HelperRPCTests"
+            name: "AppRPCTests",
+            dependencies: ["AppRPC"],
+            path: "Tests/AppRPCTests"
         ),
     ]
 )

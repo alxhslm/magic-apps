@@ -61,7 +61,7 @@ and buttons, and it never realises a `LazyVStack`, so scrollable lists came out 
 `cacheDisplay` draws what the app draws. The window the hosting view sits in is never ordered front.
 
 **A new dependency in a view package needs `tools/shots/.build` deleted.** This package reaches
-the two apps' view libraries through the `magical-helper` and `magimail-helper` symlinks, and SwiftPM keeps their
+the two apps' view libraries through the `magical-swift` and `magimail-swift` symlinks, and SwiftPM keeps their
 resolved manifests, so after a view library gains a package dependency the build reports `no such module`
 for it until the directory is removed and the graph is resolved again.
 
@@ -72,7 +72,7 @@ is why `Fixtures` supplies both.
 
 ## Adding a view
 
-The helper libraries `MagicalHelperLib` and `MagimailHelperLib` contain the widget views and models
+The Swift libraries `MagicalSwift` and `MagimailSwift` contain the widget views and models
 alongside the popover views, and both expose library products. `tools/shots` depends on both packages
 directly, eliminating per-file source symlinks.
 

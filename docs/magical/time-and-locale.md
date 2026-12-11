@@ -46,7 +46,7 @@ formatters for user-visible times: the alert subtitle in `buildAlertContent`, th
 what broke this before, because it resolves to ICU's default rather than the Mac's setting.
 
 The widget extension lists its sources in `MagicalWidgets.xcodeproj` rather than depending on the
-`MagicalHelperLib` package target, so a new shared file has to be added to that target explicitly.
+`MagicalSwift` package target, so a new shared file has to be added to that target explicitly.
 `swift test` compiles the package and cannot catch it.
 
 ## Dates

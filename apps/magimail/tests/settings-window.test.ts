@@ -80,7 +80,7 @@ describe('pushDefaultReaderState', () => {
 
   it('is read under the same key on the Swift side', () => {
     const model = readFileSync(
-      path.resolve(__dirname, '../swift/Sources/MagimailHelperLib/SettingsModel.swift'),
+      path.resolve(__dirname, '../swift/Sources/MagimailSwift/SettingsModel.swift'),
       'utf8',
     );
 

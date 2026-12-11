@@ -1,4 +1,4 @@
-# `SuiteNative`
+# `AppNative`
 
 The shared in-process AppKit & macOS native foundation for Magimail and Magical.
 

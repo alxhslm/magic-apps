@@ -7,15 +7,15 @@ let package = Package(
     name: "shots",
     platforms: [.macOS(.v14)],
     dependencies: [
-        .package(path: "magical-helper"),
-        .package(path: "magimail-helper"),
+        .package(path: "magical-swift"),
+        .package(path: "magimail-swift"),
     ],
     targets: [
         .executableTarget(
             name: "shots",
             dependencies: [
-                .product(name: "MagicalHelperLib", package: "magical-helper"),
-                .product(name: "MagimailHelperLib", package: "magimail-helper"),
+                .product(name: "MagicalSwift", package: "magical-swift"),
+                .product(name: "MagimailSwift", package: "magimail-swift"),
             ],
             path: "Sources/shots"
         ),

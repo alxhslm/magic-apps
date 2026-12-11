@@ -6,13 +6,13 @@ import {
   NativeToolbarManager,
   SHARED_TOOLBAR_LABEL_KEYS,
   SHARED_TOOLBAR_TEMPLATE_KEYS,
-  closeHelperLog,
+  closeAppLog,
   sharedToolbarLabels,
-  wireHelperLog,
+  wireAppLog,
 } from '../src/native-toolbar.js';
 
 describe('SHARED_TOOLBAR_LABEL_KEYS', () => {
-  it('names the plain strings both toolbars carry, because SuiteNative reads them', () => {
+  it('names the plain strings both toolbars carry, because AppNative reads them', () => {
     expect([...SHARED_TOOLBAR_LABEL_KEYS]).toEqual([
       'toolbar.search',
       'toolbar.signInRequired',
@@ -78,7 +78,7 @@ describe('NativeToolbarManager.updateLabels', () => {
   });
 });
 
-describe('wireHelperLog', () => {
+describe('wireAppLog', () => {
   type Sink = (level: string, category: string, message: string) => void;
 
   /** An addon that keeps the sink, so the test can emit a line as Swift would. */
@@ -100,7 +100,7 @@ describe('wireHelperLog', () => {
     const tray = silent();
     const settings = silent();
     const { addon, emit } = recordingAddon();
-    wireHelperLog(addon, {
+    wireAppLog(addon, {
       loggerForCategory: (category) => (category === 'Tray' ? tray : settings),
     });
 
@@ -117,7 +117,7 @@ describe('wireHelperLog', () => {
   it('falls back to the manager log when no factory is given', () => {
     const logger = silent();
     const { addon, emit } = recordingAddon();
-    wireHelperLog(addon, { logger });
+    wireAppLog(addon, { logger });
 
     emit('E', 'Tray', 'Status item failed');
 
@@ -126,7 +126,7 @@ describe('wireHelperLog', () => {
 
   it('says so when the addon has no sink, rather than failing to load', () => {
     const logger = silent();
-    expect(() => wireHelperLog({}, { logger, logPrefix: '[MagimailToolbar]' })).not.toThrow();
+    expect(() => wireAppLog({}, { logger, logPrefix: '[MagimailToolbar]' })).not.toThrow();
     expect(logger.warn).toHaveBeenCalledWith(
       "[MagimailToolbar] this addon exposes no log sink; the dylib's lines stay on OSLog",
     );
@@ -134,10 +134,10 @@ describe('wireHelperLog', () => {
 
   it('warns rather than throwing when the dylib refuses the sink', () => {
     const logger = silent();
-    wireHelperLog(
+    wireAppLog(
       {
         setLogSink: () => {
-          throw new Error('The toolbar dylib exports no helper_log_set_sink');
+          throw new Error('The toolbar dylib exports no app_log_set_sink');
         },
       },
       { logger, logPrefix: '[MagimailToolbar]' },
@@ -201,7 +201,7 @@ describe('NativeToolbarManager.loadAddon', () => {
 
     manager.loadAddon();
     const addon = manager.loadAddon();
-    closeHelperLog(addon, { logger: console });
+    closeAppLog(addon, { logger: console });
 
     expect(calls()).toBe(1);
     expect(typeof sink()).toBe('function');
@@ -209,22 +209,22 @@ describe('NativeToolbarManager.loadAddon', () => {
   });
 });
 
-describe('closeHelperLog', () => {
+describe('closeAppLog', () => {
   it('closes the sink once the surfaces have torn down', () => {
     const closeLogSink = vi.fn();
-    closeHelperLog({ closeLogSink }, { logger: console });
+    closeAppLog({ closeLogSink }, { logger: console });
 
     expect(closeLogSink).toHaveBeenCalledTimes(1);
   });
 
   it('does nothing when the addon has no close, rather than failing the quit', () => {
-    expect(() => closeHelperLog({}, { logger: console })).not.toThrow();
+    expect(() => closeAppLog({}, { logger: console })).not.toThrow();
   });
 
   it('warns rather than throwing, so the app still quits', () => {
     const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
     const err = new Error('handle already released');
-    closeHelperLog(
+    closeAppLog(
       {
         closeLogSink: () => {
           throw err;
