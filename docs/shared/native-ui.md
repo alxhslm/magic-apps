@@ -109,21 +109,20 @@ action string and parameters back into the Node event loop.
 
 ### Title bar double-click
 
-Desktop & Dock's **Window title bar double-click action** is AppKit's gesture, not ours. macOS 26
-added **Fill** and stopped applying the gesture to the toolbar's empty space, so `TitlebarDoubleClickMonitor`
-reads `AppleActionOnDoubleClick` on each double-click and performs it: Fill, Maximize, Minimize, or
-nothing. The preference still stores Zoom as `Maximize`.
+macOS 26 stopped applying Desktop & Dock's **Window title bar double-click action** to the toolbar's
+empty space. `TitlebarDoubleClickMonitor` reads `AppleActionOnDoubleClick` on each double-click and
+performs it: Fill, Zoom, Minimize or nothing. The preference stores Zoom as `Maximize`.
 
-Fill calls AppKit’s private `_zoomFill:` when the window answers it, which is the same guarded route
-Chromium and Zed take. That keeps the tiling margin and animation with the OS. A window that no longer
-answers the selector falls back to the screen’s visible frame. Fill stays filled on a second
-double-click, as AppKit’s own Fill does; it does not zoom back like Maximize.
+Fill calls AppKit's private `_zoomFill:` when the window answers it, the same guarded route Chromium
+and Zed take. That keeps the tiling margin and animation with the OS. A window that no longer answers
+the selector falls back to the screen's visible frame. A second double-click leaves it filled, as
+AppKit's own Fill does.
 
 The monitor acts on the release, and only when the pointer stayed within four points of the second
 press, so dragging the window by the toolbar is unchanged. It leaves the event alone over a toolbar
-item, so double-clicking an item still reaches it. macOS 26 wraps the toolbar’s items in an
-`NSGlassContainerView`, so the item is found by walking up to its `NSToolbarItemViewer`; treating the
-glass container as the item would classify the whole toolbar as occupied.
+item. macOS 26 wraps the items in an `NSGlassContainerView`, so the item is found by walking up to its
+`NSToolbarItemViewer`. Treating the glass container as the item would make the whole toolbar read as
+occupied.
 
 ### Back and forward input
 
@@ -188,12 +187,12 @@ Both apps build on `AppNative` (`packages/swift-native`):
 - **`AccountSegmentedControl`**: a real AppKit `NSSegmentedControl`, so the segmented chrome is
   whatever the running OS draws.
 - **`ToolbarManagerBase`**: manages the window lifecycle, re-attaches the toolbar when the window is
-  re-created, and persists palette customisation. It installs the mouse navigation and title bar
-  double-click monitors, because both are bound to a window.
+  re-created, persists palette customisation, and installs the mouse navigation and title bar
+  double-click monitors.
 - **`MouseNavigationMonitor`**: turns the mouse and trackpad input described above into `goBack` and
   `goForward` actions across the native bridge.
-- **`TitlebarDoubleClickMonitor`**: applies the Desktop & Dock title bar double-click action when the
-  pointer is over the toolbar background.
+- **`TitlebarDoubleClickMonitor`**: applies the Desktop & Dock double-click action to the toolbar
+  background.
 - **`ItemValidation`**: a central validation registry that preserves enabled states through AppKit
   validation cycles.
 
