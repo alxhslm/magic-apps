@@ -5,6 +5,10 @@ description: Using the magical:// URL scheme with Apple Shortcuts, Raycast, Alfr
 
 Magical registers the native macOS `magical://` URL scheme, allowing you to trigger navigation, open the new event composer, search events, or RSVP to meetings from Apple Shortcuts, Raycast, Alfred, or terminal scripts.
 
+:::tip[Links shared from a phone]
+Magical also answers `googlecalendar://`, the scheme Google Calendar for iOS declares, so an event link shared from a phone opens here. `googlecalendar://event?eid=…` reveals the event, and `googlecalendar://r/day/2026/11/5` opens that day.
+:::
+
 ## Supported Actions & Parameters
 
 | URL Pattern           | Parameters                                                  | Description                                                                                                        |

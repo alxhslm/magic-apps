@@ -50,7 +50,7 @@
   "protocols": [
     {
       "name": "Magimail Email Handler",
-      "schemes": ["mailto", "magimail"]
+      "schemes": ["mailto", "magimail", "googlegmail"]
     }
   ],
   "mac": {

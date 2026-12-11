@@ -72,9 +72,36 @@ A triage that arrives with no window runs through `routeAcrossWindow`, `WindowRo
 ## App-specific schemes
 
 - **Magimail**: [`../magimail/deep-links.md`](../magimail/deep-links.md) records the `magimail://` routes
-  (`thread`, `inbox`, `search`, `compose`, `share`) and `mailto:` integration.
+  (`thread`, `inbox`, `search`, `compose`, `share`), the `googlegmail://` translation, and `mailto:`
+  integration.
 - **Magical**: [`../magical/deep-links.md`](../magical/deep-links.md) records the `magical://` routes
-  (`event`, `date`, `search`, `create`, `open`, `subscribe`, `import`) along with `webcal://` and `ical://` feed subscriptions.
+  (`event`, `date`, `search`, `create`, `open`, `subscribe`, `import`), the `googlecalendar://`
+  translation, and the `webcal://` and `ical://` feed subscriptions.
+
+## Google's own schemes
+
+Both apps also claim the scheme Google's iOS app declares: `googlegmail://` in Magimail and
+`googlecalendar://` in Magical, declared beside their own in `electron-builder.json` and claimed with
+`setAsDefaultProtocolClient` at module load. That scheme is the only form that opens the native app on
+a phone, so it is what a link shared from one carries; claiming it is what makes the link open the Mac
+app rather than nothing at all.
+
+`googleSchemeDeepLink` in `@magic-apps/core` reads each one as the app's own route before anything
+else sees it, so the route tables in [`../magimail/deep-links.md`](../magimail/deep-links.md) and
+[`../magical/deep-links.md`](../magical/deep-links.md) remain the only routes either app parses.
+
+- Translation happens at every edge a link can arrive at: `open-url`, the `second-instance` argv, the
+  launch argv, and `dispatchProtocolUrl`. It is idempotent, so a `magimail://` or `magical://` link
+  passes through unchanged.
+- A route the app does not recognise is dropped, rather than loaded as an arbitrary URL in an
+  authenticated view.
+- The shapes belong to Google and can change without notice. They are recorded per app, so a link that
+  stops working is a change there rather than a defect here.
+- A link on either scheme clicked inside one of the apps leaves through `openExternalUrl` to the system
+  handler, which is the app itself.
+
+The Google schemes carry navigation only. Triage, `popout`, `subscribe` and `import` have no
+counterpart on either, which is why `magimail://` and `magical://` stay the automation surface.
 
 ## Outbound links
 

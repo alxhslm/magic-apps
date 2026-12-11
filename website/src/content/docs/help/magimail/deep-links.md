@@ -5,6 +5,10 @@ description: Using the magimail:// URL scheme with Apple Shortcuts, Raycast, Alf
 
 Magimail registers the native macOS `magimail://` URL scheme, allowing you to trigger navigation, compose drafts, search inboxes, and execute triage actions from Apple Shortcuts, Raycast, Alfred, Stream Deck buttons, terminal scripts, or custom web links.
 
+:::tip[Links shared from a phone]
+Magimail also answers `googlegmail://`, the scheme Gmail for iOS declares, so a conversation link shared from a phone opens here. A bare `googlegmail://` opens the inbox, and `googlegmail:///co?to=…&subject=…&body=…` opens a compose draft with those fields filled in.
+:::
+
 ## Supported Actions & Parameters
 
 | URL Pattern                  | Parameters                                           | Description                                                                                     |

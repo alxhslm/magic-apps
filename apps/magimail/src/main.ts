@@ -54,9 +54,13 @@ import {
   setSettingsEventHandler,
 } from './native-addon.js';
 import {
+  GOOGLE_GMAIL_PROTOCOL,
+  MAGIMAIL_PROTOCOL,
   accountIdFromLink,
+  incomingLink,
   initialThreadFromLink,
   isAllowedGmailNavigationUrl,
+  isIncomingLinkArg,
   parsePopout,
 } from './protocol-links.js';
 import { type ThreadActionOutcome, type TriageAction } from './thread-actions/index.js';
@@ -545,14 +549,21 @@ function updateApplicationMenu(preloadPath: string, isThreadSelected?: boolean):
 // Register the app's own deep-link scheme. Without `magimail://`, every widget tap,
 // notification click and Share extension hand-off stops working at once, and the report is
 // "the widget does nothing". Nothing else claims the scheme, so it needs no prompt.
+//
+// `googlegmail:` is Gmail's own scheme, and the only form that opens its iOS app, so it is
+// what a link shared from a phone carries. Claiming it is what makes that link land here
+// rather than nowhere.
+//
 // `mailto:` is the opposite case: Mail holds it, so taking it is the user's decision and
 // `default-client.ts` asks for it.
-try {
-  if (!app.isDefaultProtocolClient('magimail') && !app.setAsDefaultProtocolClient('magimail')) {
-    log.error('macOS refused the magimail: claim; deep links and widgets will not reach the app');
+for (const scheme of [MAGIMAIL_PROTOCOL, GOOGLE_GMAIL_PROTOCOL]) {
+  try {
+    if (!app.isDefaultProtocolClient(scheme) && !app.setAsDefaultProtocolClient(scheme)) {
+      log.error(`macOS refused the ${scheme}: claim; links on that scheme will not reach us`);
+    }
+  } catch (err) {
+    log.error(`Could not register the ${scheme}: protocol handler:`, err);
   }
-} catch (err) {
-  log.error('Could not register the protocol handlers:', err);
 }
 
 /**
@@ -698,10 +709,14 @@ async function handleCalendarSourceNavigation({
 }
 
 export async function dispatchProtocolUrl(
-  url: string,
+  rawUrl: string,
   manager: AccountsManager | null | undefined = accountsManager,
   win: BaseWindow | null = mainWindow,
 ): Promise<void> {
+  // A link on Gmail's own scheme is read as the route that opens the same thing, so nothing
+  // below has to know which scheme it arrived on.
+  const url = incomingLink(rawUrl);
+
   // Composing needs the manager the window owns, so a window is built for a mailto: link.
   if (url.startsWith('mailto:')) {
     if (!manager) openWindowForAction(windowActionTarget, accountIdFromLink(url), { show: false });
@@ -711,7 +726,7 @@ export async function dispatchProtocolUrl(
     return;
   }
 
-  if (!url.startsWith('magimail://')) return;
+  if (!url.startsWith(`${MAGIMAIL_PROTOCOL}://`)) return;
 
   // Extension actions (widgets, share sheet) trigger deep links — sync extension logs
   // so any newly recorded diagnostics are folded into ~/Library/Logs/Magimail/. Every
@@ -879,10 +894,11 @@ export async function dispatchProtocolUrl(
 app.on('open-url', (event, url) => {
   event.preventDefault();
   log.info('open-url received:', redactUrl(url));
+  const link = incomingLink(url);
   if (app.isReady() && initialised) {
-    void dispatchProtocolUrl(url);
+    void dispatchProtocolUrl(link);
   } else {
-    pendingMailtoUrl = url;
+    pendingMailtoUrl = link;
   }
 });
 
@@ -1235,10 +1251,10 @@ if (!hasLock) {
 } else {
   app.on('second-instance', (_event, argv) => {
     // On macOS, protocol URLs may arrive as argv in second instance
-    const protocolUrl = argv.find((a) => a.startsWith('magimail://') || a.startsWith('mailto:'));
+    const protocolUrl = argv.find(isIncomingLinkArg);
     if (protocolUrl && initialised) {
       log.info('second-instance URL:', redactUrl(protocolUrl));
-      void dispatchProtocolUrl(protocolUrl);
+      void dispatchProtocolUrl(incomingLink(protocolUrl));
     }
     if (!mainWindow) mainWindow = createMainWindow();
     else {
@@ -1667,10 +1683,8 @@ if (!hasLock) {
     // A cold launch can carry a mailto: or magimail:// link. It is read before the
     // window exists because `AccountsManager.initialize()` is what loads an account's
     // view, so the account the link names has to be known by then.
-    const startupUrl =
-      pendingMailtoUrl ??
-      process.argv.find((a) => a.startsWith('magimail://') || a.startsWith('mailto:')) ??
-      null;
+    const argvUrl = process.argv.find(isIncomingLinkArg);
+    const startupUrl = pendingMailtoUrl ?? (argvUrl ? incomingLink(argvUrl) : null);
     const startupAccountId = startupUrl ? accountIdFromLink(startupUrl) : undefined;
     if (startupUrl) {
       log.info(

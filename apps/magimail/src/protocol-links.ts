@@ -6,7 +6,34 @@
  * link targets. See `docs/shared/deep-links.md`.
  */
 
+import { googleSchemeDeepLink } from '@magic-apps/core';
+
 export const MAGIMAIL_PROTOCOL = 'magimail';
+
+/** Gmail's own scheme, which its iOS app declares and which a shared link carries. */
+export const GOOGLE_GMAIL_PROTOCOL = 'googlegmail';
+
+/**
+ * An incoming link as the `magimail://` link that opens the same thing.
+ *
+ * `googlegmail://` is the only form that opens the native Gmail app on a phone, so it is
+ * what a link shared from one carries. macOS hands it to us because the bundle claims the
+ * scheme, and the rest of the app reads our own routes, so it is translated here before
+ * anything else looks at it. Every other URL passes through untouched.
+ */
+export function incomingLink(rawUrl: string): string {
+  const mapped = googleSchemeDeepLink(rawUrl);
+  return mapped?.scheme === MAGIMAIL_PROTOCOL ? mapped.deepLink : rawUrl;
+}
+
+/** Whether an argv entry is a link this app answers, on either of its schemes. */
+export function isIncomingLinkArg(arg: string): boolean {
+  return (
+    arg.startsWith(`${MAGIMAIL_PROTOCOL}://`) ||
+    arg.startsWith(`${GOOGLE_GMAIL_PROTOCOL}://`) ||
+    arg.startsWith('mailto:')
+  );
+}
 
 /**
  * Reads `popout`: `1` means a window and `0` the account's view. Anything else is

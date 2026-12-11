@@ -76,6 +76,29 @@ Activates email composition:
 
 Print views (`?view=pt&th=...`), popout views (`?view=cv&th=...`), and direct query permalinks (`?th=...`) are detected when no hash fragment is present and routed directly to `magimail://thread/<id>` rather than loading raw webmail.
 
+### Gmail's scheme (`googlegmail://`)
+
+Gmail for iOS declares `googlegmail://`, and Magimail claims it, so a conversation link shared from a
+phone opens here. The scheme has two routes, and they disagree about where the route sits: the
+conversation is in the authority and compose is in the path.
+
+| Gmail's link                                                                      | Magimail route                              |
+| :-------------------------------------------------------------------------------- | :------------------------------------------ |
+| `googlegmail://conversation/?conversationID=thread-f:<id>%7Cmsg-f:<id>&account=…` | `magimail://thread/thread-f:<id>?account=…` |
+| `googlegmail:///co?to=&cc=&bcc=&subject=&body=`                                   | `magimail://compose?to=&cc=&bcc=&su=&body=` |
+| `googlegmail://`                                                                  | `magimail://inbox`                          |
+
+- The `msg-f:` half of a conversation id names one message inside the thread. Gmail's web router
+  cannot parse the pipe and only the thread is a route, so the message half is dropped.
+- The iOS route calls the subject `subject` and Gmail's web form calls it `su`. Magimail's compose
+  route reads either, so the link is normalised to `su`.
+- `account` is an address, resolved by internal id or verified email like every other route. `huid`
+  is a hash of the account rather than the account, and `authuser` is an index into the browser's own
+  sign-in list, so neither names an account here and both are ignored.
+- A conversation id that is not one of Gmail's forms drops the link, as does a route the app does not
+  know. Neither falls back to `magimail://navigate`, because the id would be untrusted text in an
+  authenticated view.
+
 ### Share Extension (`magimail://share`)
 
 Invoked by the macOS Share extension (`MagimailShare.appex`) to hand staged attachments and shared text to

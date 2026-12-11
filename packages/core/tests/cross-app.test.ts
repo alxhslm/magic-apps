@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { crossAppLink } from '../src/cross-app.js';
+import { crossAppLink, googleSchemeDeepLink } from '../src/cross-app.js';
 
 describe('crossAppLink', () => {
   it('sends a Gmail inbox link to Magimail', () => {
@@ -48,19 +48,20 @@ describe('crossAppLink', () => {
       scheme: 'magimail',
       deepLink: 'magimail://thread/18fa24b91ac051',
     });
+    // The colon is left alone: percent-encoding it produces an id the app cannot open.
     expect(
       crossAppLink('https://mail.google.com/mail/u/0/?permthid=thread-f:1800000000000000'),
     ).toEqual({
       scheme: 'magimail',
-      deepLink: 'magimail://thread/thread-f%3A1800000000000000',
+      deepLink: 'magimail://thread/thread-f:1800000000000000',
     });
     expect(crossAppLink('https://mail.google.com/mail/u/0/#thread-f:1800000000000000')).toEqual({
       scheme: 'magimail',
-      deepLink: 'magimail://thread/thread-f%3A1800000000000000',
+      deepLink: 'magimail://thread/thread-f:1800000000000000',
     });
     expect(crossAppLink('https://mail.google.com/mail/u/0/#thread-a:r-1800000000000000')).toEqual({
       scheme: 'magimail',
-      deepLink: 'magimail://thread/thread-a%3Ar-1800000000000000',
+      deepLink: 'magimail://thread/thread-a:r-1800000000000000',
     });
     expect(
       crossAppLink('https://mail.google.com/mail/u/0/#inbox/FMfcgzQXKq?th=18fa24b91ac051'),
@@ -364,10 +365,155 @@ describe('crossAppLink', () => {
     });
   });
 
+  it('drops the message half of a Gmail message permalink', () => {
+    // The form Google Calendar writes into event descriptions. Only the thread is a route,
+    // and Gmail's own router cannot parse the pipe, so the `msg-f:` half goes.
+    expect(
+      crossAppLink(
+        'https://mail.google.com/mail/#inbox/thread-f:1876779786492597973|msg-f:1876779786492597973',
+      ),
+    ).toEqual({
+      scheme: 'magimail',
+      deepLink: 'magimail://thread/thread-f:1876779786492597973',
+    });
+    // The same link with the pipe percent-encoded, which a fragment keeps as it is.
+    expect(
+      crossAppLink(
+        'https://mail.google.com/mail/u/0/#inbox/thread-f:1876779786492597973%7Cmsg-f:1876779786492597973',
+      ),
+    ).toEqual({
+      scheme: 'magimail',
+      deepLink: 'magimail://thread/thread-f:1876779786492597973',
+    });
+    expect(
+      crossAppLink('https://mail.google.com/mail/u/0/?permthid=thread-f:1234|msg-f:1234'),
+    ).toEqual({
+      scheme: 'magimail',
+      deepLink: 'magimail://thread/thread-f:1234',
+    });
+  });
+
   it('leaves every other link alone', () => {
     expect(crossAppLink('https://app.notion.com/p/page')).toBeNull();
     expect(crossAppLink('https://mail.google.com.evil.test/mail/u/0/#inbox')).toBeNull();
     expect(crossAppLink('mailto:alex@corp.com')).toBeNull();
     expect(crossAppLink('not a url')).toBeNull();
+  });
+});
+
+describe('googleSchemeDeepLink', () => {
+  it('opens the conversation a Gmail link names', () => {
+    expect(
+      googleSchemeDeepLink(
+        'googlegmail://conversation/?conversationID=thread-f:1876779786492597973%7Cmsg-f:1876779786492597973&account=alex%40corp.com',
+      ),
+    ).toEqual({
+      scheme: 'magimail',
+      deepLink: 'magimail://thread/thread-f:1876779786492597973?account=alex%40corp.com',
+    });
+    expect(googleSchemeDeepLink('googlegmail://conversation/?conversationID=FMfcgzQXKq')).toEqual({
+      scheme: 'magimail',
+      deepLink: 'magimail://thread/FMfcgzQXKq',
+    });
+  });
+
+  it('drops a conversation id it cannot open', () => {
+    expect(googleSchemeDeepLink('googlegmail://conversation/?conversationID=../../etc')).toBeNull();
+    expect(googleSchemeDeepLink('googlegmail://conversation/')).toBeNull();
+  });
+
+  it('prefills compose from the /co route, where the subject is `subject`', () => {
+    expect(
+      googleSchemeDeepLink(
+        'googlegmail:///co?to=alex%40corp.com&cc=cc%40corp.com&bcc=bcc%40corp.com&subject=Hello&body=Body',
+      ),
+    ).toEqual({
+      scheme: 'magimail',
+      deepLink:
+        'magimail://compose?to=alex%40corp.com&cc=cc%40corp.com&bcc=bcc%40corp.com&su=Hello&body=Body',
+    });
+    expect(googleSchemeDeepLink('googlegmail:///co')).toEqual({
+      scheme: 'magimail',
+      deepLink: 'magimail://compose',
+    });
+  });
+
+  it('opens the inbox for a bare Gmail scheme, and drops a route it does not know', () => {
+    expect(googleSchemeDeepLink('googlegmail://')).toEqual({
+      scheme: 'magimail',
+      deepLink: 'magimail://inbox',
+    });
+    expect(googleSchemeDeepLink('googlegmail://settings')).toBeNull();
+  });
+
+  it('reveals the event an eid names, whatever the path says', () => {
+    expect(
+      googleSchemeDeepLink('googlecalendar://event?eid=c3RhdHVzX21lZXRpbmc=_20260101T090000Z'),
+    ).toEqual({
+      scheme: 'magical',
+      deepLink: 'magical://event?eid=c3RhdHVzX21lZXRpbmc%3D_20260101T090000Z&action=reveal',
+    });
+    expect(googleSchemeDeepLink('googlecalendar://r/day/2026/11/5?eid=abc')).toEqual({
+      scheme: 'magical',
+      deepLink: 'magical://event?eid=abc&action=reveal',
+    });
+  });
+
+  it('opens the day a view path names', () => {
+    expect(googleSchemeDeepLink('googlecalendar://r/day/2026/11/5')).toEqual({
+      scheme: 'magical',
+      deepLink: 'magical://date?at=2026-11-05T00%3A00%3A00.000Z',
+    });
+    expect(googleSchemeDeepLink('googlecalendar://r/week/2026/11/5')).toEqual({
+      scheme: 'magical',
+      deepLink: 'magical://date?at=2026-11-05T00%3A00%3A00.000Z',
+    });
+    expect(googleSchemeDeepLink('googlecalendar://r/agenda/2026/11/5')).toEqual({
+      scheme: 'magical',
+      deepLink: 'magical://date?at=2026-11-05T00%3A00%3A00.000Z',
+    });
+    // A month and a year name their first day, which is the day the view starts on.
+    expect(googleSchemeDeepLink('googlecalendar://r/month/2026/11')).toEqual({
+      scheme: 'magical',
+      deepLink: 'magical://date?at=2026-11-01T00%3A00%3A00.000Z',
+    });
+    expect(googleSchemeDeepLink('googlecalendar://r/year/2026')).toEqual({
+      scheme: 'magical',
+      deepLink: 'magical://date?at=2026-01-01T00%3A00%3A00.000Z',
+    });
+    expect(googleSchemeDeepLink('googlecalendar://r/day/2026/13/5')).toBeNull();
+  });
+
+  it("opens Google's add-to-calendar form as a prefilled create", () => {
+    expect(
+      googleSchemeDeepLink(
+        'googlecalendar://render?action=TEMPLATE&text=Standup&dates=20260101T090000Z%2F20260101T100000Z',
+      ),
+    ).toEqual({
+      scheme: 'magical',
+      deepLink:
+        'magical://create?action=TEMPLATE&text=Standup&dates=20260101T090000Z%2F20260101T100000Z',
+    });
+  });
+
+  it('keeps the account a calendar link names', () => {
+    expect(googleSchemeDeepLink('googlecalendar://event?eid=abc&account=alex%40corp.com')).toEqual({
+      scheme: 'magical',
+      deepLink: 'magical://event?eid=abc&action=reveal&account=alex%40corp.com',
+    });
+  });
+
+  it('opens the app for a bare calendar scheme, and drops a route it does not know', () => {
+    expect(googleSchemeDeepLink('googlecalendar://')).toEqual({
+      scheme: 'magical',
+      deepLink: 'magical://open',
+    });
+    expect(googleSchemeDeepLink('googlecalendar://settings')).toBeNull();
+  });
+
+  it('ignores every other scheme', () => {
+    expect(googleSchemeDeepLink('magimail://thread/abc')).toBeNull();
+    expect(googleSchemeDeepLink('https://calendar.google.com/calendar/r')).toBeNull();
+    expect(googleSchemeDeepLink('not a url')).toBeNull();
   });
 });

@@ -57,6 +57,157 @@ export function crossAppLink(rawUrl: string): CrossAppLink | null {
   return null;
 }
 
+/**
+ * Google's own URL schemes, as the deep link that opens the same thing in our app.
+ *
+ * Gmail and Calendar for iOS declare `googlegmail://` and `googlecalendar://`, and a link
+ * on either scheme is the only form that opens the native app on a phone. Nothing on macOS
+ * answers them, so Magimail and Magical claim the schemes and translate them onto their own
+ * routes here, which is what the rest of each app already reads.
+ *
+ * These shapes are Google's, not ours, and they can change under us. What each one does is
+ * recorded in `docs/shared/deep-links.md`.
+ */
+export function googleSchemeDeepLink(rawUrl: string): CrossAppLink | null {
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+
+  if (url.protocol === 'googlegmail:') return gmailSchemeDeepLink(url);
+  if (url.protocol === 'googlecalendar:') return calendarSchemeDeepLink(url);
+  return null;
+}
+
+/**
+ * The route and whatever follows it.
+ *
+ * The two iOS schemes disagree about where the route lives: `googlegmail://conversation/`
+ * puts it in the authority and `googlegmail:///co` puts it in the path. Reading both as one
+ * path lets each route be matched once.
+ */
+function schemeRoute(url: URL): { route: string; rest: string } {
+  const path = `${url.hostname ? `/${url.hostname}` : ''}${url.pathname}`;
+  const [route = '', ...rest] = path.split('/').filter(Boolean);
+  return { route: route.toLowerCase(), rest: rest.join('/') };
+}
+
+/** The deep link with the account the incoming link named, when it named one. */
+function withAccount(deepLink: string, account: string | null): string {
+  if (!account) return deepLink;
+  const separator = deepLink.includes('?') ? '&' : '?';
+  return `${deepLink}${separator}account=${encodeURIComponent(account)}`;
+}
+
+/** `googlegmail://`, whose two routes are a conversation and a compose form. */
+function gmailSchemeDeepLink(url: URL): CrossAppLink | null {
+  const { route } = schemeRoute(url);
+  // `huid`, `authuser` and `from` also pick the sender on iOS. `huid` is a hash of the
+  // account rather than the account, and `authuser` is an index into the browser's own
+  // sign-in list, so neither names an account here; only the address does.
+  const account = url.searchParams.get('account');
+
+  if (route === 'conversation') {
+    const threadId = threadRefFromSegment(url.searchParams.get('conversationID') ?? '');
+    if (!threadId) return null;
+    return { scheme: 'magimail', deepLink: withAccount(threadDeepLink(threadId), account) };
+  }
+
+  if (route === 'co') {
+    const fields = new URLSearchParams();
+    // Gmail's own compose form says `su` and the iOS route says `subject`, which it ignores
+    // there. Magimail's compose route reads either, so it is normalised to `su` here.
+    for (const [from, to] of [
+      ['to', 'to'],
+      ['cc', 'cc'],
+      ['bcc', 'bcc'],
+      ['subject', 'su'],
+      ['body', 'body'],
+    ] as const) {
+      const value = url.searchParams.get(from);
+      if (value) fields.set(to, value);
+    }
+    const query = fields.toString();
+    return {
+      scheme: 'magimail',
+      deepLink: withAccount(`magimail://compose${query ? `?${query}` : ''}`, account),
+    };
+  }
+
+  // A bare scheme is the inbox, which is where iOS lands.
+  if (!route) return { scheme: 'magimail', deepLink: withAccount('magimail://inbox', account) };
+  return null;
+}
+
+/** `googlecalendar://`, whose routes are an event, a view and Google's create form. */
+function calendarSchemeDeepLink(url: URL): CrossAppLink | null {
+  const { route, rest } = schemeRoute(url);
+  // iOS ignores `account` and `authuser` on this scheme. `account` is honoured here because
+  // Magical's routes take one, and a link that names it should land in that account.
+  const account = url.searchParams.get('account');
+
+  // Any URL on the scheme carrying an `eid` opens that event; the path is ignored.
+  const eid = url.searchParams.get('eid');
+  if (eid) {
+    return {
+      scheme: 'magical',
+      deepLink: withAccount(
+        `magical://event?eid=${encodeURIComponent(eid)}&action=reveal`,
+        account,
+      ),
+    };
+  }
+
+  if (url.searchParams.get('action') === 'TEMPLATE') {
+    const fields = new URLSearchParams({ action: 'TEMPLATE' });
+    for (const key of ['text', 'dates', 'details', 'location', 'ctz', 'trp', 'crm', 'add']) {
+      const value = url.searchParams.get(key);
+      if (value) fields.set(key, value);
+    }
+    return {
+      scheme: 'magical',
+      deepLink: withAccount(`magical://create?${fields.toString()}`, account),
+    };
+  }
+
+  const day = calendarViewDate(rest);
+  if (day) {
+    return {
+      scheme: 'magical',
+      deepLink: withAccount(
+        `magical://date?at=${encodeURIComponent(`${day}T00:00:00.000Z`)}`,
+        account,
+      ),
+    };
+  }
+
+  // A link carrying no event and no view leaves iOS on the day it was last showing.
+  if (!route) return { scheme: 'magical', deepLink: withAccount('magical://open', account) };
+  return null;
+}
+
+/**
+ * The day a `googlecalendar://r/<view>/<year>[/<month>[/<day>]]` path names.
+ *
+ * Matched against the scheme's fixed shape rather than through `dayFromPath`, which reads a
+ * year out of any path and will not answer until a month is there too.
+ */
+function calendarViewDate(rest: string): string | null {
+  const match = /^(?:day|week|month|year|agenda)\/(\d{4})(?:\/(\d{1,2}))?(?:\/(\d{1,2}))?$/.exec(
+    rest,
+  );
+  if (!match) return null;
+
+  const [, year, month = '1', day = '1'] = match;
+  const m = Number(month);
+  const d = Number(day);
+  if (m < 1 || m > 12 || d < 1 || d > 31) return null;
+
+  return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
+}
+
 /** Gmail's folder views, as the deep links Magimail answers. */
 const GMAIL_VIEW_ROUTES: Record<string, string> = {
   sent: 'sent',
@@ -156,8 +307,9 @@ function gmailDeepLink(url: URL): string {
   const getQueryParam = (key: string): string | null =>
     url.searchParams.get(key) || hashParams.get(key);
 
-  if (fragment && isGmailThreadId(fragment)) {
-    return `magimail://thread/${encodeURIComponent(fragment)}`;
+  const wholeFragmentThread = threadRefFromSegment(fragment);
+  if (wholeFragmentThread) {
+    return threadDeepLink(wholeFragmentThread);
   }
 
   if (view === 'search') {
@@ -169,18 +321,16 @@ function gmailDeepLink(url: URL): string {
 
   // A thread can sit under any mailbox, and under a label after the label's own segments.
   // `#all/FMfcgz…`, `#sent/FMfcgz…` and `#label/Work/FMfcgz…` all name one message.
-  const threadId = view === 'label' || view === 'category' ? rest[rest.length - 1] : rest[0];
-  if (threadId && isGmailThreadId(threadId)) {
-    return `magimail://thread/${encodeURIComponent(threadId)}`;
+  const candidate = view === 'label' || view === 'category' ? rest[rest.length - 1] : rest[0];
+  const threadId = candidate ? threadRefFromSegment(candidate) : null;
+  if (threadId) {
+    return threadDeepLink(threadId);
   }
 
-  const th = getQueryParam('th');
-  if (th && isGmailThreadId(th)) {
-    return `magimail://thread/${encodeURIComponent(th)}`;
-  }
-  const permthid = getQueryParam('permthid');
-  if (permthid && isGmailThreadId(permthid)) {
-    return `magimail://thread/${encodeURIComponent(permthid)}`;
+  for (const key of ['th', 'permthid']) {
+    const value = getQueryParam(key);
+    const ref = value ? threadRefFromSegment(value) : null;
+    if (ref) return threadDeepLink(ref);
   }
 
   const route = GMAIL_VIEW_ROUTES[view];
@@ -276,6 +426,31 @@ function calendarDeepLink(url: URL): string {
   }
 
   return `magical://navigate?url=${encodeURIComponent(url.toString())}`;
+}
+
+/**
+ * A thread's deep link.
+ *
+ * The id is left as it is rather than percent-encoded: `isGmailThreadId` has already
+ * restricted it to letters, digits, `_`, `-` and one colon, all of which are legal in a
+ * path segment, and escaping the colon turns `thread-f:123` into `thread-f%3A123`, which
+ * the app parses back as a thread id it cannot open.
+ */
+function threadDeepLink(threadId: string): string {
+  return `magimail://thread/${threadId}`;
+}
+
+/**
+ * The thread a fragment segment, `th` or `permthid` names, or null if it names none.
+ *
+ * Gmail's message permalink joins the two refs with a pipe: `thread-f:<id>|msg-f:<id>`.
+ * Only the thread is a route, and Gmail's own web router cannot parse the pipe, so the
+ * message half is dropped rather than carried into a navigation. Some emitters send the
+ * pipe percent-encoded, which a URL's fragment keeps as `%7C`.
+ */
+function threadRefFromSegment(segment: string): string | null {
+  const [thread] = segment.replace(/%7c/gi, '|').split('|');
+  return thread && isGmailThreadId(thread) ? thread : null;
 }
 
 /** Gmail's opaque thread ids, legacy hex forms, and canonical permalink IDs (`thread-f:...`, `thread-a:...`). */

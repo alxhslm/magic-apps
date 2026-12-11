@@ -3,7 +3,9 @@ import {
   accountIdFromLink,
   buildEventLink,
   decodeEid,
+  incomingLink,
   isAllowedCalendarNavigationUrl,
+  isIncomingLinkArg,
   normalizeFeedUrl,
   parseEventLink,
   parseImportLink,
@@ -435,5 +437,39 @@ describe('parseImportLink', () => {
   it('returns null when no file or path is provided', () => {
     expect(parseImportLink('magical://import')).toBeNull();
     expect(parseImportLink('magical://date?at=2026-09-15')).toBeNull();
+  });
+});
+
+describe('incomingLink', () => {
+  it("reads Google Calendar's own scheme as the route that opens the same thing", () => {
+    expect(incomingLink('googlecalendar://event?eid=abc_20260101T090000Z')).toBe(
+      'magical://event?eid=abc_20260101T090000Z&action=reveal',
+    );
+    expect(incomingLink('googlecalendar://r/day/2026/11/5')).toBe(
+      'magical://date?at=2026-11-05T00%3A00%3A00.000Z',
+    );
+  });
+
+  it('leaves a link on any other scheme alone', () => {
+    expect(incomingLink('magical://event?eid=abc&action=reveal')).toBe(
+      'magical://event?eid=abc&action=reveal',
+    );
+    expect(incomingLink('googlegmail://conversation/?conversationID=thread-f:1')).toBe(
+      'googlegmail://conversation/?conversationID=thread-f:1',
+    );
+  });
+});
+
+describe('isIncomingLinkArg', () => {
+  it('answers for every scheme the bundle claims', () => {
+    expect(isIncomingLinkArg('magical://event?eid=abc')).toBe(true);
+    expect(isIncomingLinkArg('googlecalendar://event?eid=abc')).toBe(true);
+    expect(isIncomingLinkArg('webcal://example.com/cal.ics')).toBe(true);
+    expect(isIncomingLinkArg('ical://example.com/cal.ics')).toBe(true);
+  });
+
+  it('leaves another app’s scheme and an ordinary argument alone', () => {
+    expect(isIncomingLinkArg('googlegmail://conversation/?conversationID=thread-f:1')).toBe(false);
+    expect(isIncomingLinkArg('--inspect=9229')).toBe(false);
   });
 });

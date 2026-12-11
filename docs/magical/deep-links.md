@@ -93,6 +93,27 @@ Emitted by WidgetKit widgets, the menu bar popover and cross-app links:
 - **`magical://subscribe`** (alias `magical://webcal`): Subscribes to an external feed URL (`url` parameter). Also claims incoming `webcal://` and `ical://` URLs, driving Google Calendar's **From URL** pane (`/settings/addbyurl`) in a background view without CDP.
 - **`magical://import`** (alias `magical://ics`): Imports a local `.ics` calendar file (`file` or `path` parameter, must be an absolute `.ics` path) into an account using Google Calendar's Import pane.
 
+### Google Calendar's scheme (`googlecalendar://`)
+
+Google Calendar for iOS declares `googlecalendar://`, and Magical claims it, so an event link shared
+from a phone opens here. Every route carries the event in `eid` and the date in the path, as the web
+form does.
+
+| Google Calendar's link                                 | Magical route                                      |
+| :----------------------------------------------------- | :------------------------------------------------- |
+| `googlecalendar://event?eid=<eid>`                     | `magical://event?eid=<eid>&action=reveal`          |
+| `googlecalendar://r/day/<yyyy>/<m>/<d>`                | `magical://date?at=<yyyy>-<mm>-<dd>T00:00:00.000Z` |
+| `googlecalendar://r/month/<yyyy>/<m>`                  | `magical://date?at=<yyyy>-<mm>-01T00:00:00.000Z`   |
+| `googlecalendar://r/year/<yyyy>`                       | `magical://date?at=<yyyy>-01-01T00:00:00.000Z`     |
+| `googlecalendar://render?action=TEMPLATE&text=&dates=` | `magical://create?action=TEMPLATE&text=&dates=`    |
+| `googlecalendar://`                                    | `magical://open`                                   |
+
+- An `eid` anywhere on the scheme opens that event and the path is ignored, which is what iOS does.
+- `week` and `agenda` name their day the way `day` does. The view mode does not survive, because the
+  route that opens a day opens a date rather than a mode.
+- `account` is honoured when a link carries one, though Google's own app ignores it on this scheme.
+- A route the app does not know drops the link rather than opening the calendar.
+
 ## Outbound links
 
 External links clicked in Google Calendar views, event descriptions and tasks pass through `openExternalUrl`

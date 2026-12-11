@@ -1,3 +1,4 @@
+import { googleSchemeDeepLink } from '@magic-apps/core';
 import { allDayLocalDate } from './all-day.js';
 import type { NormalizedCalendarEvent } from './calendar-decoder.js';
 
@@ -14,6 +15,29 @@ import type { NormalizedCalendarEvent } from './calendar-decoder.js';
  */
 
 export const MAGICAL_PROTOCOL = 'magical';
+
+/** Google Calendar's own scheme, which its iOS app declares and which a shared link carries. */
+export const GOOGLE_CALENDAR_PROTOCOL = 'googlecalendar';
+
+/**
+ * An incoming link as the `magical://` link that opens the same thing.
+ *
+ * `googlecalendar://` is the form that opens Google Calendar on a phone and, because the
+ * bundle claims it, this app on a Mac; the rest of the app reads our own routes, so it is
+ * translated here before anything else looks at it. Every other URL passes through.
+ */
+export function incomingLink(rawUrl: string): string {
+  const mapped = googleSchemeDeepLink(rawUrl);
+  return mapped?.scheme === MAGICAL_PROTOCOL ? mapped.deepLink : rawUrl;
+}
+
+/** Whether an argv entry is a link this app answers, on any of its schemes. */
+export function isIncomingLinkArg(arg: string): boolean {
+  return new RegExp(
+    `^(?:${MAGICAL_PROTOCOL}|${GOOGLE_CALENDAR_PROTOCOL}|webcal|ical)://`,
+    'i',
+  ).test(arg);
+}
 
 /**
  * What a link asks to be done with the event it names.

@@ -19,8 +19,10 @@ vi.mock('electron', async () => {
 
 import {
   accountIdFromLink,
+  incomingLink,
   initialThreadFromLink,
   isAllowedGmailNavigationUrl,
+  isIncomingLinkArg,
   parsePopout,
 } from '../src/protocol-links.js';
 import { dispatchProtocolUrl, MAILBOX_ROUTES } from '../src/main.js';
@@ -218,5 +220,37 @@ describe('initialThreadFromLink', () => {
       threadId: '1a227a8772aca690',
       url: 'https://mail.google.com/mail/u/0/#inbox/1a227a8772aca690',
     });
+  });
+});
+
+describe('incomingLink', () => {
+  it("reads Gmail's own scheme as the route that opens the same thing", () => {
+    expect(
+      incomingLink(
+        'googlegmail://conversation/?conversationID=thread-f:1876779786492597973%7Cmsg-f:1876779786492597973&account=alex%40corp.com',
+      ),
+    ).toBe('magimail://thread/thread-f:1876779786492597973?account=alex%40corp.com');
+    expect(incomingLink('googlegmail:///co?to=alex%40corp.com&subject=Hello')).toBe(
+      'magimail://compose?to=alex%40corp.com&su=Hello',
+    );
+  });
+
+  it('leaves a link on any other scheme alone', () => {
+    expect(incomingLink('magimail://inbox')).toBe('magimail://inbox');
+    expect(incomingLink('mailto:alex@corp.com')).toBe('mailto:alex@corp.com');
+    expect(incomingLink('googlecalendar://event?eid=abc')).toBe('googlecalendar://event?eid=abc');
+  });
+});
+
+describe('isIncomingLinkArg', () => {
+  it('answers for both of the schemes the bundle claims, and for mailto:', () => {
+    expect(isIncomingLinkArg('magimail://thread/abc')).toBe(true);
+    expect(isIncomingLinkArg('googlegmail://conversation/?conversationID=thread-f:1')).toBe(true);
+    expect(isIncomingLinkArg('mailto:alex@corp.com')).toBe(true);
+  });
+
+  it('leaves the calendar scheme and an ordinary argument alone', () => {
+    expect(isIncomingLinkArg('googlecalendar://event?eid=abc')).toBe(false);
+    expect(isIncomingLinkArg('--inspect=9229')).toBe(false);
   });
 });

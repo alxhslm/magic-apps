@@ -81,6 +81,7 @@ other's deep link:
 | `mail.google.com/mail/?view=cm&to=…`                            | `magimail://compose?to=…`                                                     |
 | `mail.google.com/mail/?extsrc=mailto&url=mailto:…`              | `magimail://compose?…`                                                        |
 | `mail.google.com/mail/?th=…` (print/popout)                     | `magimail://thread/<thread>`                                                  |
+| `mail.google.com/mail/u/N/#inbox/thread-f:<id>\|msg-f:<id>`     | `magimail://thread/thread-f:<id>`                                             |
 | `mail.google.com/mail?extsrc=cal&plid=…`                        | `magimail://navigate?url=…` (resolves to thread)                              |
 | Other Gmail URLs (settings, etc.)                               | `magimail://navigate?url=…`                                                   |
 | `calendar.google.com/…/day/2026/11/5`                           | `magical://date?at=2026-11-05T00:00:00.000Z`                                  |
@@ -90,6 +91,10 @@ other's deep link:
 | `calendar.google.com/calendar/render?action=TEMPLATE…`          | `magical://create?text=…&dates=…`                                             |
 | `tasks.google.com/…`                                            | `magical://tasks`                                                             |
 | Other Calendar URLs (settings, etc.)                            | `magical://navigate?url=…`                                                    |
+
+A message permalink joins the thread to one message with a pipe, `thread-f:<id>|msg-f:<id>`, which is
+the form Google Calendar writes into an event it creates from an email. Only the thread is a route,
+and Gmail's own web router cannot parse the pipe, so the message half is dropped.
 
 The `u/<n>` segment is the browser's sign-in order, not one of our account ids, so it is dropped.
 When the originating account's email is known, `openExternalUrl` passes `account=<email>` in the
