@@ -107,6 +107,19 @@ titlebar, so a sheet covered the toolbar it belonged to. `attachNativeToolbar` o
 AppKit fires the Objective-C action selector, which calls an N-API `ThreadSafeFunction` to send the
 action string and parameters back into the Node event loop.
 
+### Title bar double-click
+
+Desktop & Dock's **Window title bar double-click action** is AppKit's gesture, not ours. macOS 26
+added **Fill** and stopped applying the gesture to the toolbar's empty space, so `TitlebarDoubleClickMonitor`
+reads `AppleActionOnDoubleClick` on each double-click and performs it: Fill expands the window to the
+screen's visible frame, Maximize zooms, Minimize minimises, and None does nothing. The preference
+still stores Zoom as `Maximize`.
+
+The monitor acts on the release, and only when the pointer stayed within four points of the second
+press, so dragging the window by the toolbar is unchanged. It leaves the event alone over a toolbar
+item, so double-clicking an item still reaches it. Fill remembers the frame it replaced, and a second
+double-click restores it.
+
 ### Back and forward input
 
 macOS delivers a mouse's side buttons three different ways, and none of them reach the web view.
@@ -170,10 +183,12 @@ Both apps build on `AppNative` (`packages/swift-native`):
 - **`AccountSegmentedControl`**: a real AppKit `NSSegmentedControl`, so the segmented chrome is
   whatever the running OS draws.
 - **`ToolbarManagerBase`**: manages the window lifecycle, re-attaches the toolbar when the window is
-  re-created, and persists palette customisation. It installs the mouse navigation monitor, because
-  that is bound to a window.
+  re-created, and persists palette customisation. It installs the mouse navigation and title bar
+  double-click monitors, because both are bound to a window.
 - **`MouseNavigationMonitor`**: turns the mouse and trackpad input described above into `goBack` and
   `goForward` actions across the native bridge.
+- **`TitlebarDoubleClickMonitor`**: applies the Desktop & Dock title bar double-click action when the
+  pointer is over the toolbar background.
 - **`ItemValidation`**: a central validation registry that preserves enabled states through AppKit
   validation cycles.
 

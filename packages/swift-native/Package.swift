@@ -20,5 +20,10 @@ let package = Package(
             name: "AppNative",
             path: "Sources/AppNative"
         ),
+        .testTarget(
+            name: "AppNativeTests",
+            dependencies: ["AppNative"],
+            path: "Tests/AppNativeTests"
+        ),
     ]
 )
