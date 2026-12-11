@@ -179,16 +179,19 @@ store listing.
 
 Every file an app writes and reads back on its own is encrypted under a key in the login keychain.
 These files hold meeting titles, message subjects and snippets; as plaintext JSON, any process
-running as the user could read them. `widget-cache.json`, `accounts.json` and `focus-filter.json`
-stay plaintext, because each is read by the widget extension or the App Intents extension, a
-separate sandboxed binary, so sealing them would mean both sides holding the same key. A keychain
-item shared across bundles needs a keychain access group, and macOS kills a bundle claiming that
-entitlement at exec unless it also carries a provisioning profile issued by Apple, so no packaged
-build could reach the key and every file would fail closed. The key therefore sits in the login
-keychain, which the Electron process reaches on its own, and the three extension-read files wait for
-a provisioning profile. App Group entitlements are a different case and need no profile, which is
-why `widget-cache.json`, `accounts.json` and `focus-filter.json` all live in the group container; see
-[`building-and-signing.md`](building-and-signing.md).
+running as the user could read them.
+
+Three files are also read by an app extension, a separate sandboxed binary, so sealing those means a
+key both bundles can reach, which is a keychain access group. macOS honours one only on a bundle that
+embeds a provisioning profile issued by Apple. `widget-cache.json` is therefore sealed on a profiled
+build and plaintext on every other one: the widget has to be able to read its snapshot, and a key it
+cannot reach would leave it permanently empty. `accounts.json` and `focus-filter.json` stay plaintext
+on every build, for a different reason: the App Intents extension reads them to build the Focus
+Filter picker, and a persistent settings file that fails closed would leave a build without a profile
+unable to offer one at all.
+
+App Group entitlements are a different case and need no profile, which is why all three live in the
+group container. [`building-and-signing.md`](building-and-signing.md) covers the profile itself.
 
 ### Sealed file format
 
@@ -224,21 +227,25 @@ failing. CI runs `swift test` for both apps.
 
 ### Which files are sealed
 
-| File                             | App      | What it holds                                                       |
-| :------------------------------- | :------- | :------------------------------------------------------------------ |
-| `settings.json`                  | both     | every preference the user has set                                   |
-| `event-cache.json`               | Magical  | three days of meetings, tens of kilobytes of titles                 |
-| `alert-state.json`               | Magical  | which alerts have already fired                                     |
-| `atom-state/<accountId>.json`    | Magimail | the message ids the poller has already announced                    |
-| `theme-preference.json`          | Magimail | the theme choice                                                    |
-| `default-client-preference.json` | Magimail | whether the `mailto` prompt was dismissed for good                  |
-| `unread-counts.json`             | Magimail | the last known unread counts, so a launch starts at the real number |
+| File                             | App      | What it holds                                                                |
+| :------------------------------- | :------- | :--------------------------------------------------------------------------- |
+| `settings.json`                  | both     | every preference the user has set                                            |
+| `event-cache.json`               | Magical  | three days of meetings, tens of kilobytes of titles                          |
+| `alert-state.json`               | Magical  | which alerts have already fired                                              |
+| `atom-state/<accountId>.json`    | Magimail | the message ids the poller has already announced                             |
+| `theme-preference.json`          | Magimail | the theme choice                                                             |
+| `default-client-preference.json` | Magimail | whether the `mailto` prompt was dismissed for good                           |
+| `unread-counts.json`             | Magimail | the last known unread counts, so a launch starts at the real number          |
+| `widget-cache.json`              | both     | the widget snapshot: senders, subjects, snippets, meeting titles, join links |
 
-`widget-cache.json`, `accounts.json` and `focus-filter.json` are plaintext; [Local cache
-files](#local-cache-files) says why. The unread counts are sealed in their own file rather than kept
-in `accounts.json` for that reason: the App Intents extension reads the account list for the Focus
-Filter picker and cannot decrypt, so the shared copy carries the account list and nothing else, and
-counts left in an older copy are stripped on load.
+`widget-cache.json` is in that table because it is sealed on a build that embeds a provisioning
+profile, and plaintext otherwise; `accounts.json` and `focus-filter.json` are plaintext on every
+build. [Local cache files](#local-cache-files) says why.
+
+The unread counts are sealed in their own file rather than kept in `accounts.json` for the same
+reason: the App Intents extension reads the account list for the Focus Filter picker and cannot
+decrypt, so the shared copy carries the account list and nothing else, and counts left in an older
+copy are stripped on load.
 
 ### Key and where it lives
 
@@ -252,6 +259,15 @@ Node cannot call `SecItem`, so the Electron process reaches the key through a
 `@_cdecl("localcache_key")` bridge in each app's native addon. It crosses base64-encoded, because
 the bridge returns a C string and a random key contains NUL bytes.
 
+The widget snapshot has a second item, `com.alexhaslam.magimail.widgetcache` and
+`com.alexhaslam.magical.widgetcache`, under the same account. It lives in a keychain access group,
+`<TEAM_ID>.<app-id>.widgetcache`, and in the data protection keychain, because the file-based one has
+no notion of a group. Neither name is written down in a source file: the group is resolved from the
+signing certificate into the entitlements at build time, so both sides read their own
+`keychain-access-groups` entitlement at runtime and take the first entry. The app's own item
+deliberately names no group, and moving it into one would orphan every file already sealed under it,
+`settings.json` included.
+
 Every process fetches the key once and holds it for its life. The call crosses into `securityd`, a
 settings write happens on every keystroke in the settings window, and WidgetKit gives a timeline
 provider a few seconds in total. When two processes race to create the item, the one already on
@@ -264,6 +280,12 @@ key it just generated.
 anything reads a file. An unpackaged build writes plaintext and asks for no key unless it meets a
 sealed file. A dev run shares `userData` with the installed app, so this is also what stops it
 writing factory-fresh plaintext defaults over the packaged build's settings.
+
+A second condition covers the widget snapshot: it is sealed only when the process reports a keychain
+access group, which it answers from its own entitlements. A packaged build with no provisioning
+profile is therefore sealed everywhere except `widget-cache.json`, and says so once at startup with
+a `[SecretFile]` warning naming that file. Nothing is lost when it flips either way, because the
+snapshot is rebuilt on every sync and the reader accepts a plaintext file as it stands.
 
 ### When a file will not decrypt
 
@@ -280,6 +302,10 @@ file is present but yields nothing. What happens next depends on the file.
   next poll, an empty alert record risks repeating one banner, the poller takes the next feed as its
   baseline and announces nothing from it, the theme falls back to `system`, the `mailto` prompt
   returns once, and the unread counts fall back to zero until the first poll answers.
+- **`widget-cache.json` is written by the app and read by the widget**, and each side decides for
+  itself. The app rewrites it on the next sync. The widget renders its placeholder, and logs why: a
+  snapshot it cannot open, which is what a build that lost its profile leaves behind, is
+  distinguishable in `main.log` from one that was never written.
 
 ## Removing an app
 

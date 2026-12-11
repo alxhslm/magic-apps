@@ -204,10 +204,11 @@ Both plists grant what Electron needs (`allow-jit`, `allow-unsigned-executable-m
 app plist also claims the App Group. Without that claim
 `containerURL(forSecurityApplicationGroupIdentifier:)` returns nil, the app falls back to reaching
 into `~/Library/Group Containers/` by path as a process entitled for nothing, and macOS asks the
-user for access to other apps' data. A keychain access group answers differently: macOS kills a
-bundle claiming one at exec unless the bundle also embeds a provisioning profile issued by Apple, so
-nothing in either app shares a keychain item between the app and its extensions; see
-[`sessions-and-security.md`'s Local cache files at rest](sessions-and-security.md#local-cache-files).
+user for access to other apps' data.
+
+The keychain access group behaves differently and is covered under
+[provisioning profiles](#provisioning-profiles) below; see also
+[`sessions-and-security.md`'s Local cache files](sessions-and-security.md#local-cache-files).
 
 ### App Group from the certificate
 
@@ -222,6 +223,44 @@ enrolment is involved.
 
 The substituted plist is generated under `build/.generated/` and is gitignored, so a run that dies
 mid-build cannot leave a resolved team ID in the tracked plist.
+
+### Provisioning profiles
+
+The widget snapshot's key lives in a keychain access group, and macOS honours one only on a bundle
+that embeds a provisioning profile issued by Apple. That is the one thing an Apple Developer account
+buys here: App Groups need no profile, and the app's own sealed files need none, but this does.
+
+Two bundles per app carry the claim, the app and its widget extension, so two profiles per app. Each
+is named after the bundle ID it covers and lives in `apps/<app>/build/profiles/`, or wherever
+`MAGIC_SUITE_PROFILES_DIR` points:
+
+```plain text
+apps/magimail/build/profiles/com.alexhaslam.magimail.provisionprofile
+apps/magimail/build/profiles/com.alexhaslam.magimail.widgets.provisionprofile
+apps/magical/build/profiles/com.alexhaslam.magical.provisionprofile
+apps/magical/build/profiles/com.alexhaslam.magical.widgets.provisionprofile
+```
+
+They are gitignored, because a profile names one team and one set of certificates. To make one:
+enable Keychain Sharing on the App ID in the developer portal, add the group
+`com.alexhaslam.<app>.widgetcache` to it, then create a Developer ID profile for that App ID and your
+Developer ID certificate. `scripts/build-app.sh` reads the team from the signing certificate, so
+nothing here needs the team ID written down: the entitlement says `<TEAM_ID>.com.alexhaslam.<app>.widgetcache`
+and the portal prefixes the same team when the group is created.
+
+**With no profile, the build still works and the snapshot is plaintext.** `prepare_entitlements`
+drops the claim rather than leaving it dangling, because an unauthorised claim gets the bundle killed
+at exec, and a widget that never appears is worse than a cache in the clear. That is the path every
+contributor without an Apple Developer account takes, and the app says so once at startup.
+
+When a profile is found, electron-builder embeds it into `Contents/embedded.provisionprofile` for the
+app and the widget's own `build.sh` does the same for the extension, both before signing: the
+signature seals the profile, and one copied in afterwards authorises nothing. The packaged bundle is
+then checked for it, so a profile that was resolved but not embedded fails the build rather than
+producing an app macOS refuses to launch.
+
+Profiles expire, a year after they are issued, and nothing in the build checks the date. Renew them
+before a release that needs one.
 
 ## Ad-hoc builds
 
