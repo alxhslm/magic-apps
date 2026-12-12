@@ -230,8 +230,9 @@ describe('incomingLink', () => {
         'googlegmail://conversation/?conversationID=thread-f:1876779786492597973%7Cmsg-f:1876779786492597973&account=alex%40corp.com',
       ),
     ).toBe('magimail://thread/thread-f:1876779786492597973?account=alex%40corp.com');
+    // The compose pop-out, because only it can be handed fields.
     expect(incomingLink('googlegmail:///co?to=alex%40corp.com&subject=Hello')).toBe(
-      'magimail://compose?to=alex%40corp.com&su=Hello',
+      'magimail://compose?to=alex%40corp.com&su=Hello&popout=1',
     );
   });
 
