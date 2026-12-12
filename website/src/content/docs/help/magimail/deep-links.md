@@ -93,6 +93,15 @@ open "magimail://thread/18fa24b91ac051?account=work&popout=1"
 open "magimail://compose?account=work&popout=0"
 ```
 
+## When a link does not work
+
+If you open a link from another app and the conversation will not load, Magimail tells you which one
+it could not open. That is the only case it interrupts for.
+
+A link with a typo in it, or one naming something this version of Magimail does not handle, is logged
+and ignored, and the app does not come forward. Magimail's **Collect Diagnostics** in Settings attaches
+that log, so a link that quietly failed can be reported without reproducing it.
+
 ## Using Deep Links in Automations
 
 ### Apple Shortcuts

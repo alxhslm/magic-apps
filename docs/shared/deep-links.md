@@ -69,6 +69,45 @@ A triage that arrives with no window runs through `routeAcrossWindow`, `WindowRo
 `openWindowForAction`. The mechanism is in
 [`window-lifecycle.md`'s Routing an action across the window boundary](window-lifecycle.md#routing-an-action-across-the-window-boundary).
 
+## When a failed link shows a dialog and when it logs
+
+A link can fail in several ways, and the choice between a warning dialog and a line in the log is
+made once, by `deepLinkFailureReport` in `@magic-apps/core`, rather than at each call site. The rule
+turns on who asked:
+
+| Origin            | Failure                               | Result                     |
+| :---------------- | :------------------------------------ | :------------------------- |
+| Outside the app   | Named a thread or event, did not open | Warning dialog             |
+| Outside the app   | Named nothing this build serves       | Logged, dropped, no window |
+| The app raised it | Any                                   | Logged                     |
+
+**Outside the app** means the `open-url` event, a launch or second-instance argv, a `mailto:`, a
+`webcal:` clicked in a browser, or a double-clicked `.ics`. **The app raised it** means the menu bar
+popover, the sidebar, a notification or toolbar action, or the app's own fallback after something it
+tried.
+
+The reasoning is the two halves of the complaint this rule closes. A user who clicks a shared link
+and sees nothing cannot tell a bug from a link that was never for them, and when that link named a
+conversation or an event the app knows how to open, the app came forward and then did nothing, which
+is indistinguishable from being broken. So that case, and only that case, is worth interrupting for.
+
+A link that names nothing is logged instead, including one that does not parse and a route this
+build does not serve. A custom URL scheme is a public surface: any page or mail client can launch
+one, so a dialog here would be a window any buggy link generator could raise over the user's work. It
+is also not the clicker's failure to fix, because the person who made the link is often not the
+person clicking it. The same link leaves the app where the user left it: the window is raised only
+once a route has matched, so nothing comes forward for a link that is about to be dropped.
+
+An internal link logs because the user is already looking at the surface that asked. A dialog for a
+stale cached event in the sidebar is noise over the thing they are using, and the sidebar entry
+itself is the evidence the link was followed.
+
+The tiers are keyed on a target as well as an origin, so a route that failed has one place to say
+which it is: `reportLinkFailure` in Magimail and `CalendarService.reportLinkFailure` in Magical.
+`openDeepLink` takes the origin, which is how the app tells a link from its own call. A named failure
+drawn from an `eid` that does not decode is not a named failure at all: there is no event to tell the
+user about, so it logs.
+
 ## App-specific schemes
 
 - **Magimail**: [`../magimail/deep-links.md`](../magimail/deep-links.md) records the `magimail://` routes
