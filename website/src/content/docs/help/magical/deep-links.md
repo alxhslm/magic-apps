@@ -9,22 +9,22 @@ Magical registers the native macOS `magical://` URL scheme, allowing you to trig
 `googlecalendar://` is the recommended scheme for most users. It is the one Google Calendar for iOS declares, so a link on it opens on a phone and on the Mac. For an RSVP, an edit, a delete, a search or a feed subscription, use `magical://`.
 :::
 
-## Actions with a portable link
+## Google Calendar links
 
-These work on an iPhone and on the Mac, because they use Google Calendar's own scheme. The `googlecalendar://` form will also open Calendar on a phone.
+Magical supports the same `googlecalendar://` scheme used by the Google Calendar iOS app. These URLs work both on iOS and on your Mac, so they are the best ones to use for sharing.
 
-| What it does             | Works on iPhone and Mac                                | Mac only                        |
-| :----------------------- | :----------------------------------------------------- | :------------------------------ |
-| Open a day               | `googlecalendar://r/day/2026/11/5`                     | `magical://date?at=2026-11-05`  |
-| Open an event            | `googlecalendar://event?eid=<eid>`                     | `magical://event?eid=<eid>`     |
-| Create a prefilled event | `googlecalendar://render?action=TEMPLATE&text=&dates=` | `magical://create?text=&dates=` |
-| Open Magical             | `googlecalendar://`                                    | `magical://open`                |
+| What it does             | `googlecalendar://` link                               |
+| :----------------------- | :----------------------------------------------------- |
+| Open a day               | `googlecalendar://r/day/2026/11/5`                     |
+| Open an event            | `googlecalendar://event?eid=<eid>`                     |
+| Create a prefilled event | `googlecalendar://render?action=TEMPLATE&text=&dates=` |
+| Open Magical             | `googlecalendar://`                                    |
 
 An `eid` is the event, and a link that carries one opens it whichever view the path names. `week` and `agenda` work in place of `day` and open that day. `account=<email>` is honoured, and any other parameter is ignored.
 
-## Magical-only actions
+## Magical links
 
-Everything else uses `magical://`, which is where RSVPs, editing, deleting, search and feed subscriptions live. The four portable actions above appear here again with their full parameters.
+Magical also supports its own more powerful `magical://` scheme, which only works on the Mac. That makes it more useful for automation and power users.
 
 | URL Pattern           | Parameters                                                  | Description                                                                                                        |
 | :-------------------- | :---------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------- |

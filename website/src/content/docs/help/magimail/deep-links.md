@@ -6,24 +6,26 @@ description: Using the magimail:// URL scheme with Apple Shortcuts, Raycast, Alf
 Magimail registers the native macOS `magimail://` URL scheme, allowing you to trigger navigation, compose drafts, search inboxes, and execute triage actions from Apple Shortcuts, Raycast, Alfred, Stream Deck buttons, terminal scripts, or custom web links.
 
 :::tip[Links shared from a phone]
-Magimail answers `googlegmail://`, the scheme Gmail for iOS declares. A link on that scheme works on both platforms, so it is the one to use when the same link has to open on a phone and on the Mac. For anything beyond opening a conversation or a compose form, use `magimail://`.
+`googlegmail://` is the recommended scheme for most users. It is the one Gmail for iOS declares, so a link on it opens on a phone and on the Mac. For triage, search, labels or pop-outs, use `magimail://`.
 :::
 
-## Actions with a portable link
+## Gmail links
 
-These three work on an iPhone and on the Mac, because they use Gmail's own scheme. Put either form in a note or a message; the `googlegmail://` one will also open Gmail on a phone.
+Magimail supports the same `googlegmail://` scheme used by the Gmail iOS app. These URLs work both on iOS and on your Mac, so they are the best ones to use for sharing.
 
-| What it does        | Works on iPhone and Mac                           | Mac only                           |
-| :------------------ | :------------------------------------------------ | :--------------------------------- |
-| Open the inbox      | `googlegmail://`                                  | `magimail://inbox`                 |
-| Open a conversation | `googlegmail://conversation/?conversationID=<id>` | `magimail://thread/<id>`           |
-| Write an email      | `googlegmail:///co?to=&cc=&bcc=&subject=&body=`   | `magimail://compose?to=&su=&body=` |
+| What it does        | `googlegmail://` link                             |
+| :------------------ | :------------------------------------------------ |
+| Open the inbox      | `googlegmail://`                                  |
+| Open a conversation | `googlegmail://conversation/?conversationID=<id>` |
+| Write an email      | `googlegmail:///co?to=&cc=&bcc=&subject=&body=`   |
 
 Every one of them takes `account=<email>` to name the account, and ignores any other parameter. A `googlegmail://` compose link that carries a field opens in its own window, because Gmail's in-window compose box cannot be filled from a link.
 
-## Magimail-only actions
+## Magimail links
 
-Everything else uses `magimail://`, which is where triage, search, labels and pop-outs live.
+Magimail also supports its own more powerful `magimail://` scheme, which only works on the Mac. That makes it more useful for automation and power users.
+
+These are the routes. The four routes with a `googlegmail://` equivalent are in the table above.
 
 | URL Pattern                  | Parameters                                           | Description                                                                                     |
 | :--------------------------- | :--------------------------------------------------- | :---------------------------------------------------------------------------------------------- |
@@ -43,7 +45,7 @@ The `account` parameter accepts either an internal account identifier (such as `
 :::
 
 :::tip[Opening a window from a link]
-Use `popout=1` to open a thread or compose in its own window. Omitted or `popout=0` uses the account view, except for a compose link that carries `to`, `cc`, `bcc`, `su`, `subject` or `body`: only the window can be filled from a link, so those open there and `popout=0` is ignored.
+Use `popout=1` to open a thread or compose in its own window. Omitted or `popout=0` uses the account view. The exception is a compose link carrying fields such as `to`, `subject` or `body`: those are only filled in the pop-out, so `popout=0` is ignored and the link opens a window.
 :::
 
 :::tip[Headless background triage]
