@@ -246,6 +246,43 @@ describe('resolveToCalendarUrl', () => {
       resolveToCalendarUrl({ accountId: 'a', action: 'reveal', date: new Date(2026, 8, 15) }, 2),
     ).toContain('/calendar/u/2/r/');
   });
+
+  it('opens the view the link asked for, not just its first day', () => {
+    // A `googlecalendar://r/week/…` link asks for that week. Its mode is the route's own, so
+    // the path is the same shape with a different timeframe.
+    const date = new Date(2026, 10, 5);
+    const at = (view: 'day' | 'week' | 'month') =>
+      resolveToCalendarUrl({ accountId: 'a', action: 'reveal', date, view });
+
+    expect(at('day')).toBe('https://calendar.google.com/calendar/u/0/r/day/2026/11/5');
+    expect(at('week')).toBe('https://calendar.google.com/calendar/u/0/r/week/2026/11/5');
+    expect(at('month')).toBe('https://calendar.google.com/calendar/u/0/r/month/2026/11/5');
+  });
+
+  it('stops the path where a view has no day of its own', () => {
+    // Year is a year and agenda a month; neither takes a day, so appending one is a route
+    // Google does not serve.
+    const date = new Date(2026, 10, 5);
+    expect(resolveToCalendarUrl({ accountId: 'a', action: 'reveal', date, view: 'year' })).toBe(
+      'https://calendar.google.com/calendar/u/0/r/year/2026',
+    );
+    expect(resolveToCalendarUrl({ accountId: 'a', action: 'reveal', date, view: 'agenda' })).toBe(
+      'https://calendar.google.com/calendar/u/0/r/agenda/2026/11',
+    );
+  });
+
+  it('reads a view off the link, and ignores one it does not serve', () => {
+    const parsed = parseEventLink(
+      'magical://date?account=a&at=2026-11-05T00%3A00%3A00.000Z&view=week',
+    );
+    expect(parsed).toMatchObject({ view: 'week' });
+
+    const unknown = parseEventLink(
+      'magical://date?account=a&at=2026-11-05T00%3A00%3A00.000Z&view=fortnight',
+    );
+    expect(unknown).not.toBeNull();
+    expect(unknown && 'view' in unknown ? unknown.view : undefined).toBeUndefined();
+  });
 });
 
 describe('resolveToEventEditUrl', () => {
@@ -478,7 +515,10 @@ describe('incomingLink', () => {
       'magical://event?eid=abc_20260101T090000Z&action=reveal',
     );
     expect(incomingLink('googlecalendar://r/day/2026/11/5')).toBe(
-      'magical://date?at=2026-11-05T00%3A00%3A00.000Z',
+      'magical://date?at=2026-11-05T00%3A00%3A00.000Z&view=day',
+    );
+    expect(incomingLink('googlecalendar://r/week/2026/11/5')).toBe(
+      'magical://date?at=2026-11-05T00%3A00%3A00.000Z&view=week',
     );
   });
 

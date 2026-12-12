@@ -13,7 +13,7 @@ account is restored. See
 | Route                 | Parameters                                                  | Action performed                                                           |
 | :-------------------- | :---------------------------------------------------------- | :------------------------------------------------------------------------- |
 | `magical://event`     | `account`, `eid`, `at`, `action`, `popout`                  | Reveals the event in the calendar or executes an action.                   |
-| `magical://date`      | `account`, `at`                                             | Opens Google Calendar on the specified date.                               |
+| `magical://date`      | `account`, `at`, `view`                                     | Opens Google Calendar on the specified date, in the named view.            |
 | `magical://search`    | `q`, `query`, `account`                                     | Runs calendar search query or focuses search in target view.               |
 | `magical://create`    | `account`, `text`, `dates`, `details`, `location`, `popout` | Opens the new event editor in a window, prefilled when fields are present. |
 | `magical://tasks`     | `account`                                                   | Opens the full-screen Tasks view.                                          |
@@ -67,9 +67,15 @@ Used when an event has no resolvable `eid` or when navigating directly to a cale
 
 ```text
 magical://date?account=work-account&at=2026-10-12
+magical://date?account=work-account&at=2026-10-12&view=week
 ```
 
 Opens the calendar view on that day. Date links take only `action=reveal`.
+
+**`view`** is the timeframe to open: `day` (the default), `week`, `month`, `year` or `agenda`. Year
+and agenda carry no day in their route, so `view=year` opens the year and `view=agenda` the month.
+Any other value is ignored and the day is opened. This is what `googlecalendar://r/week/…` becomes,
+so a link a phone shares opens the same week here.
 
 ### Search (`magical://search`)
 
@@ -99,18 +105,20 @@ Google Calendar for iOS declares `googlecalendar://`, and Magical claims it, so 
 from a phone opens here. Every route carries the event in `eid` and the date in the path, as the web
 form does.
 
-| Google Calendar's link                                 | Magical route                                      |
-| :----------------------------------------------------- | :------------------------------------------------- |
-| `googlecalendar://event?eid=<eid>`                     | `magical://event?eid=<eid>&action=reveal`          |
-| `googlecalendar://r/day/<yyyy>/<m>/<d>`                | `magical://date?at=<yyyy>-<mm>-<dd>T00:00:00.000Z` |
-| `googlecalendar://r/month/<yyyy>/<m>`                  | `magical://date?at=<yyyy>-<mm>-01T00:00:00.000Z`   |
-| `googlecalendar://r/year/<yyyy>`                       | `magical://date?at=<yyyy>-01-01T00:00:00.000Z`     |
-| `googlecalendar://render?action=TEMPLATE&text=&dates=` | `magical://create?action=TEMPLATE&text=&dates=`    |
-| `googlecalendar://`                                    | `magical://open`                                   |
+| Google Calendar's link                                 | Magical route                                                |
+| :----------------------------------------------------- | :----------------------------------------------------------- |
+| `googlecalendar://event?eid=<eid>`                     | `magical://event?eid=<eid>&action=reveal`                    |
+| `googlecalendar://r/day/<yyyy>/<m>/<d>`                | `magical://date?at=<yyyy>-<mm>-<dd>T00:00:00.000Z&view=day`  |
+| `googlecalendar://r/week/<yyyy>/<m>/<d>`               | `magical://date?at=<yyyy>-<mm>-<dd>T00:00:00.000Z&view=week` |
+| `googlecalendar://r/month/<yyyy>/<m>`                  | `magical://date?at=<yyyy>-<mm>-01T00:00:00.000Z&view=month`  |
+| `googlecalendar://r/year/<yyyy>`                       | `magical://date?at=<yyyy>-01-01T00:00:00.000Z&view=year`     |
+| `googlecalendar://r/agenda/<yyyy>/<m>`                 | `magical://date?at=<yyyy>-<mm>-01T00:00:00.000Z&view=agenda` |
+| `googlecalendar://render?action=TEMPLATE&text=&dates=` | `magical://create?action=TEMPLATE&text=&dates=`              |
+| `googlecalendar://`                                    | `magical://open`                                             |
 
 - An `eid` anywhere on the scheme opens that event and the path is ignored, which is what iOS does.
-- `week` and `agenda` name their day the way `day` does. The view mode does not survive, because the
-  route that opens a day opens a date rather than a mode.
+- The view survives: a link naming `week` opens that week rather than its first day. Year and agenda
+  carry no day in their route, so their path stops at the year or the month.
 - `account` is honoured when a link carries one, though Google's own app ignores it on this scheme.
 - A route the app does not know drops the link rather than opening the calendar.
   An event link names no account, so the account is read from the link itself:

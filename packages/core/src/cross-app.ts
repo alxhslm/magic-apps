@@ -206,11 +206,14 @@ function calendarSchemeDeepLink(url: URL): CrossAppLink | null {
     };
   }
 
-  const day = calendarViewDate(rest);
-  if (day) {
+  const view = calendarViewDate(rest);
+  if (view) {
     return {
       scheme: 'magical',
-      deepLink: withAccount(`magical://date?at=${encodeURIComponent(day)}`, account),
+      deepLink: withAccount(
+        `magical://date?at=${encodeURIComponent(view.at)}&view=${view.view}`,
+        account,
+      ),
     };
   }
 
@@ -220,23 +223,24 @@ function calendarSchemeDeepLink(url: URL): CrossAppLink | null {
 }
 
 /**
- * The day a `googlecalendar://r/<view>/<year>[/<month>[/<day>]]` path names.
+ * The day a `googlecalendar://r/<view>/<year>[/<month>[/<day>]]` path names, and the view it
+ * names it in.
  *
  * Matched against the scheme's fixed shape rather than through `dayFromPath`, which reads a
  * year out of any path and will not answer until a month is there too.
  */
-function calendarViewDate(rest: string): string | null {
-  const match = /^(?:day|week|month|year|agenda)\/(\d{4})(?:\/(\d{1,2}))?(?:\/(\d{1,2}))?$/.exec(
+function calendarViewDate(rest: string): { at: string; view: string } | null {
+  const match = /^(day|week|month|year|agenda)\/(\d{4})(?:\/(\d{1,2}))?(?:\/(\d{1,2}))?$/.exec(
     rest,
   );
   if (!match) return null;
 
-  const [, year, month = '1', day = '1'] = match;
+  const [, view, year, month = '1', day = '1'] = match;
   const m = Number(month);
   const d = Number(day);
   if (m < 1 || m > 12 || d < 1 || d > 31) return null;
 
-  return dayLinkAt(Number(year), m, d);
+  return { at: dayLinkAt(Number(year), m, d), view };
 }
 
 /**

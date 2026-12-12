@@ -1,6 +1,7 @@
 import { findAccountByIdOrEmail, googleSchemeDeepLink, shortCalendarId } from '@magic-apps/core';
 import { allDayLocalDate } from './all-day.js';
 import type { NormalizedCalendarEvent } from './calendar-decoder.js';
+import { type CalendarView, calendarViewFromLink } from './calendar-routes.js';
 import { createLogger, redactUrl } from '@magic-apps/core/logger';
 
 const log = createLogger('EventLinks');
@@ -114,6 +115,12 @@ export interface EventLinkTarget {
    * it sits, and revealing one means routing to its day before its chip exists to click.
    */
   date?: Date;
+  /**
+   * The calendar view the link asked for, when it named one.
+   *
+   * `googlecalendar://r/week/2026/11/5` opens that week; a link naming no view opens the day.
+   */
+  view?: CalendarView;
   /** Whether an edit link asked for the editor in a window of its own. */
   popout?: boolean;
   /** False when the link carried a `popout` value this build does not know. */
@@ -454,7 +461,9 @@ export function parseEventLink(rawUrl: string): EventLinkTarget | null {
     // Only an event can be answered, deleted or edited; a day is somewhere to look.
     if (action !== 'reveal') return null;
     const date = parseAt(url.searchParams.get('at'));
-    return date ? { accountId, action, date } : null;
+    if (!date) return null;
+    const view = calendarViewFromLink(url.searchParams.get('view'));
+    return view ? { accountId, action, date, view } : { accountId, action, date };
   }
 
   return null;
@@ -488,11 +497,14 @@ function parseAt(raw: string | null): Date | undefined {
 /**
  * The Google Calendar URL a link should navigate the account's view to.
  *
- * Always a day. `/r/eventedit/<eid>` names the event more precisely and is the wrong
- * place to send anyone: it is the edit form, so a link that failed to open the event
- * would leave the user in an editor they never asked for, one stray keystroke from
- * changing a meeting. Opening the event is the reveal path's job, and when that does
- * not work the honest answer is the day it is on, not a form.
+ * A day, in the view the link asked for. `/r/eventedit/<eid>` names the event more precisely
+ * and is the wrong place to send anyone: it is the edit form, so a link that failed to open
+ * the event would leave the user in an editor they never asked for, one stray keystroke from
+ * changing a meeting. Opening the event is the reveal path's job, and when that does not work
+ * the honest answer is the day it is on, not a form.
+ *
+ * The view is the one the link named, which is `googlecalendar://r/week/2026/11/5` opening
+ * that week rather than only its first day. A link naming no view opens the day.
  *
  * `/r?eid=<eid>` is the third option: it opens the detail panel rather than the editor.
  * It is not a fallback this can use, because Calendar acts on the eid only while loading
@@ -503,7 +515,15 @@ function parseAt(raw: string | null): Date | undefined {
 export function resolveToCalendarUrl(target: EventLinkTarget, accountIndex = 0): string {
   const base = `https://calendar.google.com/calendar/u/${accountIndex}/r`;
   const date = target.date ?? new Date();
-  return `${base}/day/${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`;
+  // Year and agenda carry no day of their own, so the path stops at the month or the year.
+  if (target.view === 'year') {
+    return `${base}/year/${date.getFullYear()}`;
+  }
+  if (target.view === 'agenda') {
+    return `${base}/agenda/${date.getFullYear()}/${date.getMonth() + 1}`;
+  }
+  const mode = target.view ?? 'day';
+  return `${base}/${mode}/${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`;
 }
 
 /** The account view's editor route for an explicit `action=edit` link. */
