@@ -6,7 +6,7 @@ description: Using the magical:// URL scheme with Apple Shortcuts, Raycast, Alfr
 Magical registers the native macOS `magical://` URL scheme, allowing you to trigger navigation, open the new event composer, search events, or RSVP to meetings from Apple Shortcuts, Raycast, Alfred, or terminal scripts.
 
 :::tip[Links shared from a phone]
-Magical answers `googlecalendar://`, the scheme Google Calendar for iOS declares. A link on that scheme works on both platforms, so it is the one to use when the same link has to open on a phone and on the Mac. For RSVPs, editing, deleting, search or feed subscriptions, use `magical://`.
+`googlecalendar://` is the recommended scheme for most users. It is the one Google Calendar for iOS declares, so a link on it opens on a phone and on the Mac. For an RSVP, an edit, a delete, a search or a feed subscription, use `magical://`.
 :::
 
 ## Actions with a portable link
@@ -22,10 +22,9 @@ These work on an iPhone and on the Mac, because they use Google Calendar's own s
 
 An `eid` is the event, and a link that carries one opens it whichever view the path names. `week` and `agenda` work in place of `day` and open that day. `account=<email>` is honoured, and any other parameter is ignored.
 
-## All routes
+## Magical-only actions
 
-This is the complete reference. The four portable actions above appear here again with their full
-parameters, alongside the routes that have no Google counterpart.
+Everything else uses `magical://`, which is where RSVPs, editing, deleting, search and feed subscriptions live. The four portable actions above appear here again with their full parameters.
 
 | URL Pattern           | Parameters                                                  | Description                                                                                                        |
 | :-------------------- | :---------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------- |

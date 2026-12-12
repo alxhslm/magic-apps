@@ -25,11 +25,10 @@ export const GOOGLE_CALENDAR_PROTOCOL = 'googlecalendar';
 /**
  * An incoming link as the `magical://` link that opens the same thing.
  *
- * `googlecalendar://` is the form that opens Google Calendar on a phone and, because the
- * bundle claims it, this app on a Mac; the rest of the app reads our own routes, so it is
- * translated here before anything else looks at it. Every other URL passes through. A Google link
- * that maps to no route is dropped and logged, since the alternative is handing an unknown route
- * insight into a signed-in view.
+ * The rest of the app reads our own routes, so a `googlecalendar://` link is converted here
+ * before anything else looks at it. Every other URL passes through. A Google link that maps to
+ * no route is dropped and logged, since the alternative is handing an unknown route into a
+ * signed-in view.
  */
 export function incomingLink(rawUrl: string): string {
   const mapped = googleSchemeDeepLink(rawUrl);

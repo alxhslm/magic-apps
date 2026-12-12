@@ -6,10 +6,6 @@ import { uiString } from './strings.js';
 
 /**
  * Asks which account to compose from, switches to it, and returns its id, or null if cancelled.
- *
- * The id is returned rather than left to the caller to re-read from the active account: a switch
- * can be deferred while a thread open holds the active account, and then the active account is not
- * the one that was picked.
  */
 export async function pickAccount(
   accountsManager: AccountsManager,

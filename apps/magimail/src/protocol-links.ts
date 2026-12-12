@@ -19,12 +19,10 @@ export const GOOGLE_GMAIL_PROTOCOL = 'googlegmail';
 /**
  * An incoming link as the `magimail://` link that opens the same thing.
  *
- * `googlegmail://` is the only form that opens the native Gmail app on a phone, so it is
- * what a link shared from one carries. macOS hands it to us because the bundle claims the
- * scheme, and the rest of the app reads our own routes, so it is translated here before
+ * The rest of the app reads our own routes, so a `googlegmail://` link is converted here before
  * anything else looks at it. Every other URL passes through untouched. A Google link that maps
- * to no route is dropped and logged, since the alternative is handing an unknown route insight
- * into a signed-in view.
+ * to no route is dropped and logged, since the alternative is handing an unknown route into a
+ * signed-in view.
  */
 export function incomingLink(rawUrl: string): string {
   const mapped = googleSchemeDeepLink(rawUrl);
