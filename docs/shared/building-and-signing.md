@@ -259,6 +259,12 @@ signature seals the profile, and one copied in afterwards authorises nothing. Th
 then checked for it, so a profile that was resolved but not embedded fails the build rather than
 producing an app macOS refuses to launch.
 
+One more check covers the pair rather than each bundle. The app seals the widget snapshot when its
+own entitlements carry the group, and the widget opens it when its own do, so a profile for the app
+without one for the extension seals a file nothing can read, and the widget sits on its placeholder
+with no error. `scripts/build-app.sh` therefore refuses a packaged app whose widget extension has no
+embedded profile when the app has one.
+
 Profiles expire, a year after they are issued, and nothing in the build checks the date. Renew them
 before a release that needs one.
 

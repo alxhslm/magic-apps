@@ -190,6 +190,12 @@ resolve_provisioning_profile() {
 # an App ID with no Keychain Sharing looks exactly like a working one until then,
 # so the group is read back out of it here, at build time.
 #
+# The match is exact, so a profile listing only a wildcard group such as
+# `TEAMID.*` fails here. Whether macOS honours a wildcard for a named group is not
+# documented well enough to bet a launch on: a false rejection costs one build
+# with a message saying what to change, and a false acceptance costs an app that
+# will not start.
+#
 # The profile is a CMS-signed plist, and `security cms -D` only unwraps it; the
 # signature is not verified, which is the right question to ask at build time.
 profile_authorises_group() {

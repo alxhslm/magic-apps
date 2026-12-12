@@ -85,7 +85,7 @@ if [ -n "$WIDGET_PROFILE" ]; then
     WIDGET_KEYCHAIN_GROUP="$(plutil -extract keychain-access-groups.0 raw "$ENTITLEMENTS_FILE")"
     if ! profile_authorises_group "$WIDGET_PROFILE" "$WIDGET_KEYCHAIN_GROUP"; then
         echo "error: $(basename "$WIDGET_PROFILE") does not authorise $WIDGET_KEYCHAIN_GROUP." >&2
-        echo "       Turn on Keychain Sharing for that group on the App ID, then download the profile again." >&2
+        echo "       Turn on Keychain Sharing for that group on the App ID, then download the profile again. A profile listing only a wildcard group is not enough." >&2
         exit 1
     fi
 fi

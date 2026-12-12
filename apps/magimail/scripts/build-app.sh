@@ -198,6 +198,13 @@ fi
 # profile to embed. The app then writes that one file plaintext, which is what
 # keeps a build without an Apple Developer account working.
 APP_BUNDLE_ID="$(node -p "require('$APP_DIR/electron-builder.json').appId")"
+# `node -p` prints the string `undefined` for a config with no appId, which would
+# then look for a profile named `undefined.provisionprofile` and find nothing.
+case "$APP_BUNDLE_ID" in
+    undefined | '')
+        die "$APP_DIR/electron-builder.json names no appId, so no provisioning profile can be looked up."
+        ;;
+esac
 APP_PROFILE="$(resolve_provisioning_profile "$APP_DIR" "$APP_BUNDLE_ID")"
 if [ -f "$APP_DIR/build/entitlements.mac.plist.in" ]; then
     prepare_entitlements \
@@ -214,7 +221,7 @@ if [ -f "$APP_DIR/build/entitlements.mac.plist.in" ]; then
         APP_KEYCHAIN_GROUP="$(plutil -extract keychain-access-groups.0 raw \
             "$APP_DIR/build/.generated/entitlements.mac.plist")"
         profile_authorises_group "$APP_PROFILE" "$APP_KEYCHAIN_GROUP" ||
-            die "$(basename "$APP_PROFILE") does not authorise $APP_KEYCHAIN_GROUP. Turn on Keychain Sharing for that group on the App ID, then download the profile again."
+            die "$(basename "$APP_PROFILE") does not authorise $APP_KEYCHAIN_GROUP. Turn on Keychain Sharing for that group on the App ID, then download the profile again. A profile listing only a wildcard group is not enough."
     fi
 fi
 
@@ -397,6 +404,17 @@ if [ -n "$APP_PROFILE" ]; then
     else
         die "A provisioning profile was resolved but electron-builder did not embed it in Magimail.app."
     fi
+fi
+
+# The app seals widget-cache.json when its own entitlements carry the keychain
+# group, and the widget extension opens it only when its own do. A profile for
+# the app without one for the extension therefore seals a file nothing can read,
+# and that surfaces as a widget stuck on its placeholder with no error anywhere.
+# Both bundles are in the packaged app by now, so the pair is checked here.
+WIDGET_APPEX="$BUILT_APP/Contents/PlugIns/MagimailWidgets.appex"
+if [ -n "$APP_PROFILE" ] && [ ! -f "$WIDGET_APPEX/Contents/embedded.provisionprofile" ]; then
+    WIDGET_BUNDLE_ID="$(plutil -extract CFBundleIdentifier raw "$WIDGET_APPEX/Contents/Info.plist")"
+    die "Magimail.app has a provisioning profile and $WIDGET_BUNDLE_ID has none, so the app would seal the widget snapshot under a key the widget cannot open. Add apps/magimail/build/profiles/$WIDGET_BUNDLE_ID.provisionprofile and rebuild."
 fi
 
 # MARK: - Install
