@@ -309,10 +309,9 @@ panel was open to begin with.
 ## Sharing an event
 
 The toolbar's Share item and File > Share put a link to the event on screen on the clipboard or into
-the macOS share picker. Both are enabled only while an event is in view, which is one of two things:
-the event's detail panel is open in the grid, or the account's view is on the full-screen
-`/r/eventedit/<eid>` route. Anywhere else they are dim rather than absent, so the menu's shape does
-not move as the user navigates.
+the macOS share picker. Both are disabled in every other view, which leaves two that enable them: a
+detail panel open in the grid, or the account's view on the full-screen `/r/eventedit/<eid>` route.
+They dim rather than disappear, so the menu's shape does not move as the user navigates.
 
 `calendar-preload.ts` reports the panel's `data-eventid` over `GCAL_EVENT_SELECTION_CHANNEL`, and
 sends the null when the panel closes, so the item never offers an event the user has moved on from.
@@ -322,9 +321,9 @@ The editor route needs no message from the page because it names its event in th
 from, and an occurrence this app expanded from a series schedule inherits the series instance's own
 eid, so sharing the drawn id would send the recipient to another week of the series.
 
-A task and a working location carry ids Google's `/calendar/event?eid=` route cannot open, so they
-count as nothing in view. That is its own predicate rather than `isEditableEid`, which happens to
-test the same three prefixes: a read-only calendar's event cannot be edited and can still be shared.
+A task and a working location are excluded, because Google's `/calendar/event?eid=` route cannot open
+one. That is its own predicate rather than `isEditableEid`, which tests the same three prefixes: a
+read-only calendar's event cannot be edited and can still be shared.
 
 `shareableEventLink` is the one place an `eid` becomes something to send, so the `magical://event`
 form is a change there rather than at every caller. The picker reads its items synchronously, so the
