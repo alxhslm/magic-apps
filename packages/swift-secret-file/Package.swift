@@ -5,7 +5,7 @@ import PackageDescription
 ///
 /// The format is pinned and `packages/core/src/secret-file.ts` writes the same
 /// bytes, so a drift here is a widget that stops rendering. Each app carried its
-/// own copy of this, 263 lines each and identical apart from the keychain service
+/// own copy of this, 189 lines each and identical apart from the keychain service
 /// names; the names stay in the app, which is the only part that differs.
 ///
 /// Not a node package, so it carries no package.json and pnpm ignores it. It is

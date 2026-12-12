@@ -24,8 +24,8 @@ import Security
 /// Reads fail closed. A file that carries the header and does not decrypt
 /// throws; it is never handed back as plaintext.
 ///
-/// Which key a file is sealed under is the caller's choice: `CacheKeyItem.app` for
-/// the app's own files, and `CacheKeyItem.shared` for one the widget extension
+/// Which key a file is sealed under is the caller's choice: `CacheKeyItem(service:)`
+/// for the app's own files, and `CacheKeyItem.shared` for one the widget extension
 /// also reads.
 public enum SecretFile {
     /// The parsed contents of `url`, or nil when there is no such file.
