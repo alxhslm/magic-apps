@@ -50,6 +50,8 @@ import { updateDockBadge, refreshDockBadge, setDockSettingsStore } from './dock.
 import {
   closeNativeLog,
   localCacheKey,
+  localCacheSharedKey,
+  localCacheSharedKeyAvailable,
   pushSettings,
   setSettingsEventHandler,
 } from './native-addon.js';
@@ -140,9 +142,17 @@ async function enforcePrereleaseBuildExpiry(): Promise<boolean> {
 // Before the first cache file is read: settings.json, the poller state and the
 // theme and default-client preferences are all encrypted under a keychain key
 // on a packaged build.
+//
+// `widget-cache.json` is the one file the widget extension reads, so it needs a
+// key the extension also reaches, and that is a keychain access group. macOS
+// authorises a group only on a bundle embedding an Apple-issued provisioning
+// profile, so a build without one reports no group here and the snapshot is
+// written plaintext rather than sealed under a key nothing else can open.
 configureSecretFiles({
   isPackaged: app.isPackaged,
   fetchKey: localCacheKey,
+  hasSharedKeychainAccess: localCacheSharedKeyAvailable(),
+  fetchSharedKey: localCacheSharedKey,
   logger: createLogger('SecretFile'),
 });
 

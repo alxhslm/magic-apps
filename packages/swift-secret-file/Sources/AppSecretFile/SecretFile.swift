@@ -23,19 +23,31 @@ import Security
 ///
 /// Reads fail closed. A file that carries the header and does not decrypt
 /// throws; it is never handed back as plaintext.
+///
+/// Which key a file is sealed under is the caller's choice: `CacheKeyItem(service:)`
+/// for the app's own files, and `CacheKeyItem.shared` for one the widget extension
+/// also reads.
 public enum SecretFile {
     /// The parsed contents of `url`, or nil when there is no such file.
+    ///
+    /// `item` is nil on a build with no keychain access group, where a plaintext
+    /// file still has to read and a sealed one has nothing to open it with.
     ///
     /// Absent and unreadable are kept apart so that a caller holding a file it
     /// must not destroy, such as `settings.json` or `accounts.json`, can refuse
     /// to overwrite what it could not read.
-    public static func read(at url: URL) throws -> Data? {
-        try read(at: url, key: fileKey)
+    public static func read(at url: URL, item: CacheKeyItem?) throws -> Data? {
+        try read(at: url, key: {
+            guard let item else {
+                throw SecretFileError.keyUnavailable(errSecMissingEntitlement)
+            }
+            return try CacheKey.key(for: item)
+        })
     }
 
     /// Encrypts `plaintext` into `url`, mode 0600.
-    public static func write(_ plaintext: Data, to url: URL) throws {
-        try write(plaintext, to: url, key: fileKey)
+    public static func write(_ plaintext: Data, to url: URL, item: CacheKeyItem) throws {
+        try write(plaintext, to: url, key: { try CacheKey.key(for: item) })
     }
 
     // MARK: - Format
@@ -61,7 +73,11 @@ public enum SecretFile {
         return try open(raw, name: url.lastPathComponent, key: provideKey())
     }
 
-    static func write(_ plaintext: Data, to url: URL, key provideKey: () throws -> SymmetricKey) throws {
+    static func write(
+        _ plaintext: Data,
+        to url: URL,
+        key provideKey: () throws -> SymmetricKey
+    ) throws {
         let sealed = try seal(plaintext, name: url.lastPathComponent, key: provideKey())
         // Atomic, so a write interrupted halfway leaves the old file rather
         // than a truncated one that would then refuse to decrypt. The rename
@@ -91,89 +107,6 @@ public enum SecretFile {
         } catch {
             throw SecretFileError.unreadable
         }
-    }
-
-    // MARK: - Key
-
-    /// The one place the keychain item is described, so changing the access
-    /// group is a one-line change. `native/Sources/KeychainBridge.swift`
-    /// describes the same item for Node; every field has to match it exactly or
-    /// each side creates a key of its own and neither reads the other's files.
-    private enum KeyItem {
-        static let service = "com.alexhaslam.magical.localcache"
-        static let account = "v1"
-        static let byteCount = 32
-
-        static var query: [String: Any] {
-            [
-                kSecClass as String: kSecClassGenericPassword,
-                kSecAttrService as String: service,
-                kSecAttrAccount as String: account,
-            ]
-        }
-    }
-
-    private static let keyLock = NSLock()
-    private static var memoisedKey: SymmetricKey?
-
-    /// The 32-byte file key, held for the life of the process.
-    ///
-    /// WidgetKit gives a timeline provider a few seconds in total, and the
-    /// keychain is the slowest thing in a read, so the widget pays for it once
-    /// rather than once per file.
-    static func fileKey() throws -> SymmetricKey {
-        keyLock.lock()
-        defer { keyLock.unlock() }
-
-        if let memoisedKey {
-            return memoisedKey
-        }
-        let key = try fetchOrCreateKey()
-        memoisedKey = key
-        return key
-    }
-
-    private static func fetchOrCreateKey() throws -> SymmetricKey {
-        if let existing = storedKey() {
-            return existing
-        }
-
-        let fresh = SymmetricKey(size: .bits256)
-        var attributes = KeyItem.query
-        attributes[kSecValueData as String] = fresh.withUnsafeBytes { Data($0) }
-
-        let status = SecItemAdd(attributes as CFDictionary, nil)
-        switch status {
-        case errSecSuccess:
-            return fresh
-        case errSecDuplicateItem:
-            // Another process created the key between the read above and this
-            // add. Theirs is the one on disk, so take it rather than the one
-            // just made.
-            guard let existing = storedKey() else { throw SecretFileError.keyUnavailable(status) }
-            return existing
-        default:
-            throw SecretFileError.keyUnavailable(status)
-        }
-    }
-
-    /// The stored key, or nil when there is none and when the keychain refuses.
-    ///
-    /// An ad-hoc signed build gets nil here, then
-    /// fails to add and reports `keyUnavailable`.
-    private static func storedKey() -> SymmetricKey? {
-        var query = KeyItem.query
-        query[kSecReturnData as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
-
-        var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-              let data = item as? Data,
-              data.count == KeyItem.byteCount
-        else {
-            return nil
-        }
-        return SymmetricKey(data: data)
     }
 }
 

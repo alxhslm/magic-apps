@@ -13,9 +13,9 @@
 		F146B62C1B8E4CAC93CAAA9E /* WidgetsLogger.swift in Sources */ = {isa = PBXBuildFile; fileRef = F08E66CB4DA84E49BCCDE09F /* WidgetsLogger.swift */; };
 		B14A62C11B8E4CAC93CAE1A0 /* BrandArtwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = B08E66CB4DA84E49BCCDE1A0 /* BrandArtwork.swift */; };
 		C0DE0001A1B2C3D4E5F60003 /* AppBrand in Frameworks */ = {isa = PBXBuildFile; productRef = C0DE0001A1B2C3D4E5F60002 /* AppBrand */; };
+		C0DE0002A1B2C3D4E5F60003 /* AppSecretFile in Frameworks */ = {isa = PBXBuildFile; productRef = C0DE0002A1B2C3D4E5F60002 /* AppSecretFile */; };
 		A348749C598E41E7B8B51B78 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B27FE08A86EC49BDBFACC3AD /* SwiftUI.framework */; };
 		5D3C2BE183C94252B185D4A9 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C9DC677AFF254F82A949D456 /* WidgetKit.framework */; };
-		D14A62C11B8E4CAC93CAE0A1 /* SecretFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = D08E66CB4DA84E49BCCDE0A1 /* SecretFile.swift */; };
 		E14A62C11B8E4CAC93CAE0A2 /* MailCategory.swift in Sources */ = {isa = PBXBuildFile; fileRef = E08E66CB4DA84E49BCCDE0A2 /* MailCategory.swift */; };
 		A1B2C3D4E5F60718293A0001 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A0002 /* Localizable.xcstrings */; };
 /* End PBXBuildFile section */
@@ -29,7 +29,6 @@
 		B27FE08A86EC49BDBFACC3AD /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		C9DC677AFF254F82A949D456 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		9698A01925174F21956AE16E /* MagimailWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MagimailWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
-		D08E66CB4DA84E49BCCDE0A1 /* SecretFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SecretFile.swift; path = "../../swift/Sources/MagimailSwift/SecretFile.swift"; sourceTree = "<group>"; };
 		E08E66CB4DA84E49BCCDE0A2 /* MailCategory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MailCategory.swift; path = "../../swift/Sources/MagimailSwift/MailCategory.swift"; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A0002 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -42,6 +41,7 @@
 				A348749C598E41E7B8B51B78 /* SwiftUI.framework in Frameworks */,
 				5D3C2BE183C94252B185D4A9 /* WidgetKit.framework in Frameworks */,
 				C0DE0001A1B2C3D4E5F60003 /* AppBrand in Frameworks */,
+				C0DE0002A1B2C3D4E5F60003 /* AppSecretFile in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -66,7 +66,6 @@
 				5A2340DFA970457CB64DDADC /* WidgetCache.swift */,
 				F08E66CB4DA84E49BCCDE09F /* WidgetsLogger.swift */,
 				B08E66CB4DA84E49BCCDE1A0 /* BrandArtwork.swift */,
-				D08E66CB4DA84E49BCCDE0A1 /* SecretFile.swift */,
 				E08E66CB4DA84E49BCCDE0A2 /* MailCategory.swift */,
 			);
 			name = Sources;
@@ -117,6 +116,7 @@
 			name = MagimailWidgets;
 			packageProductDependencies = (
 				C0DE0001A1B2C3D4E5F60002 /* AppBrand */,
+				C0DE0002A1B2C3D4E5F60002 /* AppSecretFile */,
 			);
 			productName = MagimailWidgets;
 			productReference = 9698A01925174F21956AE16E /* MagimailWidgets.appex */;
@@ -147,6 +147,7 @@
 			mainGroup = 749F0C751C9C4D9D939DD41A;
 			packageReferences = (
 				C0DE0001A1B2C3D4E5F60001 /* XCLocalSwiftPackageReference "../../../packages/swift-brand" */,
+				C0DE0002A1B2C3D4E5F60001 /* XCLocalSwiftPackageReference "../../../packages/swift-secret-file" */,
 			);
 			productRefGroup = 564B22731B5E494D931E1976 /* Products */;
 			projectDirPath = "";
@@ -178,7 +179,6 @@
 				724A22A842C941BD93333D38 /* WidgetCache.swift in Sources */,
 				F146B62C1B8E4CAC93CAAA9E /* WidgetsLogger.swift in Sources */,
 				B14A62C11B8E4CAC93CAE1A0 /* BrandArtwork.swift in Sources */,
-				D14A62C11B8E4CAC93CAE0A1 /* SecretFile.swift in Sources */,
 				E14A62C11B8E4CAC93CAE0A2 /* MailCategory.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -298,12 +298,20 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = "../../../packages/swift-brand";
 		};
+		C0DE0002A1B2C3D4E5F60001 /* XCLocalSwiftPackageReference "../../../packages/swift-secret-file" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "../../../packages/swift-secret-file";
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
 		C0DE0001A1B2C3D4E5F60002 /* AppBrand */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = AppBrand;
+		};
+		C0DE0002A1B2C3D4E5F60002 /* AppSecretFile */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = AppSecretFile;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -228,8 +228,10 @@ it.
    dylib. Mail itself is unaffected, because it lives entirely in the Chromium views and the mailbox
    poller.
 2. **The widget snapshot is missing or unreadable.** `WidgetCache.load()` returns `.empty`, so a
-   widget renders its "Open Magimail to sync" placeholder rather than failing to load. The 15-minute
-   timeline policy keeps widgets refreshing even when the app is not running to poke them.
+   widget renders its "Open Magimail to sync" placeholder rather than failing to load. That covers a
+   sealed snapshot the extension cannot open, which is what a build that lost its provisioning
+   profile leaves behind, and the log line says which of the two happened. The 15-minute timeline
+   policy keeps widgets refreshing even when the app is not running to poke them.
 3. **The machine sleeps and wakes.** `powerMonitor.on('suspend')` pauses the background mailbox poller
    polling loops and timers; `powerMonitor.on('resume')` refreshes every account view at once and
    polls the mailbox straight away.

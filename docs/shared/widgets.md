@@ -44,6 +44,11 @@ The snapshot lives at
 both sides are entitled for. The extension is sandboxed, and the group is the one shared location
 both sides are entitled for.
 
+It is sealed under a key the two bundles share through a keychain access group when the build embeds
+a provisioning profile, and plaintext JSON when it does not. The extension reads either form, so a
+build without a profile still renders; `sessions-and-security.md` covers the rule and
+`building-and-signing.md` the profiles.
+
 The container resolution, the team-prefix rule and the signing story are in
 [`process-model-and-ipc.md`](process-model-and-ipc.md) and [`building-and-signing.md`](building-and-signing.md).
 

@@ -21,6 +21,13 @@ import type { LogSink } from './types.js';
  *
  * Reads accept a legacy plaintext JSON file and writes always encrypt, which is
  * what migrates a machine on first launch after the update.
+ *
+ * There are two keys, because there are two kinds of reader. The app's own
+ * files use the login-keychain key above. Files an app extension reads, which
+ * today is the widget snapshot, use a second key inside a keychain access
+ * group; macOS authorises a group only on a bundle that embeds an Apple-issued
+ * provisioning profile, so on every other build those files stay plaintext and
+ * the extension reads them as they stand.
  */
 
 const MAGIC = Buffer.from('MAGBOX', 'ascii');
@@ -72,11 +79,26 @@ export interface SecretFileConfig {
   isPackaged: boolean;
   /** Returns the 32-byte key from the keychain, creating it on first use. */
   fetchKey: () => Buffer | null;
+  /**
+   * True when this process carries a keychain access group.
+   *
+   * The group is what lets the widget extension reach the same key, and macOS
+   * only authorises one on a bundle that embeds an Apple-issued provisioning
+   * profile. Without it there is no key both bundles can reach, so the files
+   * the extension reads are written plaintext instead.
+   */
+  hasSharedKeychainAccess?: boolean;
+  /**
+   * Returns the 32-byte key shared with the extensions, creating it on first
+   * use. Only called on a build that has an access group.
+   */
+  fetchSharedKey?: () => Buffer | null;
   logger?: LogSink;
 }
 
 let config: SecretFileConfig | null = null;
 let cachedKey: Buffer | null = null;
+let cachedSharedKey: Buffer | null = null;
 
 /**
  * Names the build and the key source for the rest of the process.
@@ -88,9 +110,19 @@ let cachedKey: Buffer | null = null;
 export function configureSecretFiles(next: SecretFileConfig): void {
   config = next;
   cachedKey = null;
+  cachedSharedKey = null;
+
+  const logger = next.logger ?? console;
   if (!next.isPackaged) {
-    (next.logger ?? console).warn(
+    logger.warn(
       '[SecretFile] Unpackaged build: local cache files are plaintext and the keychain is not used.',
+    );
+  } else if (!next.hasSharedKeychainAccess) {
+    // Expected on a build with no Apple Developer account, since an access group
+    // needs a provisioning profile. Said out loud because the widget snapshot
+    // is then readable by any process running as the user.
+    logger.warn(
+      '[SecretFile] No keychain access group: the widget cache is plaintext. See docs/shared/sessions-and-security.md.',
     );
   }
 }
@@ -99,11 +131,17 @@ export function configureSecretFiles(next: SecretFileConfig): void {
 export function resetSecretFiles(): void {
   config = null;
   cachedKey = null;
+  cachedSharedKey = null;
 }
 
 /** True when files are encrypted. False on an unpackaged build. */
 export function isProtectedBuild(): boolean {
   return config?.isPackaged === true;
+}
+
+/** True when the files an extension reads are sealed rather than plaintext. */
+export function isSharedKeyProtected(): boolean {
+  return config?.hasSharedKeychainAccess === true;
 }
 
 /**
@@ -117,19 +155,44 @@ function key(): Buffer {
   if (!config) {
     throw new SecretKeyUnavailableError('Secret files used before configureSecretFiles');
   }
+  cachedKey = checkedKey(config.fetchKey(), 'The keychain returned no local cache key');
+  return cachedKey;
+}
 
-  const fetched = config.fetchKey();
+/**
+ * The key shared with the extensions, held for the life of the process.
+ *
+ * Throws when this build has no access group rather than falling back to the
+ * app's key, which the extension cannot reach: a file sealed under the wrong
+ * key would be unreadable there and the widget would render its placeholder
+ * with no indication why.
+ */
+function sharedKey(): Buffer {
+  if (cachedSharedKey) return cachedSharedKey;
+  if (!config) {
+    throw new SecretKeyUnavailableError('Secret files used before configureSecretFiles');
+  }
+  if (!config.hasSharedKeychainAccess) {
+    throw new SecretKeyUnavailableError('This build has no keychain access group');
+  }
+  const fetch = config.fetchSharedKey;
+  if (!fetch) {
+    throw new SecretKeyUnavailableError('No shared key source is configured');
+  }
+  cachedSharedKey = checkedKey(fetch(), 'The keychain returned no shared cache key');
+  return cachedSharedKey;
+}
+
+function checkedKey(fetched: Buffer | null, missing: string): Buffer {
   if (!fetched) {
-    throw new SecretKeyUnavailableError('The keychain returned no local cache key');
+    throw new SecretKeyUnavailableError(missing);
   }
   if (fetched.length !== KEY_LENGTH) {
     throw new SecretKeyUnavailableError(
       `Local cache key is ${fetched.length} bytes, expected ${KEY_LENGTH}`,
     );
   }
-
-  cachedKey = fetched;
-  return cachedKey;
+  return fetched;
 }
 
 /** True when the bytes carry the magic and version this module writes. */
@@ -141,19 +204,19 @@ function isEncrypted(buf: Buffer): boolean {
   );
 }
 
-function encrypt(plaintext: Buffer, aad: string): Buffer {
+function encrypt(plaintext: Buffer, aad: string, keyBytes: Buffer): Buffer {
   const nonce = crypto.randomBytes(NONCE_LENGTH);
-  const cipher = crypto.createCipheriv('aes-256-gcm', key(), nonce);
+  const cipher = crypto.createCipheriv('aes-256-gcm', keyBytes, nonce);
   cipher.setAAD(Buffer.from(aad, 'utf8'));
   const body = Buffer.concat([cipher.update(plaintext), cipher.final()]);
   return Buffer.concat([MAGIC, Buffer.from([FORMAT_VERSION]), nonce, body, cipher.getAuthTag()]);
 }
 
-function decrypt(buf: Buffer, aad: string): Buffer {
+function decrypt(buf: Buffer, aad: string, keyBytes: Buffer): Buffer {
   const nonce = buf.subarray(HEADER_LENGTH, HEADER_LENGTH + NONCE_LENGTH);
   const body = buf.subarray(HEADER_LENGTH + NONCE_LENGTH, buf.length - TAG_LENGTH);
   const tag = buf.subarray(buf.length - TAG_LENGTH);
-  const decipher = crypto.createDecipheriv('aes-256-gcm', key(), nonce);
+  const decipher = crypto.createDecipheriv('aes-256-gcm', keyBytes, nonce);
   decipher.setAAD(Buffer.from(aad, 'utf8'));
   decipher.setAuthTag(tag);
   return Buffer.concat([decipher.update(body), decipher.final()]);
@@ -181,7 +244,7 @@ export function readSecretFile<T>(filePath: string): T | null {
       throw new SecretFileUnreadableError(filePath, 'undecryptable');
     }
     try {
-      json = decrypt(buf, path.basename(filePath)).toString('utf8');
+      json = decrypt(buf, path.basename(filePath), key()).toString('utf8');
     } catch (err) {
       if (err instanceof SecretKeyUnavailableError) throw err;
       throw new SecretFileUnreadableError(filePath, 'undecryptable', { cause: err });
@@ -205,10 +268,33 @@ export function readSecretFile<T>(filePath: string): T | null {
  * all, where a half-written plaintext one at least yielded a parse error.
  */
 export function writeSecretFile(filePath: string, value: unknown): void {
+  writeWith(filePath, value, isProtectedBuild(), key);
+}
+
+/**
+ * Writes `value` for a file an app extension also reads, sealed when this build
+ * has a keychain access group and plaintext otherwise.
+ *
+ * Plaintext is the whole of the fallback, and it is what every build without a
+ * provisioning profile does: the extension has to be able to read the file, and
+ * a key it cannot reach would leave the widget permanently empty. Throws when
+ * the group exists but the keychain will not give up the key, so a build that
+ * can seal never quietly stops doing so.
+ */
+export function writeSharedSecretFile(filePath: string, value: unknown): void {
+  writeWith(filePath, value, isSharedKeyProtected(), sharedKey);
+}
+
+function writeWith(
+  filePath: string,
+  value: unknown,
+  protect: boolean,
+  provideKey: () => Buffer,
+): void {
   // Compact: nobody reads a sealed file by eye, and the event cache is rewritten
   // on every poll.
   const json = Buffer.from(JSON.stringify(value), 'utf8');
-  const bytes = isProtectedBuild() ? encrypt(json, path.basename(filePath)) : json;
+  const bytes = protect ? encrypt(json, path.basename(filePath), provideKey()) : json;
 
   const temp = `${filePath}.tmp`;
   fs.writeFileSync(temp, bytes, { mode: 0o600 });

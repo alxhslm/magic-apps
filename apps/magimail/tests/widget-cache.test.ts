@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import type { AccountConfig } from '@magic-apps/core';
+import { type AccountConfig, configureSecretFiles, resetSecretFiles } from '@magic-apps/core';
 import type { TrayMessageItem } from '../src/tray-payload.js';
 
 vi.mock('@magic-apps/core/logger', async () => {
@@ -36,6 +36,7 @@ afterEach(() => {
   fs.rmSync(tmp, { recursive: true, force: true });
   resetWidgetCachePath();
   resetWidgetCacheContent();
+  resetSecretFiles();
 });
 
 function account(overrides: Partial<WidgetCache['accounts'][number]> = {}) {
@@ -170,6 +171,65 @@ describe('writeWidgetCache', () => {
       wrote = writeWidgetCache(cache(), () => '/dev/null/nope');
     }).not.toThrow();
     expect(wrote).toBe(false);
+  });
+});
+
+/**
+ * The snapshot is the one file an app extension reads, so it is sealed only
+ * when this build carries a keychain access group the widget shares. A build
+ * without one, which is every build without a provisioning profile, writes it
+ * plaintext: the widget has to be able to read it either way.
+ */
+describe('the sealed snapshot', () => {
+  const appKey = Buffer.alloc(32, 1);
+  const sharedKey = Buffer.alloc(32, 2);
+  const silent = { info: () => {}, warn: () => {}, error: () => {} };
+
+  function buildWithAccessGroup(): void {
+    configureSecretFiles({
+      isPackaged: true,
+      fetchKey: () => appKey,
+      hasSharedKeychainAccess: true,
+      fetchSharedKey: () => sharedKey,
+      logger: silent,
+    });
+  }
+
+  it('is plaintext on a build with no keychain access group', () => {
+    expect(writeWidgetCache(cache(), () => tmp)).toBe(true);
+
+    const written = fs.readFileSync(path.join(tmp, 'widget-cache.json'), 'utf8');
+    expect(JSON.parse(written).messages[0].subject).toBe('Standup notes');
+  });
+
+  it('is sealed when the build carries one, with no subject or snippet in the clear', () => {
+    buildWithAccessGroup();
+    expect(writeWidgetCache(cache(), () => tmp)).toBe(true);
+
+    const bytes = fs.readFileSync(path.join(tmp, 'widget-cache.json'));
+    expect(bytes.subarray(0, 6).toString()).toBe('MAGBOX');
+    expect(bytes.includes('Standup notes')).toBe(false);
+    expect(bytes.includes('Here are the notes')).toBe(false);
+  });
+
+  it('leaves no temporary file behind', () => {
+    buildWithAccessGroup();
+    writeWidgetCache(cache(), () => tmp);
+
+    expect(fs.readdirSync(tmp)).toEqual(['widget-cache.json']);
+  });
+
+  it('says nothing was written when the keychain will not give up the shared key', () => {
+    configureSecretFiles({
+      isPackaged: true,
+      fetchKey: () => appKey,
+      hasSharedKeychainAccess: true,
+      fetchSharedKey: () => null,
+      logger: silent,
+    });
+
+    expect(writeWidgetCache(cache(), () => tmp)).toBe(false);
+    expect(fs.existsSync(path.join(tmp, 'widget-cache.json'))).toBe(false);
   });
 });
 

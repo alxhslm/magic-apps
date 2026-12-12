@@ -1,3 +1,4 @@
+import AppSecretFile
 import Foundation
 import SwiftUI
 
@@ -26,6 +27,20 @@ public struct WidgetCache: Codable {
 
     private static let fileName = "widget-cache.json"
 
+    /// The keychain service this file's key is stored under.
+    ///
+    /// Named once, here, because the app's native addon names the same item for
+    /// Node. Two spellings would create two keys, and each would open nothing the
+    /// other wrote.
+    public static let keychainService = "com.alexhaslam.magimail.widgetcache"
+
+    /// The item the app seals this file under: the keychain access group the two
+    /// bundles share. Nil on a build with no group, where the file is plaintext
+    /// instead.
+    private static var keyItem: CacheKeyItem? {
+        CacheKeyItem.shared(service: keychainService)
+    }
+
     /// Nil when this process is not entitled for the group, which is a build
     /// fault rather than a missing snapshot — `load()` renders the placeholder.
     static var fileURL: URL? {
@@ -37,6 +52,11 @@ public struct WidgetCache: Codable {
 
     /// Returns `.empty` when the file is absent or unreadable, so widgets render
     /// a sensible placeholder rather than failing to load.
+    ///
+    /// The app seals the snapshot under a key this extension shares through a
+    /// keychain access group, and writes it plaintext on a build that carries no
+    /// group, which is every build without a provisioning profile.
+    /// `SecretFile.read` accepts both, and needs no key for the plaintext one.
     static func load() -> WidgetCache {
         let logger = WidgetsLogger.shared
         guard let url = fileURL else {
@@ -51,7 +71,11 @@ public struct WidgetCache: Codable {
 
         let data: Data
         do {
-            data = try Data(contentsOf: url)
+            guard let contents = try SecretFile.read(at: url, item: keyItem) else {
+                logger.warn("widget-cache.json was removed while it was being read")
+                return .empty
+            }
+            data = contents
         } catch {
             logger.error("Failed to read widget-cache.json: \(error.localizedDescription)")
             return .empty

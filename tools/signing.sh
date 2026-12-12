@@ -163,7 +163,73 @@ stamp_bundle_version() {
     plutil -replace CFBundleVersion -string "$build" "$plist"
 }
 
-# prepare_entitlements <source-plist> <dest-plist> [team-id]
+# resolve_provisioning_profile <app-dir> <bundle-id>
+#
+# Echoes the provisioning profile for <bundle-id>, or nothing when there is none.
+#
+# Profiles are issued by Apple to one team, so they are not tracked and there is
+# no sensible fallback: each machine supplies its own under
+# <app>/build/profiles/, or in the directory MAGIC_SUITE_PROFILES_DIR names. A
+# machine with none is the ordinary case, and builds a bundle whose
+# extension-read file stays plaintext rather than one that cannot launch.
+resolve_provisioning_profile() {
+    local app_dir="$1" bundle_id="$2"
+    local dir="${MAGIC_SUITE_PROFILES_DIR:-$app_dir/build/profiles}"
+    local profile="$dir/$bundle_id.provisionprofile"
+    if [ -f "$profile" ]; then
+        printf '%s\n' "$profile"
+    fi
+}
+
+# profile_authorises_group <profile> <group>
+#
+# True when the profile's own entitlements name the keychain access group.
+#
+# A profile embedded in a bundle that claims a group the profile does not list is
+# not a warning macOS gives: the process is killed at exec. A profile made against
+# an App ID with no Keychain Sharing looks exactly like a working one until then,
+# so the group is read back out of it here, at build time.
+#
+# The match is exact, so a profile listing only a wildcard group such as
+# `TEAMID.*` fails here. Whether macOS honours a wildcard for a named group is not
+# documented well enough to bet a launch on: a false rejection costs one build
+# with a message saying what to change, and a false acceptance costs an app that
+# will not start.
+#
+# The profile is a CMS-signed plist, and `security cms -D` only unwraps it; the
+# signature is not verified, which is the right question to ask at build time.
+profile_authorises_group() {
+    local profile="$1" group="$2"
+    [ -n "$profile" ] && [ -f "$profile" ] && [ -n "$group" ] || return 1
+    security cms -D -i "$profile" 2>/dev/null |
+        plutil -convert json -o - - 2>/dev/null |
+        node -e '
+            let groups = [];
+            try {
+                const profile = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+                groups = profile?.Entitlements?.["keychain-access-groups"] ?? [];
+            } catch {
+                // Not a readable profile at all; the caller reports it.
+            }
+            process.exit(groups.includes(process.argv[1]) ? 0 : 1);
+        ' "$group"
+}
+
+# embed_provisioning_profile <bundle> <profile>
+#
+# Copies the profile where the kernel looks for it, before the bundle is signed.
+#
+# Passing a profile to codesign alone authorises nothing: the entitlement a
+# profile backs is checked against the copy inside the bundle, so a profile that
+# is named but not embedded reads as no profile at all, and the group claim is
+# then refused at exec.
+embed_provisioning_profile() {
+    local bundle="$1" profile="${2:-}"
+    [ -n "$profile" ] && [ -f "$profile" ] || return 0
+    cp "$profile" "$bundle/Contents/embedded.provisionprofile"
+}
+
+# prepare_entitlements <source-plist> <dest-plist> [team-id] [profile]
 #
 # Writes a copy of the entitlements with the <TEAM_ID> placeholder resolved.
 #
@@ -175,13 +241,21 @@ stamp_bundle_version() {
 # With no team ID the App Group entitlement is dropped rather than left dangling.
 # An App Group identifier is prefixed with the team ID, and an ad-hoc signature
 # carries none, so a bundle claiming the group is rejected and fails to launch.
+#
+# The keychain access group goes further and needs a provisioning profile as
+# well, so it is dropped whenever there is no profile to embed, team ID or not.
+# App Groups need no profile, which is the whole reason the two differ here.
 prepare_entitlements() {
-    local src="$1" dst="$2" team="${3:-}"
+    local src="$1" dst="$2" team="${3:-}" profile="${4:-}"
     mkdir -p "$(dirname "$dst")"
     if [ -n "$team" ]; then
         sed "s/<TEAM_ID>/$team/g" "$src" >"$dst"
     else
         sed '/<key>com.apple.security.application-groups<\/key>/,/<\/array>/d' "$src" >"$dst"
+    fi
+    if [ -z "$profile" ]; then
+        sed '/<key>keychain-access-groups<\/key>/,/<\/array>/d' "$dst" >"$dst.stripped"
+        mv "$dst.stripped" "$dst"
     fi
 }
 

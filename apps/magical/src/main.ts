@@ -29,7 +29,13 @@ import {
   WindowRebuilder,
   findAccountByIdOrEmail,
 } from '@magic-apps/core';
-import { closeNativeLog, localCacheKey, setSettingsEventHandler } from './native-addon.js';
+import {
+  closeNativeLog,
+  localCacheKey,
+  localCacheSharedKey,
+  localCacheSharedKeyAvailable,
+  setSettingsEventHandler,
+} from './native-addon.js';
 import { AccountsManager, calendarPreloadPath } from './accounts-manager.js';
 import { loadSettings, saveSetting, type MagicalSettings } from './settings-store.js';
 import { buildWidgetCache, writeWidgetCache } from './widget-cache.js';
@@ -218,9 +224,17 @@ async function enforcePrereleaseBuildExpiry(): Promise<boolean> {
 // Before the first read of settings, the event cache or the alert record. The key
 // comes from the login keychain, which only a signed build can reach, so an
 // unpackaged one keeps reading and writing plaintext.
+//
+// `widget-cache.json` is the one file the widget extension reads, so it needs a
+// key the extension also reaches, and that is a keychain access group. macOS
+// authorises a group only on a bundle embedding an Apple-issued provisioning
+// profile, so a build without one reports no group here and the snapshot is
+// written plaintext rather than sealed under a key nothing else can open.
 configureSecretFiles({
   isPackaged: app.isPackaged,
   fetchKey: localCacheKey,
+  hasSharedKeychainAccess: localCacheSharedKeyAvailable(),
+  fetchSharedKey: localCacheSharedKey,
   logger: createLogger('SecretFile'),
 });
 

@@ -148,11 +148,58 @@ fi
 # convention and hands it to the signer, and an unresolved <TEAM_ID> there is
 # not even well-formed XML. Keeping the template off the discovered path means
 # a half-resolved file can never reach codesign.
+#
+# The keychain access group the widget snapshot's key lives in is a different
+# case from the App Group: macOS honours it only when the bundle embeds an
+# Apple-issued provisioning profile, so the claim is dropped when there is no
+# profile to embed. The app then writes that one file plaintext, which is what
+# keeps a build without an Apple Developer account working.
+APP_BUNDLE_ID="$(node -p "require('$APP_DIR/electron-builder.json').appId")"
+# `node -p` prints the string `undefined` for a config with no appId, which would
+# then look for a profile named `undefined.provisionprofile` and find nothing.
+case "$APP_BUNDLE_ID" in
+    undefined | '')
+        die "$APP_DIR/electron-builder.json names no appId, so no provisioning profile can be looked up."
+        ;;
+esac
+APP_PROFILE="$(resolve_provisioning_profile "$APP_DIR" "$APP_BUNDLE_ID")"
 if [ -f "$APP_DIR/build/entitlements.mac.plist.in" ]; then
     prepare_entitlements \
         "$APP_DIR/build/entitlements.mac.plist.in" \
         "$APP_DIR/build/.generated/entitlements.mac.plist" \
-        "$TEAM_ID"
+        "$TEAM_ID" \
+        "$APP_PROFILE"
+
+    # A profile that does not list the group leaves the app claiming something
+    # the signature cannot back, and macOS kills that at exec. The group is read
+    # back out of the entitlements just generated rather than restated here, so
+    # the two cannot disagree.
+    if [ -n "$APP_PROFILE" ]; then
+        APP_KEYCHAIN_GROUP="$(plutil -extract keychain-access-groups.0 raw \
+            "$APP_DIR/build/.generated/entitlements.mac.plist")"
+        profile_authorises_group "$APP_PROFILE" "$APP_KEYCHAIN_GROUP" ||
+            die "$(basename "$APP_PROFILE") does not authorise $APP_KEYCHAIN_GROUP. Turn on Keychain Sharing for that group on the App ID, then download the profile again. A profile listing only a wildcard group is not enough."
+    fi
+fi
+
+# electron-builder embeds the profile into Contents/embedded.provisionprofile
+# when it is given one, which has to happen before signing: the signature seals
+# the profile, and one added afterwards authorises nothing.
+#
+# A string rather than an array, because this script runs under bash 3.2 on a
+# stock Mac and an empty array expanded under `set -u` is an unbound variable
+# there. Same shape as IDENTITY_ARGS above, and empty splits to no arguments.
+PROFILE_ARGS=""
+if [ -n "$APP_PROFILE" ]; then
+    # Copied to a fixed path under the app root, which is what makes the argument
+    # below contain no space: it is expanded unquoted, so a repository path with
+    # one would otherwise split it into two arguments.
+    mkdir -p "$APP_DIR/build/.generated"
+    cp "$APP_PROFILE" "$APP_DIR/build/.generated/app.provisionprofile"
+    PROFILE_ARGS="-c.mac.provisioningProfile=build/.generated/app.provisionprofile"
+    step "Provisioning profile: $(basename "$APP_PROFILE")"
+else
+    echo "  No provisioning profile: the widget snapshot will be plaintext."
 fi
 
 # MARK: - Version
@@ -255,9 +302,9 @@ if [ "$DIST" = "1" ]; then
     # Every target in electron-builder.json, not just the unpacked directory:
     # the .dmg people download, the .zip electron-updater pulls, and the
     # .blockmap files that make an update a delta rather than a full download.
-    (cd "$APP_DIR" && npx electron-builder --mac $IDENTITY_ARGS "${VERSION_ARGS[@]}")
+    (cd "$APP_DIR" && npx electron-builder --mac $IDENTITY_ARGS "${VERSION_ARGS[@]}" $PROFILE_ARGS)
 else
-    (cd "$APP_DIR" && npx electron-builder --mac --dir $IDENTITY_ARGS "${VERSION_ARGS[@]}")
+    (cd "$APP_DIR" && npx electron-builder --mac --dir $IDENTITY_ARGS "${VERSION_ARGS[@]}" $PROFILE_ARGS)
 fi
 
 BUILT_APP="$(find "$APP_DIR/release" -maxdepth 2 -name 'Magical.app' -print -quit)"
@@ -295,6 +342,29 @@ for rel in "${BUNDLED[@]}"; do
 done
 if [ "$missing" = "1" ]; then
     die "Magical.app is missing artefacts electron-builder.json says it bundles."
+fi
+
+# A keychain access group is authorised by the profile inside the bundle, so a
+# profile that was resolved but did not land leaves the app claiming a group
+# nothing backs. macOS kills that at exec, which reads as an app that will not
+# launch at all, so it is caught here instead.
+if [ -n "$APP_PROFILE" ]; then
+    if [ -f "$BUILT_APP/Contents/embedded.provisionprofile" ]; then
+        echo "  ✓ Contents/embedded.provisionprofile"
+    else
+        die "A provisioning profile was resolved but electron-builder did not embed it in Magical.app."
+    fi
+fi
+
+# The app seals widget-cache.json when its own entitlements carry the keychain
+# group, and the widget extension opens it only when its own do. A profile for
+# the app without one for the extension therefore seals a file nothing can read,
+# and that surfaces as a widget stuck on its placeholder with no error anywhere.
+# Both bundles are in the packaged app by now, so the pair is checked here.
+WIDGET_APPEX="$BUILT_APP/Contents/PlugIns/MagicalWidgets.appex"
+if [ -n "$APP_PROFILE" ] && [ ! -f "$WIDGET_APPEX/Contents/embedded.provisionprofile" ]; then
+    WIDGET_BUNDLE_ID="$(plutil -extract CFBundleIdentifier raw "$WIDGET_APPEX/Contents/Info.plist")"
+    die "Magical.app has a provisioning profile and $WIDGET_BUNDLE_ID has none, so the app would seal the widget snapshot under a key the widget cannot open. Add apps/magical/build/profiles/$WIDGET_BUNDLE_ID.provisionprofile and rebuild."
 fi
 
 # MARK: - Install

@@ -30,5 +30,17 @@
     <array>
         <string><TEAM_ID>.group.com.alexhaslam.magical</string>
     </array>
+    <!--
+      The group the key sealing widget-cache.json lives in, so that the widget
+      extension opens the same item. Unlike the App Group above, this one is
+      only honoured when the bundle also embeds an Apple-issued provisioning
+      profile, which is why build-app.sh drops it when there is no profile to
+      embed: an unauthorised claim gets the app killed at exec rather than
+      degraded. See docs/shared/sessions-and-security.md.
+    -->
+    <key>keychain-access-groups</key>
+    <array>
+        <string><TEAM_ID>.com.alexhaslam.magical.widgetcache</string>
+    </array>
 </dict>
 </plist>

@@ -55,6 +55,10 @@ apps/*/swift/build/
 # Entitlements generated at build time with the local team ID substituted in
 apps/*/build/.generated/
 
+# Provisioning profiles are issued by Apple to one team, so every machine
+# supplies its own. See docs/shared/building-and-signing.md.
+apps/*/build/profiles/
+
 # Built by tools/shots; the .webp it produces is what the website ships.
 tools/shots/.build/
 website/src/assets/shot-*-magical.png

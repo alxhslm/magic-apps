@@ -1,6 +1,6 @@
+@testable import AppSecretFile
 import CryptoKit
 import Foundation
-@testable import MagicalSwift
 import Testing
 
 /// Every format test takes an explicit key, so none of them touches the
@@ -121,6 +121,60 @@ private func temporaryFile(named name: String) -> URL {
 
     let mode = try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? NSNumber
     #expect(mode?.intValue == 0o600)
+}
+
+/// The widget snapshot on a build with no keychain access group: the app writes
+/// it plaintext, and reading that must ask for no key at all. Every build
+/// without a provisioning profile takes this path, so it is the one that keeps
+/// the widget working on a machine with no Apple Developer account.
+@Test func aPlaintextSnapshotReadsWithoutAKey() throws {
+    let url = temporaryFile(named: "widget-cache.json")
+    let plaintext = Data(#"{"totalUnread":3}"#.utf8)
+    try plaintext.write(to: url)
+
+    // No item, because a test binary carries no access group; a plaintext file
+    // has to be returned before a key is ever asked for.
+    #expect(try SecretFile.read(at: url, item: nil) == plaintext)
+}
+
+/// A sealed snapshot with no item to open it is a refusal, not a plaintext read.
+@Test func aSealedSnapshotWithNoItemIsUnreadable() throws {
+    let url = temporaryFile(named: "widget-cache.json")
+    try SecretFile.write(Data("{}".utf8), to: url, key: { testKey })
+
+    #expect(throws: SecretFileError.keyUnavailable(errSecMissingEntitlement)) {
+        try SecretFile.read(at: url, item: nil)
+    }
+}
+
+/// An item with no access group names no group and stays out of the data
+/// protection keychain, which is what keeps every file already sealed under it
+/// readable.
+@Test func anAppItemNamesNoAccessGroup() {
+    let query = CacheKeyItem(service: "com.example.localcache").query
+
+    #expect(query[kSecAttrAccessGroup as String] == nil)
+    #expect(query[kSecUseDataProtectionKeychain as String] == nil)
+    #expect(query[kSecAttrService as String] as? String == "com.example.localcache")
+    #expect(query[kSecAttrAccount as String] as? String == "v1")
+}
+
+/// A shared item asks for the group and the data protection keychain, which is
+/// the only keychain on macOS that has a notion of a group.
+@Test func aSharedItemAsksForTheGroup() {
+    let item = CacheKeyItem(service: "com.example.widgetcache", accessGroup: "TEAM.example")
+    let query = item.query
+
+    #expect(query[kSecAttrAccessGroup as String] as? String == "TEAM.example")
+    #expect(query[kSecUseDataProtectionKeychain as String] as? Bool == true)
+}
+
+/// A build with no group has no shared item at all, so the caller reads the file
+/// without a key rather than inventing a login-keychain item for it.
+@Test func aSharedItemNeedsAGroup() {
+    // A test binary carries no keychain-access-groups entitlement.
+    #expect(CacheKey.accessGroup() == nil)
+    #expect(CacheKeyItem.shared(service: "com.example.widgetcache") == nil)
 }
 
 /// The additional data is the basename, so the same file reached by a longer
