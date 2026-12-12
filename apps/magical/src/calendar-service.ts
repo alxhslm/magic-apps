@@ -2080,7 +2080,9 @@ export class CalendarService {
       this.getAccounts().find((a) => a.id === this.activeAccountId) ?? this.getAccounts()[0];
     // An `eid` names the calendar's owner, so a link carrying no account still belongs to
     // one. Without it a `googlecalendar://` link lands on whichever account is active.
-    const owner = target.eid ? accountForEid(target.eid, this.getAccounts()) : undefined;
+    const owner = target.eid
+      ? accountForEid(target.eid, this.getAccounts(), this.activeAccountId)
+      : undefined;
     const account = findAccountByIdOrEmail(this.getAccounts(), target.accountId) ?? owner ?? active;
     if (!account) {
       log.warn(`No account to follow a link for; wanted ${target.accountId}`);

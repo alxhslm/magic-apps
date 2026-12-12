@@ -508,10 +508,36 @@ describe('accountForEid', () => {
     expect(accountForEid(eidFor('zzz999yyy888xxx777w@'), accounts)?.id).toBe('personal');
   });
 
-  it('resolves nothing when the same calendar is in more than one account', () => {
-    // Birthdays, Tasks and each locale's holidays carry one id in every account, so the
-    // prefix cannot say which account the link meant.
-    expect(accountForEid(eidFor('en.uk#holiday@group.v.cal'), accounts)).toBe(undefined);
+  it('answers from the addresses before the calendars, which both accounts list', () => {
+    // A primary calendar's id is the account's own address, and both accounts can list that
+    // calendar, so the address is the only field that separates them.
+    const shared = [
+      { id: 'work', email: 'me@work.com', calendarIds: ['me@work.com', 'me@personal.com'] },
+      { id: 'personal', email: 'me@personal.com', calendarIds: ['me@personal.com'] },
+    ];
+    expect(accountForEid(eidFor('me@personal.c'), shared)?.id).toBe('personal');
+    expect(accountForEid(eidFor('me@personal.c'), shared, 'work')?.id).toBe('personal');
+  });
+
+  it('uses the account on screen when a shared calendar is in more than one', () => {
+    // The same calendar in two accounts is one calendar, so either can open the event and
+    // the one on screen is the least surprising.
+    expect(accountForEid(eidFor('en.uk#holiday@group.v.cal'), accounts, 'personal')?.id).toBe(
+      'personal',
+    );
+    expect(accountForEid(eidFor('en.uk#holiday@group.v.cal'), accounts, 'work')?.id).toBe('work');
+  });
+
+  it('asks when a shared calendar is in no account that is on screen', () => {
+    const third = {
+      id: 'other',
+      email: 'me@other.com',
+      calendarIds: ['en.uk#holiday@group.v.cal'],
+    };
+    expect(
+      accountForEid(eidFor('en.uk#holiday@group.v.cal'), [...accounts, third], 'other')?.id,
+    ).toBe('other');
+    expect(accountForEid(eidFor('en.uk#holiday@group.v.cal'), accounts, 'third')).toBe(undefined);
   });
 
   it('resolves nothing for a calendar no account owns', () => {

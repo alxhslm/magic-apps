@@ -160,11 +160,17 @@ function calendarIdsOf(account: EidAccount): string[] {
  *
  * The field is matched against the calendars rather than against addresses, because only a
  * primary calendar's id looks like one. Google truncates it too, so it is a prefix: 27
- * characters of a 52-character calendar id, 12 of a 22-character one. A prefix that
- * reaches calendars in more than one account names none of them, which is what Birthdays,
- * Tasks and each locale's holidays do, because every account carries the same id.
+ * characters of a 52-character calendar id, 12 of a 22-character one.
+ *
+ * A calendar shared between two accounts appears in both, and either account can open an
+ * event on it, so the one on screen answers. When it is not one of them, and more than one
+ * account carries the calendar, the link names none of them and the caller asks.
  */
-export function accountForEid<T extends EidAccount>(eid: string, accounts: T[]): T | undefined {
+export function accountForEid<T extends EidAccount>(
+  eid: string,
+  accounts: T[],
+  activeAccountId?: string,
+): T | undefined {
   const parts = decodeEid(eid);
   if (!parts) return undefined;
 
@@ -177,6 +183,15 @@ export function accountForEid<T extends EidAccount>(eid: string, accounts: T[]):
 
   const prefix = parts.calendarId.trim().toLowerCase();
   if (!prefix) return undefined;
+
+  // A primary calendar's id is the account's own address, and the field is a prefix of it,
+  // so the addresses answer first: they differ between accounts, where the calendar lists
+  // do not, because an account that can see another's calendar lists it too.
+  const byEmail = accounts.filter((account) =>
+    account.email?.trim().toLowerCase().startsWith(prefix),
+  );
+  if (byEmail.length === 1) return byEmail[0];
+
   const owners = new Set(
     accounts
       .filter((account) =>
@@ -184,7 +199,9 @@ export function accountForEid<T extends EidAccount>(eid: string, accounts: T[]):
       )
       .map((account) => account.id),
   );
-  return owners.size === 1 ? accounts.find((account) => owners.has(account.id)) : undefined;
+  if (owners.size === 0) return undefined;
+  const owner = owners.size === 1 ? [...owners][0] : activeAccountId;
+  return owner && owners.has(owner) ? accounts.find((account) => account.id === owner) : undefined;
 }
 
 /**
