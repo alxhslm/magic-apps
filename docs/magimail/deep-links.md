@@ -73,9 +73,6 @@ Activates email composition:
 - **A link carrying fields composes in the pop-out, whatever `popout` says.** In-window compose is
   Gmail's own box and opens empty; nothing fills it from a link. So `to`, `cc`, `bcc`, `su` or `body`
   wins over `popout=0`, which is logged and ignored rather than costing the draft.
-- The pop-out composes from the account that was named or picked, not from the one on screen. A switch
-  to another account waits while a thread is loading, so the account on screen can still be the
-  previous one.
 - Web mailto templates (`mail.google.com/mail/?extsrc=mailto&url=mailto:...`) unpack automatically into pre-filled compose fields (`to`, `subject`, `body`, `cc`, `bcc`).
 
 ### Query permalinks (`?th=...`)

@@ -105,9 +105,11 @@ shown to the user. Dropping it is also what keeps the link from being loaded as 
 inside a signed-in view.
 
 Google owns these shapes and can change them without telling us. The conversion lives in one
-function, so a link that stops working points at Google's page rather than at our routes. A link on
-either scheme clicked inside one of our apps leaves through `openExternalUrl` to the system handler,
-which is the same app, so it comes back converted.
+function, so a link that stops working points at Google's page rather than at our routes.
+
+A link on either scheme clicked inside one of our apps leaves through `openExternalUrl` to the
+system handler. That handler is the same app, so the link arrives back as a `magimail://` or
+`magical://` one.
 
 ## Outbound links
 

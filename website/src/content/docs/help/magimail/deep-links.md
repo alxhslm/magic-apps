@@ -11,7 +11,7 @@ Magimail registers the native macOS `magimail://` URL scheme, allowing you to tr
 
 ## Gmail links
 
-Magimail supports the same `googlegmail://` scheme used by the Gmail iOS app. These URLs work both on iOS and on your Mac, so they are the best ones to use for sharing.
+Magimail supports the same `googlegmail://` scheme used by the Gmail iOS app.
 
 | What it does        | `googlegmail://` link                             |
 | :------------------ | :------------------------------------------------ |
@@ -24,8 +24,6 @@ Every one of them takes `account=<email>` to name the account, and ignores any o
 ## Magimail links
 
 Magimail also supports its own more powerful `magimail://` scheme, which only works on the Mac. That makes it more useful for automation and power users.
-
-These are the routes. The four routes with a `googlegmail://` equivalent are in the table above.
 
 | URL Pattern                  | Parameters                                           | Description                                                                                     |
 | :--------------------------- | :--------------------------------------------------- | :---------------------------------------------------------------------------------------------- |

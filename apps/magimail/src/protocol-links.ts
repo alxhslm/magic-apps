@@ -19,10 +19,8 @@ export const GOOGLE_GMAIL_PROTOCOL = 'googlegmail';
 /**
  * An incoming link as the `magimail://` link that opens the same thing.
  *
- * The rest of the app reads our own routes, so a `googlegmail://` link is converted here before
- * anything else looks at it. Every other URL passes through untouched. A Google link that maps
- * to no route is dropped and logged, since the alternative is handing an unknown route into a
- * signed-in view.
+ * A `googlegmail://` link is converted to our own route, and every other URL passes through.
+ * Invalid links are dropped.
  */
 export function incomingLink(rawUrl: string): string {
   const mapped = googleSchemeDeepLink(rawUrl);

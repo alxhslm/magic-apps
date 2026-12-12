@@ -11,16 +11,20 @@ Magical registers the native macOS `magical://` URL scheme, allowing you to trig
 
 ## Google Calendar links
 
-Magical supports the same `googlecalendar://` scheme used by the Google Calendar iOS app. These URLs work both on iOS and on your Mac, so they are the best ones to use for sharing.
+Magical supports the same `googlecalendar://` scheme used by the Google Calendar iOS app.
 
 | What it does             | `googlecalendar://` link                               |
 | :----------------------- | :----------------------------------------------------- |
 | Open a day               | `googlecalendar://r/day/2026/11/5`                     |
+| Open a week              | `googlecalendar://r/week/2026/11/5`                    |
+| Open a month             | `googlecalendar://r/month/2026/11`                     |
+| Open a year              | `googlecalendar://r/year/2026`                         |
+| Open the agenda          | `googlecalendar://r/agenda/2026/11/5`                  |
 | Open an event            | `googlecalendar://event?eid=<eid>`                     |
 | Create a prefilled event | `googlecalendar://render?action=TEMPLATE&text=&dates=` |
 | Open Magical             | `googlecalendar://`                                    |
 
-An `eid` is the event, and a link that carries one opens it whichever view the path names. `week` and `agenda` work in place of `day` and open that day. `account=<email>` is honoured, and any other parameter is ignored.
+An `eid` is the event, and a link that carries one opens it whichever view the path names. `week`, `month`, `year` and `agenda` open the day the path names, because Magical has no view-mode routes. `account=<email>` is honoured, and any other parameter is ignored.
 
 ## Magical links
 
