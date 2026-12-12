@@ -92,13 +92,31 @@ A worktree cannot launch until the native artefacts exist, and the failure does 
 an unhandled `Not found: tried …` rejection from `attachNativeToolbar` aborts account
 initialisation, so the window opens with no Gmail view and no CDP page target ever appears.
 
+A worktree created by paseo runs this for you. `paseo.json` declares the setup in
+`worktree.setup`, and paseo runs it when the workspace is created and allowed:
+
 ```bash
-pnpm install
+pnpm install --frozen-lockfile
 pnpm --filter @magic-apps/core run build   # else: "Cannot find module '@magic-apps/core'"
+node tools/copy-native-artefacts.mjs       # the N-API addon, the dylib and the String Catalog
+```
+
+`copy-native-artefacts.mjs` copies the compiled artefacts from the source checkout, which is the
+slow part, and skips the rest. It copies only what is expensive and independent of this worktree:
+the addon, the dylib and the compiled String Catalog. The `.appex` extensions and the JS bundles are
+left to the build, because a stale one makes a bundle look like it carries a change it does not.
+
+It refuses rather than guesses. The copied binary was compiled from the Swift and C++ sources at
+one commit, so the script compares those sources between the source checkout and this worktree and
+copies nothing when they differ, naming the files that differ. A stale addon links against headers
+the worktree no longer has, and the symptom is a crash rather than a build error.
+
+Doing it by hand, or on a branch that changes native sources:
+
+```bash
 pnpm --filter magimail run build:native  # N-API addon and libMagimailNative.dylib
 ```
 
-`build:native` is the slow one. Copying
-`apps/magimail/native/build/Release/magimail_addon.node` and
-`apps/magimail/native/.build/release/libMagimailNative.dylib` from another worktree on the same
-machine works and takes a second.
+`build:native` is the slow one: a cold `node-gyp` plus the Swift package build, several minutes per
+app. It is also what a branch touching `apps/*/native` or `apps/*/swift` needs, because the setup
+script correctly declines to copy.

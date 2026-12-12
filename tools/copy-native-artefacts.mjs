@@ -17,7 +17,6 @@
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 
 const APPS = ['magimail', 'magical'];
@@ -92,7 +91,10 @@ function isTrustworthy(source, worktree) {
     return { ok: false, why: `cannot compare ${sourceHead} with ${head}` };
   }
 
-  return { ok: true, why: `native sources identical between ${sourceHead.slice(0, 8)} and ${head.slice(0, 8)}` };
+  return {
+    ok: true,
+    why: `native sources identical between ${sourceHead.slice(0, 8)} and ${head.slice(0, 8)}`,
+  };
 }
 
 function countFiles(dir) {
@@ -118,7 +120,9 @@ function main() {
   const trust = isTrustworthy(source, worktree);
   if (!trust.ok) {
     console.log(`[native-artefacts] not copying: ${trust.why}`);
-    console.log('[native-artefacts] first launch will need a full build (see docs/developer-guidelines/debugging.md)');
+    console.log(
+      '[native-artefacts] first launch will need a full build (see docs/developer-guidelines/debugging.md)',
+    );
     return;
   }
   console.log(`[native-artefacts] ${trust.why}`);

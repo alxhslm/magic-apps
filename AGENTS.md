@@ -14,6 +14,11 @@ Before designing or modifying code, read the authoritative documentation in `doc
 [`docs/README.md`](docs/README.md); it lists every document and says where a change gets written
 down.
 
+Repo-wide review gates live in [`.agents/agents/repo-reviewer.md`](.agents/agents/repo-reviewer.md), a
+subagent definition that carries what CI cannot check: docs matching the code, the privacy gate, the
+comment and prose rules, and `packages/core` staying free of DOM. Launch it by name for a review of
+any branch here.
+
 **Add to this file only when the docs do not own it.** AGENTS.md is in context in every session, so
 a fact repeated here is a second copy that drifts. Scope-specific guidance belongs in
 `.agents/rules/`, a deep procedure in a skill, and the fact itself in `docs/`. A Magical spec is
