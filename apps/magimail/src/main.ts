@@ -28,6 +28,8 @@ import {
   openWindowForAction,
   resolveUserDataPath,
   WEBSITE_URL,
+  deepLinkFailureReport,
+  showDeepLinkFailureDialog,
   type AccountConfig,
   type WindowActionTarget,
   viewIsAlive,
@@ -58,6 +60,7 @@ import {
   MAGIMAIL_PROTOCOL,
   accountIdFromLink,
   composePopoutPlan,
+  DEEP_LINK_FAILURE_KEYS,
   incomingLink,
   initialThreadFromLink,
   isAllowedGmailNavigationUrl,
@@ -658,7 +661,6 @@ function threadTriageFromLink(
   }
 }
 
-/** Dispatches incoming mailto: or magimail:// protocol URLs to the appropriate handler. */
 /** Gmail's own mailbox fragments, as the deep-link host that names each one. */
 export const MAILBOX_ROUTES: Record<string, string> = {
   inbox: '#inbox',
@@ -671,6 +673,43 @@ export const MAILBOX_ROUTES: Record<string, string> = {
   all: '#all',
   important: '#imp',
 };
+
+/** Every hostname `magimail://` answers. */
+const LINK_ROUTES: ReadonlySet<string> = new Set([
+  'open',
+  'navigate',
+  'label',
+  'category',
+  'search',
+  'compose',
+  'thread',
+  ...Object.keys(MAILBOX_ROUTES),
+]);
+
+/**
+ * The route a `magimail://` link names, or `undefined` when it names one this build does not
+ * serve, or serves but cannot act on. A `mailto:` is answered before this and returns undefined.
+ *
+ */
+export function servedLinkRoute(rawUrl: string): string | undefined {
+  try {
+    const url = new URL(rawUrl);
+    if (url.protocol !== `${MAGIMAIL_PROTOCOL}:`) return undefined;
+    if (!LINK_ROUTES.has(url.hostname)) return undefined;
+    // A `thread`, `label` or `category` route whose path is empty names nothing to open, so it
+    // is not a route here: the window is raised for a served route, and it must not come forward
+    // for one that is going to be dropped.
+    if (
+      (url.hostname === 'thread' || url.hostname === 'label' || url.hostname === 'category') &&
+      !url.pathname.replace(/^\//, '')
+    ) {
+      return undefined;
+    }
+    return url.hostname;
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * Resolves an automated Google Calendar source link (`extsrc=cal` / `plid=...`), prompting
@@ -732,6 +771,12 @@ export async function dispatchProtocolUrl(
 
   if (!url.startsWith(`${MAGIMAIL_PROTOCOL}://`)) return;
 
+  // Before anything is raised: a route this build does not serve must not bring the app forward.
+  if (!servedLinkRoute(url)) {
+    log.warn(`Ignoring a magimail:// link with no route this build serves: ${redactUrl(url)}`);
+    return;
+  }
+
   // Extension actions (widgets, share sheet) trigger deep links — sync extension logs
   // so any newly recorded diagnostics are folded into ~/Library/Logs/Magimail/. Every
   // `magimail://` route is an extension action, a triage link included.
@@ -742,7 +787,9 @@ export async function dispatchProtocolUrl(
   // land. Nothing about it needs the manager, so none is built for it.
   const triage = threadTriageFromLink(url);
   if (triage) {
-    void routeThreadAction(triage.accountId, triage.threadId, triage.action);
+    void routeThreadAction(triage.accountId, triage.threadId, triage.action).then((outcome) => {
+      if (outcome === 'failed') reportLinkFailure(url, triage.threadId, win);
+    });
     return;
   }
 
@@ -883,7 +930,7 @@ export async function dispatchProtocolUrl(
         }
         if (threadPopout?.value) {
           void activeManager.openThreadPopout(accountId, threadId).then((opened: boolean) => {
-            if (!opened) log.warn(`Could not open thread ${threadId} in a popout`);
+            if (!opened) reportLinkFailure(url, threadId, win);
           });
           return;
         }
@@ -894,17 +941,12 @@ export async function dispatchProtocolUrl(
         void activeManager
           .performThreadAction(accountId, threadId, action)
           .then((opened: boolean) => {
-            // The open drops in silence in several places (a dialog is up, Gmail was not
-            // showing, the view never woke), so the caller is told which thread failed
-            // rather than being left to work it out from a still inbox.
-            if (!opened) {
-              log.warn(`Could not open thread ${threadId} on ${accountId}; the link did nothing`);
-            }
+            // The open drops in silence when a dialog is up or Gmail is not showing.
+            if (!opened) reportLinkFailure(url, threadId, win);
           });
       } else if (threadId) {
-        log.warn(
-          `Ignoring magimail://thread link with unknown action: ${parsed.searchParams.get('action')}`,
-        );
+        // A thread with an action this build does not serve is still a named target.
+        reportLinkFailure(url, threadId, win);
       }
     }
   } catch (err) {
@@ -912,15 +954,26 @@ export async function dispatchProtocolUrl(
   }
 }
 
+/** Says a link that named a thread failed to open it, at the tier the rule picks. */
+function reportLinkFailure(rawUrl: string, threadId: string, win: BaseWindow | null): void {
+  // The id alone: the link itself carries a recipient or a search, and this file is written
+  // to disk and attached to bug reports.
+  log.warn(`Deep link could not open thread ${threadId}: ${redactUrl(rawUrl)}`);
+  if (deepLinkFailureReport('namedTargetFailed') !== 'dialog') return;
+  void showDeepLinkFailureDialog(win, DEEP_LINK_FAILURE_KEYS, threadId, uiString);
+}
+
 // macOS open-url event listener for mailto: and magimail:// links
 app.on('open-url', (event, url) => {
   event.preventDefault();
   log.info('open-url received:', redactUrl(url));
-  const link = incomingLink(url);
+  // Buffered raw, not converted: the dispatch converts, and converting here as well logs a
+  // dropped Google-scheme link twice. The cold launch reads this through `accountIdFromLink`,
+  // which converts for itself.
   if (app.isReady() && initialised) {
-    void dispatchProtocolUrl(link);
+    void dispatchProtocolUrl(url);
   } else {
-    pendingMailtoUrl = link;
+    pendingMailtoUrl = url;
   }
 });
 
@@ -1276,7 +1329,7 @@ if (!hasLock) {
     const protocolUrl = argv.find(isIncomingLinkArg);
     if (protocolUrl && initialised) {
       log.info('second-instance URL:', redactUrl(protocolUrl));
-      void dispatchProtocolUrl(incomingLink(protocolUrl));
+      void dispatchProtocolUrl(protocolUrl);
     }
     if (!mainWindow) mainWindow = createMainWindow();
     else {
@@ -1706,8 +1759,10 @@ if (!hasLock) {
     // window exists because `AccountsManager.initialize()` is what loads an account's
     // view, so the account the link names has to be known by then.
     const argvUrl = process.argv.find(isIncomingLinkArg);
-    const startupUrl = pendingMailtoUrl ?? (argvUrl ? incomingLink(argvUrl) : null);
-    const startupAccountId = startupUrl ? accountIdFromLink(startupUrl) : undefined;
+    // Held raw, because the dispatch converts and does the logging; the two readers below
+    // convert for themselves, since `accountIdFromLink` only understands our own scheme.
+    const startupUrl = pendingMailtoUrl ?? argvUrl ?? null;
+    const startupAccountId = startupUrl ? accountIdFromLink(incomingLink(startupUrl)) : undefined;
     if (startupUrl) {
       log.info(
         `Cold launch protocol URL detected: ${redactUrl(startupUrl)} ` +
@@ -1716,7 +1771,7 @@ if (!hasLock) {
     }
 
     mainWindow = createMainWindow(startupAccountId, {
-      initialThread: startupUrl ? initialThreadFromLink(startupUrl) : undefined,
+      initialThread: startupUrl ? initialThreadFromLink(incomingLink(startupUrl)) : undefined,
     });
 
     // 4b. Hold ⌥⌘C if the setting says so. After the window, because the

@@ -1,4 +1,9 @@
-import { findAccountByIdOrEmail, googleSchemeDeepLink, shortCalendarId } from '@magic-apps/core';
+import {
+  findAccountByIdOrEmail,
+  googleSchemeDeepLink,
+  shortCalendarId,
+  type DeepLinkFailureKeys,
+} from '@magic-apps/core';
 import { allDayLocalDate } from './all-day.js';
 import type { NormalizedCalendarEvent } from './calendar-decoder.js';
 import { type CalendarView, calendarViewFromLink } from './calendar-routes.js';
@@ -19,6 +24,20 @@ const log = createLogger('EventLinks');
  */
 
 export const MAGICAL_PROTOCOL = 'magical';
+
+/**
+ * The wording of the dialog a link earns when it named an event that would not open.
+ *
+ * `deepLinkFailureReport` in `@magic-apps/core` decides whether a failure earns it; this is only
+ * what the dialog says. It lives here rather than in `main.ts` so the catalogue test can reach it
+ * without booting the app.
+ */
+export const DEEP_LINK_FAILURE_KEYS: DeepLinkFailureKeys = {
+  title: 'dialog.deepLinkFailed.title',
+  message: 'dialog.deepLinkFailed.eventMessage',
+  detail: 'dialog.deepLinkFailed.eventDetail',
+  dismiss: 'dialog.ok',
+};
 
 /** Google Calendar's own scheme, which its iOS app declares and which a shared link carries. */
 export const GOOGLE_CALENDAR_PROTOCOL = 'googlecalendar';
@@ -168,6 +187,24 @@ export function decodeEid(eid: string): { eventId: string; calendarId: string } 
   const gap = decoded.indexOf(' ');
   if (gap < 0) return undefined;
   return { eventId: decoded.slice(0, gap), calendarId: decoded.slice(gap + 1) };
+}
+
+/**
+ * Whether an `eid` is one Google could have produced, rather than any base64url that decodes
+ * to a space.
+ *
+ * The second half is a calendar id, and every calendar id Google issues is an address, so a
+ * link whose calendar half is not one names no event. Checked before an `eid` is treated as
+ * naming something, because that is what decides whether a failure is worth a dialog, and a
+ * custom scheme is a surface any page can launch: without this, `eid=aGVsbG8gd29ybGQ` is
+ * enough to raise a dialog over whatever the user was doing. The charset check also stops a
+ * newline in a decoded id forging a log line.
+ */
+export function isWellFormedEid(eid: string): boolean {
+  const parts = decodeEid(eid);
+  if (!parts) return false;
+  if (!/^[A-Za-z0-9_-]+$/.test(parts.eventId)) return false;
+  return /^[^\s@]+@[^\s@]+$/.test(parts.calendarId);
 }
 
 /** An account, and the calendars it owns, as an `eid` names them. */

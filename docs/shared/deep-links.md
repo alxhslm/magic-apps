@@ -69,6 +69,31 @@ A triage that arrives with no window runs through `routeAcrossWindow`, `WindowRo
 `openWindowForAction`. The mechanism is in
 [`window-lifecycle.md`'s Routing an action across the window boundary](window-lifecycle.md#routing-an-action-across-the-window-boundary).
 
+## When a failed link shows a dialog and when it logs
+
+`deepLinkFailureReport` in `@magic-apps/core` chooses once, rather than at each call site:
+
+| Failure                                   | Result |
+| :---------------------------------------- | :----- |
+| Named a thread or event, and did not open | Dialog |
+| Named nothing the app can act on          | Log    |
+
+A dialog for the first row, because the user asked for something specific and got nothing, which is
+indistinguishable from the app being broken.
+
+A log line for a link that does not parse, names a route the build does not serve, or names an id the
+app could not have issued. Nothing there is something a user can act on.
+
+A link that routes successfully and then fails inside the page is not this rule's business. Gmail and
+Calendar render their own "not found" for an id they do not hold, so a second warning would repeat a
+message the user is already reading.
+
+Each app has one `reportLinkFailure` that the failures run through. An invalid `eid` names no event,
+so it logs.
+
+An internal caller reaches `openDeepLink` in-process, so no window appears for a failure it raises
+itself: the menu bar popover and the sidebar show the dialog and leave the app where it is.
+
 ## App-specific schemes
 
 - **Magimail**: [`../magimail/deep-links.md`](../magimail/deep-links.md) records the `magimail://` routes

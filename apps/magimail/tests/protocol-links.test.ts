@@ -35,7 +35,7 @@ import {
   isIncomingLinkArg,
   parsePopout,
 } from '../src/protocol-links.js';
-import { dispatchProtocolUrl, MAILBOX_ROUTES } from '../src/main.js';
+import { dispatchProtocolUrl, MAILBOX_ROUTES, servedLinkRoute } from '../src/main.js';
 import type { AccountsManager } from '../src/accounts-manager.js';
 
 describe('accountIdFromLink', () => {
@@ -168,6 +168,109 @@ describe('dispatchProtocolUrl', () => {
     );
   });
 
+  it('drops a link naming a route this build does not serve, before raising anything', async () => {
+    const mockAccountsManager = {
+      getAccounts: () => [{ id: 'work', partition: 'persist:work' }],
+      getActiveAccountId: () => 'work',
+      openInAccount: vi.fn(),
+    };
+    warnSpy.mockClear();
+
+    await dispatchProtocolUrl(
+      'magimail://settings?account=work',
+      mockAccountsManager as unknown as AccountsManager,
+      null,
+    );
+
+    // The route is logged rather than passed through, and nothing opened: the complaint in
+    // #239 is an app that came forward and then did nothing.
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('settings'));
+    expect(mockAccountsManager.openInAccount).not.toHaveBeenCalled();
+  });
+
+  it('shows a dialog for a thread that named something and did not open', async () => {
+    const { dialog } = await import('electron');
+    vi.mocked(dialog.showMessageBox).mockClear();
+    warnSpy.mockClear();
+    const mockAccountsManager = {
+      getAccounts: () => [{ id: 'work', partition: 'persist:work' }],
+      getActiveAccountId: () => 'work',
+      performThreadAction: vi.fn().mockResolvedValue(false),
+    };
+
+    await dispatchProtocolUrl(
+      'magimail://thread/1a1450dda5e47153?account=work',
+      mockAccountsManager as unknown as AccountsManager,
+      null,
+    );
+
+    // Logged as well as shown: the dialog is for the user, the line is for the bug report.
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('1a1450dda5e47153'));
+    await vi.waitFor(() => expect(dialog.showMessageBox).toHaveBeenCalled());
+    const [options] = vi.mocked(dialog.showMessageBox).mock.calls[0];
+    expect(options).toEqual(
+      expect.objectContaining({ type: 'warning', detail: expect.stringContaining('1a1450') }),
+    );
+  });
+
+  it('logs a link that named no route without showing a dialog', async () => {
+    const { dialog } = await import('electron');
+    vi.mocked(dialog.showMessageBox).mockClear();
+    warnSpy.mockClear();
+    const mockAccountsManager = { getAccounts: () => [], getActiveAccountId: () => undefined };
+
+    await dispatchProtocolUrl(
+      'magimail://settings',
+      mockAccountsManager as unknown as AccountsManager,
+      null,
+    );
+
+    expect(warnSpy).toHaveBeenCalled();
+    // Nothing the user could act on, and any page can launch a custom scheme.
+    expect(dialog.showMessageBox).not.toHaveBeenCalled();
+  });
+
+  it('drops a thread link that names no thread, before raising anything', async () => {
+    const mockAccountsManager = {
+      getAccounts: () => [{ id: 'work', partition: 'persist:work' }],
+      getActiveAccountId: () => 'work',
+      performThreadAction: vi.fn(),
+    };
+    warnSpy.mockClear();
+
+    // `magimail://thread` and `magimail://thread/` both leave the id empty: there is no thread
+    // to name, so nothing is raised and nothing is opened.
+    await dispatchProtocolUrl(
+      'magimail://thread/?account=work',
+      mockAccountsManager as unknown as AccountsManager,
+      null,
+    );
+
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('no route'));
+    expect(mockAccountsManager.performThreadAction).not.toHaveBeenCalled();
+  });
+
+  it('says a triage link failed rather than discarding the outcome', async () => {
+    // A triage that cannot land is the one failure the rule never allows to be silent, because
+    // the link named a thread and the press asked for something to happen.
+    const { dialog } = await import('electron');
+    vi.mocked(dialog.showMessageBox).mockClear();
+    const mockAccountsManager = {
+      getAccounts: () => [{ id: 'work', partition: 'persist:work' }],
+      getAccountIdForWebContentsId: () => 'work',
+      getMailboxSource: () => ({ triageThread: vi.fn().mockResolvedValue(false) }),
+      getActiveAccountId: () => 'work',
+    };
+
+    await dispatchProtocolUrl(
+      'magimail://thread/1a1450dda5e47153?account=work&action=archive',
+      mockAccountsManager as unknown as AccountsManager,
+      null,
+    );
+
+    await vi.waitFor(() => expect(dialog.showMessageBox).toHaveBeenCalled());
+  });
+
   it('composes in the account view when popout is 0', async () => {
     const mockAccountsManager = {
       switchAccount: vi.fn(),
@@ -294,6 +397,38 @@ describe('dispatchProtocolUrl', () => {
       expect(mockAccountsManager.triggerMailAction).toHaveBeenCalledWith('compose', 'work');
       expect(mockAccountsManager.triggerComposePopout).not.toHaveBeenCalled();
     }
+  });
+});
+
+describe('servedLinkRoute', () => {
+  it('answers for every route the dispatch serves', () => {
+    for (const route of Object.keys(MAILBOX_ROUTES)) {
+      expect(servedLinkRoute(`magimail://${route}`)).toBe(route);
+    }
+    for (const route of ['compose', 'search', 'navigate', 'open']) {
+      expect(servedLinkRoute(`magimail://${route}`)).toBe(route);
+    }
+    // The three that name their target in the path are answered with one, since a bare route
+    // of each kind is refused for naming nothing.
+    expect(servedLinkRoute('magimail://thread/18fa24b91ac051')).toBe('thread');
+    expect(servedLinkRoute('magimail://label/Work')).toBe('label');
+    expect(servedLinkRoute('magimail://category/social')).toBe('category');
+  });
+
+  it('answers for nothing else, including a bare scheme and another app’s link', () => {
+    expect(servedLinkRoute('magimail://settings')).toBeUndefined();
+    expect(servedLinkRoute('magimail://')).toBeUndefined();
+    // Served as a route, but it names nothing to open, so it is not one for this purpose: the
+    // window is raised only for a route that is going to do something.
+    expect(servedLinkRoute('magimail://thread')).toBeUndefined();
+    expect(servedLinkRoute('magimail://thread/')).toBeUndefined();
+    expect(servedLinkRoute('magimail://label/')).toBeUndefined();
+    expect(servedLinkRoute('magimail://category/')).toBeUndefined();
+    // Nested labels keep their slashes, so only a wholly empty path is refused.
+    expect(servedLinkRoute('magimail://label/Work/Projects')).toBe('label');
+    expect(servedLinkRoute('mailto:alex@corp.com')).toBeUndefined();
+    expect(servedLinkRoute('magical://event?eid=abc')).toBeUndefined();
+    expect(servedLinkRoute('not a url')).toBeUndefined();
   });
 });
 

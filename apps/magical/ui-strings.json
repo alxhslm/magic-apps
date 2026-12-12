@@ -43,6 +43,14 @@
     "dialog.eventAccount.title": { "en": "New Event" },
     "dialog.eventAccount.message": { "en": "Choose Account for Event" },
     "dialog.eventAccount.detail": { "en": "Select the calendar account to add this event to." },
+    "dialog.ok": { "en": "OK" },
+    "dialog.deepLinkFailed.title": { "en": "Event Not Found" },
+    "dialog.deepLinkFailed.eventMessage": {
+      "en": "This link names an event that could not be opened."
+    },
+    "dialog.deepLinkFailed.eventDetail": {
+      "en": "The event {target} was not found in this account, or the calendar view would not open it. The event may have been deleted, or the link may be for an account that is no longer signed in."
+    },
     "dialog.eventAccount.templateDetail": { "en": "Add event: {title}" },
     "dialog.openEventAccount.title": { "en": "Open Event" },
     "dialog.openEventAccount.message": { "en": "Choose Account for Event" },

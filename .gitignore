@@ -32,7 +32,9 @@ coverage/
 .claude/settings.local.json
 .claude/worktrees/
 .gemini/
-.pi/
+.pi/*
+# One shared agent definition, read by every harness that looks for one here.
+!.pi/agents
 
 # Environment
 .env
@@ -63,3 +65,6 @@ website/src/assets/shot-*-magical.png
 # The list itself must never be committed, or it leaks what it protects.
 .sensitive-terms
 .vitest/
+
+# Paseo workspace setup is per-machine, like the rest of .pi/.
+paseo.json

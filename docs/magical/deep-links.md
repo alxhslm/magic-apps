@@ -46,6 +46,12 @@ magical://event?account=work-account&eid=c3RhdHVzX21lZXRpbmc=&at=2026-10-12T10:0
   schedule draw no chips, so there the event is revealed by loading `/r/<mode>?eid=<eid>`; see
   [`actions.md`](actions.md#revealing-an-event).
 - An unknown action is rejected rather than silently opening the event.
+- **An event that will not open.** A link naming an event the account cannot place says so by the rule
+  in
+  [`../shared/deep-links.md`](../shared/deep-links.md#when-a-failed-link-shows-a-dialog-and-when-it-logs):
+  a warning dialog naming the event. A reveal that reached the day but not the panel is the same
+  failure. A day link is unaffected: it has somewhere to go.
+- **A route this build does not serve.** Logged and dropped without raising a window of its own.
 
 #### Which occurrence the `eid` names
 

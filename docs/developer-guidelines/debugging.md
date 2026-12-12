@@ -92,13 +92,42 @@ A worktree cannot launch until the native artefacts exist, and the failure does 
 an unhandled `Not found: tried …` rejection from `attachNativeToolbar` aborts account
 initialisation, so the window opens with no Gmail view and no CDP page target ever appears.
 
+A paseo worktree runs this for you, if `paseo.json` in the source checkout declares it. The file is
+gitignored, because which agent harness runs the setup is a per-machine choice, so a fresh checkout
+needs this once:
+
+```json
+{
+  "worktree": {
+    "setup": [
+      "pnpm install --frozen-lockfile",
+      "pnpm --filter @magic-apps/core run build",
+      "node tools/copy-native-artefacts.mjs"
+    ]
+  }
+}
+```
+
+The last line is the one that matters: `node tools/copy-native-artefacts.mjs`, which copies the
+addon, the dylib and the compiled String Catalog from the source checkout. Without it the worktree
+cannot launch either app. Doing the three by hand achieves the same thing.
+
+`copy-native-artefacts.mjs` copies the compiled artefacts from the source checkout, which is the
+slow part, and skips the rest. It copies only what is expensive and independent of this worktree:
+the addon, the dylib and the compiled String Catalog. The `.appex` extensions and the JS bundles are
+left to the build, because a stale one makes a bundle look like it carries a change it does not.
+
+It refuses rather than guesses. The copied binary was compiled from the Swift and C++ sources at
+one commit, so the script compares those sources between the source checkout and this worktree and
+copies nothing when they differ, naming the files that differ. A stale addon links against headers
+the worktree no longer has, and the symptom is a crash rather than a build error.
+
+Doing it by hand, or on a branch that changes native sources:
+
 ```bash
-pnpm install
-pnpm --filter @magic-apps/core run build   # else: "Cannot find module '@magic-apps/core'"
 pnpm --filter magimail run build:native  # N-API addon and libMagimailNative.dylib
 ```
 
-`build:native` is the slow one. Copying
-`apps/magimail/native/build/Release/magimail_addon.node` and
-`apps/magimail/native/.build/release/libMagimailNative.dylib` from another worktree on the same
-machine works and takes a second.
+`build:native` is the slow one: a cold `node-gyp` plus the Swift package build, several minutes per
+app. It is also what a branch touching `apps/*/native` or `apps/*/swift` needs, because the setup
+script correctly declines to copy.

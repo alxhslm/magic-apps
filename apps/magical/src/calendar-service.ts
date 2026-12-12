@@ -2,7 +2,13 @@ import { app, powerMonitor } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createLogger, redactUrl } from '@magic-apps/core/logger';
-import { readSecretFile, writeSecretFile, findAccountByIdOrEmail } from '@magic-apps/core';
+import {
+  readSecretFile,
+  writeSecretFile,
+  findAccountByIdOrEmail,
+  deepLinkFailureReport,
+  showDeepLinkFailureDialog,
+} from '@magic-apps/core';
 import { prepareNotifications } from '@magic-apps/core/notifications';
 
 import { collapseWorkingLocations } from './working-locations.js';
@@ -45,8 +51,10 @@ import { uiString } from './strings.js';
 import {
   accountForEid,
   buildEventLink,
+  DEEP_LINK_FAILURE_KEYS,
   decodeEid,
   eventEid,
+  isWellFormedEid,
   parseEventLink,
   resolveToCalendarUrl,
   resolveToEventEditUrl,
@@ -655,6 +663,11 @@ export class CalendarService {
     private ensureWindowForLink?: (accountId?: string) => void,
     /** Opens one event's editor in a window. Optional for tests. */
     private editEventInWindow?: (accountId: string, eid: string) => boolean,
+    /**
+     * The window a failure dialog attaches to, so it is a sheet rather than a floating box.
+     * Optional because a link can arrive before the window exists, and a test has none.
+     */
+    private linkFailureWindow?: () => import('electron').BaseWindow | null,
   ) {
     const persisted = this.loadState();
     this.notified = persisted.notified;
@@ -2067,9 +2080,7 @@ export class CalendarService {
   public openDeepLink(rawUrl: string): boolean {
     const target = parseEventLink(rawUrl);
     if (!target) {
-      // A link that parses to nothing does nothing, and silence here is indistinguishable
-      // from the app having missed the link entirely.
-      log.warn(`Ignoring a magical:// link that does not parse: ${redactUrl(rawUrl)}`);
+      this.reportLinkFailure(rawUrl);
       return false;
     }
 
@@ -2086,10 +2097,10 @@ export class CalendarService {
       : undefined;
     const account = findAccountByIdOrEmail(this.getAccounts(), target.accountId) ?? owner ?? active;
     if (!account) {
-      log.warn(`No account to follow a link for; wanted ${target.accountId}`);
+      // No accounts at all, which is a setup state rather than a link naming something.
+      this.reportLinkFailure(rawUrl);
       return false;
     }
-
     log.info(`Deep link ${target.action} on ${account.id}`);
     if (target.popoutRecognised === false) {
       log.warn('Ignoring an unknown popout value on a magical:// event link');
@@ -2099,11 +2110,7 @@ export class CalendarService {
       if (target.popout) {
         const opened = this.editEventInWindow?.(account.id, target.eid) ?? false;
         if (!opened) {
-          // The event id, not the whole `eid`: its second half is the calendar id, which on a
-          // primary calendar is the account's address.
-          log.warn(
-            `Deep link could not open the editor for ${decodeEid(target.eid)?.eventId ?? 'unresolved'} on ${account.id}`,
-          );
+          this.reportLinkFailure(rawUrl, target.eid);
           return false;
         }
         log.info(`Deep link edit on ${account.id}: opened in a window`);
@@ -2123,9 +2130,13 @@ export class CalendarService {
     // deleted event leaves the popover immediately instead of after the next poll.
     if (target.action !== 'reveal' && target.action !== 'edit' && target.eid) {
       const { eid, action } = target;
-      void this.actOnLinkedEvent(account.id, eid, action, target.date).then((outcome) =>
-        log.info(`Deep link ${action} on ${account.id}: ${outcome}`),
-      );
+      void this.actOnLinkedEvent(account.id, eid, action, target.date).then((outcome) => {
+        if (outcome === 'failed') {
+          this.reportLinkFailure(rawUrl, eid);
+          return;
+        }
+        log.info(`Deep link ${action} on ${account.id}: ${outcome}`);
+      });
       return true;
     }
 
@@ -2151,23 +2162,13 @@ export class CalendarService {
           return;
         }
 
-        // Everything below is the link not working. Said out loud with the outcome
-        // named, because from the outside they look identical -- the user pressed a
-        // banner and the event did not open -- and the outcome is what says which of
-        // the three it was.
         if (outcome === 'routed') {
-          log.warn(
-            `Deep link reached the day on ${account.id} but the event panel did not open (eid ${eid})`,
-          );
+          this.reportLinkFailure(rawUrl, eid);
           return;
         }
 
-        // Deliberately no fallback navigation. The only URL that names an event is the
-        // edit form, and dropping someone into an editor because a link failed is worse
-        // than the link failing; the day view they are already on is not worth a reload.
-        log.warn(
-          `Deep link could not reach the event on ${account.id} (${decodeEid(eid)?.eventId ?? 'unresolved'})`,
-        );
+        // No fallback navigation: the only URL naming an event is the edit form.
+        this.reportLinkFailure(rawUrl, eid);
       });
       return true;
     }
@@ -2181,9 +2182,7 @@ export class CalendarService {
     // fallback: a background delete that failed routes here with an `at`, and landing the
     // user on the day is how they find the event that is still there.
     if (target.eid && !at) {
-      log.warn(
-        `Deep link names an event ${account.id} cannot place (${decodeEid(target.eid)?.eventId ?? 'unresolved'}); not opening a day`,
-      );
+      this.reportLinkFailure(rawUrl, target.eid);
       return false;
     }
 
@@ -2191,6 +2190,34 @@ export class CalendarService {
     const index = this.getAccounts().indexOf(account);
     this.navigateAccount(account.id, resolveToCalendarUrl(target, index >= 0 ? index : 0));
     return true;
+  }
+
+  /**
+   * Says a link failed, at the tier the rule picks.
+   *
+   * One method rather than a warn or a dialog at each return, so a new failure is a call to
+   * this rather than another chance to pick a different tier.
+   */
+  private reportLinkFailure(rawUrl: string, eid?: string): void {
+    // The event id, never the whole `eid`: its second half is the calendar id, which on a
+    // primary calendar is the account's address, and this line is written to disk.
+    const named = eid && isWellFormedEid(eid) ? decodeEid(eid)?.eventId : undefined;
+    // An `eid` that is not one Google could have produced names no event, so there is nothing
+    // to tell the user: a name that exists and did not open is the failure worth interrupting
+    // for.
+    const failure = named ? 'namedTargetFailed' : 'unusable';
+    log.warn(
+      named
+        ? `Deep link could not open event ${named}: ${redactUrl(rawUrl)}`
+        : `Ignoring a magical:// link that names nothing: ${redactUrl(rawUrl)}`,
+    );
+    if (deepLinkFailureReport(failure) !== 'dialog') return;
+    void showDeepLinkFailureDialog(
+      this.linkFailureWindow?.() ?? null,
+      DEEP_LINK_FAILURE_KEYS,
+      named ?? rawUrl,
+      uiString,
+    );
   }
 
   // MARK: - Already-notified persistence
