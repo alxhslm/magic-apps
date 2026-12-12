@@ -28,8 +28,8 @@ export const MAGICAL_PROTOCOL = 'magical';
 /**
  * The wording of the dialog a link earns when it named an event that would not open.
  *
- * The tiers are chosen by `deepLinkFailureReport` in `@magic-apps/core`; this is only what
- * the dialog says. It lives here rather than in `main.ts` so the catalogue test can reach it
+ * `deepLinkFailureReport` in `@magic-apps/core` decides whether a failure earns it; this is only
+ * what the dialog says. It lives here rather than in `main.ts` so the catalogue test can reach it
  * without booting the app.
  */
 export const DEEP_LINK_FAILURE_KEYS: DeepLinkFailureKeys = {

@@ -1,39 +1,34 @@
 /**
  * What a failed deep link does about it: a dialog, or a line in the log.
  *
- * One rule for both apps, because it was chosen per call site and drifted. It turns on who
- * asked: a dialog only for a link that arrived from outside the app and named a thread or an
- * event it then could not open; a log line for everything else. `docs/shared/deep-links.md`
- * carries the reasoning and the call sites.
+ * A link that named a thread or an event and could not open it earns a dialog, because the user
+ * asked for something specific and got nothing, which is indistinguishable from a bug. Anything
+ * else is a log line: a link that named nothing tells the user nothing they can act on, and a
+ * custom URL scheme is a surface any page can launch.
+ *
+ * Who asked does not change the answer. A menu bar row and a link from a colleague both leave a
+ * user looking at an event that did not open, and macOS reports a link clicked inside our own page
+ * exactly as it reports one from Mail, so the origin is not knowable anyway.
+ *
+ * See `docs/shared/deep-links.md`.
  */
 
 import { dialog, type BaseWindow } from 'electron';
 import type { UiTranslator } from './ui-strings.js';
 
 /**
- * Who raised the failure.
- *
- * `external` is the `open-url` event, a launch or second-instance argv, a `mailto:`, a
- * `webcal:` from a browser, a double-clicked `.ics`. `internal` is the app itself: a menu bar
- * row, the sidebar, a banner, or a fallback after an action it took.
- */
-export type DeepLinkOrigin = 'external' | 'internal';
-
-/**
  * `unusable` names nothing specific: a link that does not parse, a route the build does not
- * serve, a parameter that cannot be acted on. `namedTargetFailed` named a thread or an event
- * the app knows how to open, and could not open it.
+ * serve, a parameter that cannot be acted on, an id that is not one the app could have issued.
+ * `namedTargetFailed` named a thread or an event the app knows how to open, and could not.
  */
 export type DeepLinkFailure = 'unusable' | 'namedTargetFailed';
 
-/** What the failure does about it: raise a dialog, or write one line and move on. */
+/** What the failure does about it. */
 export type DeepLinkFailureReport = 'dialog' | 'log';
 
-export function deepLinkFailureReport(
-  origin: DeepLinkOrigin,
-  failure: DeepLinkFailure,
-): DeepLinkFailureReport {
-  return origin === 'external' && failure === 'namedTargetFailed' ? 'dialog' : 'log';
+/** The tier for a failure. Only a named target that did not open interrupts the user. */
+export function deepLinkFailureReport(failure: DeepLinkFailure): DeepLinkFailureReport {
+  return failure === 'namedTargetFailed' ? 'dialog' : 'log';
 }
 
 /**

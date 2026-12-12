@@ -188,31 +188,7 @@ describe('dispatchProtocolUrl', () => {
     expect(mockAccountsManager.openInAccount).not.toHaveBeenCalled();
   });
 
-  it('leaves an outside link that named a thread it could not open to the rule', async () => {
-    // External origin, named target: the one pair that earns a dialog.
-    const { dialog } = await import('electron');
-    vi.mocked(dialog.showMessageBox).mockClear();
-    const mockAccountsManager = {
-      getAccounts: () => [{ id: 'work', partition: 'persist:work' }],
-      getActiveAccountId: () => 'work',
-      performThreadAction: vi.fn().mockResolvedValue(false),
-    };
-
-    await dispatchProtocolUrl(
-      'magimail://thread/1a1450dda5e47153?account=work',
-      mockAccountsManager as unknown as AccountsManager,
-      null,
-      'external',
-    );
-
-    await vi.waitFor(() => expect(dialog.showMessageBox).toHaveBeenCalled());
-    const [options] = vi.mocked(dialog.showMessageBox).mock.calls[0];
-    expect(options).toEqual(
-      expect.objectContaining({ type: 'warning', detail: expect.stringContaining('1a1450') }),
-    );
-  });
-
-  it('logs the same failure rather than showing a dialog when the app asked itself', async () => {
+  it('shows a dialog for a thread that named something and did not open', async () => {
     const { dialog } = await import('electron');
     vi.mocked(dialog.showMessageBox).mockClear();
     warnSpy.mockClear();
@@ -226,13 +202,31 @@ describe('dispatchProtocolUrl', () => {
       'magimail://thread/1a1450dda5e47153?account=work',
       mockAccountsManager as unknown as AccountsManager,
       null,
-      'internal',
     );
 
-    await vi.waitFor(() =>
-      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('1a1450dda5e47153')),
+    // Logged as well as shown: the dialog is for the user, the line is for the bug report.
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('1a1450dda5e47153'));
+    await vi.waitFor(() => expect(dialog.showMessageBox).toHaveBeenCalled());
+    const [options] = vi.mocked(dialog.showMessageBox).mock.calls[0];
+    expect(options).toEqual(
+      expect.objectContaining({ type: 'warning', detail: expect.stringContaining('1a1450') }),
     );
-    // The user is already looking at the surface that asked, so a dialog would be noise.
+  });
+
+  it('logs a link that named no route without showing a dialog', async () => {
+    const { dialog } = await import('electron');
+    vi.mocked(dialog.showMessageBox).mockClear();
+    warnSpy.mockClear();
+    const mockAccountsManager = { getAccounts: () => [], getActiveAccountId: () => undefined };
+
+    await dispatchProtocolUrl(
+      'magimail://settings',
+      mockAccountsManager as unknown as AccountsManager,
+      null,
+    );
+
+    expect(warnSpy).toHaveBeenCalled();
+    // Nothing the user could act on, and any page can launch a custom scheme.
     expect(dialog.showMessageBox).not.toHaveBeenCalled();
   });
 

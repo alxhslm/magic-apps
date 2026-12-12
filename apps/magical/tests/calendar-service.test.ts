@@ -288,7 +288,7 @@ describe('openDeepLink', () => {
     // account holds.
     const eid = Buffer.from('event123 calendar@example.com', 'utf8').toString('base64url');
 
-    expect(service.openDeepLink(`magical://event?account=acct&eid=${eid}`, 'external')).toBe(false);
+    expect(service.openDeepLink(`magical://event?account=acct&eid=${eid}`)).toBe(false);
 
     await vi.waitFor(() => expect(dialog.showMessageBox).toHaveBeenCalled());
     const [options] = vi.mocked(dialog.showMessageBox).mock.calls[0];
@@ -304,9 +304,7 @@ describe('openDeepLink', () => {
 
     // `UNKNOWN` is not base64url of `<eventId> <calendarId>`, so there is no target to tell
     // the user about; it is a link that named nothing.
-    expect(service.openDeepLink('magical://event?account=acct&eid=UNKNOWN', 'external')).toBe(
-      false,
-    );
+    expect(service.openDeepLink('magical://event?account=acct&eid=UNKNOWN')).toBe(false);
 
     expect(dialog.showMessageBox).not.toHaveBeenCalled();
   });
@@ -328,7 +326,7 @@ describe('openDeepLink', () => {
     const { service } = serviceWithReveal('revealed');
 
     expect(service.openDeepLink('magical://nonsense?eid=%')).toBe(false);
-    expect(service.openDeepLink('magical://nonsense?eid=%', 'external')).toBe(false);
+    expect(service.openDeepLink('magical://nonsense?eid=%')).toBe(false);
 
     // A link that names nothing has nothing to tell the user, and any page can launch one.
     expect(dialog.showMessageBox).not.toHaveBeenCalled();
@@ -340,10 +338,7 @@ describe('openDeepLink', () => {
     const { service } = serviceWithReveal('routed');
     const eid = Buffer.from('event123 calendar@example.com', 'utf8').toString('base64url');
 
-    service.openDeepLink(
-      `magical://event?account=acct&eid=${eid}&at=2026-09-15T09%3A00%3A00.000Z`,
-      'external',
-    );
+    service.openDeepLink(`magical://event?account=acct&eid=${eid}&at=2026-09-15T09%3A00%3A00.000Z`);
 
     await vi.waitFor(() => expect(dialog.showMessageBox).toHaveBeenCalled());
   });

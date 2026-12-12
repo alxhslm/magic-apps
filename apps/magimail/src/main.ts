@@ -31,7 +31,6 @@ import {
   deepLinkFailureReport,
   showDeepLinkFailureDialog,
   type AccountConfig,
-  type DeepLinkOrigin,
   type WindowActionTarget,
   viewIsAlive,
   WindowRebuilder,
@@ -756,7 +755,6 @@ export async function dispatchProtocolUrl(
   rawUrl: string,
   manager: AccountsManager | null | undefined = accountsManager,
   win: BaseWindow | null = mainWindow,
-  origin: DeepLinkOrigin = 'external',
 ): Promise<void> {
   // A link on Gmail's own scheme is read as the route that opens the same thing, so nothing
   // below has to know which scheme it arrived on.
@@ -790,7 +788,7 @@ export async function dispatchProtocolUrl(
   const triage = threadTriageFromLink(url);
   if (triage) {
     void routeThreadAction(triage.accountId, triage.threadId, triage.action).then((outcome) => {
-      if (outcome === 'failed') reportLinkFailure(url, triage.threadId, origin, win);
+      if (outcome === 'failed') reportLinkFailure(url, triage.threadId, win);
     });
     return;
   }
@@ -932,7 +930,7 @@ export async function dispatchProtocolUrl(
         }
         if (threadPopout?.value) {
           void activeManager.openThreadPopout(accountId, threadId).then((opened: boolean) => {
-            if (!opened) reportLinkFailure(url, threadId, origin, win);
+            if (!opened) reportLinkFailure(url, threadId, win);
           });
           return;
         }
@@ -944,11 +942,11 @@ export async function dispatchProtocolUrl(
           .performThreadAction(accountId, threadId, action)
           .then((opened: boolean) => {
             // The open drops in silence when a dialog is up or Gmail is not showing.
-            if (!opened) reportLinkFailure(url, threadId, origin, win);
+            if (!opened) reportLinkFailure(url, threadId, win);
           });
       } else if (threadId) {
         // A thread with an action this build does not serve is still a named target.
-        reportLinkFailure(url, threadId, origin, win);
+        reportLinkFailure(url, threadId, win);
       }
     }
   } catch (err) {
@@ -956,17 +954,12 @@ export async function dispatchProtocolUrl(
   }
 }
 
-/** Says a link that named a thread failed to open it, at the tier its origin earns. */
-function reportLinkFailure(
-  rawUrl: string,
-  threadId: string,
-  origin: DeepLinkOrigin,
-  win: BaseWindow | null,
-): void {
+/** Says a link that named a thread failed to open it, at the tier the rule picks. */
+function reportLinkFailure(rawUrl: string, threadId: string, win: BaseWindow | null): void {
   // The id alone: the link itself carries a recipient or a search, and this file is written
   // to disk and attached to bug reports.
   log.warn(`Deep link could not open thread ${threadId}: ${redactUrl(rawUrl)}`);
-  if (deepLinkFailureReport(origin, 'namedTargetFailed') !== 'dialog') return;
+  if (deepLinkFailureReport('namedTargetFailed') !== 'dialog') return;
   void showDeepLinkFailureDialog(win, DEEP_LINK_FAILURE_KEYS, threadId, uiString);
 }
 

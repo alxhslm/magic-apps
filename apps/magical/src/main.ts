@@ -933,8 +933,6 @@ function handleSettingsEvent(method: string, params: Record<string, unknown>): v
 /**
  * Routes a `magical://` link to the appropriate handler (search, widgets, or events/dates).
  *
- * Every caller here is a link that arrived from outside the app, which is what decides
- * whether a failure earns a dialog; `deepLinkFailureReport` holds that rule.
  */
 async function dispatchProtocolUrl(rawUrl: string): Promise<void> {
   // A link on Google Calendar's own scheme is read as the route that opens the same thing,
@@ -952,7 +950,7 @@ async function dispatchProtocolUrl(rawUrl: string): Promise<void> {
   if (matched) return;
   // A link that reached here from `open-url`, argv or a `webcal:` clicked elsewhere came from
   // outside the app, which is what decides whether a failure is worth a dialog.
-  calendarService?.openDeepLink(url, 'external');
+  calendarService?.openDeepLink(url);
 }
 
 /**
@@ -1081,7 +1079,7 @@ export async function routeIncomingLink(url: string, parsed: URL): Promise<boole
 
   if (!targetAccount) return false;
   parsed.searchParams.set('account', targetAccount.id);
-  calendarService?.openDeepLink(parsed.toString(), 'external');
+  calendarService?.openDeepLink(parsed.toString());
   return true;
 }
 

@@ -4,7 +4,6 @@ import {
   showDeepLinkFailureDialog,
   type DeepLinkFailure,
   type DeepLinkFailureKeys,
-  type DeepLinkOrigin,
 } from '../src/deep-link-failure.js';
 import type { UiTranslator } from '../src/ui-strings.js';
 
@@ -15,27 +14,21 @@ vi.mock('electron', async () => {
 
 const { BaseWindow, dialog } = await import('electron');
 
-const origins: DeepLinkOrigin[] = ['external', 'internal'];
 const failures: DeepLinkFailure[] = ['unusable', 'namedTargetFailed'];
 
 describe('deepLinkFailureReport', () => {
-  it('raises a dialog only for an outside link that named something', () => {
-    expect(deepLinkFailureReport('external', 'namedTargetFailed')).toBe('dialog');
+  it('raises a dialog for a named target that did not open', () => {
+    expect(deepLinkFailureReport('namedTargetFailed')).toBe('dialog');
   });
 
-  it('logs the other three, which is what keeps a stray link quiet', () => {
-    // A link that names nothing has nothing to tell the user, and any page can launch one.
-    expect(deepLinkFailureReport('external', 'unusable')).toBe('log');
-    // The user is already looking at the surface that asked.
-    expect(deepLinkFailureReport('internal', 'namedTargetFailed')).toBe('log');
-    expect(deepLinkFailureReport('internal', 'unusable')).toBe('log');
+  it('logs a link that named nothing, which is what keeps a stray one quiet', () => {
+    // Nothing to tell the user, and any page or mail client can launch a custom scheme.
+    expect(deepLinkFailureReport('unusable')).toBe('log');
   });
 
-  it('answers for every origin and failure, so a new one cannot fall through', () => {
-    for (const origin of origins) {
-      for (const failure of failures) {
-        expect(['dialog', 'log']).toContain(deepLinkFailureReport(origin, failure));
-      }
+  it('answers for every failure, so a new one cannot fall through', () => {
+    for (const failure of failures) {
+      expect(['dialog', 'log']).toContain(deepLinkFailureReport(failure));
     }
   });
 });

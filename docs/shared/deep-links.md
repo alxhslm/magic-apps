@@ -77,26 +77,23 @@ A triage that arrives with no window runs through `routeAcrossWindow`, `WindowRo
 
 `deepLinkFailureReport` in `@magic-apps/core` chooses once, rather than at each call site:
 
-| Origin            | Failure                               | Result                     |
-| :---------------- | :------------------------------------ | :------------------------- |
-| Outside the app   | Named a thread or event, did not open | Warning dialog             |
-| Outside the app   | Named nothing this build serves       | Logged, dropped, no window |
-| The app raised it | Any                                   | Logged                     |
+| Failure                                   | Result |
+| :---------------------------------------- | :----- |
+| Named a thread or event, and did not open | Dialog |
+| Named nothing the app can act on          | Log    |
 
-**Outside the app** is the `open-url` event, a launch or second-instance argv, a `mailto:`, a
-`webcal:` clicked in a browser, or a double-clicked `.ics`. **The app raised it** is the menu bar
-popover, the sidebar, a notification or toolbar action, or the app's own fallback after something it
-tried.
+A dialog for the first row, because the user asked for something specific and got nothing, which is
+indistinguishable from the app being broken.
 
-The dialog row exists because a link can arrive from a phone, a colleague or a web page, and a user
-who clicks one and sees nothing cannot tell a bug from a link that was never for them. When the link
-named a conversation or an event the app knows how to open, the app came forward and then did
-nothing, which is indistinguishable from being broken.
+A log line for the second, which covers a link that does not parse, a route the build does not
+serve, and an id the app could not have issued. Nothing there is something the user can act on, and
+a custom URL scheme is a public surface: any page or mail client can launch one, so a dialog would
+be a window any link generator could raise over the user's work.
 
-A link naming nothing is logged instead. A custom URL scheme is a public surface, so any page or mail
-client can launch one, and a dialog there would be a window any link generator could raise over the
-user's work; it is also not the clicker's failure to fix. An internal link logs because the user is
-already looking at the menu bar row, the sidebar or the banner that asked.
+Who asked does not change the answer. A menu bar row and a link from a colleague both leave the user
+looking at an event that did not open. The origin is also not knowable: macOS reports a link clicked
+inside our own page exactly as it reports one from Mail, because the click leaves through the system
+handler and comes back as an incoming URL.
 
 A link that routes successfully and then fails inside the page is not this rule's business. Gmail
 and Calendar each render their own "not found" for a thread or event id they do not hold, in the
@@ -104,10 +101,9 @@ user's language and with their own recovery, so a second warning over it would r
 user is already reading. The rule covers what the app knows failed: a link it never routed, or a
 route it could not complete.
 
-Each app has one `reportLinkFailure` that the tiers run through: `openDeepLink` and
-`dispatchProtocolUrl` take the origin, which is how a link is told from the app's own call. What
-separates the two failures is whether the link named a target, not which route or scheme it arrived
-on: an `eid` that is not one Google could produce names no event, so it logs.
+Each app has one `reportLinkFailure` that the failures run through. What separates the two rows is
+whether the link named a target, not which route or scheme it arrived on: an `eid` that is not one
+Google could produce names no event, so it logs.
 
 ## App-specific schemes
 

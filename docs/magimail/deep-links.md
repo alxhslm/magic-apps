@@ -52,10 +52,9 @@ magimail://thread/18fa24b91ac051?account=work-account&action=open
   `popout` value is logged and the route's default used.
 - **A thread that will not open.** A link naming a thread Gmail will not show says so by the rule in
   [`../shared/deep-links.md`](../shared/deep-links.md#when-a-failed-link-shows-a-dialog-and-when-it-logs):
-  a warning dialog when the link arrived from outside Magimail, a log line when the app raised it.
-  The dialog names the thread and offers no action, because there is nothing to retry.
-- **A route this build does not serve.** Logged and dropped, and the window is not raised. The dialog
-  tier is for a link that named a conversation, and a link with an unknown route named none.
+  a warning dialog naming the thread. It offers no action, because there is nothing to retry.
+- **A route this build does not serve.** Logged and dropped, and the window is not raised. Only a link
+  naming a conversation earns the dialog, and a link with an unknown route named none.
 
 ### Search (`magimail://search`)
 

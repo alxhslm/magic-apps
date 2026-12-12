@@ -49,9 +49,8 @@ magical://event?account=work-account&eid=c3RhdHVzX21lZXRpbmc=&at=2026-10-12T10:0
 - **An event that will not open.** A link naming an event the account cannot place says so by the rule
   in
   [`../shared/deep-links.md`](../shared/deep-links.md#when-a-failed-link-shows-a-dialog-and-when-it-logs):
-  a warning dialog when the link arrived from outside Magical, a log line when the app raised it. A
-  reveal that reached the day but not the panel is the same failure. A day link is unaffected: it
-  has somewhere to go.
+  a warning dialog naming the event. A reveal that reached the day but not the panel is the same
+  failure. A day link is unaffected: it has somewhere to go.
 - **A route this build does not serve.** Logged and dropped, and the window is not raised.
 
 #### Which occurrence the `eid` names

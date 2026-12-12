@@ -8,7 +8,6 @@ import {
   findAccountByIdOrEmail,
   deepLinkFailureReport,
   showDeepLinkFailureDialog,
-  type DeepLinkOrigin,
 } from '@magic-apps/core';
 import { prepareNotifications } from '@magic-apps/core/notifications';
 
@@ -2078,10 +2077,10 @@ export class CalendarService {
    * is for a link naming only a day; it reloads the view, so it is never used to recover
    * from a reveal that did not work.
    */
-  public openDeepLink(rawUrl: string, origin: DeepLinkOrigin = 'internal'): boolean {
+  public openDeepLink(rawUrl: string): boolean {
     const target = parseEventLink(rawUrl);
     if (!target) {
-      this.reportLinkFailure(rawUrl, origin);
+      this.reportLinkFailure(rawUrl);
       return false;
     }
 
@@ -2099,7 +2098,7 @@ export class CalendarService {
     const account = findAccountByIdOrEmail(this.getAccounts(), target.accountId) ?? owner ?? active;
     if (!account) {
       // No accounts at all, which is a setup state rather than a link naming something.
-      this.reportLinkFailure(rawUrl, origin);
+      this.reportLinkFailure(rawUrl);
       return false;
     }
     log.info(`Deep link ${target.action} on ${account.id}`);
@@ -2111,7 +2110,7 @@ export class CalendarService {
       if (target.popout) {
         const opened = this.editEventInWindow?.(account.id, target.eid) ?? false;
         if (!opened) {
-          this.reportLinkFailure(rawUrl, origin, target.eid);
+          this.reportLinkFailure(rawUrl, target.eid);
           return false;
         }
         log.info(`Deep link edit on ${account.id}: opened in a window`);
@@ -2133,7 +2132,7 @@ export class CalendarService {
       const { eid, action } = target;
       void this.actOnLinkedEvent(account.id, eid, action, target.date).then((outcome) => {
         if (outcome === 'failed') {
-          this.reportLinkFailure(rawUrl, origin, eid);
+          this.reportLinkFailure(rawUrl, eid);
           return;
         }
         log.info(`Deep link ${action} on ${account.id}: ${outcome}`);
@@ -2164,12 +2163,12 @@ export class CalendarService {
         }
 
         if (outcome === 'routed') {
-          this.reportLinkFailure(rawUrl, origin, eid);
+          this.reportLinkFailure(rawUrl, eid);
           return;
         }
 
         // No fallback navigation: the only URL naming an event is the edit form.
-        this.reportLinkFailure(rawUrl, origin, eid);
+        this.reportLinkFailure(rawUrl, eid);
       });
       return true;
     }
@@ -2183,7 +2182,7 @@ export class CalendarService {
     // fallback: a background delete that failed routes here with an `at`, and landing the
     // user on the day is how they find the event that is still there.
     if (target.eid && !at) {
-      this.reportLinkFailure(rawUrl, origin, target.eid);
+      this.reportLinkFailure(rawUrl, target.eid);
       return false;
     }
 
@@ -2194,16 +2193,12 @@ export class CalendarService {
   }
 
   /**
-   * Says a link failed, at the tier `deepLinkFailureReport` picks for who asked.
+   * Says a link failed, at the tier the rule picks.
    *
    * One method rather than a warn or a dialog at each return, so a new failure is a call to
    * this rather than another chance to pick a different tier.
    */
-  private reportLinkFailure(
-    rawUrl: string,
-    origin: DeepLinkOrigin = 'internal',
-    eid?: string,
-  ): void {
+  private reportLinkFailure(rawUrl: string, eid?: string): void {
     // The event id, never the whole `eid`: its second half is the calendar id, which on a
     // primary calendar is the account's address, and this line is written to disk.
     const named = eid && isWellFormedEid(eid) ? decodeEid(eid)?.eventId : undefined;
@@ -2216,7 +2211,7 @@ export class CalendarService {
         ? `Deep link could not open event ${named}: ${redactUrl(rawUrl)}`
         : `Ignoring a magical:// link that names nothing: ${redactUrl(rawUrl)}`,
     );
-    if (deepLinkFailureReport(origin, failure) !== 'dialog') return;
+    if (deepLinkFailureReport(failure) !== 'dialog') return;
     void showDeepLinkFailureDialog(
       this.linkFailureWindow?.() ?? null,
       DEEP_LINK_FAILURE_KEYS,
