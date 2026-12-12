@@ -76,6 +76,97 @@ export function googleSchemeDeepLink(rawUrl: string): CrossAppLink | null {
 }
 
 /**
+ * Google's two schemes, as the links our own share surfaces hand out.
+ *
+ * These are the outbound half of the conversion above, and they exist because a link that
+ * leaves the machine has to open on the recipient's phone. `magical://` and `magimail://`
+ * are ours alone: they name this Mac, and carry actions Google's forms cannot express, so
+ * they stay the local and automation surface rather than something to send to a friend.
+ * The https form is the second choice, for a recipient with neither app installed.
+ */
+
+/**
+ * An event, as Google Calendar's own scheme names it.
+ *
+ * An `eid` names one occurrence rather than a series, so a link built from an occurrence's
+ * own id lands on that occurrence and not on the series instance it was expanded from.
+ * No account is carried: the `eid`'s second field already names the calendar it belongs to.
+ *
+ * Returns null for an empty id, which no link can be built from, leaving the caller with
+ * the form it already had.
+ */
+export function googleCalendarEventLink(eid: string): string | null {
+  if (!eid.trim()) return null;
+  // Encoded because an eid is base64url with its padding kept, and `+`, `/` and `=` are
+  // not legal unescaped in a query value. Google's own iOS app decodes the parameter.
+  return `googlecalendar://event?eid=${encodeURIComponent(eid)}`;
+}
+
+/**
+ * A conversation, as Gmail's own scheme names it.
+ *
+ * `conversationID` is `thread-f:<decimal>`, so a thread id in another form has to be
+ * converted rather than passed through:
+ *
+ * - a legacy hex id is the same thread in another spelling, and is read as a number, which
+ *   is the conversion `/sync/` already relies on;
+ * - a decimal id is already the number the form wants;
+ * - a `thread-f:` or `thread-a:` reference carries the number after the colon.
+ *
+ * Gmail's newer opaque ids (`FMfcgz…`) are a name for the thread and not a number, so no
+ * decimal can be produced from one. Those return null, and the caller falls back to the
+ * https form: a link that opens Gmail on a phone is better than an id iOS cannot read, and
+ * better than nothing.
+ *
+ * `account` is the account's address, which is what iOS uses to pick among signed-in
+ * accounts. It is omitted when there is none to name, which leaves each app on its own
+ * active account rather than sending the recipient to an account they do not have.
+ */
+export function googleGmailConversationLink(threadRef: string, address?: string): string | null {
+  const decimal = threadDecimal(threadRef);
+  if (!decimal) return null;
+
+  // Hand-built rather than through URLSearchParams, which would escape the colon. The
+  // colon is what separates the reference's kind from its number, and Gmail's own links
+  // spell it literally; an escaped one is not a form anything here has been tested against.
+  const account = address?.trim() ? `&account=${encodeURIComponent(address.trim())}` : '';
+  return `googlegmail://conversation/?conversationID=thread-f:${decimal}${account}`;
+}
+
+/**
+ * The decimal a thread id names, or null when it does not name one.
+ *
+ * Accepts the forms a Gmail view or its page put in front of us, which is the same set
+ * `toThreadReference` converts for the `/sync/` wire protocol: the canonical
+ * `thread-f:`/`thread-a:` reference, a decimal id, and the legacy hex id Gmail's Atom feed
+ * and older permalinks carry.
+ *
+ * Hex and decimal overlap on a string of nothing but digits, and the two readings give
+ * different numbers. A digit string is read as decimal, because that is the form Gmail's
+ * own permalinks use and a hex id of any age carries a letter; the hex branch is only
+ * reached when one is there. Both lengths are loose for the same reason: `toThreadReference`
+ * insists on exactly 16 hex digits because the `/sync/` wire wants an unambiguous payload,
+ * while a link only has to name a thread, and `isGmailThreadId` already accepts ids of 10
+ * characters and up.
+ */
+function threadDecimal(value: string): string | null {
+  const clean = value.trim();
+  const reference = /^thread-[fa]:(\d+)$/i.exec(clean);
+  if (reference) return reference[1];
+
+  if (/^\d{10,20}$/.test(clean)) return clean;
+
+  if (/^[0-9a-f]{10,16}$/i.test(clean) && /[a-f]/i.test(clean)) {
+    try {
+      return BigInt(`0x${clean}`).toString();
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+/**
  * The route and whatever follows it.
  *
  * The two iOS schemes disagree about where the route lives: `googlegmail://conversation/`
