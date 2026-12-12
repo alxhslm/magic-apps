@@ -91,6 +91,9 @@ message the user is already reading.
 Each app has one `reportLinkFailure` that the failures run through. An invalid `eid` names no event,
 so it logs.
 
+An internal caller reaches `openDeepLink` in-process, so no window appears for a failure it raises
+itself: the menu bar popover and the sidebar show the dialog and leave the app where it is.
+
 ## App-specific schemes
 
 - **Magimail**: [`../magimail/deep-links.md`](../magimail/deep-links.md) records the `magimail://` routes
