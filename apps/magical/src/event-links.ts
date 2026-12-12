@@ -1,4 +1,9 @@
-import { findAccountByIdOrEmail, googleSchemeDeepLink, shortCalendarId } from '@magic-apps/core';
+import {
+  findAccountByIdOrEmail,
+  googleSchemeDeepLink,
+  shortCalendarId,
+  type DeepLinkFailureKeys,
+} from '@magic-apps/core';
 import { allDayLocalDate } from './all-day.js';
 import type { NormalizedCalendarEvent } from './calendar-decoder.js';
 import { type CalendarView, calendarViewFromLink } from './calendar-routes.js';
@@ -19,6 +24,20 @@ const log = createLogger('EventLinks');
  */
 
 export const MAGICAL_PROTOCOL = 'magical';
+
+/**
+ * The wording of the dialog a link earns when it named an event that would not open.
+ *
+ * The tiers are chosen by `deepLinkFailureReport` in `@magic-apps/core`; this is only what
+ * the dialog says. It lives here rather than in `main.ts` so the catalogue test can reach it
+ * without booting the app.
+ */
+export const DEEP_LINK_FAILURE_KEYS: DeepLinkFailureKeys = {
+  title: 'dialog.deepLinkFailed.title',
+  message: 'dialog.deepLinkFailed.eventMessage',
+  detail: 'dialog.deepLinkFailed.eventDetail',
+  dismiss: 'dialog.ok',
+};
 
 /** Google Calendar's own scheme, which its iOS app declares and which a shared link carries. */
 export const GOOGLE_CALENDAR_PROTOCOL = 'googlecalendar';

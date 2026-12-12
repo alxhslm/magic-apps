@@ -28,7 +28,10 @@ import {
   openWindowForAction,
   resolveUserDataPath,
   WEBSITE_URL,
+  deepLinkFailureReport,
+  showDeepLinkFailureDialog,
   type AccountConfig,
+  type DeepLinkOrigin,
   type WindowActionTarget,
   viewIsAlive,
   WindowRebuilder,
@@ -58,6 +61,7 @@ import {
   MAGIMAIL_PROTOCOL,
   accountIdFromLink,
   composePopoutPlan,
+  DEEP_LINK_FAILURE_KEYS,
   incomingLink,
   initialThreadFromLink,
   isAllowedGmailNavigationUrl,
@@ -673,6 +677,38 @@ export const MAILBOX_ROUTES: Record<string, string> = {
 };
 
 /**
+ * Every hostname `magimail://` answers.
+ *
+ * A link naming anything else is dropped and logged before the window is raised, so a route
+ * this build does not serve leaves the app where the user left it rather than coming forward
+ * onto an inbox it is not going to move.
+ */
+const LINK_ROUTES: ReadonlySet<string> = new Set([
+  'open',
+  'navigate',
+  'label',
+  'category',
+  'search',
+  'compose',
+  'thread',
+  ...Object.keys(MAILBOX_ROUTES),
+]);
+
+/**
+ * The route a `magimail://` link names, or `undefined` when it names one this build does not
+ * serve. A `mailto:` is answered before this and returns `undefined` here.
+ */
+export function servedLinkRoute(rawUrl: string): string | undefined {
+  try {
+    const url = new URL(rawUrl);
+    if (url.protocol !== `${MAGIMAIL_PROTOCOL}:`) return undefined;
+    return LINK_ROUTES.has(url.hostname) ? url.hostname : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Resolves an automated Google Calendar source link (`extsrc=cal` / `plid=...`), prompting
  * for the target account if ambiguous, and opens the originating conversation natively.
  */
@@ -716,6 +752,7 @@ export async function dispatchProtocolUrl(
   rawUrl: string,
   manager: AccountsManager | null | undefined = accountsManager,
   win: BaseWindow | null = mainWindow,
+  origin: DeepLinkOrigin = 'external',
 ): Promise<void> {
   // A link on Gmail's own scheme is read as the route that opens the same thing, so nothing
   // below has to know which scheme it arrived on.
@@ -731,6 +768,14 @@ export async function dispatchProtocolUrl(
   }
 
   if (!url.startsWith(`${MAGIMAIL_PROTOCOL}://`)) return;
+
+  // A link on our own scheme that names a route this build does not serve. Logged and dropped,
+  // and deliberately before anything is raised: coming forward onto an inbox and then doing
+  // nothing is indistinguishable from the app being broken.
+  if (!servedLinkRoute(url)) {
+    log.warn(`Ignoring a magimail:// link with no route this build serves: ${redactUrl(url)}`);
+    return;
+  }
 
   // Extension actions (widgets, share sheet) trigger deep links — sync extension logs
   // so any newly recorded diagnostics are folded into ~/Library/Logs/Magimail/. Every
@@ -883,7 +928,7 @@ export async function dispatchProtocolUrl(
         }
         if (threadPopout?.value) {
           void activeManager.openThreadPopout(accountId, threadId).then((opened: boolean) => {
-            if (!opened) log.warn(`Could not open thread ${threadId} in a popout`);
+            if (!opened) reportLinkFailure(url, threadId, origin, win);
           });
           return;
         }
@@ -895,16 +940,14 @@ export async function dispatchProtocolUrl(
           .performThreadAction(accountId, threadId, action)
           .then((opened: boolean) => {
             // The open drops in silence in several places (a dialog is up, Gmail was not
-            // showing, the view never woke), so the caller is told which thread failed
-            // rather than being left to work it out from a still inbox.
-            if (!opened) {
-              log.warn(`Could not open thread ${threadId} on ${accountId}; the link did nothing`);
-            }
+            // showing, the view never woke), so a link that named this thread says so at the
+            // tier its origin earns: `deepLinkFailureReport` holds the choice.
+            if (!opened) reportLinkFailure(url, threadId, origin, win);
           });
       } else if (threadId) {
-        log.warn(
-          `Ignoring magimail://thread link with unknown action: ${parsed.searchParams.get('action')}`,
-        );
+        // A named thread with an action this build does not serve. There is a real target in
+        // the link, so an outside link earns the dialog rather than a silent drop.
+        reportLinkFailure(url, threadId, origin, win);
       }
     }
   } catch (err) {
@@ -912,15 +955,38 @@ export async function dispatchProtocolUrl(
   }
 }
 
+/**
+ * Says a link that named a thread failed to open it, at the tier its origin earns.
+ *
+ * `deepLinkFailureReport` holds the rule: a dialog for a link that arrived from outside the
+ * app and named something the user is waiting on, a log line for everything else. The thread
+ * id only reaches here because there is one, which is what makes it a named failure rather
+ * than a link that meant nothing.
+ */
+function reportLinkFailure(
+  rawUrl: string,
+  threadId: string,
+  origin: DeepLinkOrigin,
+  win: BaseWindow | null,
+): void {
+  // The id alone: the link itself carries a recipient or a search, and this file is written
+  // to disk and attached to bug reports.
+  log.warn(`Deep link could not open thread ${threadId}: ${redactUrl(rawUrl)}`);
+  if (deepLinkFailureReport(origin, 'namedTargetFailed') !== 'dialog') return;
+  void showDeepLinkFailureDialog(win, DEEP_LINK_FAILURE_KEYS, threadId, uiString);
+}
+
 // macOS open-url event listener for mailto: and magimail:// links
 app.on('open-url', (event, url) => {
   event.preventDefault();
   log.info('open-url received:', redactUrl(url));
-  const link = incomingLink(url);
+  // The dispatch converts a Google-scheme link to our own route, so converting here as well
+  // would log a dropped link twice. Only the buffered case needs it, because the cold launch
+  // reads the value with `accountIdFromLink`, which only understands our own scheme.
   if (app.isReady() && initialised) {
-    void dispatchProtocolUrl(link);
+    void dispatchProtocolUrl(url);
   } else {
-    pendingMailtoUrl = link;
+    pendingMailtoUrl = incomingLink(url);
   }
 });
 

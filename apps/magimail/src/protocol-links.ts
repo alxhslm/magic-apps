@@ -6,12 +6,26 @@
  * link targets. See `docs/shared/deep-links.md`.
  */
 
-import { googleSchemeDeepLink } from '@magic-apps/core';
+import { googleSchemeDeepLink, type DeepLinkFailureKeys } from '@magic-apps/core';
 import { createLogger, redactUrl } from '@magic-apps/core/logger';
 
 const log = createLogger('ProtocolLinks');
 
 export const MAGIMAIL_PROTOCOL = 'magimail';
+
+/**
+ * The wording of the dialog a link earns when it named a thread that would not open.
+ *
+ * The tiers are chosen by `deepLinkFailureReport` in `@magic-apps/core`; this is only what
+ * the dialog says. It lives here rather than in `main.ts` so the catalogue test can reach it
+ * without booting the app.
+ */
+export const DEEP_LINK_FAILURE_KEYS: DeepLinkFailureKeys = {
+  title: 'dialog.deepLinkFailed.title',
+  message: 'dialog.deepLinkFailed.threadMessage',
+  detail: 'dialog.deepLinkFailed.threadDetail',
+  dismiss: 'dialog.ok',
+};
 
 /** Gmail's own scheme, which its iOS app declares and which a shared link carries. */
 export const GOOGLE_GMAIL_PROTOCOL = 'googlegmail';

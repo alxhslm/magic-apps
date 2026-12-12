@@ -280,6 +280,75 @@ describe('openDeepLink', () => {
     expect(reveal).not.toHaveBeenCalled();
   });
 
+  it('shows a dialog for an outside link that named an event it could not open', async () => {
+    const { dialog } = await import('electron');
+    vi.mocked(dialog.showMessageBox).mockClear();
+    const { service } = serviceWithReveal('revealed');
+    // A real `eid` shape: base64url of `<eventId> <calendarId>`. The event is simply not one
+    // this account holds, which is what an outside link asks about and what it is owed an
+    // answer for.
+    const eid = Buffer.from('event123 calendar@example.com', 'utf8').toString('base64url');
+
+    expect(service.openDeepLink(`magical://event?account=acct&eid=${eid}`, 'external')).toBe(false);
+
+    await vi.waitFor(() => expect(dialog.showMessageBox).toHaveBeenCalled());
+    const [options] = vi.mocked(dialog.showMessageBox).mock.calls[0];
+    expect(options).toEqual(
+      expect.objectContaining({ type: 'warning', detail: expect.stringContaining('event123') }),
+    );
+  });
+
+  it('logs a link whose eid does not decode, rather than naming an event it cannot identify', async () => {
+    const { dialog } = await import('electron');
+    vi.mocked(dialog.showMessageBox).mockClear();
+    const { service } = serviceWithReveal('revealed');
+
+    // `UNKNOWN` is not base64url of `<eventId> <calendarId>`, so there is no target to tell
+    // the user about; it is a link that named nothing.
+    expect(service.openDeepLink('magical://event?account=acct&eid=UNKNOWN', 'external')).toBe(
+      false,
+    );
+
+    expect(dialog.showMessageBox).not.toHaveBeenCalled();
+  });
+
+  it('logs the same failure instead of a dialog when the app raised the link', async () => {
+    const { dialog } = await import('electron');
+    vi.mocked(dialog.showMessageBox).mockClear();
+    const { service } = serviceWithReveal('revealed');
+
+    // The default origin: a menu bar row, the sidebar, a banner, or the app's own fallback.
+    expect(service.openDeepLink('magical://event?account=acct&eid=UNKNOWN')).toBe(false);
+
+    expect(dialog.showMessageBox).not.toHaveBeenCalled();
+  });
+
+  it('logs a link that parses to nothing whichever surface raised it', async () => {
+    const { dialog } = await import('electron');
+    vi.mocked(dialog.showMessageBox).mockClear();
+    const { service } = serviceWithReveal('revealed');
+
+    expect(service.openDeepLink('magical://nonsense?eid=%')).toBe(false);
+    expect(service.openDeepLink('magical://nonsense?eid=%', 'external')).toBe(false);
+
+    // A link that names nothing has nothing to tell the user, and any page can launch one.
+    expect(dialog.showMessageBox).not.toHaveBeenCalled();
+  });
+
+  it('treats a reveal that routed but did not open the panel as a named failure', async () => {
+    const { dialog } = await import('electron');
+    vi.mocked(dialog.showMessageBox).mockClear();
+    const { service } = serviceWithReveal('routed');
+    const eid = Buffer.from('event123 calendar@example.com', 'utf8').toString('base64url');
+
+    service.openDeepLink(
+      `magical://event?account=acct&eid=${eid}&at=2026-09-15T09%3A00%3A00.000Z`,
+      'external',
+    );
+
+    await vi.waitFor(() => expect(dialog.showMessageBox).toHaveBeenCalled());
+  });
+
   it('opens an edit link in the account view by default', () => {
     const navigate = vi.fn();
     const edit = vi.fn(() => true);

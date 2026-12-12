@@ -35,7 +35,7 @@ import {
   isIncomingLinkArg,
   parsePopout,
 } from '../src/protocol-links.js';
-import { dispatchProtocolUrl, MAILBOX_ROUTES } from '../src/main.js';
+import { dispatchProtocolUrl, MAILBOX_ROUTES, servedLinkRoute } from '../src/main.js';
 import type { AccountsManager } from '../src/accounts-manager.js';
 
 describe('accountIdFromLink', () => {
@@ -168,6 +168,74 @@ describe('dispatchProtocolUrl', () => {
     );
   });
 
+  it('drops a link naming a route this build does not serve, before raising anything', async () => {
+    const mockAccountsManager = {
+      getAccounts: () => [{ id: 'work', partition: 'persist:work' }],
+      getActiveAccountId: () => 'work',
+      openInAccount: vi.fn(),
+    };
+    warnSpy.mockClear();
+
+    await dispatchProtocolUrl(
+      'magimail://settings?account=work',
+      mockAccountsManager as unknown as AccountsManager,
+      null,
+    );
+
+    // The route is logged rather than passed through, and nothing opened: the complaint in
+    // #239 is an app that came forward and then did nothing.
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('settings'));
+    expect(mockAccountsManager.openInAccount).not.toHaveBeenCalled();
+  });
+
+  it('leaves an outside link that named a thread it could not open to the rule', async () => {
+    // External origin, named target: the one pair that earns a dialog.
+    const { dialog } = await import('electron');
+    vi.mocked(dialog.showMessageBox).mockClear();
+    const mockAccountsManager = {
+      getAccounts: () => [{ id: 'work', partition: 'persist:work' }],
+      getActiveAccountId: () => 'work',
+      performThreadAction: vi.fn().mockResolvedValue(false),
+    };
+
+    await dispatchProtocolUrl(
+      'magimail://thread/1a1450dda5e47153?account=work',
+      mockAccountsManager as unknown as AccountsManager,
+      null,
+      'external',
+    );
+
+    await vi.waitFor(() => expect(dialog.showMessageBox).toHaveBeenCalled());
+    const [options] = vi.mocked(dialog.showMessageBox).mock.calls[0];
+    expect(options).toEqual(
+      expect.objectContaining({ type: 'warning', detail: expect.stringContaining('1a1450') }),
+    );
+  });
+
+  it('logs the same failure rather than showing a dialog when the app asked itself', async () => {
+    const { dialog } = await import('electron');
+    vi.mocked(dialog.showMessageBox).mockClear();
+    warnSpy.mockClear();
+    const mockAccountsManager = {
+      getAccounts: () => [{ id: 'work', partition: 'persist:work' }],
+      getActiveAccountId: () => 'work',
+      performThreadAction: vi.fn().mockResolvedValue(false),
+    };
+
+    await dispatchProtocolUrl(
+      'magimail://thread/1a1450dda5e47153?account=work',
+      mockAccountsManager as unknown as AccountsManager,
+      null,
+      'internal',
+    );
+
+    await vi.waitFor(() =>
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('1a1450dda5e47153')),
+    );
+    // The user is already looking at the surface that asked, so a dialog would be noise.
+    expect(dialog.showMessageBox).not.toHaveBeenCalled();
+  });
+
   it('composes in the account view when popout is 0', async () => {
     const mockAccountsManager = {
       switchAccount: vi.fn(),
@@ -294,6 +362,25 @@ describe('dispatchProtocolUrl', () => {
       expect(mockAccountsManager.triggerMailAction).toHaveBeenCalledWith('compose', 'work');
       expect(mockAccountsManager.triggerComposePopout).not.toHaveBeenCalled();
     }
+  });
+});
+
+describe('servedLinkRoute', () => {
+  it('answers for every route the dispatch serves', () => {
+    for (const route of Object.keys(MAILBOX_ROUTES)) {
+      expect(servedLinkRoute(`magimail://${route}`)).toBe(route);
+    }
+    for (const route of ['thread', 'compose', 'search', 'label', 'category', 'navigate', 'open']) {
+      expect(servedLinkRoute(`magimail://${route}`)).toBe(route);
+    }
+  });
+
+  it('answers for nothing else, including a bare scheme and another app’s link', () => {
+    expect(servedLinkRoute('magimail://settings')).toBeUndefined();
+    expect(servedLinkRoute('magimail://')).toBeUndefined();
+    expect(servedLinkRoute('mailto:alex@corp.com')).toBeUndefined();
+    expect(servedLinkRoute('magical://event?eid=abc')).toBeUndefined();
+    expect(servedLinkRoute('not a url')).toBeUndefined();
   });
 });
 

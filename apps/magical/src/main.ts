@@ -287,7 +287,9 @@ app.on('second-instance', (_event, argv) => {
   const protocolUrl = argv.find(isIncomingLinkArg);
   if (protocolUrl && calendarService) {
     log.info('second-instance URL:', redactUrl(protocolUrl));
-    void dispatchProtocolUrl(incomingLink(protocolUrl));
+    // Not converted here: the dispatch does that, and doing it in both places logs a dropped
+    // Google-scheme link twice.
+    void dispatchProtocolUrl(protocolUrl);
   }
   if (!mainWindow) createWindow();
   else {
@@ -806,6 +808,10 @@ function startCalendarService(): void {
     // about, and the lookup a link does next resolves against the manager this builds.
     (accountId) => ensureWindowForLink(accountId),
     (accountId, eid) => accounts?.editEventInWindow(accountId, eid) ?? false,
+    // The window a failed link's dialog attaches to. Read per failure rather than captured,
+    // because a link can arrive before the window exists and one that arrives after it has
+    // closed must still show its dialog.
+    () => mainWindow,
   );
 
   // Calendars are learned from each account's own view, so a first-run account starts
@@ -926,134 +932,157 @@ function handleSettingsEvent(method: string, params: Record<string, unknown>): v
 
 /**
  * Routes a `magical://` link to the appropriate handler (search, widgets, or events/dates).
+ *
+ * Every caller here is a link that arrived from outside the app, which is what decides
+ * whether a failure earns a dialog; `deepLinkFailureReport` holds that rule.
  */
 async function dispatchProtocolUrl(rawUrl: string): Promise<void> {
   // A link on Google Calendar's own scheme is read as the route that opens the same thing,
   // so nothing below has to know which scheme it arrived on.
   const url = incomingLink(rawUrl);
+  let matched = false;
   try {
     const parsed = new URL(url);
-    if (parsed.protocol === 'webcal:' || parsed.protocol === 'ical:') {
-      await handleWebcalSubscription(url);
-      return;
-    }
-    if (parsed.protocol !== `${MAGICAL_PROTOCOL}:`) return;
-
-    if (parsed.hostname === 'subscribe' || parsed.hostname === 'webcal') {
-      const sub = parseSubscriptionLink(url);
-      if (sub) {
-        await handleWebcalSubscription(sub.feedUrl, sub.accountId);
-        return;
-      }
-    }
-
-    if (parsed.hostname === 'import' || parsed.hostname === 'ics') {
-      const imp = parseImportLink(url);
-      if (
-        imp &&
-        path.isAbsolute(imp.filePath) &&
-        path.extname(imp.filePath).toLowerCase() === '.ics'
-      ) {
-        await handleIcsFile(imp.filePath, imp.accountId);
-        return;
-      }
-    }
-
-    if (parsed.hostname === 'search') {
-      const query = parsed.searchParams.get('q') || parsed.searchParams.get('query') || '';
-      const targetAccountId = parsed.searchParams.get('account') || undefined;
-      handleSearch(query, targetAccountId);
-      return;
-    }
-
-    if (parsed.hostname === 'create') {
-      const templateUrl = eventTemplateUrl(parsed);
-      const title = parsed.searchParams.get('text') || undefined;
-      const popoutParam = parsed.searchParams.get('popout');
-      const popout = createPopoutDefault(popoutParam);
-      if (popoutParam !== null && !parsePopout(popoutParam, true).recognised) {
-        log.warn(`Ignoring unknown popout value on ${parsed.hostname}: ${popoutParam}`);
-      }
-      void handleNewEvent(
-        parsed.searchParams.get('account') || undefined,
-        true,
-        templateUrl ?? undefined,
-        title,
-        popout,
-      );
-      return;
-    }
-
-    if (parsed.hostname === 'tasks') {
-      handleTasks(parsed.searchParams.get('account') || undefined);
-      return;
-    }
-
-    if (parsed.hostname === 'open') {
-      handleOpen(parsed.searchParams.get('account') || undefined);
-      return;
-    }
-
-    if (parsed.hostname === 'navigate') {
-      const targetUrl = parsed.searchParams.get('url');
-      const targetAccountId = parsed.searchParams.get('account') || undefined;
-      if (targetUrl && isAllowedCalendarNavigationUrl(targetUrl)) {
-        handleNavigate(targetUrl, targetAccountId);
-        return;
-      }
-    }
-
-    if (parsed.hostname === 'event') {
-      if (!accounts) createWindow();
-      const manager = accounts;
-      const targetAccountParam = parsed.searchParams.get('account');
-      let targetAccount =
-        targetAccountParam && manager
-          ? findAccountByIdOrEmail(manager.getAccounts(), targetAccountParam)
-          : undefined;
-
-      // A link that names no account still names one: the second half of an `eid` is the
-      // calendar the event sits on, and a `googlecalendar://event` link from a phone
-      // carries that instead of an `account`, along with the `ctok` it was made in.
-      const eid = parsed.searchParams.get('eid');
-      if (!targetAccount && manager && eid) {
-        targetAccount = accountForEid(
-          eid,
-          manager.getAccounts(),
-          manager.getActiveAccountId(),
-          parsed.searchParams.get('ctok') || undefined,
-        );
-      }
-
-      if (!targetAccount && manager) {
-        const accts = manager.getAccounts();
-        if (accts.length > 1) {
-          const chosen = await chooseEventAccount(manager, {
-            title: uiString('dialog.openEventAccount.title'),
-            message: uiString('dialog.openEventAccount.message'),
-            detail: uiString('dialog.openEventAccount.detail'),
-            parentWindow: mainWindow,
-            forceAsk: true,
-          });
-          if (!chosen) return;
-          targetAccount = chosen;
-        } else {
-          targetAccount = manager.getActiveAccount();
-        }
-      }
-
-      if (targetAccount) {
-        parsed.searchParams.set('account', targetAccount.id);
-        calendarService?.openDeepLink(parsed.toString());
-        return;
-      }
-    }
+    matched = await routeIncomingLink(url, parsed);
   } catch {
-    // If URL parsing fails, let handleWidgetLink / calendarService attempt or log warning
+    // A URL that will not parse has no route to match, so `matched` stays false and the link
+    // is reported below rather than acted on.
   }
 
-  if (handleWidgetLink(url)) return;
-  calendarService?.openDeepLink(url);
+  if (matched) return;
+  // A link that reached here from `open-url`, argv or a `webcal:` clicked elsewhere came from
+  // outside the app, which is what decides whether a failure is worth a dialog.
+  calendarService?.openDeepLink(url, 'external');
+}
+
+/**
+ * Answers one incoming link, and says whether a route claimed it.
+ *
+ * The window is raised by the handler a route reached, never here, so a link this build does
+ * not serve leaves the app where the user left it rather than coming forward onto a calendar
+ * it is not going to move.
+ */
+async function routeIncomingLink(url: string, parsed: URL): Promise<boolean> {
+  if (parsed.protocol === 'webcal:' || parsed.protocol === 'ical:') {
+    await handleWebcalSubscription(url);
+    return true;
+  }
+  if (parsed.protocol !== `${MAGICAL_PROTOCOL}:`) return false;
+
+  if (parsed.hostname === 'subscribe' || parsed.hostname === 'webcal') {
+    const sub = parseSubscriptionLink(url);
+    if (sub) {
+      await handleWebcalSubscription(sub.feedUrl, sub.accountId);
+      return true;
+    }
+    return false;
+  }
+
+  if (parsed.hostname === 'import' || parsed.hostname === 'ics') {
+    const imp = parseImportLink(url);
+    if (
+      imp &&
+      path.isAbsolute(imp.filePath) &&
+      path.extname(imp.filePath).toLowerCase() === '.ics'
+    ) {
+      await handleIcsFile(imp.filePath, imp.accountId);
+      return true;
+    }
+    return false;
+  }
+
+  if (parsed.hostname === 'search') {
+    const query = parsed.searchParams.get('q') || parsed.searchParams.get('query') || '';
+    const targetAccountId = parsed.searchParams.get('account') || undefined;
+    handleSearch(query, targetAccountId);
+    return true;
+  }
+
+  if (parsed.hostname === 'create') {
+    const templateUrl = eventTemplateUrl(parsed);
+    const title = parsed.searchParams.get('text') || undefined;
+    const popoutParam = parsed.searchParams.get('popout');
+    const popout = createPopoutDefault(popoutParam);
+    if (popoutParam !== null && !parsePopout(popoutParam, true).recognised) {
+      log.warn(`Ignoring unknown popout value on ${parsed.hostname}: ${popoutParam}`);
+    }
+    void handleNewEvent(
+      parsed.searchParams.get('account') || undefined,
+      true,
+      templateUrl ?? undefined,
+      title,
+      popout,
+    );
+    return true;
+  }
+
+  if (parsed.hostname === 'tasks') {
+    handleTasks(parsed.searchParams.get('account') || undefined);
+    return true;
+  }
+
+  if (parsed.hostname === 'open') {
+    handleOpen(parsed.searchParams.get('account') || undefined);
+    return true;
+  }
+
+  if (parsed.hostname === 'navigate') {
+    const targetUrl = parsed.searchParams.get('url');
+    const targetAccountId = parsed.searchParams.get('account') || undefined;
+    if (targetUrl && isAllowedCalendarNavigationUrl(targetUrl)) {
+      handleNavigate(targetUrl, targetAccountId);
+      return true;
+    }
+    return false;
+  }
+
+  if (parsed.hostname !== 'event') {
+    // A widget's two account-less links, which name no event and are answered directly.
+    return handleWidgetLink(url);
+  }
+
+  if (!accounts) createWindow();
+  const manager = accounts;
+  const targetAccountParam = parsed.searchParams.get('account');
+  let targetAccount =
+    targetAccountParam && manager
+      ? findAccountByIdOrEmail(manager.getAccounts(), targetAccountParam)
+      : undefined;
+
+  // A link that names no account still names one: the second half of an `eid` is the
+  // calendar the event sits on, and a `googlecalendar://event` link from a phone
+  // carries that instead of an `account`, along with the `ctok` it was made in.
+  const eid = parsed.searchParams.get('eid');
+  if (!targetAccount && manager && eid) {
+    targetAccount = accountForEid(
+      eid,
+      manager.getAccounts(),
+      manager.getActiveAccountId(),
+      parsed.searchParams.get('ctok') || undefined,
+    );
+  }
+
+  if (!targetAccount && manager) {
+    const accts = manager.getAccounts();
+    if (accts.length > 1) {
+      const chosen = await chooseEventAccount(manager, {
+        title: uiString('dialog.openEventAccount.title'),
+        message: uiString('dialog.openEventAccount.message'),
+        detail: uiString('dialog.openEventAccount.detail'),
+        parentWindow: mainWindow,
+        forceAsk: true,
+      });
+      if (!chosen) return false;
+      targetAccount = chosen;
+    } else {
+      targetAccount = manager.getActiveAccount();
+    }
+  }
+
+  if (!targetAccount) return false;
+  parsed.searchParams.set('account', targetAccount.id);
+  calendarService?.openDeepLink(parsed.toString(), 'external');
+  return true;
 }
 
 /**
