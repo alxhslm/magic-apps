@@ -65,15 +65,6 @@ background triage command (marking an email read/archived, replying to an invite
   morning alerts or a script archiving notifications) can operate without disrupting what the user is
   currently working on.
 
-A link that names a route the app does not serve raises no window of its own. Each app matches the
-route before it raises one, so a dropped link does not move the account's view.
-
-The app itself still comes forward, and that is macOS rather than the app: LaunchServices activates
-the app to deliver a URL, so `app.on('activate')` runs before the link has been seen. Nothing in the
-dispatch can undo it, and opening the app for a link naming one of its own schemes is the right
-answer anyway. What the routing prevents is the app coming forward _onto a view it then moves_, which
-is what made a dropped link look like a broken one.
-
 A triage that arrives with no window runs through `routeAcrossWindow`, `WindowRoute` and
 `openWindowForAction`. The mechanism is in
 [`window-lifecycle.md`'s Routing an action across the window boundary](window-lifecycle.md#routing-an-action-across-the-window-boundary).
@@ -90,25 +81,15 @@ A triage that arrives with no window runs through `routeAcrossWindow`, `WindowRo
 A dialog for the first row, because the user asked for something specific and got nothing, which is
 indistinguishable from the app being broken.
 
-A log line for the second, which covers a link that does not parse, a route the build does not
-serve, and an id the app could not have issued. Nothing there is something the user can act on, and
-a custom URL scheme is a public surface: any page or mail client can launch one, so a dialog would
-be a window any link generator could raise over the user's work.
+A log line for a link that does not parse, names a route the build does not serve, or names an id the
+app could not have issued. Nothing there is something a user can act on.
 
-Who asked does not change the answer. A menu bar row and a link from a colleague both leave the user
-looking at an event that did not open. The origin is also not knowable: macOS reports a link clicked
-inside our own page exactly as it reports one from Mail, because the click leaves through the system
-handler and comes back as an incoming URL.
+A link that routes successfully and then fails inside the page is not this rule's business. Gmail and
+Calendar render their own "not found" for an id they do not hold, so a second warning would repeat a
+message the user is already reading.
 
-A link that routes successfully and then fails inside the page is not this rule's business. Gmail
-and Calendar each render their own "not found" for a thread or event id they do not hold, in the
-user's language and with their own recovery, so a second warning over it would repeat a message the
-user is already reading. The rule covers what the app knows failed: a link it never routed, or a
-route it could not complete.
-
-Each app has one `reportLinkFailure` that the failures run through. What separates the two rows is
-whether the link named a target, not which route or scheme it arrived on: an `eid` that is not one
-Google could produce names no event, so it logs.
+Each app has one `reportLinkFailure` that the failures run through. An invalid `eid` names no event,
+so it logs.
 
 ## App-specific schemes
 

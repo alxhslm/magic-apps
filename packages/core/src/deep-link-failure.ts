@@ -1,14 +1,9 @@
 /**
  * What a failed deep link does about it: a dialog, or a line in the log.
  *
- * A link that named a thread or an event and could not open it earns a dialog, because the user
- * asked for something specific and got nothing, which is indistinguishable from a bug. Anything
- * else is a log line: a link that named nothing tells the user nothing they can act on, and a
- * custom URL scheme is a surface any page can launch.
- *
- * Who asked does not change the answer. A menu bar row and a link from a colleague both leave a
- * user looking at an event that did not open, and macOS reports a link clicked inside our own page
- * exactly as it reports one from Mail, so the origin is not knowable anyway.
+ * A link that named a thread or an event and could not open it earns a dialog: the user asked for
+ * something specific and got nothing. Anything else is logged, because a link that named nothing
+ * gives them nothing to act on.
  *
  * See `docs/shared/deep-links.md`.
  */
