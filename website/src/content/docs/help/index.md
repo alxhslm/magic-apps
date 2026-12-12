@@ -10,7 +10,7 @@ Welcome to the help for Magimail and Magical. These pages explain how each app w
 Magic Apps brings Google Workspace into native macOS applications:
 
 - **[Magimail](/help/magimail/getting-started/)**: A native macOS client for Gmail. Combines full Gmail capability (schedule send, snooze, server search) with native toolbars, separate sessions per account, menu bar unread previews, desktop widgets, the system Share Sheet, deep links and Focus Filters.
-- **[Magical](/help/magical/getting-started/)**: A native macOS client for Google Calendar. Provides multi-account calendar views, meeting countdown in the menu bar, direct video call joining, interactive desktop widgets, an Invitation Tray for instant RSVPs, deep links, and Focus Filters.
+- **[Magical](/help/magical/getting-started/)**: A native macOS client for Google Calendar. Provides multi-account calendar views, meeting countdown in the menu bar, direct video call joining, interactive desktop widgets, an Invitation Tray for instant RSVPs, an event Share button, deep links, and Focus Filters.
 
 ## Core Principles
 
