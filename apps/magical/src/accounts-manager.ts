@@ -2,6 +2,7 @@ import {
   app,
   BaseWindow,
   WebContentsView,
+  clipboard,
   ipcMain,
   nativeTheme,
   session,
@@ -25,6 +26,7 @@ import { createLogger, redactUrl } from '@magic-apps/core/logger';
 import {
   CALENDAR_BASE_URL,
   CALENDAR_LIST_CHANNEL,
+  GCAL_EVENT_SELECTION_CHANNEL,
   GCAL_GRID_SCROLL_CHANNEL,
   GCAL_EDIT_WINDOW_CHANNEL,
   GCAL_VIEW_MODE_CHANNEL,
@@ -34,7 +36,9 @@ import {
 import { layoutCalendarView, SIDEBAR_WIDTH } from './window-layout.js';
 import { uiString } from './strings.js';
 import { getCalendarCss, getCalendarSubframeCss, isCalendarSubframeUrl } from './calendar-css.js';
-import { decodeEid } from './event-links.js';
+import { decodeEid, isShareableEid, shareableEid, shareableEventLink } from './event-links.js';
+import type { NormalizedCalendarEvent } from './calendar-decoder.js';
+import { showNativeSharingPicker } from './native-toolbar.js';
 import { isEditableEid, openEventEditWindow } from './event-edit-window.js';
 import { isInternalUrl, openExternalUrl, withoutQuery } from './links.js';
 import { createAccount, saveAccounts, type CalendarAccount } from './accounts.js';
@@ -58,6 +62,7 @@ import {
 } from './calendar-actions/index.js';
 import {
   calendarDatePath,
+  eventIdFromRoute,
   isChipTimeframe,
   pathnameOf,
   viewModeForPath,
@@ -163,6 +168,13 @@ export class AccountsManager {
    */
   private viewModes = new Map<string, ViewMode>();
   private lastChipTimeframes = new Map<string, string>();
+  /**
+   * The event each account's view is showing, as the page named it.
+   *
+   * Kept per account so switching away and back restores what that account had on
+   * screen, and cleared when that account navigates or its panel closes.
+   */
+  private selectedEids = new Map<string, string>();
   /** Accounts whose sidebar read is already waiting for a paint, so a reload cannot stack them. */
   private metadataSyncsInFlight = new Set<string>();
 
@@ -202,6 +214,20 @@ export class AccountsManager {
   ) => void;
   /** Fired when an account's web view posts a successful calendar or tasks sync mutation. */
   public onSyncMutation?: (accountId: string) => void;
+  /**
+   * Fired when the event on screen changes, and with nothing when it goes away.
+   *
+   * The id is the one the page drew, which is what a link has to be built from. The
+   * surface reading this has to resolve it, because the panel's id names the occurrence
+   * and the cached event it belongs to carries the series' own.
+   */
+  public onEventSelectionChanged?: (eid: string | undefined, accountId: string) => void;
+  /**
+   * The events an account has cached, for resolving a panel's id to its occurrence.
+   *
+   * Injected because the cache belongs to `CalendarService`, which owns the pollers.
+   */
+  public cachedEvents?: (accountId: string) => NormalizedCalendarEvent[];
 
   /** RSVP, delete and task completion: the sync API first, the page as fallback. */
   private readonly actions: CalendarActionDriver;
@@ -1167,12 +1193,84 @@ export class AccountsManager {
         this.onTimeframeChanged?.(routeInfo.timeframe, routeInfo.dateStr);
       }
     }
+    // A route is a new screen, so whatever panel was open belongs to the last one. The
+    // editor names its event in the path instead, and that is read here because it is
+    // the only place the event on screen survives a navigation without a panel.
+    this.setSelectedEid(accountId, eventIdFromRoute(url));
     const next = viewModeForPath(pathnameOf(url));
     const previous = this.viewModes.get(accountId) ?? 'calendar';
     this.viewModes.set(accountId, next);
     if (previous === next) return;
     log.info(`Account ${accountId} view mode: ${previous} -> ${next}`);
     if (accountId === this.activeAccountId) this.onModeChanged?.(next);
+  }
+
+  /**
+   * Records what an account's view has on screen and announces it when it changes.
+   *
+   * Announced only for the account in the window: a background view's selection is not
+   * something a surface can act on. The comparison is made per account so switching back
+   * to a view still showing its panel does not read as a new selection.
+   */
+  private setSelectedEid(accountId: string, eid: string | undefined): void {
+    const previous = this.selectedEids.get(accountId);
+    if (eid) this.selectedEids.set(accountId, eid);
+    else this.selectedEids.delete(accountId);
+    if (previous === eid) return;
+    if (accountId === this.activeAccountId) this.onEventSelectionChanged?.(eid, accountId);
+  }
+
+  /**
+   * The event in view on the account in the window, or undefined.
+   *
+   * Only an id a link can be built from counts. A task's chip and a working location's
+   * carry ids Google's `/calendar/event?eid=` route cannot open, so the surface that
+   * shares is told there is nothing to share rather than handed one that opens an error.
+   */
+  public getSelectedEventId(): string | undefined {
+    const eid = this.selectedEids.get(this.activeAccountId);
+    return eid && isShareableEid(eid) ? eid : undefined;
+  }
+
+  /**
+   * The link a share should offer for the event on screen, or undefined when there is none.
+   *
+   * Resolved through the cached events rather than used as the page drew it, because a
+   * panel's id names an occurrence whose event inherited the series instance's own. See
+   * `shareableEid` for what that changes.
+   */
+  public getSelectedEventLink(): string | undefined {
+    const eid = this.getSelectedEventId();
+    if (!eid) return undefined;
+    return shareableEventLink(shareableEid(eid, this.eventsForActiveAccount()) ?? eid);
+  }
+
+  /**
+   * The events the active account has cached, for resolving a panel's id.
+   *
+   * Supplied by the poller's owner rather than read here: the cache belongs to
+   * `CalendarService`, and this manager has no reference to it.
+   */
+  private eventsForActiveAccount(): NormalizedCalendarEvent[] {
+    return this.cachedEvents?.(this.activeAccountId) ?? [];
+  }
+
+  /** Puts the event on screen's link on the clipboard. Does nothing when nothing is in view. */
+  public copySelectedEventLink(): boolean {
+    const link = this.getSelectedEventLink();
+    if (!link) return false;
+    clipboard.writeText(link);
+    log.info('Copied the selected event link');
+    return true;
+  }
+
+  /** Opens the macOS share picker on the event on screen's link. */
+  public shareSelectedEvent(): boolean {
+    const link = this.getSelectedEventLink();
+    const view = this.getActiveView();
+    if (!link || !viewIsAlive(view)) return false;
+    showNativeSharingPicker(this.mainWindow, [link]);
+    return true;
   }
 
   /**
@@ -1284,6 +1382,9 @@ export class AccountsManager {
 
     this.onAccountsChanged?.();
     this.onAccountSwitched?.(resolvedAccountId);
+    // The account that just came forward brings its own selection with it, and the one
+    // that went away leaves nothing the surface can act on.
+    this.onEventSelectionChanged?.(this.getSelectedEventId(), resolvedAccountId);
   }
 
   public switchToIndex(index: number): void {
@@ -1325,6 +1426,7 @@ export class AccountsManager {
     // A mode belongs to the account record; an entry left behind would be read back if
     // the same id were ever reused.
     this.viewModes.delete(accountId);
+    this.selectedEids.delete(accountId);
     this.lastChipTimeframes.delete(accountId);
     // The partition and its cookies stay on disk deliberately, but the observer does not:
     // it belongs to a record that no longer exists.
@@ -1432,6 +1534,14 @@ export class AccountsManager {
         email: account.email,
         account,
       });
+    });
+
+    ipcMain.on(GCAL_EVENT_SELECTION_CHANNEL, (event, payload: { eid?: string | null }) => {
+      const entry = [...this.pool.entries()].find(
+        ([, view]) => viewIsAlive(view) && view.webContents === event.sender,
+      );
+      if (!entry) return;
+      this.setSelectedEid(entry[0], payload?.eid ?? undefined);
     });
   }
 

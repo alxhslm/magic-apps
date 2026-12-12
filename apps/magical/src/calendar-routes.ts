@@ -74,6 +74,24 @@ export function viewModeForPath(path: string | null): ViewMode {
 }
 
 /**
+ * The event a full-screen editor's route names, or undefined on any other route.
+ *
+ * Google's editor is `/r/eventedit/<eid>`, and it is the one view whose event is named by
+ * the URL rather than by a panel whose id has to be read off the page. Nothing else is
+ * taken: a day route carries no event, and the pop-out editor is a window of its own
+ * rather than a route in this view.
+ */
+export function eventIdFromRoute(url: string | null): string | undefined {
+  const match = /\/r\/eventedit\/([^/?#]+)/.exec(url ?? '');
+  if (!match) return undefined;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * The timeframe Calendar is rendering in its main grid.
  */
 export type CalendarTimeframe =
