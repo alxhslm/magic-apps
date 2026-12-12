@@ -71,9 +71,7 @@ A triage that arrives with no window runs through `routeAcrossWindow`, `WindowRo
 
 ## When a failed link shows a dialog and when it logs
 
-A link can fail in several ways, and the choice between a warning dialog and a line in the log is
-made once, by `deepLinkFailureReport` in `@magic-apps/core`, rather than at each call site. The rule
-turns on who asked:
+`deepLinkFailureReport` in `@magic-apps/core` chooses once, rather than at each call site:
 
 | Origin            | Failure                               | Result                     |
 | :---------------- | :------------------------------------ | :------------------------- |
@@ -81,32 +79,26 @@ turns on who asked:
 | Outside the app   | Named nothing this build serves       | Logged, dropped, no window |
 | The app raised it | Any                                   | Logged                     |
 
-**Outside the app** means the `open-url` event, a launch or second-instance argv, a `mailto:`, a
-`webcal:` clicked in a browser, or a double-clicked `.ics`. **The app raised it** means the menu bar
+**Outside the app** is the `open-url` event, a launch or second-instance argv, a `mailto:`, a
+`webcal:` clicked in a browser, or a double-clicked `.ics`. **The app raised it** is the menu bar
 popover, the sidebar, a notification or toolbar action, or the app's own fallback after something it
 tried.
 
-The reasoning is the two halves of the complaint this rule closes. A user who clicks a shared link
-and sees nothing cannot tell a bug from a link that was never for them, and when that link named a
-conversation or an event the app knows how to open, the app came forward and then did nothing, which
-is indistinguishable from being broken. So that case, and only that case, is worth interrupting for.
+The dialog row exists because a link can arrive from a phone, a colleague or a web page, and a user
+who clicks one and sees nothing cannot tell a bug from a link that was never for them. When the link
+named a conversation or an event the app knows how to open, the app came forward and then did
+nothing, which is indistinguishable from being broken.
 
-A link that names nothing is logged instead, including one that does not parse and a route this
-build does not serve. A custom URL scheme is a public surface: any page or mail client can launch
-one, so a dialog here would be a window any buggy link generator could raise over the user's work. It
-is also not the clicker's failure to fix, because the person who made the link is often not the
-person clicking it. The same link leaves the app where the user left it: the window is raised only
-once a route has matched, so nothing comes forward for a link that is about to be dropped.
+A link naming nothing is logged instead. A custom URL scheme is a public surface, so any page or mail
+client can launch one, and a dialog there would be a window any link generator could raise over the
+user's work; it is also not the clicker's failure to fix. The route is matched before the window is
+raised, so a link the build does not serve leaves the app where the user left it. An internal link
+logs because the user is already looking at the surface that asked.
 
-An internal link logs because the user is already looking at the surface that asked. A dialog for a
-stale cached event in the sidebar is noise over the thing they are using, and the sidebar entry
-itself is the evidence the link was followed.
-
-The tiers are keyed on a target as well as an origin, so a route that failed has one place to say
-which it is: `reportLinkFailure` in Magimail and `CalendarService.reportLinkFailure` in Magical.
-`openDeepLink` takes the origin, which is how the app tells a link from its own call. A named failure
-drawn from an `eid` that does not decode is not a named failure at all: there is no event to tell the
-user about, so it logs.
+Each app has one `reportLinkFailure` that the tiers run through: `openDeepLink` and
+`dispatchProtocolUrl` take the origin, which is how a link is told from the app's own call. What
+separates the two failures is whether the link named a target, not which route or scheme it arrived
+on: an `eid` that is not one Google could produce names no event, so it logs.
 
 ## App-specific schemes
 

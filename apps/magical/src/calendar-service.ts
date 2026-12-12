@@ -55,6 +55,7 @@ import {
   DEEP_LINK_FAILURE_KEYS,
   decodeEid,
   eventEid,
+  isWellFormedEid,
   parseEventLink,
   resolveToCalendarUrl,
   resolveToEventEditUrl,
@@ -2080,9 +2081,7 @@ export class CalendarService {
   public openDeepLink(rawUrl: string, origin: DeepLinkOrigin = 'internal'): boolean {
     const target = parseEventLink(rawUrl);
     if (!target) {
-      // A link that parses to nothing names nothing anyone can act on, so it is logged
-      // whichever surface raised it; `deepLinkFailureReport` holds that decision.
-      this.reportLinkFailure(rawUrl);
+      this.reportLinkFailure(rawUrl, origin);
       return false;
     }
 
@@ -2099,9 +2098,8 @@ export class CalendarService {
       : undefined;
     const account = findAccountByIdOrEmail(this.getAccounts(), target.accountId) ?? owner ?? active;
     if (!account) {
-      // No accounts at all, which is a setup state rather than a link naming something: the
-      // rule sends it to the log whichever surface raised it.
-      log.warn(`No account to follow a link for; wanted ${target.accountId}`);
+      // No accounts at all, which is a setup state rather than a link naming something.
+      this.reportLinkFailure(rawUrl, origin);
       return false;
     }
     log.info(`Deep link ${target.action} on ${account.id}`);
@@ -2133,9 +2131,13 @@ export class CalendarService {
     // deleted event leaves the popover immediately instead of after the next poll.
     if (target.action !== 'reveal' && target.action !== 'edit' && target.eid) {
       const { eid, action } = target;
-      void this.actOnLinkedEvent(account.id, eid, action, target.date).then((outcome) =>
-        log.info(`Deep link ${action} on ${account.id}: ${outcome}`),
-      );
+      void this.actOnLinkedEvent(account.id, eid, action, target.date).then((outcome) => {
+        if (outcome === 'failed') {
+          this.reportLinkFailure(rawUrl, origin, eid);
+          return;
+        }
+        log.info(`Deep link ${action} on ${account.id}: ${outcome}`);
+      });
       return true;
     }
 
@@ -2161,20 +2163,12 @@ export class CalendarService {
           return;
         }
 
-        // Everything below is the link not working. Said out loud with the outcome
-        // named, because from the outside they look identical -- the user pressed a
-        // banner and the event did not open -- and the outcome is what says which of
-        // the three it was.
         if (outcome === 'routed') {
-          // The reveal routed the view to the day and stopped short of the panel. It named a
-          // real event, so an outside link earns the dialog here; the tier is the rule's.
           this.reportLinkFailure(rawUrl, origin, eid);
           return;
         }
 
-        // Deliberately no fallback navigation. The only URL that names an event is the
-        // edit form, and dropping someone into an editor because a link failed is worse
-        // than the link failing; the day view they are already on is not worth a reload.
+        // No fallback navigation: the only URL naming an event is the edit form.
         this.reportLinkFailure(rawUrl, origin, eid);
       });
       return true;
@@ -2203,8 +2197,7 @@ export class CalendarService {
    * Says a link failed, at the tier `deepLinkFailureReport` picks for who asked.
    *
    * One method rather than a warn or a dialog at each return, so a new failure is a call to
-   * this rather than another chance to pick a different tier. `eid` is passed only when the
-   * link named an event, which is what separates "nothing to open" from "could not open".
+   * this rather than another chance to pick a different tier.
    */
   private reportLinkFailure(
     rawUrl: string,
@@ -2213,12 +2206,10 @@ export class CalendarService {
   ): void {
     // The event id, never the whole `eid`: its second half is the calendar id, which on a
     // primary calendar is the account's address, and this line is written to disk.
-    const named = eid ? decodeEid(eid)?.eventId : undefined;
-    // What the rule turns on is whether there is a target to name, not which scheme or route
-    // named it. An `eid` that does not decode yields no event id, and a `magimail://thread`
-    // whose path is empty yields no thread: both are links that named nothing, and a dialog
-    // would have nothing to tell the user. A name that exists and did not open is the
-    // failure worth interrupting for.
+    const named = eid && isWellFormedEid(eid) ? decodeEid(eid)?.eventId : undefined;
+    // An `eid` that is not one Google could have produced names no event, so there is nothing
+    // to tell the user: a name that exists and did not open is the failure worth interrupting
+    // for.
     const failure = named ? 'namedTargetFailed' : 'unusable';
     log.warn(
       named

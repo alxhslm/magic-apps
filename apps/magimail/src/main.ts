@@ -662,7 +662,6 @@ function threadTriageFromLink(
   }
 }
 
-/** Dispatches incoming mailto: or magimail:// protocol URLs to the appropriate handler. */
 /** Gmail's own mailbox fragments, as the deep-link host that names each one. */
 export const MAILBOX_ROUTES: Record<string, string> = {
   inbox: '#inbox',
@@ -676,13 +675,7 @@ export const MAILBOX_ROUTES: Record<string, string> = {
   important: '#imp',
 };
 
-/**
- * Every hostname `magimail://` answers.
- *
- * A link naming anything else is dropped and logged before the window is raised, so a route
- * this build does not serve leaves the app where the user left it rather than coming forward
- * onto an inbox it is not going to move.
- */
+/** Every hostname `magimail://` answers. */
 const LINK_ROUTES: ReadonlySet<string> = new Set([
   'open',
   'navigate',
@@ -696,13 +689,18 @@ const LINK_ROUTES: ReadonlySet<string> = new Set([
 
 /**
  * The route a `magimail://` link names, or `undefined` when it names one this build does not
- * serve. A `mailto:` is answered before this and returns `undefined` here.
+ * serve, or serves but cannot act on. A `mailto:` is answered before this and returns undefined.
+ *
+ * A `thread` link whose path is empty names no thread, so it is not a route here: the window is
+ * raised for a served route, and it must not come forward for one that is going to be dropped.
  */
 export function servedLinkRoute(rawUrl: string): string | undefined {
   try {
     const url = new URL(rawUrl);
     if (url.protocol !== `${MAGIMAIL_PROTOCOL}:`) return undefined;
-    return LINK_ROUTES.has(url.hostname) ? url.hostname : undefined;
+    if (!LINK_ROUTES.has(url.hostname)) return undefined;
+    if (url.hostname === 'thread' && !url.pathname.replace(/^\//, '')) return undefined;
+    return url.hostname;
   } catch {
     return undefined;
   }
@@ -769,9 +767,7 @@ export async function dispatchProtocolUrl(
 
   if (!url.startsWith(`${MAGIMAIL_PROTOCOL}://`)) return;
 
-  // A link on our own scheme that names a route this build does not serve. Logged and dropped,
-  // and deliberately before anything is raised: coming forward onto an inbox and then doing
-  // nothing is indistinguishable from the app being broken.
+  // Before anything is raised: a route this build does not serve must not bring the app forward.
   if (!servedLinkRoute(url)) {
     log.warn(`Ignoring a magimail:// link with no route this build serves: ${redactUrl(url)}`);
     return;
@@ -787,7 +783,9 @@ export async function dispatchProtocolUrl(
   // land. Nothing about it needs the manager, so none is built for it.
   const triage = threadTriageFromLink(url);
   if (triage) {
-    void routeThreadAction(triage.accountId, triage.threadId, triage.action);
+    void routeThreadAction(triage.accountId, triage.threadId, triage.action).then((outcome) => {
+      if (outcome === 'failed') reportLinkFailure(url, triage.threadId, origin, win);
+    });
     return;
   }
 
@@ -939,20 +937,12 @@ export async function dispatchProtocolUrl(
         void activeManager
           .performThreadAction(accountId, threadId, action)
           .then((opened: boolean) => {
-            // The open drops in silence in several places (a dialog is up, Gmail was not
-            // showing, the view never woke), so a link that named this thread says so at the
-            // tier its origin earns: `deepLinkFailureReport` holds the choice.
+            // The open drops in silence when a dialog is up or Gmail is not showing.
             if (!opened) reportLinkFailure(url, threadId, origin, win);
           });
       } else if (threadId) {
-        // A real thread with an action this build does not serve. The thread is a target the
-        // user can be told about, so an outside link earns the dialog rather than a drop.
+        // A thread with an action this build does not serve is still a named target.
         reportLinkFailure(url, threadId, origin, win);
-      } else {
-        // A `thread` route whose path names no thread. There is nothing to tell the user
-        // about, so it is a link that names nothing: logged and dropped, whichever surface
-        // raised it. It used to fall between both branches and log nothing at all.
-        log.warn(`Ignoring a magimail://thread link that names no thread: ${redactUrl(url)}`);
       }
     }
   } catch (err) {
@@ -960,14 +950,7 @@ export async function dispatchProtocolUrl(
   }
 }
 
-/**
- * Says a link that named a thread failed to open it, at the tier its origin earns.
- *
- * `deepLinkFailureReport` holds the rule: a dialog for a link that arrived from outside the
- * app and named something the user is waiting on, a log line for everything else. The thread
- * id only reaches here because there is one, which is what makes it a named failure rather
- * than a link that meant nothing.
- */
+/** Says a link that named a thread failed to open it, at the tier its origin earns. */
 function reportLinkFailure(
   rawUrl: string,
   threadId: string,
@@ -985,13 +968,13 @@ function reportLinkFailure(
 app.on('open-url', (event, url) => {
   event.preventDefault();
   log.info('open-url received:', redactUrl(url));
-  // The dispatch converts a Google-scheme link to our own route, so converting here as well
-  // would log a dropped link twice. Only the buffered case needs it, because the cold launch
-  // reads the value with `accountIdFromLink`, which only understands our own scheme.
+  // Buffered raw, not converted: the dispatch converts, and converting here as well logs a
+  // dropped Google-scheme link twice. The cold launch reads this through `accountIdFromLink`,
+  // which converts for itself.
   if (app.isReady() && initialised) {
     void dispatchProtocolUrl(url);
   } else {
-    pendingMailtoUrl = incomingLink(url);
+    pendingMailtoUrl = url;
   }
 });
 
@@ -1347,7 +1330,7 @@ if (!hasLock) {
     const protocolUrl = argv.find(isIncomingLinkArg);
     if (protocolUrl && initialised) {
       log.info('second-instance URL:', redactUrl(protocolUrl));
-      void dispatchProtocolUrl(incomingLink(protocolUrl));
+      void dispatchProtocolUrl(protocolUrl);
     }
     if (!mainWindow) mainWindow = createMainWindow();
     else {
@@ -1777,8 +1760,10 @@ if (!hasLock) {
     // window exists because `AccountsManager.initialize()` is what loads an account's
     // view, so the account the link names has to be known by then.
     const argvUrl = process.argv.find(isIncomingLinkArg);
-    const startupUrl = pendingMailtoUrl ?? (argvUrl ? incomingLink(argvUrl) : null);
-    const startupAccountId = startupUrl ? accountIdFromLink(startupUrl) : undefined;
+    // Held raw, because the dispatch converts and does the logging; the two readers below
+    // convert for themselves, since `accountIdFromLink` only understands our own scheme.
+    const startupUrl = pendingMailtoUrl ?? argvUrl ?? null;
+    const startupAccountId = startupUrl ? accountIdFromLink(incomingLink(startupUrl)) : undefined;
     if (startupUrl) {
       log.info(
         `Cold launch protocol URL detected: ${redactUrl(startupUrl)} ` +
@@ -1787,7 +1772,7 @@ if (!hasLock) {
     }
 
     mainWindow = createMainWindow(startupAccountId, {
-      initialThread: startupUrl ? initialThreadFromLink(startupUrl) : undefined,
+      initialThread: startupUrl ? initialThreadFromLink(incomingLink(startupUrl)) : undefined,
     });
 
     // 4b. Hold ⌥⌘C if the setting says so. After the window, because the

@@ -276,9 +276,9 @@ app.on('open-url', (event, url) => {
   if (app.isReady() && calendarService) {
     void dispatchProtocolUrl(url);
   } else {
-    // Translated here, as the argv path below does: the cold launch reads this value with
-    // `accountIdFromLink`, which only understands our own scheme.
-    pendingProtocolUrl = incomingLink(url);
+    // Buffered raw: the dispatch converts, and the cold launch converts for the two readers
+    // that need our own scheme first.
+    pendingProtocolUrl = url;
   }
 });
 
@@ -962,7 +962,7 @@ async function dispatchProtocolUrl(rawUrl: string): Promise<void> {
  * not serve leaves the app where the user left it rather than coming forward onto a calendar
  * it is not going to move.
  */
-async function routeIncomingLink(url: string, parsed: URL): Promise<boolean> {
+export async function routeIncomingLink(url: string, parsed: URL): Promise<boolean> {
   if (parsed.protocol === 'webcal:' || parsed.protocol === 'ical:') {
     await handleWebcalSubscription(url);
     return true;
@@ -1036,10 +1036,7 @@ async function routeIncomingLink(url: string, parsed: URL): Promise<boolean> {
     return false;
   }
 
-  if (parsed.hostname !== 'event') {
-    // A widget's two account-less links, which name no event and are answered directly.
-    return handleWidgetLink(url);
-  }
+  if (parsed.hostname !== 'event') return false;
 
   if (!accounts) createWindow();
   const manager = accounts;
@@ -1072,7 +1069,10 @@ async function routeIncomingLink(url: string, parsed: URL): Promise<boolean> {
         parentWindow: mainWindow,
         forceAsk: true,
       });
-      if (!chosen) return false;
+      // The picker is this route's answer, so a cancelled prompt has not missed: falling
+      // through would re-resolve the account and open the event in the active one, which is
+      // the account the user just declined.
+      if (!chosen) return true;
       targetAccount = chosen;
     } else {
       targetAccount = manager.getActiveAccount();
@@ -1083,33 +1083,6 @@ async function routeIncomingLink(url: string, parsed: URL): Promise<boolean> {
   parsed.searchParams.set('account', targetAccount.id);
   calendarService?.openDeepLink(parsed.toString(), 'external');
   return true;
-}
-
-/**
- * The two links a widget can produce that name no event.
- *
- * `openDeepLink` answers `magical://event` and `magical://date`, both of which
- * require an account and an event or a day. A widget's header buttons have
- * neither: they mean "write something down" and "show me the app". Handled here
- * rather than in `parseEventLink`, which refuses a link it does not recognise on
- * purpose, and would have to gain an account-less shape to take these.
- */
-function handleWidgetLink(rawUrl: string): boolean {
-  if (rawUrl === 'magical://create') {
-    log.info('Widget asked for a new event');
-    void handleNewEvent(undefined, true);
-    return true;
-  }
-  if (rawUrl === 'magical://open') {
-    log.info('Widget asked to open the app');
-    if (!mainWindow) createWindow();
-    else {
-      mainWindow.show();
-      mainWindow.focus();
-    }
-    return true;
-  }
-  return false;
 }
 
 async function handleNewEvent(
@@ -1931,8 +1904,10 @@ app.whenReady().then(async () => {
   // because the manager's constructor is what builds and loads an account's view, so
   // the account the link names has to be chosen first.
   const argvUrl = process.argv.find(isIncomingLinkArg);
-  const startupUrl = pendingProtocolUrl ?? (argvUrl ? incomingLink(argvUrl) : null);
-  const startupAccountId = startupUrl ? accountIdFromLink(startupUrl) : undefined;
+  // Held raw, because the dispatch converts and logs; this reader converts for itself, since
+  // `accountIdFromLink` only understands our own scheme.
+  const startupUrl = pendingProtocolUrl ?? argvUrl ?? null;
+  const startupAccountId = startupUrl ? accountIdFromLink(incomingLink(startupUrl)) : undefined;
   if (startupUrl) {
     log.info(
       `Cold launch protocol URL detected: ${redactUrl(startupUrl)} ` +

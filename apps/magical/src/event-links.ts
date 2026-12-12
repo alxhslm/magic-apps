@@ -189,6 +189,24 @@ export function decodeEid(eid: string): { eventId: string; calendarId: string } 
   return { eventId: decoded.slice(0, gap), calendarId: decoded.slice(gap + 1) };
 }
 
+/**
+ * Whether an `eid` is one Google could have produced, rather than any base64url that decodes
+ * to a space.
+ *
+ * The second half is a calendar id, and every calendar id Google issues is an address, so a
+ * link whose calendar half is not one names no event. Checked before an `eid` is treated as
+ * naming something, because that is what decides whether a failure is worth a dialog, and a
+ * custom scheme is a surface any page can launch: without this, `eid=aGVsbG8gd29ybGQ` is
+ * enough to raise a dialog over whatever the user was doing. The charset check also stops a
+ * newline in a decoded id forging a log line.
+ */
+export function isWellFormedEid(eid: string): boolean {
+  const parts = decodeEid(eid);
+  if (!parts) return false;
+  if (!/^[A-Za-z0-9_-]+$/.test(parts.eventId)) return false;
+  return /^[^\s@]+@[^\s@]+$/.test(parts.calendarId);
+}
+
 /** An account, and the calendars it owns, as an `eid` names them. */
 type EidAccount = {
   id: string;

@@ -236,7 +236,7 @@ describe('dispatchProtocolUrl', () => {
     expect(dialog.showMessageBox).not.toHaveBeenCalled();
   });
 
-  it('logs a thread link that names no thread, rather than dropping it in silence', async () => {
+  it('drops a thread link that names no thread, before raising anything', async () => {
     const mockAccountsManager = {
       getAccounts: () => [{ id: 'work', partition: 'persist:work' }],
       getActiveAccountId: () => 'work',
@@ -244,16 +244,37 @@ describe('dispatchProtocolUrl', () => {
     };
     warnSpy.mockClear();
 
-    // `magimail://thread` and `magimail://thread/` both leave the id empty, which used to fall
-    // between the two branches and log nothing at all.
+    // `magimail://thread` and `magimail://thread/` both leave the id empty: there is no thread
+    // to name, so nothing is raised and nothing is opened.
     await dispatchProtocolUrl(
       'magimail://thread/?account=work',
       mockAccountsManager as unknown as AccountsManager,
       null,
     );
 
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('names no thread'));
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('no route'));
     expect(mockAccountsManager.performThreadAction).not.toHaveBeenCalled();
+  });
+
+  it('says a triage link failed rather than discarding the outcome', async () => {
+    // A triage that cannot land used to be dropped in total silence, which the rule forbids at
+    // every origin: this link named a thread.
+    const { dialog } = await import('electron');
+    vi.mocked(dialog.showMessageBox).mockClear();
+    const mockAccountsManager = {
+      getAccounts: () => [{ id: 'work', partition: 'persist:work' }],
+      getAccountIdForWebContentsId: () => 'work',
+      getMailboxSource: () => ({ triageThread: vi.fn().mockResolvedValue(false) }),
+      getActiveAccountId: () => 'work',
+    };
+
+    await dispatchProtocolUrl(
+      'magimail://thread/1a1450dda5e47153?account=work&action=archive',
+      mockAccountsManager as unknown as AccountsManager,
+      null,
+    );
+
+    await vi.waitFor(() => expect(dialog.showMessageBox).toHaveBeenCalled());
   });
 
   it('composes in the account view when popout is 0', async () => {
@@ -390,14 +411,19 @@ describe('servedLinkRoute', () => {
     for (const route of Object.keys(MAILBOX_ROUTES)) {
       expect(servedLinkRoute(`magimail://${route}`)).toBe(route);
     }
-    for (const route of ['thread', 'compose', 'search', 'label', 'category', 'navigate', 'open']) {
+    for (const route of ['compose', 'search', 'label', 'category', 'navigate', 'open']) {
       expect(servedLinkRoute(`magimail://${route}`)).toBe(route);
     }
+    // `thread` needs an id to name a thread, so it is answered with one below.
+    expect(servedLinkRoute('magimail://thread/18fa24b91ac051')).toBe('thread');
   });
 
   it('answers for nothing else, including a bare scheme and another app’s link', () => {
     expect(servedLinkRoute('magimail://settings')).toBeUndefined();
     expect(servedLinkRoute('magimail://')).toBeUndefined();
+    // Served as a route, but it names no thread to open, so it is not one for this purpose.
+    expect(servedLinkRoute('magimail://thread')).toBeUndefined();
+    expect(servedLinkRoute('magimail://thread/')).toBeUndefined();
     expect(servedLinkRoute('mailto:alex@corp.com')).toBeUndefined();
     expect(servedLinkRoute('magical://event?eid=abc')).toBeUndefined();
     expect(servedLinkRoute('not a url')).toBeUndefined();

@@ -284,9 +284,8 @@ describe('openDeepLink', () => {
     const { dialog } = await import('electron');
     vi.mocked(dialog.showMessageBox).mockClear();
     const { service } = serviceWithReveal('revealed');
-    // A real `eid` shape: base64url of `<eventId> <calendarId>`. The event is simply not one
-    // this account holds, which is what an outside link asks about and what it is owed an
-    // answer for.
+    // A real `eid` shape: base64url of `<eventId> <calendarId>`. The event is not one this
+    // account holds.
     const eid = Buffer.from('event123 calendar@example.com', 'utf8').toString('base64url');
 
     expect(service.openDeepLink(`magical://event?account=acct&eid=${eid}`, 'external')).toBe(false);

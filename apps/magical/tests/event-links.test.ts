@@ -16,6 +16,7 @@ import {
   incomingLink,
   isAllowedCalendarNavigationUrl,
   isIncomingLinkArg,
+  isWellFormedEid,
   normalizeFeedUrl,
   parseEventLink,
   parseImportLink,
@@ -506,6 +507,30 @@ describe('parseImportLink', () => {
   it('returns null when no file or path is provided', () => {
     expect(parseImportLink('magical://import')).toBeNull();
     expect(parseImportLink('magical://date?at=2026-09-15')).toBeNull();
+  });
+});
+
+describe('isWellFormedEid', () => {
+  it('accepts the shape Google emits: an event id and an address', () => {
+    const eid = (id: string, cal: string) =>
+      Buffer.from(`${id} ${cal}`, 'utf8').toString('base64url');
+    expect(isWellFormedEid(eid('abc123', 'me@example.com'))).toBe(true);
+    expect(isWellFormedEid(eid('series_20260918T084000Z', 'team@group.calendar.google.com'))).toBe(
+      true,
+    );
+  });
+
+  it('rejects anything that merely decodes to a space', () => {
+    // `aGVsbG8gd29ybGQ` is `hello world`: an event id and a calendar id that is not one. Treating
+    // this as naming an event is what would let any page raise the failure dialog.
+    expect(isWellFormedEid('aGVsbG8gd29ybGQ')).toBe(false);
+    expect(isWellFormedEid('UNKNOWN')).toBe(false);
+    expect(isWellFormedEid('')).toBe(false);
+  });
+
+  it('rejects a decoded id carrying a newline, which would forge a log line', () => {
+    const eid = Buffer.from('ev\nil x@y.com', 'utf8').toString('base64url');
+    expect(isWellFormedEid(eid)).toBe(false);
   });
 });
 
