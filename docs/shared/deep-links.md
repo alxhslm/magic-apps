@@ -65,9 +65,14 @@ background triage command (marking an email read/archived, replying to an invite
   morning alerts or a script archiving notifications) can operate without disrupting what the user is
   currently working on.
 
-A link that names a route the app does not serve raises nothing. Each app matches the route before it
-raises a window, so a link that is going to be dropped leaves the app where the user left it rather
-than coming forward onto a view it does not move.
+A link that names a route the app does not serve raises no window of its own. Each app matches the
+route before it raises one, so a dropped link does not move the account's view.
+
+The app itself still comes forward, and that is macOS rather than the app: LaunchServices activates
+the app to deliver a URL, so `app.on('activate')` runs before the link has been seen. Nothing in the
+dispatch can undo it, and opening the app for a link naming one of its own schemes is the right
+answer anyway. What the routing prevents is the app coming forward _onto a view it then moves_, which
+is what made a dropped link look like a broken one.
 
 A triage that arrives with no window runs through `routeAcrossWindow`, `WindowRoute` and
 `openWindowForAction`. The mechanism is in

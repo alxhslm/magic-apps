@@ -99,7 +99,8 @@ If you open a link from another app and the conversation will not load, Magimail
 it could not open. That is the only case it interrupts for.
 
 A link with a typo in it, or one naming something this version of Magimail does not handle, is logged
-and ignored, and the app does not come forward. Magimail's **Collect Diagnostics** in Settings attaches
+and ignored. Opening the link brings the app forward, which macOS does for any link naming one of
+its own schemes, but it does not move the view. Magimail's **Collect Diagnostics** in Settings attaches
 that log, so a link that quietly failed can be reported without reproducing it.
 
 ## Using Deep Links in Automations

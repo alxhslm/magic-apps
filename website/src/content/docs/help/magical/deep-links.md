@@ -128,7 +128,8 @@ If you open an event link from another app and the event will not load, Magical 
 could not open. That is the only case it interrupts for.
 
 A link with a typo in it, or one naming something this version of Magical does not handle, is logged
-and ignored, and the app does not come forward. Magical's **Collect Diagnostics** in Settings attaches
+and ignored. Opening the link brings the app forward, which macOS does for any link naming one of
+its own schemes, but it does not move the view. Magical's **Collect Diagnostics** in Settings attaches
 that log, so a link that quietly failed can be reported without reproducing it.
 
 ## Using Deep Links in Automations
