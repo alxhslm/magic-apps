@@ -423,6 +423,8 @@ describe('googleSchemeDeepLink', () => {
   });
 
   it('prefills compose from the /co route, where the subject is `subject`', () => {
+    // `popout=1` because only the popout compose can be filled; a link that carries a
+    // recipient must not land in the box that drops it.
     expect(
       googleSchemeDeepLink(
         'googlegmail:///co?to=alex%40corp.com&cc=cc%40corp.com&bcc=bcc%40corp.com&subject=Hello&body=Body',
@@ -430,8 +432,15 @@ describe('googleSchemeDeepLink', () => {
     ).toEqual({
       scheme: 'magimail',
       deepLink:
-        'magimail://compose?to=alex%40corp.com&cc=cc%40corp.com&bcc=bcc%40corp.com&su=Hello&body=Body',
+        'magimail://compose?to=alex%40corp.com&cc=cc%40corp.com&bcc=bcc%40corp.com&su=Hello&body=Body&popout=1',
     });
+    expect(
+      googleSchemeDeepLink('googlegmail:///co?to=alex%40corp.com&subject=Hello&body=Body'),
+    ).toEqual({
+      scheme: 'magimail',
+      deepLink: 'magimail://compose?to=alex%40corp.com&su=Hello&body=Body&popout=1',
+    });
+    // A form with nothing in it stays in the account's view, where a blank compose belongs.
     expect(googleSchemeDeepLink('googlegmail:///co')).toEqual({
       scheme: 'magimail',
       deepLink: 'magimail://compose',

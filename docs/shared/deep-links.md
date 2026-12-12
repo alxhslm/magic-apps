@@ -101,7 +101,9 @@ else sees it, so the route tables in [`../magimail/deep-links.md`](../magimail/d
   handler, which is the app itself.
 
 The Google schemes carry navigation only. Triage, `popout`, `subscribe` and `import` have no
-counterpart on either, which is why `magimail://` and `magical://` stay the automation surface.
+counterpart on either, which is why `magimail://` and `magical://` stay the automation surface. The one
+exception is a compose link carrying fields, which translation sends to the popped-out compose because
+nothing can fill Gmail's in-window box.
 
 ## Outbound links
 

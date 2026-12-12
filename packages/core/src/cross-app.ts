@@ -129,6 +129,10 @@ function gmailSchemeDeepLink(url: URL): CrossAppLink | null {
       const value = url.searchParams.get(from);
       if (value) fields.set(to, value);
     }
+    // A link carrying fields has to arrive with them, and only the popout compose can hold
+    // them: in-window compose is Gmail's own box, opened empty by clicking Compose, and no
+    // route fills it. A form with nothing in it stays in the account's view.
+    if (fields.size > 0) fields.set('popout', '1');
     const query = fields.toString();
     return {
       scheme: 'magimail',
