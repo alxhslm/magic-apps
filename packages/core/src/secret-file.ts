@@ -230,22 +230,6 @@ function decrypt(buf: Buffer, aad: string, keyBytes: Buffer): Buffer {
  * a value, so a caller cannot mistake damage for absence.
  */
 export function readSecretFile<T>(filePath: string): T | null {
-  return readWith<T>(filePath, key);
-}
-
-/**
- * The value in `filePath` for a file an app extension also reads, or null when
- * there is no file.
- *
- * Same format and same rules as `readSecretFile`, under the shared key. A file
- * without the header is a plaintext one written by a build with no access
- * group, and is returned as it stands.
- */
-export function readSharedSecretFile<T>(filePath: string): T | null {
-  return readWith<T>(filePath, sharedKey);
-}
-
-function readWith<T>(filePath: string, provideKey: () => Buffer): T | null {
   let buf: Buffer;
   try {
     buf = fs.readFileSync(filePath);
@@ -260,7 +244,7 @@ function readWith<T>(filePath: string, provideKey: () => Buffer): T | null {
       throw new SecretFileUnreadableError(filePath, 'undecryptable');
     }
     try {
-      json = decrypt(buf, path.basename(filePath), provideKey()).toString('utf8');
+      json = decrypt(buf, path.basename(filePath), key()).toString('utf8');
     } catch (err) {
       if (err instanceof SecretKeyUnavailableError) throw err;
       throw new SecretFileUnreadableError(filePath, 'undecryptable', { cause: err });

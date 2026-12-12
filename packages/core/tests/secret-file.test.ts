@@ -7,10 +7,8 @@ import {
   isProtectedBuild,
   isSharedKeyProtected,
   readSecretFile,
-  readSharedSecretFile,
   resetSecretFiles,
   SecretFileUnreadableError,
-  SecretKeyUnavailableError,
   writeSecretFile,
   writeSharedSecretFile,
 } from '../src/secret-file.js';
@@ -249,19 +247,18 @@ describe('a file an extension also reads', () => {
     });
   }
 
+  /**
+   * The file is written here and opened by the extension in Swift, so this side
+   * has no read of its own to round-trip through. What it can show is that the
+   * bytes are sealed, and sealed under a key that is not the app's.
+   */
   it('is sealed under the shared key when the build has an access group', () => {
     buildWithAccessGroup();
     writeSharedSecretFile(file('widget-cache.json'), { messages: [] });
 
     const bytes = fs.readFileSync(file('widget-cache.json'));
     expect(bytes.subarray(0, 7)).toEqual(Buffer.from('MAGBOX\x01', 'binary'));
-    expect(readSharedSecretFile(file('widget-cache.json'))).toEqual({ messages: [] });
-  });
-
-  it('is not sealed under the app key, which the extension cannot reach', () => {
-    buildWithAccessGroup();
-    writeSharedSecretFile(file('widget-cache.json'), { messages: [] });
-
+    expect(bytes.includes('messages')).toBe(false);
     expect(() => readSecretFile(file('widget-cache.json'))).toThrow(SecretFileUnreadableError);
   });
 
@@ -281,25 +278,6 @@ describe('a file an extension also reads', () => {
 
     buildWithAccessGroup();
     expect(isSharedKeyProtected()).toBe(true);
-  });
-
-  it('reads a plaintext one written before the build had a group', () => {
-    fs.writeFileSync(file('widget-cache.json'), JSON.stringify({ messages: [] }), 'utf8');
-    buildWithAccessGroup();
-
-    expect(readSharedSecretFile(file('widget-cache.json'))).toEqual({ messages: [] });
-  });
-
-  it('refuses a sealed one when the group is gone rather than handing back its bytes', () => {
-    buildWithAccessGroup();
-    writeSharedSecretFile(file('widget-cache.json'), { messages: [] });
-
-    // A packaged build that lost its profile: the file stays sealed, and the
-    // widget renders its placeholder rather than reading ciphertext.
-    packagedBuild();
-    expect(() => readSharedSecretFile(file('widget-cache.json'))).toThrow(
-      SecretKeyUnavailableError,
-    );
   });
 
   it('warns on a packaged build that has no access group', () => {
