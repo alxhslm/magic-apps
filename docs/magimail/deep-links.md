@@ -98,6 +98,11 @@ Gmail for iOS declares `googlegmail://`, and Magimail claims it, so a link share
 - `subject` is renamed to `su`, which is what the compose route reads. `popout=1` is added when the link carries any field, because only the popped-out compose can be filled from a link.
 - `account` is an address, resolved by internal id or verified email like every other route.
 - Every other parameter is ignored, including `huid` and `authuser`.
+- This is the form both share items hand out, so a link Magimail copies to the pasteboard opens on a
+  phone as well as here. `getShareableThreadLink` reads the thread's canonical reference from the
+  page rather than from its own URL, since Gmail's hash carries a legacy hex id or an opaque one
+  depending on the route; **Copy Web Link** offers the https permalink for a recipient with neither
+  app. See [`../shared/deep-links.md`](../shared/deep-links.md#what-a-share-hands-out).
 - A conversation id that is not one of Gmail's forms drops the link, as does a route the app does not know. Neither falls back to `magimail://navigate`, and neither raises a window: an unrecognised route is logged by `servedLinkRoute` before the window is raised, and a served route that then fails follows the rule in
   [`../shared/deep-links.md`](../shared/deep-links.md#when-a-failed-link-shows-a-dialog-and-when-it-logs).
 

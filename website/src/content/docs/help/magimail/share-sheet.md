@@ -29,5 +29,6 @@ When browsing in Safari or any other macOS browser:
 You can also send email content out of Magimail into other apps:
 
 - In the [Magimail toolbar](/help/magimail/toolbar/) or the File menu, click **Share**.
-- Share thread links or excerpts directly to **Apple Notes**, **Reminders**, or **Messages**.
+- **Share Link…** opens the macOS share sheet with a link that opens in Gmail on a phone and in Magimail here. **Copy Link** puts the same link on the clipboard.
+- **Copy Web Link** puts the ordinary `mail.google.com` address on the clipboard instead, which is the one to send to someone who has neither app. Both forms are menu items rather than a setting, because which one is right depends on who is receiving the link.
 - Select the **Print** button dropdown in the toolbar (or press <kbd>⌘P</kbd>) and choose **Export as PDF…** to save a clean, formatted PDF archive of the email conversation.

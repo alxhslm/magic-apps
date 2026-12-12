@@ -136,6 +136,31 @@ A link on either scheme clicked inside one of our apps leaves through `openExter
 system handler. That handler is the same app, so the link arrives back as a `magimail://` or
 `magical://` one.
 
+## What a share hands out
+
+The two share surfaces emit Google's schemes, not ours. A link that leaves the machine has to
+open on the recipient's phone, and `magimail://` and `magical://` name this Mac alone. Our own
+schemes stay the local and automation surface, where a link can carry an action Google's forms
+have no way to express.
+
+| App      | Share Link                                     | Copy Web Link                     |
+| :------- | :--------------------------------------------- | :-------------------------------- |
+| Magimail | `googlegmail://conversation/?conversationID=…` | the thread's https permalink      |
+| Magical  | `googlecalendar://event?eid=…`                 | `google.com/calendar/event?eid=…` |
+
+Each app offers both, because the right form depends on who receives the link rather than on a
+setting. The scheme form is what the share picker is handed, since a recipient with either app
+installed is the case worth defaulting to. The https form is the fallback for someone with
+neither, and it opens Google's own app through its universal link on an iPhone and its App Link
+on Android.
+
+Both emitters live in `@magic-apps/core` beside the inbound converters, so a link emitted here is
+parsed by the same file that parses one received from a phone. `googleCalendarEventLink` needs only
+the `eid`. `googleGmailConversationLink` needs the thread as a number, which is why Magimail reads
+the canonical reference from the thread heading rather than from its own URL: Gmail's hash carries
+a legacy hex id or an opaque one depending on the route. An id that cannot become a number falls
+back to the https link, because an id iOS cannot parse is worth less than a plain address.
+
 ## Outbound links
 
 Outbound links clicked inside email bodies, event descriptions and tasks are unwrapped via

@@ -325,9 +325,16 @@ A task and a working location are excluded, because Google's `/calendar/event?ei
 one. That is its own predicate rather than `isEditableEid`, which tests the same three prefixes: a
 read-only calendar's event cannot be edited and can still be shared.
 
-`shareableEventLink` is the one place an `eid` becomes something to send, so the `magical://event`
-form is a change there rather than at every caller. The picker reads its items synchronously, so the
-URL is pushed with `setNativeToolbarShareUrl` as the selection changes rather than resolved on click.
+`shareableEventLink` is the one place an `eid` becomes something to send, and it produces
+`googlecalendar://event?eid=<eid>` rather than a `magical://` link. A shared link leaves the machine,
+and our own scheme opens nothing but this Mac; the same string opens Google Calendar on a phone. Its
+sibling `shareableWebEventLink` keeps the https address for **File > Copy Web Link**, which is for a
+recipient with neither app. Both resolve the eid through `selectedEventEid`, so the two forms cannot
+name different occurrences.
+
+The picker reads its items synchronously, so the URL is pushed with `setNativeToolbarShareUrl` as the
+selection changes rather than resolved on click. It is always handed the scheme form: the picker takes
+one string, and the fallback is a menu item rather than something it can offer.
 
 ## Editing an event in its own window
 
