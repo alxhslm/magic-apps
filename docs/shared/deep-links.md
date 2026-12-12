@@ -98,6 +98,12 @@ client can launch one, and a dialog there would be a window any link generator c
 user's work; it is also not the clicker's failure to fix. An internal link logs because the user is
 already looking at the menu bar row, the sidebar or the banner that asked.
 
+A link that routes successfully and then fails inside the page is not this rule's business. Gmail
+and Calendar each render their own "not found" for a thread or event id they do not hold, in the
+user's language and with their own recovery, so a second warning over it would repeat a message the
+user is already reading. The rule covers what the app knows failed: a link it never routed, or a
+route it could not complete.
+
 Each app has one `reportLinkFailure` that the tiers run through: `openDeepLink` and
 `dispatchProtocolUrl` take the origin, which is how a link is told from the app's own call. What
 separates the two failures is whether the link named a target, not which route or scheme it arrived

@@ -257,8 +257,8 @@ describe('dispatchProtocolUrl', () => {
   });
 
   it('says a triage link failed rather than discarding the outcome', async () => {
-    // A triage that cannot land used to be dropped in total silence, which the rule forbids at
-    // every origin: this link named a thread.
+    // A triage that cannot land is the one failure the rule never allows to be silent, because
+    // the link named a thread and the press asked for something to happen.
     const { dialog } = await import('electron');
     vi.mocked(dialog.showMessageBox).mockClear();
     const mockAccountsManager = {
