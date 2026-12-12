@@ -1,4 +1,4 @@
-import { googleSchemeDeepLink } from '@magic-apps/core';
+import { findAccountByIdOrEmail, googleSchemeDeepLink } from '@magic-apps/core';
 import { allDayLocalDate } from './all-day.js';
 import type { NormalizedCalendarEvent } from './calendar-decoder.js';
 
@@ -134,6 +134,57 @@ export function decodeEid(eid: string): { eventId: string; calendarId: string } 
   const gap = decoded.indexOf(' ');
   if (gap < 0) return undefined;
   return { eventId: decoded.slice(0, gap), calendarId: decoded.slice(gap + 1) };
+}
+
+/** An account, and the calendars it owns, as an `eid` names them. */
+type EidAccount = {
+  id: string;
+  email?: string;
+  calendarIds?: string[];
+  calendars?: { id: string }[];
+};
+
+function calendarIdsOf(account: EidAccount): string[] {
+  return [
+    ...(account.calendarIds ?? []),
+    ...(account.calendars ?? []).map((calendar) => calendar.id),
+  ];
+}
+
+/**
+ * The account an `eid` belongs to, or undefined when it names none of these accounts.
+ *
+ * An `eid` carries the calendar it belongs to as its second field, so an event link needs
+ * no `account` parameter: the id names one. That is what lets a
+ * `googlecalendar://event?eid=...` link from a phone open without asking.
+ *
+ * The field is matched against the calendars rather than against addresses, because only a
+ * primary calendar's id looks like one. Google truncates it too, so it is a prefix: 27
+ * characters of a 52-character calendar id, 12 of a 22-character one. A prefix that
+ * reaches calendars in more than one account names none of them, which is what Birthdays,
+ * Tasks and each locale's holidays do, because every account carries the same id.
+ */
+export function accountForEid<T extends EidAccount>(eid: string, accounts: T[]): T | undefined {
+  const parts = decodeEid(eid);
+  if (!parts) return undefined;
+
+  // An untruncated field names a calendar outright, and one that is an address names the
+  // account on its own.
+  const exact = accounts.find((account) => calendarIdsOf(account).includes(parts.calendarId));
+  if (exact) return exact;
+  const byAddress = findAccountByIdOrEmail(accounts, parts.calendarId);
+  if (byAddress) return byAddress;
+
+  const prefix = parts.calendarId.trim().toLowerCase();
+  if (!prefix) return undefined;
+  const owners = new Set(
+    accounts
+      .filter((account) =>
+        calendarIdsOf(account).some((id) => id.trim().toLowerCase().startsWith(prefix)),
+      )
+      .map((account) => account.id),
+  );
+  return owners.size === 1 ? accounts.find((account) => owners.has(account.id)) : undefined;
 }
 
 /**

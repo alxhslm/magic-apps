@@ -43,6 +43,7 @@ import { isCalendarSilencedByFocus } from './focus-filter-manager.js';
 import { updateNativeToolbarInvites } from './native-toolbar.js';
 import { uiString } from './strings.js';
 import {
+  accountForEid,
   buildEventLink,
   decodeEid,
   eventEid,
@@ -2077,7 +2078,10 @@ export class CalendarService {
 
     const active =
       this.getAccounts().find((a) => a.id === this.activeAccountId) ?? this.getAccounts()[0];
-    const account = findAccountByIdOrEmail(this.getAccounts(), target.accountId) ?? active;
+    // An `eid` names the calendar's owner, so a link carrying no account still belongs to
+    // one. Without it a `googlecalendar://` link lands on whichever account is active.
+    const owner = target.eid ? accountForEid(target.eid, this.getAccounts()) : undefined;
+    const account = findAccountByIdOrEmail(this.getAccounts(), target.accountId) ?? owner ?? active;
     if (!account) {
       log.warn(`No account to follow a link for; wanted ${target.accountId}`);
       return false;

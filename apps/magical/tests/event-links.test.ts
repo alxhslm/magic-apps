@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  accountForEid,
   accountIdFromLink,
   buildEventLink,
   decodeEid,
@@ -471,5 +472,51 @@ describe('isIncomingLinkArg', () => {
   it('leaves another app’s scheme and an ordinary argument alone', () => {
     expect(isIncomingLinkArg('googlegmail://conversation/?conversationID=thread-f:1')).toBe(false);
     expect(isIncomingLinkArg('--inspect=9229')).toBe(false);
+  });
+});
+
+describe('accountForEid', () => {
+  const accounts = [
+    {
+      id: 'work',
+      email: 'me@work.com',
+      calendarIds: ['me@work.com', 'en.uk#holiday@group.v.calendar.google.com'],
+      calendars: [{ id: 'me@work.com' }, { id: 'abc123def456ghi789jkl@group.calendar.google.com' }],
+    },
+    {
+      id: 'personal',
+      email: 'me@personal.com',
+      calendarIds: ['me@personal.com', 'en.uk#holiday@group.v.calendar.google.com'],
+      calendars: [
+        { id: 'me@personal.com' },
+        { id: 'zzz999yyy888xxx777w@group.calendar.google.com' },
+      ],
+    },
+  ];
+  const eidFor = (calendarField: string): string =>
+    Buffer.from(`evt123_20261105T090000Z ${calendarField}`, 'utf8').toString('base64url');
+
+  it("resolves an event on the account's own calendar", () => {
+    expect(accountForEid(eidFor('me@personal.com'), accounts)?.id).toBe('personal');
+    expect(accountForEid(eidFor('me@work.com'), accounts)?.id).toBe('work');
+  });
+
+  it('resolves an event on a secondary calendar the account owns', () => {
+    // The field Google sends is a prefix of the calendar id, not the whole of it, and a
+    // secondary calendar's id is not an address at all.
+    expect(accountForEid(eidFor('abc123def456ghi789jkl'), accounts)?.id).toBe('work');
+    expect(accountForEid(eidFor('zzz999yyy888xxx777w@'), accounts)?.id).toBe('personal');
+  });
+
+  it('resolves nothing when the same calendar is in more than one account', () => {
+    // Birthdays, Tasks and each locale's holidays carry one id in every account, so the
+    // prefix cannot say which account the link meant.
+    expect(accountForEid(eidFor('en.uk#holiday@group.v.cal'), accounts)).toBe(undefined);
+  });
+
+  it('resolves nothing for a calendar no account owns', () => {
+    expect(accountForEid(eidFor('colleague@elsewhere.com'), accounts)).toBe(undefined);
+    expect(accountForEid(eidFor(''), accounts)).toBe(undefined);
+    expect(accountForEid('not-an-eid', accounts)).toBe(undefined);
   });
 });

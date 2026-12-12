@@ -81,6 +81,7 @@ import {
 } from './focus-filter-manager.js';
 import {
   GOOGLE_CALENDAR_PROTOCOL,
+  accountForEid,
   accountIdFromLink,
   incomingLink,
   isAllowedCalendarNavigationUrl,
@@ -1009,6 +1010,14 @@ async function dispatchProtocolUrl(rawUrl: string): Promise<void> {
         targetAccountParam && manager
           ? findAccountByIdOrEmail(manager.getAccounts(), targetAccountParam)
           : undefined;
+
+      // A link that names no account still names one: the calendar half of an `eid` is the
+      // address that owns the calendar, which is what a `googlecalendar://event` link from
+      // a phone carries instead of an `account`.
+      const eid = parsed.searchParams.get('eid');
+      if (!targetAccount && manager && eid) {
+        targetAccount = accountForEid(eid, manager.getAccounts());
+      }
 
       if (!targetAccount && manager) {
         const accts = manager.getAccounts();
