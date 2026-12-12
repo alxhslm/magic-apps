@@ -2079,9 +2079,10 @@ export class CalendarService {
     const active =
       this.getAccounts().find((a) => a.id === this.activeAccountId) ?? this.getAccounts()[0];
     // An `eid` names the calendar's owner, so a link carrying no account still belongs to
-    // one. Without it a `googlecalendar://` link lands on whichever account is active.
+    // one, and a `ctok` picks between accounts that hold it. Without either a
+    // `googlecalendar://` link lands on whichever account is active.
     const owner = target.eid
-      ? accountForEid(target.eid, this.getAccounts(), this.activeAccountId)
+      ? accountForEid(target.eid, this.getAccounts(), this.activeAccountId, target.ctok)
       : undefined;
     const account = findAccountByIdOrEmail(this.getAccounts(), target.accountId) ?? owner ?? active;
     if (!account) {

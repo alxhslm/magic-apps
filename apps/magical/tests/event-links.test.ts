@@ -203,6 +203,13 @@ describe('parseEventLink', () => {
     expect(parseEventLink('magical://date?account=a&at=nonsense')).toBeNull();
     expect(parseEventLink('rubbish')).toBeNull();
   });
+
+  it('exposes the account the link was made in', () => {
+    expect(parseEventLink('magical://event?eid=ABC&ctok=YWxleEBleGFtcGxlLmNvbQ')?.ctok).toBe(
+      'YWxleEBleGFtcGxlLmNvbQ',
+    );
+    expect(parseEventLink('magical://event?eid=ABC&ctok=')?.ctok).toBe(undefined);
+  });
 });
 
 describe('resolveToCalendarUrl', () => {
@@ -451,6 +458,12 @@ describe('incomingLink', () => {
     );
   });
 
+  it('carries the account the link was made in onto the route', () => {
+    expect(incomingLink('googlecalendar://event?eid=abc&ctok=YWxleEBleGFtcGxlLmNvbQ')).toBe(
+      'magical://event?eid=abc&action=reveal&ctok=YWxleEBleGFtcGxlLmNvbQ',
+    );
+  });
+
   it('leaves a link on any other scheme alone', () => {
     expect(incomingLink('magical://event?eid=abc&action=reveal')).toBe(
       'magical://event?eid=abc&action=reveal',
@@ -479,65 +492,111 @@ describe('accountForEid', () => {
   const accounts = [
     {
       id: 'work',
-      email: 'me@work.com',
-      calendarIds: ['me@work.com', 'en.uk#holiday@group.v.calendar.google.com'],
-      calendars: [{ id: 'me@work.com' }, { id: 'abc123def456ghi789jkl@group.calendar.google.com' }],
+      email: 'alex@example.com',
+      calendarIds: ['alex@example.com', 'en.uk#holiday@group.v.calendar.google.com'],
+      calendars: [
+        { id: 'alex@example.com' },
+        { id: 'abc123def456ghi789jkl@group.calendar.google.com' },
+        { id: 'feed9876543210abcdefg@import.calendar.google.com' },
+      ],
     },
     {
       id: 'personal',
-      email: 'me@personal.com',
-      calendarIds: ['me@personal.com', 'en.uk#holiday@group.v.calendar.google.com'],
+      email: 'example.person@gmail.com',
+      calendarIds: ['example.person@gmail.com', 'en.uk#holiday@group.v.calendar.google.com'],
       calendars: [
-        { id: 'me@personal.com' },
+        { id: 'example.person@gmail.com' },
         { id: 'zzz999yyy888xxx777w@group.calendar.google.com' },
       ],
     },
   ];
   const eidFor = (calendarField: string): string =>
     Buffer.from(`evt123_20261105T090000Z ${calendarField}`, 'utf8').toString('base64url');
+  const ctokFor = (address: string): string => Buffer.from(address, 'utf8').toString('base64url');
 
   it("resolves an event on the account's own calendar", () => {
-    expect(accountForEid(eidFor('me@personal.com'), accounts)?.id).toBe('personal');
-    expect(accountForEid(eidFor('me@work.com'), accounts)?.id).toBe('work');
+    // A Gmail primary is compacted to `@m`; a Workspace primary keeps its whole address,
+    // because a custom domain has no compact form.
+    expect(accountForEid(eidFor('example.person@m'), accounts)?.id).toBe('personal');
+    expect(accountForEid(eidFor('alex@example.com'), accounts)?.id).toBe('work');
   });
 
   it('resolves an event on a secondary calendar the account owns', () => {
-    // The field Google sends is a prefix of the calendar id, not the whole of it, and a
-    // secondary calendar's id is not an address at all.
-    expect(accountForEid(eidFor('abc123def456ghi789jkl'), accounts)?.id).toBe('work');
-    expect(accountForEid(eidFor('zzz999yyy888xxx777w@'), accounts)?.id).toBe('personal');
-  });
-
-  it('answers from the addresses before the calendars, which both accounts list', () => {
-    // A primary calendar's id is the account's own address, and both accounts can list that
-    // calendar, so the address is the only field that separates them.
-    const shared = [
-      { id: 'work', email: 'me@work.com', calendarIds: ['me@work.com', 'me@personal.com'] },
-      { id: 'personal', email: 'me@personal.com', calendarIds: ['me@personal.com'] },
-    ];
-    expect(accountForEid(eidFor('me@personal.c'), shared)?.id).toBe('personal');
-    expect(accountForEid(eidFor('me@personal.c'), shared, 'work')?.id).toBe('personal');
+    expect(accountForEid(eidFor('abc123def456ghi789jkl@g'), accounts)?.id).toBe('work');
+    expect(accountForEid(eidFor('zzz999yyy888xxx777w@g'), accounts)?.id).toBe('personal');
+    // An import calendar's domain compacts to `i` like the others.
+    expect(accountForEid(eidFor('feed9876543210abcdefg@i'), accounts)?.id).toBe('work');
   });
 
   it('uses the account on screen when a shared calendar is in more than one', () => {
     // The same calendar in two accounts is one calendar, so either can open the event and
     // the one on screen is the least surprising.
-    expect(accountForEid(eidFor('en.uk#holiday@group.v.cal'), accounts, 'personal')?.id).toBe(
-      'personal',
-    );
-    expect(accountForEid(eidFor('en.uk#holiday@group.v.cal'), accounts, 'work')?.id).toBe('work');
+    expect(accountForEid(eidFor('en.uk#holiday@v'), accounts, 'personal')?.id).toBe('personal');
+    expect(accountForEid(eidFor('en.uk#holiday@v'), accounts, 'work')?.id).toBe('work');
   });
 
   it('asks when a shared calendar is in no account that is on screen', () => {
-    const third = {
-      id: 'other',
-      email: 'me@other.com',
-      calendarIds: ['en.uk#holiday@group.v.cal'],
-    };
+    expect(accountForEid(eidFor('en.uk#holiday@v'), accounts)).toBe(undefined);
+    expect(accountForEid(eidFor('en.uk#holiday@v'), accounts, 'third')).toBe(undefined);
+  });
+
+  it('lets a ctok choose between the accounts that hold the calendar', () => {
     expect(
-      accountForEid(eidFor('en.uk#holiday@group.v.cal'), [...accounts, third], 'other')?.id,
-    ).toBe('other');
-    expect(accountForEid(eidFor('en.uk#holiday@group.v.cal'), accounts, 'third')).toBe(undefined);
+      accountForEid(
+        eidFor('en.uk#holiday@v'),
+        accounts,
+        'work',
+        ctokFor('example.person@gmail.com'),
+      )?.id,
+    ).toBe('personal');
+    expect(
+      accountForEid(eidFor('en.uk#holiday@v'), accounts, 'personal', ctokFor('alex@example.com'))
+        ?.id,
+    ).toBe('work');
+  });
+
+  it('accepts a ctok that still carries its padding', () => {
+    const padded = Buffer.from('alex@example.com', 'utf8').toString('base64');
+    expect(padded.endsWith('=')).toBe(true);
+    expect(accountForEid(eidFor('en.uk#holiday@v'), accounts, 'personal', padded)?.id).toBe('work');
+  });
+
+  it('ignores a ctok naming an account that cannot open the event', () => {
+    // `ctok` is a query parameter anyone can write, so it chooses between the accounts that
+    // hold the calendar and never overrides them.
+    expect(
+      accountForEid(
+        eidFor('abc123def456ghi789jkl@g'),
+        accounts,
+        undefined,
+        ctokFor('example.person@gmail.com'),
+      )?.id,
+    ).toBe('work');
+    // One that names no account at all leaves the shared-calendar rule to answer.
+    expect(
+      accountForEid(
+        eidFor('en.uk#holiday@v'),
+        accounts,
+        'personal',
+        ctokFor('nobody@elsewhere.com'),
+      )?.id,
+    ).toBe('personal');
+    expect(accountForEid(eidFor('en.uk#holiday@v'), accounts, 'personal', 'not-a-ctok')?.id).toBe(
+      'personal',
+    );
+  });
+
+  it('falls back to the local part when the field names no compacted calendar', () => {
+    expect(accountForEid(eidFor('example.person@x'), accounts)?.id).toBe('personal');
+    expect(accountForEid(eidFor('zzz999yyy888xxx777w@x'), accounts)?.id).toBe('personal');
+  });
+
+  it('does not answer on a local part that two accounts share', () => {
+    const sameName = [
+      { id: 'work', email: 'alex@example.com' },
+      { id: 'personal', email: 'alex@personal.example' },
+    ];
+    expect(accountForEid(eidFor('alex@m'), sameName)).toBe(undefined);
   });
 
   it('resolves nothing for a calendar no account owns', () => {

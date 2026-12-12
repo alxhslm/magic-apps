@@ -1,4 +1,4 @@
-import { findAccountByIdOrEmail, googleSchemeDeepLink } from '@magic-apps/core';
+import { findAccountByIdOrEmail, googleSchemeDeepLink, shortCalendarId } from '@magic-apps/core';
 import { allDayLocalDate } from './all-day.js';
 import type { NormalizedCalendarEvent } from './calendar-decoder.js';
 
@@ -81,6 +81,14 @@ export interface EventLinkTarget {
   /** Google's opaque event id, base64url of `<eventId> <calendarId>`. */
   eid?: string;
   /**
+   * The account the link was made in, base64url of its address.
+   *
+   * A `googlecalendar://` link from a phone carries one. It is the only part of a link
+   * that names an account rather than a calendar, and it is only trusted to choose between
+   * accounts that can open the event the `eid` names.
+   */
+  ctok?: string;
+  /**
    * The day to open.
    *
    * Carried by both forms, not just the fallback: an `eid` names an event but not where
@@ -144,11 +152,45 @@ type EidAccount = {
   calendars?: { id: string }[];
 };
 
-function calendarIdsOf(account: EidAccount): string[] {
+/** Every id an account answers to: its own address and each calendar it lists. */
+function idsOf(account: EidAccount): string[] {
   return [
+    ...(account.email ? [account.email] : []),
     ...(account.calendarIds ?? []),
     ...(account.calendars ?? []).map((calendar) => calendar.id),
   ];
+}
+
+/**
+ * The address a `ctok` names.
+ *
+ * It is base64url of the account's address, and a link may carry the padding or leave it
+ * off, so both are accepted. Anything else decodes to bytes no account is named by, which
+ * is reported as no address rather than as an error.
+ */
+function decodeCtok(ctok: string): string | undefined {
+  return Buffer.from(ctok, 'base64url').toString('utf8').trim() || undefined;
+}
+
+/**
+ * The accounts that hold the calendar an `eid`'s second field names.
+ *
+ * The field is the calendar id with Google's own domains compacted, which is what
+ * `shortCalendarId` produces, so it is compared for equality against each account's own
+ * address and against each calendar id it lists. A field that matches neither has lost the
+ * domain it was compacted from, and its local part is compared instead: that names one
+ * account only when no other holds a calendar or an address by the same name.
+ */
+function accountsHoldingCalendar<T extends EidAccount>(field: string, accounts: T[]): T[] {
+  const shortIdOf = (id: string): string => shortCalendarId(id.trim()).toLowerCase();
+  const exact = accounts.filter((account) => idsOf(account).some((id) => shortIdOf(id) === field));
+  if (exact.length > 0) return exact;
+
+  const localOf = (id: string): string => id.trim().toLowerCase().split('@')[0];
+  const local = localOf(field);
+  if (!local) return [];
+  const byLocal = accounts.filter((account) => idsOf(account).some((id) => localOf(id) === local));
+  return byLocal.length === 1 ? byLocal : [];
 }
 
 /**
@@ -158,9 +200,10 @@ function calendarIdsOf(account: EidAccount): string[] {
  * no `account` parameter: the id names one. That is what lets a
  * `googlecalendar://event?eid=...` link from a phone open without asking.
  *
- * The field is matched against the calendars rather than against addresses, because only a
- * primary calendar's id looks like one. Google truncates it too, so it is a prefix: 27
- * characters of a 52-character calendar id, 12 of a 22-character one.
+ * A `ctok` names the account the link was made in, and chooses between the accounts that
+ * hold the calendar. It cannot name an account outside them: it is a query parameter
+ * anyone can write, and a link that revealed an event in an account that does not hold it
+ * would open nothing.
  *
  * A calendar shared between two accounts appears in both, and either account can open an
  * event on it, so the one on screen answers. When it is not one of them, and more than one
@@ -170,38 +213,22 @@ export function accountForEid<T extends EidAccount>(
   eid: string,
   accounts: T[],
   activeAccountId?: string,
+  ctok?: string,
 ): T | undefined {
   const parts = decodeEid(eid);
   if (!parts) return undefined;
 
-  // An untruncated field names a calendar outright, and one that is an address names the
-  // account on its own.
-  const exact = accounts.find((account) => calendarIdsOf(account).includes(parts.calendarId));
-  if (exact) return exact;
-  const byAddress = findAccountByIdOrEmail(accounts, parts.calendarId);
-  if (byAddress) return byAddress;
+  const field = parts.calendarId.trim().toLowerCase();
+  if (!field) return undefined;
 
-  const prefix = parts.calendarId.trim().toLowerCase();
-  if (!prefix) return undefined;
+  const owners = accountsHoldingCalendar(field, accounts);
+  if (owners.length === 0) return undefined;
 
-  // A primary calendar's id is the account's own address, and the field is a prefix of it,
-  // so the addresses answer first: they differ between accounts, where the calendar lists
-  // do not, because an account that can see another's calendar lists it too.
-  const byEmail = accounts.filter((account) =>
-    account.email?.trim().toLowerCase().startsWith(prefix),
-  );
-  if (byEmail.length === 1) return byEmail[0];
+  const named = ctok ? findAccountByIdOrEmail(owners, decodeCtok(ctok)) : undefined;
+  if (named) return named;
 
-  const owners = new Set(
-    accounts
-      .filter((account) =>
-        calendarIdsOf(account).some((id) => id.trim().toLowerCase().startsWith(prefix)),
-      )
-      .map((account) => account.id),
-  );
-  if (owners.size === 0) return undefined;
-  const owner = owners.size === 1 ? [...owners][0] : activeAccountId;
-  return owner && owners.has(owner) ? accounts.find((account) => account.id === owner) : undefined;
+  if (owners.length === 1) return owners[0];
+  return owners.find((account) => account.id === activeAccountId);
 }
 
 /**
@@ -397,6 +424,7 @@ export function parseEventLink(rawUrl: string): EventLinkTarget | null {
       accountId,
       action,
       eid,
+      ctok: url.searchParams.get('ctok') || undefined,
       popout: popout.value,
       popoutRecognised: popout.recognised,
     };

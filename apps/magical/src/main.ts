@@ -1012,11 +1012,16 @@ async function dispatchProtocolUrl(rawUrl: string): Promise<void> {
           : undefined;
 
       // A link that names no account still names one: the second half of an `eid` is the
-      // calendar the event sits on, which is what a `googlecalendar://event` link from a
-      // phone carries instead of an `account`.
+      // calendar the event sits on, and a `googlecalendar://event` link from a phone
+      // carries that instead of an `account`, along with the `ctok` it was made in.
       const eid = parsed.searchParams.get('eid');
       if (!targetAccount && manager && eid) {
-        targetAccount = accountForEid(eid, manager.getAccounts(), manager.getActiveAccountId());
+        targetAccount = accountForEid(
+          eid,
+          manager.getAccounts(),
+          manager.getActiveAccountId(),
+          parsed.searchParams.get('ctok') || undefined,
+        );
       }
 
       if (!targetAccount && manager) {

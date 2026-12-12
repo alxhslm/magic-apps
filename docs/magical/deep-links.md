@@ -117,7 +117,10 @@ form does.
 An event link names no account, so the account is read from the link itself:
 
 - **`ctok`**, when a link carries it, is base64url of the account's address, so
-  `YWxleEBleGFtcGxlLmNvbQ` is `alex@example.com`. It states the account outright.
+  `YWxleEBleGFtcGxlLmNvbQ` is `alex@example.com`. It only chooses between the accounts that
+  hold the calendar the `eid` names. It is a query parameter anyone can write, so one naming
+  an account that does not hold the calendar is ignored rather than followed, and one naming
+  no account at all leaves the shared-calendar rule below to answer.
 - **The `eid`'s second field** is the calendar id with Google's own domains compacted to one
   character: `gmail.com` becomes `m`, `group.calendar.google.com` becomes `g`,
   `group.v.calendar.google.com` becomes `v`, and `import.calendar.google.com` becomes `i`. A custom
