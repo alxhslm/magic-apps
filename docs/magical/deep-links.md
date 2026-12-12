@@ -114,6 +114,24 @@ form does.
 - `account` is honoured when a link carries one, though Google's own app ignores it on this scheme.
 - A route the app does not know drops the link rather than opening the calendar.
 
+An event link names no account, so the account is read from the link itself:
+
+- **`ctok`**, when a link carries it, is base64url of the account's address, so
+  `YWxleEBleGFtcGxlLmNvbQ` is `alex@example.com`. It states the account outright.
+- **The `eid`'s second field** is the calendar id with Google's own domains compacted to one
+  character: `gmail.com` becomes `m`, `group.calendar.google.com` becomes `g`,
+  `group.v.calendar.google.com` becomes `v`, and `import.calendar.google.com` becomes `i`. A custom
+  domain is spelled out whole, so a Workspace primary keeps its full address in the field. The field
+  is not a prefix of the calendar id: `alex@m` does not begin `alex@gmail.com`, and matching it as
+  one finds nothing.
+- The `eid` names a **calendar**, not an account. A calendar shared between two accounts carries the
+  same `eid` from either, so a link to one of those cannot choose between them and the active account
+  answers.
+
+Google Calendar's own app acts on these links promptly only for a recent timed event on a primary
+calendar, and can be slow otherwise. That is its behaviour rather than Magical's, and it is why the
+account is resolved here instead of being left to the receiving app.
+
 ## Outbound links
 
 External links clicked in Google Calendar views, event descriptions and tasks pass through `openExternalUrl`
