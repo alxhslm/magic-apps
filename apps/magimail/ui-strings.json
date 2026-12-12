@@ -50,6 +50,13 @@
     "dialog.threadAccount.title": { "en": "Open Conversation" },
     "dialog.threadAccount.message": { "en": "Choose Account for Conversation" },
     "dialog.threadAccount.detail": { "en": "Select the account that holds this conversation." },
+    "dialog.deepLinkFailed.title": { "en": "Conversation Not Opened" },
+    "dialog.deepLinkFailed.threadMessage": {
+      "en": "This link names a conversation that could not be opened."
+    },
+    "dialog.deepLinkFailed.threadDetail": {
+      "en": "The conversation {target} did not open. It may have been deleted or moved to Trash, or the link may be for an account that is no longer signed in."
+    },
     "dialog.noEmailSelected.title": { "en": "No Email Selected" },
     "dialog.noEmailSelected.message": { "en": "Please select or open an email message first." },
     "dialog.noEmailSelected.detail": { "en": "Open an email thread to print or share it." },

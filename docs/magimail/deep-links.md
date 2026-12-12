@@ -50,6 +50,11 @@ magimail://thread/18fa24b91ac051?account=work-account&action=open
   shortcuts.
 - An unrecognized action is logged and ignored rather than falling back to `open`. An unrecognized
   `popout` value is logged and the route's default used.
+- **A thread that will not open.** A link naming a thread Gmail will not show says so by the rule in
+  [`../shared/deep-links.md`](../shared/deep-links.md#when-a-failed-link-shows-a-dialog-and-when-it-logs):
+  a warning dialog naming the thread. It offers no action, because there is nothing to retry.
+- **A route this build does not serve.** Logged and dropped without raising a window of its own. Only a
+  link naming a conversation earns the dialog, and a link with an unknown route named none.
 
 ### Search (`magimail://search`)
 
@@ -93,7 +98,8 @@ Gmail for iOS declares `googlegmail://`, and Magimail claims it, so a link share
 - `subject` is renamed to `su`, which is what the compose route reads. `popout=1` is added when the link carries any field, because only the popped-out compose can be filled from a link.
 - `account` is an address, resolved by internal id or verified email like every other route.
 - Every other parameter is ignored, including `huid` and `authuser`.
-- A conversation id that is not one of Gmail's forms drops the link, as does a route the app does not know. Neither falls back to `magimail://navigate`.
+- A conversation id that is not one of Gmail's forms drops the link, as does a route the app does not know. Neither falls back to `magimail://navigate`, and neither raises a window: an unrecognised route is logged by `servedLinkRoute` before the window is raised, and a served route that then fails follows the rule in
+  [`../shared/deep-links.md`](../shared/deep-links.md#when-a-failed-link-shows-a-dialog-and-when-it-logs).
 
 ### Share Extension (`magimail://share`)
 

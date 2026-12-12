@@ -11,6 +11,7 @@ import {
   SHARED_TOOLBAR_TEMPLATE_KEYS,
 } from '@magic-apps/core';
 import { UI_STRINGS, uiString, setUiLocale } from '../src/strings.js';
+import { DEEP_LINK_FAILURE_KEYS } from '../src/protocol-links.js';
 
 const SRC_DIR = path.resolve(__dirname, '../src');
 
@@ -22,6 +23,9 @@ const CORE_KEYS: readonly string[] = [
   ...FIND_IN_PAGE_KEYS,
   ...SHARED_TOOLBAR_LABEL_KEYS,
   ...SHARED_TOOLBAR_TEMPLATE_KEYS,
+  // Named by a constant rather than written at the call site, so the source scan cannot see
+  // them. The dialog a failed deep link raises is the only user of these.
+  ...Object.values(DEEP_LINK_FAILURE_KEYS),
 ];
 
 function sourceFiles(): string[] {

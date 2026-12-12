@@ -122,6 +122,14 @@ open "webcal://example.com/fixtures.ics"
 open "magical://import?file=%2FUsers%2Falex%2FDownloads%2Fmeeting.ics&account=work"
 ```
 
+## When a link does not work
+
+If you open an event link and the event will not load, Magical tells you which one it could not open.
+That is the only failure it interrupts for.
+
+A link with a typo in it, or one naming something this version of Magical does not handle, is logged
+and otherwise ignored.
+
 ## Using Deep Links in Automations
 
 ### Apple Shortcuts

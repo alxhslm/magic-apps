@@ -65,3 +65,6 @@ website/src/assets/shot-*-magical.png
 # The list itself must never be committed, or it leaks what it protects.
 .sensitive-terms
 .vitest/
+
+# Paseo workspace setup is per-machine, like the rest of .pi/.
+paseo.json
