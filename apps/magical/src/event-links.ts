@@ -328,13 +328,11 @@ export function eventUrlForEid(eid: string): string {
 }
 
 /**
- * The ids the grid draws that name something a link cannot open.
+ * Filters a drawn id down to the chips that name an event.
  *
- * A task's chip is `ttb_<id>` on the grid and `tasks_<id>` in its panel, and a working
- * location's is a composite Google builds out of `_WL_`, two stamps, its calendar and its
- * ids. None of the three is an `eid`, so a link made from one opens nothing. The same
- * three prefixes keep the editor out, but this is its own answer: a read-only calendar's
- * event cannot be edited and can still be shared, so the two questions are not one.
+ * A task's chip and its panel id, and a working location's composite, all open nothing at
+ * `/calendar/event?eid=`. This is not `isEditableEid`, which tests the same prefixes: a
+ * read-only calendar's event cannot be edited and can still be shared.
  */
 const UNSHAREABLE_ID = /^(?:ttb_|_WL_|tasks_)/;
 

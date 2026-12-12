@@ -56,8 +56,7 @@ export const GCAL_SCROLL_TO_HOUR_CHANNEL = 'magical:gcal-scroll-to-hour';
 /**
  * How a view reports which event is on screen, for the toolbar's Share item.
  *
- * Sent when the event changes and when it goes away, so the item dims rather than
- * sharing whatever was last there. The full-screen editor names its event in the route,
- * which the main process reads itself; this carries the detail panel, which has no route.
+ * Carries the detail panel, which has no route of its own. The full-screen editor names its
+ * event in the URL, so the main process reads that itself.
  */
 export const GCAL_EVENT_SELECTION_CHANNEL = 'magical:gcal-event-selection';

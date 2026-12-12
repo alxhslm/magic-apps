@@ -126,9 +126,8 @@ export function setNativeToolbarShareUrl(url: string): void {
 /**
  * Opens the macOS share sheet on `items`.
  *
- * `onFinished` runs once the chosen service has read the items, or once the sheet closes
- * with nothing chosen. Magical shares a link and never a temporary file, so no caller
- * here needs it; it stays because the picker's completion is one shape in both apps.
+ * `onFinished` runs once the service has read the items, or once the sheet closes with
+ * nothing chosen. Magical shares a link and never a file, so no caller here passes one.
  */
 export function showNativeSharingPicker(
   window: BaseWindow,

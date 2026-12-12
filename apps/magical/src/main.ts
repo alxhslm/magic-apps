@@ -358,11 +358,10 @@ const windowActionTarget: WindowActionTarget<AccountsManager> = {
 };
 
 /**
- * Pushes the link a share would offer, which is what enables the toolbar's Share item.
+ * Extracts a link to the selected event and pushes it to the toolbar.
  *
- * The picker reads its items synchronously when clicked, so the URL goes across as the
- * selection changes rather than being fetched on click. An empty string clears it, which
- * is what dims the item rather than sharing an event that has since been closed.
+ * The empty string is what dims the Share item, so this runs on every selection change
+ * rather than on click: the picker reads its items synchronously.
  */
 function pushSelectedEventShare(): void {
   const link = accounts?.getSelectedEventLink() ?? '';
