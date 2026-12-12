@@ -95,10 +95,10 @@ Translation happens wherever a link can arrive, which is four places: the macOS 
 argv of a second launch, the argv of the first launch, and `dispatchProtocolUrl`. It is idempotent, so
 a `magimail://` or `magical://` link passes through unchanged.
 
-A link on a Google scheme that names a route we do not know is dropped and nothing is shown. The
-usual cause is Gmail or Calendar adding a route, which is not something the user can act on.
-Dropping it is also what keeps the link from being loaded as an arbitrary URL inside a signed-in
-view.
+A link on a Google scheme that names a route we do not know is dropped and logged, with nothing
+shown to the user. The usual cause is Gmail or Calendar adding a route, which is not something the
+user can act on. Dropping it is also what keeps the link from being loaded as an arbitrary URL inside
+a signed-in view.
 
 Google owns these shapes and can change them without telling us. The translation lives in one
 function, so a link that stops working points at Google's page rather than at our routes. A link on

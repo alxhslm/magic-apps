@@ -1,10 +1,17 @@
 import { describe, it, expect, vi } from 'vitest';
 
+const { warnSpy } = vi.hoisted(() => ({ warnSpy: vi.fn() }));
+
 vi.mock('../src/compose.js', () => ({
   openDetachedThreadWindow: vi.fn(),
   openDetachedComposeWindow: vi.fn(),
   closeAllComposeWindows: vi.fn(),
 }));
+
+vi.mock('@magic-apps/core/logger', async () => {
+  const { makeLoggerStub } = await import('./native-stubs.js');
+  return makeLoggerStub({ logger: { warn: warnSpy } });
+});
 
 vi.mock('electron', async () => {
   const { makeElectronStub } = await import('./native-stubs.js');
@@ -240,6 +247,20 @@ describe('incomingLink', () => {
     expect(incomingLink('magimail://inbox')).toBe('magimail://inbox');
     expect(incomingLink('mailto:alex@corp.com')).toBe('mailto:alex@corp.com');
     expect(incomingLink('googlecalendar://event?eid=abc')).toBe('googlecalendar://event?eid=abc');
+  });
+
+  it('logs a Gmail link that names no route we serve, and hands it back unchanged', () => {
+    warnSpy.mockClear();
+    const unknown = 'googlegmail://settings?account=alex%40corp.com';
+    expect(incomingLink(unknown)).toBe(unknown);
+    expect(warnSpy).toHaveBeenCalledOnce();
+    expect(warnSpy.mock.calls[0][0]).toContain('googlegmail');
+  });
+
+  it('does not log a magimail link it was never asked to translate', () => {
+    warnSpy.mockClear();
+    incomingLink('magimail://inbox');
+    expect(warnSpy).not.toHaveBeenCalled();
   });
 });
 

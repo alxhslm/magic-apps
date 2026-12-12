@@ -7,6 +7,9 @@
  */
 
 import { googleSchemeDeepLink } from '@magic-apps/core';
+import { createLogger, redactUrl } from '@magic-apps/core/logger';
+
+const log = createLogger('ProtocolLinks');
 
 export const MAGIMAIL_PROTOCOL = 'magimail';
 
@@ -19,11 +22,17 @@ export const GOOGLE_GMAIL_PROTOCOL = 'googlegmail';
  * `googlegmail://` is the only form that opens the native Gmail app on a phone, so it is
  * what a link shared from one carries. macOS hands it to us because the bundle claims the
  * scheme, and the rest of the app reads our own routes, so it is translated here before
- * anything else looks at it. Every other URL passes through untouched.
+ * anything else looks at it. Every other URL passes through untouched. A Google link that maps
+ * to no route is dropped and logged, since the alternative is handing an unknown route insight
+ * into a signed-in view.
  */
 export function incomingLink(rawUrl: string): string {
   const mapped = googleSchemeDeepLink(rawUrl);
-  return mapped?.scheme === MAGIMAIL_PROTOCOL ? mapped.deepLink : rawUrl;
+  if (mapped?.scheme === MAGIMAIL_PROTOCOL) return mapped.deepLink;
+  if (!mapped && rawUrl.startsWith(`${GOOGLE_GMAIL_PROTOCOL}://`)) {
+    log.warn(`Dropping a googlegmail link with no matching route: ${redactUrl(rawUrl)}`);
+  }
+  return rawUrl;
 }
 
 /** Whether an argv entry is a link this app answers, on either of its schemes. */

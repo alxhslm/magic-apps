@@ -1,6 +1,9 @@
 import { findAccountByIdOrEmail, googleSchemeDeepLink, shortCalendarId } from '@magic-apps/core';
 import { allDayLocalDate } from './all-day.js';
 import type { NormalizedCalendarEvent } from './calendar-decoder.js';
+import { createLogger, redactUrl } from '@magic-apps/core/logger';
+
+const log = createLogger('EventLinks');
 
 /**
  * event-links.ts
@@ -24,11 +27,17 @@ export const GOOGLE_CALENDAR_PROTOCOL = 'googlecalendar';
  *
  * `googlecalendar://` is the form that opens Google Calendar on a phone and, because the
  * bundle claims it, this app on a Mac; the rest of the app reads our own routes, so it is
- * translated here before anything else looks at it. Every other URL passes through.
+ * translated here before anything else looks at it. Every other URL passes through. A Google link
+ * that maps to no route is dropped and logged, since the alternative is handing an unknown route
+ * insight into a signed-in view.
  */
 export function incomingLink(rawUrl: string): string {
   const mapped = googleSchemeDeepLink(rawUrl);
-  return mapped?.scheme === MAGICAL_PROTOCOL ? mapped.deepLink : rawUrl;
+  if (mapped?.scheme === MAGICAL_PROTOCOL) return mapped.deepLink;
+  if (!mapped && rawUrl.toLowerCase().startsWith(`${GOOGLE_CALENDAR_PROTOCOL}://`)) {
+    log.warn(`Dropping a googlecalendar link with no matching route: ${redactUrl(rawUrl)}`);
+  }
+  return rawUrl;
 }
 
 /** Whether an argv entry is a link this app answers, on any of its schemes. */

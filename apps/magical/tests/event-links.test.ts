@@ -1,4 +1,12 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+
+const { warnSpy } = vi.hoisted(() => ({ warnSpy: vi.fn() }));
+
+vi.mock('@magic-apps/core/logger', async () => {
+  const { makeLoggerStub } = await import('./native-stubs.js');
+  return makeLoggerStub({ logger: { warn: warnSpy } });
+});
+
 import {
   accountForEid,
   accountIdFromLink,
@@ -471,6 +479,20 @@ describe('incomingLink', () => {
     expect(incomingLink('googlegmail://conversation/?conversationID=thread-f:1')).toBe(
       'googlegmail://conversation/?conversationID=thread-f:1',
     );
+  });
+
+  it('logs a Calendar link that names no route we serve, and hands it back unchanged', () => {
+    warnSpy.mockClear();
+    const unknown = 'googlecalendar://settings?account=alex%40corp.com';
+    expect(incomingLink(unknown)).toBe(unknown);
+    expect(warnSpy).toHaveBeenCalledOnce();
+    expect(warnSpy.mock.calls[0][0]).toContain('googlecalendar');
+  });
+
+  it('does not log a magical link it was never asked to translate', () => {
+    warnSpy.mockClear();
+    incomingLink('magical://open');
+    expect(warnSpy).not.toHaveBeenCalled();
   });
 });
 
