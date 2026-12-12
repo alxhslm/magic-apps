@@ -92,14 +92,25 @@ A worktree cannot launch until the native artefacts exist, and the failure does 
 an unhandled `Not found: tried …` rejection from `attachNativeToolbar` aborts account
 initialisation, so the window opens with no Gmail view and no CDP page target ever appears.
 
-A worktree created by paseo runs this for you. `paseo.json` declares the setup in
-`worktree.setup`, and paseo runs it when the workspace is created and allowed:
+A paseo worktree runs this for you, if `paseo.json` in the source checkout declares it. The file is
+gitignored, because which agent harness runs the setup is a per-machine choice, so a fresh checkout
+needs this once:
 
-```bash
-pnpm install --frozen-lockfile
-pnpm --filter @magic-apps/core run build   # else: "Cannot find module '@magic-apps/core'"
-node tools/copy-native-artefacts.mjs       # the N-API addon, the dylib and the String Catalog
+```json
+{
+  "worktree": {
+    "setup": [
+      "pnpm install --frozen-lockfile",
+      "pnpm --filter @magic-apps/core run build",
+      "node tools/copy-native-artefacts.mjs"
+    ]
+  }
+}
 ```
+
+The last line is the one that matters: `node tools/copy-native-artefacts.mjs`, which copies the
+addon, the dylib and the compiled String Catalog from the source checkout. Without it the worktree
+cannot launch either app. Doing the three by hand achieves the same thing.
 
 `copy-native-artefacts.mjs` copies the compiled artefacts from the source checkout, which is the
 slow part, and skips the rest. It copies only what is expensive and independent of this worktree:
