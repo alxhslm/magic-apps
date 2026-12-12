@@ -106,3 +106,42 @@ export function setNativeToolbarMode(mode: 'calendar' | 'tasks'): void {
   const enabled = mode === 'calendar';
   for (const id of GRID_ITEM_IDS) setNativeToolbarItemEnabled(id, enabled);
 }
+
+/**
+ * Hand the native share picker the link it should offer.
+ *
+ * The picker asks its delegate for items synchronously when clicked, so the URL has to be
+ * pushed across ahead of time. Pass an empty string to clear it, which is what leaves the
+ * item dim rather than offering an event that has been closed.
+ */
+export function setNativeToolbarShareUrl(url: string): void {
+  try {
+    const a = loadAddon();
+    a.setShareUrl?.(url);
+  } catch (err) {
+    log.warn('setShareUrl unavailable:', err);
+  }
+}
+
+/**
+ * Opens the macOS share sheet on `items`.
+ *
+ * `onFinished` runs once the chosen service has read the items, or once the sheet closes
+ * with nothing chosen. Magical shares a link and never a temporary file, so no caller
+ * here needs it; it stays because the picker's completion is one shape in both apps.
+ */
+export function showNativeSharingPicker(
+  window: BaseWindow,
+  items: string[],
+  onFinished?: () => void,
+): void {
+  try {
+    const a = loadAddon();
+    if (typeof a.showSharingPicker !== 'function') {
+      throw new Error('addon exports no showSharingPicker');
+    }
+    a.showSharingPicker(window.getNativeWindowHandle(), items, onFinished);
+  } catch (err) {
+    log.warn('showSharingPicker unavailable:', err);
+  }
+}

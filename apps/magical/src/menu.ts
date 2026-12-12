@@ -17,6 +17,10 @@ export interface AppMenuOptions {
   onNewEvent?: () => void;
   onImportFile?: () => void;
   onSubscribeFeed?: () => void;
+  /** Whether an event is on screen, which is what File > Share acts on. */
+  isEventSelected?: boolean;
+  onCopyEventLink?: () => void;
+  onShareEvent?: () => void;
   onSetAsDefault?: () => void;
   onFindInPage?: () => void;
   onFindNext?: () => void;
@@ -61,6 +65,9 @@ export function buildAppMenu({
   onNewEvent,
   onImportFile,
   onSubscribeFeed,
+  isEventSelected = false,
+  onCopyEventLink,
+  onShareEvent,
   onSetAsDefault,
   onFindInPage,
   onFindNext,
@@ -141,6 +148,25 @@ export function buildAppMenu({
           label: uiString('menu.file.subscribeCalendarFeed'),
           accelerator: 'Alt+CmdOrCtrl+S',
           click: () => onSubscribeFeed?.(),
+        },
+        { type: 'separator' },
+        // The same shape Magimail puts in its File menu, minus its PDF entry: a
+        // Calendar event has no print form to export, and a share that could only
+        // offer the link had nothing else to list.
+        {
+          label: uiString('menu.file.share'),
+          submenu: [
+            {
+              label: uiString('menu.file.share.copyLink'),
+              enabled: Boolean(isEventSelected),
+              click: () => onCopyEventLink?.(),
+            },
+            {
+              label: uiString('menu.file.share.shareLink'),
+              enabled: Boolean(isEventSelected),
+              click: () => onShareEvent?.(),
+            },
+          ],
         },
         { type: 'separator' },
         { role: 'close' },
