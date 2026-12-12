@@ -604,11 +604,12 @@ async function composeWithoutAccount(fields?: string, popout = false): Promise<v
   );
   if (!picked) return;
   if (popout) {
-    await accountsManager.triggerComposePopout(fields);
+    await accountsManager.triggerComposePopout(fields, picked);
     return;
   }
-  // `pickAccount` has already switched to the chosen account.
-  await accountsManager.triggerMailAction('compose', accountsManager.getActiveAccountId());
+  // In-window compose drives the account's own view, so it needs the account that was picked
+  // rather than whichever one is active.
+  await accountsManager.triggerMailAction('compose', picked);
 }
 
 /** Holds or releases the ⌥⌘C global shortcut to match the current setting. */
@@ -832,7 +833,7 @@ export async function dispatchProtocolUrl(
       if (targetAccountId) {
         activeManager.switchAccount(targetAccountId);
         if (wantsPopout) {
-          void activeManager.triggerComposePopout(fields || undefined);
+          void activeManager.triggerComposePopout(fields || undefined, targetAccountId);
         } else {
           void activeManager.triggerMailAction('compose', targetAccountId);
         }

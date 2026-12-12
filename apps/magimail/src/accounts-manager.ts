@@ -80,6 +80,19 @@ import { type ThreadActionDriver, type TriageAction } from './thread-actions/ind
 const composeLog = createLogger('Compose');
 const log = createLogger('Accounts');
 
+/**
+ * The compose fields a failed pop-out was given, by name and not by value.
+ *
+ * A timeout loses the whole draft, so the log says how much was lost without writing a
+ * recipient, subject or body into `main.log`.
+ */
+function describeFields(fields: ComposeFields): string {
+  const present = Object.entries(fields)
+    .filter(([, value]) => Boolean(value))
+    .map(([key]) => key);
+  return present.length > 0 ? present.join(', ') : 'none';
+}
+
 /** Re-exported for this app's callers. */
 export { SUSPEND_NEVER };
 
@@ -2853,9 +2866,16 @@ export class AccountsManager {
    * (e.g. 'to=x&su=y'), opens via window.open with a pre-filled URL.
    * Otherwise Cmd+clicks the Compose button for a blank compose.
    * Both paths reuse Gmail's loaded session.
+   *
+   * `accountId` is the account to compose from, and a caller that has just picked one must
+   * pass it. Reading the active account instead loses the pick whenever `switchAccount`
+   * deferred, which it does while a thread open is holding the active account: the pop-out
+   * would then compose from the account still on screen. A link may name an account by email,
+   * so the id is resolved here the way every other route resolves it.
    */
   public async triggerComposePopout(
     fieldsOrParams?: ComposeFields | string,
+    accountId?: string,
   ): Promise<import('electron').BrowserWindow | null> {
     let fields: ComposeFields | undefined;
     if (typeof fieldsOrParams === 'string') {
@@ -2871,7 +2891,9 @@ export class AccountsManager {
       fields = fieldsOrParams;
     }
 
-    const woken = await this.wakeAccountForAction(this.activeAccountId);
+    const woken = await this.wakeAccountForAction(
+      findAccountByIdOrEmail(this.accounts, accountId)?.id ?? this.activeAccountId,
+    );
     if (!woken) return null;
     const { view, release } = woken;
 
@@ -2879,7 +2901,15 @@ export class AccountsManager {
       this.pendingComposeResolve = resolve;
       setTimeout(() => {
         if (this.pendingComposeResolve === resolve) {
-          composeLog.info('Timeout — compose window did not appear');
+          // The window is what carries the fields, so a timeout loses them. Say which ones,
+          // because the user sees only a blank window they never asked for.
+          if (fields && Object.values(fields).some(Boolean)) {
+            composeLog.warn(
+              `Timeout — compose window did not appear; dropping fields ${describeFields(fields)}`,
+            );
+          } else {
+            composeLog.info('Timeout — compose window did not appear');
+          }
           this.pendingComposeResolve = null;
           resolve(null);
         }

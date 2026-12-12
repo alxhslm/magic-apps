@@ -70,6 +70,9 @@ Activates email composition:
 - With `account`: switches to the account and triggers the in-window compose shortcut or detached compose.
 - Without `account`: prompts with the native compose account picker.
 - **`popout`**: `1` opens the compose window. Omitted or `0` composes in the account view.
+- The pop-out composes from the account that was named or picked, not from whichever account is
+  active. A switch can be deferred while a thread open holds the active account, so the two are not
+  always the same.
 - Web mailto templates (`mail.google.com/mail/?extsrc=mailto&url=mailto:...`) unpack automatically into pre-filled compose fields (`to`, `subject`, `body`, `cc`, `bcc`).
 
 ### Query permalinks (`?th=...`)

@@ -11,10 +11,13 @@ vi.mock('electron', async () => {
 
 setAccountPickerSettingsStore({ loadSettings: () => ({ composeAccountPicker: 'ask' }) });
 
-function mockAccountsManager(accounts: { id: string; name: string; partition: string }[]) {
+function mockAccountsManager(
+  accounts: { id: string; name: string; partition: string }[],
+  activeAccountId?: string,
+) {
   return {
     getAccounts: () => accounts.map((a) => ({ ...a, color: '#000', unreadCount: 0 })),
-    getActiveAccountId: () => accounts[0]?.id || '',
+    getActiveAccountId: () => activeAccountId ?? accounts[0]?.id ?? '',
     switchAccount: vi.fn(),
     triggerComposePopout: vi.fn().mockResolvedValue(null),
   } as unknown as import('../src/accounts-manager.js').AccountsManager;
@@ -44,6 +47,7 @@ describe('handleMailtoUrl', () => {
         subject: 'Hello',
         body: 'Hi',
       }),
+      'p',
     );
   });
 
@@ -72,6 +76,28 @@ describe('handleMailtoUrl', () => {
       expect.objectContaining({
         to: 'team@example.com',
       }),
+      'w',
+    );
+  });
+
+  it('names the picked account, so a deferred switch cannot redirect the pop-out', async () => {
+    const accounts = [
+      { id: 'p', name: 'Personal', partition: 'persist:p' },
+      { id: 'w', name: 'Work', partition: 'persist:w' },
+    ];
+    const mgr = mockAccountsManager(accounts);
+    // A thread open is holding the active account, so `switchAccount` defers: the active
+    // account stays `p` even though the user picked `w`.
+    vi.mocked(dialog.showMessageBox).mockResolvedValueOnce({
+      response: 1,
+      checkboxChecked: false,
+    });
+
+    await handleMailtoUrl({ url: 'mailto:team@example.com', accountsManager: mgr });
+
+    expect(mgr.triggerComposePopout).toHaveBeenCalledWith(
+      expect.objectContaining({ to: 'team@example.com' }),
+      'w',
     );
   });
 
@@ -103,10 +129,10 @@ describe('pickAccount', () => {
     vi.clearAllMocks();
   });
 
-  it('returns true immediately with single account', async () => {
+  it('returns the account it picked, not just that it picked one', async () => {
     const mgr = mockAccountsManager([{ id: 'p', name: 'Personal', partition: 'persist:p' }]);
     const result = await pickAccount(mgr, null);
-    expect(result).toBe(true);
+    expect(result).toBe('p');
     expect(dialog.showMessageBox).not.toHaveBeenCalled();
   });
 
@@ -122,8 +148,23 @@ describe('pickAccount', () => {
     });
 
     const result = await pickAccount(mgr, null);
-    expect(result).toBe(true);
+    expect(result).toBe('w');
     expect(vi.mocked(dialog.showMessageBox).mock.calls[0]).toHaveLength(1);
     expect(mgr.switchAccount).toHaveBeenCalledWith('w');
+  });
+
+  it('returns null when the picker is cancelled', async () => {
+    const accounts = [
+      { id: 'p', name: 'Personal', partition: 'persist:p' },
+      { id: 'w', name: 'Work', partition: 'persist:w' },
+    ];
+    const mgr = mockAccountsManager(accounts);
+    vi.mocked(dialog.showMessageBox).mockResolvedValueOnce({
+      response: 2, // Cancel
+      checkboxChecked: false,
+    });
+
+    expect(await pickAccount(mgr, null)).toBeNull();
+    expect(mgr.switchAccount).not.toHaveBeenCalled();
   });
 });
