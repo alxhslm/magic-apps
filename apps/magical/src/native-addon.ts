@@ -12,6 +12,12 @@ const log = createLogger('NativeAddon');
 export type { ActionHandler };
 
 export interface MagicalNativeAddon extends NativeToolbarAddon {
+  setShareUrl?: (url: string) => void;
+  showSharingPicker?: (
+    nativeWindowHandle: Buffer,
+    items: string[],
+    onFinished?: () => void,
+  ) => void;
   updateDockDate?: (day: number, month: string, dayOfWeek?: string) => void;
   updateDockSvg?: (svgXml: string) => void;
   setDockBadge?: (badge: string | null) => void;

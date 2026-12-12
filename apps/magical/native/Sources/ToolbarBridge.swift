@@ -62,6 +62,14 @@ public func toolbarRunCustomization() {
     }
 }
 
+@_cdecl("toolbar_set_share_url")
+public func toolbarSetShareUrl(_ urlPtr: UnsafePointer<CChar>) {
+    let url = String(cString: urlPtr)
+    DispatchQueue.main.async {
+        ToolbarManager.shared.setShareUrl(url)
+    }
+}
+
 @_cdecl("toolbar_set_item_enabled")
 public func toolbarSetItemEnabled(_ itemIdPtr: UnsafePointer<CChar>, _ enabled: Bool) {
     let itemId = String(cString: itemIdPtr)
@@ -187,7 +195,15 @@ final class ToolbarManager: ToolbarManagerBase {
     private static let addEventID = NSToolbarItem.Identifier("addEvent")
     private static let addTaskID = NSToolbarItem.Identifier("addTask")
     private static let invitesID = NSToolbarItem.Identifier("invites")
+    private static let shareID = NSToolbarItem.Identifier("share")
     private static let toggleSidebarID = NSToolbarItem.Identifier("toggleSidebar")
+
+    /// The share picker asks for its items synchronously, so the link has to be here
+    /// before the user clicks rather than resolved on demand.
+    func setShareUrl(_ string: String) {
+        ShareItemsProvider.shared.url = string.isEmpty ? nil : URL(string: string)
+        toolbar?.validateVisibleItems()
+    }
 
     // MARK: - NSToolbarDelegate
 
@@ -232,6 +248,9 @@ final class ToolbarManager: ToolbarManagerBase {
         case Self.invitesID:
             return makeInvitesItem(itemIdentifier)
 
+        case Self.shareID:
+            return makeShareItem(itemIdentifier)
+
         case Self.toggleSidebarID:
             return ToolbarBuilder.makeButton(
                 itemIdentifier,
@@ -255,6 +274,7 @@ final class ToolbarManager: ToolbarManagerBase {
             Self.navGroupID,
             .flexibleSpace,
             Self.invitesID,
+            Self.shareID,
             Self.addTaskID,
             Self.addEventID,
             Self.toggleSidebarID,
@@ -272,11 +292,26 @@ final class ToolbarManager: ToolbarManagerBase {
             .space,
             Self.navGroupID,
             Self.invitesID,
+            Self.shareID,
             Self.addTaskID,
             Self.addEventID,
             Self.toggleSidebarID,
             Self.searchID,
         ]
+    }
+
+    // MARK: - Sharing
+
+    /// The item's enabled state is `ItemValidation`'s, so AppKit's own revalidation
+    /// passes cannot light it up while nothing is selected.
+    private func makeShareItem(_ id: NSToolbarItem.Identifier) -> NSToolbarItem {
+        let item = ValidatedSharingToolbarItem(itemIdentifier: id)
+        item.label = labels["toolbar.share"]
+        item.toolTip = labels["toolbar.share.toolTip"]
+        item.delegate = ShareItemsProvider.shared
+        ItemValidation.shared.setDefault(id, enabled: false)
+        item.isEnabled = ItemValidation.shared.isEnabled(id)
+        return item
     }
 
     // MARK: - Invitations inbox
@@ -445,6 +480,23 @@ struct PendingInviteItem {
         summary = dict["summary"] as? String ?? ""
         detail = dict["detail"] as? String ?? ""
         isNew = dict["isNew"] as? Bool ?? false
+    }
+}
+
+// MARK: - Share items
+
+/// The link the toolbar's Share item offers.
+///
+/// The picker asks for its items synchronously when the item is clicked, so the URL is
+/// pushed across as the selection changes rather than fetched on demand.
+private final class ShareItemsProvider: NSObject, NSSharingServicePickerToolbarItemDelegate {
+    static let shared = ShareItemsProvider()
+
+    var url: URL?
+
+    func items(for _: NSSharingServicePickerToolbarItem) -> [Any] {
+        guard let url else { return [] }
+        return [url]
     }
 }
 

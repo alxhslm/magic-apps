@@ -2,6 +2,7 @@
 #import <AppKit/AppKit.h>
 #import <dlfcn.h>
 #include <mutex>
+#include <memory>
 
 // C function pointers loaded from the Swift dylib
 typedef void (*SetCallbackFn)(void (*)(const char*, const char*));
@@ -12,6 +13,7 @@ typedef void (*UpdateInvitesFn)(const char*);
 typedef void (*UpdateLabelsFn)(const char*);
 typedef void (*RunCustomizationFn)(void);
 typedef void (*SetItemEnabledFn)(const char*, bool);
+typedef void (*SetShareUrlFn)(const char*);
 typedef void (*UpdateDockDateFn)(int, const char*, const char*);
 typedef void (*UpdateDockSvgFn)(const char*);
 typedef void (*SetDockBadgeFn)(const char*);
@@ -48,6 +50,7 @@ static UpdateInvitesFn fn_update_invites = nullptr;
 static UpdateLabelsFn fn_update_labels = nullptr;
 static RunCustomizationFn fn_run_customization = nullptr;
 static SetItemEnabledFn fn_set_item_enabled = nullptr;
+static SetShareUrlFn fn_set_share_url = nullptr;
 static UpdateDockDateFn fn_update_dock_date = nullptr;
 static UpdateDockSvgFn fn_update_dock_svg = nullptr;
 static SetDockBadgeFn fn_set_dock_badge = nullptr;
@@ -182,6 +185,7 @@ static bool loadDylib(Napi::Env env, const std::string& path) {
   fn_update_labels = (UpdateLabelsFn)dlsym(dylibHandle, "toolbar_update_labels");
   fn_run_customization = (RunCustomizationFn)dlsym(dylibHandle, "toolbar_run_customization");
   fn_set_item_enabled = (SetItemEnabledFn)dlsym(dylibHandle, "toolbar_set_item_enabled");
+  fn_set_share_url = (SetShareUrlFn)dlsym(dylibHandle, "toolbar_set_share_url");
   fn_update_dock_date = (UpdateDockDateFn)dlsym(dylibHandle, "dock_tile_update_date");
   fn_update_dock_svg = (UpdateDockSvgFn)dlsym(dylibHandle, "dock_tile_update_svg");
   fn_set_dock_badge = (SetDockBadgeFn)dlsym(dylibHandle, "dock_tile_set_badge");
@@ -341,6 +345,161 @@ static Napi::Value SetItemEnabled(const Napi::CallbackInfo& info) {
   std::string itemId = info[0].As<Napi::String>().Utf8Value();
   bool enabled = info[1].As<Napi::Boolean>().Value();
   if (fn_set_item_enabled) fn_set_item_enabled(itemId.c_str(), enabled);
+
+  return env.Undefined();
+}
+
+// JS: setShareUrl(url: string)
+// The native share picker asks its delegate for items synchronously, so the link has to
+// be pushed across before the user clicks it.
+static Napi::Value SetShareUrl(const Napi::CallbackInfo& info) {
+  Napi::Env env = info.Env();
+
+  if (info.Length() < 1 || !info[0].IsString()) {
+    Napi::TypeError::New(env, "Expected (url: string)").ThrowAsJavaScriptException();
+    return env.Undefined();
+  }
+
+  std::string url = info[0].As<Napi::String>().Utf8Value();
+  if (fn_set_share_url) fn_set_share_url(url.c_str());
+
+  return env.Undefined();
+}
+
+// Sharing picker delegate: retains the picker while its sheet is up, then stands in as
+// the chosen service's delegate so the caller is told when the service has finished with
+// the items. Magical shares a link and nothing else, so there is no temporary file to
+// remove; the completion is here so both apps reach the picker through one shape.
+//
+// One delegate per picker rather than one shared instance, because two pickers in flight
+// would otherwise share a single completion and the first to finish would answer for both.
+@interface MagicalSharingDelegate : NSObject <NSSharingServicePickerDelegate, NSSharingServiceDelegate>
+@property (nonatomic, strong) NSSharingServicePicker* activePicker;
+@property (nonatomic, copy) void (^completion)(void);
+- (void)finish;
+@end
+
+// Holds each delegate alive from the moment its picker opens until its service reports.
+static NSMutableSet<MagicalSharingDelegate*>* gSharingDelegates = nil;
+
+@implementation MagicalSharingDelegate
+- (void)finish {
+  // The set holds the only strong reference, so keep one here across the removal.
+  MagicalSharingDelegate* keepAlive = self;
+  void (^block)(void) = keepAlive.completion;
+  keepAlive.completion = nil;
+  keepAlive.activePicker = nil;
+  if (block) block();
+  [gSharingDelegates removeObject:keepAlive];
+}
+
+- (id<NSSharingServiceDelegate>)sharingServicePicker:(NSSharingServicePicker *)sharingServicePicker
+                           delegateForSharingService:(NSSharingService *)sharingService {
+  return self;
+}
+
+- (void)sharingServicePicker:(NSSharingServicePicker *)sharingServicePicker didChooseSharingService:(NSSharingService *)sharingService {
+  // A nil service means the sheet closed without a choice, so nothing will read the
+  // items and the caller can have them back now.
+  if (!sharingService) [self finish];
+}
+
+- (void)sharingService:(NSSharingService *)sharingService didShareItems:(NSArray *)items {
+  [self finish];
+}
+
+- (void)sharingService:(NSSharingService *)sharingService didFailToShareItems:(NSArray *)items error:(NSError *)error {
+  [self finish];
+}
+@end
+
+// JS: showSharingPicker(nativeWindowHandle: Buffer, items: string[], onFinished?: () => void)
+static Napi::Value ShowSharingPicker(const Napi::CallbackInfo& info) {
+  Napi::Env env = info.Env();
+
+  if (info.Length() < 2 || !info[0].IsBuffer() || !info[1].IsArray()) {
+    Napi::TypeError::New(env, "Expected (nativeWindowHandle: Buffer, items: string[])")
+      .ThrowAsJavaScriptException();
+    return env.Undefined();
+  }
+
+  // Fires once the chosen service has read the items, or once the sheet closes with
+  // nothing chosen. Unref'd, so a picker the user walks away from cannot keep the
+  // process alive.
+  std::shared_ptr<Napi::ThreadSafeFunction> tsfn;
+  if (info.Length() >= 3 && info[2].IsFunction()) {
+    tsfn = std::make_shared<Napi::ThreadSafeFunction>(Napi::ThreadSafeFunction::New(
+      env, info[2].As<Napi::Function>(), "MagicalSharingCompletion", 0, 1));
+    tsfn->Unref(env);
+  }
+
+  void (^completion)(void) = nil;
+  if (tsfn) {
+    completion = ^{
+      tsfn->NonBlockingCall([](Napi::Env, Napi::Function jsCallback) { jsCallback.Call({}); });
+      tsfn->Release();
+    };
+  }
+
+  Napi::Buffer<void*> buf = info[0].As<Napi::Buffer<void*>>();
+  void* nsViewPtr = *reinterpret_cast<void**>(buf.Data());
+  NSView* contentView = (__bridge NSView*)nsViewPtr;
+  NSWindow* window = contentView.window;
+  if (!window) {
+    if (completion) completion();
+    return env.Undefined();
+  }
+
+  Napi::Array itemsArray = info[1].As<Napi::Array>();
+  NSMutableArray* shareItems = [NSMutableArray array];
+  for (uint32_t i = 0; i < itemsArray.Length(); i++) {
+    Napi::Value v = itemsArray.Get(i);
+    if (!v.IsString()) continue;
+    std::string s = v.As<Napi::String>().Utf8Value();
+    NSString* nsStr = [NSString stringWithUTF8String:s.c_str()];
+    if ([nsStr hasPrefix:@"http://"] || [nsStr hasPrefix:@"https://"]) {
+      NSURL* url = [NSURL URLWithString:nsStr];
+      if (url) [shareItems addObject:url];
+    } else if ([nsStr hasPrefix:@"/"] || [nsStr hasPrefix:@"file://"]) {
+      NSURL* url = [nsStr hasPrefix:@"file://"]
+        ? [NSURL URLWithString:nsStr]
+        : [NSURL fileURLWithPath:nsStr];
+      if (url) [shareItems addObject:url];
+    } else {
+      [shareItems addObject:nsStr];
+    }
+  }
+
+  if (shareItems.count == 0) {
+    if (completion) completion();
+    return env.Undefined();
+  }
+
+  dispatch_async(dispatch_get_main_queue(), ^{
+    if (!gSharingDelegates) {
+      gSharingDelegates = [NSMutableSet set];
+    }
+    MagicalSharingDelegate* delegate = [[MagicalSharingDelegate alloc] init];
+    delegate.completion = completion;
+    [gSharingDelegates addObject:delegate];
+
+    NSSharingServicePicker* picker = [[NSSharingServicePicker alloc] initWithItems:shareItems];
+    picker.delegate = delegate;
+    delegate.activePicker = picker;
+
+    NSPoint screenLoc = [NSEvent mouseLocation];
+    NSRect screenRect = NSMakeRect(screenLoc.x, screenLoc.y, 1, 1);
+    NSRect windowRect = [window convertRectFromScreen:screenRect];
+    NSPoint viewPoint = [contentView convertPoint:windowRect.origin fromView:nil];
+    NSRect anchorRect;
+    if (NSPointInRect(viewPoint, contentView.bounds)) {
+      anchorRect = NSMakeRect(viewPoint.x, viewPoint.y, 1, 1);
+    } else {
+      anchorRect = NSMakeRect(contentView.bounds.size.width - 150, contentView.bounds.size.height - 10, 1, 1);
+    }
+
+    [picker showRelativeToRect:anchorRect ofView:contentView preferredEdge:NSRectEdgeMinY];
+  });
 
   return env.Undefined();
 }
@@ -744,6 +903,8 @@ Napi::Object InitAll(Napi::Env env, Napi::Object exports) {
   exports.Set("updateLabels", Napi::Function::New(env, UpdateLabels));
   exports.Set("runCustomization", Napi::Function::New(env, RunCustomization));
   exports.Set("setItemEnabled", Napi::Function::New(env, SetItemEnabled));
+  exports.Set("setShareUrl", Napi::Function::New(env, SetShareUrl));
+  exports.Set("showSharingPicker", Napi::Function::New(env, ShowSharingPicker));
   exports.Set("updateDockDate", Napi::Function::New(env, UpdateDockDate));
   exports.Set("updateDockSvg", Napi::Function::New(env, UpdateDockSvg));
   exports.Set("setDockBadge", Napi::Function::New(env, SetDockBadge));
