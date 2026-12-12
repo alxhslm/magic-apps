@@ -411,19 +411,27 @@ describe('servedLinkRoute', () => {
     for (const route of Object.keys(MAILBOX_ROUTES)) {
       expect(servedLinkRoute(`magimail://${route}`)).toBe(route);
     }
-    for (const route of ['compose', 'search', 'label', 'category', 'navigate', 'open']) {
+    for (const route of ['compose', 'search', 'navigate', 'open']) {
       expect(servedLinkRoute(`magimail://${route}`)).toBe(route);
     }
-    // `thread` needs an id to name a thread, so it is answered with one below.
+    // The three that name their target in the path are answered with one, since a bare route
+    // of each kind is refused for naming nothing.
     expect(servedLinkRoute('magimail://thread/18fa24b91ac051')).toBe('thread');
+    expect(servedLinkRoute('magimail://label/Work')).toBe('label');
+    expect(servedLinkRoute('magimail://category/social')).toBe('category');
   });
 
   it('answers for nothing else, including a bare scheme and another app’s link', () => {
     expect(servedLinkRoute('magimail://settings')).toBeUndefined();
     expect(servedLinkRoute('magimail://')).toBeUndefined();
-    // Served as a route, but it names no thread to open, so it is not one for this purpose.
+    // Served as a route, but it names nothing to open, so it is not one for this purpose: the
+    // window is raised only for a route that is going to do something.
     expect(servedLinkRoute('magimail://thread')).toBeUndefined();
     expect(servedLinkRoute('magimail://thread/')).toBeUndefined();
+    expect(servedLinkRoute('magimail://label/')).toBeUndefined();
+    expect(servedLinkRoute('magimail://category/')).toBeUndefined();
+    // Nested labels keep their slashes, so only a wholly empty path is refused.
+    expect(servedLinkRoute('magimail://label/Work/Projects')).toBe('label');
     expect(servedLinkRoute('mailto:alex@corp.com')).toBeUndefined();
     expect(servedLinkRoute('magical://event?eid=abc')).toBeUndefined();
     expect(servedLinkRoute('not a url')).toBeUndefined();

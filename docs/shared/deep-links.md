@@ -65,6 +65,10 @@ background triage command (marking an email read/archived, replying to an invite
   morning alerts or a script archiving notifications) can operate without disrupting what the user is
   currently working on.
 
+A link that names a route the app does not serve raises nothing. Each app matches the route before it
+raises a window, so a link that is going to be dropped leaves the app where the user left it rather
+than coming forward onto a view it does not move.
+
 A triage that arrives with no window runs through `routeAcrossWindow`, `WindowRoute` and
 `openWindowForAction`. The mechanism is in
 [`window-lifecycle.md`'s Routing an action across the window boundary](window-lifecycle.md#routing-an-action-across-the-window-boundary).
@@ -91,9 +95,8 @@ nothing, which is indistinguishable from being broken.
 
 A link naming nothing is logged instead. A custom URL scheme is a public surface, so any page or mail
 client can launch one, and a dialog there would be a window any link generator could raise over the
-user's work; it is also not the clicker's failure to fix. The route is matched before the window is
-raised, so a link the build does not serve leaves the app where the user left it. An internal link
-logs because the user is already looking at the surface that asked.
+user's work; it is also not the clicker's failure to fix. An internal link logs because the user is
+already looking at the menu bar row, the sidebar or the banner that asked.
 
 Each app has one `reportLinkFailure` that the tiers run through: `openDeepLink` and
 `dispatchProtocolUrl` take the origin, which is how a link is told from the app's own call. What

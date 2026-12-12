@@ -691,15 +691,21 @@ const LINK_ROUTES: ReadonlySet<string> = new Set([
  * The route a `magimail://` link names, or `undefined` when it names one this build does not
  * serve, or serves but cannot act on. A `mailto:` is answered before this and returns undefined.
  *
- * A `thread` link whose path is empty names no thread, so it is not a route here: the window is
- * raised for a served route, and it must not come forward for one that is going to be dropped.
  */
 export function servedLinkRoute(rawUrl: string): string | undefined {
   try {
     const url = new URL(rawUrl);
     if (url.protocol !== `${MAGIMAIL_PROTOCOL}:`) return undefined;
     if (!LINK_ROUTES.has(url.hostname)) return undefined;
-    if (url.hostname === 'thread' && !url.pathname.replace(/^\//, '')) return undefined;
+    // A `thread`, `label` or `category` route whose path is empty names nothing to open, so it
+    // is not a route here: the window is raised for a served route, and it must not come forward
+    // for one that is going to be dropped.
+    if (
+      (url.hostname === 'thread' || url.hostname === 'label' || url.hostname === 'category') &&
+      !url.pathname.replace(/^\//, '')
+    ) {
+      return undefined;
+    }
     return url.hostname;
   } catch {
     return undefined;
