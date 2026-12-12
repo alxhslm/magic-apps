@@ -32,6 +32,7 @@ let symbols: [(file: String, symbol: String)] = [
     ("envelope", "envelope"),
     ("printer", "printer"),
     ("sidebar-right", "sidebar.right"),
+    ("square-arrow-up", "square.and.arrow.up"),
 ]
 
 /// Large enough that the mask survives a Retina line of body text without

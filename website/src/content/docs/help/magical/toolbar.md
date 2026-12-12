@@ -20,11 +20,27 @@ By default, the Magical toolbar contains:
 - <span class="sym sym-tray" aria-hidden="true"></span> <span class="sym sym-tray-full" aria-hidden="true"></span> **Invitations Tray**: Carries a count of the invitations awaiting your reply, and opens a menu listing them with 1-click **Accept**, **Maybe**, **Decline**, **Mark as Read** and **Open in Calendar**. See [Invitation Tray](/help/magical/invitation-tray/).
 - <span class="sym sym-circle-badge-plus" aria-hidden="true"></span> **New Task**: Opens Google Calendar's new-task field for the account the window is showing. See [Google Tasks](/help/magical/tasks/).
 - <span class="sym sym-calendar-badge-plus" aria-hidden="true"></span> **New Event**: Opens the event creation modal (<kbd>⌘N</kbd>).
+- <span class="sym sym-square-arrow-up" aria-hidden="true"></span> **Share**: Sends the event you are looking at to another app or person. See [Sharing an event](#sharing-an-event).
 - <span class="sym sym-sidebar-right" aria-hidden="true"></span> **Companion Sidebar**: Toggles the companion sidebar (<kbd>⌘\\</kbd>). See [Companion Sidebar](/help/magical/sidebar/).
 
 :::note
 The navigation control is dimmed while you are viewing Google Tasks, which have no day, week or month to step through. See [Google Tasks](/help/magical/tasks/).
 :::
+
+## Sharing an event
+
+The **Share** button sends an event out of Magical, as a link that opens it in Google Calendar. Open the event's details, or the full editor, then:
+
+1. Click **Share** in the toolbar, or choose **File → Share → Share Link…**.
+2. Pick where to send it: Mail, Messages, Notes, Reminders, or any other app that accepts a link.
+
+![The macOS share sheet, opened over Google Calendar, offering to send the event to Mail, Messages, Notes and other apps](/assets/shot-share-magical.webp)
+
+**File → Share → Copy Link** puts the same link on the clipboard instead, for pasting into a document or a chat.
+
+Both are dimmed until you open an event, because there is nothing to share from the calendar grid itself. A Google Task or a working location has no Calendar page to link to, so those stay dimmed too.
+
+When you share one instance of a repeating event, the link opens that occurrence rather than the series, so the other person sees the same date you do.
 
 ## Customising Toolbar Buttons
 
@@ -37,6 +53,7 @@ You can tailor which controls appear in the Magical window:
    - **Invitations Tray**: Live badge and RSVP dropdown.
    - **New Event Button**: Rapid calendar event composer.
    - **New Task Button**: Instant Google Task creation. See [Google Tasks](/help/magical/tasks/).
+   - **Share Button**: Sends the event you are looking at to another app. See [Sharing an event](#sharing-an-event).
    - **Companion Sidebar**: Toggles the multi-account companion sidebar. See [Companion Sidebar](/help/magical/sidebar/).
    - **Search Field**: Native search field for calendar events.
    - **Space & Flexible Space**: Spacing elements to arrange items.
