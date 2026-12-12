@@ -83,6 +83,19 @@ export function parsePopout(
   return { value: fallback, recognised: false };
 }
 
+/**
+ * Where a `magical://create` link puts its editor.
+ *
+ * A window by default, because a link asks for an event to be written rather than for the
+ * account's view to move to the Create form; Magimail's compose link answers the same way. The
+ * menu's New Event and the widget open the editor in place, and `popout=0` asks for that here.
+ *
+ * Pure so the default is testable: it lives in the dispatch, which a suite cannot import.
+ */
+export function createPopoutDefault(raw: string | null): boolean {
+  return parsePopout(raw, true).value;
+}
+
 export interface EventLinkTarget {
   accountId?: string;
   /** What to do with the event; opening it is what a link means by default. */

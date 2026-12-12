@@ -43,7 +43,7 @@ The `account` parameter accepts either an internal account identifier (such as `
 :::
 
 :::tip[Opening a window from a link]
-Use `popout=1` to open a thread or compose in its own window. Omitted or `popout=0` uses the account view.
+Use `popout=1` to open a thread or compose in its own window. Omitted or `popout=0` uses the account view, except for a compose link that carries `to`, `cc`, `bcc`, `subject` or `body`: only the window can be filled from a link, so those open there and `popout=0` is ignored.
 :::
 
 :::tip[Headless background triage]

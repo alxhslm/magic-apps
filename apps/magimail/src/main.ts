@@ -57,6 +57,7 @@ import {
   GOOGLE_GMAIL_PROTOCOL,
   MAGIMAIL_PROTOCOL,
   accountIdFromLink,
+  composePopoutPlan,
   incomingLink,
   initialThreadFromLink,
   isAllowedGmailNavigationUrl,
@@ -829,7 +830,11 @@ export async function dispatchProtocolUrl(
       }
     } else if (parsed.hostname === 'compose') {
       const fields = parsed.searchParams.toString();
-      const wantsPopout = composePopout?.value ?? false;
+      const plan = composePopoutPlan(parsed.searchParams);
+      if (plan.overrodeAccountView) {
+        log.info('popout=0 ignored: a compose link carrying fields opens in its own window');
+      }
+      const wantsPopout = plan.popout;
       if (targetAccountId) {
         activeManager.switchAccount(targetAccountId);
         if (wantsPopout) {

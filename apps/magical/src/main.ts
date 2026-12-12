@@ -83,6 +83,7 @@ import {
   GOOGLE_CALENDAR_PROTOCOL,
   accountForEid,
   accountIdFromLink,
+  createPopoutDefault,
   incomingLink,
   isAllowedCalendarNavigationUrl,
   isIncomingLinkArg,
@@ -967,10 +968,8 @@ async function dispatchProtocolUrl(rawUrl: string): Promise<void> {
       const templateUrl = eventTemplateUrl(parsed);
       const title = parsed.searchParams.get('text') || undefined;
       const popoutParam = parsed.searchParams.get('popout');
-      // A prefilled create has to load Google's form, so its default is the account's view;
-      // a blank one keeps the window a widget or the menu bar already asks for.
-      const popout = parsePopout(popoutParam, false);
-      if (popoutParam !== null && !popout.recognised) {
+      const popout = createPopoutDefault(popoutParam);
+      if (popoutParam !== null && !parsePopout(popoutParam, true).recognised) {
         log.warn(`Ignoring unknown popout value on ${parsed.hostname}: ${popoutParam}`);
       }
       void handleNewEvent(
@@ -978,7 +977,7 @@ async function dispatchProtocolUrl(rawUrl: string): Promise<void> {
         true,
         templateUrl ?? undefined,
         title,
-        popout.value,
+        popout,
       );
       return;
     }
@@ -1087,7 +1086,7 @@ async function handleNewEvent(
   external = false,
   templateUrl?: string,
   eventTitle?: string,
-  popout = !templateUrl,
+  popout = true,
 ): Promise<void> {
   // The menu bar and the widget have no window behind them, and the accounts come from one.
   if (!accounts) createWindow();

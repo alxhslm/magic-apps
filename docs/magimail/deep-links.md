@@ -70,6 +70,9 @@ Activates email composition:
 - With `account`: switches to the account and triggers the in-window compose shortcut or detached compose.
 - Without `account`: prompts with the native compose account picker.
 - **`popout`**: `1` opens the compose window. Omitted or `0` composes in the account view.
+- **A link carrying fields composes in the pop-out, whatever `popout` says.** In-window compose is
+  Gmail's own box and opens empty; nothing fills it from a link. So `to`, `cc`, `bcc`, `su` or `body`
+  wins over `popout=0`, which is logged and ignored rather than costing the draft.
 - The pop-out composes from the account that was named or picked, not from whichever account is
   active. A switch can be deferred while a thread open holds the active account, so the two are not
   always the same.

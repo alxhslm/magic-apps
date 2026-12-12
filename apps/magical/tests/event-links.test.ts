@@ -11,6 +11,7 @@ import {
   accountForEid,
   accountIdFromLink,
   buildEventLink,
+  createPopoutDefault,
   decodeEid,
   incomingLink,
   isAllowedCalendarNavigationUrl,
@@ -305,6 +306,21 @@ describe('parsePopout', () => {
   it('falls back and reports anything else', () => {
     expect(parsePopout('yes', false)).toEqual({ value: false, recognised: false });
     expect(parsePopout('', true)).toEqual({ value: true, recognised: false });
+  });
+});
+
+describe('createPopoutDefault', () => {
+  it('puts a create link in a window unless it asks for the account view', () => {
+    // A link asks for an event to be written rather than for the view to move, which is the
+    // same answer Magimail's compose link gives.
+    expect(createPopoutDefault(null)).toBe(true);
+    expect(createPopoutDefault('1')).toBe(true);
+    expect(createPopoutDefault('0')).toBe(false);
+  });
+
+  it('keeps the window when the value is not one it knows', () => {
+    expect(createPopoutDefault('maybe')).toBe(true);
+    expect(createPopoutDefault('')).toBe(true);
   });
 });
 

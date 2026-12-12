@@ -26,6 +26,8 @@ vi.mock('electron', async () => {
 
 import {
   accountIdFromLink,
+  composeLinkHasFields,
+  composePopoutPlan,
   incomingLink,
   initialThreadFromLink,
   isAllowedGmailNavigationUrl,
@@ -179,6 +181,114 @@ describe('dispatchProtocolUrl', () => {
     );
 
     expect(mockAccountsManager.triggerComposePopout).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the pop-out for a compose link that brings fields, whatever popout says', async () => {
+    const mockAccountsManager = {
+      switchAccount: vi.fn(),
+      triggerComposePopout: vi.fn(),
+      triggerMailAction: vi.fn(),
+    };
+
+    // `popout=0` asks for the box that cannot hold fields. The draft is what the link is for,
+    // so it wins and the flag is ignored rather than the fields being dropped.
+    await dispatchProtocolUrl(
+      'magimail://compose?account=work&to=alex%40corp.com&su=Hello&popout=0',
+      mockAccountsManager as unknown as AccountsManager,
+      null,
+    );
+
+    expect(mockAccountsManager.triggerComposePopout).toHaveBeenCalledWith(
+      expect.stringContaining('to=alex%40corp.com'),
+      'work',
+    );
+    expect(mockAccountsManager.triggerMailAction).not.toHaveBeenCalled();
+  });
+
+  it('opens the pop-out for a compose link that brings fields and says nothing about popout', async () => {
+    const mockAccountsManager = {
+      switchAccount: vi.fn(),
+      triggerComposePopout: vi.fn(),
+      triggerMailAction: vi.fn(),
+    };
+
+    await dispatchProtocolUrl(
+      'magimail://compose?account=work&su=Hello',
+      mockAccountsManager as unknown as AccountsManager,
+      null,
+    );
+
+    expect(mockAccountsManager.triggerComposePopout).toHaveBeenCalledTimes(1);
+    expect(mockAccountsManager.triggerMailAction).not.toHaveBeenCalled();
+  });
+
+  it('leaves a blank compose in the account view when popout=0 or omitted', async () => {
+    const mockAccountsManager = {
+      switchAccount: vi.fn(),
+      triggerComposePopout: vi.fn(),
+      triggerMailAction: vi.fn(),
+    };
+
+    await dispatchProtocolUrl(
+      'magimail://compose?account=work&popout=0',
+      mockAccountsManager as unknown as AccountsManager,
+      null,
+    );
+
+    expect(mockAccountsManager.triggerMailAction).toHaveBeenCalledWith('compose', 'work');
+    expect(mockAccountsManager.triggerComposePopout).not.toHaveBeenCalled();
+  });
+});
+
+describe('composePopoutPlan', () => {
+  it('follows popout for a blank compose, defaulting to the account view', () => {
+    expect(composePopoutPlan(new URLSearchParams(''))).toEqual({
+      popout: false,
+      overrodeAccountView: false,
+    });
+    expect(composePopoutPlan(new URLSearchParams('popout=0'))).toEqual({
+      popout: false,
+      overrodeAccountView: false,
+    });
+    expect(composePopoutPlan(new URLSearchParams('popout=1'))).toEqual({
+      popout: true,
+      overrodeAccountView: false,
+    });
+  });
+
+  it('opens the pop-out for fields, and says when that overruled popout=0', () => {
+    expect(composePopoutPlan(new URLSearchParams('to=alex%40corp.com'))).toEqual({
+      popout: true,
+      overrodeAccountView: false,
+    });
+    expect(composePopoutPlan(new URLSearchParams('to=alex%40corp.com&popout=0'))).toEqual({
+      popout: true,
+      overrodeAccountView: true,
+    });
+  });
+
+  it('does not mistake link plumbing for a field', () => {
+    expect(composePopoutPlan(new URLSearchParams('account=work&popout=0'))).toEqual({
+      popout: false,
+      overrodeAccountView: false,
+    });
+  });
+});
+
+describe('composeLinkHasFields', () => {
+  it('reads the five fields Gmail compose takes, and nothing else', () => {
+    expect(composeLinkHasFields(new URLSearchParams('to=a%40b.com'))).toBe(true);
+    expect(composeLinkHasFields(new URLSearchParams('cc=a%40b.com'))).toBe(true);
+    expect(composeLinkHasFields(new URLSearchParams('bcc=a%40b.com'))).toBe(true);
+    expect(composeLinkHasFields(new URLSearchParams('su=Hello'))).toBe(true);
+    expect(composeLinkHasFields(new URLSearchParams('subject=Hello'))).toBe(true);
+    expect(composeLinkHasFields(new URLSearchParams('body=Hi'))).toBe(true);
+  });
+
+  it('does not mistake link plumbing, or an empty field, for a draft', () => {
+    expect(composeLinkHasFields(new URLSearchParams('account=work&popout=0'))).toBe(false);
+    expect(composeLinkHasFields(new URLSearchParams('to=&su='))).toBe(false);
+    expect(composeLinkHasFields(new URLSearchParams(''))).toBe(false);
   });
 });
 
