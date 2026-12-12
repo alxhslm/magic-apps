@@ -1,0 +1,9 @@
+{
+  "worktree": {
+    "setup": [
+      "pnpm install --frozen-lockfile",
+      "pnpm --filter @magic-apps/core run build",
+      "node tools/copy-native-artefacts.mjs"
+    ]
+  }
+}
