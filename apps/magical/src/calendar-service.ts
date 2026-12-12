@@ -2172,8 +2172,24 @@ export class CalendarService {
       return true;
     }
 
-    log.info(`Deep link has no event to reveal on ${account.id}; opening the day`);
-    this.navigateAccount(account.id, resolveToCalendarUrl({ ...target, date: at }));
+    // A link that names an event, and whose event is nowhere the app can find it, is not a
+    // request to look at a day. Opening today's calendar instead answers a question nobody
+    // asked, and it is indistinguishable from the link having worked; so it fails the way a
+    // `magimail://thread` naming an unknown thread fails, by saying so and doing nothing.
+    //
+    // A day that is known but could not be revealed is a different case and keeps its
+    // fallback: a background delete that failed routes here with an `at`, and landing the
+    // user on the day is how they find the event that is still there.
+    if (target.eid && !at) {
+      log.warn(
+        `Deep link names an event ${account.id} cannot place (${decodeEid(target.eid)?.eventId ?? 'unresolved'}); not opening a day`,
+      );
+      return false;
+    }
+
+    log.info(`Deep link names no event on ${account.id}; opening the day`);
+    const index = this.getAccounts().indexOf(account);
+    this.navigateAccount(account.id, resolveToCalendarUrl(target, index >= 0 ? index : 0));
     return true;
   }
 

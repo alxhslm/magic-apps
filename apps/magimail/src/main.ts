@@ -891,7 +891,16 @@ export async function dispatchProtocolUrl(
         // the target account's view may not exist yet. This is the same path a
         // notification click takes — it switches account, materialises the view
         // and skips the navigation if the thread is already open.
-        void activeManager.performThreadAction(accountId, threadId, action);
+        void activeManager
+          .performThreadAction(accountId, threadId, action)
+          .then((opened: boolean) => {
+            // The open drops in silence in several places (a dialog is up, Gmail was not
+            // showing, the view never woke), so the caller is told which thread failed
+            // rather than being left to work it out from a still inbox.
+            if (!opened) {
+              log.warn(`Could not open thread ${threadId} on ${accountId}; the link did nothing`);
+            }
+          });
       } else if (threadId) {
         log.warn(
           `Ignoring magimail://thread link with unknown action: ${parsed.searchParams.get('action')}`,

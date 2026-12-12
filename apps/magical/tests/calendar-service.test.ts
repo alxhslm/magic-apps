@@ -269,6 +269,17 @@ describe('openDeepLink', () => {
     expect(navigate).toHaveBeenCalledWith('acct', expect.stringContaining('/r/day/2026/9/15'));
   });
 
+  it('does not open a day when the event it names is nowhere the app can find it', () => {
+    // A `googlecalendar://event?eid=…` for an event this account does not hold: no cache row,
+    // so no day to route to. Opening today would look like the link had worked.
+    const { service, navigate, reveal } = serviceWithReveal('revealed');
+
+    expect(service.openDeepLink('magical://event?account=acct&eid=UNKNOWN')).toBe(false);
+
+    expect(navigate).not.toHaveBeenCalled();
+    expect(reveal).not.toHaveBeenCalled();
+  });
+
   it('opens an edit link in the account view by default', () => {
     const navigate = vi.fn();
     const edit = vi.fn(() => true);

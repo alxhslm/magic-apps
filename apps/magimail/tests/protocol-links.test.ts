@@ -142,6 +142,32 @@ describe('dispatchProtocolUrl', () => {
     expect(mockAccountsManager.performThreadAction).not.toHaveBeenCalled();
   });
 
+  it('says which thread failed to open, rather than dropping the link in silence', async () => {
+    const mockAccountsManager = {
+      getAccounts: () => [{ id: 'work', partition: 'persist:work' }],
+      getActiveAccountId: () => 'work',
+      performThreadAction: vi.fn().mockResolvedValue(false),
+    };
+    warnSpy.mockClear();
+
+    await dispatchProtocolUrl(
+      'magimail://thread/1a1450dda5e47153?account=work',
+      mockAccountsManager as unknown as AccountsManager,
+      null,
+    );
+
+    // The open drops in silence when a dialog is up or Gmail is not showing, so this line is
+    // the only evidence the link was seen at all.
+    await vi.waitFor(() =>
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('1a1450dda5e47153')),
+    );
+    expect(mockAccountsManager.performThreadAction).toHaveBeenCalledWith(
+      'work',
+      '1a1450dda5e47153',
+      'open',
+    );
+  });
+
   it('composes in the account view when popout is 0', async () => {
     const mockAccountsManager = {
       switchAccount: vi.fn(),
