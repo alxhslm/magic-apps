@@ -2099,7 +2099,11 @@ export class CalendarService {
       if (target.popout) {
         const opened = this.editEventInWindow?.(account.id, target.eid) ?? false;
         if (!opened) {
-          log.warn(`Deep link could not open the editor for ${target.eid} on ${account.id}`);
+          // The event id, not the whole `eid`: its second half is the calendar id, which on a
+          // primary calendar is the account's address.
+          log.warn(
+            `Deep link could not open the editor for ${decodeEid(target.eid)?.eventId ?? 'unresolved'} on ${account.id}`,
+          );
           return false;
         }
         log.info(`Deep link edit on ${account.id}: opened in a window`);

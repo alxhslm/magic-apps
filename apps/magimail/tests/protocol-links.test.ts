@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import type { BaseWindow } from 'electron';
 
 const { warnSpy } = vi.hoisted(() => ({ warnSpy: vi.fn() }));
 
@@ -181,28 +182,54 @@ describe('dispatchProtocolUrl', () => {
     );
 
     expect(mockAccountsManager.triggerComposePopout).toHaveBeenCalledTimes(1);
+    expect(mockAccountsManager.triggerComposePopout).toHaveBeenCalledWith(
+      expect.any(String),
+      'work',
+    );
   });
 
-  it('opens the pop-out for a compose link that brings fields, whatever popout says', async () => {
+  it('opens the pop-out for a compose link that brings fields, whichever way popout is set', async () => {
+    for (const suffix of ['&popout=0', '', '&popout=1']) {
+      const mockAccountsManager = {
+        switchAccount: vi.fn(),
+        triggerComposePopout: vi.fn(),
+        triggerMailAction: vi.fn(),
+      };
+
+      // `popout=0` asks for the box that cannot hold fields. The draft is what the link is
+      // for, so it wins and the flag is ignored rather than the fields being dropped.
+      await dispatchProtocolUrl(
+        `magimail://compose?account=work&to=alex%40corp.com&su=Hello${suffix}`,
+        mockAccountsManager as unknown as AccountsManager,
+        null,
+      );
+
+      expect(mockAccountsManager.triggerComposePopout).toHaveBeenCalledWith(
+        expect.stringContaining('to=alex%40corp.com'),
+        'work',
+      );
+      expect(mockAccountsManager.triggerMailAction).not.toHaveBeenCalled();
+    }
+  });
+
+  it('does not raise the main window behind a pop-out a field link asked for', async () => {
     const mockAccountsManager = {
       switchAccount: vi.fn(),
       triggerComposePopout: vi.fn(),
       triggerMailAction: vi.fn(),
     };
+    const win = { isMinimized: () => true, restore: vi.fn(), show: vi.fn(), focus: vi.fn() };
 
-    // `popout=0` asks for the box that cannot hold fields. The draft is what the link is for,
-    // so it wins and the flag is ignored rather than the fields being dropped.
+    // No `popout` param, so the flag alone would say "account view" and raise this window.
     await dispatchProtocolUrl(
-      'magimail://compose?account=work&to=alex%40corp.com&su=Hello&popout=0',
+      'magimail://compose?account=work&to=alex%40corp.com',
       mockAccountsManager as unknown as AccountsManager,
-      null,
+      win as unknown as BaseWindow,
     );
 
-    expect(mockAccountsManager.triggerComposePopout).toHaveBeenCalledWith(
-      expect.stringContaining('to=alex%40corp.com'),
-      'work',
-    );
-    expect(mockAccountsManager.triggerMailAction).not.toHaveBeenCalled();
+    expect(win.restore).not.toHaveBeenCalled();
+    expect(win.show).not.toHaveBeenCalled();
+    expect(win.focus).not.toHaveBeenCalled();
   });
 
   it('opens the pop-out for a compose link that brings fields and says nothing about popout', async () => {
@@ -218,25 +245,29 @@ describe('dispatchProtocolUrl', () => {
       null,
     );
 
-    expect(mockAccountsManager.triggerComposePopout).toHaveBeenCalledTimes(1);
+    expect(mockAccountsManager.triggerComposePopout).toHaveBeenCalledWith(
+      expect.any(String),
+      'work',
+    );
     expect(mockAccountsManager.triggerMailAction).not.toHaveBeenCalled();
   });
 
-  it('leaves a blank compose in the account view when popout=0 or omitted', async () => {
-    const mockAccountsManager = {
-      switchAccount: vi.fn(),
-      triggerComposePopout: vi.fn(),
-      triggerMailAction: vi.fn(),
-    };
-
-    await dispatchProtocolUrl(
+  it('leaves a blank compose in the account view when popout is 0 and when it is omitted', async () => {
+    for (const link of [
       'magimail://compose?account=work&popout=0',
-      mockAccountsManager as unknown as AccountsManager,
-      null,
-    );
+      'magimail://compose?account=work',
+    ]) {
+      const mockAccountsManager = {
+        switchAccount: vi.fn(),
+        triggerComposePopout: vi.fn(),
+        triggerMailAction: vi.fn(),
+      };
 
-    expect(mockAccountsManager.triggerMailAction).toHaveBeenCalledWith('compose', 'work');
-    expect(mockAccountsManager.triggerComposePopout).not.toHaveBeenCalled();
+      await dispatchProtocolUrl(link, mockAccountsManager as unknown as AccountsManager, null);
+
+      expect(mockAccountsManager.triggerMailAction).toHaveBeenCalledWith('compose', 'work');
+      expect(mockAccountsManager.triggerComposePopout).not.toHaveBeenCalled();
+    }
   });
 });
 

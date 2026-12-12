@@ -585,7 +585,9 @@ async function composeFromMainWindow({ popout = false } = {}): Promise<void> {
     accountsManager.switchAccount(account.id);
   }
   if (popout) {
-    await accountsManager.triggerComposePopout();
+    // The id, not the active account: `switchAccount` defers behind a thread open, and then
+    // the active account is not the one chosen here.
+    await accountsManager.triggerComposePopout(undefined, account.id);
   } else {
     await accountsManager.triggerMailAction('compose', account.id);
   }
@@ -778,8 +780,13 @@ export async function dispatchProtocolUrl(
     log.warn(`Ignoring unknown popout value on ${parsed.hostname}: ${popoutParam}`);
   }
 
-  // A link that asks for a window of its own raises that window instead of this one.
-  if (!(threadPopout?.value || composePopout?.value) && win) {
+  // A link that asks for a window of its own raises that window instead of this one. A compose
+  // link carrying fields asks for one whatever `popout` says, so the decision is the route's own
+  // rather than the flag's; asking the flag here would raise the main window behind a pop-out.
+  const wantsOwnWindow =
+    threadPopout?.value ||
+    (parsed.hostname === 'compose' && composePopoutPlan(parsed.searchParams).popout);
+  if (!wantsOwnWindow && win) {
     if (win.isMinimized()) win.restore();
     win.show();
     win.focus();

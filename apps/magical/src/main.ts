@@ -276,7 +276,9 @@ app.on('open-url', (event, url) => {
   if (app.isReady() && calendarService) {
     void dispatchProtocolUrl(url);
   } else {
-    pendingProtocolUrl = url;
+    // Translated here, as the argv path below does: the cold launch reads this value with
+    // `accountIdFromLink`, which only understands our own scheme.
+    pendingProtocolUrl = incomingLink(url);
   }
 });
 

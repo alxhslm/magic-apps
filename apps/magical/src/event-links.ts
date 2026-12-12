@@ -88,7 +88,7 @@ export function parsePopout(
  *
  * A window by default, because a link asks for an event to be written rather than for the
  * account's view to move to the Create form; Magimail's compose link answers the same way. The
- * menu's New Event and the widget open the editor in place, and `popout=0` asks for that here.
+ * widget's New Event already opens a window, and `popout=0` asks for the account view instead.
  *
  * Pure so the default is testable: it lives in the dispatch, which a suite cannot import.
  */

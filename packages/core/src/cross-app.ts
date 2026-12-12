@@ -210,10 +210,7 @@ function calendarSchemeDeepLink(url: URL): CrossAppLink | null {
   if (day) {
     return {
       scheme: 'magical',
-      deepLink: withAccount(
-        `magical://date?at=${encodeURIComponent(`${day}T00:00:00.000Z`)}`,
-        account,
-      ),
+      deepLink: withAccount(`magical://date?at=${encodeURIComponent(day)}`, account),
     };
   }
 
@@ -239,7 +236,20 @@ function calendarViewDate(rest: string): string | null {
   const d = Number(day);
   if (m < 1 || m > 12 || d < 1 || d > 31) return null;
 
-  return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
+  return dayLinkAt(Number(year), m, d);
+}
+
+/**
+ * A calendar day as the `at` instant a `magical://date` link carries.
+ *
+ * The day a link names is a local date, and every reader of `at` names the day with local
+ * getters: `resolveToCalendarUrl` and `AccountsManager.pathForDate`. Writing it as UTC
+ * midnight would therefore open the day before west of UTC, which is the trap
+ * `all-day.ts` documents and `buildEventLink` already avoids. So the instant is local
+ * midnight, encoded back to UTC.
+ */
+function dayLinkAt(year: number, month: number, day: number): string {
+  return new Date(year, month - 1, day).toISOString();
 }
 
 /** Gmail's folder views, as the deep links Magimail answers. */
@@ -448,7 +458,7 @@ function calendarDeepLink(url: URL): string {
 
   const day = dayFromPath(url.pathname);
   if (day) {
-    return `magical://date?at=${encodeURIComponent(`${day}T00:00:00.000Z`)}`;
+    return `magical://date?at=${encodeURIComponent(day)}`;
   }
 
   const path = url.pathname.replace(/\/+$/, '');
@@ -512,5 +522,5 @@ function dayFromPath(pathname: string): string | null {
   const d = Number(day);
   if (m < 1 || m > 12 || d < 1 || d > 31) return null;
 
-  return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
+  return dayLinkAt(Number(year), m, d);
 }

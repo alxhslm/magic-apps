@@ -215,14 +215,21 @@ describe('crossAppLink', () => {
   });
 
   it('sends a calendar day link to Magical, as midnight on that day', () => {
-    expect(crossAppLink('https://calendar.google.com/calendar/u/0/r/day/2026/11/5')).toEqual({
-      scheme: 'magical',
-      deepLink: 'magical://date?at=2026-11-05T00%3A00%3A00.000Z',
-    });
-    expect(crossAppLink('https://calendar.google.com/calendar/u/0/r/month/2026/11')).toEqual({
-      scheme: 'magical',
-      deepLink: 'magical://date?at=2026-11-01T00%3A00%3A00.000Z',
-    });
+    // A calendar day is a local date, and Magical reads `at` back with local getters, so the
+    // assertion is the round trip rather than a literal instant: the same link must land on
+    // the day it named in whatever zone the machine runs.
+    const dayOf = (url: string) => {
+      const at = new URL(url).searchParams.get('at');
+      const date = new Date(at as string);
+      return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
+    };
+
+    const day = crossAppLink('https://calendar.google.com/calendar/u/0/r/day/2026/11/5');
+    expect(day?.scheme).toBe('magical');
+    expect(dayOf(day!.deepLink)).toBe('2026-11-5');
+
+    const month = crossAppLink('https://calendar.google.com/calendar/u/0/r/month/2026/11');
+    expect(dayOf(month!.deepLink)).toBe('2026-11-1');
   });
 
   it('sends a single event to Magical by its eid', () => {
@@ -469,27 +476,25 @@ describe('googleSchemeDeepLink', () => {
   });
 
   it('opens the day a view path names', () => {
-    expect(googleSchemeDeepLink('googlecalendar://r/day/2026/11/5')).toEqual({
-      scheme: 'magical',
-      deepLink: 'magical://date?at=2026-11-05T00%3A00%3A00.000Z',
-    });
-    expect(googleSchemeDeepLink('googlecalendar://r/week/2026/11/5')).toEqual({
-      scheme: 'magical',
-      deepLink: 'magical://date?at=2026-11-05T00%3A00%3A00.000Z',
-    });
-    expect(googleSchemeDeepLink('googlecalendar://r/agenda/2026/11/5')).toEqual({
-      scheme: 'magical',
-      deepLink: 'magical://date?at=2026-11-05T00%3A00%3A00.000Z',
-    });
+    // Asserted through the round trip rather than the literal instant: the day a link names is
+    // a local date, and `resolveToCalendarUrl` reads `at` back with local getters, so a UTC
+    // midnight would open the day before west of UTC.
+    const dayOf = (link: string) => {
+      const at = new URL(link).searchParams.get('at');
+      const date = new Date(at as string);
+      return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
+    };
+
+    for (const view of ['day', 'week', 'agenda']) {
+      const linked = googleSchemeDeepLink(`googlecalendar://r/${view}/2026/11/5`);
+      expect(linked).not.toBeNull();
+      expect(dayOf(linked!.deepLink)).toBe('2026-11-5');
+    }
     // A month and a year name their first day, which is the day the view starts on.
-    expect(googleSchemeDeepLink('googlecalendar://r/month/2026/11')).toEqual({
-      scheme: 'magical',
-      deepLink: 'magical://date?at=2026-11-01T00%3A00%3A00.000Z',
-    });
-    expect(googleSchemeDeepLink('googlecalendar://r/year/2026')).toEqual({
-      scheme: 'magical',
-      deepLink: 'magical://date?at=2026-01-01T00%3A00%3A00.000Z',
-    });
+    expect(dayOf(googleSchemeDeepLink('googlecalendar://r/month/2026/11')!.deepLink)).toBe(
+      '2026-11-1',
+    );
+    expect(dayOf(googleSchemeDeepLink('googlecalendar://r/year/2026')!.deepLink)).toBe('2026-1-1');
     expect(googleSchemeDeepLink('googlecalendar://r/day/2026/13/5')).toBeNull();
   });
 
