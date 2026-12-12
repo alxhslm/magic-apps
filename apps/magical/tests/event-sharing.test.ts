@@ -1,0 +1,113 @@
+import { describe, it, expect, vi } from 'vitest';
+
+vi.mock('@magic-apps/core/logger', async () => {
+  const { makeLoggerStub } = await import('./native-stubs.js');
+  return makeLoggerStub({ logger: { warn: vi.fn() } });
+});
+
+import { isShareableEid, shareableEid, shareableEventLink, eventEid } from '../src/event-links.js';
+import { eventIdFromRoute } from '../src/calendar-routes.js';
+import type { NormalizedCalendarEvent } from '../src/calendar-decoder.js';
+
+const eid = (eventId: string, calendarId = 'me@work.com'): string =>
+  Buffer.from(`${eventId} ${calendarId}`, 'utf8').toString('base64url');
+
+const event = (overrides: Partial<NormalizedCalendarEvent> = {}): NormalizedCalendarEvent => ({
+  id: 'evt',
+  calendarIds: ['me@work.com'],
+  summary: 'Standup',
+  webUrl: '',
+  created: null,
+  updated: null,
+  startTime: new Date('2026-09-15T09:00:00Z'),
+  endTime: new Date('2026-09-15T09:30:00Z'),
+  isAllDay: false,
+  myResponseStatus: 3,
+  attendees: [],
+  eventType: 0,
+  reminders: 'unknown',
+  ...overrides,
+});
+
+describe('isShareableEid', () => {
+  it('accepts an ordinary event id', () => {
+    expect(isShareableEid(eid('abc123'))).toBe(true);
+  });
+
+  it('rejects the ids that name something a link cannot open', () => {
+    // A task's grid chip, the same task's panel id, and a working location's composite.
+    expect(isShareableEid('ttb_abc123')).toBe(false);
+    expect(isShareableEid('tasks_abc123')).toBe(false);
+    expect(isShareableEid('_WL_1750000000000__1750003600000__bWVAd29yay5jb20__abc123')).toBe(false);
+  });
+
+  it('rejects nothing at all', () => {
+    expect(isShareableEid(undefined)).toBe(false);
+    expect(isShareableEid('')).toBe(false);
+  });
+
+  it('answers independently of whether the event is editable', () => {
+    // A read-only calendar's event cannot be edited and can still be shared, which is why
+    // this is not `isEditableEid`.
+    expect(isShareableEid(eid('readonly-event'))).toBe(true);
+  });
+});
+
+describe('shareableEid', () => {
+  it('uses the id the page drew when nothing cached accounts for it', () => {
+    const drawn = eid('abc123');
+    expect(shareableEid(drawn, [])).toBe(drawn);
+  });
+
+  it('resolves through the cached event so an occurrence names its own slot', () => {
+    const occurrence = event({
+      id: 'evt_20260915T090000Z',
+      webUrl: 'https://www.google.com/calendar/event?eid=' + eid('series-instance'),
+      seriesId: 'series',
+      instanceId: 'series_20260915T090000Z',
+    });
+    const drawn = eventEid(occurrence);
+    expect(drawn).toBeDefined();
+    expect(shareableEid(drawn, [occurrence])).toBe(drawn);
+  });
+
+  it('gives nothing for a task or a working location', () => {
+    expect(shareableEid('ttb_abc123')).toBeUndefined();
+    expect(shareableEid('_WL_1750000000000__x__y__abc123')).toBeUndefined();
+    expect(shareableEid(undefined)).toBeUndefined();
+  });
+});
+
+describe('shareableEventLink', () => {
+  it('is the one place an eid becomes a link', () => {
+    expect(shareableEventLink('abc123')).toContain('eid=abc123');
+    expect(shareableEventLink('abc123')).toContain('google.com/calendar/event');
+  });
+
+  it('encodes an eid that carries base64 padding characters', () => {
+    expect(shareableEventLink('a+b/c==')).toBe(
+      'https://www.google.com/calendar/event?eid=a%2Bb%2Fc%3D%3D',
+    );
+  });
+});
+
+describe('eventIdFromRoute', () => {
+  it('reads the event a full-screen editor names', () => {
+    expect(eventIdFromRoute('https://calendar.google.com/calendar/u/0/r/eventedit/abc123')).toBe(
+      'abc123',
+    );
+  });
+
+  it('decodes the id Google wrote into the path', () => {
+    expect(
+      eventIdFromRoute('https://calendar.google.com/calendar/u/0/r/eventedit/a%2Bb%2Fc%3D%3D'),
+    ).toBe('a+b/c==');
+  });
+
+  it('gives nothing on any other route', () => {
+    expect(eventIdFromRoute('https://calendar.google.com/calendar/u/0/r/week/2026/9/15')).toBe(
+      undefined,
+    );
+    expect(eventIdFromRoute(null)).toBeUndefined();
+  });
+});
