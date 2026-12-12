@@ -16,6 +16,7 @@ Google Tasks is [`google-tasks.md`](google-tasks.md).
 | Reveal an event           | Routes its account's view to the event and opens its panel | `AccountsManager.revealEvent`          |
 | Delete an event           | Deletes it through Calendar's own controls                 | `CalendarService.deleteEvent`          |
 | Complete or reopen a task | Ticks a task off, or back open, in Google Tasks            | `CalendarService.setTaskCompleted`     |
+| Share an event            | Copies or shares the link of the event on screen           | `AccountsManager.shareSelectedEvent`   |
 | Quick add                 | Opens the Quick Add HUD                                    | `MenuBarManager`'s `tray.openQuickAdd` |
 | Open                      | Raises the main window, creating it if the app has none    | `MenuBarManager`'s `tray.openApp`      |
 
@@ -304,6 +305,30 @@ Both confirmation checks are compared against what was true before the click. Ca
 `Loading...` in its first `[role="status"]` and leaves it there, so asking whether a status region
 holds text answers yes on an idle page; and asking whether no dialog is open answers yes wherever no
 panel was open to begin with.
+
+## Sharing an event
+
+The toolbar's Share item and File > Share put a link to the event on screen on the clipboard or into
+the macOS share picker. Both are enabled only while an event is in view, which is one of two things:
+the event's detail panel is open in the grid, or the account's view is on the full-screen
+`/r/eventedit/<eid>` route. Anywhere else they are dim rather than absent, so the menu's shape does
+not move as the user navigates.
+
+`calendar-preload.ts` reports the panel's `data-eventid` over `GCAL_EVENT_SELECTION_CHANNEL`, and
+sends the null when the panel closes, so the item never offers an event the user has moved on from.
+The editor route needs no message from the page because it names its event in the URL, which
+`updateViewMode` reads on every navigation. The id is resolved through the cached events
+(`shareableEid`) rather than shared as the page drew it: a panel is named by the chip it was opened
+from, and an occurrence this app expanded from a series schedule inherits the series instance's own
+eid, so sharing the drawn id would send the recipient to another week of the series.
+
+A task and a working location carry ids Google's `/calendar/event?eid=` route cannot open, so they
+count as nothing in view. That is its own predicate rather than `isEditableEid`, which happens to
+test the same three prefixes: a read-only calendar's event cannot be edited and can still be shared.
+
+`shareableEventLink` is the one place an `eid` becomes something to send, so the `magical://event`
+form is a change there rather than at every caller. The picker reads its items synchronously, so the
+URL is pushed with `setNativeToolbarShareUrl` as the selection changes rather than resolved on click.
 
 ## Editing an event in its own window
 
