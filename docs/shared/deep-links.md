@@ -80,30 +80,39 @@ A triage that arrives with no window runs through `routeAcrossWindow`, `WindowRo
 
 ## Google's own schemes
 
-Both apps also claim the scheme Google's iOS app declares: `googlegmail://` in Magimail and
-`googlecalendar://` in Magical, declared beside their own in `electron-builder.json` and claimed with
-`setAsDefaultProtocolClient` at module load. That scheme is the only form that opens the native app on
-a phone, so it is what a link shared from one carries; claiming it is what makes the link open the Mac
-app rather than nothing at all.
+Both apps claim the scheme Google's iOS app declares, `googlegmail://` in Magimail and
+`googlecalendar://` in Magical, so one link works on a phone and on the Mac. A link on those schemes
+opens the native app on iOS; nothing else on macOS answers them, so the claim is what makes the same
+link open our app here.
 
-`googleSchemeDeepLink` in `@magic-apps/core` reads each one as the app's own route before anything
-else sees it, so the route tables in [`../magimail/deep-links.md`](../magimail/deep-links.md) and
+The claim is declared beside each app's own scheme in `electron-builder.json` and made with
+`setAsDefaultProtocolClient` at module load. `googleSchemeDeepLink` in `@magic-apps/core` translates
+the link onto the app's own route before anything else sees it, so the route tables in
+[`../magimail/deep-links.md`](../magimail/deep-links.md) and
 [`../magical/deep-links.md`](../magical/deep-links.md) remain the only routes either app parses.
 
-- Translation happens at every edge a link can arrive at: `open-url`, the `second-instance` argv, the
-  launch argv, and `dispatchProtocolUrl`. It is idempotent, so a `magimail://` or `magical://` link
-  passes through unchanged.
-- A route the app does not recognise is dropped, rather than loaded as an arbitrary URL in an
-  authenticated view.
-- The shapes belong to Google and can change without notice. They are recorded per app, so a link that
-  stops working is a change there rather than a defect here.
-- A link on either scheme clicked inside one of the apps leaves through `openExternalUrl` to the system
-  handler, which is the app itself.
+Translation happens wherever a link can arrive, which is four places: the macOS `open-url` event, the
+argv of a second launch, the argv of the first launch, and `dispatchProtocolUrl`. It is idempotent, so
+a `magimail://` or `magical://` link passes through unchanged.
 
-The Google schemes carry navigation only. Triage, `popout`, `subscribe` and `import` have no
-counterpart on either, which is why `magimail://` and `magical://` stay the automation surface. The one
-exception is a compose link carrying fields, which translation sends to the popped-out compose because
-nothing can fill Gmail's in-window box.
+A link on a Google scheme that names a route we do not know is dropped and nothing is shown. The
+usual cause is Gmail or Calendar adding a route, which is not something the user can act on.
+Dropping it is also what keeps the link from being loaded as an arbitrary URL inside a signed-in
+view.
+
+Google owns these shapes and can change them without telling us. The translation lives in one
+function, so a link that stops working points at Google's page rather than at our routes. A link on
+either scheme clicked inside one of our apps leaves through `openExternalUrl` to the system handler,
+which is the same app, so it comes back in translated.
+
+## When to use which scheme
+
+The Google schemes carry navigation only: open a conversation, open a date, open an event, open a
+compose form. Both apps have far more than that, so use `magimail://` and `magical://` whenever a
+link needs to do something rather than show something. Triage, `popout`, search, `subscribe` and
+`import` have no Google equivalent.
+
+Reach for a Google scheme only when the link has to work on both a phone and the Mac.
 
 ## Outbound links
 

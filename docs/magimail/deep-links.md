@@ -78,30 +78,19 @@ Print views (`?view=pt&th=...`), popout views (`?view=cv&th=...`), and direct qu
 
 ### Gmail's scheme (`googlegmail://`)
 
-Gmail for iOS declares `googlegmail://`, and Magimail claims it, so a conversation link shared from a
-phone opens here. The scheme has two routes, and they disagree about where the route sits: the
-conversation is in the authority and compose is in the path.
+Gmail for iOS declares `googlegmail://`, and Magimail claims it, so a link shared from a phone opens here. The scheme has two routes, and they disagree about where the route sits: the conversation is in the authority and compose is in the path.
 
-| Gmail's link                                                                      | Magimail route                                       |
-| :-------------------------------------------------------------------------------- | :--------------------------------------------------- |
-| `googlegmail://conversation/?conversationID=thread-f:<id>%7Cmsg-f:<id>&account=…` | `magimail://thread/thread-f:<id>?account=…`          |
-| `googlegmail:///co?to=&cc=&bcc=&subject=&body=`                                   | `magimail://compose?to=&cc=&bcc=&su=&body=&popout=1` |
-| `googlegmail://`                                                                  | `magimail://inbox`                                   |
+| Gmail's link                                                   | Magimail route                                       |
+| :------------------------------------------------------------- | :--------------------------------------------------- |
+| `googlegmail://conversation/?conversationID=thread-f:<id>%7C…` | `magimail://thread/thread-f:<id>?account=…`          |
+| `googlegmail:///co?to=&cc=&bcc=&subject=&body=`                | `magimail://compose?to=&cc=&bcc=&su=&body=&popout=1` |
+| `googlegmail://`                                               | `magimail://inbox`                                   |
 
-- The `msg-f:` half of a conversation id names one message inside the thread. Gmail's web router
-  cannot parse the pipe and only the thread is a route, so the message half is dropped.
-- The iOS route calls the subject `subject` and Gmail's web form calls it `su`. Magimail's compose
-  route reads either, so the link is normalised to `su`.
-- A compose link that carries any field is translated to `popout=1`. In-window compose is Gmail's own
-  box, opened empty by clicking Compose, and no route fills it, so the fields would be dropped. A form
-  with nothing in it stays in the account's view, where a blank compose belongs. `mailto:` with fields
-  opens the pop-out for the same reason.
-- `account` is an address, resolved by internal id or verified email like every other route. `huid`
-  is a hash of the account rather than the account, and `authuser` is an index into the browser's own
-  sign-in list, so neither names an account here and both are ignored.
-- A conversation id that is not one of Gmail's forms drops the link, as does a route the app does not
-  know. Neither falls back to `magimail://navigate`, because the id would be untrusted text in an
-  authenticated view.
+- `conversationID` is split at the pipe and only the thread half is kept. The message half names one message in the thread, which is not a route.
+- `subject` is renamed to `su`, which is what the compose route reads. `popout=1` is added when the link carries any field, because only the popped-out compose can be filled from a link.
+- `account` is an address, resolved by internal id or verified email like every other route.
+- Every other parameter is ignored, including `huid` and `authuser`.
+- A conversation id that is not one of Gmail's forms drops the link, as does a route the app does not know. Neither falls back to `magimail://navigate`.
 
 ### Share Extension (`magimail://share`)
 

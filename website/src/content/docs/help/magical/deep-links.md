@@ -6,10 +6,26 @@ description: Using the magical:// URL scheme with Apple Shortcuts, Raycast, Alfr
 Magical registers the native macOS `magical://` URL scheme, allowing you to trigger navigation, open the new event composer, search events, or RSVP to meetings from Apple Shortcuts, Raycast, Alfred, or terminal scripts.
 
 :::tip[Links shared from a phone]
-Magical also answers `googlecalendar://`, the scheme Google Calendar for iOS declares, so an event link shared from a phone opens here. `googlecalendar://event?eid=…` reveals the event, and `googlecalendar://r/day/2026/11/5` opens that day.
+Magical answers `googlecalendar://`, the scheme Google Calendar for iOS declares. A link on that scheme works on both platforms, so it is the one to use when the same link has to open on a phone and on the Mac. For RSVPs, editing, deleting, search or feed subscriptions, use `magical://`.
 :::
 
-## Supported Actions & Parameters
+## Actions with a portable link
+
+These work on an iPhone and on the Mac, because they use Google Calendar's own scheme. The `googlecalendar://` form will also open Calendar on a phone.
+
+| What it does             | Works on iPhone and Mac                                | Mac only                        |
+| :----------------------- | :----------------------------------------------------- | :------------------------------ |
+| Open a day               | `googlecalendar://r/day/2026/11/5`                     | `magical://date?at=2026-11-05`  |
+| Open an event            | `googlecalendar://event?eid=<eid>`                     | `magical://event?eid=<eid>`     |
+| Create a prefilled event | `googlecalendar://render?action=TEMPLATE&text=&dates=` | `magical://create?text=&dates=` |
+| Open Magical             | `googlecalendar://`                                    | `magical://open`                |
+
+An `eid` is the event, and a link that carries one opens it whichever view the path names. `week` and `agenda` work in place of `day` and open that day. `account=<email>` is honoured, and any other parameter is ignored.
+
+## All routes
+
+This is the complete reference. The four portable actions above appear here again with their full
+parameters, alongside the routes that have no Google counterpart.
 
 | URL Pattern           | Parameters                                                  | Description                                                                                                        |
 | :-------------------- | :---------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------- |

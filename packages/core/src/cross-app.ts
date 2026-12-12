@@ -58,15 +58,9 @@ export function crossAppLink(rawUrl: string): CrossAppLink | null {
 }
 
 /**
- * Google's own URL schemes, as the deep link that opens the same thing in our app.
+ * Google's own URL schemes, translated onto our routes.
  *
- * Gmail and Calendar for iOS declare `googlegmail://` and `googlecalendar://`, and a link
- * on either scheme is the only form that opens the native app on a phone. Nothing on macOS
- * answers them, so Magimail and Magical claim the schemes and translate them onto their own
- * routes here, which is what the rest of each app already reads.
- *
- * These shapes are Google's, not ours, and they can change under us. What each one does is
- * recorded in `docs/shared/deep-links.md`.
+ * The shapes are Google's and can change; `docs/shared/deep-links.md` records what each one does.
  */
 export function googleSchemeDeepLink(rawUrl: string): CrossAppLink | null {
   let url: URL;

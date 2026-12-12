@@ -92,9 +92,8 @@ other's deep link:
 | `tasks.google.com/…`                                            | `magical://tasks`                                                             |
 | Other Calendar URLs (settings, etc.)                            | `magical://navigate?url=…`                                                    |
 
-A message permalink joins the thread to one message with a pipe, `thread-f:<id>|msg-f:<id>`, which is
-the form Google Calendar writes into an event it creates from an email. Only the thread is a route,
-and Gmail's own web router cannot parse the pipe, so the message half is dropped.
+Google Calendar writes an email permalink as a thread joined to one message with a pipe,
+`thread-f:<id>|msg-f:<id>`. The message half is ignored.
 
 The `u/<n>` segment is the browser's sign-in order, not one of our account ids, so it is dropped.
 When the originating account's email is known, `openExternalUrl` passes `account=<email>` in the

@@ -6,10 +6,24 @@ description: Using the magimail:// URL scheme with Apple Shortcuts, Raycast, Alf
 Magimail registers the native macOS `magimail://` URL scheme, allowing you to trigger navigation, compose drafts, search inboxes, and execute triage actions from Apple Shortcuts, Raycast, Alfred, Stream Deck buttons, terminal scripts, or custom web links.
 
 :::tip[Links shared from a phone]
-Magimail also answers `googlegmail://`, the scheme Gmail for iOS declares, so a conversation link shared from a phone opens here. A bare `googlegmail://` opens the inbox, and `googlegmail:///co?to=…&subject=…&body=…` opens a compose draft with those fields filled in.
+Magimail answers `googlegmail://`, the scheme Gmail for iOS declares. A link on that scheme works on both platforms, so it is the one to use when the same link has to open on a phone and on the Mac. For anything beyond opening a conversation or a compose form, use `magimail://`.
 :::
 
-## Supported Actions & Parameters
+## Actions with a portable link
+
+These three work on an iPhone and on the Mac, because they use Gmail's own scheme. Put either form in a note or a message; the `googlegmail://` one will also open Gmail on a phone.
+
+| What it does        | Works on iPhone and Mac                           | Mac only                           |
+| :------------------ | :------------------------------------------------ | :--------------------------------- |
+| Open the inbox      | `googlegmail://`                                  | `magimail://inbox`                 |
+| Open a conversation | `googlegmail://conversation/?conversationID=<id>` | `magimail://thread/<id>`           |
+| Write an email      | `googlegmail:///co?to=&cc=&bcc=&subject=&body=`   | `magimail://compose?to=&su=&body=` |
+
+Every one of them takes `account=<email>` to name the account, and ignores any other parameter. A `googlegmail://` compose link that carries a field opens in its own window, because Gmail's in-window compose box cannot be filled from a link.
+
+## Magimail-only actions
+
+Everything else uses `magimail://`, which is where triage, search, labels and pop-outs live.
 
 | URL Pattern                  | Parameters                                           | Description                                                                                     |
 | :--------------------------- | :--------------------------------------------------- | :---------------------------------------------------------------------------------------------- |

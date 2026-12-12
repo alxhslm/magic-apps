@@ -93,7 +93,7 @@ Emitted by WidgetKit widgets, the menu bar popover and cross-app links:
 - **`magical://subscribe`** (alias `magical://webcal`): Subscribes to an external feed URL (`url` parameter). Also claims incoming `webcal://` and `ical://` URLs, driving Google Calendar's **From URL** pane (`/settings/addbyurl`) in a background view without CDP.
 - **`magical://import`** (alias `magical://ics`): Imports a local `.ics` calendar file (`file` or `path` parameter, must be an absolute `.ics` path) into an account using Google Calendar's Import pane.
 
-### Google Calendar's scheme (`googlecalendar://`)
+## Google Calendar's scheme (`googlecalendar://`)
 
 Google Calendar for iOS declares `googlecalendar://`, and Magical claims it, so an event link shared
 from a phone opens here. Every route carries the event in `eid` and the date in the path, as the web
@@ -113,8 +113,7 @@ form does.
   route that opens a day opens a date rather than a mode.
 - `account` is honoured when a link carries one, though Google's own app ignores it on this scheme.
 - A route the app does not know drops the link rather than opening the calendar.
-
-An event link names no account, so the account is read from the link itself:
+  An event link names no account, so the account is read from the link itself:
 
 - **`ctok`**, when a link carries it, is base64url of the account's address, so
   `YWxleEBleGFtcGxlLmNvbQ` is `alex@example.com`. It only chooses between the accounts that
