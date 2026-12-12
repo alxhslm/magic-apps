@@ -64,6 +64,7 @@ jobs:
               - 'packages/swift-native/**'
               - 'packages/swift-brand/**'
               - 'packages/swift-ui/**'
+              - 'packages/swift-secret-file/**'
               - 'tools/signing.sh'
               - 'tools/localization.sh'
               - 'tools/test-focus-filter-appcontext.mjs'
@@ -77,6 +78,7 @@ jobs:
               - 'packages/swift-native/**'
               - 'packages/swift-brand/**'
               - 'packages/swift-ui/**'
+              - 'packages/swift-secret-file/**'
               - 'tools/signing.sh'
               - 'tools/localization.sh'
               - 'tools/test-focus-filter-appcontext.mjs'
@@ -180,7 +182,7 @@ jobs:
       # mirrors to OSLog and forwards to main.log through the addon's sink.
       - name: Check surfaces log to stderr, not stdout
         run: |
-          if grep -rn '^[[:space:]]*print(' apps/magimail/swift/Sources apps/magical/swift/Sources packages/swift-rpc/Sources packages/swift-brand/Sources packages/swift-ui/Sources; then
+          if grep -rn '^[[:space:]]*print(' apps/magimail/swift/Sources apps/magical/swift/Sources packages/swift-rpc/Sources packages/swift-brand/Sources packages/swift-ui/Sources packages/swift-secret-file/Sources; then
             echo "::error::print() writes to stdout, which nothing collects. Use AppLog."
             exit 1
           fi
@@ -192,7 +194,8 @@ jobs:
             apps/magimail/widgets apps/magimail/app-intents-extension \
             apps/magical/swift apps/magical/native \
             apps/magical/widgets apps/magical/app-intents-extension \
-            packages/swift-rpc packages/swift-native packages/swift-brand packages/swift-ui
+            packages/swift-rpc packages/swift-native packages/swift-brand packages/swift-ui \
+            packages/swift-secret-file
 
       # One cache per SPM package root, because a root package compiles its path
       # dependencies into its own .build and they cannot share one.
@@ -205,6 +208,7 @@ jobs:
             packages/swift-native/.build
             packages/swift-brand/.build
             packages/swift-ui/.build
+            packages/swift-secret-file/.build
           key: swift-shared-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/swift-*/**') }}
           restore-keys: |
             swift-shared-${{ runner.os }}-${{ runner.arch }}-
@@ -224,6 +228,10 @@ jobs:
       - name: Test AppNative
         if: needs.changes.outputs.packages_swift == 'true' || github.event_name == 'workflow_dispatch'
         run: cd packages/swift-native && swift test
+
+      - name: Test AppSecretFile
+        if: needs.changes.outputs.packages_swift == 'true' || github.event_name == 'workflow_dispatch'
+        run: cd packages/swift-secret-file && swift test
 
   check-swift-magimail:
     name: Check Swift (Magimail)
