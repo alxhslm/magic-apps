@@ -236,6 +236,26 @@ describe('dispatchProtocolUrl', () => {
     expect(dialog.showMessageBox).not.toHaveBeenCalled();
   });
 
+  it('logs a thread link that names no thread, rather than dropping it in silence', async () => {
+    const mockAccountsManager = {
+      getAccounts: () => [{ id: 'work', partition: 'persist:work' }],
+      getActiveAccountId: () => 'work',
+      performThreadAction: vi.fn(),
+    };
+    warnSpy.mockClear();
+
+    // `magimail://thread` and `magimail://thread/` both leave the id empty, which used to fall
+    // between the two branches and log nothing at all.
+    await dispatchProtocolUrl(
+      'magimail://thread/?account=work',
+      mockAccountsManager as unknown as AccountsManager,
+      null,
+    );
+
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('names no thread'));
+    expect(mockAccountsManager.performThreadAction).not.toHaveBeenCalled();
+  });
+
   it('composes in the account view when popout is 0', async () => {
     const mockAccountsManager = {
       switchAccount: vi.fn(),

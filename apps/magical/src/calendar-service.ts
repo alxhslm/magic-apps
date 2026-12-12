@@ -2214,9 +2214,11 @@ export class CalendarService {
     // The event id, never the whole `eid`: its second half is the calendar id, which on a
     // primary calendar is the account's address, and this line is written to disk.
     const named = eid ? decodeEid(eid)?.eventId : undefined;
-    // An `eid` that does not decode names no event anyone can identify, so it is a link that
-    // named nothing rather than an event that would not open: there is no target to tell the
-    // user about, and the rule sends it to the log.
+    // What the rule turns on is whether there is a target to name, not which scheme or route
+    // named it. An `eid` that does not decode yields no event id, and a `magimail://thread`
+    // whose path is empty yields no thread: both are links that named nothing, and a dialog
+    // would have nothing to tell the user. A name that exists and did not open is the
+    // failure worth interrupting for.
     const failure = named ? 'namedTargetFailed' : 'unusable';
     log.warn(
       named

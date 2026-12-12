@@ -945,9 +945,14 @@ export async function dispatchProtocolUrl(
             if (!opened) reportLinkFailure(url, threadId, origin, win);
           });
       } else if (threadId) {
-        // A named thread with an action this build does not serve. There is a real target in
-        // the link, so an outside link earns the dialog rather than a silent drop.
+        // A real thread with an action this build does not serve. The thread is a target the
+        // user can be told about, so an outside link earns the dialog rather than a drop.
         reportLinkFailure(url, threadId, origin, win);
+      } else {
+        // A `thread` route whose path names no thread. There is nothing to tell the user
+        // about, so it is a link that names nothing: logged and dropped, whichever surface
+        // raised it. It used to fall between both branches and log nothing at all.
+        log.warn(`Ignoring a magimail://thread link that names no thread: ${redactUrl(url)}`);
       }
     }
   } catch (err) {
