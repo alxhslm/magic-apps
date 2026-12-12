@@ -27,11 +27,18 @@ public struct WidgetCache: Codable {
 
     private static let fileName = "widget-cache.json"
 
+    /// The keychain service this file's key is stored under.
+    ///
+    /// Named once, here, because the app's native addon names the same item for
+    /// Node. Two spellings would create two keys, and each would open nothing the
+    /// other wrote.
+    public static let keychainService = "com.alexhaslam.magimail.widgetcache"
+
     /// The item the app seals this file under: the keychain access group the two
-    /// bundles share, which `native/Sources/KeychainBridge.swift` names for Node.
-    /// Nil on a build with no group, where the file is plaintext instead.
+    /// bundles share. Nil on a build with no group, where the file is plaintext
+    /// instead.
     private static var keyItem: CacheKeyItem? {
-        CacheKeyItem.shared(service: "com.alexhaslam.magimail.widgetcache")
+        CacheKeyItem.shared(service: keychainService)
     }
 
     /// Nil when this process is not entitled for the group, which is a build
@@ -48,8 +55,8 @@ public struct WidgetCache: Codable {
     ///
     /// The app seals the snapshot under a key this extension shares through a
     /// keychain access group, and writes it plaintext on a build that carries no
-    /// group, which is every build without a provisioning profile. `readShared`
-    /// accepts both, and needs no key for the plaintext one.
+    /// group, which is every build without a provisioning profile.
+    /// `SecretFile.read` accepts both, and needs no key for the plaintext one.
     static func load() -> WidgetCache {
         let logger = WidgetsLogger.shared
         guard let url = fileURL else {

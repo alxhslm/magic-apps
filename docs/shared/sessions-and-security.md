@@ -217,8 +217,9 @@ The Swift half is `packages/swift-secret-file`, one copy for both apps. It is co
 dependency from `apps/*/native/Package.swift` and `apps/*/swift/Package.swift`, and by each widget
 extension's Xcode target, which links it as a local package the way it already links
 `packages/swift-brand`. The only part that differs between the apps is the keychain service name, and
-that stays in the app: `native/Sources/KeychainBridge.swift` for the Node side and
-`Widgets/WidgetCache.swift` for the widget.
+that stays in the app. The app's own item is named in `native/Sources/KeychainBridge.swift`; the
+snapshot's is `WidgetCache.keychainService`, in `Widgets/WidgetCache.swift`, which the native addon
+reads for Node and the widget extension compiles for itself.
 
 The App Intents extension compiles no part of this. It reads `accounts.json` and `focus-filter.json`,
 which are plaintext on every build, so it needs neither the format nor a key.
@@ -263,9 +264,11 @@ the bridge returns a C string and a random key contains NUL bytes.
 The widget snapshot has a second item, `com.alexhaslam.magimail.widgetcache` and
 `com.alexhaslam.magical.widgetcache`, under the same account. It lives in a keychain access group,
 `<TEAM_ID>.<app-id>.widgetcache`, and in the data protection keychain, because the file-based one has
-no notion of a group. Neither name is written down in a source file: the group is resolved from the
-signing certificate into the entitlements at build time, so both sides read their own
-`keychain-access-groups` entitlement at runtime and take the first entry. The app's own item
+no notion of a group. The group itself is in no source file: it is resolved from the signing
+certificate into the entitlements at build time, so both sides read their own
+`keychain-access-groups` entitlement at runtime and take the first entry. The service name is
+written once per app, on `WidgetCache.keychainService`, which the app's native addon and the
+widget extension both compile. The app's own item
 deliberately names no group, and moving it into one would orphan every file already sealed under it,
 `settings.json` included.
 

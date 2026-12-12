@@ -1,19 +1,20 @@
 import AppSecretFile
+import MagimailSwift
 
 // MARK: - C-callable bridge for the Node addon
 
 /// The two keychain items this app's cache files are sealed under.
 ///
 /// The names are the only part of the sealing that differs between Magimail and
-/// Magical, which is why they live here. The widget extension names the same
-/// shared item in `Widgets/WidgetCache.swift`, and it has to match this one or
-/// each side creates a key of its own and neither reads the other's files.
+/// Magical, which is why they live here. The app's own name has no second
+/// reader; the snapshot's is `WidgetCache.keychainService`, which the extension
+/// compiles from the same source, so the two cannot drift apart.
 private let appItem = CacheKeyItem(service: "com.alexhaslam.magimail.localcache")
 
 /// The item sealing `widget-cache.json`, the one file an app extension reads.
 /// Nil on a build with no keychain access group, which is every build without a
 /// provisioning profile; the snapshot is written plaintext in that case.
-private let sharedItem = CacheKeyItem.shared(service: "com.alexhaslam.magimail.widgetcache")
+private let sharedItem = CacheKeyItem.shared(service: WidgetCache.keychainService)
 
 /// Node cannot call `SecItem` itself, which is the only reason these cross the
 /// bridge. A null return is the keychain refusing, which an ad-hoc build does and
