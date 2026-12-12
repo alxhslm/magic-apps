@@ -8,6 +8,7 @@ export * from './account.js';
 export * from './browser-router.js';
 export * from './account-email.js';
 export * from './cross-app.js';
+export * from './deep-link-failure.js';
 export * from './theme.js';
 export * from './login-item.js';
 export * from './native-toolbar.js';
