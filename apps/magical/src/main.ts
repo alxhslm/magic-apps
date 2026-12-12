@@ -51,6 +51,8 @@ import {
   onNativeToolbarAction,
   runToolbarCustomization,
   setNativeToolbarMode,
+  setNativeToolbarItemEnabled,
+  setNativeToolbarShareUrl,
   updateNativeToolbarAccounts,
 } from './native-toolbar.js';
 import { chooseEventAccount, setAccountPickerSettingsStore } from './account-picker.js';
@@ -357,6 +359,18 @@ const windowActionTarget: WindowActionTarget<AccountsManager> = {
   getManager: () => accounts,
 };
 
+/**
+ * Extracts a link to the selected event and pushes it to the toolbar.
+ *
+ * The empty string is what dims the Share item, so this runs on every selection change
+ * rather than on click: the picker reads its items synchronously.
+ */
+function pushSelectedEventShare(): void {
+  const link = accounts?.getSelectedEventLink() ?? '';
+  setNativeToolbarShareUrl(link);
+  setNativeToolbarItemEnabled('share', Boolean(link));
+}
+
 function applyMenu(): void {
   if (!accounts) return;
   const manager = accounts;
@@ -406,6 +420,13 @@ function applyMenu(): void {
       onSearch: () => handleSearch(),
       onCustomizeToolbar: () => runToolbarCustomization(),
       onToggleSidebar: () => sidebarManager?.toggleSidebar(),
+      isEventSelected: Boolean(manager.getSelectedEventLink()),
+      onCopyEventLink: () => {
+        accounts?.copySelectedEventLink();
+      },
+      onShareEvent: () => {
+        accounts?.shareSelectedEvent();
+      },
       currentTheme: loadSettings().theme,
       onSetTheme: applyTheme,
       onRemoveAllData,
@@ -1808,6 +1829,14 @@ function createWindow(
   };
   accounts.onTimeframeChanged = (timeframe, dateStr, firstWeekday) => {
     sidebarManager?.setTimeframe(timeframe, dateStr, firstWeekday);
+  };
+  // The Share item offers whatever is in view, so it is pushed as the panel opens and
+  // closes rather than resolved on click: the picker reads its items synchronously.
+  accounts.cachedEvents = (accountId) => calendarService?.getCachedEvents().get(accountId) ?? [];
+  accounts.onEventSelectionChanged = () => {
+    pushSelectedEventShare();
+    // The File > Share entries dim with the same state the toolbar item reads.
+    applyMenu();
   };
   accounts.onGridScroll = (hour, hourHeight, gridTop, gridHeight, cardTop) => {
     sidebarManager?.setScrollPosition(hour, hourHeight, gridTop, gridHeight, cardTop);

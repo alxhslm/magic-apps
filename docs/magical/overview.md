@@ -174,6 +174,8 @@ The toolbar's mechanism, and the rules every native toolbar item follows, are in
 - **`search`**: optional native `NSSearchField` available via toolbar customisation, expanding Google
   search on submit. Dimmed in Tasks mode, because Google's search is an event search, not a task
   search.
+- **`share`**: Share button (`square.and.arrow.up`), which opens the macOS share picker on a link to
+  the event on screen. Dimmed unless an event is in view. See [`actions.md`](actions.md).
 - **`toggleSidebar`**: toggle button (`sidebar.right`) opening and closing the native companion sidebar.
 
 The switcher segments show account colour dots, focus dimming and authentication warning icons. A

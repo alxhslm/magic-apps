@@ -5,6 +5,7 @@ import { resolveAnchorDate, visibleWeekStartWeekday } from './calendar-visible-r
 import {
   CALENDAR_LIST_CHANNEL,
   GCAL_EDIT_WINDOW_CHANNEL,
+  GCAL_EVENT_SELECTION_CHANNEL,
   GCAL_GRID_SCROLL_CHANNEL,
   GCAL_SCROLL_TO_HOUR_CHANNEL,
   GCAL_VIEW_MODE_CHANNEL,
@@ -413,6 +414,33 @@ function debouncedCheckViewMode(): void {
   checkDebounceTimer = setTimeout(checkViewMode, 80);
 }
 
+/**
+ * The id of the event whose detail panel is open, or null.
+ *
+ * The panel is a `[role="dialog"]` carrying the id of the chip it was opened from, which
+ * is the only thing on the page naming the event on screen. Quick-create is a dialog too
+ * and carries no id, so it reports nothing rather than the draft beneath it.
+ */
+function panelEventId(): string | null {
+  const dialog = document.querySelector('[role="dialog"]');
+  return dialog?.querySelector('[data-eventid]')?.getAttribute('data-eventid') ?? null;
+}
+
+let lastReportedSelection: string | null = null;
+
+/**
+ * Reports the event on screen so the toolbar's Share item can follow it.
+ *
+ * Closing the panel sends the null as well: an item left holding the last event would
+ * share something the user can no longer see.
+ */
+function checkEventSelection(): void {
+  const eid = panelEventId();
+  if (eid === lastReportedSelection) return;
+  lastReportedSelection = eid;
+  ipcRenderer.send(GCAL_EVENT_SELECTION_CHANNEL, { eid });
+}
+
 try {
   contextBridge.executeInMainWorld({
     func: () => {
@@ -538,15 +566,25 @@ function installEditInWindow(): void {
 
 function attachViewObservers(): void {
   checkViewMode();
+  checkEventSelection();
   installEditInWindow();
 
-  const observer = new MutationObserver(debouncedCheckViewMode);
+  const observer = new MutationObserver(() => {
+    debouncedCheckViewMode();
+    checkEventSelection();
+  });
   if (document.body) {
     observer.observe(document.body, {
       subtree: true,
       childList: true,
       attributes: true,
-      attributeFilter: ['data-viewkey', 'data-view-key', 'data-view', 'data-datekey'],
+      attributeFilter: [
+        'data-viewkey',
+        'data-view-key',
+        'data-view',
+        'data-datekey',
+        'data-eventid',
+      ],
     });
   }
 

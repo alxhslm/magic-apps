@@ -74,6 +74,21 @@ export function viewModeForPath(path: string | null): ViewMode {
 }
 
 /**
+ * The event a full-screen editor's route names, or undefined on any other route.
+ *
+ * The pop-out editor is a window of its own, not a route in this view.
+ */
+export function eventIdFromRoute(url: string | null): string | undefined {
+  const match = /\/r\/eventedit\/([^/?#]+)/.exec(url ?? '');
+  if (!match) return undefined;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * The timeframe Calendar is rendering in its main grid.
  */
 export type CalendarTimeframe =

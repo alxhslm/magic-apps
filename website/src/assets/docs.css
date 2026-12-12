@@ -208,6 +208,9 @@ header.header {
 .sym-compose {
   --sym: url('/assets/sym/compose.png');
 }
+.sym-square-arrow-up {
+  --sym: url('/assets/sym/square-arrow-up.png');
+}
 .sym-reply {
   --sym: url('/assets/sym/reply.png');
 }

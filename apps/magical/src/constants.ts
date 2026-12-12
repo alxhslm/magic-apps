@@ -52,3 +52,11 @@ export const GCAL_EDIT_WINDOW_CHANNEL = 'magical:gcal-edit-window';
  * How the main process asks a calendar view to scroll its 24-hour time grid to a target hour.
  */
 export const GCAL_SCROLL_TO_HOUR_CHANNEL = 'magical:gcal-scroll-to-hour';
+
+/**
+ * How a view reports which event is on screen, for the toolbar's Share item.
+ *
+ * Carries the detail panel, which has no route of its own. The full-screen editor names its
+ * event in the URL, so the main process reads that itself.
+ */
+export const GCAL_EVENT_SELECTION_CHANNEL = 'magical:gcal-event-selection';

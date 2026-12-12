@@ -365,6 +365,55 @@ export function eventUrlForEid(eid: string): string {
 }
 
 /**
+ * Filters a drawn id down to the chips that name an event.
+ *
+ * A task's chip and its panel id, and a working location's composite, all open nothing at
+ * `/calendar/event?eid=`. This is not `isEditableEid`, which tests the same prefixes: a
+ * read-only calendar's event cannot be edited and can still be shared.
+ */
+const UNSHAREABLE_ID = /^(?:ttb_|_WL_|tasks_)/;
+
+/** Whether an id names an event a link can open. */
+export function isShareableEid(id: string | undefined): boolean {
+  return Boolean(id) && !UNSHAREABLE_ID.test(id as string);
+}
+
+/**
+ * The `eid` of the occurrence on screen, from the id the event's panel carries.
+ *
+ * The panel is named by the id of the chip it was opened from, and for an occurrence this
+ * app expanded from a series schedule that id is the occurrence's own, while the event
+ * behind it inherited its fields, and its web URL, from the series instance Google placed
+ * last. Resolving the chip id through `eventEid` is what makes the link name the
+ * occurrence on screen: an expanded occurrence rebuilds its eid from its own slot, so the
+ * link lands on the panel the user is looking at rather than on another week of the
+ * series.
+ *
+ * A chip id nothing cached accounts for is used as it stands. It is the id Google drew, so
+ * it names the occurrence; an event outside the polled window is the common case and it
+ * still has a link.
+ */
+export function shareableEid(
+  chipId: string | undefined,
+  events: readonly NormalizedCalendarEvent[] = [],
+): string | undefined {
+  if (!chipId || !isShareableEid(chipId)) return undefined;
+
+  const cached = events.find((event) => eventEid(event) === chipId || extractEid(event) === chipId);
+  return (cached ? eventEid(cached) : undefined) ?? chipId;
+}
+
+/**
+ * The link a share offers for one event.
+ *
+ * The one place an `eid` becomes something to send, so the `magical://event` form is a
+ * change here rather than at every caller.
+ */
+export function shareableEventLink(eid: string): string {
+  return eventUrlForEid(eid);
+}
+
+/**
  * Builds the most precise link the event supports.
  *
  * The `at` an all-day event carries is the date it is on, written as a local midnight rather
