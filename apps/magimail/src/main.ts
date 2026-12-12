@@ -517,6 +517,9 @@ function updateApplicationMenu(preloadPath: string, isThreadSelected?: boolean):
     onSharePdf: () => {
       accountsManager?.shareActiveThreadAsPdf();
     },
+    onCopyWebLink: () => {
+      accountsManager?.copyActiveThreadWebLink();
+    },
     isMessageSelected: threadOpen,
     currentTheme,
     onSetTheme: (theme) => {
@@ -1214,6 +1217,9 @@ function createMainWindow(
         break;
       case 'sharePdf':
         accountsManager?.shareActiveThreadAsPdf();
+        break;
+      case 'copyWebLink':
+        accountsManager?.copyActiveThreadWebLink();
         break;
       case 'search': {
         const activeView = accountsManager?.getActiveWebContentsView();

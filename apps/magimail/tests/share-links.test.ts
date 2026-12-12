@@ -1,0 +1,216 @@
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
+
+// Native toolbar and sharing picker need the addon, which a suite does not have.
+vi.mock('../src/native-toolbar.js', () => ({
+  attachNativeToolbar: vi.fn(),
+  updateNativeToolbarAccounts: vi.fn(),
+  setNativeToolbarItemEnabled: vi.fn(),
+  setNativeToolbarShareUrl: vi.fn(),
+  showNativeSharingPicker: vi.fn(),
+}));
+
+vi.mock('@magic-apps/core/logger', async () => {
+  const { makeLoggerStub } = await import('./native-stubs.js');
+  return makeLoggerStub({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } });
+});
+
+vi.mock('electron', async () => {
+  const { makeElectronStub, makeWebContentsStub } = await import('./native-stubs.js');
+  return makeElectronStub({
+    // A view on a thread; each case decides what the page and the URL answer.
+    makeWebContents: ({ partition }) =>
+      makeWebContentsStub({
+        partition,
+        url: 'https://mail.google.com/mail/u/0/#inbox',
+        overrides: { executeJavaScript: vi.fn().mockResolvedValue(null) },
+      }),
+  });
+});
+
+import { BaseWindow, clipboard } from 'electron';
+import { AccountsManager } from '../src/accounts-manager.js';
+import { showNativeSharingPicker } from '../src/native-toolbar.js';
+import { makeFakeSettingsStore } from './helpers/fake-settings-store.js';
+import { makeFakeAccounts } from './helpers/fake-accounts.js';
+
+/**
+ * A share has to hand out a link that opens on the recipient's phone, so it is
+ * `googlegmail://` and never the view's own address. Getting the thread into that form needs
+ * the thread's number, and Gmail spells it three ways depending on the thread and the route
+ * that opened it, which is what these cases pin down.
+ *
+ * The address is set on the account so the `account` half of the link is covered rather than
+ * left out by a fixture that happens to have no email.
+ */
+
+const ADDRESS = 'me@work.com';
+
+/** The canonical reference Gmail draws in a thread's heading, whatever the hash says. */
+const PERM_REF = 'thread-f:1876779786492597973';
+
+function makeManager(options: { accountEmail?: string } = {}): AccountsManager {
+  const accounts = makeFakeAccounts();
+  if (options.accountEmail !== undefined) accounts[0].email = options.accountEmail;
+
+  const manager = new AccountsManager(
+    new BaseWindow(),
+    '/mock/preload.js',
+    makeFakeSettingsStore(),
+    accounts,
+  );
+  manager.initialize();
+  return manager;
+}
+
+function setUrl(manager: AccountsManager, url: string): void {
+  const view = manager.getActiveWebContentsView();
+  (view?.webContents.getURL as unknown as Mock).mockReturnValue(url);
+}
+
+function setPage(manager: AccountsManager, answer: unknown): void {
+  const view = manager.getActiveWebContentsView();
+  (view?.webContents.executeJavaScript as unknown as Mock).mockResolvedValue(answer);
+}
+
+const THREAD_HASH = 'https://mail.google.com/mail/u/0/#inbox/18fa24b91ac051';
+/**
+ * A thread URL in the form `isThreadUrl` accepts, so the fallbacks test the id chain rather
+ * than the URL gate. `isThreadUrl` does not accept a `thread-f:` reference under a mailbox
+ * name (`#inbox/thread-f:…`), which Gmail does emit; that is its own defect and not this
+ * file's subject.
+ */
+const THREAD_PERM_HASH = `https://mail.google.com/mail/u/0/?permthid=${encodeURIComponent(PERM_REF)}`;
+const THREAD_OPAQUE_HASH = 'https://mail.google.com/mail/u/0/#inbox/FMfcgzGxT123456789';
+
+describe('getShareableThreadLink', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('builds the link Gmail for iOS opens, from the id the page carries', () => {
+    const manager = makeManager({ accountEmail: ADDRESS });
+    // The hash holds a legacy hex id here; the page carries the canonical reference.
+    setUrl(manager, THREAD_HASH);
+    setPage(manager, PERM_REF);
+
+    return expect(manager.getShareableThreadLink()).resolves.toBe(
+      `googlegmail://conversation/?conversationID=${PERM_REF}&account=me%40work.com`,
+    );
+  });
+
+  it('opens the conversation rather than a print or search view', () => {
+    // The form iOS opens is the conversation, so the view's own route never leaks into it.
+    const manager = makeManager({ accountEmail: ADDRESS });
+    setUrl(manager, 'https://mail.google.com/mail/u/0/#search/budget/1876779786492597973');
+    setPage(manager, PERM_REF);
+
+    return expect(manager.getShareableThreadLink()).resolves.toContain(
+      `conversationID=${PERM_REF}`,
+    );
+  });
+
+  it('falls back to the id in the URL when the page cannot be asked', () => {
+    // A view mid-teardown answers nothing; the hash still names the thread.
+    const manager = makeManager({ accountEmail: ADDRESS });
+    setUrl(manager, THREAD_PERM_HASH);
+    setPage(manager, null);
+
+    return expect(manager.getShareableThreadLink()).resolves.toBe(
+      `googlegmail://conversation/?conversationID=${PERM_REF}&account=me%40work.com`,
+    );
+  });
+
+  it('converts a legacy hex id from the URL into the number iOS wants', () => {
+    const manager = makeManager({ accountEmail: ADDRESS });
+    setUrl(manager, THREAD_HASH);
+    setPage(manager, null);
+
+    // 18fa24b91ac051 is the same thread as 7030435072360529, spelled in hex.
+    return expect(manager.getShareableThreadLink()).resolves.toBe(
+      'googlegmail://conversation/?conversationID=thread-f:7030435072360529&account=me%40work.com',
+    );
+  });
+
+  it('hands out the https permalink when no form can be made into a conversation', () => {
+    // An opaque id is a name for the thread rather than a number, so iOS cannot be handed
+    // one. A browser address that opens the thread beats a link that opens nothing.
+    const manager = makeManager({ accountEmail: ADDRESS });
+    setUrl(manager, THREAD_OPAQUE_HASH);
+    setPage(manager, null);
+
+    return expect(manager.getShareableThreadLink()).resolves.toBe(THREAD_OPAQUE_HASH);
+  });
+
+  it('leaves the account out when the account has no captured address', () => {
+    // `email` is filled in from the page once it settles, so early in a launch there is
+    // none; the link still names the thread.
+    const manager = makeManager();
+    setUrl(manager, THREAD_PERM_HASH);
+    setPage(manager, PERM_REF);
+
+    return expect(manager.getShareableThreadLink()).resolves.toBe(
+      `googlegmail://conversation/?conversationID=${PERM_REF}`,
+    );
+  });
+
+  it('gives nothing when the view is not on a thread', async () => {
+    const manager = makeManager({ accountEmail: ADDRESS });
+    setUrl(manager, 'https://mail.google.com/mail/u/0/#inbox');
+
+    await expect(manager.getShareableThreadLink()).resolves.toBeNull();
+  });
+});
+
+describe('the share surfaces', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('copies the scheme link, not the view address', async () => {
+    const manager = makeManager({ accountEmail: ADDRESS });
+    setUrl(manager, THREAD_HASH);
+    setPage(manager, PERM_REF);
+    // A thread is open, so the action is enabled.
+    (manager.getActiveWebContentsView()?.webContents.executeJavaScript as unknown as Mock)
+      .mockResolvedValueOnce(PERM_REF)
+      .mockResolvedValue(true);
+
+    await manager.copyActiveThreadLink();
+
+    expect(clipboard.writeText).toHaveBeenCalledWith(
+      `googlegmail://conversation/?conversationID=${PERM_REF}&account=me%40work.com`,
+    );
+  });
+
+  it('opens the picker on the scheme link', async () => {
+    const manager = makeManager({ accountEmail: ADDRESS });
+    setUrl(manager, THREAD_HASH);
+    (manager.getActiveWebContentsView()?.webContents.executeJavaScript as unknown as Mock)
+      .mockResolvedValueOnce(PERM_REF)
+      .mockResolvedValue(true);
+
+    await manager.shareActiveThreadLink();
+
+    expect(showNativeSharingPicker).toHaveBeenCalledWith(manager['mainWindow'], [
+      `googlegmail://conversation/?conversationID=${PERM_REF}&account=me%40work.com`,
+    ]);
+  });
+
+  it('copies the https address from Copy Web Link, for a recipient with neither app', () => {
+    const manager = makeManager({ accountEmail: ADDRESS });
+    setUrl(manager, THREAD_HASH);
+
+    manager.copyActiveThreadWebLink();
+
+    expect(clipboard.writeText).toHaveBeenCalledWith(THREAD_HASH);
+  });
+
+  it('says nothing is selected rather than sharing an address off a list view', () => {
+    const manager = makeManager({ accountEmail: ADDRESS });
+    setUrl(manager, 'https://mail.google.com/mail/u/0/#inbox');
+
+    manager.copyActiveThreadWebLink();
+
+    expect(clipboard.writeText).not.toHaveBeenCalled();
+  });
+});

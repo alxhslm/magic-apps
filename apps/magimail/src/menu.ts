@@ -22,6 +22,7 @@ export interface AppMenuOptions {
   onExportPdf?: () => void;
   onCopyLink?: () => void;
   onShareLink?: () => void;
+  onCopyWebLink?: () => void;
   onSharePdf?: () => void;
   isMessageSelected?: boolean;
   currentTheme?: 'system' | 'light' | 'dark';
@@ -65,6 +66,7 @@ export function buildAppMenu({
   onExportPdf,
   onCopyLink,
   onShareLink,
+  onCopyWebLink,
   onSharePdf,
   isMessageSelected = true,
   currentTheme = 'system',
@@ -153,6 +155,15 @@ export function buildAppMenu({
               label: uiString('menu.file.share.shareAsPdf'),
               enabled: isMessageSelected,
               click: () => onSharePdf?.(),
+            },
+            // The link entries above hand out `googlegmail://`, which opens on a phone and
+            // on this Mac alike. The https form is below in its own group, because it is
+            // the fallback for a recipient who has neither app rather than the default.
+            { type: 'separator' as const },
+            {
+              label: uiString('menu.file.share.copyWebLink'),
+              enabled: isMessageSelected,
+              click: () => onCopyWebLink?.(),
             },
           ],
         },
