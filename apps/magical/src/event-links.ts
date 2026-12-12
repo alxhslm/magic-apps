@@ -1,5 +1,6 @@
 import {
   findAccountByIdOrEmail,
+  googleCalendarEventLink,
   googleSchemeDeepLink,
   shortCalendarId,
   type DeepLinkFailureKeys,
@@ -404,12 +405,29 @@ export function shareableEid(
 }
 
 /**
- * The link a share offers for one event.
+ * The link a share offers for one event, which is Google's own scheme.
  *
- * The one place an `eid` becomes something to send, so the `magical://event` form is a
- * change here rather than at every caller.
+ * The one place an `eid` becomes something to send, so both forms are decided here rather
+ * than at every caller. This is the scheme form because a shared link has to open on the
+ * recipient's phone, and `magical://` opens nothing but this Mac; the https form is
+ * `shareableWebEventLink`, offered beside it as Copy Web Link for a recipient with neither
+ * app installed.
+ *
+ * An empty id is the one case `googleCalendarEventLink` refuses, and it cannot arrive here:
+ * `getSelectedEventId` has already dropped it. The https form is the fallback anyway, so a
+ * surface built from a new caller cannot share an empty string.
  */
 export function shareableEventLink(eid: string): string {
+  return googleCalendarEventLink(eid) ?? eventUrlForEid(eid);
+}
+
+/**
+ * The https address of the same event, for a recipient with neither Magical nor the iOS app.
+ *
+ * Also the form to reach for inside this machine when a browser is the destination, since a
+ * `googlecalendar://` link would come back to this app.
+ */
+export function shareableWebEventLink(eid: string): string {
   return eventUrlForEid(eid);
 }
 

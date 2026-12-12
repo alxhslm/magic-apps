@@ -5,7 +5,13 @@ vi.mock('@magic-apps/core/logger', async () => {
   return makeLoggerStub({ logger: { warn: vi.fn() } });
 });
 
-import { isShareableEid, shareableEid, shareableEventLink, eventEid } from '../src/event-links.js';
+import {
+  isShareableEid,
+  shareableEid,
+  shareableEventLink,
+  shareableWebEventLink,
+  eventEid,
+} from '../src/event-links.js';
 import { eventIdFromRoute } from '../src/calendar-routes.js';
 import type { NormalizedCalendarEvent } from '../src/calendar-decoder.js';
 
@@ -79,13 +85,21 @@ describe('shareableEid', () => {
 });
 
 describe('shareableEventLink', () => {
-  it('is the one place an eid becomes a link', () => {
-    expect(shareableEventLink('abc123')).toContain('eid=abc123');
-    expect(shareableEventLink('abc123')).toContain('google.com/calendar/event');
+  it('hands out the scheme a phone opens, since a share leaves the machine', () => {
+    expect(shareableEventLink('abc123')).toBe('googlecalendar://event?eid=abc123');
   });
 
   it('encodes an eid that carries base64 padding characters', () => {
-    expect(shareableEventLink('a+b/c==')).toBe(
+    expect(shareableEventLink('a+b/c==')).toBe('googlecalendar://event?eid=a%2Bb%2Fc%3D%3D');
+  });
+});
+
+describe('shareableWebEventLink', () => {
+  it('keeps the https address for a recipient with neither app', () => {
+    expect(shareableWebEventLink('abc123')).toBe(
+      'https://www.google.com/calendar/event?eid=abc123',
+    );
+    expect(shareableWebEventLink('a+b/c==')).toBe(
       'https://www.google.com/calendar/event?eid=a%2Bb%2Fc%3D%3D',
     );
   });

@@ -21,6 +21,7 @@ export interface AppMenuOptions {
   isEventSelected?: boolean;
   onCopyEventLink?: () => void;
   onShareEvent?: () => void;
+  onCopyEventWebLink?: () => void;
   onSetAsDefault?: () => void;
   onFindInPage?: () => void;
   onFindNext?: () => void;
@@ -68,6 +69,7 @@ export function buildAppMenu({
   isEventSelected = false,
   onCopyEventLink,
   onShareEvent,
+  onCopyEventWebLink,
   onSetAsDefault,
   onFindInPage,
   onFindNext,
@@ -153,6 +155,11 @@ export function buildAppMenu({
         // The same shape Magimail puts in its File menu, minus its PDF entry: a
         // Calendar event has no print form to export, and a share that could only
         // offer the link had nothing else to list.
+        //
+        // The first two hand out `googlecalendar://`, which opens on a phone and on this
+        // Mac alike. Copy Web Link is the https form, for a recipient with neither app,
+        // and sits below them in its own group because it is the fallback rather than
+        // what most shares want.
         {
           label: uiString('menu.file.share'),
           submenu: [
@@ -165,6 +172,12 @@ export function buildAppMenu({
               label: uiString('menu.file.share.shareLink'),
               enabled: Boolean(isEventSelected),
               click: () => onShareEvent?.(),
+            },
+            { type: 'separator' },
+            {
+              label: uiString('menu.file.share.copyWebLink'),
+              enabled: Boolean(isEventSelected),
+              click: () => onCopyEventWebLink?.(),
             },
           ],
         },

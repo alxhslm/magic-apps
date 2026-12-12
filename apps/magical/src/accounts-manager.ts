@@ -36,7 +36,13 @@ import {
 import { layoutCalendarView, SIDEBAR_WIDTH } from './window-layout.js';
 import { uiString } from './strings.js';
 import { getCalendarCss, getCalendarSubframeCss, isCalendarSubframeUrl } from './calendar-css.js';
-import { decodeEid, isShareableEid, shareableEid, shareableEventLink } from './event-links.js';
+import {
+  decodeEid,
+  isShareableEid,
+  shareableEid,
+  shareableEventLink,
+  shareableWebEventLink,
+} from './event-links.js';
 import type { NormalizedCalendarEvent } from './calendar-decoder.js';
 import { showNativeSharingPicker } from './native-toolbar.js';
 import { isEditableEid, openEventEditWindow } from './event-edit-window.js';
@@ -1266,9 +1272,32 @@ export class AccountsManager {
    * `shareableEid` for what that changes.
    */
   public getSelectedEventLink(): string | undefined {
+    const eid = this.selectedEventEid();
+    return eid ? shareableEventLink(eid) : undefined;
+  }
+
+  /**
+   * The same event as an https address, for a recipient who has neither app.
+   *
+   * The second of the two forms a share offers, and never the one the picker is handed: a
+   * link that opens natively on the recipient's phone is the better default. See
+   * `shareableEventLink` for why there are two.
+   */
+  public getSelectedEventWebLink(): string | undefined {
+    const eid = this.selectedEventEid();
+    return eid ? shareableWebEventLink(eid) : undefined;
+  }
+
+  /**
+   * The `eid` of the event on screen, resolved through the cache.
+   *
+   * Shared by both link forms so they cannot answer about different occurrences, which is
+   * the failure `shareableEid` exists to prevent.
+   */
+  private selectedEventEid(): string | undefined {
     const eid = this.getSelectedEventId();
     if (!eid) return undefined;
-    return shareableEventLink(shareableEid(eid, this.eventsForActiveAccount()) ?? eid);
+    return shareableEid(eid, this.eventsForActiveAccount()) ?? eid;
   }
 
   /**
@@ -1287,6 +1316,15 @@ export class AccountsManager {
     if (!link) return false;
     clipboard.writeText(link);
     log.info('Copied the selected event link');
+    return true;
+  }
+
+  /** Puts the event on screen's web address on the clipboard, for a recipient without the app. */
+  public copySelectedEventWebLink(): boolean {
+    const link = this.getSelectedEventWebLink();
+    if (!link) return false;
+    clipboard.writeText(link);
+    log.info('Copied the selected event web link');
     return true;
   }
 

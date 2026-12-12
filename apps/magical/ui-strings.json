@@ -11,6 +11,7 @@
     "menu.file.share": { "en": "Share" },
     "menu.file.share.copyLink": { "en": "Copy Link" },
     "menu.file.share.shareLink": { "en": "Share Link..." },
+    "menu.file.share.copyWebLink": { "en": "Copy Web Link" },
     "menu.edit": { "en": "Edit" },
     "menu.edit.find": { "en": "Find" },
     "menu.edit.find.findInPage": { "en": "Find in Page…" },

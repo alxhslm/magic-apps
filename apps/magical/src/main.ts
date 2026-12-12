@@ -427,6 +427,9 @@ function applyMenu(): void {
       onShareEvent: () => {
         accounts?.shareSelectedEvent();
       },
+      onCopyEventWebLink: () => {
+        accounts?.copySelectedEventWebLink();
+      },
       currentTheme: loadSettings().theme,
       onSetTheme: applyTheme,
       onRemoveAllData,
