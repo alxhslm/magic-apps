@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { crossAppLink, googleSchemeDeepLink } from '../src/cross-app.js';
+import { crossAppLink, googleSchemeDeepLink, shortCalendarId } from '../src/cross-app.js';
 
 describe('crossAppLink', () => {
   it('sends a Gmail inbox link to Magimail', () => {
@@ -503,6 +503,26 @@ describe('googleSchemeDeepLink', () => {
     });
   });
 
+  it('keeps the account a calendar link was made in', () => {
+    // `ctok` is base64url of the address, which the eid cannot always name, so it is
+    // carried onto the route that reads it.
+    expect(
+      googleSchemeDeepLink('googlecalendar://event?eid=abc&ctok=YWxleEBleGFtcGxlLmNvbQ'),
+    ).toEqual({
+      scheme: 'magical',
+      deepLink: 'magical://event?eid=abc&action=reveal&ctok=YWxleEBleGFtcGxlLmNvbQ',
+    });
+    expect(
+      googleSchemeDeepLink(
+        'googlecalendar://event?eid=abc&ctok=YWxleEBleGFtcGxlLmNvbQ&account=alex%40corp.com',
+      ),
+    ).toEqual({
+      scheme: 'magical',
+      deepLink:
+        'magical://event?eid=abc&action=reveal&ctok=YWxleEBleGFtcGxlLmNvbQ&account=alex%40corp.com',
+    });
+  });
+
   it('opens the app for a bare calendar scheme, and drops a route it does not know', () => {
     expect(googleSchemeDeepLink('googlecalendar://')).toEqual({
       scheme: 'magical',
@@ -515,5 +535,26 @@ describe('googleSchemeDeepLink', () => {
     expect(googleSchemeDeepLink('magimail://thread/abc')).toBeNull();
     expect(googleSchemeDeepLink('https://calendar.google.com/calendar/r')).toBeNull();
     expect(googleSchemeDeepLink('not a url')).toBeNull();
+  });
+});
+
+describe('shortCalendarId', () => {
+  it("compacts each of Google's own domains to the one character an eid uses", () => {
+    expect(shortCalendarId('example.person@gmail.com')).toBe('example.person@m');
+    expect(shortCalendarId('abc123@group.calendar.google.com')).toBe('abc123@g');
+    expect(shortCalendarId('en.uk#holiday@group.v.calendar.google.com')).toBe('en.uk#holiday@v');
+    expect(shortCalendarId('feed1234@import.calendar.google.com')).toBe('feed1234@i');
+  });
+
+  it('leaves a custom domain whole, so a Workspace primary keeps its address', () => {
+    expect(shortCalendarId('alex@example.com')).toBe('alex@example.com');
+  });
+
+  it('compares the domain without regard to case and keeps the local part verbatim', () => {
+    expect(shortCalendarId('Example.Person@GMAIL.com')).toBe('Example.Person@m');
+  });
+
+  it('leaves an id with no domain alone', () => {
+    expect(shortCalendarId('tasks')).toBe('tasks');
   });
 });

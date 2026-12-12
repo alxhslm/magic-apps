@@ -141,6 +141,42 @@ function gmailSchemeDeepLink(url: URL): CrossAppLink | null {
   return null;
 }
 
+/**
+ * Google's own calendar domains, as the one character an `eid` compacts each of them to.
+ *
+ * A calendar id ends in a domain, and Google replaces the four it owns with a single
+ * letter when it encodes the id into an `eid`. A custom domain is not Google's to
+ * abbreviate, so it is spelled out whole.
+ */
+const COMPACTED_CALENDAR_DOMAINS: Readonly<Record<string, string>> = {
+  'gmail.com': 'm',
+  'group.calendar.google.com': 'g',
+  'group.v.calendar.google.com': 'v',
+  'import.calendar.google.com': 'i',
+};
+
+/**
+ * A calendar id as the second field of an `eid` spells it.
+ *
+ * The field is a compaction, not a truncation: `alex@gmail.com` is encoded as `alex@m`, so
+ * the field diverges from the calendar id at the domain and is not a prefix of it. A
+ * custom domain has no compact form and is returned with the id unchanged, which is how a
+ * Workspace primary keeps its whole address in the field.
+ *
+ * The domain is compared without regard to case, as a host name is; the local part is
+ * kept exactly as it was given, because it is what names the calendar.
+ */
+export function shortCalendarId(calendarId: string): string {
+  const at = calendarId.lastIndexOf('@');
+  if (at < 0) return calendarId;
+  const domain = calendarId
+    .slice(at + 1)
+    .trim()
+    .toLowerCase();
+  const code = COMPACTED_CALENDAR_DOMAINS[domain];
+  return code ? `${calendarId.slice(0, at)}@${code}` : calendarId;
+}
+
 /** `googlecalendar://`, whose routes are an event, a view and Google's create form. */
 function calendarSchemeDeepLink(url: URL): CrossAppLink | null {
   const { route, rest } = schemeRoute(url);
@@ -151,13 +187,13 @@ function calendarSchemeDeepLink(url: URL): CrossAppLink | null {
   // Any URL on the scheme carrying an `eid` opens that event; the path is ignored.
   const eid = url.searchParams.get('eid');
   if (eid) {
-    return {
-      scheme: 'magical',
-      deepLink: withAccount(
-        `magical://event?eid=${encodeURIComponent(eid)}&action=reveal`,
-        account,
-      ),
-    };
+    // `ctok` names the account the link was made in, which the eid alone cannot always
+    // say, so it is carried rather than dropped.
+    const ctok = url.searchParams.get('ctok');
+    const link = `magical://event?eid=${encodeURIComponent(eid)}&action=reveal${
+      ctok ? `&ctok=${encodeURIComponent(ctok)}` : ''
+    }`;
+    return { scheme: 'magical', deepLink: withAccount(link, account) };
   }
 
   if (url.searchParams.get('action') === 'TEMPLATE') {
