@@ -32,7 +32,9 @@ coverage/
 .claude/settings.local.json
 .claude/worktrees/
 .gemini/
-.pi/
+.pi/*
+# One shared agent definition, read by every harness that looks for one here.
+!.pi/agents
 
 # Environment
 .env
