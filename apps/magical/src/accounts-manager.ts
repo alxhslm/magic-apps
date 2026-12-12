@@ -171,10 +171,12 @@ export class AccountsManager {
   /**
    * The event each account's view is showing, as the page named it.
    *
-   * Kept per account so switching away and back restores what that account had on
-   * screen, and cleared when that account navigates or its panel closes.
+   * Two sources, kept apart because they answer different questions. A detail panel names
+   * its event on the page, and the editor names one in the route; the editor has no panel,
+   * so the page reporting none must not clear the event the route named.
    */
-  private selectedEids = new Map<string, string>();
+  private panelEids = new Map<string, string>();
+  private editorEids = new Map<string, string>();
   /** Accounts whose sidebar read is already waiting for a paint, so a reload cannot stack them. */
   private metadataSyncsInFlight = new Set<string>();
 
@@ -1193,10 +1195,10 @@ export class AccountsManager {
         this.onTimeframeChanged?.(routeInfo.timeframe, routeInfo.dateStr);
       }
     }
-    // A route is a new screen, so whatever panel was open belongs to the last one. The
-    // editor names its event in the path instead, and that is read here because it is
-    // the only place the event on screen survives a navigation without a panel.
-    this.setSelectedEid(accountId, eventIdFromRoute(url));
+    // The editor names its event in the path, and the page cannot: it draws no panel to
+    // read one off. This writes the editor's own store, so the page reporting no panel
+    // when the editor replaces one does not clear what the route named.
+    this.setEditorEid(accountId, eventIdFromRoute(url));
     const next = viewModeForPath(pathnameOf(url));
     const previous = this.viewModes.get(accountId) ?? 'calendar';
     this.viewModes.set(accountId, next);
@@ -1205,30 +1207,54 @@ export class AccountsManager {
     if (accountId === this.activeAccountId) this.onModeChanged?.(next);
   }
 
+  /** Records the event a detail panel has open. */
+  private setPanelEid(accountId: string, eid: string | undefined): void {
+    this.setSelectedEid(accountId, eid, this.panelEids);
+  }
+
+  /** Records the event a full-screen editor's route names. */
+  private setEditorEid(accountId: string, eid: string | undefined): void {
+    this.setSelectedEid(accountId, eid, this.editorEids);
+  }
+
   /**
-   * Records what an account's view has on screen and announces it when it changes.
+   * Records one source's event for an account, and announces when the account in the
+   * window ends up showing a different event.
    *
-   * Announced only for the account in the window: a background view's selection is not
-   * something a surface can act on. The comparison is made per account so switching back
-   * to a view still showing its panel does not read as a new selection.
+   * The comparison is on what the account is showing rather than on the one store, because
+   * a panel closing while the editor is open changes that store and not the view.
    */
-  private setSelectedEid(accountId: string, eid: string | undefined): void {
-    const previous = this.selectedEids.get(accountId);
-    if (eid) this.selectedEids.set(accountId, eid);
-    else this.selectedEids.delete(accountId);
-    if (previous === eid) return;
-    if (accountId === this.activeAccountId) this.onEventSelectionChanged?.(eid, accountId);
+  private setSelectedEid(
+    accountId: string,
+    eid: string | undefined,
+    store: Map<string, string>,
+  ): void {
+    const previous = this.eventFor(accountId);
+    if (eid) store.set(accountId, eid);
+    else store.delete(accountId);
+    if (accountId !== this.activeAccountId) return;
+    const next = this.eventFor(accountId);
+    if (previous === next) return;
+    this.onEventSelectionChanged?.(next, accountId);
+  }
+
+  /** The editor's event for an account, falling back to a panel's. */
+  private eventFor(accountId: string): string | undefined {
+    return this.editorEids.get(accountId) ?? this.panelEids.get(accountId);
   }
 
   /**
    * The event in view on the account in the window, or undefined.
+   *
+   * The editor wins over a panel, because a view cannot be showing both: opening the
+   * editor from a panel covers it, and the panel's report would otherwise outlive it.
    *
    * Only an id a link can be built from counts. A task's chip and a working location's
    * carry ids Google's `/calendar/event?eid=` route cannot open, so the surface that
    * shares is told there is nothing to share rather than handed one that opens an error.
    */
   public getSelectedEventId(): string | undefined {
-    const eid = this.selectedEids.get(this.activeAccountId);
+    const eid = this.eventFor(this.activeAccountId);
     return eid && isShareableEid(eid) ? eid : undefined;
   }
 
@@ -1426,7 +1452,8 @@ export class AccountsManager {
     // A mode belongs to the account record; an entry left behind would be read back if
     // the same id were ever reused.
     this.viewModes.delete(accountId);
-    this.selectedEids.delete(accountId);
+    this.panelEids.delete(accountId);
+    this.editorEids.delete(accountId);
     this.lastChipTimeframes.delete(accountId);
     // The partition and its cookies stay on disk deliberately, but the observer does not:
     // it belongs to a record that no longer exists.
@@ -1541,7 +1568,7 @@ export class AccountsManager {
         ([, view]) => viewIsAlive(view) && view.webContents === event.sender,
       );
       if (!entry) return;
-      this.setSelectedEid(entry[0], payload?.eid ?? undefined);
+      this.setPanelEid(entry[0], payload?.eid ?? undefined);
     });
   }
 
