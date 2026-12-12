@@ -1,5 +1,10 @@
+import { findAccountByIdOrEmail, googleSchemeDeepLink, shortCalendarId } from '@magic-apps/core';
 import { allDayLocalDate } from './all-day.js';
 import type { NormalizedCalendarEvent } from './calendar-decoder.js';
+import { type CalendarView, calendarViewFromLink } from './calendar-routes.js';
+import { createLogger, redactUrl } from '@magic-apps/core/logger';
+
+const log = createLogger('EventLinks');
 
 /**
  * event-links.ts
@@ -14,6 +19,32 @@ import type { NormalizedCalendarEvent } from './calendar-decoder.js';
  */
 
 export const MAGICAL_PROTOCOL = 'magical';
+
+/** Google Calendar's own scheme, which its iOS app declares and which a shared link carries. */
+export const GOOGLE_CALENDAR_PROTOCOL = 'googlecalendar';
+
+/**
+ * An incoming link as the `magical://` link that opens the same thing.
+ *
+ * A `googlecalendar://` link is converted to our own route, and every other URL passes through.
+ * Invalid links are dropped.
+ */
+export function incomingLink(rawUrl: string): string {
+  const mapped = googleSchemeDeepLink(rawUrl);
+  if (mapped?.scheme === MAGICAL_PROTOCOL) return mapped.deepLink;
+  if (!mapped && rawUrl.toLowerCase().startsWith(`${GOOGLE_CALENDAR_PROTOCOL}://`)) {
+    log.warn(`Dropping a googlecalendar link with no matching route: ${redactUrl(rawUrl)}`);
+  }
+  return rawUrl;
+}
+
+/** Whether an argv entry is a link this app answers, on any of its schemes. */
+export function isIncomingLinkArg(arg: string): boolean {
+  return new RegExp(
+    `^(?:${MAGICAL_PROTOCOL}|${GOOGLE_CALENDAR_PROTOCOL}|webcal|ical)://`,
+    'i',
+  ).test(arg);
+}
 
 /**
  * What a link asks to be done with the event it names.
@@ -50,6 +81,19 @@ export function parsePopout(
   return { value: fallback, recognised: false };
 }
 
+/**
+ * Where a `magical://create` link puts its editor.
+ *
+ * A window by default, because a link asks for an event to be written rather than for the
+ * account's view to move to the Create form; Magimail's compose link answers the same way. The
+ * widget's New Event already opens a window, and `popout=0` asks for the account view instead.
+ *
+ * Pure so the default is testable: it lives in the dispatch, which a suite cannot import.
+ */
+export function createPopoutDefault(raw: string | null): boolean {
+  return parsePopout(raw, true).value;
+}
+
 export interface EventLinkTarget {
   accountId?: string;
   /** What to do with the event; opening it is what a link means by default. */
@@ -57,12 +101,26 @@ export interface EventLinkTarget {
   /** Google's opaque event id, base64url of `<eventId> <calendarId>`. */
   eid?: string;
   /**
+   * The account the link was made in, base64url of its address.
+   *
+   * A `googlecalendar://` link from a phone carries one. It is the only part of a link
+   * that names an account rather than a calendar, and it is only trusted to choose between
+   * accounts that can open the event the `eid` names.
+   */
+  ctok?: string;
+  /**
    * The day to open.
    *
    * Carried by both forms, not just the fallback: an `eid` names an event but not where
    * it sits, and revealing one means routing to its day before its chip exists to click.
    */
   date?: Date;
+  /**
+   * The calendar view the link asked for, when it named one.
+   *
+   * `googlecalendar://r/week/2026/11/5` opens that week; a link naming no view opens the day.
+   */
+  view?: CalendarView;
   /** Whether an edit link asked for the editor in a window of its own. */
   popout?: boolean;
   /** False when the link carried a `popout` value this build does not know. */
@@ -110,6 +168,93 @@ export function decodeEid(eid: string): { eventId: string; calendarId: string } 
   const gap = decoded.indexOf(' ');
   if (gap < 0) return undefined;
   return { eventId: decoded.slice(0, gap), calendarId: decoded.slice(gap + 1) };
+}
+
+/** An account, and the calendars it owns, as an `eid` names them. */
+type EidAccount = {
+  id: string;
+  email?: string;
+  calendarIds?: string[];
+  calendars?: { id: string }[];
+};
+
+/** Every id an account answers to: its own address and each calendar it lists. */
+function idsOf(account: EidAccount): string[] {
+  return [
+    ...(account.email ? [account.email] : []),
+    ...(account.calendarIds ?? []),
+    ...(account.calendars ?? []).map((calendar) => calendar.id),
+  ];
+}
+
+/**
+ * The address a `ctok` names.
+ *
+ * It is base64url of the account's address, and a link may carry the padding or leave it
+ * off, so both are accepted. Anything else decodes to bytes no account is named by, which
+ * is reported as no address rather than as an error.
+ */
+function decodeCtok(ctok: string): string | undefined {
+  return Buffer.from(ctok, 'base64url').toString('utf8').trim() || undefined;
+}
+
+/**
+ * The accounts that hold the calendar an `eid`'s second field names.
+ *
+ * The field is the calendar id with Google's own domains compacted, which is what
+ * `shortCalendarId` produces, so it is compared for equality against each account's own
+ * address and against each calendar id it lists. A field that matches neither has lost the
+ * domain it was compacted from, and its local part is compared instead: that names one
+ * account only when no other holds a calendar or an address by the same name.
+ */
+function accountsHoldingCalendar<T extends EidAccount>(field: string, accounts: T[]): T[] {
+  const shortIdOf = (id: string): string => shortCalendarId(id.trim()).toLowerCase();
+  const exact = accounts.filter((account) => idsOf(account).some((id) => shortIdOf(id) === field));
+  if (exact.length > 0) return exact;
+
+  const localOf = (id: string): string => id.trim().toLowerCase().split('@')[0];
+  const local = localOf(field);
+  if (!local) return [];
+  const byLocal = accounts.filter((account) => idsOf(account).some((id) => localOf(id) === local));
+  return byLocal.length === 1 ? byLocal : [];
+}
+
+/**
+ * The account an `eid` belongs to, or undefined when it names none of these accounts.
+ *
+ * An `eid` carries the calendar it belongs to as its second field, so an event link needs
+ * no `account` parameter: the id names one. That is what lets a
+ * `googlecalendar://event?eid=...` link from a phone open without asking.
+ *
+ * A `ctok` names the account the link was made in, and chooses between the accounts that
+ * hold the calendar. It cannot name an account outside them: it is a query parameter
+ * anyone can write, and a link that revealed an event in an account that does not hold it
+ * would open nothing.
+ *
+ * A calendar shared between two accounts appears in both, and either account can open an
+ * event on it, so the one on screen answers. When it is not one of them, and more than one
+ * account carries the calendar, the link names none of them and the caller asks.
+ */
+export function accountForEid<T extends EidAccount>(
+  eid: string,
+  accounts: T[],
+  activeAccountId?: string,
+  ctok?: string,
+): T | undefined {
+  const parts = decodeEid(eid);
+  if (!parts) return undefined;
+
+  const field = parts.calendarId.trim().toLowerCase();
+  if (!field) return undefined;
+
+  const owners = accountsHoldingCalendar(field, accounts);
+  if (owners.length === 0) return undefined;
+
+  const named = ctok ? findAccountByIdOrEmail(owners, decodeCtok(ctok)) : undefined;
+  if (named) return named;
+
+  if (owners.length === 1) return owners[0];
+  return owners.find((account) => account.id === activeAccountId);
 }
 
 /**
@@ -305,6 +450,7 @@ export function parseEventLink(rawUrl: string): EventLinkTarget | null {
       accountId,
       action,
       eid,
+      ctok: url.searchParams.get('ctok') || undefined,
       popout: popout.value,
       popoutRecognised: popout.recognised,
     };
@@ -315,7 +461,9 @@ export function parseEventLink(rawUrl: string): EventLinkTarget | null {
     // Only an event can be answered, deleted or edited; a day is somewhere to look.
     if (action !== 'reveal') return null;
     const date = parseAt(url.searchParams.get('at'));
-    return date ? { accountId, action, date } : null;
+    if (!date) return null;
+    const view = calendarViewFromLink(url.searchParams.get('view'));
+    return view ? { accountId, action, date, view } : { accountId, action, date };
   }
 
   return null;
@@ -349,11 +497,14 @@ function parseAt(raw: string | null): Date | undefined {
 /**
  * The Google Calendar URL a link should navigate the account's view to.
  *
- * Always a day. `/r/eventedit/<eid>` names the event more precisely and is the wrong
- * place to send anyone: it is the edit form, so a link that failed to open the event
- * would leave the user in an editor they never asked for, one stray keystroke from
- * changing a meeting. Opening the event is the reveal path's job, and when that does
- * not work the honest answer is the day it is on, not a form.
+ * A day, in the view the link asked for. `/r/eventedit/<eid>` names the event more precisely
+ * and is the wrong place to send anyone: it is the edit form, so a link that failed to open
+ * the event would leave the user in an editor they never asked for, one stray keystroke from
+ * changing a meeting. Opening the event is the reveal path's job, and when that does not work
+ * the honest answer is the day it is on, not a form.
+ *
+ * The view is the one the link named, which is `googlecalendar://r/week/2026/11/5` opening
+ * that week rather than only its first day. A link naming no view opens the day.
  *
  * `/r?eid=<eid>` is the third option: it opens the detail panel rather than the editor.
  * It is not a fallback this can use, because Calendar acts on the eid only while loading
@@ -364,7 +515,15 @@ function parseAt(raw: string | null): Date | undefined {
 export function resolveToCalendarUrl(target: EventLinkTarget, accountIndex = 0): string {
   const base = `https://calendar.google.com/calendar/u/${accountIndex}/r`;
   const date = target.date ?? new Date();
-  return `${base}/day/${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`;
+  // Year and agenda carry no day of their own, so the path stops at the month or the year.
+  if (target.view === 'year') {
+    return `${base}/year/${date.getFullYear()}`;
+  }
+  if (target.view === 'agenda') {
+    return `${base}/agenda/${date.getFullYear()}/${date.getMonth() + 1}`;
+  }
+  const mode = target.view ?? 'day';
+  return `${base}/${mode}/${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`;
 }
 
 /** The account view's editor route for an explicit `action=edit` link. */

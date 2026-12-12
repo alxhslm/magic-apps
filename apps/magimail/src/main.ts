@@ -54,9 +54,14 @@ import {
   setSettingsEventHandler,
 } from './native-addon.js';
 import {
+  GOOGLE_GMAIL_PROTOCOL,
+  MAGIMAIL_PROTOCOL,
   accountIdFromLink,
+  composePopoutPlan,
+  incomingLink,
   initialThreadFromLink,
   isAllowedGmailNavigationUrl,
+  isIncomingLinkArg,
   parsePopout,
 } from './protocol-links.js';
 import { type ThreadActionOutcome, type TriageAction } from './thread-actions/index.js';
@@ -545,14 +550,21 @@ function updateApplicationMenu(preloadPath: string, isThreadSelected?: boolean):
 // Register the app's own deep-link scheme. Without `magimail://`, every widget tap,
 // notification click and Share extension hand-off stops working at once, and the report is
 // "the widget does nothing". Nothing else claims the scheme, so it needs no prompt.
+//
+// `googlegmail:` is Gmail's own scheme, and the only form that opens its iOS app, so it is
+// what a link shared from a phone carries. Claiming it is what makes that link land here
+// rather than nowhere.
+//
 // `mailto:` is the opposite case: Mail holds it, so taking it is the user's decision and
 // `default-client.ts` asks for it.
-try {
-  if (!app.isDefaultProtocolClient('magimail') && !app.setAsDefaultProtocolClient('magimail')) {
-    log.error('macOS refused the magimail: claim; deep links and widgets will not reach the app');
+for (const scheme of [MAGIMAIL_PROTOCOL, GOOGLE_GMAIL_PROTOCOL]) {
+  try {
+    if (!app.isDefaultProtocolClient(scheme) && !app.setAsDefaultProtocolClient(scheme)) {
+      log.error(`macOS refused the ${scheme}: claim; links on that scheme will not reach us`);
+    }
+  } catch (err) {
+    log.error(`Could not register the ${scheme}: protocol handler:`, err);
   }
-} catch (err) {
-  log.error('Could not register the protocol handlers:', err);
 }
 
 /**
@@ -573,7 +585,9 @@ async function composeFromMainWindow({ popout = false } = {}): Promise<void> {
     accountsManager.switchAccount(account.id);
   }
   if (popout) {
-    await accountsManager.triggerComposePopout();
+    // The id, not the active account: `switchAccount` defers behind a thread open, and then
+    // the active account is not the one chosen here.
+    await accountsManager.triggerComposePopout(undefined, account.id);
   } else {
     await accountsManager.triggerMailAction('compose', account.id);
   }
@@ -593,11 +607,12 @@ async function composeWithoutAccount(fields?: string, popout = false): Promise<v
   );
   if (!picked) return;
   if (popout) {
-    await accountsManager.triggerComposePopout(fields);
+    await accountsManager.triggerComposePopout(fields, picked);
     return;
   }
-  // `pickAccount` has already switched to the chosen account.
-  await accountsManager.triggerMailAction('compose', accountsManager.getActiveAccountId());
+  // In-window compose drives the account's own view, so it needs the account that was picked
+  // rather than whichever one is active.
+  await accountsManager.triggerMailAction('compose', picked);
 }
 
 /** Holds or releases the ⌥⌘C global shortcut to match the current setting. */
@@ -698,10 +713,14 @@ async function handleCalendarSourceNavigation({
 }
 
 export async function dispatchProtocolUrl(
-  url: string,
+  rawUrl: string,
   manager: AccountsManager | null | undefined = accountsManager,
   win: BaseWindow | null = mainWindow,
 ): Promise<void> {
+  // A link on Gmail's own scheme is read as the route that opens the same thing, so nothing
+  // below has to know which scheme it arrived on.
+  const url = incomingLink(rawUrl);
+
   // Composing needs the manager the window owns, so a window is built for a mailto: link.
   if (url.startsWith('mailto:')) {
     if (!manager) openWindowForAction(windowActionTarget, accountIdFromLink(url), { show: false });
@@ -711,7 +730,7 @@ export async function dispatchProtocolUrl(
     return;
   }
 
-  if (!url.startsWith('magimail://')) return;
+  if (!url.startsWith(`${MAGIMAIL_PROTOCOL}://`)) return;
 
   // Extension actions (widgets, share sheet) trigger deep links — sync extension logs
   // so any newly recorded diagnostics are folded into ~/Library/Logs/Magimail/. Every
@@ -761,8 +780,13 @@ export async function dispatchProtocolUrl(
     log.warn(`Ignoring unknown popout value on ${parsed.hostname}: ${popoutParam}`);
   }
 
-  // A link that asks for a window of its own raises that window instead of this one.
-  if (!(threadPopout?.value || composePopout?.value) && win) {
+  // A link that asks for a window of its own raises that window instead of this one. A compose
+  // link carrying fields asks for one whatever `popout` says, so the decision is the route's own
+  // rather than the flag's; asking the flag here would raise the main window behind a pop-out.
+  const wantsOwnWindow =
+    threadPopout?.value ||
+    (parsed.hostname === 'compose' && composePopoutPlan(parsed.searchParams).popout);
+  if (!wantsOwnWindow && win) {
     if (win.isMinimized()) win.restore();
     win.show();
     win.focus();
@@ -813,11 +837,15 @@ export async function dispatchProtocolUrl(
       }
     } else if (parsed.hostname === 'compose') {
       const fields = parsed.searchParams.toString();
-      const wantsPopout = composePopout?.value ?? false;
+      const plan = composePopoutPlan(parsed.searchParams);
+      if (plan.overrodeAccountView) {
+        log.info('popout=0 ignored: a compose link carrying fields opens in its own window');
+      }
+      const wantsPopout = plan.popout;
       if (targetAccountId) {
         activeManager.switchAccount(targetAccountId);
         if (wantsPopout) {
-          void activeManager.triggerComposePopout(fields || undefined);
+          void activeManager.triggerComposePopout(fields || undefined, targetAccountId);
         } else {
           void activeManager.triggerMailAction('compose', targetAccountId);
         }
@@ -863,7 +891,16 @@ export async function dispatchProtocolUrl(
         // the target account's view may not exist yet. This is the same path a
         // notification click takes — it switches account, materialises the view
         // and skips the navigation if the thread is already open.
-        void activeManager.performThreadAction(accountId, threadId, action);
+        void activeManager
+          .performThreadAction(accountId, threadId, action)
+          .then((opened: boolean) => {
+            // The open drops in silence in several places (a dialog is up, Gmail was not
+            // showing, the view never woke), so the caller is told which thread failed
+            // rather than being left to work it out from a still inbox.
+            if (!opened) {
+              log.warn(`Could not open thread ${threadId} on ${accountId}; the link did nothing`);
+            }
+          });
       } else if (threadId) {
         log.warn(
           `Ignoring magimail://thread link with unknown action: ${parsed.searchParams.get('action')}`,
@@ -879,10 +916,11 @@ export async function dispatchProtocolUrl(
 app.on('open-url', (event, url) => {
   event.preventDefault();
   log.info('open-url received:', redactUrl(url));
+  const link = incomingLink(url);
   if (app.isReady() && initialised) {
-    void dispatchProtocolUrl(url);
+    void dispatchProtocolUrl(link);
   } else {
-    pendingMailtoUrl = url;
+    pendingMailtoUrl = link;
   }
 });
 
@@ -1235,10 +1273,10 @@ if (!hasLock) {
 } else {
   app.on('second-instance', (_event, argv) => {
     // On macOS, protocol URLs may arrive as argv in second instance
-    const protocolUrl = argv.find((a) => a.startsWith('magimail://') || a.startsWith('mailto:'));
+    const protocolUrl = argv.find(isIncomingLinkArg);
     if (protocolUrl && initialised) {
       log.info('second-instance URL:', redactUrl(protocolUrl));
-      void dispatchProtocolUrl(protocolUrl);
+      void dispatchProtocolUrl(incomingLink(protocolUrl));
     }
     if (!mainWindow) mainWindow = createMainWindow();
     else {
@@ -1667,10 +1705,8 @@ if (!hasLock) {
     // A cold launch can carry a mailto: or magimail:// link. It is read before the
     // window exists because `AccountsManager.initialize()` is what loads an account's
     // view, so the account the link names has to be known by then.
-    const startupUrl =
-      pendingMailtoUrl ??
-      process.argv.find((a) => a.startsWith('magimail://') || a.startsWith('mailto:')) ??
-      null;
+    const argvUrl = process.argv.find(isIncomingLinkArg);
+    const startupUrl = pendingMailtoUrl ?? (argvUrl ? incomingLink(argvUrl) : null);
     const startupAccountId = startupUrl ? accountIdFromLink(startupUrl) : undefined;
     if (startupUrl) {
       log.info(

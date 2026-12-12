@@ -79,6 +79,26 @@ export function viewModeForPath(path: string | null): ViewMode {
 export type CalendarTimeframe =
   'day' | 'week' | 'month' | 'year' | 'customday' | 'customweek' | 'agenda' | 'schedule';
 
+/**
+ * The view a `magical://date` link may ask for.
+ *
+ * The subset of timeframes a link carries. A custom view has no route of its own to link to.
+ */
+export type CalendarView = Extract<CalendarTimeframe, 'day' | 'week' | 'month' | 'year' | 'agenda'>;
+
+const CALENDAR_VIEWS: ReadonlySet<string> = new Set<CalendarView>([
+  'day',
+  'week',
+  'month',
+  'year',
+  'agenda',
+]);
+
+/** The view a link named, or undefined when it named none this build offers. */
+export function calendarViewFromLink(raw: string | null): CalendarView | undefined {
+  return raw && CALENDAR_VIEWS.has(raw) ? (raw as CalendarView) : undefined;
+}
+
 export interface CalendarRouteInfo {
   timeframe: CalendarTimeframe;
   dateStr?: string; // YYYY-MM-DD

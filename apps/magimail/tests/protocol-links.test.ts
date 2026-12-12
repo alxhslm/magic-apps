@@ -1,10 +1,18 @@
 import { describe, it, expect, vi } from 'vitest';
+import type { BaseWindow } from 'electron';
+
+const { warnSpy } = vi.hoisted(() => ({ warnSpy: vi.fn() }));
 
 vi.mock('../src/compose.js', () => ({
   openDetachedThreadWindow: vi.fn(),
   openDetachedComposeWindow: vi.fn(),
   closeAllComposeWindows: vi.fn(),
 }));
+
+vi.mock('@magic-apps/core/logger', async () => {
+  const { makeLoggerStub } = await import('./native-stubs.js');
+  return makeLoggerStub({ logger: { warn: warnSpy } });
+});
 
 vi.mock('electron', async () => {
   const { makeElectronStub } = await import('./native-stubs.js');
@@ -19,8 +27,12 @@ vi.mock('electron', async () => {
 
 import {
   accountIdFromLink,
+  composeLinkHasFields,
+  composePopoutPlan,
+  incomingLink,
   initialThreadFromLink,
   isAllowedGmailNavigationUrl,
+  isIncomingLinkArg,
   parsePopout,
 } from '../src/protocol-links.js';
 import { dispatchProtocolUrl, MAILBOX_ROUTES } from '../src/main.js';
@@ -130,6 +142,32 @@ describe('dispatchProtocolUrl', () => {
     expect(mockAccountsManager.performThreadAction).not.toHaveBeenCalled();
   });
 
+  it('says which thread failed to open, rather than dropping the link in silence', async () => {
+    const mockAccountsManager = {
+      getAccounts: () => [{ id: 'work', partition: 'persist:work' }],
+      getActiveAccountId: () => 'work',
+      performThreadAction: vi.fn().mockResolvedValue(false),
+    };
+    warnSpy.mockClear();
+
+    await dispatchProtocolUrl(
+      'magimail://thread/1a1450dda5e47153?account=work',
+      mockAccountsManager as unknown as AccountsManager,
+      null,
+    );
+
+    // The open drops in silence when a dialog is up or Gmail is not showing, so this line is
+    // the only evidence the link was seen at all.
+    await vi.waitFor(() =>
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('1a1450dda5e47153')),
+    );
+    expect(mockAccountsManager.performThreadAction).toHaveBeenCalledWith(
+      'work',
+      '1a1450dda5e47153',
+      'open',
+    );
+  });
+
   it('composes in the account view when popout is 0', async () => {
     const mockAccountsManager = {
       switchAccount: vi.fn(),
@@ -170,6 +208,144 @@ describe('dispatchProtocolUrl', () => {
     );
 
     expect(mockAccountsManager.triggerComposePopout).toHaveBeenCalledTimes(1);
+    expect(mockAccountsManager.triggerComposePopout).toHaveBeenCalledWith(
+      expect.any(String),
+      'work',
+    );
+  });
+
+  it('opens the pop-out for a compose link that brings fields, whichever way popout is set', async () => {
+    for (const suffix of ['&popout=0', '', '&popout=1']) {
+      const mockAccountsManager = {
+        switchAccount: vi.fn(),
+        triggerComposePopout: vi.fn(),
+        triggerMailAction: vi.fn(),
+      };
+
+      // `popout=0` asks for the box that cannot hold fields. The draft is what the link is
+      // for, so it wins and the flag is ignored rather than the fields being dropped.
+      await dispatchProtocolUrl(
+        `magimail://compose?account=work&to=alex%40corp.com&su=Hello${suffix}`,
+        mockAccountsManager as unknown as AccountsManager,
+        null,
+      );
+
+      expect(mockAccountsManager.triggerComposePopout).toHaveBeenCalledWith(
+        expect.stringContaining('to=alex%40corp.com'),
+        'work',
+      );
+      expect(mockAccountsManager.triggerMailAction).not.toHaveBeenCalled();
+    }
+  });
+
+  it('does not raise the main window behind a pop-out a field link asked for', async () => {
+    const mockAccountsManager = {
+      switchAccount: vi.fn(),
+      triggerComposePopout: vi.fn(),
+      triggerMailAction: vi.fn(),
+    };
+    const win = { isMinimized: () => true, restore: vi.fn(), show: vi.fn(), focus: vi.fn() };
+
+    // No `popout` param, so the flag alone would say "account view" and raise this window.
+    await dispatchProtocolUrl(
+      'magimail://compose?account=work&to=alex%40corp.com',
+      mockAccountsManager as unknown as AccountsManager,
+      win as unknown as BaseWindow,
+    );
+
+    expect(win.restore).not.toHaveBeenCalled();
+    expect(win.show).not.toHaveBeenCalled();
+    expect(win.focus).not.toHaveBeenCalled();
+  });
+
+  it('opens the pop-out for a compose link that brings fields and says nothing about popout', async () => {
+    const mockAccountsManager = {
+      switchAccount: vi.fn(),
+      triggerComposePopout: vi.fn(),
+      triggerMailAction: vi.fn(),
+    };
+
+    await dispatchProtocolUrl(
+      'magimail://compose?account=work&su=Hello',
+      mockAccountsManager as unknown as AccountsManager,
+      null,
+    );
+
+    expect(mockAccountsManager.triggerComposePopout).toHaveBeenCalledWith(
+      expect.any(String),
+      'work',
+    );
+    expect(mockAccountsManager.triggerMailAction).not.toHaveBeenCalled();
+  });
+
+  it('leaves a blank compose in the account view when popout is 0 and when it is omitted', async () => {
+    for (const link of [
+      'magimail://compose?account=work&popout=0',
+      'magimail://compose?account=work',
+    ]) {
+      const mockAccountsManager = {
+        switchAccount: vi.fn(),
+        triggerComposePopout: vi.fn(),
+        triggerMailAction: vi.fn(),
+      };
+
+      await dispatchProtocolUrl(link, mockAccountsManager as unknown as AccountsManager, null);
+
+      expect(mockAccountsManager.triggerMailAction).toHaveBeenCalledWith('compose', 'work');
+      expect(mockAccountsManager.triggerComposePopout).not.toHaveBeenCalled();
+    }
+  });
+});
+
+describe('composePopoutPlan', () => {
+  it('follows popout for a blank compose, defaulting to the account view', () => {
+    expect(composePopoutPlan(new URLSearchParams(''))).toEqual({
+      popout: false,
+      overrodeAccountView: false,
+    });
+    expect(composePopoutPlan(new URLSearchParams('popout=0'))).toEqual({
+      popout: false,
+      overrodeAccountView: false,
+    });
+    expect(composePopoutPlan(new URLSearchParams('popout=1'))).toEqual({
+      popout: true,
+      overrodeAccountView: false,
+    });
+  });
+
+  it('opens the pop-out for fields, and says when that overruled popout=0', () => {
+    expect(composePopoutPlan(new URLSearchParams('to=alex%40corp.com'))).toEqual({
+      popout: true,
+      overrodeAccountView: false,
+    });
+    expect(composePopoutPlan(new URLSearchParams('to=alex%40corp.com&popout=0'))).toEqual({
+      popout: true,
+      overrodeAccountView: true,
+    });
+  });
+
+  it('does not mistake link plumbing for a field', () => {
+    expect(composePopoutPlan(new URLSearchParams('account=work&popout=0'))).toEqual({
+      popout: false,
+      overrodeAccountView: false,
+    });
+  });
+});
+
+describe('composeLinkHasFields', () => {
+  it('reads the five fields Gmail compose takes, and nothing else', () => {
+    expect(composeLinkHasFields(new URLSearchParams('to=a%40b.com'))).toBe(true);
+    expect(composeLinkHasFields(new URLSearchParams('cc=a%40b.com'))).toBe(true);
+    expect(composeLinkHasFields(new URLSearchParams('bcc=a%40b.com'))).toBe(true);
+    expect(composeLinkHasFields(new URLSearchParams('su=Hello'))).toBe(true);
+    expect(composeLinkHasFields(new URLSearchParams('subject=Hello'))).toBe(true);
+    expect(composeLinkHasFields(new URLSearchParams('body=Hi'))).toBe(true);
+  });
+
+  it('does not mistake link plumbing, or an empty field, for a draft', () => {
+    expect(composeLinkHasFields(new URLSearchParams('account=work&popout=0'))).toBe(false);
+    expect(composeLinkHasFields(new URLSearchParams('to=&su='))).toBe(false);
+    expect(composeLinkHasFields(new URLSearchParams(''))).toBe(false);
   });
 });
 
@@ -218,5 +394,52 @@ describe('initialThreadFromLink', () => {
       threadId: '1a227a8772aca690',
       url: 'https://mail.google.com/mail/u/0/#inbox/1a227a8772aca690',
     });
+  });
+});
+
+describe('incomingLink', () => {
+  it("reads Gmail's own scheme as the route that opens the same thing", () => {
+    expect(
+      incomingLink(
+        'googlegmail://conversation/?conversationID=thread-f:1876779786492597973%7Cmsg-f:1876779786492597973&account=alex%40corp.com',
+      ),
+    ).toBe('magimail://thread/thread-f:1876779786492597973?account=alex%40corp.com');
+    // The compose pop-out, because only it can be handed fields.
+    expect(incomingLink('googlegmail:///co?to=alex%40corp.com&subject=Hello')).toBe(
+      'magimail://compose?to=alex%40corp.com&su=Hello&popout=1',
+    );
+  });
+
+  it('leaves a link on any other scheme alone', () => {
+    expect(incomingLink('magimail://inbox')).toBe('magimail://inbox');
+    expect(incomingLink('mailto:alex@corp.com')).toBe('mailto:alex@corp.com');
+    expect(incomingLink('googlecalendar://event?eid=abc')).toBe('googlecalendar://event?eid=abc');
+  });
+
+  it('logs a Gmail link that names no route we serve, and hands it back unchanged', () => {
+    warnSpy.mockClear();
+    const unknown = 'googlegmail://settings?account=alex%40corp.com';
+    expect(incomingLink(unknown)).toBe(unknown);
+    expect(warnSpy).toHaveBeenCalledOnce();
+    expect(warnSpy.mock.calls[0][0]).toContain('googlegmail');
+  });
+
+  it('does not log a magimail link it was never asked to translate', () => {
+    warnSpy.mockClear();
+    incomingLink('magimail://inbox');
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('isIncomingLinkArg', () => {
+  it('answers for both of the schemes the bundle claims, and for mailto:', () => {
+    expect(isIncomingLinkArg('magimail://thread/abc')).toBe(true);
+    expect(isIncomingLinkArg('googlegmail://conversation/?conversationID=thread-f:1')).toBe(true);
+    expect(isIncomingLinkArg('mailto:alex@corp.com')).toBe(true);
+  });
+
+  it('leaves the calendar scheme and an ordinary argument alone', () => {
+    expect(isIncomingLinkArg('googlecalendar://event?eid=abc')).toBe(false);
+    expect(isIncomingLinkArg('--inspect=9229')).toBe(false);
   });
 });

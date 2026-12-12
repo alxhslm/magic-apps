@@ -19,7 +19,7 @@ vi.mock('../src/native-toolbar.js', () => ({
 }));
 
 vi.mock('../src/mailto-handler.js', () => ({
-  pickAccount: vi.fn().mockResolvedValue(true),
+  pickAccount: vi.fn().mockResolvedValue('p'),
 }));
 
 let groupContainer = '';
@@ -98,6 +98,7 @@ describe('handleShareUrl', () => {
       expect.objectContaining({
         body: 'Check this out\n\nhttps://example.com',
       }),
+      'p',
     );
   });
 
@@ -119,6 +120,7 @@ describe('handleShareUrl', () => {
       expect.objectContaining({
         body: 'Here is the file',
       }),
+      'p',
     );
     expect(nativeDropFiles).toHaveBeenCalledWith(
       win,

@@ -91,6 +91,10 @@
         {
           "CFBundleURLName": "iCalendar Feed",
           "CFBundleURLSchemes": ["webcal", "ical"]
+        },
+        {
+          "CFBundleURLName": "Google Calendar Link",
+          "CFBundleURLSchemes": ["googlecalendar"]
         }
       ]
     }

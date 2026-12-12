@@ -5,23 +5,22 @@ import { chooseComposeAccount } from './account-picker.js';
 import { uiString } from './strings.js';
 
 /**
- * Asks which account to compose from, switches to it, and returns true.
- * Returns false if cancelled.
+ * Asks which account to compose from, switches to it, and returns its id, or null if cancelled.
  */
 export async function pickAccount(
   accountsManager: AccountsManager,
   mainWindow: BaseWindow | null | undefined,
   detail?: string,
-): Promise<boolean> {
+): Promise<string | null> {
   const account = await chooseComposeAccount(accountsManager, {
     parentWindow: mainWindow,
     detail,
   });
-  if (!account) return false;
+  if (!account) return null;
   if (account.id !== accountsManager.getActiveAccountId()) {
     accountsManager.switchAccount(account.id);
   }
-  return true;
+  return account.id;
 }
 
 /**
@@ -47,7 +46,6 @@ export async function handleMailtoUrl({
     uiString('dialog.composeAccount.mailtoDetail', { recipient }),
   );
   if (!picked) return;
-
   const params = parseMailtoUri(url);
   const fields = {
     to: params.to || undefined,
@@ -58,5 +56,5 @@ export async function handleMailtoUrl({
   };
 
   const hasFields = Object.values(fields).some(Boolean);
-  await accountsManager.triggerComposePopout(hasFields ? fields : undefined);
+  await accountsManager.triggerComposePopout(hasFields ? fields : undefined, picked);
 }

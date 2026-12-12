@@ -1383,6 +1383,47 @@ describe('action diagnostics', () => {
     await expect(pending).resolves.toBe(composeWin);
   });
 
+  it('composes from the account it was given, not the one on screen', async () => {
+    // A caller that has just picked an account passes it, because `switchAccount` can
+    // defer behind a thread open and leave `activeAccountId` on the other account.
+    const added = manager.addAccount('Work', '#ef4444');
+
+    viewHooks.onViewCreated = (view) => {
+      (view.webContents.executeJavaScript as unknown as Mock).mockResolvedValue(true);
+    };
+
+    void manager.triggerComposePopout(undefined, added.id);
+
+    await vi.waitFor(() => {
+      const workWc = manager.getWebContentsViewForAccount(added.id)!.webContents;
+      const composeClick = (workWc.executeJavaScript as unknown as Mock).mock.calls.some(
+        ([script]) => typeof script === 'string' && script.includes('metaKey'),
+      );
+      expect(composeClick).toBe(true);
+    });
+    // The account on screen was not the one asked for, and it was left alone.
+    expect(manager.getActiveAccountId()).toBe('account_personal');
+  });
+
+  it('names the fields a timed-out pop-out dropped, at warn', async () => {
+    vi.useFakeTimers();
+    try {
+      logWarn.mockClear();
+      const wc = manager.getActiveWebContentsView()!.webContents;
+      (wc.executeJavaScript as unknown as Mock).mockResolvedValue(true);
+
+      const pending = manager.triggerComposePopout({ to: 'alex@corp.com', subject: 'Hi' });
+      await vi.advanceTimersByTimeAsync(15001);
+
+      await expect(pending).resolves.toBeNull();
+      // The values are the draft and do not belong in main.log; the field names do.
+      expect(logWarn).toHaveBeenCalledWith(expect.stringContaining('dropping fields to, subject'));
+      expect(logWarn).not.toHaveBeenCalledWith(expect.stringContaining('alex@corp.com'));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('wakes a suspended account when the system resumes', async () => {
     const prevWc = manager.getActiveWebContentsView()!.webContents;
     (prevWc.getURL as unknown as Mock).mockReturnValue('https://mail.google.com/mail/u/0/#inbox');

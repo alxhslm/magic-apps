@@ -6,7 +6,76 @@
  * link targets. See `docs/shared/deep-links.md`.
  */
 
+import { googleSchemeDeepLink } from '@magic-apps/core';
+import { createLogger, redactUrl } from '@magic-apps/core/logger';
+
+const log = createLogger('ProtocolLinks');
+
 export const MAGIMAIL_PROTOCOL = 'magimail';
+
+/** Gmail's own scheme, which its iOS app declares and which a shared link carries. */
+export const GOOGLE_GMAIL_PROTOCOL = 'googlegmail';
+
+/**
+ * An incoming link as the `magimail://` link that opens the same thing.
+ *
+ * A `googlegmail://` link is converted to our own route, and every other URL passes through.
+ * Invalid links are dropped.
+ */
+export function incomingLink(rawUrl: string): string {
+  const mapped = googleSchemeDeepLink(rawUrl);
+  if (mapped?.scheme === MAGIMAIL_PROTOCOL) return mapped.deepLink;
+  if (!mapped && rawUrl.startsWith(`${GOOGLE_GMAIL_PROTOCOL}://`)) {
+    log.warn(`Dropping a googlegmail link with no matching route: ${redactUrl(rawUrl)}`);
+  }
+  return rawUrl;
+}
+
+/** Whether an argv entry is a link this app answers, on either of its schemes. */
+export function isIncomingLinkArg(arg: string): boolean {
+  return (
+    arg.startsWith(`${MAGIMAIL_PROTOCOL}://`) ||
+    arg.startsWith(`${GOOGLE_GMAIL_PROTOCOL}://`) ||
+    arg.startsWith('mailto:')
+  );
+}
+
+/**
+ * Whether a compose link carries anything the draft would be built from.
+ *
+ * `to`, `cc`, `bcc`, `su`/`subject` and `body` are the fields Gmail's compose form takes. The rest
+ * of a link's query, `account` and `popout` included, is not a field.
+ */
+export function composeLinkHasFields(searchParams: URLSearchParams): boolean {
+  return ['to', 'cc', 'bcc', 'su', 'subject', 'body'].some((key) => {
+    const value = searchParams.get(key);
+    return Boolean(value && value.trim());
+  });
+}
+
+/**
+ * Whether a compose link opens its own window, and whether it overruled `popout` to do so.
+ *
+ * In-window compose is Gmail's own box and opens empty, so only the pop-out can be handed fields;
+ * a link carrying them composes there whatever `popout` says. A blank compose follows the flag,
+ * defaulting to the account's view.
+ *
+ * Pure so the rule is testable: it lives in the dispatch, which a suite cannot import.
+ */
+export function composePopoutPlan(searchParams: URLSearchParams): {
+  popout: boolean;
+  overrodeAccountView: boolean;
+} {
+  const carriesFields = composeLinkHasFields(searchParams);
+  // Only an explicit `popout=0` is overruled. An omitted value is not a request for the account
+  // view, so a link that never mentioned `popout` has nothing to overrule.
+  const askedForPopout = searchParams.get('popout') === '1';
+  const askedForAccountView = searchParams.get('popout') === '0';
+  return {
+    popout: carriesFields || askedForPopout,
+    overrodeAccountView: carriesFields && askedForAccountView,
+  };
+}
 
 /**
  * Reads `popout`: `1` means a window and `0` the account's view. Anything else is

@@ -80,8 +80,13 @@ import {
   startFocusFilterWatcher,
 } from './focus-filter-manager.js';
 import {
+  GOOGLE_CALENDAR_PROTOCOL,
+  accountForEid,
   accountIdFromLink,
+  createPopoutDefault,
+  incomingLink,
   isAllowedCalendarNavigationUrl,
+  isIncomingLinkArg,
   MAGICAL_PROTOCOL,
   normalizeFeedUrl,
   parseImportLink,
@@ -127,7 +132,11 @@ if (isDemoMode()) {
 // macOS delivers as `open-file` the moment the app starts.
 // Claimed here but reported below, once the logger exists: moving the claim
 // later would risk a launching link arriving before it is registered.
-const protocolClaimed = app.setAsDefaultProtocolClient(MAGICAL_PROTOCOL);
+// `googlecalendar:` is Google Calendar's own scheme, and the form a link shared from a
+// phone carries; claiming it is what makes that link land here rather than nowhere.
+const protocolClaimed = [MAGICAL_PROTOCOL, GOOGLE_CALENDAR_PROTOCOL]
+  .map((scheme) => ({ scheme, claimed: app.setAsDefaultProtocolClient(scheme) }))
+  .filter((claim) => !claim.claimed);
 watchForIcsFiles();
 try {
   const userData = resolveUserDataPath({
@@ -226,8 +235,8 @@ configureSecretFiles({
 
 // Without the scheme, every widget tap, notification click and deep link
 // stops reaching the app at once, and the report is "nothing happens".
-if (!protocolClaimed) {
-  log.error(`macOS refused the ${MAGICAL_PROTOCOL}: claim; deep links will not reach the app`);
+for (const { scheme } of protocolClaimed) {
+  log.error(`macOS refused the ${scheme}: claim; deep links will not reach the app`);
 }
 
 if (debugPort) {
@@ -267,16 +276,18 @@ app.on('open-url', (event, url) => {
   if (app.isReady() && calendarService) {
     void dispatchProtocolUrl(url);
   } else {
-    pendingProtocolUrl = url;
+    // Translated here, as the argv path below does: the cold launch reads this value with
+    // `accountIdFromLink`, which only understands our own scheme.
+    pendingProtocolUrl = incomingLink(url);
   }
 });
 
 app.on('second-instance', (_event, argv) => {
   log.info('Second instance launched; focusing main window');
-  const protocolUrl = argv.find((a) => /^(magical|webcal|ical):\/\//i.test(a));
+  const protocolUrl = argv.find(isIncomingLinkArg);
   if (protocolUrl && calendarService) {
     log.info('second-instance URL:', redactUrl(protocolUrl));
-    void dispatchProtocolUrl(protocolUrl);
+    void dispatchProtocolUrl(incomingLink(protocolUrl));
   }
   if (!mainWindow) createWindow();
   else {
@@ -917,16 +928,19 @@ function handleSettingsEvent(method: string, params: Record<string, unknown>): v
  * Routes a `magical://` link to the appropriate handler (search, widgets, or events/dates).
  */
 async function dispatchProtocolUrl(rawUrl: string): Promise<void> {
+  // A link on Google Calendar's own scheme is read as the route that opens the same thing,
+  // so nothing below has to know which scheme it arrived on.
+  const url = incomingLink(rawUrl);
   try {
-    const parsed = new URL(rawUrl);
+    const parsed = new URL(url);
     if (parsed.protocol === 'webcal:' || parsed.protocol === 'ical:') {
-      await handleWebcalSubscription(rawUrl);
+      await handleWebcalSubscription(url);
       return;
     }
     if (parsed.protocol !== `${MAGICAL_PROTOCOL}:`) return;
 
     if (parsed.hostname === 'subscribe' || parsed.hostname === 'webcal') {
-      const sub = parseSubscriptionLink(rawUrl);
+      const sub = parseSubscriptionLink(url);
       if (sub) {
         await handleWebcalSubscription(sub.feedUrl, sub.accountId);
         return;
@@ -934,7 +948,7 @@ async function dispatchProtocolUrl(rawUrl: string): Promise<void> {
     }
 
     if (parsed.hostname === 'import' || parsed.hostname === 'ics') {
-      const imp = parseImportLink(rawUrl);
+      const imp = parseImportLink(url);
       if (
         imp &&
         path.isAbsolute(imp.filePath) &&
@@ -956,10 +970,8 @@ async function dispatchProtocolUrl(rawUrl: string): Promise<void> {
       const templateUrl = eventTemplateUrl(parsed);
       const title = parsed.searchParams.get('text') || undefined;
       const popoutParam = parsed.searchParams.get('popout');
-      // A prefilled create has to load Google's form, so its default is the account's view;
-      // a blank one keeps the window a widget or the menu bar already asks for.
-      const popout = parsePopout(popoutParam, false);
-      if (popoutParam !== null && !popout.recognised) {
+      const popout = createPopoutDefault(popoutParam);
+      if (popoutParam !== null && !parsePopout(popoutParam, true).recognised) {
         log.warn(`Ignoring unknown popout value on ${parsed.hostname}: ${popoutParam}`);
       }
       void handleNewEvent(
@@ -967,7 +979,7 @@ async function dispatchProtocolUrl(rawUrl: string): Promise<void> {
         true,
         templateUrl ?? undefined,
         title,
-        popout.value,
+        popout,
       );
       return;
     }
@@ -1000,6 +1012,19 @@ async function dispatchProtocolUrl(rawUrl: string): Promise<void> {
           ? findAccountByIdOrEmail(manager.getAccounts(), targetAccountParam)
           : undefined;
 
+      // A link that names no account still names one: the second half of an `eid` is the
+      // calendar the event sits on, and a `googlecalendar://event` link from a phone
+      // carries that instead of an `account`, along with the `ctok` it was made in.
+      const eid = parsed.searchParams.get('eid');
+      if (!targetAccount && manager && eid) {
+        targetAccount = accountForEid(
+          eid,
+          manager.getAccounts(),
+          manager.getActiveAccountId(),
+          parsed.searchParams.get('ctok') || undefined,
+        );
+      }
+
       if (!targetAccount && manager) {
         const accts = manager.getAccounts();
         if (accts.length > 1) {
@@ -1027,8 +1052,8 @@ async function dispatchProtocolUrl(rawUrl: string): Promise<void> {
     // If URL parsing fails, let handleWidgetLink / calendarService attempt or log warning
   }
 
-  if (handleWidgetLink(rawUrl)) return;
-  calendarService?.openDeepLink(rawUrl);
+  if (handleWidgetLink(url)) return;
+  calendarService?.openDeepLink(url);
 }
 
 /**
@@ -1063,7 +1088,7 @@ async function handleNewEvent(
   external = false,
   templateUrl?: string,
   eventTitle?: string,
-  popout = !templateUrl,
+  popout = true,
 ): Promise<void> {
   // The menu bar and the widget have no window behind them, and the accounts come from one.
   if (!accounts) createWindow();
@@ -1876,8 +1901,8 @@ app.whenReady().then(async () => {
   // A cold launch can carry a magical:// link. It is read before the window exists
   // because the manager's constructor is what builds and loads an account's view, so
   // the account the link names has to be chosen first.
-  const startupUrl =
-    pendingProtocolUrl ?? process.argv.find((a) => /^(magical|webcal|ical):\/\//i.test(a)) ?? null;
+  const argvUrl = process.argv.find(isIncomingLinkArg);
+  const startupUrl = pendingProtocolUrl ?? (argvUrl ? incomingLink(argvUrl) : null);
   const startupAccountId = startupUrl ? accountIdFromLink(startupUrl) : undefined;
   if (startupUrl) {
     log.info(

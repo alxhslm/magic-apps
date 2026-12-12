@@ -5,15 +5,38 @@ description: Using the magical:// URL scheme with Apple Shortcuts, Raycast, Alfr
 
 Magical registers the native macOS `magical://` URL scheme, allowing you to trigger navigation, open the new event composer, search events, or RSVP to meetings from Apple Shortcuts, Raycast, Alfred, or terminal scripts.
 
-## Supported Actions & Parameters
+:::tip[Links shared from a phone]
+`googlecalendar://` is the recommended scheme for most users. It is the one Google Calendar for iOS declares, so a link on it opens on a phone and on the Mac. For an RSVP, an edit, a delete, a search or a feed subscription, use `magical://`.
+:::
+
+## Google Calendar links
+
+Magical supports the same `googlecalendar://` scheme used by the Google Calendar iOS app.
+
+| What it does             | `googlecalendar://` link                               |
+| :----------------------- | :----------------------------------------------------- |
+| Open a day               | `googlecalendar://r/day/2026/11/5`                     |
+| Open a week              | `googlecalendar://r/week/2026/11/5`                    |
+| Open a month             | `googlecalendar://r/month/2026/11`                     |
+| Open a year              | `googlecalendar://r/year/2026`                         |
+| Open the agenda          | `googlecalendar://r/agenda/2026/11/5`                  |
+| Open an event            | `googlecalendar://event?eid=<eid>`                     |
+| Create a prefilled event | `googlecalendar://render?action=TEMPLATE&text=&dates=` |
+| Open Magical             | `googlecalendar://`                                    |
+
+An `eid` is the event, and a link that carries one opens it whichever view the path names. Without an `eid`, `day`, `week`, `month`, `year` and `agenda` open that day in that view. `account=<email>` is honoured, and any other parameter is ignored.
+
+## Magical links
+
+Magical also supports its own more powerful `magical://` scheme, which only works on the Mac. That makes it more useful for automation and power users.
 
 | URL Pattern           | Parameters                                                  | Description                                                                                                        |
 | :-------------------- | :---------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------- |
 | `magical://open`      | `account`                                                   | Brings the main Magical calendar window to the front.                                                              |
 | `magical://navigate`  | `url`, `account`                                            | Navigates the calendar view to a specific Google Calendar or Tasks URL.                                            |
-| `magical://create`    | `text`, `dates`, `details`, `location`, `account`, `popout` | Opens the new event in the account view, or in a window with `popout=1`; prefilled when fields are present.        |
+| `magical://create`    | `text`, `dates`, `details`, `location`, `account`, `popout` | Opens the new event in a window, or in the account view with `popout=0`; prefilled when fields are present.        |
 | `magical://tasks`     | `account`                                                   | Opens the full-screen Tasks view.                                                                                  |
-| `magical://date`      | `at`, `account`                                             | Navigates the calendar to a specific date (e.g. `2026-11-01`).                                                     |
+| `magical://date`      | `at`, `account`, `view`                                     | Navigates the calendar to a date, in the named view (default `day`).                                               |
 | `magical://search`    | `q` or `query`, `account`                                   | Searches events and meetings across your schedules.                                                                |
 | `magical://event`     | `eid`, `account`, `action`, `at`, `popout`                  | Focuses an event, opens its editor, or executes an RSVP action (`reveal`, `edit`, `yes`, `no`, `maybe`, `delete`). |
 | `magical://subscribe` | `url`, `account`                                            | Subscribes to an external `webcal://` or `ical://` calendar feed in the background.                                |
@@ -24,7 +47,7 @@ The `account` parameter accepts either an internal account identifier (such as `
 :::
 
 :::tip[Popped-out event editors]
-Use `popout=1` with `magical://create` or an `action=edit` event link to open the editor in its own window. Omitted or `popout=0` uses the account view.
+Use `popout=1` with `magical://create` or an `action=edit` event link to open the editor in its own window. A `create` link already defaults to a window, so `popout=0` is what asks for the account view.
 :::
 
 :::tip[Headless background RSVPs]

@@ -13,7 +13,7 @@ account is restored. See
 | Route                 | Parameters                                                  | Action performed                                                           |
 | :-------------------- | :---------------------------------------------------------- | :------------------------------------------------------------------------- |
 | `magical://event`     | `account`, `eid`, `at`, `action`, `popout`                  | Reveals the event in the calendar or executes an action.                   |
-| `magical://date`      | `account`, `at`                                             | Opens Google Calendar on the specified date.                               |
+| `magical://date`      | `account`, `at`, `view`                                     | Opens Google Calendar on the specified date, in the named view.            |
 | `magical://search`    | `q`, `query`, `account`                                     | Runs calendar search query or focuses search in target view.               |
 | `magical://create`    | `account`, `text`, `dates`, `details`, `location`, `popout` | Opens the new event editor in a window, prefilled when fields are present. |
 | `magical://tasks`     | `account`                                                   | Opens the full-screen Tasks view.                                          |
@@ -67,9 +67,15 @@ Used when an event has no resolvable `eid` or when navigating directly to a cale
 
 ```text
 magical://date?account=work-account&at=2026-10-12
+magical://date?account=work-account&at=2026-10-12&view=week
 ```
 
 Opens the calendar view on that day. Date links take only `action=reveal`.
+
+**`view`** is the timeframe to open: `day` (the default), `week`, `month`, `year` or `agenda`. Year
+and agenda carry no day in their route, so `view=year` opens the year and `view=agenda` the month.
+Any other value is ignored and the day is opened. This is what `googlecalendar://r/week/…` becomes,
+so a link a phone shares opens the same week here.
 
 ### Search (`magical://search`)
 
@@ -87,11 +93,50 @@ magical://search?q=dentist&account=personal-account
 
 Emitted by WidgetKit widgets, the menu bar popover and cross-app links:
 
-- **`magical://create`**: Opens the new event editor in the account's view and prompts for the account when there are several. With `text`, `dates`, `details`, `location` or `ctz` it loads Google's add-to-calendar form there instead, so the event arrives prefilled. **`popout`**: `1` opens the editor in a window; omitted or `0` uses the account view. For an existing event, `popout` follows the `edit` action under [Event routing](#event-routing-magicalevent).
+- **`magical://create`**: Opens the new event editor in a window and prompts for the account when there are several. With `text`, `dates`, `details`, `location` or `ctz` the event arrives prefilled. **`popout`**: omitted or `1` opens the editor in a window, and `0` uses the account view. A create link is for writing a new event rather than for looking at the account, so it opens a window unless the link asks otherwise. For an existing event, `popout` follows the `edit` action under [Event routing](#event-routing-magicalevent).
 - **`magical://tasks`**: Opens the full-screen Tasks route for the account.
 - **`magical://open`**: Raises and focuses the main window.
 - **`magical://subscribe`** (alias `magical://webcal`): Subscribes to an external feed URL (`url` parameter). Also claims incoming `webcal://` and `ical://` URLs, driving Google Calendar's **From URL** pane (`/settings/addbyurl`) in a background view without CDP.
 - **`magical://import`** (alias `magical://ics`): Imports a local `.ics` calendar file (`file` or `path` parameter, must be an absolute `.ics` path) into an account using Google Calendar's Import pane.
+
+## Google Calendar's scheme (`googlecalendar://`)
+
+Google Calendar for iOS declares `googlecalendar://`, and Magical claims it, so an event link shared
+from a phone opens here. Every route carries the event in `eid` and the date in the path, as the web
+form does.
+
+| Google Calendar's link                                 | Magical route                                                |
+| :----------------------------------------------------- | :----------------------------------------------------------- |
+| `googlecalendar://event?eid=<eid>`                     | `magical://event?eid=<eid>&action=reveal`                    |
+| `googlecalendar://r/day/<yyyy>/<m>/<d>`                | `magical://date?at=<yyyy>-<mm>-<dd>T00:00:00.000Z&view=day`  |
+| `googlecalendar://r/week/<yyyy>/<m>/<d>`               | `magical://date?at=<yyyy>-<mm>-<dd>T00:00:00.000Z&view=week` |
+| `googlecalendar://r/month/<yyyy>/<m>`                  | `magical://date?at=<yyyy>-<mm>-01T00:00:00.000Z&view=month`  |
+| `googlecalendar://r/year/<yyyy>`                       | `magical://date?at=<yyyy>-01-01T00:00:00.000Z&view=year`     |
+| `googlecalendar://r/agenda/<yyyy>/<m>`                 | `magical://date?at=<yyyy>-<mm>-01T00:00:00.000Z&view=agenda` |
+| `googlecalendar://render?action=TEMPLATE&text=&dates=` | `magical://create?action=TEMPLATE&text=&dates=`              |
+| `googlecalendar://`                                    | `magical://open`                                             |
+
+- An `eid` anywhere on the scheme opens that event and the path is ignored, which is what iOS does.
+- The view survives: a link naming `week` opens that week rather than its first day. Year and agenda
+  carry no day in their route, so their path stops at the year or the month.
+- `account` is honoured when a link carries one, though Google's own app ignores it on this scheme.
+- A route the app does not know drops the link rather than opening the calendar.
+  An event link names no account, so the account is read from the link itself:
+
+- **`ctok`**, when a link carries it, is base64url of the account's address, so
+  `YWxleEBleGFtcGxlLmNvbQ` is `alex@example.com`. It only chooses between the accounts that
+  hold the calendar the `eid` names. It is a query parameter anyone can write, so one naming
+  an account that does not hold the calendar is ignored rather than followed, and one naming
+  no account at all leaves the shared-calendar rule below to answer.
+- **The `eid`'s second field** is the calendar id with Google's own domains compacted to one
+  character: `gmail.com` becomes `m`, `group.calendar.google.com` becomes `g`,
+  `group.v.calendar.google.com` becomes `v`, and `import.calendar.google.com` becomes `i`. A custom
+  domain is spelled out whole, so a Workspace primary keeps its full address in the field. The field
+  is not a prefix of the calendar id: `alex@m` does not begin `alex@gmail.com`, and matching it as
+  one finds nothing.
+- The `eid` names a **calendar**, not an account. A calendar shared between two accounts carries the
+  same `eid` from either, so a link to one of those cannot choose between them and the active account
+  answers.
 
 ## Outbound links
 

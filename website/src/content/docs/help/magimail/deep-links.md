@@ -5,7 +5,25 @@ description: Using the magimail:// URL scheme with Apple Shortcuts, Raycast, Alf
 
 Magimail registers the native macOS `magimail://` URL scheme, allowing you to trigger navigation, compose drafts, search inboxes, and execute triage actions from Apple Shortcuts, Raycast, Alfred, Stream Deck buttons, terminal scripts, or custom web links.
 
-## Supported Actions & Parameters
+:::tip[Links shared from a phone]
+`googlegmail://` is the recommended scheme for most users. It is the one Gmail for iOS declares, so a link on it opens on a phone and on the Mac. For triage, search, labels or pop-outs, use `magimail://`.
+:::
+
+## Gmail links
+
+Magimail supports the same `googlegmail://` scheme used by the Gmail iOS app.
+
+| What it does        | `googlegmail://` link                             |
+| :------------------ | :------------------------------------------------ |
+| Open the inbox      | `googlegmail://`                                  |
+| Open a conversation | `googlegmail://conversation/?conversationID=<id>` |
+| Write an email      | `googlegmail:///co?to=&cc=&bcc=&subject=&body=`   |
+
+Every one of them takes `account=<email>` to name the account, and ignores any other parameter. A `googlegmail://` compose link that carries a field opens in its own window, because Gmail's in-window compose box cannot be filled from a link.
+
+## Magimail links
+
+Magimail also supports its own more powerful `magimail://` scheme, which only works on the Mac. That makes it more useful for automation and power users.
 
 | URL Pattern                  | Parameters                                           | Description                                                                                     |
 | :--------------------------- | :--------------------------------------------------- | :---------------------------------------------------------------------------------------------- |
@@ -14,7 +32,7 @@ Magimail registers the native macOS `magimail://` URL scheme, allowing you to tr
 | `magimail://sent`            | `account`                                            | Opens Sent. Also `drafts`, `starred`, `snoozed`, `spam`, `trash`, `all`, `important`.           |
 | `magimail://label/<name>`    | `account`                                            | Opens a custom label; nested labels keep their slashes (e.g. `label/Work/Projects`).            |
 | `magimail://category/<name>` | `account`                                            | Opens a Gmail category (e.g. `category/social`, `category/updates`).                            |
-| `magimail://compose`         | `to`, `cc`, `bcc`, `su`, `body`, `account`, `popout` | Opens compose pre-filled with recipients, subject, and body text; a window when `popout=1`.     |
+| `magimail://compose`         | `to`, `cc`, `bcc`, `su`, `body`, `account`, `popout` | Opens compose pre-filled; a link with fields always opens a window.                             |
 | `magimail://navigate`        | `url`, `account`                                     | Navigates the Gmail view to an arbitrary Gmail URL (or resolves calendar events to threads).    |
 | `magimail://share`           | `files` (repeated), `text`, `url`, `to`              | Opens a compose window with attached files staged from Finder or external scripts.              |
 | `magimail://search`          | `q` or `query`, `account`                            | Runs a search query directly in Gmail.                                                          |
@@ -25,7 +43,7 @@ The `account` parameter accepts either an internal account identifier (such as `
 :::
 
 :::tip[Opening a window from a link]
-Use `popout=1` to open a thread or compose in its own window. Omitted or `popout=0` uses the account view.
+Use `popout=1` to open a thread or compose in its own window. Omitted or `popout=0` uses the account view. The exception is a compose link carrying fields such as `to`, `subject` or `body`: those are only filled in the pop-out, so `popout=0` is ignored and the link opens a window.
 :::
 
 :::tip[Headless background triage]

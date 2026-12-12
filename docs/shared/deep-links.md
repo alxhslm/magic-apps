@@ -72,9 +72,44 @@ A triage that arrives with no window runs through `routeAcrossWindow`, `WindowRo
 ## App-specific schemes
 
 - **Magimail**: [`../magimail/deep-links.md`](../magimail/deep-links.md) records the `magimail://` routes
-  (`thread`, `inbox`, `search`, `compose`, `share`) and `mailto:` integration.
+  (`thread`, `inbox`, `search`, `compose`, `share`), the `googlegmail://` conversion, and `mailto:`
+  integration.
 - **Magical**: [`../magical/deep-links.md`](../magical/deep-links.md) records the `magical://` routes
-  (`event`, `date`, `search`, `create`, `open`, `subscribe`, `import`) along with `webcal://` and `ical://` feed subscriptions.
+  (`event`, `date`, `search`, `create`, `open`, `subscribe`, `import`), the `googlecalendar://`
+  conversion, and the `webcal://` and `ical://` feed subscriptions.
+
+## Google's own schemes
+
+Both apps claim the scheme Google's iOS app declares, `googlegmail://` in Magimail and
+`googlecalendar://` in Magical, so one link works on a phone and on the Mac. A link on those schemes
+opens the native app on iOS; nothing else on macOS answers them, so the claim is what makes the same
+link open our app here.
+
+A Google scheme carries navigation only: open a conversation, open a date, open an event, open a
+compose form. `magimail://` and `magical://` carry the rest, including triage, `popout`, search,
+`subscribe` and `import`, but only on the Mac. So reach for a Google scheme when the link has to work
+on a phone and on the Mac, and for the app's own scheme when it has to do more than open something.
+
+The claim is declared beside each app's own scheme in `electron-builder.json` and made with
+`setAsDefaultProtocolClient` at module load. `googleSchemeDeepLink` in `@magic-apps/core` converts
+the link onto the app's own route before anything else sees it, so the route tables in
+[`../magimail/deep-links.md`](../magimail/deep-links.md) and
+[`../magical/deep-links.md`](../magical/deep-links.md) remain the only routes either app parses.
+
+Conversion happens wherever a link can arrive, which is four places: the macOS `open-url` event, the
+argv of a second launch, the argv of the first launch, and `dispatchProtocolUrl`. It is idempotent, so
+a `magimail://` or `magical://` link passes through unchanged.
+
+A link on a Google scheme that names a route we do not know is dropped and logged, with nothing
+shown to the user. Dropping it is also what keeps the link from being loaded as an arbitrary URL
+inside a signed-in view.
+
+Google owns these shapes and can change them without telling us. The conversion lives in one
+function, so a link that stops working points at Google's page rather than at our routes.
+
+A link on either scheme clicked inside one of our apps leaves through `openExternalUrl` to the
+system handler. That handler is the same app, so the link arrives back as a `magimail://` or
+`magical://` one.
 
 ## Outbound links
 

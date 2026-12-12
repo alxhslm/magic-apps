@@ -1,9 +1,21 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+
+const { warnSpy } = vi.hoisted(() => ({ warnSpy: vi.fn() }));
+
+vi.mock('@magic-apps/core/logger', async () => {
+  const { makeLoggerStub } = await import('./native-stubs.js');
+  return makeLoggerStub({ logger: { warn: warnSpy } });
+});
+
 import {
+  accountForEid,
   accountIdFromLink,
   buildEventLink,
+  createPopoutDefault,
   decodeEid,
+  incomingLink,
   isAllowedCalendarNavigationUrl,
+  isIncomingLinkArg,
   normalizeFeedUrl,
   parseEventLink,
   parseImportLink,
@@ -200,6 +212,13 @@ describe('parseEventLink', () => {
     expect(parseEventLink('magical://date?account=a&at=nonsense')).toBeNull();
     expect(parseEventLink('rubbish')).toBeNull();
   });
+
+  it('exposes the account the link was made in', () => {
+    expect(parseEventLink('magical://event?eid=ABC&ctok=YWxleEBleGFtcGxlLmNvbQ')?.ctok).toBe(
+      'YWxleEBleGFtcGxlLmNvbQ',
+    );
+    expect(parseEventLink('magical://event?eid=ABC&ctok=')?.ctok).toBe(undefined);
+  });
 });
 
 describe('resolveToCalendarUrl', () => {
@@ -226,6 +245,43 @@ describe('resolveToCalendarUrl', () => {
     expect(
       resolveToCalendarUrl({ accountId: 'a', action: 'reveal', date: new Date(2026, 8, 15) }, 2),
     ).toContain('/calendar/u/2/r/');
+  });
+
+  it('opens the view the link asked for, not just its first day', () => {
+    // A `googlecalendar://r/week/…` link asks for that week. Its mode is the route's own, so
+    // the path is the same shape with a different timeframe.
+    const date = new Date(2026, 10, 5);
+    const at = (view: 'day' | 'week' | 'month') =>
+      resolveToCalendarUrl({ accountId: 'a', action: 'reveal', date, view });
+
+    expect(at('day')).toBe('https://calendar.google.com/calendar/u/0/r/day/2026/11/5');
+    expect(at('week')).toBe('https://calendar.google.com/calendar/u/0/r/week/2026/11/5');
+    expect(at('month')).toBe('https://calendar.google.com/calendar/u/0/r/month/2026/11/5');
+  });
+
+  it('stops the path where a view has no day of its own', () => {
+    // Year is a year and agenda a month; neither takes a day, so appending one is a route
+    // Google does not serve.
+    const date = new Date(2026, 10, 5);
+    expect(resolveToCalendarUrl({ accountId: 'a', action: 'reveal', date, view: 'year' })).toBe(
+      'https://calendar.google.com/calendar/u/0/r/year/2026',
+    );
+    expect(resolveToCalendarUrl({ accountId: 'a', action: 'reveal', date, view: 'agenda' })).toBe(
+      'https://calendar.google.com/calendar/u/0/r/agenda/2026/11',
+    );
+  });
+
+  it('reads a view off the link, and ignores one it does not serve', () => {
+    const parsed = parseEventLink(
+      'magical://date?account=a&at=2026-11-05T00%3A00%3A00.000Z&view=week',
+    );
+    expect(parsed).toMatchObject({ view: 'week' });
+
+    const unknown = parseEventLink(
+      'magical://date?account=a&at=2026-11-05T00%3A00%3A00.000Z&view=fortnight',
+    );
+    expect(unknown).not.toBeNull();
+    expect(unknown && 'view' in unknown ? unknown.view : undefined).toBeUndefined();
   });
 });
 
@@ -287,6 +343,21 @@ describe('parsePopout', () => {
   it('falls back and reports anything else', () => {
     expect(parsePopout('yes', false)).toEqual({ value: false, recognised: false });
     expect(parsePopout('', true)).toEqual({ value: true, recognised: false });
+  });
+});
+
+describe('createPopoutDefault', () => {
+  it('puts a create link in a window unless it asks for the account view', () => {
+    // A link asks for an event to be written rather than for the view to move, which is the
+    // same answer Magimail's compose link gives.
+    expect(createPopoutDefault(null)).toBe(true);
+    expect(createPopoutDefault('1')).toBe(true);
+    expect(createPopoutDefault('0')).toBe(false);
+  });
+
+  it('keeps the window when the value is not one it knows', () => {
+    expect(createPopoutDefault('maybe')).toBe(true);
+    expect(createPopoutDefault('')).toBe(true);
   });
 });
 
@@ -435,5 +506,180 @@ describe('parseImportLink', () => {
   it('returns null when no file or path is provided', () => {
     expect(parseImportLink('magical://import')).toBeNull();
     expect(parseImportLink('magical://date?at=2026-09-15')).toBeNull();
+  });
+});
+
+describe('incomingLink', () => {
+  it("reads Google Calendar's own scheme as the route that opens the same thing", () => {
+    expect(incomingLink('googlecalendar://event?eid=abc_20260101T090000Z')).toBe(
+      'magical://event?eid=abc_20260101T090000Z&action=reveal',
+    );
+    expect(incomingLink('googlecalendar://r/day/2026/11/5')).toBe(
+      'magical://date?at=2026-11-05T00%3A00%3A00.000Z&view=day',
+    );
+    expect(incomingLink('googlecalendar://r/week/2026/11/5')).toBe(
+      'magical://date?at=2026-11-05T00%3A00%3A00.000Z&view=week',
+    );
+  });
+
+  it('carries the account the link was made in onto the route', () => {
+    expect(incomingLink('googlecalendar://event?eid=abc&ctok=YWxleEBleGFtcGxlLmNvbQ')).toBe(
+      'magical://event?eid=abc&action=reveal&ctok=YWxleEBleGFtcGxlLmNvbQ',
+    );
+  });
+
+  it('leaves a link on any other scheme alone', () => {
+    expect(incomingLink('magical://event?eid=abc&action=reveal')).toBe(
+      'magical://event?eid=abc&action=reveal',
+    );
+    expect(incomingLink('googlegmail://conversation/?conversationID=thread-f:1')).toBe(
+      'googlegmail://conversation/?conversationID=thread-f:1',
+    );
+  });
+
+  it('logs a Calendar link that names no route we serve, and hands it back unchanged', () => {
+    warnSpy.mockClear();
+    const unknown = 'googlecalendar://settings?account=alex%40corp.com';
+    expect(incomingLink(unknown)).toBe(unknown);
+    expect(warnSpy).toHaveBeenCalledOnce();
+    expect(warnSpy.mock.calls[0][0]).toContain('googlecalendar');
+  });
+
+  it('does not log a magical link it was never asked to translate', () => {
+    warnSpy.mockClear();
+    incomingLink('magical://open');
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('isIncomingLinkArg', () => {
+  it('answers for every scheme the bundle claims', () => {
+    expect(isIncomingLinkArg('magical://event?eid=abc')).toBe(true);
+    expect(isIncomingLinkArg('googlecalendar://event?eid=abc')).toBe(true);
+    expect(isIncomingLinkArg('webcal://example.com/cal.ics')).toBe(true);
+    expect(isIncomingLinkArg('ical://example.com/cal.ics')).toBe(true);
+  });
+
+  it('leaves another app’s scheme and an ordinary argument alone', () => {
+    expect(isIncomingLinkArg('googlegmail://conversation/?conversationID=thread-f:1')).toBe(false);
+    expect(isIncomingLinkArg('--inspect=9229')).toBe(false);
+  });
+});
+
+describe('accountForEid', () => {
+  const accounts = [
+    {
+      id: 'work',
+      email: 'alex@example.com',
+      calendarIds: ['alex@example.com', 'en.uk#holiday@group.v.calendar.google.com'],
+      calendars: [
+        { id: 'alex@example.com' },
+        { id: 'abc123def456ghi789jkl@group.calendar.google.com' },
+        { id: 'feed9876543210abcdefg@import.calendar.google.com' },
+      ],
+    },
+    {
+      id: 'personal',
+      email: 'example.person@gmail.com',
+      calendarIds: ['example.person@gmail.com', 'en.uk#holiday@group.v.calendar.google.com'],
+      calendars: [
+        { id: 'example.person@gmail.com' },
+        { id: 'zzz999yyy888xxx777w@group.calendar.google.com' },
+      ],
+    },
+  ];
+  const eidFor = (calendarField: string): string =>
+    Buffer.from(`evt123_20261105T090000Z ${calendarField}`, 'utf8').toString('base64url');
+  const ctokFor = (address: string): string => Buffer.from(address, 'utf8').toString('base64url');
+
+  it("resolves an event on the account's own calendar", () => {
+    // A Gmail primary is compacted to `@m`; a Workspace primary keeps its whole address,
+    // because a custom domain has no compact form.
+    expect(accountForEid(eidFor('example.person@m'), accounts)?.id).toBe('personal');
+    expect(accountForEid(eidFor('alex@example.com'), accounts)?.id).toBe('work');
+  });
+
+  it('resolves an event on a secondary calendar the account owns', () => {
+    expect(accountForEid(eidFor('abc123def456ghi789jkl@g'), accounts)?.id).toBe('work');
+    expect(accountForEid(eidFor('zzz999yyy888xxx777w@g'), accounts)?.id).toBe('personal');
+    // An import calendar's domain compacts to `i` like the others.
+    expect(accountForEid(eidFor('feed9876543210abcdefg@i'), accounts)?.id).toBe('work');
+  });
+
+  it('uses the account on screen when a shared calendar is in more than one', () => {
+    // The same calendar in two accounts is one calendar, so either can open the event and
+    // the one on screen is the least surprising.
+    expect(accountForEid(eidFor('en.uk#holiday@v'), accounts, 'personal')?.id).toBe('personal');
+    expect(accountForEid(eidFor('en.uk#holiday@v'), accounts, 'work')?.id).toBe('work');
+  });
+
+  it('asks when a shared calendar is in no account that is on screen', () => {
+    expect(accountForEid(eidFor('en.uk#holiday@v'), accounts)).toBe(undefined);
+    expect(accountForEid(eidFor('en.uk#holiday@v'), accounts, 'third')).toBe(undefined);
+  });
+
+  it('lets a ctok choose between the accounts that hold the calendar', () => {
+    expect(
+      accountForEid(
+        eidFor('en.uk#holiday@v'),
+        accounts,
+        'work',
+        ctokFor('example.person@gmail.com'),
+      )?.id,
+    ).toBe('personal');
+    expect(
+      accountForEid(eidFor('en.uk#holiday@v'), accounts, 'personal', ctokFor('alex@example.com'))
+        ?.id,
+    ).toBe('work');
+  });
+
+  it('accepts a ctok that still carries its padding', () => {
+    const padded = Buffer.from('alex@example.com', 'utf8').toString('base64');
+    expect(padded.endsWith('=')).toBe(true);
+    expect(accountForEid(eidFor('en.uk#holiday@v'), accounts, 'personal', padded)?.id).toBe('work');
+  });
+
+  it('ignores a ctok naming an account that cannot open the event', () => {
+    // `ctok` is a query parameter anyone can write, so it chooses between the accounts that
+    // hold the calendar and never overrides them.
+    expect(
+      accountForEid(
+        eidFor('abc123def456ghi789jkl@g'),
+        accounts,
+        undefined,
+        ctokFor('example.person@gmail.com'),
+      )?.id,
+    ).toBe('work');
+    // One that names no account at all leaves the shared-calendar rule to answer.
+    expect(
+      accountForEid(
+        eidFor('en.uk#holiday@v'),
+        accounts,
+        'personal',
+        ctokFor('nobody@elsewhere.com'),
+      )?.id,
+    ).toBe('personal');
+    expect(accountForEid(eidFor('en.uk#holiday@v'), accounts, 'personal', 'not-a-ctok')?.id).toBe(
+      'personal',
+    );
+  });
+
+  it('falls back to the local part when the field names no compacted calendar', () => {
+    expect(accountForEid(eidFor('example.person@x'), accounts)?.id).toBe('personal');
+    expect(accountForEid(eidFor('zzz999yyy888xxx777w@x'), accounts)?.id).toBe('personal');
+  });
+
+  it('does not answer on a local part that two accounts share', () => {
+    const sameName = [
+      { id: 'work', email: 'alex@example.com' },
+      { id: 'personal', email: 'alex@personal.example' },
+    ];
+    expect(accountForEid(eidFor('alex@m'), sameName)).toBe(undefined);
+  });
+
+  it('resolves nothing for a calendar no account owns', () => {
+    expect(accountForEid(eidFor('colleague@elsewhere.com'), accounts)).toBe(undefined);
+    expect(accountForEid(eidFor(''), accounts)).toBe(undefined);
+    expect(accountForEid('not-an-eid', accounts)).toBe(undefined);
   });
 });

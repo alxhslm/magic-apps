@@ -58,7 +58,11 @@ async function composeShare(
     ? findAccountByIdOrEmail(accountsManager.getAccounts(), targetAccountId)
     : undefined;
 
+  // The account the pop-out composes from, resolved once here: a switch the manager deferred
+  // leaves the active account pointing somewhere else, so it cannot be re-read later.
+  let composeAccountId: string | undefined;
   if (target) {
+    composeAccountId = target.id;
     if (target.id !== accountsManager.getActiveAccountId()) {
       accountsManager.switchAccount(target.id);
     }
@@ -69,6 +73,7 @@ async function composeShare(
       uiString('dialog.composeAccount.shareDetail'),
     );
     if (!picked) return;
+    composeAccountId = picked;
   }
 
   const sharedText = parsed.searchParams.get('text') || '';
@@ -90,11 +95,14 @@ async function composeShare(
   const body = [sharedText, sharedUrl].filter(Boolean).join('\n\n');
 
   log.info('Triggering compose pop-out');
-  const composeWin = await accountsManager.triggerComposePopout({
-    to: to || undefined,
-    subject: subject || undefined,
-    body: body || undefined,
-  });
+  const composeWin = await accountsManager.triggerComposePopout(
+    {
+      to: to || undefined,
+      subject: subject || undefined,
+      body: body || undefined,
+    },
+    composeAccountId,
+  );
   if (!composeWin) {
     log.error('Failed to open compose pop-out');
     return;
