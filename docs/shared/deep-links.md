@@ -139,7 +139,7 @@ system handler. That handler is the same app, so the link arrives back as a `mag
 ## What a share hands out
 
 Both apps share Google's schemes by default, because the same link then opens on a phone and on the
-Mac. Our own schemes stay reachable from each app's File > Share menu, for local use and automation.
+Mac. The apps' own schemes stay reachable from each File > Share menu, for local use and automation.
 
 | App      | Share Link and Copy Link                       | Copy Web Link                         | Copy App Link                       |
 | :------- | :--------------------------------------------- | :------------------------------------ | :---------------------------------- |

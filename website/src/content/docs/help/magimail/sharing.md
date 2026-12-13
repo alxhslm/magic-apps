@@ -1,11 +1,15 @@
 ---
-title: Share Sheet Extension
-description: Composing emails and attaching files using the system macOS Share Sheet.
+title: Sharing
+description: Sending files and links into Magimail from the macOS Share Sheet, and email content out of it.
 ---
 
-Magimail ships with a native macOS Share Sheet extension, enabling you to draft emails and attach files from anywhere in the operating system without switching apps first.
+Magimail shares in both directions. The system Share Sheet hands files and links in from anywhere on
+the Mac, and **File → Share** sends the open thread out as a link or a PDF.
 
-## Sharing Files from Finder
+Magical has [the same outbound menu](/help/magical/sharing/) and no Share Sheet extension: nothing
+arrives into it from another app.
+
+## Sharing files from Finder
 
 To email documents, archives, or images directly from Finder:
 
@@ -16,7 +20,7 @@ To email documents, archives, or images directly from Finder:
 
 ![Sharing files to Magimail via the macOS system Share Sheet](/assets/shot-share.webp)
 
-## Sharing Web Links from Safari
+## Sharing web links from Safari
 
 When browsing in Safari or any other macOS browser:
 
@@ -24,7 +28,7 @@ When browsing in Safari or any other macOS browser:
 2. Select **Magimail**.
 3. Magimail creates a new draft pre-populated with the web page title in the subject line and the URL in the email body.
 
-## Sharing Content Out of Magimail
+## Sharing content out of Magimail
 
 You can also send email content out of Magimail into other apps:
 
