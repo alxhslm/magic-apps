@@ -5,9 +5,10 @@ import { RESOLVER_THREAD_ID_PROBE, THREAD_ID_PRELUDE } from '../src/thread-url.j
 /**
  * The resolver's page-side walk, run against a fake card.
  *
- * The probe is source text sent to the hidden window that loads a calendar source link. Nothing
- * else executes it, so a selector that stopped matching the card would pass every other test: the
- * callers only ever checked that a string had been handed to the page.
+ * `RESOLVER_THREAD_ID_PROBE` is source text the resolver window evaluates on a calendar-source
+ * card, whose address names the source link rather than the thread. It reads an attribute that
+ * names the thread, and falls back to a link on the card read as an address. These tests execute it
+ * in a page context, which is the only place it ever runs.
  */
 
 /** A card whose elements answer the attributes the probe asks for. */
@@ -44,8 +45,7 @@ describe('RESOLVER_THREAD_ID_PROBE', () => {
   });
 
   it('reads a permalink reference from a link on the card', () => {
-    // The case the inline script it replaced could not see: `[a-zA-Z0-9_-]` cannot match the
-    // colon in `permthid=thread-f:<decimal>`.
+    // A permalink's `permthid` holds `thread-f:<decimal>`, colon included.
     const card = fakeCard({
       hrefs: [
         'https://mail.google.com/mail/u/0/?view=pt&search=all&permthid=thread-f:1876779786492597973',
