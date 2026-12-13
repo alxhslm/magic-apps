@@ -187,25 +187,6 @@ export function magimailThreadLink(threadId: string, address?: string): string |
 }
 
 /**
- * The thread reference both outbound forms describe, from the two places it can be read.
- *
- * The page is preferred because Gmail draws the canonical `thread-f:<decimal>` heading for
- * every thread, while the hash keeps whichever spelling the route that opened it used. The
- * URL is the fallback for a page that cannot be asked, which is the case for a view mid
- * teardown.
- *
- * Shared so the two forms cannot describe different threads: the shared link converts this
- * to a number, and the app's own link passes it through.
- */
-export function resolveThreadRef(fromPage: string | null, fromUrl: string | null): string | null {
-  for (const candidate of [fromPage, fromUrl]) {
-    const ref = candidate?.trim();
-    if (ref && isGmailThreadId(ref)) return ref;
-  }
-  return null;
-}
-
-/**
  * The route and whatever follows it.
  *
  * The two iOS schemes disagree about where the route lives: `googlegmail://conversation/`

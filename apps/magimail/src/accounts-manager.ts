@@ -34,7 +34,6 @@ import {
   readAccountEmail,
   googleGmailConversationLink,
   magimailThreadLink,
-  resolveThreadRef,
 } from '@magic-apps/core';
 import { openExternalUrl } from './links.js';
 import { GMAIL_LOGIN_URL, type DomUnreadReport, type NotificationCategory } from './constants.js';
@@ -3441,10 +3440,15 @@ export class AccountsManager {
   /**
    * The thread reference both outbound forms describe.
    *
-   * One reader for both, so Copy Link and Copy App Link cannot name different threads.
+   * The page is preferred because its heading carries the canonical `thread-f:<decimal>`
+   * for every thread, while the hash keeps whichever spelling the route that opened it
+   * used. A legacy hex id converts to the number the shared form needs; an opaque
+   * `FMfcgz…` id does not, so without the page read those threads could only be shared as
+   * https. `thread-url.ts` reads the URL, and both forms go through here so they cannot
+   * name different threads.
    */
   private async sharedThreadRef(view: WebContentsView, viewUrl: string): Promise<string | null> {
-    return resolveThreadRef(await this.threadPermRef(view), this.extractThreadIdFromUrl(viewUrl));
+    return (await this.threadPermRef(view)) ?? this.extractThreadIdFromUrl(viewUrl);
   }
 
   /**

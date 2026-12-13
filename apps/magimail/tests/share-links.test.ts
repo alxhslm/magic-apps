@@ -73,13 +73,8 @@ function setPage(manager: AccountsManager, answer: unknown): void {
 }
 
 const THREAD_HASH = 'https://mail.google.com/mail/u/0/#inbox/18fa24b91ac051';
-/**
- * A thread URL in the form `isThreadUrl` accepts, so the fallbacks test the id chain rather
- * than the URL gate. `isThreadUrl` does not accept a `thread-f:` reference under a mailbox
- * name (`#inbox/thread-f:…`), which Gmail does emit; that is its own defect and not this
- * file's subject.
- */
-const THREAD_PERM_HASH = `https://mail.google.com/mail/u/0/?permthid=${encodeURIComponent(PERM_REF)}`;
+/** The permalink form Gmail lands on when a thread is opened from a copied link. */
+const THREAD_PERM_HASH = `https://mail.google.com/mail/u/0/#inbox/${PERM_REF}`;
 const THREAD_OPAQUE_HASH = 'https://mail.google.com/mail/u/0/#inbox/FMfcgzGxT123456789';
 
 describe('getShareableThreadLink', () => {
@@ -110,7 +105,7 @@ describe('getShareableThreadLink', () => {
   });
 
   it('falls back to the id in the URL when the page cannot be asked', () => {
-    // A view mid-teardown answers nothing; the hash still names the thread.
+    // A view mid-teardown answers nothing; the permalink hash names the thread whole.
     const manager = makeManager({ accountEmail: ADDRESS });
     setUrl(manager, THREAD_PERM_HASH);
     setPage(manager, null);

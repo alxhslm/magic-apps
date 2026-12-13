@@ -5,7 +5,6 @@ import {
   googleGmailConversationLink,
   googleSchemeDeepLink,
   magimailThreadLink,
-  resolveThreadRef,
   shortCalendarId,
 } from '../src/cross-app.js';
 
@@ -686,20 +685,128 @@ describe('magimailThreadLink', () => {
   });
 });
 
-describe('resolveThreadRef', () => {
-  it('prefers the page, which carries the canonical reference for every thread', () => {
-    expect(resolveThreadRef('thread-f:1876779786492597973', '18fa24b91ac051')).toBe(
-      'thread-f:1876779786492597973',
+describe('shortCalendarId', () => {
+  it("compacts each of Google's own domains to the one character an eid uses", () => {
+    expect(shortCalendarId('example.person@gmail.com')).toBe('example.person@m');
+    expect(shortCalendarId('abc123@group.calendar.google.com')).toBe('abc123@g');
+    expect(shortCalendarId('en.uk#holiday@group.v.calendar.google.com')).toBe('en.uk#holiday@v');
+    expect(shortCalendarId('feed1234@import.calendar.google.com')).toBe('feed1234@i');
+  });
+
+  it('leaves a custom domain whole, so a Workspace primary keeps its address', () => {
+    expect(shortCalendarId('alex@example.com')).toBe('alex@example.com');
+  });
+
+  it('compares the domain without regard to case and keeps the local part verbatim', () => {
+    expect(shortCalendarId('Example.Person@GMAIL.com')).toBe('Example.Person@m');
+  });
+
+  it('leaves an id with no domain alone', () => {
+    expect(shortCalendarId('tasks')).toBe('tasks');
+  });
+});
+
+describe('googleCalendarEventLink', () => {
+  it('builds the link a phone opens the same event with', () => {
+    expect(googleCalendarEventLink('abc123')).toBe('googlecalendar://event?eid=abc123');
+  });
+
+  it('encodes the padding an eid keeps', () => {
+    expect(googleCalendarEventLink('a+b/c==')).toBe('googlecalendar://event?eid=a%2Bb%2Fc%3D%3D');
+  });
+
+  it('round-trips through the inbound converter, so emit and parse cannot drift', () => {
+    const eid = Buffer.from('evt_20260915 me@work.com', 'utf8').toString('base64url');
+    const link = googleCalendarEventLink(eid);
+    expect(googleSchemeDeepLink(link as string)).toEqual({
+      scheme: 'magical',
+      deepLink: `magical://event?eid=${encodeURIComponent(eid)}&action=reveal`,
+    });
+  });
+
+  it('gives nothing for an id that names no event', () => {
+    expect(googleCalendarEventLink('')).toBeNull();
+    expect(googleCalendarEventLink('   ')).toBeNull();
+  });
+});
+
+describe('googleGmailConversationLink', () => {
+  it('builds the link Gmail for iOS opens the conversation with', () => {
+    expect(googleGmailConversationLink('thread-f:1876779786492597973', 'me@work.com')).toBe(
+      'googlegmail://conversation/?conversationID=thread-f:1876779786492597973&account=me%40work.com',
     );
   });
 
-  it('falls back to the URL when the page could not be asked', () => {
-    expect(resolveThreadRef(null, '18fa24b91ac051')).toBe('18fa24b91ac051');
-    expect(resolveThreadRef('  ', 'thread-f:123')).toBe('thread-f:123');
+  it('reads the thread number out of every form a view or its page offers', () => {
+    // The page's h2[data-thread-perm-id], a decimal the URL already carries, and the legacy
+    // hex id Gmail's Atom feed and older permalinks use.
+    expect(googleGmailConversationLink('thread-f:1876779786492597973')).toContain(
+      'conversationID=thread-f:1876779786492597973',
+    );
+    expect(googleGmailConversationLink('1876779786492597973')).toContain(
+      'conversationID=thread-f:1876779786492597973',
+    );
+    expect(googleGmailConversationLink('18fa24b91ac0f1')).toBe(
+      'googlegmail://conversation/?conversationID=thread-f:7030435072360689',
+    );
+    expect(googleGmailConversationLink('thread-a:1800000000000000')).toContain(
+      'conversationID=thread-f:1800000000000000',
+    );
   });
 
-  it('ignores anything that is not a thread id', () => {
-    expect(resolveThreadRef('nope', 'also-nope')).toBeNull();
-    expect(resolveThreadRef(null, null)).toBeNull();
+  it('reads a digit string as decimal, since that is the form Gmail permalinks use', () => {
+    // Hex and decimal overlap here and give different numbers, so one reading has to win.
+    // A hex id of any age carries a letter; a permalink's number does not.
+    expect(googleGmailConversationLink('182390192301')).toBe(
+      'googlegmail://conversation/?conversationID=thread-f:182390192301',
+    );
+  });
+
+  it('leaves the account out when there is no address to name', () => {
+    expect(googleGmailConversationLink('thread-f:123456789012345')).toBe(
+      'googlegmail://conversation/?conversationID=thread-f:123456789012345',
+    );
+    expect(googleGmailConversationLink('thread-f:123456789012345', '  ')).toBe(
+      'googlegmail://conversation/?conversationID=thread-f:123456789012345',
+    );
+  });
+
+  it('gives nothing for an id that names no number, so the caller can fall back', () => {
+    // Gmail's newer opaque conversation ids are a name for the thread, not a number, and
+    // iOS cannot be handed one.
+    expect(googleGmailConversationLink('FMfcgzGxT123456789', 'me@work.com')).toBeNull();
+    expect(googleGmailConversationLink('')).toBeNull();
+    expect(googleGmailConversationLink('not-a-thread')).toBeNull();
+  });
+
+  it('round-trips through the inbound converter with the thread and account intact', () => {
+    const link = googleGmailConversationLink('thread-f:1876779786492597973', 'me@work.com');
+    expect(googleSchemeDeepLink(link as string)).toEqual({
+      scheme: 'magimail',
+      deepLink: 'magimail://thread/thread-f:1876779786492597973?account=me%40work.com',
+    });
+  });
+});
+
+describe('magimailThreadLink', () => {
+  it('builds the link that opens the thread in Magimail', () => {
+    expect(magimailThreadLink('thread-f:1876779786492597973', 'me@work.com')).toBe(
+      'magimail://thread/thread-f:1876779786492597973?account=me%40work.com',
+    );
+  });
+
+  it('passes an opaque id through, which the shared form cannot use', () => {
+    // Magimail turns the id into Gmail's own route, which understands every spelling, so
+    // its own link is not narrowed the way the form iOS opens has to be.
+    expect(magimailThreadLink('FMfcgzGxT123456789')).toBe('magimail://thread/FMfcgzGxT123456789');
+  });
+
+  it('leaves the account out when there is no address to name', () => {
+    expect(magimailThreadLink('thread-f:123', '  ')).toBe('magimail://thread/thread-f:123');
+  });
+
+  it('gives nothing for an id that is not a thread', () => {
+    expect(magimailThreadLink('')).toBeNull();
+    expect(magimailThreadLink('not-a-thread')).toBeNull();
   });
 });
