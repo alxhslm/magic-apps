@@ -170,11 +170,9 @@ and a page of a list are not threads (`#inbox`, `#inbox/p2`), and under a label 
 only the last segment can be the id, since the query is made of segments too. A permalink reference
 comes over whole, because that is the id Gmail's own routes accept.
 
-A page cannot import the module, so the rule reaches the resolver window as `THREAD_ID_PRELUDE`:
-`isThreadId` and `threadIdFromUrl` serialised into the page, with the reference pattern interpolated
-once rather than repeated. The prelude has its own test, which runs it in a page context and reads a
-`permthid` holding a colon from it. `thread-actions/sync-driver.ts` takes the reference pattern from
-`isThreadReference` for the `/sync/` write it builds.
+The resolver window reads a card rather than a page, so it carries the rule into the page instead of
+importing it. That copy is the only one that can drift from this one, so it is tested against a
+card whose link spells the reference in full.
 
 ## Routing an account's view to a thread
 
