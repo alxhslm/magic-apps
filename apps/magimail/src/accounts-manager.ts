@@ -73,6 +73,7 @@ import { type ComposeFields, populateComposeFields } from './compose-fields.js';
 import { DOM_ACTION_MAP, domAction } from './dom-labels.js';
 import { createShareTempDir, removeShareTempDir, writeIntoShareTempDir } from './share-staging.js';
 import {
+  RESOLVER_THREAD_ID_PROBE,
   THREAD_ID_PRELUDE,
   extractThreadIdFromUrl,
   isThreadReference,
@@ -3144,32 +3145,7 @@ export class AccountsManager {
       }
     };
 
-    // The card carries the thread in its own markup; the resolver window's address names the
-    // source link, not the thread. Both loops are the page-side half of `thread-url.ts`.
-    const extractThreadIdBody = `
-      const attributes = [
-        'data-legacy-thread-id',
-        'data-thread-id',
-        'data-legacy-message-id',
-        'data-message-id',
-      ];
-      for (const attribute of attributes) {
-        for (const el of document.querySelectorAll('[' + attribute + ']')) {
-          const value = (el.getAttribute(attribute) || '').trim();
-          if (isThreadId(value)) return value;
-        }
-      }
-
-      // A link on the card, read as the address it is. A permalink's \`permthid\` holds
-      // \`thread-f:<decimal>\`, colon and all.
-      for (const a of document.querySelectorAll('a[href]')) {
-        const id = threadIdFromUrl(a.href);
-        if (id) return id;
-      }
-
-      return null;
-    `;
-    const extractThreadIdProbe = `(() => {${extractThreadIdBody}})`;
+    const extractThreadIdProbe = RESOLVER_THREAD_ID_PROBE;
 
     const extractThreadIdFromPage = async (waitForDom = false): Promise<string | null> => {
       if (!resolverWin) return null;

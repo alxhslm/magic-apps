@@ -139,3 +139,36 @@ var { isThreadId, threadIdFromUrl } = (() => {
   return (window.__magicThreadIds = { isThreadId, threadIdFromUrl });
 })();
 `;
+
+/**
+ * What the resolver reads out of a calendar-source card, as source the page can evaluate.
+ *
+ * The card carries the thread in its own markup, and the resolver window's address names the
+ * source link rather than the thread, so an id has to be found in the document. The attributes
+ * come first because they name the thread outright; a link on the card is the fallback, read as
+ * the address it is, so a permalink's `permthid` is understood colon and all.
+ *
+ * Exported so a test runs it against a fake document. A selector that stopped matching is
+ * otherwise invisible: every caller only ever checked that a string was sent to the page.
+ */
+export const RESOLVER_THREAD_ID_PROBE = `(() => {
+  const attributes = [
+    'data-legacy-thread-id',
+    'data-thread-id',
+    'data-legacy-message-id',
+    'data-message-id',
+  ];
+  for (const attribute of attributes) {
+    for (const el of document.querySelectorAll('[' + attribute + ']')) {
+      const value = (el.getAttribute(attribute) || '').trim();
+      if (isThreadId(value)) return value;
+    }
+  }
+
+  for (const a of document.querySelectorAll('a[href]')) {
+    const id = threadIdFromUrl(a.href);
+    if (id) return id;
+  }
+
+  return null;
+})()`;

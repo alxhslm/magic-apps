@@ -169,10 +169,11 @@ resolver and an open need so they can route to it. The two share one id rule but
 a print view of a thread carries no id in its address, so the first says yes where the second returns
 null. Both callers of the second handle that null, the resolver by falling back to reading the card.
 
-Gmail spells a thread's permalink as `thread-f:<decimal>`. The number is the id; the tag says what it
-is, `thread-f:` for a thread in full form and `msg-f:` for one message in it. The function returns the
-id with its tag, so a link naming a single message still names that message rather than the thread
-around it.
+Gmail spells a thread's permalink as `thread-f:<decimal>`. The number is the id and the letter is the
+form: `f` for full, `a` for the account form Gmail uses for some ids (`thread-a:r-7561979775658404696`).
+A message carries the same letter with `msg-` instead, `msg-f:` being one message in a thread. The
+function returns the id with its tag, so a link naming a single message still names that message
+rather than the thread around it.
 
 Gmail creates calendar events of its own from messages it recognises, such as a flight or a booking
 confirmation, and those events link back to the message. The link opens a card view holding that one
