@@ -1182,36 +1182,25 @@ export class CalendarService {
   private pendingRange: { start: Date; end: Date } | null = null;
   private activeFetchPromise: Promise<void> | null = null;
   /**
-   * The span of dates the account view is drawing, so a poll that finds something changed can
-   * re-read it rather than leaving the month on screen as old as when the user arrived.
+   * The last range a surface asked to see, so a poll can re-read it.
    *
-   * Null until a view has reported one, and cleared when the window closes: a range nobody is
-   * looking at has no claim on the network.
+   * One range rather than a set. It is what is in front of the user, and a surface that moves away
+   * replaces it; coming back costs one range's read, and `loadedDays` decides whether even that is a
+   * request. Growth is bounded by `pruneEventCache`, not by this field.
    */
   private viewedRange: { start: Date; end: Date } | null = null;
 
   /**
-   * Records the days the account view is drawing, so a poll can re-read them.
-   *
-   * Returns with nothing recorded when either date does not parse, which is the sane reading of a
-   * malformed report from the page: the last good range stands rather than being replaced by one
-   * that would be dropped by `ensureRange` anyway.
-   */
-  public setViewedRange(rangeStartISO: string, rangeEndISO: string): void {
-    const range = localDayRange(rangeStartISO, rangeEndISO);
-    if (range) this.viewedRange = range;
-  }
-
-  /**
    * Reads the days the account view is drawing, and keeps them for the polls that follow.
    *
+   * The account view reports calendar dates rather than instants, so they are widened to whole
+   * local days here; every other surface asks in instants and is recorded by `ensureRange` itself.
    * The read is what makes an event on screen one the cache knows, which is what carries its
-   * decoded fields and its kind; the record is what lets a later poll notice the month has aged
-   * or changed under the user.
+   * decoded fields and its kind. The record is what lets a later poll notice the range has aged or
+   * changed under the user.
    */
   public async showRange(rangeStartISO: string, rangeEndISO: string): Promise<void> {
-    this.setViewedRange(rangeStartISO, rangeEndISO);
-    const drawn = this.viewedRange;
+    const drawn = localDayRange(rangeStartISO, rangeEndISO);
     if (!drawn) return;
     await this.ensureRange(drawn.start, drawn.end);
   }
@@ -1222,12 +1211,12 @@ export class CalendarService {
   }
 
   /**
-   * Re-reads the days the account view is drawing, if their ledger entry has aged.
+   * Re-reads the range a surface last asked to see, if its days have aged.
    *
-   * Called after a poll that was told something changed, and on focus. `ensureRange` reads only
-   * what `loadedDays` says is missing or older than `LOADED_TTL_MS`, so the usual outcome is no
-   * request at all; the point is that a month left on screen picks up a meeting cancelled in the
-   * meantime, which nothing used to do.
+   * Called after a poll that read something, and on focus. `ensureRange` reads only what
+   * `loadedDays` says is missing or older than `LOADED_TTL_MS`, so the usual outcome is no request
+   * at all; the point is that a range left on screen picks up a meeting cancelled in the meantime,
+   * which nothing used to do.
    */
   private refreshViewedRange(): void {
     if (!this.viewedRange) return;
@@ -1247,6 +1236,13 @@ export class CalendarService {
     ) {
       return;
     }
+
+    // Every surface that shows a range comes through here, so this is where the range worth
+    // refreshing is recorded: the account view, the menu bar agenda and the companion sidebar all
+    // unify on one field, and the poll keeps whichever was last in front of the user current.
+    // Recorded before the early returns, because a range inside the baseline is still what the
+    // user is looking at; it simply needs no fetch of its own.
+    this.viewedRange = { start: requestedStart, end: requestedEnd };
 
     const missing = this.missingRangesFor(requestedStart, requestedEnd);
     // Wholly inside the baseline, or already loaded from an earlier page: the poll or that

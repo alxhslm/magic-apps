@@ -1682,6 +1682,33 @@ describe('the polled window', () => {
     expect(polledRanges.length).toBeGreaterThan(afterPage + 1);
   });
 
+  it('keeps a range the tray or sidebar paged to current, not only the account view', async () => {
+    const magical = service();
+    magical.pollNow();
+    await flush();
+
+    // Both of those ask in instants through `ensureRange`, never through `showRange`. Recording the
+    // range there is what unifies the three surfaces, so the tray's page is what the poll keeps
+    // current afterwards.
+    const pageStart = new Date('2030-03-01T00:00:00');
+    const pageEnd = new Date('2030-06-30T23:59:59');
+    await magical.ensureRange(pageStart, pageEnd);
+    const afterPage = polledRanges.length;
+
+    const realNow = Date.now.bind(Date);
+    const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => realNow() + 6 * 60 * 1000);
+    pollerEvents.set('google:a', []);
+    magical.pollNow();
+    await flush();
+    nowSpy.mockRestore();
+    magical.stop();
+
+    expect(polledRanges.length).toBeGreaterThan(afterPage + 1);
+    const reread = polledRanges[polledRanges.length - 1];
+    expect(reread.start.getTime()).toBe(pageStart.getTime());
+    expect(reread.end.getTime()).toBe(pageEnd.getTime());
+  });
+
   it('stops re-reading the month once the view is gone', async () => {
     const magical = service();
     magical.pollNow();

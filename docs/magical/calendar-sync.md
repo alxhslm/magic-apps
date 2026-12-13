@@ -189,12 +189,14 @@ fault no reconnection will fix.
   details from, and Schedule's continuous scroll is the sidebar's own behaviour.
 - **Paging**: paging the agenda or the mini-month past either edge calls `ensureRange` with 60 days
   either side of the date paged to, and only the part outside the window that the account has not
-  already loaded is fetched; the poll keeps reading the baseline. Paging to March is a request to
-  see March, not a standing order to re-read it every five minutes, so a second page to a month
-  read within the last five minutes reads nothing and is answered from the cache, while one whose
-  ledger entry has aged is read again. The loaded-day ledger below is what
-  decides that, and it is consulted per account: one account having fetched a month does not stop
-  another from being asked for it, because a read is authoritative only over the range it covered.
+  already loaded is fetched; the poll keeps reading the baseline. A second page to a month read
+  within the last five minutes reads nothing and is answered from the cache, while one whose ledger
+  entry has aged is read again, and that range then becomes the one the poll keeps current, because
+  `ensureRange` records it. Paging to March is a request to see March, not a standing order to
+  re-read it every five minutes; what it does buy is that March stays current while it is the last
+  thing you asked to see. The loaded-day ledger below is what decides that, and it is consulted per
+  account: one account having fetched a month does not stop another from being asked for it, because
+  a read is authoritative only over the range it covered.
   Rapid paging buffers the latest requested range in a trailing slot rather than queueing every
   intermediate month or dropping requests: once the in-flight read completes, it fetches the
   destination month directly. A range wider than the window is read as one piece beyond each edge,
@@ -227,13 +229,16 @@ fault no reconnection will fix.
 - **Background keep-alive**: every 5 minutes on mains, 15 on battery. A calendar changes far less
   often than a mailbox, so both are longer than Magimail's equivalents.
 - **Window focus**: re-polls when the user returns to the window, rate-limited to once a minute so
-  switching between apps is not one request per switch. The same path re-reads the days the account
-  view is drawing, which is how a month left on screen picks up a meeting cancelled in the meantime;
-  the ledger makes it free unless that month has not been read for `LOADED_TTL_MS`. The range is
-  remembered from the view's own report and cleared when the window closes, so nothing re-reads a
-  view nobody is looking at.
-- **A mutation poll also re-reads the drawn range**, for the same reason: a change made in Google
+  switching between apps is not one request per switch. The same path re-reads the last range a
+  surface asked to see, which is how a range left on screen picks up a meeting cancelled in the
+  meantime; the ledger makes it free unless its days have not been read for `LOADED_TTL_MS`.
+- **A mutation poll also re-reads that range**, for the same reason: a change made in Google
   Calendar's own UI is exactly the case where an event on screen has moved under the user.
+- **Which range that is comes from `ensureRange` itself**, so the three surfaces unify on one field
+  rather than the account view owning a special case. A tray page and a sidebar page are recorded by
+  the call they already make, and the account view is recorded through `showRange`. The range is
+  cleared when the window closes, and growth is bounded by `pruneEventCache` rather than by anything
+  here: a range read once and never returned to ages out of the ledger like any other.
 - **System wake**: re-fetches immediately on `powerMonitor.on('resume')`, and polling stops while
   suspended.
 - **Backoff**: a round in which every account failed doubles the interval, capped at an hour. One
