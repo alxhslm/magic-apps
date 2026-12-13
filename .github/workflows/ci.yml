@@ -198,7 +198,7 @@ jobs:
       # dependencies into its own .build and they cannot share one.
       - name: Restore shared package build caches
         if: needs.changes.outputs.packages_swift == 'true' || github.event_name == 'workflow_dispatch'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             packages/swift-rpc/.build
@@ -237,7 +237,7 @@ jobs:
       # Before any build, so the key never hashes a .build. One cache per root
       # package; see the shared packages job.
       - name: Restore Swift and toolbar build caches
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             apps/magimail/swift/.build
@@ -249,7 +249,7 @@ jobs:
             swift-magimail-spm-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Restore extension build caches
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             apps/magimail/share-extension/.build
@@ -311,7 +311,7 @@ jobs:
 
       # As in the Magimail job; see its comments.
       - name: Restore Swift and toolbar build caches
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             apps/magical/swift/.build
@@ -323,7 +323,7 @@ jobs:
             swift-magical-spm-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Restore extension build caches
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             apps/magical/widgets/.build
