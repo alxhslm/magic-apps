@@ -83,19 +83,11 @@ export function visibleStartDate(dateKeys: Iterable<string | null | undefined>):
 }
 
 /**
- * The span of dates Calendar has drawn, which is what the view has to be able to show.
+ * The span of dates Calendar has drawn, read from the grid's cells.
  *
- * Both ends, rather than a count of cells a view mode implies, because the grid already says
- * exactly what it drew: a month fills its first and last weeks from the neighbouring months, a
- * Day or Week grid is the days it named, and a 4-Day view is 4. Reading the cells is also what
- * keeps a request equal to what is on screen when Google changes a view's shape.
- *
- * The result is the range a caller asks for and nothing more. A month's lead and trailing weeks
- * are part of what it draws, so they are part of what is read; a request is only ever the span on
- * screen, never one running from where the user came from.
- *
- * These are calendar dates with no zone; `localDayRange` turns them into the whole days a fetch
- * reads.
+ * Both ends rather than a count the view mode implies: a month fills its first and last weeks from
+ * the neighbouring months, and Google can change a view's shape. These are calendar dates with no
+ * zone; `localDayRange` turns them into the whole days a fetch reads.
  */
 export function visibleDateRange(
   dateKeys: Iterable<string | null | undefined>,
@@ -121,28 +113,19 @@ export function visibleDateRange(
 const WEEK_BASED_TIMEFRAMES = new Set(['week', 'customweek', 'month']);
 
 /**
- * The views whose drawn days are worth reading, so an event on screen is in the cache.
+ * The views whose drawn days are worth reading.
  *
- * A cache entry is what carries a decoded event's own fields, including the kind that decides
- * whether it is shareable at all, so a day drawn but never read shows an event whose details are
- * missing and whose link leads nowhere.
- *
- * Year and Schedule are deliberately absent. A Year grid draws 365 date cells, so reading one is
- * about 16 MiB an account for a glance at a shape. Schedule is a continuous feed whose reading is
- * the sidebar's own long-standing behaviour. Both keep exactly what they had.
+ * Year and Schedule are absent: see
+ * [`calendar-sync.md`'s What is read on demand](../../docs/magical/calendar-sync.md#what-is-read-on-demand).
  */
 const READ_RANGE_TIMEFRAMES = new Set(['day', 'week', 'month', 'customday', 'customweek']);
 
 /**
  * A whole local day range from two `YYYY-MM-DD` dates, both ends included.
  *
- * The grid names calendar dates and a fetch reads days, so a range built from them has to start at
- * local midnight and run to the last millisecond of the end day. Ending at its first millisecond
- * instead would be recorded by the loaded-day ledger as a partial read of that day, and the rest of
- * it asked for again.
- *
- * Local midnight is built from the parts rather than parsed from `Z`, so the machine's zone decides
- * how late the range runs and never which days it covers.
+ * Ending at the end day's first millisecond would be recorded by the loaded-day ledger as a partial
+ * read, and the rest of that day asked for again. Local midnight is built from the parts rather than
+ * parsed from `Z`, so the machine's zone decides how late the range runs, never which days it covers.
  */
 export function localDayRange(startISO: string, endISO: string): { start: Date; end: Date } | null {
   const start = new Date(`${startISO}T00:00:00`);

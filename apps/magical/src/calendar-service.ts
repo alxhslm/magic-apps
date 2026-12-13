@@ -1162,42 +1162,23 @@ export class CalendarService {
   }
 
   /**
-   * Fetches the part of a range the baseline window does not reach, for the agenda or the
-   * mini-month to show, and merges it into the cache.
+   * Reads the part of a range the baseline does not reach, and merges it into the cache.
    *
-   * One fetch, not a subscription: the cache keeps what came back and the recurring poll
-   * stays where it was. Nothing needs a month paged to re-read every five minutes, because the
-   * popover is `.transient` and dismisses the moment the user clicks away; reopening it
-   * sends `tray.popoverOpened`, which re-polls when the cache is stale.
-   *
-   * A page to a month the ledger already holds reads nothing and is answered from the cache; a
-   * request that overlaps loaded days reads only the days missing. `loadedDays` is consulted per
-   * account, so one account having fetched a month does not stop another from being asked for it.
-   *
-   * Concurrent requests buffer the latest range in a trailing slot rather than queueing every
-   * intermediate month or dropping requests: when the in-flight fetch finishes, it fetches
-   * the destination month directly.
+   * Only the days missing are read, so a range the ledger holds costs nothing. Concurrent requests
+   * buffer the latest in a trailing slot rather than queueing every intermediate one. The range
+   * asked for is also the one later polls keep current; see `calendar-sync.md`'s What is read on
+   * demand.
    */
   private isFetchingRange = false;
   private pendingRange: { start: Date; end: Date } | null = null;
   private activeFetchPromise: Promise<void> | null = null;
-  /**
-   * The last range a surface asked to see, so a poll can re-read it.
-   *
-   * One range rather than a set. It is what is in front of the user, and a surface that moves away
-   * replaces it; coming back costs one range's read, and `loadedDays` decides whether even that is a
-   * request. Growth is bounded by `pruneEventCache`, not by this field.
-   */
+  /** The range a surface last asked to see, which later polls keep current. */
   private viewedRange: { start: Date; end: Date } | null = null;
 
   /**
-   * Reads the days the account view is drawing, and keeps them for the polls that follow.
+   * Reads the days the account view draws, given as calendar dates.
    *
-   * The account view reports calendar dates rather than instants, so they are widened to whole
-   * local days here; every other surface asks in instants and is recorded by `ensureRange` itself.
-   * The read is what makes an event on screen one the cache knows, which is what carries its
-   * decoded fields and its kind. The record is what lets a later poll notice the range has aged or
-   * changed under the user.
+   * Every other surface asks in instants and goes straight to `ensureRange`.
    */
   public async showRange(rangeStartISO: string, rangeEndISO: string): Promise<void> {
     const drawn = localDayRange(rangeStartISO, rangeEndISO);
@@ -1211,12 +1192,9 @@ export class CalendarService {
   }
 
   /**
-   * Re-reads the range a surface last asked to see, if its days have aged.
+   * Re-reads the range in view after a poll that read something, and on focus.
    *
-   * Called after a poll that read something, and on focus. `ensureRange` reads only what
-   * `loadedDays` says is missing or older than `LOADED_TTL_MS`, so the usual outcome is no request
-   * at all; the point is that a range left on screen picks up a meeting cancelled in the meantime,
-   * which nothing used to do.
+   * Usually free: `ensureRange` skips days read inside `LOADED_TTL_MS`.
    */
   private refreshViewedRange(): void {
     if (!this.viewedRange) return;
@@ -1237,11 +1215,9 @@ export class CalendarService {
       return;
     }
 
-    // Every surface that shows a range comes through here, so this is where the range worth
-    // refreshing is recorded: the account view, the menu bar agenda and the companion sidebar all
-    // unify on one field, and the poll keeps whichever was last in front of the user current.
-    // Recorded before the early returns, because a range inside the baseline is still what the
-    // user is looking at; it simply needs no fetch of its own.
+    // All three surfaces come through here, so this is where the range worth refreshing is
+    // recorded. Before the early returns: a range inside the baseline needs no fetch but is still
+    // what the user is looking at.
     this.viewedRange = { start: requestedStart, end: requestedEnd };
 
     const missing = this.missingRangesFor(requestedStart, requestedEnd);
