@@ -204,19 +204,14 @@ function checkViewMode(): void {
   });
   dateStr = resolvedDate;
 
-  // The grid the sidebar is aligned to also gives the day Google starts its weeks on. It
-  // travels with the view mode because it is a property of what is on screen, and it is
-  // included in the dedupe so that changing Start of the week in Google's settings
-  // republishes even when the date on screen does not move.
   const firstWeekday = visibleWeekStartWeekday(timeframe, dateKeys);
 
-  // The days actually drawn, which is what the main process has to be able to show. Both
-  // ends rather than a span from where the user came from: a jump from this decade to the
-  // next asks for the month on screen, not for the four years between them.
+  // The days drawn, so the main process can widen its fetch window to them. Not a span from
+  // where the user came from: jumping four years ahead reports one month.
   const range = readsDrawnRange(timeframe) ? visibleDateRange(dateKeys) : null;
 
-  // `?? null` on both sides, so a view that reports no range compares equal to the last view that
-  // reported none. Comparing `undefined` against `null` would republish on every mutation.
+  // `?? null` on both sides: `undefined !== null`, so a view reporting no range would
+  // otherwise republish on every mutation.
   const rangeStart = range?.start ?? null;
   const rangeEnd = range?.end ?? null;
 

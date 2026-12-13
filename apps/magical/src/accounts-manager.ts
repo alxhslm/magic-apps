@@ -214,13 +214,7 @@ export class AccountsManager {
    * is on screen, and is absent in views whose grid cannot say which day a week starts on.
    */
   public onTimeframeChanged?: (timeframe: string, dateStr?: string, firstWeekday?: number) => void;
-  /**
-   * Fired when the account on screen draws a different span of dates, so that span can be read.
-   *
-   * Calendar dates, not instants: the view draws days and the reader fetches whole days. Only
-   * the views whose grid is worth reading report one; see `readsDrawnRange` in
-   * `calendar-visible-range.ts` for why Year and Schedule do not.
-   */
+  /** Fired when the account on screen draws a different span of calendar dates. */
   public onVisibleRangeChanged?: (rangeStart: string, rangeEnd: string) => void;
   /** Fired when the active account's 24-hour time grid scrolls, so the companion sidebar can follow in lockstep. */
   public onGridScroll?: (

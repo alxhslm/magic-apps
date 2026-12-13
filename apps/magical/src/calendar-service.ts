@@ -764,10 +764,7 @@ export class CalendarService {
    */
   public pollOnFocus(): void {
     if (Date.now() - this.lastPollAt < FOCUS_POLL_MIN_GAP_MS) return;
-    // The read starts alongside the poll rather than inside it. Queueing it behind a round that
-    // reads 90 days back and a year ahead would put a month on screen a second and a half after
-    // the user came back to it; `ensureRange` and `pollAll` write to the cache independently and
-    // each is authoritative over the range it read.
+    // Alongside the poll, not after it: the round takes about a second and a half.
     this.refreshViewedRange();
     this.pollNow();
   }
@@ -1161,41 +1158,24 @@ export class CalendarService {
     return { start, end };
   }
 
-  /**
-   * Reads the part of a range the baseline does not reach, and merges it into the cache.
-   *
-   * Only the days missing are read, so a range the ledger holds costs nothing. Concurrent requests
-   * buffer the latest in a trailing slot rather than queueing every intermediate one. The range
-   * asked for is also the one later polls keep current; see `calendar-sync.md`'s What is read on
-   * demand.
-   */
+  /** Reads the part of a range the baseline does not reach. */
   private isFetchingRange = false;
   private pendingRange: { start: Date; end: Date } | null = null;
   private activeFetchPromise: Promise<void> | null = null;
   /** The range a surface last asked to see, which later polls keep current. */
   private viewedRange: { start: Date; end: Date } | null = null;
 
-  /**
-   * Reads the days the account view draws, given as calendar dates.
-   *
-   * Every other surface asks in instants and goes straight to `ensureRange`.
-   */
+  /** Reads the days the account view draws, given as calendar dates. */
   public async showRange(rangeStartISO: string, rangeEndISO: string): Promise<void> {
     const drawn = localDayRange(rangeStartISO, rangeEndISO);
     if (!drawn) return;
     await this.ensureRange(drawn.start, drawn.end);
   }
 
-  /** Drops the drawn range, so a poll stops re-reading a view that is no longer on screen. */
   public clearViewedRange(): void {
     this.viewedRange = null;
   }
 
-  /**
-   * Re-reads the range in view after a poll that read something, and on focus.
-   *
-   * Usually free: `ensureRange` skips days read inside `LOADED_TTL_MS`.
-   */
   private refreshViewedRange(): void {
     if (!this.viewedRange) return;
     void this.ensureRange(this.viewedRange.start, this.viewedRange.end);
@@ -1204,8 +1184,7 @@ export class CalendarService {
   public async ensureRange(requestedStart: Date, requestedEnd: Date): Promise<void> {
     const startMs = requestedStart.getTime();
     const endMs = requestedEnd.getTime();
-    // Reject anything outside the 1900–2100 span, so a malformed request from the sidebar
-    // cannot ask Google for ten thousand years.
+    // Reject anything outside the 1900–2100 span.
     if (
       Number.isNaN(startMs) ||
       Number.isNaN(endMs) ||
@@ -1215,14 +1194,10 @@ export class CalendarService {
       return;
     }
 
-    // All three surfaces come through here, so this is where the range worth refreshing is
-    // recorded. Before the early returns: a range inside the baseline needs no fetch but is still
-    // what the user is looking at.
+    // Every surface comes through here, so this is the range a poll keeps current.
     this.viewedRange = { start: requestedStart, end: requestedEnd };
 
     const missing = this.missingRangesFor(requestedStart, requestedEnd);
-    // Wholly inside the baseline, or already loaded from an earlier page: the poll or that
-    // page has it and the cache is already current.
     if (missing.size === 0) return;
 
     if (this.isFetchingRange) {
