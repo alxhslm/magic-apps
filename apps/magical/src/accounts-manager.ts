@@ -36,7 +36,15 @@ import {
 import { layoutCalendarView, SIDEBAR_WIDTH } from './window-layout.js';
 import { uiString } from './strings.js';
 import { getCalendarCss, getCalendarSubframeCss, isCalendarSubframeUrl } from './calendar-css.js';
-import { decodeEid, isShareableEid, shareableEid, shareableEventLink } from './event-links.js';
+import {
+  buildEventLink,
+  decodeEid,
+  eventEid,
+  extractEid,
+  shareableEid,
+  shareableEventLink,
+  shareableWebEventLink,
+} from './event-links.js';
 import type { NormalizedCalendarEvent } from './calendar-decoder.js';
 import { showNativeSharingPicker } from './native-toolbar.js';
 import { isEditableEid, openEventEditWindow } from './event-edit-window.js';
@@ -495,6 +503,9 @@ export class AccountsManager {
     // between dates and views, changes the path without loading a document. `did-navigate`
     // covers a real load; this covers the in-page transition, which is the commoner one.
     view.webContents.on('did-navigate-in-page', (_event, url) => {
+      // The panel is the page's to report, through its own channel; this reads the event a
+      // route names. Calendar fires an in-page navigation when a panel *opens*, so anything
+      // that cleared the panel here would clear one already on screen.
       this.updateViewMode(account.id, url);
       if (account.id === this.activeAccountId) this.onHistoryChanged?.();
     });
@@ -1244,18 +1255,19 @@ export class AccountsManager {
   }
 
   /**
-   * The event in view on the account in the window, or undefined.
+   * The id of the entry in view, or undefined.
    *
-   * The editor wins over a panel, because a view cannot be showing both: opening the
-   * editor from a panel covers it, and the panel's report would otherwise outlive it.
+   * The editor wins over a panel, because a view cannot be showing both: opening the editor from
+   * a panel covers it, and the panel's report would otherwise outlive it.
    *
-   * Only an id a link can be built from counts. A task's chip and a working location's
-   * carry ids Google's `/calendar/event?eid=` route cannot open, so the surface that
-   * shares is told there is nothing to share rather than handed one that opens an error.
+   * Nothing is filtered by kind, because Google's event route opens a task and a working location
+   * as it opens an appointment. The Tasks tab is the one place with nothing to share: it draws
+   * task rows rather than the calendar grid, and a link from there would name an event the user
+   * cannot see.
    */
   public getSelectedEventId(): string | undefined {
-    const eid = this.eventFor(this.activeAccountId);
-    return eid && isShareableEid(eid) ? eid : undefined;
+    if (this.getViewMode(this.activeAccountId) === 'tasks') return undefined;
+    return this.eventFor(this.activeAccountId);
   }
 
   /**
@@ -1266,9 +1278,75 @@ export class AccountsManager {
    * `shareableEid` for what that changes.
    */
   public getSelectedEventLink(): string | undefined {
+    const eid = this.selectedEventEid();
+    return eid ? shareableEventLink(eid) : undefined;
+  }
+
+  /**
+   * The same event as an https address, for a recipient who has neither app.
+   *
+   * The second of the two forms a share offers, and never the one the picker is handed: a
+   * link that opens natively on the recipient's phone is the better default. See
+   * `shareableEventLink` for why there are two.
+   */
+  public getSelectedEventWebLink(): string | undefined {
+    const eid = this.selectedEventEid();
+    return eid ? shareableWebEventLink(eid) : undefined;
+  }
+
+  /**
+   * The same event on `magical://`, which is the local and automation form.
+   *
+   * Not a share: this one is for the person at this Mac, pasting it into a Shortcut, Raycast
+   * or a terminal. Nothing on screen shows a `magical://` link, so without this item there
+   * is no way to obtain one, and the `eid` these links are built from is not visible
+   * anywhere either.
+   *
+   * Built by `buildEventLink` rather than assembled here, so the reveal a banner sends and
+   * the link this menu hands out are the same string. That carries the account id and the
+   * occurrence's `at`, because an `eid` names an event but not where it sits and a reveal
+   * routes to its day before its chip exists.
+   *
+   * An event outside the polled window has no start time, and a link without `at` is one this
+   * app refuses: `openDeepLink` cannot route to an event it cannot place, so copying one would
+   * hand out a link that fails on arrival. The item dims instead, which is why it reads
+   * `getSelectedEventAppLink` rather than the shared `isEventSelected` the other three use.
+   */
+  public getSelectedEventAppLink(): string | undefined {
+    const event = this.selectedEvent();
+    if (!event || !this.activeAccountId) return undefined;
+    return buildEventLink(event, this.activeAccountId);
+  }
+
+  /**
+   * The cached event the panel on screen names.
+   *
+   * The panel is named by a chip id, and an occurrence this app expanded from a series
+   * schedule keeps the series instance's own `eid`, so the cache is what turns the drawn id
+   * into the event on screen. Undefined when nothing cached accounts for the id, which is
+   * the common case for an event outside the polled window.
+   */
+  private selectedEvent(): NormalizedCalendarEvent | undefined {
     const eid = this.getSelectedEventId();
     if (!eid) return undefined;
-    return shareableEventLink(shareableEid(eid, this.eventsForActiveAccount()) ?? eid);
+    return this.eventsForActiveAccount().find(
+      (event) => eventEid(event) === eid || extractEid(event) === eid,
+    );
+  }
+
+  /**
+   * The `eid` of the event on screen, resolved through the cache.
+   *
+   * Shared by both link forms so they cannot answer about different occurrences, which is
+   * the failure `shareableEid` exists to prevent.
+   */
+  private selectedEventEid(): string | undefined {
+    const eid = this.getSelectedEventId();
+    if (!eid) return undefined;
+    // No `?? eid`: `shareableEid` answers undefined both for an id nothing cached accounts for
+    // (handled before this, by `getSelectedEventId`) and for a cached block that is not an
+    // appointment. Falling back would share the block it just refused.
+    return shareableEid(eid, this.eventsForActiveAccount());
   }
 
   /**
@@ -1287,6 +1365,24 @@ export class AccountsManager {
     if (!link) return false;
     clipboard.writeText(link);
     log.info('Copied the selected event link');
+    return true;
+  }
+
+  /** Puts the event on screen's `magical://` link on the clipboard, for a shortcut or a script. */
+  public copySelectedEventAppLink(): boolean {
+    const link = this.getSelectedEventAppLink();
+    if (!link) return false;
+    clipboard.writeText(link);
+    log.info('Copied the selected event app link');
+    return true;
+  }
+
+  /** Puts the event on screen's web address on the clipboard, for a recipient without the app. */
+  public copySelectedEventWebLink(): boolean {
+    const link = this.getSelectedEventWebLink();
+    if (!link) return false;
+    clipboard.writeText(link);
+    log.info('Copied the selected event web link');
     return true;
   }
 

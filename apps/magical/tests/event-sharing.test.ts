@@ -5,7 +5,12 @@ vi.mock('@magic-apps/core/logger', async () => {
   return makeLoggerStub({ logger: { warn: vi.fn() } });
 });
 
-import { isShareableEid, shareableEid, shareableEventLink, eventEid } from '../src/event-links.js';
+import {
+  shareableEid,
+  shareableEventLink,
+  shareableWebEventLink,
+  eventEid,
+} from '../src/event-links.js';
 import { eventIdFromRoute } from '../src/calendar-routes.js';
 import type { NormalizedCalendarEvent } from '../src/calendar-decoder.js';
 
@@ -29,27 +34,18 @@ const event = (overrides: Partial<NormalizedCalendarEvent> = {}): NormalizedCale
   ...overrides,
 });
 
-describe('isShareableEid', () => {
-  it('accepts an ordinary event id', () => {
-    expect(isShareableEid(eid('abc123'))).toBe(true);
+describe('shareableEid on a working location', () => {
+  it('rebuilds the eid from the composite chip', () => {
+    // `_WL_<start>__<end>__<calendar>__<eventId>`, the last two base64url. Google's event route
+    // opens the result: checked against a live account, it lands on the location's panel.
+    const calendar = Buffer.from('me@work.com', 'utf8').toString('base64url');
+    const chip = `_WL_1750000000000__1750003600000__${calendar}__abc123`;
+
+    expect(shareableEid(chip)).toBe(eid('abc123'));
   });
 
-  it('rejects the ids that name something a link cannot open', () => {
-    // A task's grid chip, the same task's panel id, and a working location's composite.
-    expect(isShareableEid('ttb_abc123')).toBe(false);
-    expect(isShareableEid('tasks_abc123')).toBe(false);
-    expect(isShareableEid('_WL_1750000000000__1750003600000__bWVAd29yay5jb20__abc123')).toBe(false);
-  });
-
-  it('rejects nothing at all', () => {
-    expect(isShareableEid(undefined)).toBe(false);
-    expect(isShareableEid('')).toBe(false);
-  });
-
-  it('answers independently of whether the event is editable', () => {
-    // A read-only calendar's event cannot be edited and can still be shared, which is why
-    // this is not `isEditableEid`.
-    expect(isShareableEid(eid('readonly-event'))).toBe(true);
+  it('gives nothing for a composite it cannot read', () => {
+    expect(shareableEid('_WL_1__2__only-three')).toBe('_WL_1__2__only-three');
   });
 });
 
@@ -71,21 +67,29 @@ describe('shareableEid', () => {
     expect(shareableEid(drawn, [occurrence])).toBe(drawn);
   });
 
-  it('gives nothing for a task or a working location', () => {
-    expect(shareableEid('ttb_abc123')).toBeUndefined();
-    expect(shareableEid('_WL_1750000000000__x__y__abc123')).toBeUndefined();
-    expect(shareableEid(undefined)).toBeUndefined();
+  it('still shares an id nothing cached accounts for', () => {
+    // Outside the polled window there is no kind to read, so this cannot be narrowed further.
+    const drawn = eid('abc123');
+    expect(shareableEid(drawn, [])).toBe(drawn);
   });
 });
 
 describe('shareableEventLink', () => {
-  it('is the one place an eid becomes a link', () => {
-    expect(shareableEventLink('abc123')).toContain('eid=abc123');
-    expect(shareableEventLink('abc123')).toContain('google.com/calendar/event');
+  it('hands out the scheme a phone opens, since a share leaves the machine', () => {
+    expect(shareableEventLink('abc123')).toBe('googlecalendar://event?eid=abc123');
   });
 
   it('encodes an eid that carries base64 padding characters', () => {
-    expect(shareableEventLink('a+b/c==')).toBe(
+    expect(shareableEventLink('a+b/c==')).toBe('googlecalendar://event?eid=a%2Bb%2Fc%3D%3D');
+  });
+});
+
+describe('shareableWebEventLink', () => {
+  it('keeps the https address for a recipient with neither app', () => {
+    expect(shareableWebEventLink('abc123')).toBe(
+      'https://www.google.com/calendar/event?eid=abc123',
+    );
+    expect(shareableWebEventLink('a+b/c==')).toBe(
       'https://www.google.com/calendar/event?eid=a%2Bb%2Fc%3D%3D',
     );
   });

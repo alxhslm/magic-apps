@@ -32,6 +32,8 @@ import {
   type OpenExternalUrlOptions,
   ACCOUNT_EMAIL_SCRIPT,
   readAccountEmail,
+  googleGmailConversationLink,
+  magimailThreadLink,
 } from '@magic-apps/core';
 import { openExternalUrl } from './links.js';
 import { GMAIL_LOGIN_URL, type DomUnreadReport, type NotificationCategory } from './constants.js';
@@ -349,6 +351,8 @@ export class AccountsManager {
   private isWindowFocused = true;
   /** Stops an older reply-control scan from overwriting a newer one. */
   private replyControlScan = 0;
+  /** Bumped on every share link pushed, so a late page read cannot replace a newer one. */
+  private shareUrlGeneration = 0;
 
   public onThreadStateChanged?: (isThread: boolean) => void;
   public onHistoryChanged?: () => void;
@@ -3359,31 +3363,138 @@ export class AccountsManager {
   /**
    * Keep the native share picker's link current.
    *
-   * The picker reads its items synchronously, so the URL is pushed as the
-   * selection changes rather than resolved on click. The live view URL goes
-   * over immediately so the picker is never stale, then the canonical thread
-   * permalink replaces it once `getThreadUrl` resolves — the same preference
-   * order `shareActiveThreadLink` uses.
+   * The picker reads its items synchronously, so the link is pushed as the selection
+   * changes rather than resolved on click. The view URL goes over immediately so the
+   * picker is never stale, then the shareable link replaces it once the thread's own id
+   * has been read from the page — the same preference order `shareActiveThreadLink` uses.
    */
   private pushShareUrl(url: string): void {
     setNativeToolbarShareUrl(url);
+    // Bumped before the early return as well, so clearing the link for a list view cancels a
+    // read still in flight for the thread the user has left.
+    const generation = (this.shareUrlGeneration += 1);
     if (!url) return;
 
-    void this.getThreadUrl()
-      .then((permalink) => {
-        if (permalink) setNativeToolbarShareUrl(permalink);
+    // The page read is a round trip, so a reply can land after the selection has moved. The
+    // generation is compared before writing, the same way the reply-control scan does, so a
+    // late answer for the last thread cannot replace the link for this one.
+    void this.getShareableThreadLink()
+      .then((link) => {
+        if (!link || generation !== this.shareUrlGeneration) return;
+        setNativeToolbarShareUrl(link);
       })
       .catch(() => {
         // Keep the view URL already pushed above.
       });
   }
 
-  public async getThreadUrl(): Promise<string | null> {
+  /**
+   * The link a share offers for the open thread: `googlegmail://conversation/?conversationID=…`,
+   * which opens on a phone and here.
+   *
+   * The form needs the thread as a number, and Gmail's hash carries a legacy hex id or an opaque
+   * `FMfcgz…` depending on the route. The page's heading has the canonical reference, so that is
+   * asked first and the URL is the fallback. A thread whose id cannot become one falls back to the
+   * https permalink.
+   */
+  public async getShareableThreadLink(): Promise<string | null> {
     const view = this.getActiveWebContentsView();
     if (!viewIsAlive(view)) return null;
 
+    const web = this.webThreadLinkFrom(view);
+    if (!web) return null;
+
+    const ref = await this.sharedThreadRef(view, web);
+    const shared = ref ? googleGmailConversationLink(ref, this.getActiveAccount()?.email) : null;
+    return shared ?? web;
+  }
+
+  /**
+   * The same thread on `magimail://`, which is the local and automation form.
+   *
+   * Not a share: this one is for the person at this Mac, pasting it into a Shortcut, Raycast
+   * or a terminal. It is the only way to obtain the form at all, since a `magimail://` link
+   * carries the thread alone and nothing on screen shows it.
+   *
+   * Placed here rather than beside the shared link because it has the same problem: the
+   * thread's id has to be read from the page, and the page is the async part.
+   */
+  public async getThreadAppLink(): Promise<string | null> {
+    const view = this.getActiveWebContentsView();
+    if (!viewIsAlive(view)) return null;
+
+    const web = this.webThreadLinkFrom(view);
+    if (!web) return null;
+
+    const ref = await this.sharedThreadRef(view, web);
+    return ref ? magimailThreadLink(ref, this.getActiveAccount()?.email) : null;
+  }
+
+  /**
+   * The thread reference both outbound forms describe.
+   *
+   * The page is preferred because its heading carries the canonical `thread-f:<decimal>`
+   * for every thread, while the hash keeps whichever spelling the route that opened it
+   * used. A legacy hex id converts to the number the shared form needs; an opaque
+   * `FMfcgz…` id does not, so without the page read those threads could only be shared as
+   * https. `thread-url.ts` reads the URL, and both forms go through here so they cannot
+   * name different threads.
+   */
+  private async sharedThreadRef(view: WebContentsView, viewUrl: string): Promise<string | null> {
+    const fromPage = await this.threadPermRef(view);
+    const fromUrl = this.extractThreadIdFromUrl(viewUrl);
+    // The page is preferred, but only when its reference is one the shared form can use: a
+    // page reading `thread-a:r-…` names no number, and the URL's id may still carry one.
+    if (fromPage && googleGmailConversationLink(fromPage)) return fromPage;
+    return fromUrl ?? fromPage;
+  }
+
+  /**
+   * The same thread as an https permalink, for a recipient with neither app installed.
+   *
+   * The address the view is showing, which Gmail resolves for every thread however its id
+   * is spelled.
+   */
+  public getWebThreadLink(): string | null {
+    const view = this.getActiveWebContentsView();
+    if (!viewIsAlive(view)) return null;
+    return this.webThreadLinkFrom(view);
+  }
+
+  /** The https permalink for a view's current page, or null when it is not showing a thread. */
+  private webThreadLinkFrom(view: WebContentsView): string | null {
     const currentUrl = view.webContents.getURL();
     return this.isThreadUrl(currentUrl) ? currentUrl : null;
+  }
+
+  /**
+   * The canonical `thread-f:<decimal>` reference the open thread's heading carries.
+   *
+   * Read from the page rather than the URL because Gmail draws the permalink heading for
+   * every thread, while the hash keeps whichever id form the route that opened it used.
+   * The legacy attribute is the fallback for a page that has not drawn the permalink
+   * heading yet, and is a hex id this returns as it stands for the caller to convert.
+   *
+   * Returns null rather than throwing when the page cannot be asked, which is the case for
+   * a view mid-teardown; the caller then falls back to the URL.
+   */
+  private async threadPermRef(view: WebContentsView): Promise<string | null> {
+    try {
+      const ref = await view.webContents.executeJavaScript(`
+        ${DOM_DRIVE_PREAMBLE}
+        (() => {
+          const heading = document.querySelector('h2[data-thread-perm-id]');
+          const perm = heading && heading.getAttribute('data-thread-perm-id');
+          if (perm && perm.trim()) return perm.trim();
+          const legacy = document.querySelector('[data-legacy-thread-id]');
+          const hex = legacy && legacy.getAttribute('data-legacy-thread-id');
+          return hex && hex.trim() ? hex.trim() : null;
+        })()
+      `);
+      return typeof ref === 'string' && ref.trim() ? ref.trim() : null;
+    } catch {
+      return null;
+    }
   }
 
   public async getThreadSubject(accountId?: string): Promise<string> {
@@ -3858,7 +3969,7 @@ export class AccountsManager {
       return;
     }
 
-    const url = (await this.getThreadUrl()) || view.webContents.getURL();
+    const url = (await this.getShareableThreadLink()) || view.webContents.getURL();
     showNativeSharingPicker(this.mainWindow, [url]);
   }
 
@@ -3875,7 +3986,27 @@ export class AccountsManager {
       return;
     }
 
-    const url = (await this.getThreadUrl()) || view.webContents.getURL();
+    const url = (await this.getShareableThreadLink()) || view.webContents.getURL();
+    clipboard.writeText(url);
+  }
+
+  /** Puts the `magimail://` link on the clipboard, for a shortcut, a script or a bookmark. */
+  public async copyActiveThreadAppLink(): Promise<void> {
+    const link = await this.getThreadAppLink();
+    if (!link) {
+      this.showNoEmailSelectedDialog();
+      return;
+    }
+    clipboard.writeText(link);
+  }
+
+  /** Puts the thread's https address on the clipboard, for a recipient without the app. */
+  public copyActiveThreadWebLink(): void {
+    const url = this.getWebThreadLink();
+    if (!url) {
+      this.showNoEmailSelectedDialog();
+      return;
+    }
     clipboard.writeText(url);
   }
 }
