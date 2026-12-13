@@ -167,13 +167,15 @@ Link, Share Link, Print, Export as PDF, the reply controls and the toolbar state
 it names, over one id rule. They are separate questions, because a print or popout view passes the
 first with no id in it at all, and a caller that wants the id has to cope with that.
 
-Gmail spells a thread's permalink as `thread-f:<decimal>`. The number is the id and `thread-f:` tags
-it as a thread in full form, as against `msg-f:` for one message. The id comes back with the tag
-still on it, so a caller can put it straight into a Gmail address, which is the form they all take.
+Gmail spells a thread's permalink as `thread-f:<decimal>`. The number is the id and the tag says what
+it is: `thread-f:` a thread in full form, `msg-f:` one message in it. The id comes back with the tag
+still on it, so what a link names is what stays named: a link carrying `msg-f:` returns that, and
+still refers to the specific message.
 
-The resolver window reads a card rather than a page, so it carries the rule into the page instead of
-importing it. That copy is the only one that can drift from this one, so it is tested against a
-card whose link spells the reference in full.
+A calendar event created from a Gmail message links back to it with `extsrc=cal&plid=…`, which opens
+a card view holding that one message rather than a Gmail page. The thread is not in the address, so
+it cannot be read from the URL: the window loads the card, code is injected into it, and the id is
+read out of the card's markup from there.
 
 ## Routing an account's view to a thread
 
