@@ -83,6 +83,35 @@ export function visibleStartDate(dateKeys: Iterable<string | null | undefined>):
 }
 
 /**
+ * The span of dates Calendar has drawn, which is what the view has to be able to show.
+ *
+ * Both ends, rather than a count of cells a view mode implies, because the grid already says
+ * exactly what it drew: a month fills its first and last weeks from the neighbouring months, a
+ * Day or Week grid is the days it named, and a 4-Day view is 4. Reading the cells is also what
+ * keeps a request equal to what is on screen when Google changes a view's shape.
+ *
+ * The result is the range a caller asks for and nothing more. A month's lead and trailing weeks
+ * are part of what it draws, so they are part of what is read; a request is only ever the span on
+ * screen, never one running from where the user came from.
+ *
+ * These are calendar dates with no zone; `localDayRange` turns them into the whole days a fetch
+ * reads.
+ */
+export function visibleDateRange(
+  dateKeys: Iterable<string | null | undefined>,
+): { start: string; end: string } | null {
+  let earliest: string | null = null;
+  let latest: string | null = null;
+  for (const raw of dateKeys) {
+    const iso = dateKeyToISO(raw);
+    if (!iso) continue;
+    if (earliest === null || iso < earliest) earliest = iso;
+    if (latest === null || iso > latest) latest = iso;
+  }
+  return earliest !== null && latest !== null ? { start: earliest, end: latest } : null;
+}
+
+/**
  * The views whose grid is laid out in weeks, so its earliest cell is the week's first day.
  *
  * Month belongs here because its earliest cell is the lead padding before the 1st. Day,
@@ -90,6 +119,44 @@ export function visibleStartDate(dateKeys: Iterable<string | null | undefined>):
  * shows a whole year of months, so neither says anything about which day a week starts.
  */
 const WEEK_BASED_TIMEFRAMES = new Set(['week', 'customweek', 'month']);
+
+/**
+ * The views whose drawn days are worth reading, so an event on screen is in the cache.
+ *
+ * A cache entry is what carries a decoded event's own fields, including the kind that decides
+ * whether it is shareable at all, so a day drawn but never read shows an event whose details are
+ * missing and whose link leads nowhere.
+ *
+ * Year and Schedule are deliberately absent. A Year grid draws 365 date cells, so reading one is
+ * about 16 MiB an account for a glance at a shape. Schedule is a continuous feed whose reading is
+ * the sidebar's own long-standing behaviour. Both keep exactly what they had.
+ */
+const READ_RANGE_TIMEFRAMES = new Set(['day', 'week', 'month', 'customday', 'customweek']);
+
+/**
+ * A whole local day range from two `YYYY-MM-DD` dates, both ends included.
+ *
+ * The grid names calendar dates and a fetch reads days, so a range built from them has to start at
+ * local midnight and run to the last millisecond of the end day. Ending at its first millisecond
+ * instead would be recorded by the loaded-day ledger as a partial read of that day, and the rest of
+ * it asked for again.
+ *
+ * Local midnight is built from the parts rather than parsed from `Z`, so the machine's zone decides
+ * how late the range runs and never which days it covers.
+ */
+export function localDayRange(startISO: string, endISO: string): { start: Date; end: Date } | null {
+  const start = new Date(`${startISO}T00:00:00`);
+  const lastDay = new Date(`${endISO}T00:00:00`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(lastDay.getTime())) return null;
+  const next = new Date(lastDay.getTime());
+  next.setDate(next.getDate() + 1);
+  return { start, end: new Date(next.getTime() - 1) };
+}
+
+/** Whether a view's drawn dates should be read, rather than only reflected in the sidebar. */
+export function readsDrawnRange(timeframe: string | null | undefined): boolean {
+  return Boolean(timeframe) && READ_RANGE_TIMEFRAMES.has(timeframe as string);
+}
 
 /**
  * The weekday Google Calendar is starting its weeks on, or null when the view cannot say.
