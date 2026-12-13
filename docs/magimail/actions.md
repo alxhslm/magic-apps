@@ -164,11 +164,15 @@ The same thread reads as any of:
 Link, Share Link, Print, Export as PDF, the reply controls and the toolbar state.
 
 `isThreadUrl` answers whether a route names a thread, and `extractThreadIdFromUrl` answers which id
-it names, over one id rule. They are separate questions: a print or popout view passes the gate with
-no id in it at all, so a caller that needs the id copes with null on a route the gate accepts. A list
-and a page of a list are not threads (`#inbox`, `#inbox/p2`), and under a label or a search query
-only the last segment can be the id, since the query is made of segments too. A permalink reference
-comes over whole, because that is the id Gmail's own routes accept.
+it names, over one id rule. They are separate questions, because a print or popout view passes the
+first with no id in it at all, and a caller that wants the id has to cope with that.
+
+A list is not a thread, and neither is a page of one: `#inbox` shows the mail, `#inbox/p2` shows its
+second page. The same goes for a label or a search, where the id follows the query or the label's own
+segments, so only the last one can be the id.
+
+A permalink reference is returned as it was written, `thread-f:<decimal>` and not the number inside
+it, because that is the form Gmail's own routes accept.
 
 The resolver window reads a card rather than a page, so it carries the rule into the page instead of
 importing it. That copy is the only one that can drift from this one, so it is tested against a
