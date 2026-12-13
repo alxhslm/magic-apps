@@ -120,6 +120,22 @@ the standalone card webview into the main window. Instead, it resolves the `plid
 extracts the real thread ID, and routes the main window directly to `#inbox/<threadId>`. If resolution fails
 or times out, the resolver window is cleanly destroyed without popping up extra windows.
 
+## Sharing a thread
+
+File > Share offers four forms for the open thread:
+
+| Item              | Link                                                                         |
+| :---------------- | :--------------------------------------------------------------------------- |
+| **Share Link…**   | `googlegmail://conversation/?conversationID=thread-f:<id>&account=<address>` |
+| **Copy Link**     | the same                                                                     |
+| **Copy Web Link** | the thread's `mail.google.com` permalink                                     |
+| **Copy App Link** | `magimail://thread/<id>?account=<address>`                                   |
+
+What each form is for is in
+[`../shared/deep-links.md`](../shared/deep-links.md#what-a-share-hands-out). Which id each one carries
+is [`actions.md`'s Thread parsing](actions.md#thread-parsing), and `getShareableThreadLink`,
+`getWebThreadLink` and `getThreadAppLink` build them.
+
 ## Outbound links
 
 External links clicked in email bodies, detached thread views, and compose popouts are intercepted by

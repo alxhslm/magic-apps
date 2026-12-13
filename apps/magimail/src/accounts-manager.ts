@@ -32,6 +32,8 @@ import {
   type OpenExternalUrlOptions,
   ACCOUNT_EMAIL_SCRIPT,
   readAccountEmail,
+  googleGmailConversationLink,
+  magimailThreadLink,
 } from '@magic-apps/core';
 import { openExternalUrl } from './links.js';
 import { GMAIL_LOGIN_URL, type DomUnreadReport, type NotificationCategory } from './constants.js';
@@ -72,6 +74,13 @@ import {
 import { type ComposeFields, populateComposeFields } from './compose-fields.js';
 import { DOM_ACTION_MAP, domAction } from './dom-labels.js';
 import { createShareTempDir, removeShareTempDir, writeIntoShareTempDir } from './share-staging.js';
+import {
+  RESOLVER_THREAD_ID_PROBE,
+  THREAD_ID_PRELUDE,
+  extractThreadIdFromUrl,
+  isThreadReference,
+  isThreadUrl,
+} from './thread-url.js';
 import { observeGmailSyncState } from './gmail-sync-state.js';
 import { type FocusFilterState } from './focus-filter-manager.js';
 import { createLogger, redactUrl } from '@magic-apps/core/logger';
@@ -342,6 +351,8 @@ export class AccountsManager {
   private isWindowFocused = true;
   /** Stops an older reply-control scan from overwriting a newer one. */
   private replyControlScan = 0;
+  /** Bumped on every share link pushed, so a late page read cannot replace a newer one. */
+  private shareUrlGeneration = 0;
 
   public onThreadStateChanged?: (isThread: boolean) => void;
   public onHistoryChanged?: () => void;
@@ -3065,102 +3076,11 @@ export class AccountsManager {
   // MARK: - Outbound Sharing & Authentic Print / PDF
 
   public isThreadUrl(url: string): boolean {
-    try {
-      const urlObj = new URL(url);
-
-      // Direct query parameters indicating thread view or print view
-      if (urlObj.searchParams.has('th') || urlObj.searchParams.has('permthid')) {
-        return true;
-      }
-      const viewParam = urlObj.searchParams.get('view');
-      if (viewParam === 'cv' || viewParam === 'pt') {
-        return true;
-      }
-
-      const hash = urlObj.hash;
-      if (!hash) return false;
-      const cleanHash = hash.replace(/^#/, '').split('?')[0];
-
-      // Thread permalinks: #thread-f:12345... or #thread-a:12345...
-      if (/^thread-[fa]:[a-zA-Z0-9_-]+$/i.test(cleanHash)) {
-        return true;
-      }
-
-      if (!cleanHash.includes('/')) return false;
-
-      // Standard mailbox views: #inbox/<id>, #sent/<id>, #all/<id>, #starred/<id>, etc.
-      // Exclude pagination (e.g. #inbox/p2)
-      if (
-        /^(?:inbox|all|sent|starred|snoozed|trash|spam|drafts|imp|chats|section_default)\/(?!p\d+$)[a-zA-Z0-9_-]{5,}$/i.test(
-          cleanHash,
-        )
-      ) {
-        return true;
-      }
-
-      // Categories: #category~<cat>/<id> or #category/<cat>/<id>
-      // Exclude category root list (e.g. #category/social) and pagination (#category/social/p2)
-      if (/^category[~/][^/]+\/(?!p\d+$)[a-zA-Z0-9_-]{5,}$/i.test(cleanHash)) {
-        return true;
-      }
-
-      // Labels or search: #label/<nested>/<id> or #search/<query>/<id>
-      const parts = cleanHash.split('/');
-      const prefix = parts[0].toLowerCase();
-      if (prefix === 'label' || prefix === 'search' || prefix === 'advanced-search') {
-        const lastPart = parts[parts.length - 1];
-        if (parts.length >= 3 && !/^p\d+$/i.test(lastPart)) {
-          if (
-            /^[0-9a-fA-F]{12,}$/i.test(lastPart) ||
-            /^FMfcg/i.test(lastPart) ||
-            lastPart.length >= 10
-          ) {
-            return true;
-          }
-        }
-      }
-
-      return false;
-    } catch {
-      return false;
-    }
+    return isThreadUrl(url);
   }
 
   public extractThreadIdFromUrl(url: string): string | null {
-    if (!url) return null;
-    try {
-      const urlObj = new URL(url);
-
-      const thParam = urlObj.searchParams.get('th') || urlObj.searchParams.get('permthid');
-      if (thParam && thParam.trim().length >= 10) {
-        return thParam.trim();
-      }
-
-      const hash = urlObj.hash;
-      if (!hash) return null;
-      const cleanHash = hash.replace(/^#/, '').split('?')[0];
-
-      if (/^thread-[fa]:[a-zA-Z0-9_-]+$/i.test(cleanHash)) {
-        return cleanHash;
-      }
-
-      const parts = cleanHash.split('/');
-      if (parts.length >= 2) {
-        const lastPart = parts[parts.length - 1];
-        if (lastPart && !/^p\d+$/i.test(lastPart)) {
-          if (
-            /^[0-9a-fA-F]{10,}$/i.test(lastPart) ||
-            /^(?:FMfcgz|KtbxL)/.test(lastPart) ||
-            lastPart.length >= 10
-          ) {
-            return lastPart;
-          }
-        }
-      }
-    } catch {
-      // Ignore
-    }
-    return null;
+    return extractThreadIdFromUrl(url);
   }
 
   /**
@@ -3229,47 +3149,7 @@ export class AccountsManager {
       }
     };
 
-    const extractThreadIdScript = `(() => {
-      const hash = (location.hash || '').replace(/^#/, '').split('?')[0];
-      const parts = hash.split('/');
-      if (parts.length >= 2) {
-        const last = parts[parts.length - 1];
-        if (last && !/^p\\d+$/i.test(last) && last.length >= 10) return last;
-      }
-
-      const searchParams = new URLSearchParams(location.search);
-      const paramTh = searchParams.get('th') || searchParams.get('permthid');
-      if (paramTh && paramTh.trim().length >= 10) return paramTh.trim();
-
-      const selectors = [
-        '[data-legacy-thread-id]',
-        '[data-thread-id]',
-        '[data-legacy-message-id]',
-        '[data-message-id]',
-      ];
-      for (const sel of selectors) {
-        const el = document.querySelector(sel);
-        if (el) {
-          const val =
-            el.getAttribute('data-legacy-thread-id') ||
-            el.getAttribute('data-thread-id') ||
-            el.getAttribute('data-legacy-message-id') ||
-            el.getAttribute('data-message-id');
-          if (val && val.trim().length >= 10) return val.trim();
-        }
-      }
-
-      const links = Array.from(document.querySelectorAll('a[href]'));
-      for (const a of links) {
-        const href = a.getAttribute('href') || '';
-        const m = /(?:#inbox\\/|#all\\/|#thread\\/|#sent\\/)([a-zA-Z0-9_-]{10,})/.exec(href);
-        if (m) return m[1];
-        const thMatch = /[?&](?:th|permthid)=([a-zA-Z0-9_-]{10,})/.exec(href);
-        if (thMatch) return thMatch[1];
-      }
-
-      return null;
-    })`;
+    const extractThreadIdProbe = RESOLVER_THREAD_ID_PROBE;
 
     const extractThreadIdFromPage = async (waitForDom = false): Promise<string | null> => {
       if (!resolverWin) return null;
@@ -3285,12 +3165,14 @@ export class AccountsManager {
         if (typeof resolverWin.webContents?.executeJavaScript === 'function') {
           const script = waitForDom
             ? `${DOM_DRIVE_PREAMBLE}
-               (async () => await waitUntil(${extractThreadIdScript}, {
+               ${THREAD_ID_PRELUDE}
+               (async () => await waitUntil(${extractThreadIdProbe}, {
                  quietMs: 0,
                  timeoutMs: ${Math.max(100, deadline - Date.now())},
                  label: 'cal-source',
                }))()`
-            : `${extractThreadIdScript}()`;
+            : `${THREAD_ID_PRELUDE}
+               ${extractThreadIdProbe}()`;
           const domId = await resolverWin.webContents.executeJavaScript(script);
 
           if (domId && typeof domId === 'string' && domId.trim().length >= 10) {
@@ -3481,31 +3363,138 @@ export class AccountsManager {
   /**
    * Keep the native share picker's link current.
    *
-   * The picker reads its items synchronously, so the URL is pushed as the
-   * selection changes rather than resolved on click. The live view URL goes
-   * over immediately so the picker is never stale, then the canonical thread
-   * permalink replaces it once `getThreadUrl` resolves — the same preference
-   * order `shareActiveThreadLink` uses.
+   * The picker reads its items synchronously, so the link is pushed as the selection
+   * changes rather than resolved on click. The view URL goes over immediately so the
+   * picker is never stale, then the shareable link replaces it once the thread's own id
+   * has been read from the page — the same preference order `shareActiveThreadLink` uses.
    */
   private pushShareUrl(url: string): void {
     setNativeToolbarShareUrl(url);
+    // Bumped before the early return as well, so clearing the link for a list view cancels a
+    // read still in flight for the thread the user has left.
+    const generation = (this.shareUrlGeneration += 1);
     if (!url) return;
 
-    void this.getThreadUrl()
-      .then((permalink) => {
-        if (permalink) setNativeToolbarShareUrl(permalink);
+    // The page read is a round trip, so a reply can land after the selection has moved. The
+    // generation is compared before writing, the same way the reply-control scan does, so a
+    // late answer for the last thread cannot replace the link for this one.
+    void this.getShareableThreadLink()
+      .then((link) => {
+        if (!link || generation !== this.shareUrlGeneration) return;
+        setNativeToolbarShareUrl(link);
       })
       .catch(() => {
         // Keep the view URL already pushed above.
       });
   }
 
-  public async getThreadUrl(): Promise<string | null> {
+  /**
+   * The link a share offers for the open thread: `googlegmail://conversation/?conversationID=…`,
+   * which opens on a phone and here.
+   *
+   * The form needs the thread as a number, and Gmail's hash carries a legacy hex id or an opaque
+   * `FMfcgz…` depending on the route. The page's heading has the canonical reference, so that is
+   * asked first and the URL is the fallback. A thread whose id cannot become one falls back to the
+   * https permalink.
+   */
+  public async getShareableThreadLink(): Promise<string | null> {
     const view = this.getActiveWebContentsView();
     if (!viewIsAlive(view)) return null;
 
+    const web = this.webThreadLinkFrom(view);
+    if (!web) return null;
+
+    const ref = await this.sharedThreadRef(view, web);
+    const shared = ref ? googleGmailConversationLink(ref, this.getActiveAccount()?.email) : null;
+    return shared ?? web;
+  }
+
+  /**
+   * The same thread on `magimail://`, which is the local and automation form.
+   *
+   * Not a share: this one is for the person at this Mac, pasting it into a Shortcut, Raycast
+   * or a terminal. It is the only way to obtain the form at all, since a `magimail://` link
+   * carries the thread alone and nothing on screen shows it.
+   *
+   * Placed here rather than beside the shared link because it has the same problem: the
+   * thread's id has to be read from the page, and the page is the async part.
+   */
+  public async getThreadAppLink(): Promise<string | null> {
+    const view = this.getActiveWebContentsView();
+    if (!viewIsAlive(view)) return null;
+
+    const web = this.webThreadLinkFrom(view);
+    if (!web) return null;
+
+    const ref = await this.sharedThreadRef(view, web);
+    return ref ? magimailThreadLink(ref, this.getActiveAccount()?.email) : null;
+  }
+
+  /**
+   * The thread reference both outbound forms describe.
+   *
+   * The page is preferred because its heading carries the canonical `thread-f:<decimal>`
+   * for every thread, while the hash keeps whichever spelling the route that opened it
+   * used. A legacy hex id converts to the number the shared form needs; an opaque
+   * `FMfcgz…` id does not, so without the page read those threads could only be shared as
+   * https. `thread-url.ts` reads the URL, and both forms go through here so they cannot
+   * name different threads.
+   */
+  private async sharedThreadRef(view: WebContentsView, viewUrl: string): Promise<string | null> {
+    const fromPage = await this.threadPermRef(view);
+    const fromUrl = this.extractThreadIdFromUrl(viewUrl);
+    // The page is preferred, but only when its reference is one the shared form can use: a
+    // page reading `thread-a:r-…` names no number, and the URL's id may still carry one.
+    if (fromPage && googleGmailConversationLink(fromPage)) return fromPage;
+    return fromUrl ?? fromPage;
+  }
+
+  /**
+   * The same thread as an https permalink, for a recipient with neither app installed.
+   *
+   * The address the view is showing, which Gmail resolves for every thread however its id
+   * is spelled.
+   */
+  public getWebThreadLink(): string | null {
+    const view = this.getActiveWebContentsView();
+    if (!viewIsAlive(view)) return null;
+    return this.webThreadLinkFrom(view);
+  }
+
+  /** The https permalink for a view's current page, or null when it is not showing a thread. */
+  private webThreadLinkFrom(view: WebContentsView): string | null {
     const currentUrl = view.webContents.getURL();
     return this.isThreadUrl(currentUrl) ? currentUrl : null;
+  }
+
+  /**
+   * The canonical `thread-f:<decimal>` reference the open thread's heading carries.
+   *
+   * Read from the page rather than the URL because Gmail draws the permalink heading for
+   * every thread, while the hash keeps whichever id form the route that opened it used.
+   * The legacy attribute is the fallback for a page that has not drawn the permalink
+   * heading yet, and is a hex id this returns as it stands for the caller to convert.
+   *
+   * Returns null rather than throwing when the page cannot be asked, which is the case for
+   * a view mid-teardown; the caller then falls back to the URL.
+   */
+  private async threadPermRef(view: WebContentsView): Promise<string | null> {
+    try {
+      const ref = await view.webContents.executeJavaScript(`
+        ${DOM_DRIVE_PREAMBLE}
+        (() => {
+          const heading = document.querySelector('h2[data-thread-perm-id]');
+          const perm = heading && heading.getAttribute('data-thread-perm-id');
+          if (perm && perm.trim()) return perm.trim();
+          const legacy = document.querySelector('[data-legacy-thread-id]');
+          const hex = legacy && legacy.getAttribute('data-legacy-thread-id');
+          return hex && hex.trim() ? hex.trim() : null;
+        })()
+      `);
+      return typeof ref === 'string' && ref.trim() ? ref.trim() : null;
+    } catch {
+      return null;
+    }
   }
 
   public async getThreadSubject(accountId?: string): Promise<string> {
@@ -3633,17 +3622,21 @@ export class AccountsManager {
 
       const hash = urlObj.hash;
       const cleanHash = hash.replace(/^#/, '').split('?')[0];
+      const parts = cleanHash.split('/');
+      const lastPart = parts[parts.length - 1];
 
-      // Thread permalink: #thread-f:12345 or #thread-a:12345
-      if (/^thread-[fa]:[a-zA-Z0-9_-]+$/i.test(cleanHash)) {
+      // A permalink reference goes back into the print link as `permthid`, which is the
+      // form Gmail's own print affordance carries. Only the legacy hex id can be a `th=`.
+      if (isThreadReference(cleanHash)) {
         return `https://mail.google.com/mail/u/${uIndex}/?view=pt&search=all&permthid=${encodeURIComponent(cleanHash)}`;
+      }
+      if (isThreadReference(lastPart)) {
+        return `https://mail.google.com/mail/u/${uIndex}/?view=pt&search=all&permthid=${encodeURIComponent(lastPart)}`;
       }
 
       // Legacy hex thread ID in route format: #inbox/1800000000000001, #all/1800000000000001
       // Only hex IDs (>=12 hex characters) can be used as th=. Modern FMfcgz... conversation IDs
       // require permthid from the DOM and will cause "conversation deleted" if passed to th=.
-      const parts = cleanHash.split('/');
-      const lastPart = parts[parts.length - 1];
       if (lastPart && /^[0-9a-fA-F]{12,}$/.test(lastPart)) {
         return `https://mail.google.com/mail/u/${uIndex}/?view=pt&search=all&th=${encodeURIComponent(lastPart)}`;
       }
@@ -3976,7 +3969,7 @@ export class AccountsManager {
       return;
     }
 
-    const url = (await this.getThreadUrl()) || view.webContents.getURL();
+    const url = (await this.getShareableThreadLink()) || view.webContents.getURL();
     showNativeSharingPicker(this.mainWindow, [url]);
   }
 
@@ -3993,7 +3986,27 @@ export class AccountsManager {
       return;
     }
 
-    const url = (await this.getThreadUrl()) || view.webContents.getURL();
+    const url = (await this.getShareableThreadLink()) || view.webContents.getURL();
+    clipboard.writeText(url);
+  }
+
+  /** Puts the `magimail://` link on the clipboard, for a shortcut, a script or a bookmark. */
+  public async copyActiveThreadAppLink(): Promise<void> {
+    const link = await this.getThreadAppLink();
+    if (!link) {
+      this.showNoEmailSelectedDialog();
+      return;
+    }
+    clipboard.writeText(link);
+  }
+
+  /** Puts the thread's https address on the clipboard, for a recipient without the app. */
+  public copyActiveThreadWebLink(): void {
+    const url = this.getWebThreadLink();
+    if (!url) {
+      this.showNoEmailSelectedDialog();
+      return;
+    }
     clipboard.writeText(url);
   }
 }
