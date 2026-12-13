@@ -6,7 +6,7 @@ import {
   type DeepLinkFailureKeys,
 } from '@magic-apps/core';
 import { allDayLocalDate } from './all-day.js';
-import { EVENT_TYPE, type NormalizedCalendarEvent } from './calendar-decoder.js';
+import type { NormalizedCalendarEvent } from './calendar-decoder.js';
 import { type CalendarView, calendarViewFromLink } from './calendar-routes.js';
 import { createLogger, redactUrl } from '@magic-apps/core/logger';
 
@@ -277,51 +277,40 @@ export function eventUrlForEid(eid: string): string {
 }
 
 /**
- * The id prefixes Google's `/calendar/event?eid=` route cannot open: a task's chip and panel id,
- * and a working location's composite.
- */
-const UNSHAREABLE_ID = /^(?:ttb_|_WL_|tasks_)/;
-
-/**
- * Whether an id names something a link can open.
+ * The `eid` an id names, whether it is a task's, a working location's composite, or an event's.
  *
- * Not `isEditableEid`, which tests the same prefixes: an event on a read-only calendar cannot
- * be edited and can still be shared.
- */
-export function isShareableEid(id: string | undefined): boolean {
-  return Boolean(id) && !UNSHAREABLE_ID.test(id as string);
-}
-
-/**
- * Whether an entry is an appointment rather than one of the blocks Calendar draws in its place.
- * Those have no event page, so a shared link would be dead. The wire states the kind, which is the
- * only reliable signal: a title cannot tell them apart.
- */
-export function isShareableEventKind(eventType: number): boolean {
-  return !SHAREABLE_BLOCKED_KINDS.has(eventType);
-}
-
-const SHAREABLE_BLOCKED_KINDS: ReadonlySet<number> = new Set([
-  EVENT_TYPE.OUT_OF_OFFICE,
-  EVENT_TYPE.FOCUS_TIME,
-  EVENT_TYPE.WORKING_LOCATION,
-  EVENT_TYPE.WORKING_LOCATION_ONE_OFF,
-  EVENT_TYPE.BIRTHDAY,
-]);
-
-/**
- * The `eid` of the occurrence on screen, from the id its panel carries; `eventEid` says why the
- * inherited one is not enough. See `docs/magical/actions.md#sharing-an-event`.
+ * Google's `/calendar/event?eid=` opens every one of them, checked against a live account: a task
+ * and a working location both land on their panel. So there is nothing about the kind of entry to
+ * filter on, and the only limit on sharing is which view is on screen.
+ *
+ * A working location's chip carries a composite rather than an eid, so its event id and calendar are
+ * rebuilt from it: `_WL_<start>__<end>__<calendar>__<eventId>`, the last two base64url.
  */
 export function shareableEid(
   chipId: string | undefined,
   events: readonly NormalizedCalendarEvent[] = [],
 ): string | undefined {
-  if (!chipId || !isShareableEid(chipId)) return undefined;
+  if (!chipId) return undefined;
+  const rebuilt = workingLocationEid(chipId);
+  if (rebuilt) return rebuilt;
 
   const cached = events.find((event) => eventEid(event) === chipId || extractEid(event) === chipId);
-  if (cached && !isShareableEventKind(cached.eventType)) return undefined;
   return (cached ? eventEid(cached) : undefined) ?? chipId;
+}
+
+/** The eid a working location's composite chip names, or undefined for any other id. */
+function workingLocationEid(chipId: string): string | undefined {
+  if (!chipId.startsWith('_WL_')) return undefined;
+  const parts = chipId.slice('_WL_'.length).split('__');
+  if (parts.length !== 4) return undefined;
+  const [, , calendar, eventId] = parts;
+  if (!calendar || !eventId) return undefined;
+  try {
+    const id = Buffer.from(calendar, 'base64url').toString('utf8');
+    return id ? Buffer.from(`${eventId} ${id}`, 'utf8').toString('base64url') : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**

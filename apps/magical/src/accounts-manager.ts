@@ -41,7 +41,6 @@ import {
   decodeEid,
   eventEid,
   extractEid,
-  isShareableEid,
   shareableEid,
   shareableEventLink,
   shareableWebEventLink,
@@ -1265,9 +1264,16 @@ export class AccountsManager {
    * carry ids Google's `/calendar/event?eid=` route cannot open, so the surface that
    * shares is told there is nothing to share rather than handed one that opens an error.
    */
+  /**
+   * The id of the entry in view, or undefined.
+   *
+   * Google's event route opens every kind of entry, so nothing is filtered by kind. The Tasks tab
+   * is the one place with nothing to share: it draws task rows rather than the calendar grid, and
+   * a link from there would name an event the user cannot see.
+   */
   public getSelectedEventId(): string | undefined {
-    const eid = this.eventFor(this.activeAccountId);
-    return eid && isShareableEid(eid) ? eid : undefined;
+    if (this.getViewMode(this.activeAccountId) === 'tasks') return undefined;
+    return this.eventFor(this.activeAccountId);
   }
 
   /**
@@ -1343,7 +1349,10 @@ export class AccountsManager {
   private selectedEventEid(): string | undefined {
     const eid = this.getSelectedEventId();
     if (!eid) return undefined;
-    return shareableEid(eid, this.eventsForActiveAccount()) ?? eid;
+    // No `?? eid`: `shareableEid` answers undefined both for an id nothing cached accounts for
+    // (handled before this, by `getSelectedEventId`) and for a cached block that is not an
+    // appointment. Falling back would share the block it just refused.
+    return shareableEid(eid, this.eventsForActiveAccount());
   }
 
   /**

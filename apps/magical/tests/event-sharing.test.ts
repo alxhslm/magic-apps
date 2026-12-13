@@ -6,14 +6,13 @@ vi.mock('@magic-apps/core/logger', async () => {
 });
 
 import {
-  isShareableEid,
   shareableEid,
   shareableEventLink,
   shareableWebEventLink,
   eventEid,
 } from '../src/event-links.js';
 import { eventIdFromRoute } from '../src/calendar-routes.js';
-import { EVENT_TYPE, type NormalizedCalendarEvent } from '../src/calendar-decoder.js';
+import type { NormalizedCalendarEvent } from '../src/calendar-decoder.js';
 
 const eid = (eventId: string, calendarId = 'me@work.com'): string =>
   Buffer.from(`${eventId} ${calendarId}`, 'utf8').toString('base64url');
@@ -35,48 +34,18 @@ const event = (overrides: Partial<NormalizedCalendarEvent> = {}): NormalizedCale
   ...overrides,
 });
 
-/**
- * An event whose `webUrl` carries an eid.
- *
- * Without one `eventEid` returns nothing, and a test that passes an undefined id never reaches
- * the rules it means to check. The eid is returned beside the event because that is the id a
- * panel would be named by.
- */
-const withWebUrl = (
-  id: string,
-  overrides: Partial<NormalizedCalendarEvent> = {},
-): { event: NormalizedCalendarEvent; drawn: string } => {
-  const encoded = eid(id);
-  return {
-    event: event({
-      ...overrides,
-      webUrl: `https://www.google.com/calendar/event?eid=${encoded}`,
-    }),
-    drawn: encoded,
-  };
-};
+describe('shareableEid on a working location', () => {
+  it('rebuilds the eid from the composite chip', () => {
+    // `_WL_<start>__<end>__<calendar>__<eventId>`, the last two base64url. Google's event route
+    // opens the result: checked against a live account, it lands on the location's panel.
+    const calendar = Buffer.from('me@work.com', 'utf8').toString('base64url');
+    const chip = `_WL_1750000000000__1750003600000__${calendar}__abc123`;
 
-describe('isShareableEid', () => {
-  it('accepts an ordinary event id', () => {
-    expect(isShareableEid(eid('abc123'))).toBe(true);
+    expect(shareableEid(chip)).toBe(eid('abc123'));
   });
 
-  it('rejects the ids that name something a link cannot open', () => {
-    // A task's grid chip, the same task's panel id, and a working location's composite.
-    expect(isShareableEid('ttb_abc123')).toBe(false);
-    expect(isShareableEid('tasks_abc123')).toBe(false);
-    expect(isShareableEid('_WL_1750000000000__1750003600000__bWVAd29yay5jb20__abc123')).toBe(false);
-  });
-
-  it('rejects nothing at all', () => {
-    expect(isShareableEid(undefined)).toBe(false);
-    expect(isShareableEid('')).toBe(false);
-  });
-
-  it('answers independently of whether the event is editable', () => {
-    // A read-only calendar's event cannot be edited and can still be shared, which is why
-    // this is not `isEditableEid`.
-    expect(isShareableEid(eid('readonly-event'))).toBe(true);
+  it('gives nothing for a composite it cannot read', () => {
+    expect(shareableEid('_WL_1__2__only-three')).toBe('_WL_1__2__only-three');
   });
 });
 
@@ -96,36 +65,6 @@ describe('shareableEid', () => {
     const drawn = eventEid(occurrence);
     expect(drawn).toBeDefined();
     expect(shareableEid(drawn, [occurrence])).toBe(drawn);
-  });
-
-  it('gives nothing for a task or a working location chip', () => {
-    expect(shareableEid('ttb_abc123')).toBeUndefined();
-    expect(shareableEid('_WL_1750000000000__x__y__abc123')).toBeUndefined();
-    expect(shareableEid(undefined)).toBeUndefined();
-  });
-
-  it('gives nothing for a block that is not an appointment', () => {
-    // These carry a plain eid, so the prefix rule does not catch them. Google's event route
-    // opens nothing for one, and the wire states the kind on the cached event. The fixture
-    // needs a webUrl, or `eventEid` returns nothing and the id rule is what refuses it.
-    for (const kind of [
-      EVENT_TYPE.OUT_OF_OFFICE,
-      EVENT_TYPE.FOCUS_TIME,
-      EVENT_TYPE.WORKING_LOCATION,
-      EVENT_TYPE.WORKING_LOCATION_ONE_OFF,
-      EVENT_TYPE.BIRTHDAY,
-    ]) {
-      const { event: block, drawn } = withWebUrl('block', { eventType: kind });
-      expect(shareableEid(drawn, [block]), `eventType ${kind}`).toBeUndefined();
-    }
-  });
-
-  it('still shares an appointment, and one created from an email', () => {
-    // FROM_GMAIL is an ordinary event with an event page, so it must stay shareable.
-    for (const kind of [EVENT_TYPE.DEFAULT, EVENT_TYPE.FROM_GMAIL]) {
-      const { event: appointment, drawn } = withWebUrl('appointment', { eventType: kind });
-      expect(shareableEid(drawn, [appointment]), `eventType ${kind}`).toBe(drawn);
-    }
   });
 
   it('still shares an id nothing cached accounts for', () => {

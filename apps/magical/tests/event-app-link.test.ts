@@ -161,6 +161,29 @@ describe('getSelectedEventAppLink', () => {
     expect(manager.copySelectedEventAppLink()).toBe(false);
   });
 
+  it('shares a task and a working location, which do have a page', () => {
+    // Checked against a live account: Google's event route opens both, landing on their panel.
+    // Nothing is filtered by kind, so these behave like any event.
+    const manager = makeManager([event()]);
+    selectPanel(manager, 'ttb_abc123');
+    expect(manager.getSelectedEventId()).toBe('ttb_abc123');
+
+    selectPanel(manager, '_WL_1__2__bWVAd28__abc123');
+    expect(manager.getSelectedEventId()).toBe('_WL_1__2__bWVAd28__abc123');
+  });
+
+  it('shares nothing on the Tasks tab, which draws no calendar grid', () => {
+    const manager = makeManager([event()]);
+    const view = contents(manager);
+    view._trigger('did-navigate-in-page', {}, 'https://calendar.google.com/calendar/u/0/r/day');
+    selectPanel(manager, eid('evt'));
+    expect(manager.getSelectedEventId()).toBeDefined();
+
+    view._trigger('did-navigate-in-page', {}, 'https://calendar.google.com/calendar/u/0/r/tasks');
+
+    expect(manager.getSelectedEventId()).toBeUndefined();
+  });
+
   it('gives nothing for a task, which no link can open', () => {
     const manager = makeManager();
     selectPanel(manager, 'ttb_abc123');
