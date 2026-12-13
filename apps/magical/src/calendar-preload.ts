@@ -1,7 +1,12 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { applyMainWorldIdentity, chromeBrands, chromeFullVersionBrands } from '@magic-apps/core';
 import { extractRawCalendarList, extractGaiaId, extractGoogleApiKey } from './calendar-list.js';
-import { resolveAnchorDate, visibleWeekStartWeekday } from './calendar-visible-range.js';
+import {
+  readsDrawnRange,
+  resolveAnchorDate,
+  visibleDateRange,
+  visibleWeekStartWeekday,
+} from './calendar-visible-range.js';
 import {
   CALENDAR_LIST_CHANNEL,
   GCAL_EDIT_WINDOW_CHANNEL,
@@ -106,6 +111,8 @@ const VIEW_KEY_TO_TIMEFRAME: Record<string, string> = {
 let lastReportedTimeframe: string | null = null;
 let lastReportedDate: string | null = null;
 let lastReportedFirstWeekday: number | null = null;
+let lastReportedRangeStart: string | null = null;
+let lastReportedRangeEnd: string | null = null;
 
 /**
  * Month view turns a vertical wheel into a month change.
@@ -203,18 +210,28 @@ function checkViewMode(): void {
   // republishes even when the date on screen does not move.
   const firstWeekday = visibleWeekStartWeekday(timeframe, dateKeys);
 
+  // The days actually drawn, which is what the main process has to be able to show. Both
+  // ends rather than a span from where the user came from: a jump from this decade to the
+  // next asks for the month on screen, not for the four years between them.
+  const range = readsDrawnRange(timeframe) ? visibleDateRange(dateKeys) : null;
+
   if (
     timeframe !== lastReportedTimeframe ||
     dateStr !== lastReportedDate ||
-    firstWeekday !== lastReportedFirstWeekday
+    firstWeekday !== lastReportedFirstWeekday ||
+    range?.start !== lastReportedRangeStart ||
+    range?.end !== lastReportedRangeEnd
   ) {
     lastReportedTimeframe = timeframe;
     lastReportedDate = dateStr;
     lastReportedFirstWeekday = firstWeekday;
+    lastReportedRangeStart = range?.start ?? null;
+    lastReportedRangeEnd = range?.end ?? null;
     ipcRenderer.send(GCAL_VIEW_MODE_CHANNEL, {
       timeframe,
       dateStr,
       firstWeekday,
+      ...(range ? { rangeStart: range.start, rangeEnd: range.end } : {}),
     });
   }
 

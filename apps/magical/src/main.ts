@@ -1742,6 +1742,8 @@ function createWindow(
 
   mainWindow.on('closed', () => {
     log.info('Main window closed');
+    // Nothing is drawing a range any more, so a poll has no view to keep current.
+    calendarService?.clearViewedRange();
     // Before the manager goes, so a relaunch restores the account that was last on
     // screen.
     accounts?.persistActiveAccount();
@@ -1836,6 +1838,12 @@ function createWindow(
   };
   accounts.onTimeframeChanged = (timeframe, dateStr, firstWeekday) => {
     sidebarManager?.setTimeframe(timeframe, dateStr, firstWeekday);
+  };
+  // The account view draws days the poll window may not reach, and a day never read leaves its
+  // events without the decoded fields the cache carries. Read what is on screen, and only that:
+  // the range is the days the grid drew, never a span from where the user came from.
+  accounts.onVisibleRangeChanged = (rangeStart, rangeEnd) => {
+    void calendarService?.showRange(rangeStart, rangeEnd);
   };
   // The Share item offers whatever is in view, so it is pushed as the panel opens and
   // closes rather than resolved on click: the picker reads its items synchronously.

@@ -214,6 +214,14 @@ export class AccountsManager {
    * is on screen, and is absent in views whose grid cannot say which day a week starts on.
    */
   public onTimeframeChanged?: (timeframe: string, dateStr?: string, firstWeekday?: number) => void;
+  /**
+   * Fired when the account on screen draws a different span of dates, so that span can be read.
+   *
+   * Calendar dates, not instants: the view draws days and the reader fetches whole days. Only
+   * the views whose grid is worth reading report one; see `readsDrawnRange` in
+   * `calendar-visible-range.ts` for why Year and Schedule do not.
+   */
+  public onVisibleRangeChanged?: (rangeStart: string, rangeEnd: string) => void;
   /** Fired when the active account's 24-hour time grid scrolls, so the companion sidebar can follow in lockstep. */
   public onGridScroll?: (
     hour: number,
@@ -1679,6 +1687,14 @@ export class AccountsManager {
         const [accountId] = entry;
         if (isChipTimeframe(payload?.timeframe)) {
           this.lastChipTimeframes.set(accountId, payload.timeframe);
+        }
+        // Forwarded for every account, not only the one on screen: the tray and the sidebar
+        // already read across all accounts, so a month read for the view that asked is a month
+        // the menu bar can show. Only the account in the window reports a range, which is what
+        // keeps a background account's own navigation from starting a read.
+        const range = payload as { rangeStart?: string; rangeEnd?: string };
+        if (range?.rangeStart && range?.rangeEnd) {
+          this.onVisibleRangeChanged?.(range.rangeStart, range.rangeEnd);
         }
         if (accountId === this.activeAccountId && payload?.timeframe) {
           log.info(
