@@ -4,6 +4,7 @@ import { createLogger } from '@magic-apps/core/logger';
 import { isDomActionsForced } from '@magic-apps/core/debug-flags';
 import { DOM_ACTION_MAP } from '../dom-labels.js';
 import { gmailSyncStateFor, headerNames } from '../gmail-sync-state.js';
+import { isThreadReference } from '../thread-url.js';
 import type { ThreadActionDriver, TriageAction } from './types.js';
 
 const log = createLogger('SyncActionDriver');
@@ -57,10 +58,9 @@ export function toThreadReference(threadId: string): { threadRef: string; msgRef
   }
 
   // 3. Already a formatted thread reference (e.g. "thread-f:1873497444986126338")
-  if (/^thread-[a-z]:\d+$/i.test(clean)) {
-    const colonIdx = clean.indexOf(':');
+  if (isThreadReference(clean)) {
     const typeChar = clean.charAt(7);
-    const numPart = clean.slice(colonIdx + 1);
+    const numPart = clean.slice(clean.indexOf(':') + 1);
     return { threadRef: clean, msgRef: `msg-${typeChar}:${numPart}` };
   }
 

@@ -253,6 +253,19 @@ describe('Outbound Sharing & Authentic Print Logic', () => {
       );
     });
 
+    it('constructs print URL from a permalink reference under a mailbox name', async () => {
+      const activeView = accountsManager.getActiveWebContentsView();
+      (activeView?.webContents.getURL as unknown as Mock).mockReturnValue(
+        'https://mail.google.com/mail/u/0/#inbox/thread-f:1876779786492597973',
+      );
+      (activeView?.webContents.executeJavaScript as unknown as Mock).mockResolvedValueOnce(null);
+
+      const printUrl = await accountsManager.getAuthenticPrintUrl();
+      expect(printUrl).toBe(
+        'https://mail.google.com/mail/u/0/?view=pt&search=all&permthid=thread-f%3A1876779786492597973',
+      );
+    });
+
     it('constructs print URL from legacy hex thread identifier in URL hash and derives /u/0/', async () => {
       const activeView = accountsManager.getActiveWebContentsView();
       (activeView?.webContents.getURL as unknown as Mock).mockReturnValue(
@@ -446,6 +459,20 @@ describe('Outbound Sharing & Authentic Print Logic', () => {
       expect(clipboard.writeText).toHaveBeenCalledWith(
         'https://mail.google.com/mail/u/0/#inbox/1800000000000001',
       );
+    });
+
+    it('copies a link for a permalink reference under a mailbox name', async () => {
+      // The form a thread opened from a permalink carries; the gate used to reject it, so
+      // Copy Link raised the "no email selected" dialog instead of copying anything.
+      const permalink = 'https://mail.google.com/mail/u/0/#inbox/thread-f:1876779786492597973';
+      const activeView = accountsManager.getActiveWebContentsView();
+      (activeView?.webContents.getURL as unknown as Mock).mockReturnValue(permalink);
+      (activeView?.webContents.executeJavaScript as unknown as Mock).mockResolvedValue(null);
+
+      await accountsManager.copyActiveThreadLink();
+
+      expect(dialog.showMessageBox).not.toHaveBeenCalled();
+      expect(clipboard.writeText).toHaveBeenCalledWith(permalink);
     });
 
     it('invokes native sharing picker with thread URL', async () => {
