@@ -14,7 +14,7 @@ By default, Magimail arranges the toolbar with:
 - **Account Switcher**: Fixed on the far left, showing your connected Google accounts with profile initials, colour accents, and live unread badges. Click any account tab or press <kbd>⌘1</kbd>–<kbd>⌘9</kbd> to switch accounts instantly.
 - **Flexible Space**: Keeps your message actions comfortably separated from account tabs.
 - <span class="sym sym-compose" aria-hidden="true"></span> **Compose**: Opens a new compose draft (<kbd>⌘N</kbd>).
-- **Share Item**: Opens macOS system sharing options for the open thread. The link it shares opens in Gmail on a phone as well as in Magimail.
+- **Share Item**: Opens macOS system sharing options for the open thread. The link it shares opens in Gmail on a phone as well as in Magimail. See [Sharing](/help/magimail/sharing/).
 - **Print Item**: A dedicated menu button offering **Print…** (<kbd>⌘P</kbd>) and **Export as PDF…**.
 
 The switcher on the left is the same account list as [Multiple Accounts](/help/magimail/accounts/), which covers what each account keeps separate.
@@ -37,7 +37,7 @@ You can tailor which buttons appear in the Magimail window header:
    - **Manage Group**: A compact 3-in-1 segmented control combining **Archive**, **Delete**, and **Toggle Read**.
    - **Reply Group**: A compact segmented control combining **Reply**, **Reply All**, and **Forward**.
    - **Print Item**: Dropdown menu for printing or generating a clean PDF.
-   - **Share Item**: Standard macOS Share picker.
+   - **Share Item**: Sends the open thread to another app or person. See [Sharing](/help/magimail/sharing/).
    - **Space & Flexible Space**: Spacing elements to group or align buttons across the window.
 3. Drag buttons into or out of the toolbar to match your triage workflow.
 4. To reset to the original arrangement, drag the **Default Set** row onto the toolbar.
