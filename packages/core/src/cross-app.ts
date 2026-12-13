@@ -167,6 +167,45 @@ function threadDecimal(value: string): string | null {
 }
 
 /**
+ * A link that opens the thread in Magimail, which is the local and automation form.
+ *
+ * It takes the thread id rather than a number, because Magimail turns it into Gmail's own
+ * route (`#inbox/<id>`), and that route understands every spelling. Narrowing it to a
+ * number here would make our own link work in fewer places than the shared one for no gain,
+ * and an opaque `FMfcgz…` id, which `googleGmailConversationLink` cannot use, works here.
+ *
+ * The address becomes the route's `account`, which `findAccountByIdOrEmail` resolves as an
+ * internal id or a verified email. An address is used so this names the same person as the
+ * shared form rather than a second way of saying it.
+ */
+export function magimailThreadLink(threadId: string, address?: string): string | null {
+  const id = threadId.trim();
+  if (!id || !isGmailThreadId(id)) return null;
+
+  const account = address?.trim() ? `?account=${encodeURIComponent(address.trim())}` : '';
+  return `magimail://thread/${id}${account}`;
+}
+
+/**
+ * The thread reference both outbound forms describe, from the two places it can be read.
+ *
+ * The page is preferred because Gmail draws the canonical `thread-f:<decimal>` heading for
+ * every thread, while the hash keeps whichever spelling the route that opened it used. The
+ * URL is the fallback for a page that cannot be asked, which is the case for a view mid
+ * teardown.
+ *
+ * Shared so the two forms cannot describe different threads: the shared link converts this
+ * to a number, and the app's own link passes it through.
+ */
+export function resolveThreadRef(fromPage: string | null, fromUrl: string | null): string | null {
+  for (const candidate of [fromPage, fromUrl]) {
+    const ref = candidate?.trim();
+    if (ref && isGmailThreadId(ref)) return ref;
+  }
+  return null;
+}
+
+/**
  * The route and whatever follows it.
  *
  * The two iOS schemes disagree about where the route lives: `googlegmail://conversation/`

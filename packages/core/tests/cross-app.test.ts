@@ -4,6 +4,8 @@ import {
   googleCalendarEventLink,
   googleGmailConversationLink,
   googleSchemeDeepLink,
+  magimailThreadLink,
+  resolveThreadRef,
   shortCalendarId,
 } from '../src/cross-app.js';
 
@@ -658,5 +660,46 @@ describe('googleGmailConversationLink', () => {
       scheme: 'magimail',
       deepLink: 'magimail://thread/thread-f:1876779786492597973?account=me%40work.com',
     });
+  });
+});
+
+describe('magimailThreadLink', () => {
+  it('builds the link that opens the thread in Magimail', () => {
+    expect(magimailThreadLink('thread-f:1876779786492597973', 'me@work.com')).toBe(
+      'magimail://thread/thread-f:1876779786492597973?account=me%40work.com',
+    );
+  });
+
+  it('passes an opaque id through, which the shared form cannot use', () => {
+    // Magimail turns the id into Gmail's own route, which understands every spelling, so
+    // its own link is not narrowed the way the form iOS opens has to be.
+    expect(magimailThreadLink('FMfcgzGxT123456789')).toBe('magimail://thread/FMfcgzGxT123456789');
+  });
+
+  it('leaves the account out when there is no address to name', () => {
+    expect(magimailThreadLink('thread-f:123', '  ')).toBe('magimail://thread/thread-f:123');
+  });
+
+  it('gives nothing for an id that is not a thread', () => {
+    expect(magimailThreadLink('')).toBeNull();
+    expect(magimailThreadLink('not-a-thread')).toBeNull();
+  });
+});
+
+describe('resolveThreadRef', () => {
+  it('prefers the page, which carries the canonical reference for every thread', () => {
+    expect(resolveThreadRef('thread-f:1876779786492597973', '18fa24b91ac051')).toBe(
+      'thread-f:1876779786492597973',
+    );
+  });
+
+  it('falls back to the URL when the page could not be asked', () => {
+    expect(resolveThreadRef(null, '18fa24b91ac051')).toBe('18fa24b91ac051');
+    expect(resolveThreadRef('  ', 'thread-f:123')).toBe('thread-f:123');
+  });
+
+  it('ignores anything that is not a thread id', () => {
+    expect(resolveThreadRef('nope', 'also-nope')).toBeNull();
+    expect(resolveThreadRef(null, null)).toBeNull();
   });
 });
