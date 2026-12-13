@@ -13,7 +13,7 @@ import {
   eventEid,
 } from '../src/event-links.js';
 import { eventIdFromRoute } from '../src/calendar-routes.js';
-import type { NormalizedCalendarEvent } from '../src/calendar-decoder.js';
+import { EVENT_TYPE, type NormalizedCalendarEvent } from '../src/calendar-decoder.js';
 
 const eid = (eventId: string, calendarId = 'me@work.com'): string =>
   Buffer.from(`${eventId} ${calendarId}`, 'utf8').toString('base64url');
@@ -34,6 +34,27 @@ const event = (overrides: Partial<NormalizedCalendarEvent> = {}): NormalizedCale
   reminders: 'unknown',
   ...overrides,
 });
+
+/**
+ * An event whose `webUrl` carries an eid.
+ *
+ * Without one `eventEid` returns nothing, and a test that passes an undefined id never reaches
+ * the rules it means to check. The eid is returned beside the event because that is the id a
+ * panel would be named by.
+ */
+const withWebUrl = (
+  id: string,
+  overrides: Partial<NormalizedCalendarEvent> = {},
+): { event: NormalizedCalendarEvent; drawn: string } => {
+  const encoded = eid(id);
+  return {
+    event: event({
+      ...overrides,
+      webUrl: `https://www.google.com/calendar/event?eid=${encoded}`,
+    }),
+    drawn: encoded,
+  };
+};
 
 describe('isShareableEid', () => {
   it('accepts an ordinary event id', () => {
@@ -77,10 +98,40 @@ describe('shareableEid', () => {
     expect(shareableEid(drawn, [occurrence])).toBe(drawn);
   });
 
-  it('gives nothing for a task or a working location', () => {
+  it('gives nothing for a task or a working location chip', () => {
     expect(shareableEid('ttb_abc123')).toBeUndefined();
     expect(shareableEid('_WL_1750000000000__x__y__abc123')).toBeUndefined();
     expect(shareableEid(undefined)).toBeUndefined();
+  });
+
+  it('gives nothing for a block that is not an appointment', () => {
+    // These carry a plain eid, so the prefix rule does not catch them. Google's event route
+    // opens nothing for one, and the wire states the kind on the cached event. The fixture
+    // needs a webUrl, or `eventEid` returns nothing and the id rule is what refuses it.
+    for (const kind of [
+      EVENT_TYPE.OUT_OF_OFFICE,
+      EVENT_TYPE.FOCUS_TIME,
+      EVENT_TYPE.WORKING_LOCATION,
+      EVENT_TYPE.WORKING_LOCATION_ONE_OFF,
+      EVENT_TYPE.BIRTHDAY,
+    ]) {
+      const { event: block, drawn } = withWebUrl('block', { eventType: kind });
+      expect(shareableEid(drawn, [block]), `eventType ${kind}`).toBeUndefined();
+    }
+  });
+
+  it('still shares an appointment, and one created from an email', () => {
+    // FROM_GMAIL is an ordinary event with an event page, so it must stay shareable.
+    for (const kind of [EVENT_TYPE.DEFAULT, EVENT_TYPE.FROM_GMAIL]) {
+      const { event: appointment, drawn } = withWebUrl('appointment', { eventType: kind });
+      expect(shareableEid(drawn, [appointment]), `eventType ${kind}`).toBe(drawn);
+    }
+  });
+
+  it('still shares an id nothing cached accounts for', () => {
+    // Outside the polled window there is no kind to read, so this cannot be narrowed further.
+    const drawn = eid('abc123');
+    expect(shareableEid(drawn, [])).toBe(drawn);
   });
 });
 

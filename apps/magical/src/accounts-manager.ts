@@ -40,7 +40,6 @@ import {
   buildEventLink,
   decodeEid,
   eventEid,
-  eventLinkForEid,
   extractEid,
   isShareableEid,
   shareableEid,
@@ -1308,18 +1307,15 @@ export class AccountsManager {
    * occurrence's `at`, because an `eid` names an event but not where it sits and a reveal
    * routes to its day before its chip exists.
    *
-   * An event outside the polled window has no cached start time to build `at` from, and it
-   * still has an id worth copying: the item is enabled from `getSelectedEventLink`, so
-   * answering nothing here would leave a live menu item that does nothing. The link is then
-   * the event route without `at`, which reveals the event without moving to its day first.
+   * An event outside the polled window has no start time, and a link without `at` is one this
+   * app refuses: `openDeepLink` cannot route to an event it cannot place, so copying one would
+   * hand out a link that fails on arrival. The item dims instead, which is why it reads
+   * `getSelectedEventAppLink` rather than the shared `isEventSelected` the other three use.
    */
   public getSelectedEventAppLink(): string | undefined {
-    if (!this.activeAccountId) return undefined;
     const event = this.selectedEvent();
-    if (event) return buildEventLink(event, this.activeAccountId);
-
-    const eid = this.selectedEventEid();
-    return eid ? eventLinkForEid(eid, this.activeAccountId) : undefined;
+    if (!event || !this.activeAccountId) return undefined;
+    return buildEventLink(event, this.activeAccountId);
   }
 
   /**

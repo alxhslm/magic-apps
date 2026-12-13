@@ -149,16 +149,16 @@ describe('getSelectedEventAppLink', () => {
     );
   });
 
-  it('still gives a link for an event outside the polled window', () => {
-    // The menu enables Copy App Link from `getSelectedEventLink`, which resolves a drawn id
-    // without the cache. Answering nothing here would leave a live item that does nothing.
+  it('gives nothing for an event outside the polled window', () => {
+    // Without a cached start time there is no `at`, and `openDeepLink` refuses a link that
+    // cannot be placed: it reports the failure and opens nothing. Copying one would hand out
+    // a link that does not work, so the item dims instead. That is why Copy App Link reads
+    // this method rather than the `isEventSelected` flag the other three share.
     const manager = makeManager([]);
     selectPanel(manager, eid('uncached'));
 
-    expect(manager.getSelectedEventAppLink()).toBe(
-      `magical://event?account=${ACCOUNT}&eid=${encodeURIComponent(eid('uncached'))}`,
-    );
-    expect(manager.copySelectedEventAppLink()).toBe(true);
+    expect(manager.getSelectedEventAppLink()).toBeUndefined();
+    expect(manager.copySelectedEventAppLink()).toBe(false);
   });
 
   it('gives nothing for a task, which no link can open', () => {

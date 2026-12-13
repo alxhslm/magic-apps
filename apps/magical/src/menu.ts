@@ -19,6 +19,12 @@ export interface AppMenuOptions {
   onSubscribeFeed?: () => void;
   /** Whether an event is on screen, which is what File > Share acts on. */
   isEventSelected?: boolean;
+  /**
+   * Whether Copy App Link has a link to give, which is narrower than `isEventSelected`: an
+   * event the cache cannot place has no `at`, and a `magical://` link without one fails on
+   * arrival.
+   */
+  hasEventAppLink?: boolean;
   onCopyEventLink?: () => void;
   onShareEvent?: () => void;
   onCopyEventWebLink?: () => void;
@@ -68,6 +74,7 @@ export function buildAppMenu({
   onImportFile,
   onSubscribeFeed,
   isEventSelected = false,
+  hasEventAppLink = false,
   onCopyEventLink,
   onShareEvent,
   onCopyEventWebLink,
@@ -181,7 +188,7 @@ export function buildAppMenu({
             },
             {
               label: uiString('menu.file.share.copyAppLink'),
-              enabled: Boolean(isEventSelected),
+              enabled: Boolean(hasEventAppLink),
               click: () => onCopyEventAppLink?.(),
             },
           ],

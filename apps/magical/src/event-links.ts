@@ -6,7 +6,7 @@ import {
   type DeepLinkFailureKeys,
 } from '@magic-apps/core';
 import { allDayLocalDate } from './all-day.js';
-import type { NormalizedCalendarEvent } from './calendar-decoder.js';
+import { EVENT_TYPE, type NormalizedCalendarEvent } from './calendar-decoder.js';
 import { type CalendarView, calendarViewFromLink } from './calendar-routes.js';
 import { createLogger, redactUrl } from '@magic-apps/core/logger';
 
@@ -366,11 +366,9 @@ export function eventUrlForEid(eid: string): string {
 }
 
 /**
- * Filters a drawn id down to the chips that name an event.
- *
- * A task's chip and its panel id, and a working location's composite, all open nothing at
- * `/calendar/event?eid=`. This is not `isEditableEid`, which tests the same prefixes: a
- * read-only calendar's event cannot be edited and can still be shared.
+ * The id prefixes Google's `/calendar/event?eid=` route cannot open: a task's chip and its
+ * panel id, and a working location's composite. Not `isEditableEid`, which tests the same
+ * prefixes: a read-only calendar's event cannot be edited and can still be shared.
  */
 const UNSHAREABLE_ID = /^(?:ttb_|_WL_|tasks_)/;
 
@@ -380,19 +378,31 @@ export function isShareableEid(id: string | undefined): boolean {
 }
 
 /**
- * The `eid` of the occurrence on screen, from the id the event's panel carries.
+ * Whether an entry is an appointment rather than one of the blocks Calendar draws in its place.
  *
- * The panel is named by the id of the chip it was opened from, and for an occurrence this
- * app expanded from a series schedule that id is the occurrence's own, while the event
- * behind it inherited its fields, and its web URL, from the series instance Google placed
- * last. Resolving the chip id through `eventEid` is what makes the link name the
- * occurrence on screen: an expanded occurrence rebuilds its eid from its own slot, so the
- * link lands on the panel the user is looking at rather than on another week of the
- * series.
+ * An out-of-office block, a focus-time block, a working location and a birthday have no event
+ * page: Google's `/calendar/event?eid=` opens nothing for them, so a shared link would be
+ * dead. The wire states the kind, which is the only reliable signal, because their entries sit
+ * in the primary calendar's block and a title cannot tell them from an appointment.
+ */
+export function isShareableEventKind(eventType: number): boolean {
+  return !SHAREABLE_BLOCKED_KINDS.has(eventType);
+}
+
+const SHAREABLE_BLOCKED_KINDS: ReadonlySet<number> = new Set([
+  EVENT_TYPE.OUT_OF_OFFICE,
+  EVENT_TYPE.FOCUS_TIME,
+  EVENT_TYPE.WORKING_LOCATION,
+  EVENT_TYPE.WORKING_LOCATION_ONE_OFF,
+  EVENT_TYPE.BIRTHDAY,
+]);
+
+/**
+ * The `eid` of the occurrence on screen, from the id its panel carries.
  *
- * A chip id nothing cached accounts for is used as it stands. It is the id Google drew, so
- * it names the occurrence; an event outside the polled window is the common case and it
- * still has a link.
+ * An occurrence expanded from a series schedule inherits the series instance's `eid`, which
+ * names another week; `eventEid` rebuilds it from the occurrence's own slot. A chip id
+ * nothing cached accounts for is used as drawn. See `docs/magical/actions.md#sharing-an-event`.
  */
 export function shareableEid(
   chipId: string | undefined,
@@ -401,46 +411,23 @@ export function shareableEid(
   if (!chipId || !isShareableEid(chipId)) return undefined;
 
   const cached = events.find((event) => eventEid(event) === chipId || extractEid(event) === chipId);
+  // A block that is not an appointment has no event page to share.
+  if (cached && !isShareableEventKind(cached.eventType)) return undefined;
   return (cached ? eventEid(cached) : undefined) ?? chipId;
 }
 
 /**
- * The link a share offers for one event, which is Google's own scheme.
+ * The link a share offers for one event. Google's scheme, not `magical://`, which opens only
+ * on this Mac; the https form is `shareableWebEventLink`. See
+ * `docs/magical/deep-links.md#sharing-an-event`.
  *
- * The one place an `eid` becomes something to send, so both forms are decided here rather
- * than at every caller. This is the scheme form because a shared link has to open on the
- * recipient's phone, and `magical://` opens nothing but this Mac; the https form is
- * `shareableWebEventLink`, offered beside it as Copy Web Link for a recipient with neither
- * app installed.
- *
- * An empty id is the one case `googleCalendarEventLink` refuses, and it cannot arrive here:
- * `getSelectedEventId` has already dropped it. The https form is the fallback anyway, so a
- * surface built from a new caller cannot share an empty string.
+ * The `??` covers an empty id, which `googleCalendarEventLink` refuses; callers drop one first.
  */
 export function shareableEventLink(eid: string): string {
   return googleCalendarEventLink(eid) ?? eventUrlForEid(eid);
 }
 
-/**
- * A `magical://` event link for an event with no cached start time to place it.
- *
- * `buildEventLink` carries `at` so a reveal can route to the day before its chip exists, and
- * that needs the event. An event outside the polled window is the common case for a panel, and
- * its id alone still names something worth sending to a Shortcut: the reveal opens the event
- * without moving to its day first.
- */
-export function eventLinkForEid(eid: string, accountId: string): string {
-  return `${MAGICAL_PROTOCOL}://event?account=${encodeURIComponent(
-    accountId,
-  )}&eid=${encodeURIComponent(eid)}`;
-}
-
-/**
- * The https address of the same event, for a recipient with neither Magical nor the iOS app.
- *
- * Also the form to reach for inside this machine when a browser is the destination, since a
- * `googlecalendar://` link would come back to this app.
- */
+/** The https address of the same event, for a recipient with neither Magical nor the iOS app. */
 export function shareableWebEventLink(eid: string): string {
   return eventUrlForEid(eid);
 }

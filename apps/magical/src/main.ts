@@ -421,6 +421,7 @@ function applyMenu(): void {
       onCustomizeToolbar: () => runToolbarCustomization(),
       onToggleSidebar: () => sidebarManager?.toggleSidebar(),
       isEventSelected: Boolean(manager.getSelectedEventLink()),
+      hasEventAppLink: Boolean(manager.getSelectedEventAppLink()),
       onCopyEventLink: () => {
         accounts?.copySelectedEventLink();
       },
