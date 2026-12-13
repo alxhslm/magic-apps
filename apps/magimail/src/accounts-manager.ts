@@ -3389,21 +3389,13 @@ export class AccountsManager {
   }
 
   /**
-   * The link a share offers for the open thread, which is Gmail's own scheme.
+   * The link a share offers for the open thread: `googlegmail://conversation/?conversationID=…`,
+   * which opens on a phone and here.
    *
-   * `googlegmail://conversation/?conversationID=thread-f:<decimal>&account=<address>` is
-   * the form Gmail for iOS opens, so the same string works on a phone and here. It needs
-   * the thread as a number, which the view URL does not always carry: Gmail puts a legacy
-   * hex id or an opaque `FMfcgz…` in the hash depending on the thread and the route taken
-   * to it. The page's own heading carries the canonical `thread-f:` reference for all of
-   * them, so that is asked first and the URL is the fallback.
-   *
-   * The print permalink is a different question and builds its own: `getAuthenticPrintUrl`
-   * asks the page for its `view=pt` link rather than taking the view's address.
-   *
-   * A thread whose id cannot be put into that form falls back to the https permalink. A
-   * link that opens Gmail in a browser is worth more to the recipient than nothing, and
-   * an id iOS cannot parse is worse than a plain address.
+   * The form needs the thread as a number, and Gmail's hash carries a legacy hex id or an opaque
+   * `FMfcgz…` depending on the route. The page's heading has the canonical reference, so that is
+   * asked first and the URL is the fallback. A thread whose id cannot become one falls back to the
+   * https permalink.
    */
   public async getShareableThreadLink(): Promise<string | null> {
     const view = this.getActiveWebContentsView();
