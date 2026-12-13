@@ -149,6 +149,28 @@ only the one the selection's state calls for, so `toggleReadState` clicks whiche
 popover row's menu works the same way: Archive, then whichever of Mark as Read and Mark as Unread the
 row is not already in, then Delete under a divider.
 
+## Which addresses name a thread
+
+`thread-url.ts` answers that question for every caller, and its `isThreadUrl` is the only copy.
+Gmail writes a thread's id in three forms, and which one appears depends on where the thread was
+opened from: its permalink reference (`#inbox/thread-f:<decimal>`), its legacy hex id, and an opaque
+`FMfcgz…` id. All three sit under the mailbox the thread was opened from, and all three can appear
+under a label, a category or a search query, so a predicate that knows only the last two forms turns
+Copy Link, Share Link, Print and Export as PDF into the "no email selected" dialog for a thread
+opened from a permalink. The reference also stands alone as the whole hash, which is where a copied
+permalink lands.
+
+The query-parameter forms come first, because a print (`view=pt`) or popout (`view=cv`) view names a
+thread with no hash at all. A list and a page of a list are not threads (`#inbox/p2`,
+`#category/social/p2`), and a label or search query is read only from its last segment, since the
+query itself is made of segments too.
+
+The predicate lives in one module because every thread action gates on it: Copy Link, Share Link,
+Print, Export as PDF and the reply controls all ask `isThreadUrl` whether a thread is open. Two copies
+of the pattern in `accounts-manager.ts` and `thread-actions/dom-driver.ts` drifted apart the moment a
+third id form appeared, and the symptom was the "no email selected" dialog on a thread that was on
+screen. Both import `thread-url.ts` now.
+
 ## Routing an account's view to a thread
 
 `open` loads the thread URL directly for a fresh launch or a suspended account, and otherwise sets

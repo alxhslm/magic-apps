@@ -72,6 +72,7 @@ import {
 import { type ComposeFields, populateComposeFields } from './compose-fields.js';
 import { DOM_ACTION_MAP, domAction } from './dom-labels.js';
 import { createShareTempDir, removeShareTempDir, writeIntoShareTempDir } from './share-staging.js';
+import { isThreadReference, isThreadUrl } from './thread-url.js';
 import { observeGmailSyncState } from './gmail-sync-state.js';
 import { type FocusFilterState } from './focus-filter-manager.js';
 import { createLogger, redactUrl } from '@magic-apps/core/logger';
@@ -3065,65 +3066,7 @@ export class AccountsManager {
   // MARK: - Outbound Sharing & Authentic Print / PDF
 
   public isThreadUrl(url: string): boolean {
-    try {
-      const urlObj = new URL(url);
-
-      // Direct query parameters indicating thread view or print view
-      if (urlObj.searchParams.has('th') || urlObj.searchParams.has('permthid')) {
-        return true;
-      }
-      const viewParam = urlObj.searchParams.get('view');
-      if (viewParam === 'cv' || viewParam === 'pt') {
-        return true;
-      }
-
-      const hash = urlObj.hash;
-      if (!hash) return false;
-      const cleanHash = hash.replace(/^#/, '').split('?')[0];
-
-      // Thread permalinks: #thread-f:12345... or #thread-a:12345...
-      if (/^thread-[fa]:[a-zA-Z0-9_-]+$/i.test(cleanHash)) {
-        return true;
-      }
-
-      if (!cleanHash.includes('/')) return false;
-
-      // Standard mailbox views: #inbox/<id>, #sent/<id>, #all/<id>, #starred/<id>, etc.
-      // Exclude pagination (e.g. #inbox/p2)
-      if (
-        /^(?:inbox|all|sent|starred|snoozed|trash|spam|drafts|imp|chats|section_default)\/(?!p\d+$)[a-zA-Z0-9_-]{5,}$/i.test(
-          cleanHash,
-        )
-      ) {
-        return true;
-      }
-
-      // Categories: #category~<cat>/<id> or #category/<cat>/<id>
-      // Exclude category root list (e.g. #category/social) and pagination (#category/social/p2)
-      if (/^category[~/][^/]+\/(?!p\d+$)[a-zA-Z0-9_-]{5,}$/i.test(cleanHash)) {
-        return true;
-      }
-
-      // Labels or search: #label/<nested>/<id> or #search/<query>/<id>
-      const parts = cleanHash.split('/');
-      const prefix = parts[0].toLowerCase();
-      if (prefix === 'label' || prefix === 'search' || prefix === 'advanced-search') {
-        const lastPart = parts[parts.length - 1];
-        if (parts.length >= 3 && !/^p\d+$/i.test(lastPart)) {
-          if (
-            /^[0-9a-fA-F]{12,}$/i.test(lastPart) ||
-            /^FMfcg/i.test(lastPart) ||
-            lastPart.length >= 10
-          ) {
-            return true;
-          }
-        }
-      }
-
-      return false;
-    } catch {
-      return false;
-    }
+    return isThreadUrl(url);
   }
 
   public extractThreadIdFromUrl(url: string): string | null {
@@ -3140,7 +3083,7 @@ export class AccountsManager {
       if (!hash) return null;
       const cleanHash = hash.replace(/^#/, '').split('?')[0];
 
-      if (/^thread-[fa]:[a-zA-Z0-9_-]+$/i.test(cleanHash)) {
+      if (isThreadReference(cleanHash)) {
         return cleanHash;
       }
 
@@ -3148,7 +3091,9 @@ export class AccountsManager {
       if (parts.length >= 2) {
         const lastPart = parts[parts.length - 1];
         if (lastPart && !/^p\d+$/i.test(lastPart)) {
+          // A permalink reference is the id to open, not a token to unwrap.
           if (
+            isThreadReference(lastPart) ||
             /^[0-9a-fA-F]{10,}$/i.test(lastPart) ||
             /^(?:FMfcgz|KtbxL)/.test(lastPart) ||
             lastPart.length >= 10
@@ -3633,17 +3578,21 @@ export class AccountsManager {
 
       const hash = urlObj.hash;
       const cleanHash = hash.replace(/^#/, '').split('?')[0];
+      const parts = cleanHash.split('/');
+      const lastPart = parts[parts.length - 1];
 
-      // Thread permalink: #thread-f:12345 or #thread-a:12345
-      if (/^thread-[fa]:[a-zA-Z0-9_-]+$/i.test(cleanHash)) {
+      // A permalink reference goes back into the print link as `permthid`, which is the
+      // form Gmail's own print affordance carries. Only the legacy hex id can be a `th=`.
+      if (isThreadReference(cleanHash)) {
         return `https://mail.google.com/mail/u/${uIndex}/?view=pt&search=all&permthid=${encodeURIComponent(cleanHash)}`;
+      }
+      if (isThreadReference(lastPart)) {
+        return `https://mail.google.com/mail/u/${uIndex}/?view=pt&search=all&permthid=${encodeURIComponent(lastPart)}`;
       }
 
       // Legacy hex thread ID in route format: #inbox/1800000000000001, #all/1800000000000001
       // Only hex IDs (>=12 hex characters) can be used as th=. Modern FMfcgz... conversation IDs
       // require permthid from the DOM and will cause "conversation deleted" if passed to th=.
-      const parts = cleanHash.split('/');
-      const lastPart = parts[parts.length - 1];
       if (lastPart && /^[0-9a-fA-F]{12,}$/.test(lastPart)) {
         return `https://mail.google.com/mail/u/${uIndex}/?view=pt&search=all&th=${encodeURIComponent(lastPart)}`;
       }

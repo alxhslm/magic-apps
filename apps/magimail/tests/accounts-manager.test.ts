@@ -894,6 +894,11 @@ describe('AccountsManager', () => {
     ).toBe(true);
     expect(
       accountsManager.isThreadUrl(
+        'https://mail.google.com/mail/u/0/#inbox/thread-f:1876779786492597973',
+      ),
+    ).toBe(true);
+    expect(
+      accountsManager.isThreadUrl(
         'https://mail.google.com/mail/u/0/#search/meeting/FMfcgzGxT123456789',
       ),
     ).toBe(true);
@@ -1759,6 +1764,19 @@ describe('calendar event source resolution', () => {
           'https://mail.google.com/mail/u/0/#thread-f:1800000000000000',
         ),
       ).toBe('thread-f:1800000000000000');
+    });
+
+    it('extracts a permalink reference sitting under a mailbox name', () => {
+      expect(
+        manager.extractThreadIdFromUrl(
+          'https://mail.google.com/mail/u/0/#inbox/thread-f:1876779786492597973',
+        ),
+      ).toBe('thread-f:1876779786492597973');
+      expect(
+        manager.extractThreadIdFromUrl(
+          'https://mail.google.com/mail/u/0/#label/Trips/thread-f:1876779786492597973',
+        ),
+      ).toBe('thread-f:1876779786492597973');
     });
 
     it('returns null for non-thread URLs and calendar source URLs without thread IDs', () => {
