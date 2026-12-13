@@ -215,18 +215,23 @@ function checkViewMode(): void {
   // next asks for the month on screen, not for the four years between them.
   const range = readsDrawnRange(timeframe) ? visibleDateRange(dateKeys) : null;
 
+  // `?? null` on both sides, so a view that reports no range compares equal to the last view that
+  // reported none. Comparing `undefined` against `null` would republish on every mutation.
+  const rangeStart = range?.start ?? null;
+  const rangeEnd = range?.end ?? null;
+
   if (
     timeframe !== lastReportedTimeframe ||
     dateStr !== lastReportedDate ||
     firstWeekday !== lastReportedFirstWeekday ||
-    range?.start !== lastReportedRangeStart ||
-    range?.end !== lastReportedRangeEnd
+    rangeStart !== lastReportedRangeStart ||
+    rangeEnd !== lastReportedRangeEnd
   ) {
     lastReportedTimeframe = timeframe;
     lastReportedDate = dateStr;
     lastReportedFirstWeekday = firstWeekday;
-    lastReportedRangeStart = range?.start ?? null;
-    lastReportedRangeEnd = range?.end ?? null;
+    lastReportedRangeStart = rangeStart;
+    lastReportedRangeEnd = rangeEnd;
     ipcRenderer.send(GCAL_VIEW_MODE_CHANNEL, {
       timeframe,
       dateStr,

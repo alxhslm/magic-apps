@@ -248,13 +248,7 @@ export class SidebarManager {
     this.pushData();
   }
 
-  /**
-   * Widens the serialised window to cover the month a date falls in, and reads it if it is not
-   * already loaded.
-   *
-   * A month rather than the date: the sidebar draws a whole grid, and its lead and trailing weeks
-   * belong to the neighbouring months.
-   */
+  /** Widens the serialised window to the month a date falls in, and reads it if needed. */
   private coverMonth(dateStr?: string): void {
     const match = /^(\d{4})-(\d{2})-\d{2}$/.exec(dateStr ?? '');
     if (!match) return;

@@ -14,9 +14,6 @@ public struct ScheduleAgendaView: View {
     public let onDayScrolledIntoView: ((Date) -> Void)?
     public let onHoverDate: ((Date?) -> Void)?
     public let onScrolledNearEnd: ((Date) -> Void)?
-    /// Reaching the first row asks for what came before it. The feed is anchored at today, so
-    /// without this, dragging backwards stops at whatever was loaded first and never reaches
-    /// the past the user is scrolling into.
     public let onScrolledNearStart: ((Date) -> Void)?
 
     /// Whether a banner above is already explaining why the agenda is empty.
