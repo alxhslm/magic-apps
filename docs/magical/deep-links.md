@@ -160,10 +160,6 @@ What each form is for is in
 items are enabled, and which occurrence the `eid` names, is in
 [`actions.md`](actions.md#sharing-an-event).
 
-Copy App Link carries `account` and `at` as well, because it is built by `buildEventLink`, the same
-function a notification banner uses. An event the cache cannot place has no start time and so no `at`,
-and a link without one is refused on arrival: that item dims rather than copying one.
-
 ## Outbound links
 
 External links clicked in Google Calendar views, event descriptions and tasks pass through `openExternalUrl`

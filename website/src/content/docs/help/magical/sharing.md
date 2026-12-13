@@ -18,16 +18,18 @@ Open an event's details, or Google's full editor for it, then:
 
 ![The macOS share sheet, opened over Google Calendar, offering to send the event to Mail, Messages, Notes and other apps](/assets/shot-share-magical.webp)
 
+The link opens the event in Google Calendar, on a phone as well as on this Mac.
+
 ## The other three items
 
-**File → Share → Copy Link** puts the same link on the clipboard, for pasting into another app.
+**File → Share → Copy Link** puts that same link on the clipboard.
 
-**File → Share → Copy Web Link** gives you the ordinary `google.com/calendar/event?eid=…` address, for
-someone who has neither app.
+**File → Share → Copy Web Link** puts the event's ordinary web address on the clipboard, for someone
+who has neither app.
 
-**File → Share → Copy App Link** gives you a link that only works on this Mac, for a Shortcut, Raycast
-or a terminal. It is the one item that dims on its own: a script link has to name the event's date, and
-an event Magical has not synced has none to give.
+**File → Share → Copy App Link** copies a link that opens the event in Magical, for a Shortcut, Raycast
+or a terminal. That one works only on this Mac, and it can stay dimmed for an event Magical has not
+synced yet.
 
 All four are dimmed until you open an event, because there is nothing to share from the calendar grid
 itself. A Google Task or a working location has no Calendar page to link to, so those stay dimmed too.

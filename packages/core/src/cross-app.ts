@@ -1,17 +1,10 @@
 /**
- * Turns a link for one app's web interface into the other app's deep link.
- *
- * A calendar link in an email belongs in Magical, and a Gmail link in an event belongs in
- * Magimail: both are already running, both show the same Google data, and the browser is the
- * only place the link is guaranteed to be the wrong one. Nothing here guesses at which account
- * a link belongs to; the app on the other side opens its active account, which is the account
- * whose link you were looking at.
+ * Turns a link for one app's web interface into the other app's deep link. Nothing here guesses an
+ * account; the other app opens its active one.
  */
 
 export interface CrossAppLink {
-  /** The app that should open this, as a deep-link scheme. */
   scheme: 'magimail' | 'magical';
-  /** The URL to hand to macOS, which routes it to that app. */
   deepLink: string;
 }
 
@@ -21,13 +14,7 @@ export const APP_BUNDLE_IDS = {
   magical: 'com.alexhaslam.magical',
 } as const;
 
-/**
- * A Gmail or Google Calendar web address, as the deep link that opens it in our own app.
- *
- * Returns null for everything else, including the app's own internal navigation: a link that
- * stays inside one app never reaches the router at all, and a link to something else is the
- * browser's business.
- */
+/** A Gmail or Google Calendar web address as our own deep link; null for anything else. */
 export function crossAppLink(rawUrl: string): CrossAppLink | null {
   let url: URL;
   try {
@@ -57,11 +44,7 @@ export function crossAppLink(rawUrl: string): CrossAppLink | null {
   return null;
 }
 
-/**
- * Google's own URL schemes, translated onto our routes.
- *
- * The shapes are Google's and can change; `docs/shared/deep-links.md` records what each one does.
- */
+/** Google's own URL schemes, translated onto our routes; see `docs/shared/deep-links.md`. */
 export function googleSchemeDeepLink(rawUrl: string): CrossAppLink | null {
   let url: URL;
   try {
@@ -76,82 +59,31 @@ export function googleSchemeDeepLink(rawUrl: string): CrossAppLink | null {
 }
 
 /**
- * Google's two schemes, as the links our own share surfaces hand out.
- *
- * These are the outbound half of the conversion above, and they exist because a link that
- * leaves the machine has to open on the recipient's phone. `magical://` and `magimail://`
- * are ours alone: they name this Mac, and carry actions Google's forms cannot express, so
- * they stay the local and automation surface rather than something to send to a friend.
- * The https form is the second choice, for a recipient with neither app installed.
- */
-
-/**
- * An event, as Google Calendar's own scheme names it.
- *
- * An `eid` names one occurrence rather than a series, so a link built from an occurrence's
- * own id lands on that occurrence and not on the series instance it was expanded from.
- * No account is carried: the `eid`'s second field already names the calendar it belongs to.
- *
- * Returns null for an empty id, which no link can be built from, leaving the caller with
- * the form it already had.
+ * An event, as Google Calendar's own scheme names it. An `eid` names one occurrence, not its
+ * series, and its second field names the calendar, so no account is carried.
  */
 export function googleCalendarEventLink(eid: string): string | null {
   if (!eid.trim()) return null;
-  // Encoded because an id carrying `+`, `/` or `=` is legal base64 that some Google pages
-  // emit, and none of the three is legal unescaped in a query value.
+  // An id can carry base64 `+`, `/` or `=`, none of which is legal unescaped in a query value.
   return `googlecalendar://event?eid=${encodeURIComponent(eid)}`;
 }
 
 /**
- * A conversation, as Gmail's own scheme names it.
- *
- * `conversationID` is `thread-f:<decimal>`, so a thread id in another form has to be
- * converted rather than passed through:
- *
- * - a legacy hex id is the same thread in another spelling, and is read as a number, which
- *   is the conversion `/sync/` already relies on;
- * - a decimal id is already the number the form wants;
- * - a `thread-f:` or `thread-a:` reference carries the number after the colon.
- *
- * Gmail's newer opaque ids (`FMfcgz…`) are a name for the thread and not a number, so no
- * decimal can be produced from one. Those return null, and the caller falls back to the
- * https form: a link that opens Gmail on a phone is better than an id iOS cannot read, and
- * better than nothing.
- *
- * `account` is the account's address, which is what iOS uses to pick among signed-in
- * accounts. It is omitted when there is none to name, which leaves each app on its own
- * active account rather than sending the recipient to an account they do not have.
+ * A conversation, as Gmail's own scheme names it. `conversationID` is `thread-f:<decimal>`, so
+ * another form of id is converted; an opaque `FMfcgz…` one has no decimal and returns null.
  */
 export function googleGmailConversationLink(threadRef: string, address?: string): string | null {
   const decimal = threadDecimal(threadRef);
   if (!decimal) return null;
 
-  // Hand-built rather than through URLSearchParams, which would escape the colon. The
-  // colon is what separates the reference's kind from its number, and Gmail's own links
-  // spell it literally; an escaped one is not a form anything here has been tested against.
+  // Not through URLSearchParams, which escapes the colon Gmail's own links spell literally.
   const account = address?.trim() ? `&account=${encodeURIComponent(address.trim())}` : '';
   return `googlegmail://conversation/?conversationID=thread-f:${decimal}${account}`;
 }
 
 /**
- * The decimal a thread id names, or null when it does not name one.
- *
- * Accepts the forms a Gmail view or its page put in front of us: the canonical
- * `thread-f:`/`thread-a:` reference, a decimal id, and the legacy hex id Gmail's Atom feed
- * and older permalinks carry.
- *
- * This is wider than what `toThreadReference` converts for the `/sync/` wire protocol, which
- * insists on 15-20 decimal digits and exactly 16 hex because that payload must be
- * unambiguous. A link only has to name a thread, and `isGmailThreadId` already accepts ids of
- * 10 characters and up, so the lengths here follow that rather than the wire.
- *
- * Hex and decimal overlap on a string of nothing but digits, and the two readings give
- * different numbers. A digit string is read as decimal, because that is the form Gmail's
- * own permalinks use and a hex id of any age carries a letter; the hex branch is only
- * reached when one is there. Both lengths are loose for the same reason: `toThreadReference`
- * insists on exactly 16 hex digits because the `/sync/` wire wants an unambiguous payload,
- * while a link only has to name a thread, and `isGmailThreadId` already accepts ids of 10
- * characters and up.
+ * The decimal a thread id names, or null when it does not name one. Looser than
+ * `toThreadReference`, which insists on 15-20 decimal digits and 16 hex for the `/sync/` wire.
  */
 function threadDecimal(value: string): string | null {
   const clean = value.trim();
@@ -171,16 +103,8 @@ function threadDecimal(value: string): string | null {
 }
 
 /**
- * A link that opens the thread in Magimail, which is the local and automation form.
- *
- * It takes the thread id rather than a number, because Magimail turns it into Gmail's own
- * route (`#inbox/<id>`), and that route understands every spelling. Narrowing it to a
- * number here would make our own link work in fewer places than the shared one for no gain,
- * and an opaque `FMfcgz…` id, which `googleGmailConversationLink` cannot use, works here.
- *
- * The address becomes the route's `account`, which `findAccountByIdOrEmail` resolves as an
- * internal id or a verified email. An address is used so this names the same person as the
- * shared form rather than a second way of saying it.
+ * A link that opens the thread in Magimail. It takes the thread id because Magimail turns it into
+ * Gmail's route (`#inbox/<id>`), which understands every spelling.
  */
 export function magimailThreadLink(threadId: string, address?: string): string | null {
   const id = threadId.trim();
@@ -191,11 +115,8 @@ export function magimailThreadLink(threadId: string, address?: string): string |
 }
 
 /**
- * The route and whatever follows it.
- *
- * The two iOS schemes disagree about where the route lives: `googlegmail://conversation/`
- * puts it in the authority and `googlegmail:///co` puts it in the path. Reading both as one
- * path lets each route be matched once.
+ * The route and whatever follows it. The two iOS schemes disagree about where the route lives:
+ * `googlegmail://conversation/` puts it in the authority, `googlegmail:///co` in the path.
  */
 function schemeRoute(url: URL): { route: string; rest: string } {
   const path = `${url.hostname ? `/${url.hostname}` : ''}${url.pathname}`;
@@ -203,7 +124,6 @@ function schemeRoute(url: URL): { route: string; rest: string } {
   return { route: route.toLowerCase(), rest: rest.join('/') };
 }
 
-/** The deep link with the account the incoming link named, when it named one. */
 function withAccount(deepLink: string, account: string | null): string {
   if (!account) return deepLink;
   const separator = deepLink.includes('?') ? '&' : '?';
@@ -213,9 +133,8 @@ function withAccount(deepLink: string, account: string | null): string {
 /** `googlegmail://`, whose two routes are a conversation and a compose form. */
 function gmailSchemeDeepLink(url: URL): CrossAppLink | null {
   const { route } = schemeRoute(url);
-  // `huid`, `authuser` and `from` also pick the sender on iOS. `huid` is a hash of the
-  // account rather than the account, and `authuser` is an index into the browser's own
-  // sign-in list, so neither names an account here; only the address does.
+  // `huid`, `authuser` and `from` also pick the sender on iOS, but neither of the first two names
+  // an account here: one is a hash and the other an index into the browser's sign-in list.
   const account = url.searchParams.get('account');
 
   if (route === 'conversation') {
@@ -226,8 +145,8 @@ function gmailSchemeDeepLink(url: URL): CrossAppLink | null {
 
   if (route === 'co') {
     const fields = new URLSearchParams();
-    // Gmail's own compose form says `su` and the iOS route says `subject`, which it ignores
-    // there. Magimail's compose route reads either, so it is normalised to `su` here.
+    // Gmail's compose form says `su` and the iOS route says `subject`; Magimail reads either, so it
+    // is normalised to `su` here.
     for (const [from, to] of [
       ['to', 'to'],
       ['cc', 'cc'],
@@ -238,9 +157,7 @@ function gmailSchemeDeepLink(url: URL): CrossAppLink | null {
       const value = url.searchParams.get(from);
       if (value) fields.set(to, value);
     }
-    // A link carrying fields has to arrive with them, and only the popout compose can hold
-    // them: in-window compose is Gmail's own box, opened empty by clicking Compose, and no
-    // route fills it. A form with nothing in it stays in the account's view.
+    // Only the popout compose can hold fields: in-window compose is Gmail's own box, opened empty.
     if (fields.size > 0) fields.set('popout', '1');
     const query = fields.toString();
     return {
@@ -254,13 +171,7 @@ function gmailSchemeDeepLink(url: URL): CrossAppLink | null {
   return null;
 }
 
-/**
- * Google's own calendar domains, as the one character an `eid` compacts each of them to.
- *
- * A calendar id ends in a domain, and Google replaces the four it owns with a single
- * letter when it encodes the id into an `eid`. A custom domain is not Google's to
- * abbreviate, so it is spelled out whole.
- */
+/** Google's own calendar domains as the single character an `eid` compacts each of them to. */
 const COMPACTED_CALENDAR_DOMAINS: Readonly<Record<string, string>> = {
   'gmail.com': 'm',
   'group.calendar.google.com': 'g',
@@ -269,15 +180,9 @@ const COMPACTED_CALENDAR_DOMAINS: Readonly<Record<string, string>> = {
 };
 
 /**
- * A calendar id as the second field of an `eid` spells it.
- *
- * The field is a compaction, not a truncation: `alex@gmail.com` is encoded as `alex@m`, so
- * the field diverges from the calendar id at the domain and is not a prefix of it. A
- * custom domain has no compact form and is returned with the id unchanged, which is how a
- * Workspace primary keeps its whole address in the field.
- *
- * The domain is compared without regard to case, as a host name is; the local part is
- * kept exactly as it was given, because it is what names the calendar.
+ * A calendar id as the second field of an `eid` spells it. The field is a compaction, not a
+ * truncation: `alex@gmail.com` becomes `alex@m`, so it diverges at the domain and is not a prefix
+ * of the id. A custom domain has no compact form and comes back unchanged.
  */
 export function shortCalendarId(calendarId: string): string {
   const at = calendarId.lastIndexOf('@');
@@ -293,15 +198,13 @@ export function shortCalendarId(calendarId: string): string {
 /** `googlecalendar://`, whose routes are an event, a view and Google's create form. */
 function calendarSchemeDeepLink(url: URL): CrossAppLink | null {
   const { route, rest } = schemeRoute(url);
-  // iOS ignores `account` and `authuser` on this scheme. `account` is honoured here because
-  // Magical's routes take one, and a link that names it should land in that account.
+  // iOS ignores `account` and `authuser` here; `account` is honoured because Magical takes one.
   const account = url.searchParams.get('account');
 
   // Any URL on the scheme carrying an `eid` opens that event; the path is ignored.
   const eid = url.searchParams.get('eid');
   if (eid) {
-    // `ctok` names the account the link was made in, which the eid alone cannot always
-    // say, so it is carried rather than dropped.
+    // `ctok` names the account the link was made in, which the eid alone cannot always say.
     const ctok = url.searchParams.get('ctok');
     const link = `magical://event?eid=${encodeURIComponent(eid)}&action=reveal${
       ctok ? `&ctok=${encodeURIComponent(ctok)}` : ''
@@ -338,11 +241,8 @@ function calendarSchemeDeepLink(url: URL): CrossAppLink | null {
 }
 
 /**
- * The day a `googlecalendar://r/<view>/<year>[/<month>[/<day>]]` path names, and the view it
- * names it in.
- *
- * Matched against the scheme's fixed shape rather than through `dayFromPath`, which reads a
- * year out of any path and will not answer until a month is there too.
+ * The day a `googlecalendar://r/<view>/<year>[/<month>[/<day>]]` path names, and the view it names
+ * it in. Matched against the scheme's fixed shape, not `dayFromPath`.
  */
 function calendarViewDate(rest: string): { at: string; view: string } | null {
   const match = /^(day|week|month|year|agenda)\/(\d{4})(?:\/(\d{1,2}))?(?:\/(\d{1,2}))?$/.exec(
@@ -359,13 +259,9 @@ function calendarViewDate(rest: string): { at: string; view: string } | null {
 }
 
 /**
- * A calendar day as the `at` instant a `magical://date` link carries.
- *
- * The day a link names is a local date, and every reader of `at` names the day with local
- * getters: `resolveToCalendarUrl` and `AccountsManager.pathForDate`. Writing it as UTC
- * midnight would therefore open the day before west of UTC, which is the trap
- * `all-day.ts` documents and `buildEventLink` already avoids. So the instant is local
- * midnight, encoded back to UTC.
+ * A calendar day as the `at` instant a `magical://date` link carries. Every reader of `at` names
+ * the day with local getters, so UTC midnight would open the day before west of UTC; `all-day.ts`
+ * documents the trap.
  */
 function dayLinkAt(year: number, month: number, day: number): string {
   return new Date(year, month - 1, day).toISOString();
@@ -416,10 +312,9 @@ function hasOnlyIgnorableParams(params: URLSearchParams): boolean {
 }
 
 /**
- * Gmail addresses its views in the fragment: `#inbox/<thread>`, `#search/<query>`, `#sent`.
- *
- * The `u/<n>` segment is the account's position in the browser's own sign-in list, which has
- * nothing to do with our account ids, so it is dropped rather than misread as one.
+ * Gmail addresses its views in the fragment: `#inbox/<thread>`, `#search/<query>`, `#sent`. The
+ * `u/<n>` segment is the browser's own sign-in index, so it is dropped rather than misread as our
+ * account id.
  */
 function gmailDeepLink(url: URL): string {
   // `?view=cm&to=…&su=…&body=…` is the compose link Gmail hands out.
@@ -482,7 +377,7 @@ function gmailDeepLink(url: URL): string {
       : 'magimail://inbox';
   }
 
-  // A thread can sit under any mailbox, and under a label after the label's own segments.
+  // A thread can sit under any mailbox, and under a label after the label's own segments:
   // `#all/FMfcgz…`, `#sent/FMfcgz…` and `#label/Work/FMfcgz…` all name one message.
   const candidate = view === 'label' || view === 'category' ? rest[rest.length - 1] : rest[0];
   const threadId = candidate ? threadRefFromSegment(candidate) : null;
@@ -525,14 +420,12 @@ function gmailDeepLink(url: URL): string {
 }
 
 /**
- * Calendar addresses carry the date in the path and the event in the `eid` parameter.
- *
- * `at` is midnight on the day shown: the other app reveals the event, which is a moment, or
- * opens the day, which is a date, and midnight is the date without inventing a time.
+ * Calendar addresses carry the date in the path and the event in the `eid` parameter. `at` is
+ * midnight on the day shown, which is the date without inventing a time.
  */
 function calendarDeepLink(url: URL): string {
-  // Google's add-to-calendar form. Keep the fields it understands and let Magical open its
-  // own event editor with them, rather than rebuilding an editor or dropping the event.
+  // Google's add-to-calendar form: keep the fields it understands and let Magical's own editor open
+  // with them, rather than dropping the event.
   if (url.searchParams.get('action') === 'TEMPLATE') {
     const fields = new URLSearchParams({ action: 'TEMPLATE' });
     for (const key of ['text', 'dates', 'details', 'location', 'ctz', 'trp', 'crm', 'add']) {
@@ -592,31 +485,26 @@ function calendarDeepLink(url: URL): string {
 }
 
 /**
- * A thread's deep link.
- *
- * The id is left as it is rather than percent-encoded: `isGmailThreadId` has already
- * restricted it to letters, digits, `_`, `-` and one colon, all of which are legal in a
- * path segment, and escaping the colon turns `thread-f:123` into `thread-f%3A123`, which
- * the app parses back as a thread id it cannot open.
+ * A thread's deep link. The id is left unencoded: `isGmailThreadId` has restricted it to letters,
+ * digits, `_`, `-` and one colon, all legal in a path segment. Escaping the colon turns
+ * `thread-f:123` into `thread-f%3A123`, which the app cannot open.
  */
 function threadDeepLink(threadId: string): string {
   return `magimail://thread/${threadId}`;
 }
 
 /**
- * The thread a fragment segment, `th` or `permthid` names, or null if it names none.
- *
- * Gmail's message permalink joins the two refs with a pipe: `thread-f:<id>|msg-f:<id>`.
- * Only the thread is a route, and Gmail's own web router cannot parse the pipe, so the
- * message half is dropped rather than carried into a navigation. Some emitters send the
- * pipe percent-encoded, which a URL's fragment keeps as `%7C`.
+ * The thread a fragment segment, `th` or `permthid` names, or null if it names none. Gmail's
+ * message permalink joins two refs with a pipe: `thread-f:<id>|msg-f:<id>`. Only the thread is a
+ * route, so the message half is dropped; some emitters send the pipe percent-encoded, which a
+ * fragment keeps as `%7C`.
  */
 function threadRefFromSegment(segment: string): string | null {
   const [thread] = segment.replace(/%7c/gi, '|').split('|');
   return thread && isGmailThreadId(thread) ? thread : null;
 }
 
-/** Gmail's opaque thread ids, legacy hex forms, and canonical permalink IDs (`thread-f:...`, `thread-a:...`). */
+/** Gmail's opaque thread ids, legacy hex forms, and canonical permalink ids (`thread-f:...`). */
 export function isGmailThreadId(value: string): boolean {
   return (
     /^(?:FMfcgz|KtbxL)[A-Za-z0-9]+$/.test(value) ||

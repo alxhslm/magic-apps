@@ -138,17 +138,14 @@ system handler. That handler is the same app, so the link arrives back as a `mag
 
 ## What a share hands out
 
-Both apps share Google's schemes by default, because the same link then opens on a phone and on the
-Mac. The apps' own schemes stay reachable from each File > Share menu, for local use and automation.
-
 | App      | Share Link and Copy Link                       | Copy Web Link                         | Copy App Link                       |
 | :------- | :--------------------------------------------- | :------------------------------------ | :---------------------------------- |
 | Magimail | `googlegmail://conversation/?conversationID=…` | `mail.google.com/mail/#inbox/…`       | `magimail://thread/<id>?account=…`  |
 | Magical  | `googlecalendar://event?eid=…`                 | `www.google.com/calendar/event?eid=…` | `magical://event?account=&eid=&at=` |
 
-The web form is for another device without either app. The app form is for automation, such as a
-Shortcut or a Raycast command, and is the only way to obtain one: the `eid`, `at` and thread
-reference these links carry are not shown anywhere on screen.
+The app's own link is for automation, such as a Raycast command. The web link is for another device
+without either app, an Android phone included. Share Link and Copy Link open on a phone and on the
+Mac.
 
 `googleCalendarEventLink` and `googleGmailConversationLink` live in `@magic-apps/core` beside the
 inbound converters. `magimailThreadLink` is read by Magimail's own router.

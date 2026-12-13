@@ -271,6 +271,32 @@ describe('the share surfaces', () => {
     );
   });
 
+  it('does not write back a page read that finished after the selection moved', async () => {
+    // The picker's link is resolved by asking the page, which is a round trip. A reply that
+    // lands after the thread was closed must not put a link back on an item that has just
+    // been cleared.
+    const { setNativeToolbarShareUrl } = await import('../src/native-toolbar.js');
+    const manager = makeManager({ accountEmail: ADDRESS });
+    let answer: (value: string | null) => void = () => {};
+    const view = manager.getActiveWebContentsView();
+    (view?.webContents.executeJavaScript as unknown as Mock).mockImplementationOnce(
+      () => new Promise<string | null>((resolve) => (answer = resolve)),
+    );
+    setUrl(manager, THREAD_HASH);
+
+    manager.updateToolbarActionState(THREAD_HASH);
+    // The user closes the thread before the page answers.
+    setUrl(manager, 'https://mail.google.com/mail/u/0/#inbox');
+    manager.updateToolbarActionState('https://mail.google.com/mail/u/0/#inbox');
+    vi.mocked(setNativeToolbarShareUrl).mockClear();
+
+    // Let the page answer, then drain the microtask queue the `.then` sits behind.
+    answer(PERM_REF);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(setNativeToolbarShareUrl).not.toHaveBeenCalled();
+  });
+
   it('says nothing is selected rather than sharing an address off a list view', () => {
     const manager = makeManager({ accountEmail: ADDRESS });
     setUrl(manager, 'https://mail.google.com/mail/u/0/#inbox');

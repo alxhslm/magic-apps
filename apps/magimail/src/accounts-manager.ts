@@ -3370,12 +3370,14 @@ export class AccountsManager {
    */
   private pushShareUrl(url: string): void {
     setNativeToolbarShareUrl(url);
+    // Bumped before the early return as well, so clearing the link for a list view cancels a
+    // read still in flight for the thread the user has left.
+    const generation = (this.shareUrlGeneration += 1);
     if (!url) return;
 
     // The page read is a round trip, so a reply can land after the selection has moved. The
     // generation is compared before writing, the same way the reply-control scan does, so a
     // late answer for the last thread cannot replace the link for this one.
-    const generation = (this.shareUrlGeneration += 1);
     void this.getShareableThreadLink()
       .then((link) => {
         if (!link || generation !== this.shareUrlGeneration) return;

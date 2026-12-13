@@ -310,9 +310,10 @@ panel was open to begin with.
 
 The toolbar's Share item and File > Share act on the event on screen, which is a detail panel open in
 the grid or the account's view on the full-screen `/r/eventedit/<eid>` route. They dim rather than
-disappear elsewhere, so the menu's shape does not move as the user navigates. The four forms are in
-[`deep-links.md`](deep-links.md#sharing-an-event); what each one is for is in
-[`../shared/deep-links.md`](../shared/deep-links.md#what-a-share-hands-out).
+disappear elsewhere, so the menu's shape does not move as the user navigates. Copy App Link dims on
+its own, because an event the cache cannot place has no date for the link to carry, and a link
+without one is refused on arrival. The links each item hands out are in
+[`deep-links.md`](deep-links.md#sharing-an-event).
 
 `event-panel.ts` decides what the page is showing, and `calendar-preload.ts` reports it over
 `GCAL_EVENT_SELECTION_CHANNEL`, sending the null when the panel closes. Calendar draws two dialogs
