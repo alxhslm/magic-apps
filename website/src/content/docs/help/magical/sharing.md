@@ -6,8 +6,8 @@ description: Sending an event out of Magical as a link, and where that link open
 Magical can send the event you are looking at to another app, to someone else, or to a script. All of
 it is in **File → Share**, and in the Share item in the [toolbar](/help/magical/toolbar/).
 
-Unlike Magimail, Magical has no Share Sheet extension: nothing arrives into Magical from another app's
-share menu. Sharing here is one way, out.
+Sharing is one way, out. Magical has no Share Sheet extension, so nothing arrives into it from another
+app's share menu.
 
 ## Sharing an event
 
@@ -31,8 +31,8 @@ who has neither app.
 or a terminal. That one works only on this Mac, and it needs the event's date, so it is unavailable for
 an event Magical has not synced yet.
 
-Only events can be shared. A task, a working location, an out-of-office block, focus time and a
-birthday all lack a Calendar page to link to, and so does the calendar grid itself.
+Only events can be shared: not a task, a working location, an out-of-office block, focus time or a
+birthday, and not the calendar grid itself.
 
 When you share one instance of a repeating event, the link opens that occurrence rather than the
 series, so the other person sees the same date you do.

@@ -6,9 +6,6 @@ description: Sending files and links into Magimail from the macOS Share Sheet, a
 Magimail shares in both directions. The system Share Sheet hands files and links in from anywhere on
 the Mac, and **File → Share** sends the open thread out as a link or a PDF.
 
-Magical has [the same outbound menu](/help/magical/sharing/) and no Share Sheet extension: nothing
-arrives into it from another app.
-
 ## Sharing files from Finder
 
 To email documents, archives, or images directly from Finder:
