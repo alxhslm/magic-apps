@@ -149,6 +149,38 @@ only the one the selection's state calls for, so `toggleReadState` clicks whiche
 popover row's menu works the same way: Archive, then whichever of Mark as Read and Mark as Unread the
 row is not already in, then Delete under a divider.
 
+## Thread parsing
+
+Gmail addresses a thread several ways, and the one you get depends on the route that opened it.
+The same thread reads as any of:
+
+- `#inbox/18fa24b91ac051`, a legacy hex id.
+- `#inbox/FMfcgzGxT123456789`, an opaque id.
+- `#inbox/thread-f:1876779786492597973`, Gmail's own permalink reference.
+- `?view=pt&permthid=thread-f:1876779786492597973`, a print or popout view, with no hash.
+- `#thread-f:1876779786492597973`, a copied permalink, where the reference is the whole hash.
+
+`thread-url.ts` parses all of them. Every thread action asks it whether a thread is open: Copy
+Link, Share Link, Print, Export as PDF, the reply controls and the toolbar state.
+
+`isThreadUrl` answers whether a route names a thread, which is all the toolbar, the share picker and
+the reply controls need. `extractThreadIdFromUrl` answers which id it names, which the calendar-source
+resolver and an open need so they can route to it. The two share one id rule but cannot be one call:
+a print view of a thread carries no id in its address, so the first says yes where the second returns
+null. Both callers of the second handle that null, the resolver by falling back to reading the card.
+
+Gmail spells a thread's permalink as `thread-f:<decimal>`. The number is the id and the letter is the
+form: `f` for full, `a` for the account form Gmail uses for some ids (`thread-a:r-7561979775658404696`).
+A message carries the same letter with `msg-` instead, `msg-f:` being one message in a thread. The
+function returns the id with its tag, so a link naming a single message still names that message
+rather than the thread around it.
+
+Gmail creates calendar events of its own from messages it recognises, such as a flight or a booking
+confirmation, and those events link back to the message. The link opens a card view holding that one
+message rather than a Gmail page. The thread is not in the address, so it cannot be read from the URL:
+the window loads the card, code is injected into it, and the id is read out of the card's markup from
+there.
+
 ## Routing an account's view to a thread
 
 `open` loads the thread URL directly for a fresh launch or a suspended account, and otherwise sets

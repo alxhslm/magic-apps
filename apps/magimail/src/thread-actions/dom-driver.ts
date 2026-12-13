@@ -2,6 +2,7 @@ import type { WebContentsView } from 'electron';
 import { DOM_DRIVE_PREAMBLE, type DomClickResult } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
 import { DOM_ACTION_MAP } from '../dom-labels.js';
+import { isThreadUrl } from '../thread-url.js';
 import type { ThreadActionDriver, TriageAction } from './types.js';
 
 const log = createLogger('DomActionDriver');
@@ -79,57 +80,12 @@ export class DomThreadActionDriver implements ThreadActionDriver {
     return true;
   }
 
-  private isThreadUrl(url: string): boolean {
-    if (!url) return false;
-    try {
-      const urlObj = new URL(url);
-      if (urlObj.searchParams.has('th') || urlObj.searchParams.has('permthid')) return true;
-      const viewParam = urlObj.searchParams.get('view');
-      if (viewParam === 'cv' || viewParam === 'pt') return true;
-
-      const hash = urlObj.hash;
-      if (!hash) return false;
-      const cleanHash = hash.replace(/^#/, '').split('?')[0];
-
-      if (/^thread-[fa]:[a-zA-Z0-9_-]+$/i.test(cleanHash)) return true;
-      if (!cleanHash.includes('/')) return false;
-
-      if (
-        /^(?:inbox|all|sent|starred|snoozed|trash|spam|drafts|imp|chats|section_default)\/(?!p\d+$)[a-zA-Z0-9_-]{5,}$/i.test(
-          cleanHash,
-        )
-      ) {
-        return true;
-      }
-      if (/^category[~/][^/]+\/(?!p\d+$)[a-zA-Z0-9_-]{5,}$/i.test(cleanHash)) {
-        return true;
-      }
-      const parts = cleanHash.split('/');
-      const prefix = parts[0].toLowerCase();
-      if (prefix === 'label' || prefix === 'search' || prefix === 'advanced-search') {
-        const lastPart = parts[parts.length - 1];
-        if (parts.length >= 3 && !/^p\d+$/i.test(lastPart)) {
-          if (
-            /^[0-9a-fA-F]{12,}$/i.test(lastPart) ||
-            /^FMfcg/i.test(lastPart) ||
-            lastPart.length >= 10
-          ) {
-            return true;
-          }
-        }
-      }
-      return false;
-    } catch {
-      return false;
-    }
-  }
-
   private async isShowingThread(view: WebContentsView, id: string): Promise<boolean> {
     const wc = view.webContents;
     if (wc.isDestroyed()) return false;
     const url = wc.getURL();
     if (url.includes(id)) return true;
-    if (!this.isThreadUrl(url)) return false;
+    if (!isThreadUrl(url)) return false;
 
     try {
       return await wc.executeJavaScript(`
@@ -202,7 +158,7 @@ export class DomThreadActionDriver implements ThreadActionDriver {
         .catch(() => false);
 
       if (moved === false || wc.isDestroyed()) return false;
-      if (this.isThreadUrl(wc.getURL())) {
+      if (isThreadUrl(wc.getURL())) {
         const targetIdJson = JSON.stringify(JSON.stringify(threadId));
         const prevPermJson = JSON.stringify(beforePermId);
         const domReady = await wc
