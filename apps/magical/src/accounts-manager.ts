@@ -504,6 +504,10 @@ export class AccountsManager {
     // between dates and views, changes the path without loading a document. `did-navigate`
     // covers a real load; this covers the in-page transition, which is the commoner one.
     view.webContents.on('did-navigate-in-page', (_event, url) => {
+      // The panel is the page's to report, through its own channel, and `updateViewMode`
+      // reads the event a route names. Clearing the panel here as well made the two sources
+      // race: Calendar fires an in-page navigation when a panel opens, so the clear could
+      // land after the panel's id and leave Share dimmed on an event that was on screen.
       this.updateViewMode(account.id, url);
       if (account.id === this.activeAccountId) this.onHistoryChanged?.();
     });
