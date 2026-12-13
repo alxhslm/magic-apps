@@ -163,9 +163,11 @@ The same thread reads as any of:
 `thread-url.ts` parses all of them. Every thread action asks it whether a thread is open: Copy
 Link, Share Link, Print, Export as PDF, the reply controls and the toolbar state.
 
-`isThreadUrl` answers whether a route names a thread, and `extractThreadIdFromUrl` answers which id
-it names, over one id rule. They are separate questions, because a print or popout view passes the
-first with no id in it at all, and a caller that wants the id has to cope with that.
+`isThreadUrl` answers whether a route names a thread, which is all the toolbar, the share picker and
+the reply controls need. `extractThreadIdFromUrl` answers which id it names, which the calendar-source
+resolver and an open need so they can route to it. The two share one id rule but cannot be one call:
+a print view of a thread carries no id in its address, so the first says yes where the second returns
+null. Both callers of the second handle that null, the resolver by falling back to reading the card.
 
 Gmail spells a thread's permalink as `thread-f:<decimal>`. The number is the id; the tag says what it
 is, `thread-f:` for a thread in full form and `msg-f:` for one message in it. The function returns the
