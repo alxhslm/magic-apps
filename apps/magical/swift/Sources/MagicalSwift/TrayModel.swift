@@ -976,18 +976,25 @@ public final class TrayModel: ObservableObject {
         TrayFormatters.monthYearFormatter.string(from: displayedMonthDate)
     }
 
+    /// Steps the month, and takes the agenda with it.
+    ///
+    /// Moving the mini-month alone left the agenda where it was, so stepping back through time
+    /// changed the title and fetched the month while the feed still showed today onwards. The
+    /// first of the month rather than the whole month, because a feed is read from a day.
     public func previousMonth() {
-        if let prev = Calendar.current.date(byAdding: .month, value: -1, to: displayedMonthDate) {
-            displayedMonthDate = prev
-            requestMoreEvents(around: prev)
-        }
+        stepMonth(by: -1)
     }
 
     public func nextMonth() {
-        if let next = Calendar.current.date(byAdding: .month, value: 1, to: displayedMonthDate) {
-            displayedMonthDate = next
-            requestMoreEvents(around: next)
-        }
+        stepMonth(by: 1)
+    }
+
+    private func stepMonth(by months: Int) {
+        guard let target = Calendar.current.date(byAdding: .month, value: months, to: displayedMonthDate)
+        else { return }
+        displayedMonthDate = target
+        requestScrollTo(date: Calendar.current.startOfDay(for: target))
+        ensureEvents(around: target)
     }
 
     public func jumpToToday() {
@@ -1029,10 +1036,20 @@ public final class TrayModel: ObservableObject {
         displayedMonthDate = date
     }
 
+    /// Asks for the events around a date. Deduplicated over 30 days.
+    ///
+    /// The dedupe exists for the feed's own scroll, which fires near the end on every row and would
+    /// otherwise become a request per event. A month step goes through `ensureEvents`, because
+    /// February is 28 days from March and a 30-day tolerance swallowed that step.
     public func requestMoreEvents(around date: Date) {
         if let last = lastEnsuredRangeDate, abs(date.timeIntervalSince(last)) < 30 * 86400 {
             return
         }
+        ensureEvents(around: date)
+    }
+
+    /// Asks for the events around a date, whatever the last request was.
+    private func ensureEvents(around date: Date) {
         lastEnsuredRangeDate = date
         onEnsureRange?(date)
     }
