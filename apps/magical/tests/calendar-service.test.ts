@@ -1716,6 +1716,24 @@ describe('the polled window', () => {
     expect(polledRanges).toHaveLength(afterPoll);
   });
 
+  it('still reads the window with alerts switched off', async () => {
+    // The setting silences banners. It must not silence the cache, because the menu bar, the Dock
+    // badge and the companion sidebar all draw from it, and a user who turned one button off in
+    // Settings would have found their calendar empty.
+    settings.meetingAlertsEnabled = false;
+    try {
+      const magical = service();
+      magical.pollNow();
+      await flush();
+
+      expect(polledRanges).toHaveLength(1);
+      expect(magical.getCachedEvents().get('a')).toBeDefined();
+      magical.stop();
+    } finally {
+      settings.meetingAlertsEnabled = true;
+    }
+  });
+
   it('reads only the days a request does not already hold', async () => {
     const magical = service();
     magical.pollNow();

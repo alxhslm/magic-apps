@@ -1567,14 +1567,12 @@ export class CalendarService {
     // something from one that failed outright.
     let anySucceeded = false;
     try {
-      // Rescheduling happens either way. An early return here would stop the loop dead,
-      // and turning alerts back on would not restart it until the next launch.
-      if (!this.loadSettings().meetingAlertsEnabled) {
-        log.info('Alerts are off; skipping the poll');
-        this.scheduleNext();
-        return;
-      }
-
+      // Rescheduling happens either way. An early return here would stop the loop dead, and
+      // turning alerts back on would not restart it until the next launch. The setting silences
+      // banners rather than the poll: the menu bar, the Dock badge and the companion sidebar all
+      // draw from this cache, so reading it is the poll's job whatever the banner setting says.
+      const alertsEnabled = this.loadSettings().meetingAlertsEnabled;
+      if (!alertsEnabled) log.info('Alerts are off; polling the window without arming any');
       this.lastPollAt = Date.now();
       this.lastPollStartedAt = Date.now();
       this.checkTimezoneShift();
@@ -1598,20 +1596,26 @@ export class CalendarService {
             (e) => !this.isCalendarAlertDisabled(e, account, disabled) && !e.isCompleted,
           );
 
-          this.scheduler.schedule(poller.id, alertableMerged);
-
-          for (const invite of this.invites.observe(poller.id, alertableExpanded)) {
-            dispatchInvite({
-              key: invite.key,
-              accountId,
-              calendarIds: invite.event.calendarIds,
-              eventId: invite.event.id,
-              summary: invite.event.summary,
-              organizerEmail: invite.event.organizerEmail,
-              startTime: invite.event.startTime,
-              isAllDay: invite.event.isAllDay,
-              deepLink: buildEventLink(invite.event, accountId),
-            });
+          // The two surfaces that answer to the setting. The cache is read either way, because
+          // `meetingAlertsEnabled` silences banners rather than the calendar.
+          if (alertsEnabled) this.scheduler.schedule(poller.id, alertableMerged);
+          // Observed regardless, so what counts as an arrival stays truthful while banners are
+          // off; only the dispatch is gated.
+          const arrivals = this.invites.observe(poller.id, alertableExpanded);
+          if (alertsEnabled) {
+            for (const invite of arrivals) {
+              dispatchInvite({
+                key: invite.key,
+                accountId,
+                calendarIds: invite.event.calendarIds,
+                eventId: invite.event.id,
+                summary: invite.event.summary,
+                organizerEmail: invite.event.organizerEmail,
+                startTime: invite.event.startTime,
+                isAllDay: invite.event.isAllDay,
+                deepLink: buildEventLink(invite.event, accountId),
+              });
+            }
           }
           this.staleReported.delete(accountId);
           this.reportHealth(accountId, 'ok', poller);
