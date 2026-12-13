@@ -261,56 +261,54 @@ public final class SidebarModel: ObservableObject {
         return calendar.startOfDay(for: start) ... calendar.startOfDay(for: end)
     }
 
-    /// The agenda Month view shows: the days drawn in the grid, not the whole feed.
-    /// Schedule keeps the continuous feed, because its agenda is the range.
+    /// The agenda a bounded view shows: the days drawn in the grid, not the whole feed.
+    ///
+    /// Month is bounded by its six weeks and Year by the twelve months it draws, so neither
+    /// agenda can be scrolled out of the range Google Calendar is showing. Schedule and the
+    /// day and week views keep the continuous feed, because their agenda is the range.
     public var visibleScheduleFeedItems: [TrayModel.ScheduleFeedItem] {
         let items = trayModel.scheduleFeedItems
-        guard isMonthTimeframe, let range = displayedMonthGridRange else { return items }
+        guard let range = boundedAgendaRange else { return items }
         return items.filter { range.contains(calendar.startOfDay(for: $0.date)) }
     }
 
-    private func startOfMonth(_ date: Date) -> Date {
-        calendar.dateInterval(of: .month, for: date)?.start ?? calendar.startOfDay(for: date)
+    /// The span a bounded view draws, or nil where the feed itself is the range.
+    private var boundedAgendaRange: ClosedRange<Date>? {
+        if isMonthTimeframe {
+            return displayedMonthGridRange
+        }
+        guard gcalTimeframe == "year",
+              let year = calendar.dateInterval(of: .year, for: displayedMonthDate)
+        else { return nil }
+        let start = calendar.startOfDay(for: year.start)
+        let lastDay = calendar.date(byAdding: .day, value: -1, to: year.end) ?? year.end
+        return start ... calendar.startOfDay(for: lastDay)
     }
 
-    /// The months the agenda actually covers, so stepping stops where Google Calendar's
-    /// schedule stops showing days. The anchor and selection are included so the selector
-    /// can always return to the range on screen.
-    private var scheduleMonthBounds: (first: Date, last: Date)? {
-        guard isScheduleTimeframe else { return nil }
-        let dates = trayModel.scheduleFeedItems.map(\.date) + [anchorDate, selectedDate]
-        guard let first = dates.min(), let last = dates.max() else { return nil }
-        return (startOfMonth(first), startOfMonth(last))
-    }
-
+    /// Schedule steps without a bound, as the tray does: the feed has no range of its own, so
+    /// there is nothing to stop at. Month and Year own the range Google Calendar is showing.
     public var canStepToPreviousMonth: Bool {
-        guard let bounds = scheduleMonthBounds else { return false }
-        return startOfMonth(displayedMonthDate) > bounds.first
+        isScheduleTimeframe
     }
 
     public var canStepToNextMonth: Bool {
-        guard let bounds = scheduleMonthBounds else { return false }
-        return startOfMonth(displayedMonthDate) < bounds.last
+        isScheduleTimeframe
     }
 
     public func previousMonth() {
-        if isScheduleTimeframe, !canStepToPreviousMonth {
-            return
-        }
-        if let prev = calendar.date(byAdding: .month, value: -1, to: displayedMonthDate) {
-            displayedMonthDate = prev
-            requestMoreEvents(around: prev)
-        }
+        stepMonth(by: -1)
     }
 
     public func nextMonth() {
-        if isScheduleTimeframe, !canStepToNextMonth {
-            return
-        }
-        if let next = calendar.date(byAdding: .month, value: 1, to: displayedMonthDate) {
-            displayedMonthDate = next
-            requestMoreEvents(around: next)
-        }
+        stepMonth(by: 1)
+    }
+
+    private func stepMonth(by months: Int) {
+        guard let target = calendar.date(byAdding: .month, value: months, to: displayedMonthDate)
+        else { return }
+        displayedMonthDate = target
+        requestedScrollDate = target
+        requestMoreEvents(around: target)
     }
 
     public func toggleCalendarCollapse() {

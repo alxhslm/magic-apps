@@ -28,6 +28,9 @@ public struct ScheduleAgendaView: View {
     /// mini-calendar selection and month advancement as the user scrolls.
     @State private var topmostItemKey: String = ""
     @State private var hasInitialScrolled: Bool = false
+    /// A date the feed was asked to show and may not have reached yet, because its month's
+    /// events were still being fetched when the scroll ran.
+    @State private var pendingScrollDate: Date?
     @State private var isSuppressingScrollTracking: Bool = false
 
     private static let keyFormatter: DateFormatter = {
@@ -135,6 +138,7 @@ public struct ScheduleAgendaView: View {
             .onChange(of: requestedScrollDate) { _, newDate in
                 guard let newDate else { return }
                 isSuppressingScrollTracking = true
+                pendingScrollDate = newDate
                 scroll(to: newDate, proxy: proxy, animated: true)
                 DispatchQueue.main.asyncAfter(deadline: .now() + Self.scrollSuppressionDelay) {
                     isSuppressingScrollTracking = false
@@ -148,6 +152,12 @@ public struct ScheduleAgendaView: View {
                 isSuppressingScrollTracking = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + Self.scrollSuppressionDelay) {
                     isSuppressingScrollTracking = false
+                    // A step to a month whose events had not arrived landed wherever the feed
+                    // happened to end. Now they are here, so try again; `pendingScrollDate` is
+                    // cleared once the feed actually contains that month.
+                    if let pending = pendingScrollDate {
+                        scroll(to: pending, proxy: proxy, animated: true)
+                    }
                 }
             }
             .onChange(of: feedItems.count) { _, count in
@@ -199,6 +209,12 @@ public struct ScheduleAgendaView: View {
     /// keeps its animation.
     private func scroll(to date: Date, proxy: ScrollViewProxy, animated: Bool) {
         guard let targetId = targetItemId(for: date) else { return }
+        // Landed: the feed has a row for this month, so a later arrival has nothing to correct.
+        if feedItems.contains(where: {
+            Calendar.current.isDate($0.date, equalTo: date, toGranularity: .month)
+        }) {
+            pendingScrollDate = nil
+        }
         let isToday = Calendar.current.isDateInToday(date)
 
         move(animated: animated && !isToday) { proxy.scrollTo(targetId, anchor: .top) }

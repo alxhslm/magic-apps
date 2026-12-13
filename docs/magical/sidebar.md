@@ -82,10 +82,10 @@ period. The monitor that moves the period has to leave a gesture the sidebar has
 Two ranges are in play and they are not the same.
 
 The fetch range is what `CalendarService` reads. The account view reports the span of dates its grid
-drew, and `SidebarManager` passes that on. Only Day, Week and Month report one: a Year grid would
-read a whole year for a glance at its shape, and Schedule's continuous feed belongs to the sidebar.
-In Year and Schedule the sidebar still reads the month its own grid shows, because that is what it
-draws.
+drew, and `SidebarManager` passes that on. Day, Week, Month, 4-Day and custom weeks report one; a
+Year grid would read a whole year for a glance at its shape, and Schedule's continuous feed belongs
+to the sidebar. In Year and Schedule the sidebar still reads the month its own grid shows, because
+that is what it draws.
 
 The serialised range is what reaches the pane. `SidebarManager` starts at 30 days back and 90 days
 ahead of today, and widens it to any month the sidebar moves to. An event outside it can be in the
