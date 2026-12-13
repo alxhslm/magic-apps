@@ -332,6 +332,11 @@ sibling `shareableWebEventLink` keeps the https address for **File > Copy Web Li
 recipient with neither app. Both resolve the eid through `selectedEventEid`, so the two forms cannot
 name different occurrences.
 
+**Copy App Link** is the third form, and the only way to get a `magical://` link at all: nothing on
+screen shows one, and the `eid` and `at` it carries are invisible too. `getSelectedEventAppLink` builds
+it with `buildEventLink`, the same function a notification banner uses, so the link the menu hands over
+and the link a banner sends are the same string.
+
 The picker reads its items synchronously, so the URL is pushed with `setNativeToolbarShareUrl` as the
 selection changes rather than resolved on click. It is always handed the scheme form: the picker takes
 one string, and the fallback is a menu item rather than something it can offer.

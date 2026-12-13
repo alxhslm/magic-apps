@@ -108,8 +108,12 @@ Magimail exposes native macOS sharing and export through `File` → `Share`:
   carries a legacy hex id or an opaque one depending on the route that opened the thread. A thread
   whose id cannot become that number is shared as its https permalink instead.
 - **Copy Link**: puts that same scheme link on the pasteboard (`NSPasteboard`). **Copy Web Link**
-  puts the thread's https permalink there instead, for a recipient with neither app; it is a separate
-  item rather than a setting because which one is right depends on who is receiving it.
+  puts the thread's https permalink there instead, for a recipient with neither app, and **Copy App
+  Link** puts a `magimail://thread/<id>` link there for use in Shortcuts, Raycast or a script. They are
+  separate items rather than a setting because which one is right depends on who is receiving it.
+  Copy App Link keeps the id as drawn rather than converting it to a number, because Magimail turns it
+  into Gmail's own route, which understands every spelling; that also means an opaque `FMfcgz…` id,
+  which the shared form cannot use, still gets a working local link.
 
   `getThreadUrl` is deliberately not the source for any of these. It returns the view's own address
   for the print permalink, which is a different question from what a recipient should be sent.

@@ -143,16 +143,19 @@ open on the recipient's phone, and `magimail://` and `magical://` name this Mac 
 schemes stay the local and automation surface, where a link can carry an action Google's forms
 have no way to express.
 
-| App      | Share Link                                     | Copy Web Link                     |
-| :------- | :--------------------------------------------- | :-------------------------------- |
-| Magimail | `googlegmail://conversation/?conversationID=…` | the thread's https permalink      |
-| Magical  | `googlecalendar://event?eid=…`                 | `google.com/calendar/event?eid=…` |
+| App      | Share Link                                     | Copy Web Link                     | Copy App Link                       |
+| :------- | :--------------------------------------------- | :-------------------------------- | :---------------------------------- |
+| Magimail | `googlegmail://conversation/?conversationID=…` | the thread's https permalink      | `magimail://thread/<id>?account=…`  |
+| Magical  | `googlecalendar://event?eid=…`                 | `google.com/calendar/event?eid=…` | `magical://event?account=&eid=&at=` |
 
-Each app offers both, because the right form depends on who receives the link rather than on a
+Each app offers all three, because the right form depends on who receives the link rather than on a
 setting. The scheme form is what the share picker is handed, since a recipient with either app
-installed is the case worth defaulting to. The https form is the fallback for someone with
-neither, and it opens Google's own app through its universal link on an iPhone and its App Link
-on Android.
+installed is the case worth defaulting to. The https form is the fallback for someone with neither,
+and it opens Google's own app through its universal link on an iPhone and its App Link on Android.
+Copy App Link is for the person at this Mac: it is the only way to obtain a `magimail://` or
+`magical://` link at all, and the `eid`, `at` and thread reference those links are built from are not
+shown anywhere on screen. Without it, a Shortcut or a Raycast command has to be written by
+reverse-engineering an id out of a web address.
 
 Both emitters live in `@magic-apps/core` beside the inbound converters, so a link emitted here is
 parsed by the same file that parses one received from a phone. `googleCalendarEventLink` needs only
