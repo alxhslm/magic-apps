@@ -122,12 +122,6 @@ form does.
 | `googlecalendar://render?action=TEMPLATE&text=&dates=` | `magical://create?action=TEMPLATE&text=&dates=`              |
 | `googlecalendar://`                                    | `magical://open`                                             |
 
-Sharing an event emits the first row: **File > Copy Link** and **Share Link…** produce
-`googlecalendar://event?eid=<eid>`, which opens Google Calendar on a phone and Magical here.
-**Copy Web Link** offers the https address instead, and **Copy App Link** a `magical://` one. The share
-picker is never handed our own scheme; why, and why there are three items, is in
-[`../shared/deep-links.md`](../shared/deep-links.md#what-a-share-hands-out).
-
 - An `eid` anywhere on the scheme opens that event and the path is ignored, which is what iOS does.
 - The view survives: a link naming `week` opens that week rather than its first day. Year and agenda
   carry no day in their route, so their path stops at the year or the month.
@@ -149,6 +143,27 @@ picker is never handed our own scheme; why, and why there are three items, is in
 - The `eid` names a **calendar**, not an account. A calendar shared between two accounts carries the
   same `eid` from either, so a link to one of those cannot choose between them and the active account
   answers.
+
+## Sharing an event
+
+The toolbar's Share item and File > Share offer four forms for the event on screen:
+
+| Item              | Link                                              |
+| :---------------- | :------------------------------------------------ |
+| **Share Link…**   | `googlecalendar://event?eid=<eid>`                |
+| **Copy Link**     | the same                                          |
+| **Copy Web Link** | `https://www.google.com/calendar/event?eid=<eid>` |
+| **Copy App Link** | `magical://event?account=<id>&eid=<eid>&at=<iso>` |
+
+What each form is for is in
+[`../shared/deep-links.md`](../shared/deep-links.md#what-a-share-hands-out). What decides whether the
+items are enabled, and which occurrence the `eid` names, is in
+[`actions.md`](actions.md#sharing-an-event).
+
+Copy App Link carries `account` and `at` as well, because it is built by `buildEventLink`, the same
+function a notification banner uses. An event outside the polled window has no start time to place it,
+and gets `eventLinkForEid`'s form instead: the event without `at`, which reveals it without moving to
+its day first.
 
 ## Outbound links
 

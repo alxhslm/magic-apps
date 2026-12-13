@@ -138,33 +138,20 @@ system handler. That handler is the same app, so the link arrives back as a `mag
 
 ## What a share hands out
 
-Both apps' File > Share menus emit Google's schemes, not ours. A link that leaves the machine has to
-open on the recipient's phone, and `magimail://` and `magical://` name this Mac alone. Our own
-schemes stay the local and automation surface, where a link can carry an action Google's forms
-have no way to express.
+Both apps share Google's schemes by default, because the same link then opens on a phone and on the
+Mac. Our own schemes stay reachable from each app's File > Share menu, for local use and automation.
 
-| App      | Share Link                                     | Copy Web Link                         | Copy App Link                       |
+| App      | Share Link and Copy Link                       | Copy Web Link                         | Copy App Link                       |
 | :------- | :--------------------------------------------- | :------------------------------------ | :---------------------------------- |
 | Magimail | `googlegmail://conversation/?conversationID=…` | `mail.google.com/mail/#inbox/…`       | `magimail://thread/<id>?account=…`  |
 | Magical  | `googlecalendar://event?eid=…`                 | `www.google.com/calendar/event?eid=…` | `magical://event?account=&eid=&at=` |
 
-Each app offers all three, because the right form depends on who receives the link rather than on a
-setting. The scheme form is what the share picker is handed, since a recipient with either app
-installed is the case worth defaulting to. The https form is the fallback for someone with neither,
-and it opens Google's own app through its universal link on an iPhone.
-Copy App Link is for the person at this Mac: it is the only way to obtain a `magimail://` or
-`magical://` link at all, and the `eid`, `at` and thread reference those links are built from are not
-shown anywhere on screen. Without it, a Shortcut or a Raycast command has to be written by
-reverse-engineering an id out of a web address.
+The web form is for another device without either app. The app form is for automation, such as a
+Shortcut or a Raycast command, and is the only way to obtain one: the `eid`, `at` and thread
+reference these links carry are not shown anywhere on screen.
 
-The two Google emitters live in `@magic-apps/core` beside the inbound converters, so a link emitted
-there is parsed by the same file that parses one received from a phone. `magimailThreadLink` is the
-third, and it is Magimail's own router that reads it rather than that file. `googleCalendarEventLink`
-needs only the `eid`. `googleGmailConversationLink` needs the thread as a number, which is why
-Magimail reads the canonical reference from the thread heading rather than from its own URL: Gmail's
-hash carries a legacy hex id or an opaque one depending on the route. An id that cannot become a
-number falls back to the https link, because an id iOS cannot parse is worth less than a plain
-address.
+`googleCalendarEventLink` and `googleGmailConversationLink` live in `@magic-apps/core` beside the
+inbound converters. `magimailThreadLink` is read by Magimail's own router.
 
 ## Outbound links
 

@@ -36,9 +36,9 @@ The **Share** button sends an event out of Magical, as a link that opens it in G
 
 ![The macOS share sheet, opened over Google Calendar, offering to send the event to Mail, Messages, Notes and other apps](/assets/shot-share-magical.webp)
 
-**File → Share → Copy Link** puts the same link on the clipboard instead, for pasting into a document or a chat. It is a `googlecalendar://` link, the same one the share sheet sends, so it opens Google Calendar on a phone as well as in Magical here.
+**File → Share → Copy Link** puts the same link on the clipboard instead, for pasting into another app.
 
-**File → Share → Copy Web Link** gives you the ordinary `google.com/calendar/event?eid=…` address instead, for someone who has neither app. **File → Share → Copy App Link** gives you a `magical://` link for a Shortcut, Raycast or a terminal.
+**File → Share → Copy Web Link** gives you the ordinary `google.com/calendar/event?eid=…` address, for someone who has neither app. **File → Share → Copy App Link** gives you a link that only works on this Mac, for a Shortcut, Raycast or a terminal.
 
 All four are dimmed until you open an event, because there is nothing to share from the calendar grid itself. A Google Task or a working location has no Calendar page to link to, so those stay dimmed too.
 

@@ -308,45 +308,28 @@ panel was open to begin with.
 
 ## Sharing an event
 
-The toolbar's Share item and File > Share put a link to the event on screen on the clipboard or into
-the macOS share picker. Both are disabled in every other view, which leaves two that enable them: a
-detail panel open in the grid, or the account's view on the full-screen `/r/eventedit/<eid>` route.
-They dim rather than disappear, so the menu's shape does not move as the user navigates.
+The toolbar's Share item and File > Share act on the event on screen, which is a detail panel open in
+the grid or the account's view on the full-screen `/r/eventedit/<eid>` route. They dim rather than
+disappear elsewhere, so the menu's shape does not move as the user navigates. The four forms are in
+[`deep-links.md`](deep-links.md#sharing-an-event); what each one is for is in
+[`../shared/deep-links.md`](../shared/deep-links.md#what-a-share-hands-out).
 
 `event-panel.ts` decides what the page is showing, and `calendar-preload.ts` reports it over
-`GCAL_EVENT_SELECTION_CHANNEL`, sending the null when the panel closes so the item never offers an
-event the user has moved on from. Calendar draws two dialogs that both carry a `data-eventid`, and
-only one is the event on screen. A **detail panel** is the event it names. The **editor** is a form,
-so the id inside it names the draft being written, and for a new event that draft has not been saved.
-A dialog is a panel when it holds no field to type into; that is the test in `event-panel.ts`, and it
-is chosen over the panel's own Edit control because an event on a read-only calendar has no Edit
-control either. The editor route needs no message from the page because it names its event in the
-URL, which `updateViewMode` reads on every navigation. The id is resolved through the cached events
-(`shareableEid`) rather than shared as the page drew it: a panel is named by the chip it was opened
-from, and an occurrence this app expanded from a series schedule inherits the series instance's own
-eid, so sharing the drawn id would send the recipient to another week of the series.
+`GCAL_EVENT_SELECTION_CHANNEL`, sending the null when the panel closes. Calendar draws two dialogs
+carrying a `data-eventid`, and only one is the event on screen: a **detail panel** is the event it
+names, while the **editor** is a form whose id names a draft, which for a new event has never been
+saved. A dialog is a panel when it holds no field to type into. The editor route needs no message
+from the page because it names its event in the URL, which `updateViewMode` reads.
 
-A task and a working location are excluded, because Google's `/calendar/event?eid=` route cannot open
-one. That is its own predicate rather than `isEditableEid`, which tests the same three prefixes: a
-read-only calendar's event cannot be edited and can still be shared.
-
-`shareableEventLink` is the one place an `eid` becomes something to send, and it produces
-`googlecalendar://event?eid=<eid>` rather than a `magical://` link. A shared link leaves the machine,
-and our own scheme opens nothing but this Mac; the same string opens Google Calendar on a phone. Its
-sibling `shareableWebEventLink` keeps the https address for **File > Copy Web Link**, which is for a
-recipient with neither app. Both resolve the eid through `selectedEventEid`, so the two forms cannot
-name different occurrences.
-
-**Copy App Link** is the third form, and the way to get a `magical://` link from the app at all:
-nothing on screen shows one, and the `eid` it carries is invisible too. `getSelectedEventAppLink` builds
-it with `buildEventLink`, the same function a notification banner uses, so the link the menu hands over
-and the link a banner sends are the same string. An event outside the polled window has no cached start
-time, so that link is `eventLinkForEid`'s: the event without `at`, which reveals it without moving to
-its day first.
+The id is resolved through the cached events (`shareableEid`) rather than used as the page drew it: a
+panel is named by the chip it was opened from, and an occurrence this app expanded from a series
+schedule inherits the series instance's own eid, so sharing the drawn id would send the recipient to
+another week of the series. A task and a working location are excluded, because Google's
+`/calendar/event?eid=` route cannot open one. That is its own predicate rather than `isEditableEid`:
+a read-only calendar's event cannot be edited and can still be shared.
 
 The picker reads its items synchronously, so the URL is pushed with `setNativeToolbarShareUrl` as the
-selection changes rather than resolved on click. It is always handed the scheme form: the picker takes
-one string, and the fallback is a menu item rather than something it can offer.
+selection changes rather than resolved on click.
 
 ## Editing an event in its own window
 
