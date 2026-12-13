@@ -11,6 +11,7 @@ import {
   GCAL_VIEW_MODE_CHANNEL,
 } from './constants.js';
 import { domAction } from './dom-labels.js';
+import { openPanelEventId } from './event-panel.js';
 
 /**
  * Completes the Chrome identity inside the Google Calendar page.
@@ -411,19 +412,21 @@ function checkGridScrollContainer(): void {
 let checkDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 function debouncedCheckViewMode(): void {
   if (checkDebounceTimer) clearTimeout(checkDebounceTimer);
+  // Only the view mode. A route change says nothing about the panel: Calendar draws the
+  // panel for the new route a beat after the route arrives, so checking here raced that
+  // paint and reported whichever it happened to see. A panel opening and closing is a DOM
+  // mutation, which the observer below reports; the route's own event is read in main.
   checkDebounceTimer = setTimeout(checkViewMode, 80);
 }
 
 /**
  * The id of the event whose detail panel is open, or null.
  *
- * The panel is a `[role="dialog"]` carrying the id of the chip it was opened from, which
- * is the only thing on the page naming the event on screen. Quick-create is a dialog too
- * and carries no id, so it reports nothing rather than the draft beneath it.
+ * The decision is in `event-panel.ts`, because a page script is the one place a suite cannot
+ * reach and that is exactly how the event editor came to be reported as a panel.
  */
 function panelEventId(): string | null {
-  const dialog = document.querySelector('[role="dialog"]');
-  return dialog?.querySelector('[data-eventid]')?.getAttribute('data-eventid') ?? null;
+  return openPanelEventId(document);
 }
 
 let lastReportedSelection: string | null = null;

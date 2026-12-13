@@ -19,8 +19,16 @@ export interface AppMenuOptions {
   onSubscribeFeed?: () => void;
   /** Whether an event is on screen, which is what File > Share acts on. */
   isEventSelected?: boolean;
+  /**
+   * Whether Copy App Link has a link to give, which is narrower than `isEventSelected`: an
+   * event the cache cannot place has no `at`, and a `magical://` link without one fails on
+   * arrival.
+   */
+  hasEventAppLink?: boolean;
   onCopyEventLink?: () => void;
   onShareEvent?: () => void;
+  onCopyEventWebLink?: () => void;
+  onCopyEventAppLink?: () => void;
   onSetAsDefault?: () => void;
   onFindInPage?: () => void;
   onFindNext?: () => void;
@@ -66,8 +74,11 @@ export function buildAppMenu({
   onImportFile,
   onSubscribeFeed,
   isEventSelected = false,
+  hasEventAppLink = false,
   onCopyEventLink,
   onShareEvent,
+  onCopyEventWebLink,
+  onCopyEventAppLink,
   onSetAsDefault,
   onFindInPage,
   onFindNext,
@@ -153,6 +164,9 @@ export function buildAppMenu({
         // The same shape Magimail puts in its File menu, minus its PDF entry: a
         // Calendar event has no print form to export, and a share that could only
         // offer the link had nothing else to list.
+        //
+        // Copy Web Link is in its own group because it is the fallback: the two above it
+        // open on a phone as well as here, and this one needs neither app.
         {
           label: uiString('menu.file.share'),
           submenu: [
@@ -165,6 +179,17 @@ export function buildAppMenu({
               label: uiString('menu.file.share.shareLink'),
               enabled: Boolean(isEventSelected),
               click: () => onShareEvent?.(),
+            },
+            { type: 'separator' },
+            {
+              label: uiString('menu.file.share.copyWebLink'),
+              enabled: Boolean(isEventSelected),
+              click: () => onCopyEventWebLink?.(),
+            },
+            {
+              label: uiString('menu.file.share.copyAppLink'),
+              enabled: Boolean(hasEventAppLink),
+              click: () => onCopyEventAppLink?.(),
             },
           ],
         },

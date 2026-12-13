@@ -136,6 +136,20 @@ A link on either scheme clicked inside one of our apps leaves through `openExter
 system handler. That handler is the same app, so the link arrives back as a `magimail://` or
 `magical://` one.
 
+## What a share hands out
+
+| App      | Share Link and Copy Link                       | Copy Web Link                         | Copy App Link                       |
+| :------- | :--------------------------------------------- | :------------------------------------ | :---------------------------------- |
+| Magimail | `googlegmail://conversation/?conversationID=…` | `mail.google.com/mail/#inbox/…`       | `magimail://thread/<id>?account=…`  |
+| Magical  | `googlecalendar://event?eid=…`                 | `www.google.com/calendar/event?eid=…` | `magical://event?account=&eid=&at=` |
+
+The app's own link is for automation, such as a Raycast command. The web link is for another device
+without either app, an Android phone included. Share Link and Copy Link open on a phone and on the
+Mac.
+
+`googleCalendarEventLink` and `googleGmailConversationLink` live in `@magic-apps/core` beside the
+inbound converters. `magimailThreadLink` is read by Magimail's own router.
+
 ## Outbound links
 
 Outbound links clicked inside email bodies, event descriptions and tasks are unwrapped via
