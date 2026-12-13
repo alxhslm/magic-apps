@@ -513,7 +513,6 @@ export class MenuBarManager {
       }
 
       case 'tray.popoverOpened': {
-        // Kept, so reopening the popover does not lose the months already paged to.
         this.getCalendarService()?.refreshIfStale();
         return true;
       }
