@@ -82,12 +82,17 @@ Today is only the fallback when nothing is rendered yet. That is what keeps the 
 range Google Calendar is showing rather than resetting to the current month.
 
 When the timeframe or anchor date changes, `calendar-preload.ts` emits `magical:gcal-view-mode` over
-IPC to the main process, carrying the mode, the anchor date and the first weekday read from the grid.
-`SidebarManager` receives the payload and pushes all three to the native layer via
-`sidebarSetViewMode`. A report with no anchor keeps the previous one, because changing view is not
-changing date; a report with no first weekday leaves the last one alone, because a Day or Schedule
-grid has nothing to read it from. A change of first weekday alone is enough to push, since Google
-re-lays its grid out without moving the date when the setting changes.
+IPC to the main process, carrying the mode, the anchor date, the first weekday read from the grid,
+and — for the views whose days are worth reading — the span of dates the grid drew. `SidebarManager`
+receives the payload and pushes the first three to the native layer via `sidebarSetViewMode`; the
+span goes to `CalendarService.ensureRange` instead, which reads any part of it the poll window does
+not already hold. Year and Schedule report no span: see
+[`calendar-sync.md`](calendar-sync.md#window-and-paging) for why.
+
+A report with no anchor keeps the previous one, because changing view is not changing date; a
+report with no first weekday leaves the last one alone, because a Day or Schedule grid has nothing
+to read it from. A change of first weekday alone is enough to push, since Google re-lays its grid
+out without moving the date when the setting changes.
 
 ## View modes and presentations
 

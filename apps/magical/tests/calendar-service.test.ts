@@ -1628,6 +1628,94 @@ describe('the polled window', () => {
     expect(polledRanges.length).toBeGreaterThan(afterFirstPage);
   });
 
+  it('reads the month the account view draws, four years past the window', async () => {
+    const magical = service();
+    magical.pollNow();
+    await flush();
+    const afterPoll = polledRanges.length;
+
+    await magical.showRange('2030-03-30', '2030-05-10');
+    magical.stop();
+
+    expect(polledRanges).toHaveLength(afterPoll + 1);
+    // Both ends are whole days, so the read starts at local midnight and ends at the last
+    // millisecond of the last day drawn rather than at its first.
+    expect(polledRanges[afterPoll].start.getTime()).toBe(new Date('2030-03-30T00:00:00').getTime());
+    expect(polledRanges[afterPoll].end.getTime()).toBe(
+      new Date('2030-05-11T00:00:00').getTime() - 1,
+    );
+  });
+
+  it('does not re-read a month the view navigated back to within the ledger’s life', async () => {
+    const magical = service();
+    magical.pollNow();
+    await flush();
+
+    // Scrolling away and back is a second report for the same month, not a second read.
+    await magical.showRange('2030-03-01', '2030-03-31');
+    const afterFirst = polledRanges.length;
+
+    await magical.showRange('2030-03-01', '2030-03-31');
+    magical.stop();
+
+    expect(polledRanges).toHaveLength(afterFirst);
+  });
+
+  it('re-reads the month on screen once a poll finds it has aged', async () => {
+    const magical = service();
+    magical.pollNow();
+    await flush();
+
+    await magical.showRange('2030-03-01', '2030-03-31');
+    const afterPage = polledRanges.length;
+
+    // The month has been on screen longer than a ledger entry lives, so the poll that follows
+    // reads it again rather than leaving a cancelled meeting on screen.
+    const realNow = Date.now.bind(Date);
+    const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => realNow() + 6 * 60 * 1000);
+    pollerEvents.set('google:a', []);
+    magical.pollNow();
+    await flush();
+    nowSpy.mockRestore();
+    magical.stop();
+
+    expect(polledRanges.length).toBeGreaterThan(afterPage + 1);
+  });
+
+  it('stops re-reading the month once the view is gone', async () => {
+    const magical = service();
+    magical.pollNow();
+    await flush();
+
+    await magical.showRange('2030-03-01', '2030-03-31');
+    // The window closed, so nothing is drawing the range and a poll has no view to keep current.
+    magical.clearViewedRange();
+    const afterPage = polledRanges.length;
+
+    const realNow = Date.now.bind(Date);
+    const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => realNow() + 6 * 60 * 1000);
+    pollerEvents.set('google:a', []);
+    magical.pollNow();
+    await flush();
+    nowSpy.mockRestore();
+    magical.stop();
+
+    expect(polledRanges).toHaveLength(afterPage + 1);
+  });
+
+  it('records no drawn range from a report it cannot parse', async () => {
+    const magical = service();
+    magical.pollNow();
+    await flush();
+    const afterPoll = polledRanges.length;
+
+    // A malformed report is dropped, so it neither reads anything nor replaces a good range.
+    await magical.showRange('not-a-date', '2030-03-31');
+    magical.stop();
+
+    expect(polledRanges).toHaveLength(afterPoll);
+  });
+
   it('reads only the days a request does not already hold', async () => {
     const magical = service();
     magical.pollNow();

@@ -28,6 +28,7 @@ import {
   type NormalizedCalendarEvent,
 } from './calendar-decoder.js';
 import { expandRecurringEvents } from './calendar-recurrence.js';
+import { localDayRange } from './calendar-visible-range.js';
 import { duplicateMeetingWarning, findDuplicateMeetings } from './event-duplicates.js';
 import { AlertScheduler, type ScheduledAlert } from './alert-scheduler.js';
 import {
@@ -763,6 +764,11 @@ export class CalendarService {
    */
   public pollOnFocus(): void {
     if (Date.now() - this.lastPollAt < FOCUS_POLL_MIN_GAP_MS) return;
+    // The read starts alongside the poll rather than inside it. Queueing it behind a round that
+    // reads 90 days back and a year ahead would put a month on screen a second and a half after
+    // the user came back to it; `ensureRange` and `pollAll` write to the cache independently and
+    // each is authoritative over the range it read.
+    this.refreshViewedRange();
     this.pollNow();
   }
 
@@ -1175,6 +1181,58 @@ export class CalendarService {
   private isFetchingRange = false;
   private pendingRange: { start: Date; end: Date } | null = null;
   private activeFetchPromise: Promise<void> | null = null;
+  /**
+   * The span of dates the account view is drawing, so a poll that finds something changed can
+   * re-read it rather than leaving the month on screen as old as when the user arrived.
+   *
+   * Null until a view has reported one, and cleared when the window closes: a range nobody is
+   * looking at has no claim on the network.
+   */
+  private viewedRange: { start: Date; end: Date } | null = null;
+
+  /**
+   * Records the days the account view is drawing, so a poll can re-read them.
+   *
+   * Returns with nothing recorded when either date does not parse, which is the sane reading of a
+   * malformed report from the page: the last good range stands rather than being replaced by one
+   * that would be dropped by `ensureRange` anyway.
+   */
+  public setViewedRange(rangeStartISO: string, rangeEndISO: string): void {
+    const range = localDayRange(rangeStartISO, rangeEndISO);
+    if (range) this.viewedRange = range;
+  }
+
+  /**
+   * Reads the days the account view is drawing, and keeps them for the polls that follow.
+   *
+   * The read is what makes an event on screen one the cache knows, which is what carries its
+   * decoded fields and its kind; the record is what lets a later poll notice the month has aged
+   * or changed under the user.
+   */
+  public async showRange(rangeStartISO: string, rangeEndISO: string): Promise<void> {
+    this.setViewedRange(rangeStartISO, rangeEndISO);
+    const drawn = this.viewedRange;
+    if (!drawn) return;
+    await this.ensureRange(drawn.start, drawn.end);
+  }
+
+  /** Drops the drawn range, so a poll stops re-reading a view that is no longer on screen. */
+  public clearViewedRange(): void {
+    this.viewedRange = null;
+  }
+
+  /**
+   * Re-reads the days the account view is drawing, if their ledger entry has aged.
+   *
+   * Called after a poll that was told something changed, and on focus. `ensureRange` reads only
+   * what `loadedDays` says is missing or older than `LOADED_TTL_MS`, so the usual outcome is no
+   * request at all; the point is that a month left on screen picks up a meeting cancelled in the
+   * meantime, which nothing used to do.
+   */
+  private refreshViewedRange(): void {
+    if (!this.viewedRange) return;
+    void this.ensureRange(this.viewedRange.start, this.viewedRange.end);
+  }
 
   public async ensureRange(requestedStart: Date, requestedEnd: Date): Promise<void> {
     const startMs = requestedStart.getTime();
@@ -1505,6 +1563,9 @@ export class CalendarService {
   private async pollAll(): Promise<void> {
     if (this.isPolling) return;
     this.isPolling = true;
+    // Declared here rather than inside the `try`, so the `finally` can tell a round that read
+    // something from one that failed outright.
+    let anySucceeded = false;
     try {
       // Rescheduling happens either way. An early return here would stop the loop dead,
       // and turning alerts back on would not restart it until the next launch.
@@ -1518,7 +1579,6 @@ export class CalendarService {
       this.lastPollStartedAt = Date.now();
       this.checkTimezoneShift();
       const range = this.window();
-      let anySucceeded = false;
       for (const [accountId, poller] of this.pollers) {
         try {
           const rawEvents = await poller.events(range);
@@ -1577,6 +1637,10 @@ export class CalendarService {
       this.scheduleNext();
     } finally {
       this.isPolling = false;
+      // Only after a round that read something. A round in which every account failed has nothing
+      // to say about the month on screen, and asking again would turn a broken account into one
+      // request per view change on top of the backoff the poll has already earned.
+      if (anySucceeded) this.refreshViewedRange();
       if (this.needsFollowUpPoll) {
         this.needsFollowUpPoll = false;
         setTimeout(() => void this.pollAll(), CHANGE_HINT_POLL_DELAY_MS);

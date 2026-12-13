@@ -175,8 +175,18 @@ fault no reconnection will fix.
 
 - **Window**: `CalendarService` polls `[today - 90 days, today + 365 days]`, computed by `window()`
   from the calendar day on every poll, which keeps it current for a menu bar app left running for
-  weeks. There is no per-month cache and no prefetching; each poll fetches the whole window for every
-  account, and the window never widens.
+  weeks. There is no per-month cache and no prefetching of months nobody has asked for; each poll
+  fetches the whole window for every account, and the window never widens.
+- **The account view is the third paging caller.** Scrolling the calendar itself past either edge
+  reads the days it draws, so an event on screen is in the cache with its decoded fields. The
+  preload reports the span of `data-datekey` cells the grid rendered — both ends, taken from the
+  cells rather than from the view mode, because a month fills its first and last weeks from the
+  neighbouring months and Google can change a view's shape — and `visibleDateRange` hands that to
+  `onVisibleRangeChanged`, which calls `ensureRange`. A request is therefore the span on screen and
+  never a span running from where the user came from: jumping four years ahead reads one month, not
+  four years. Day, Week, Month, 4-Day and custom weeks report a range. Year and Schedule do not,
+  because a Year grid draws 365 date cells, about 16 MiB an account, for a view nobody reads event
+  details from, and Schedule's continuous scroll is the sidebar's own behaviour.
 - **Paging**: paging the agenda or the mini-month past either edge calls `ensureRange` with 60 days
   either side of the date paged to, and only the part outside the window that the account has not
   already loaded is fetched; the poll keeps reading the baseline. Paging to March is a request to
@@ -217,7 +227,13 @@ fault no reconnection will fix.
 - **Background keep-alive**: every 5 minutes on mains, 15 on battery. A calendar changes far less
   often than a mailbox, so both are longer than Magimail's equivalents.
 - **Window focus**: re-polls when the user returns to the window, rate-limited to once a minute so
-  switching between apps is not one request per switch.
+  switching between apps is not one request per switch. The same path re-reads the days the account
+  view is drawing, which is how a month left on screen picks up a meeting cancelled in the meantime;
+  the ledger makes it free unless that month has not been read for `LOADED_TTL_MS`. The range is
+  remembered from the view's own report and cleared when the window closes, so nothing re-reads a
+  view nobody is looking at.
+- **A mutation poll also re-reads the drawn range**, for the same reason: a change made in Google
+  Calendar's own UI is exactly the case where an event on screen has moved under the user.
 - **System wake**: re-fetches immediately on `powerMonitor.on('resume')`, and polling stops while
   suspended.
 - **Backoff**: a round in which every account failed doubles the interval, capped at an hour. One
