@@ -98,9 +98,9 @@ export function extractThreadIdFromUrl(url: string): string | null {
 /**
  * Whether a hash segment is a thread id.
  *
- * Three tests because Gmail spells the id three ways. The length test is the one that carries
- * the opaque ids, which are long and have no fixed prefix; the other two are here so a short
- * legacy id and a reference are recognised on their own shape rather than on their length.
+ * Gmail spells the id three ways and only the length test carries all of them, because the
+ * opaque forms have no fixed prefix. The two shape tests are here so an id is still recognised
+ * if Gmail ever writes one shorter than that, which Gmail does not today.
  */
 function isThreadId(segment: string): boolean {
   if (!segment || /^p\d+$/i.test(segment)) return false;

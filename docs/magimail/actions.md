@@ -160,20 +160,22 @@ The same thread reads as any of:
 - `?view=pt&permthid=thread-f:1876779786492597973`, a print or popout view, with no hash.
 - `#thread-f:1876779786492597973`, a copied permalink, where the reference is the whole hash.
 
-`thread-url.ts` parses all of them, and it is the only copy. Every thread action asks it whether a
-thread is open: Copy Link, Share Link, Print, Export as PDF, the reply controls and the toolbar
-state. A predicate that knew only the first two forms turned those four actions into the "no email
-selected" dialog on a thread opened from a permalink.
+`thread-url.ts` parses all of them. Every thread action asks it whether a thread is open: Copy
+Link, Share Link, Print, Export as PDF, the reply controls and the toolbar state. A predicate that
+knew only the first two forms turned those four actions into the "no email selected" dialog on a
+thread opened from a permalink.
 
 `isThreadUrl` answers whether a route names a thread, and `extractThreadIdFromUrl` answers which id
-it names, over one id rule. A list and a page of a list are not threads (`#inbox`, `#inbox/p2`), and
-under a label or a search query only the last segment can be the id, since the query is made of
-segments too. A permalink reference comes over whole, because that is the id Gmail's own routes
-accept.
+it names, over one id rule. They are separate questions: a print or popout view passes the gate with
+no id in it at all, so a caller that needs the id copes with null on a route the gate accepts. A list
+and a page of a list are not threads (`#inbox`, `#inbox/p2`), and under a label or a search query
+only the last segment can be the id, since the query is made of segments too. A permalink reference
+comes over whole, because that is the id Gmail's own routes accept.
 
-The rules used to sit in three places, `accounts-manager.ts`, and a copy in
-`thread-actions/dom-driver.ts`. They drifted the moment a third id form appeared. Every caller now
-imports `thread-url.ts`.
+Two page-side copies remain, and neither can import this module: the script
+`resolveCalendarEventSource` injects to read an id out of a resolver page, and the reference form
+`thread-actions/sync-driver.ts` builds for a `/sync/` write. Both accept an id where a hash does, so
+a rule added here has to be added in them too.
 
 ## Routing an account's view to a thread
 

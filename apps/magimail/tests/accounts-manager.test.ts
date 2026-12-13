@@ -1767,6 +1767,8 @@ describe('calendar event source resolution', () => {
     });
 
     it('extracts a permalink reference sitting under a mailbox name', () => {
+      // The extraction answered this before the gate did, on length alone; the gate is what
+      // now agrees with it. Kept as a floor for the refactor rather than as evidence of the fix.
       expect(
         manager.extractThreadIdFromUrl(
           'https://mail.google.com/mail/u/0/#inbox/thread-f:1876779786492597973',

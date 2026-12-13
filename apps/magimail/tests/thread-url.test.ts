@@ -90,9 +90,8 @@ describe('extractThreadIdFromUrl', () => {
     expect(extractThreadIdFromUrl(search)).toBe('1876779786492597973');
   });
 
-  it('agrees with the gate about which hashes carry a thread', () => {
-    // The two questions are answered by one id rule, so a route the gate accepts always
-    // yields an id, and a list or a page of a list never does.
+  it('agrees with the gate about the hashes that carry a thread', () => {
+    // Routes both functions know. A thread route yields the id the gate approved.
     for (const hash of ['#inbox/thread-f:187', '#all/18fa24b91ac051', '#inbox/FMfcgzGxT123']) {
       expect(isThreadUrl(`${BASE}${hash}`)).toBe(true);
       expect(extractThreadIdFromUrl(`${BASE}${hash}`)).not.toBeNull();
@@ -101,6 +100,12 @@ describe('extractThreadIdFromUrl', () => {
       expect(isThreadUrl(`${BASE}${hash}`)).toBe(false);
       expect(extractThreadIdFromUrl(`${BASE}${hash}`)).toBeNull();
     }
+
+    // The gate accepts a print or popout view with no id in it, and there is then nothing to
+    // read. The two are different questions, so a caller that needs the id has to cope with
+    // null on a route the gate passed.
+    expect(isThreadUrl(`${BASE}?view=pt`)).toBe(true);
+    expect(extractThreadIdFromUrl(`${BASE}?view=pt`)).toBeNull();
   });
 
   it('returns null where there is no thread to name', () => {
