@@ -161,9 +161,7 @@ The same thread reads as any of:
 - `#thread-f:1876779786492597973`, a copied permalink, where the reference is the whole hash.
 
 `thread-url.ts` parses all of them. Every thread action asks it whether a thread is open: Copy
-Link, Share Link, Print, Export as PDF, the reply controls and the toolbar state. A predicate that
-knew only the first two forms turned those four actions into the "no email selected" dialog on a
-thread opened from a permalink.
+Link, Share Link, Print, Export as PDF, the reply controls and the toolbar state.
 
 `isThreadUrl` answers whether a route names a thread, and `extractThreadIdFromUrl` answers which id
 it names, over one id rule. They are separate questions: a print or popout view passes the gate with
@@ -172,17 +170,11 @@ and a page of a list are not threads (`#inbox`, `#inbox/p2`), and under a label 
 only the last segment can be the id, since the query is made of segments too. A permalink reference
 comes over whole, because that is the id Gmail's own routes accept.
 
-Two page-side copies remain, and neither can import this module: the script
-`resolveCalendarEventSource` runs in its resolver window, and the reference form
-`thread-actions/sync-driver.ts` builds for a `/sync/` write. Both take their id rule from here
-instead of restating it. The resolver carries `THREAD_ID_PRELUDE`, which is `isThreadId` and
-`threadIdFromUrl` serialised into the page, and `sync-driver` takes the reference pattern from
-`isThreadReference`.
-
-The resolver's copy is the one that can drift silently, so it has its own test: the prelude is run
-in a page context, and a `permthid` holding a colon is read from it. The script it replaced matched
-ids against a `[a-zA-Z0-9_-]` character class, which cannot match that colon, so a permalink
-carried on a card was invisible to it.
+A page cannot import the module, so the rule reaches the resolver window as `THREAD_ID_PRELUDE`:
+`isThreadId` and `threadIdFromUrl` serialised into the page, with the reference pattern interpolated
+once rather than repeated. The prelude has its own test, which runs it in a page context and reads a
+`permthid` holding a colon from it. `thread-actions/sync-driver.ts` takes the reference pattern from
+`isThreadReference` for the `/sync/` write it builds.
 
 ## Routing an account's view to a thread
 
