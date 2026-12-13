@@ -72,7 +72,7 @@ import {
 import { type ComposeFields, populateComposeFields } from './compose-fields.js';
 import { DOM_ACTION_MAP, domAction } from './dom-labels.js';
 import { createShareTempDir, removeShareTempDir, writeIntoShareTempDir } from './share-staging.js';
-import { isThreadReference, isThreadUrl } from './thread-url.js';
+import { extractThreadIdFromUrl, isThreadReference, isThreadUrl } from './thread-url.js';
 import { observeGmailSyncState } from './gmail-sync-state.js';
 import { type FocusFilterState } from './focus-filter-manager.js';
 import { createLogger, redactUrl } from '@magic-apps/core/logger';
@@ -3070,42 +3070,7 @@ export class AccountsManager {
   }
 
   public extractThreadIdFromUrl(url: string): string | null {
-    if (!url) return null;
-    try {
-      const urlObj = new URL(url);
-
-      const thParam = urlObj.searchParams.get('th') || urlObj.searchParams.get('permthid');
-      if (thParam && thParam.trim().length >= 10) {
-        return thParam.trim();
-      }
-
-      const hash = urlObj.hash;
-      if (!hash) return null;
-      const cleanHash = hash.replace(/^#/, '').split('?')[0];
-
-      if (isThreadReference(cleanHash)) {
-        return cleanHash;
-      }
-
-      const parts = cleanHash.split('/');
-      if (parts.length >= 2) {
-        const lastPart = parts[parts.length - 1];
-        if (lastPart && !/^p\d+$/i.test(lastPart)) {
-          // A permalink reference is the id to open, not a token to unwrap.
-          if (
-            isThreadReference(lastPart) ||
-            /^[0-9a-fA-F]{10,}$/i.test(lastPart) ||
-            /^(?:FMfcgz|KtbxL)/.test(lastPart) ||
-            lastPart.length >= 10
-          ) {
-            return lastPart;
-          }
-        }
-      }
-    } catch {
-      // Ignore
-    }
-    return null;
+    return extractThreadIdFromUrl(url);
   }
 
   /**

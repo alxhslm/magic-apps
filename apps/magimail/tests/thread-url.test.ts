@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isThreadReference, isThreadUrl } from '../src/thread-url.js';
+import { extractThreadIdFromUrl, isThreadReference, isThreadUrl } from '../src/thread-url.js';
 
 const BASE = 'https://mail.google.com/mail/u/0/';
 
@@ -54,6 +54,61 @@ describe('isThreadUrl', () => {
 
   it('ignores a trailing query on the hash, which a docked compose adds', () => {
     expect(isThreadUrl(`${BASE}#inbox/thread-f:1876779786492597973?compose=new`)).toBe(true);
+  });
+});
+
+describe('extractThreadIdFromUrl', () => {
+  it('returns the reference whole, from the hash or from a mailbox route', () => {
+    expect(extractThreadIdFromUrl(`${BASE}#thread-f:1876779786492597973`)).toBe(
+      'thread-f:1876779786492597973',
+    );
+    expect(extractThreadIdFromUrl(`${BASE}#inbox/thread-f:1876779786492597973`)).toBe(
+      'thread-f:1876779786492597973',
+    );
+    expect(extractThreadIdFromUrl(`${BASE}#label/Trips/thread-f:1876779786492597973`)).toBe(
+      'thread-f:1876779786492597973',
+    );
+  });
+
+  it('reads the id out of a hex or opaque route', () => {
+    expect(extractThreadIdFromUrl(`${BASE}#all/18fa24b91ac051`)).toBe('18fa24b91ac051');
+    expect(extractThreadIdFromUrl(`${BASE}#inbox/FMfcgzGxT123456789`)).toBe('FMfcgzGxT123456789');
+  });
+
+  it('prefers the query parameter a print or popout view carries', () => {
+    expect(extractThreadIdFromUrl(`${BASE}?th=18fa24b91ac051`)).toBe('18fa24b91ac051');
+    expect(extractThreadIdFromUrl(`${BASE}?permthid=thread-f:1800000000000000`)).toBe(
+      'thread-f:1800000000000000',
+    );
+  });
+
+  it('accepts a decimal under a search route, which is how a calendar source link arrives', () => {
+    // A resolved calendar source can land on `#search/<query>/<decimal>`. The id is all
+    // digits, so it reads as hex as well, and the last segment is the id either way.
+    const search = `${BASE}#search/meeting/1876779786492597973`;
+    expect(isThreadUrl(search)).toBe(true);
+    expect(extractThreadIdFromUrl(search)).toBe('1876779786492597973');
+  });
+
+  it('agrees with the gate about which hashes carry a thread', () => {
+    // The two questions are answered by one id rule, so a route the gate accepts always
+    // yields an id, and a list or a page of a list never does.
+    for (const hash of ['#inbox/thread-f:187', '#all/18fa24b91ac051', '#inbox/FMfcgzGxT123']) {
+      expect(isThreadUrl(`${BASE}${hash}`)).toBe(true);
+      expect(extractThreadIdFromUrl(`${BASE}${hash}`)).not.toBeNull();
+    }
+    for (const hash of ['#inbox', '#inbox/p2', '#label/work']) {
+      expect(isThreadUrl(`${BASE}${hash}`)).toBe(false);
+      expect(extractThreadIdFromUrl(`${BASE}${hash}`)).toBeNull();
+    }
+  });
+
+  it('returns null where there is no thread to name', () => {
+    expect(extractThreadIdFromUrl(`${BASE}#inbox`)).toBeNull();
+    expect(extractThreadIdFromUrl(`${BASE}#inbox/p2`)).toBeNull();
+    expect(extractThreadIdFromUrl(`${BASE}#label/work`)).toBeNull();
+    expect(extractThreadIdFromUrl('not a url')).toBeNull();
+    expect(extractThreadIdFromUrl('')).toBeNull();
   });
 });
 
