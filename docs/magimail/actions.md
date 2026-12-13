@@ -168,8 +168,9 @@ it names, over one id rule. They are separate questions, because a print or popo
 first with no id in it at all, and a caller that wants the id has to cope with that.
 
 Gmail spells a thread's permalink as `thread-f:<decimal>`. The number is the id; the tag says what it
-is, `thread-f:` for a thread in full form and `msg-f:` for one message in it. The id comes back with
-its tag, so a link naming a single message still names that message rather than the thread around it.
+is, `thread-f:` for a thread in full form and `msg-f:` for one message in it. The function returns the
+id with its tag, so a link naming a single message still names that message rather than the thread
+around it.
 
 Gmail creates calendar events of its own from messages it recognises, such as a flight or a booking
 confirmation, and those events link back to the message. The link opens a card view holding that one

@@ -71,8 +71,8 @@ export function isThreadUrl(url: string): boolean {
  * and a route this function does not know is no reason to withhold one. It is asked before
  * routing, by the calendar-source resolver and by an open, neither of which has a gate first.
  *
- * A permalink reference comes back whole. It is the id Gmail's own routes accept, so unwrapping
- * it here would mean every caller rebuilding the form it arrived in.
+ * `threadIdFromUrl` returns a permalink reference whole. It is the id Gmail's own routes accept, so
+ * unwrapping it here would mean every caller rebuilding the form it arrived in.
  *
  * Serialised into the resolver page, so it may not import anything: the pattern it tests against
  * arrives as `REFERENCE` in that page's scope instead, declared by `THREAD_ID_PRELUDE`. The name
