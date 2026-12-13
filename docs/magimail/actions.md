@@ -171,10 +171,11 @@ Gmail spells a thread's permalink as `thread-f:<decimal>`. The number is the id;
 is, `thread-f:` for a thread in full form and `msg-f:` for one message in it. The id comes back with
 its tag, so a link naming a single message still names that message rather than the thread around it.
 
-A calendar event created from a Gmail message links back to it with `extsrc=cal&plid=…`, which opens
-a card view holding that one message rather than a Gmail page. The thread is not in the address, so
-it cannot be read from the URL: the window loads the card, code is injected into it, and the id is
-read out of the card's markup from there.
+Gmail creates calendar events of its own from messages it recognises, such as a flight or a booking
+confirmation, and those events link back to the message. The link opens a card view holding that one
+message rather than a Gmail page. The thread is not in the address, so it cannot be read from the URL:
+the window loads the card, code is injected into it, and the id is read out of the card's markup from
+there.
 
 ## Routing an account's view to a thread
 
