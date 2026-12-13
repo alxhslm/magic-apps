@@ -29,7 +29,7 @@ The navigation control is dimmed while you are viewing Google Tasks, which have 
 
 ## Sharing an event
 
-The **Share** button sends an event out of Magical, as a link that opens it in Google Calendar. Open the event's details, or the full editor, then:
+The **Share** button sends an event out of Magical, as a link that opens it in Google Calendar. Open the event's details, or Google's full editor for it, then:
 
 1. Click **Share** in the toolbar, or choose **File → Share → Share Link…**.
 2. Pick where to send it: Mail, Messages, Notes, Reminders, or any other app that accepts a link.
@@ -38,9 +38,9 @@ The **Share** button sends an event out of Magical, as a link that opens it in G
 
 **File → Share → Copy Link** puts the same link on the clipboard instead, for pasting into a document or a chat. It is a `googlecalendar://` link, the same one the share sheet sends, so it opens Google Calendar on a phone as well as in Magical here.
 
-**File → Share → Copy Web Link** gives you the ordinary `calendar.google.com` address instead, for someone who has neither app. **File → Share → Copy App Link** gives you a `magical://` link for a Shortcut, Raycast or a terminal.
+**File → Share → Copy Web Link** gives you the ordinary `google.com/calendar/event?eid=…` address instead, for someone who has neither app. **File → Share → Copy App Link** gives you a `magical://` link for a Shortcut, Raycast or a terminal.
 
-Both are dimmed until you open an event, because there is nothing to share from the calendar grid itself. A Google Task or a working location has no Calendar page to link to, so those stay dimmed too.
+All four are dimmed until you open an event, because there is nothing to share from the calendar grid itself. A Google Task or a working location has no Calendar page to link to, so those stay dimmed too.
 
 When you share one instance of a repeating event, the link opens that occurrence rather than the series, so the other person sees the same date you do.
 

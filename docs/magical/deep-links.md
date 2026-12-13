@@ -124,9 +124,9 @@ form does.
 
 Sharing an event emits the first row: **File > Copy Link** and **Share Link…** produce
 `googlecalendar://event?eid=<eid>`, which opens Google Calendar on a phone and Magical here.
-**Copy Web Link** offers the https address instead, for a recipient with neither app. Our own scheme
-is not in the share surface at all, because it names this Mac and carries actions Google's form
-cannot express; see [`../shared/deep-links.md`](../shared/deep-links.md#what-a-share-hands-out).
+**Copy Web Link** offers the https address instead, and **Copy App Link** a `magical://` one. The share
+picker is never handed our own scheme; why, and why there are three items, is in
+[`../shared/deep-links.md`](../shared/deep-links.md#what-a-share-hands-out).
 
 - An `eid` anywhere on the scheme opens that event and the path is ignored, which is what iOS does.
 - The view survives: a link naming `week` opens that week rather than its first day. Year and agenda

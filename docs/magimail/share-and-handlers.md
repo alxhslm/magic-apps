@@ -108,15 +108,15 @@ Magimail exposes native macOS sharing and export through `File` → `Share`:
   carries a legacy hex id or an opaque one depending on the route that opened the thread. A thread
   whose id cannot become that number is shared as its https permalink instead.
 - **Copy Link**: puts that same scheme link on the pasteboard (`NSPasteboard`). **Copy Web Link**
-  puts the thread's https permalink there instead, for a recipient with neither app, and **Copy App
-  Link** puts a `magimail://thread/<id>` link there for use in Shortcuts, Raycast or a script. They are
-  separate items rather than a setting because which one is right depends on who is receiving it.
-  Copy App Link keeps the id as drawn rather than converting it to a number, because Magimail turns it
-  into Gmail's own route, which understands every spelling; that also means an opaque `FMfcgz…` id,
-  which the shared form cannot use, still gets a working local link.
+  puts the thread's https permalink there instead, and **Copy App Link** puts a
+  `magimail://thread/<id>` link there for a Shortcut, Raycast or a script. Why there are three is in
+  [`../shared/deep-links.md`](../shared/deep-links.md#what-a-share-hands-out). Copy App Link keeps the
+  id as drawn rather than converting it to a number, because Magimail turns it into Gmail's own route,
+  which understands every spelling; an opaque `FMfcgz…` id, which the shared form cannot use, still
+  gets a working local link that way.
 
-  `getThreadUrl` is deliberately not the source for any of these. It returns the view's own address
-  for the print permalink, which is a different question from what a recipient should be sent.
+  None of these take the view's address, which is the question the print permalink answers. Print
+  builds its own through `getAuthenticPrintUrl`, asking the page for its `view=pt` link.
 
 - **Export as PDF**: calls Chromium's `webContents.printToPDF()` with print stylesheets that strip
   Gmail's navigation chrome, and writes the paginated PDF to the save destination the user chose.

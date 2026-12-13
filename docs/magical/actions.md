@@ -313,10 +313,15 @@ the macOS share picker. Both are disabled in every other view, which leaves two 
 detail panel open in the grid, or the account's view on the full-screen `/r/eventedit/<eid>` route.
 They dim rather than disappear, so the menu's shape does not move as the user navigates.
 
-`calendar-preload.ts` reports the panel's `data-eventid` over `GCAL_EVENT_SELECTION_CHANNEL`, and
-sends the null when the panel closes, so the item never offers an event the user has moved on from.
-The editor route needs no message from the page because it names its event in the URL, which
-`updateViewMode` reads on every navigation. The id is resolved through the cached events
+`event-panel.ts` decides what the page is showing, and `calendar-preload.ts` reports it over
+`GCAL_EVENT_SELECTION_CHANNEL`, sending the null when the panel closes so the item never offers an
+event the user has moved on from. Calendar draws two dialogs that both carry a `data-eventid`, and
+only one is the event on screen. A **detail panel** is the event it names. The **editor** is a form,
+so the id inside it names the draft being written, and for a new event that draft has not been saved.
+A dialog is a panel when it holds no field to type into; that is the test in `event-panel.ts`, and it
+is chosen over the panel's own Edit control because an event on a read-only calendar has no Edit
+control either. The editor route needs no message from the page because it names its event in the
+URL, which `updateViewMode` reads on every navigation. The id is resolved through the cached events
 (`shareableEid`) rather than shared as the page drew it: a panel is named by the chip it was opened
 from, and an occurrence this app expanded from a series schedule inherits the series instance's own
 eid, so sharing the drawn id would send the recipient to another week of the series.
@@ -332,10 +337,12 @@ sibling `shareableWebEventLink` keeps the https address for **File > Copy Web Li
 recipient with neither app. Both resolve the eid through `selectedEventEid`, so the two forms cannot
 name different occurrences.
 
-**Copy App Link** is the third form, and the only way to get a `magical://` link at all: nothing on
-screen shows one, and the `eid` and `at` it carries are invisible too. `getSelectedEventAppLink` builds
+**Copy App Link** is the third form, and the way to get a `magical://` link from the app at all:
+nothing on screen shows one, and the `eid` it carries is invisible too. `getSelectedEventAppLink` builds
 it with `buildEventLink`, the same function a notification banner uses, so the link the menu hands over
-and the link a banner sends are the same string.
+and the link a banner sends are the same string. An event outside the polled window has no cached start
+time, so that link is `eventLinkForEid`'s: the event without `at`, which reveals it without moving to
+its day first.
 
 The picker reads its items synchronously, so the URL is pushed with `setNativeToolbarShareUrl` as the
 selection changes rather than resolved on click. It is always handed the scheme form: the picker takes
