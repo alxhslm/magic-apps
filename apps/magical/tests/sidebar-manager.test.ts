@@ -83,6 +83,7 @@ describe('SidebarManager', () => {
       revealEvent: vi.fn().mockResolvedValue('revealed'),
       switchAccount: vi.fn(),
       getActiveAccountId: vi.fn().mockReturnValue('acc_personal'),
+      getAccounts: vi.fn().mockReturnValue([]),
     } as unknown as AccountsManager;
   });
 
@@ -215,6 +216,64 @@ describe('SidebarManager', () => {
 
     manager.setTimeframe('day', '2026-10-15');
     expect(sidebarSetViewMode).toHaveBeenCalledWith('day', '2026-10-15', undefined);
+  });
+
+  it('covers the month the sidebar moved to, so its agenda is not empty', () => {
+    const ensureRange = vi.fn<(start: Date, end: Date) => Promise<void>>(async () => {});
+    const julyEvent = {
+      id: 'july',
+      summary: 'July standup',
+      startTime: new Date('2027-07-06T09:00:00Z'),
+      endTime: new Date('2027-07-06T09:30:00Z'),
+      isAllDay: false,
+      calendarIds: ['person@example.com'],
+      attendees: [],
+      eventType: 0,
+      webUrl: null,
+      created: null,
+      updated: null,
+      myResponseStatus: 0,
+      reminders: 'unknown',
+    };
+    const manager = new SidebarManager(
+      () => mockMainWindow,
+      () => mockAccountsManager,
+      settingsStore,
+      noAccountsFallback,
+      () =>
+        ({
+          ensureRange,
+          getCachedEvents: () => new Map([['acc_personal', [julyEvent]]]),
+        }) as unknown as CalendarService,
+    );
+    manager.attach(mockMainWindow);
+    manager.updateAccounts([
+      {
+        id: 'acc_personal',
+        name: 'Personal',
+        email: 'person@example.com',
+        color: '#4285f4',
+        calendarIds: ['person@example.com'],
+        partition: 'persist:test',
+      },
+    ] as never);
+
+    // Stepping to July in Month view. The event is already cached, because the poll reads a year
+    // ahead; the window this manager serialised from ended 90 days from now, so the agenda drew
+    // nothing until it widened to the month on screen.
+    manager.setTimeframe('month', '2027-07-01');
+
+    expect(ensureRange).toHaveBeenCalledTimes(1);
+    const [start, end] = ensureRange.mock.calls[0] as [Date, Date];
+    expect(start.getMonth()).toBe(6);
+    expect(start.getDate()).toBe(1);
+    expect(end.getMonth()).toBe(6);
+    expect(end.getDate()).toBe(31);
+
+    const payload = JSON.parse(sidebarUpdateData.mock.calls.at(-1)![0]) as {
+      events: { summary: string }[];
+    };
+    expect(payload.events.map((e) => e.summary)).toContain('July standup');
   });
 
   it('draws the first frame from the weekday Google last reported for the account', () => {

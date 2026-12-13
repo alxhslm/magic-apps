@@ -237,11 +237,42 @@ export class SidebarManager {
     this.activeDateStr = dateStr;
     this.settingsStore.saveSetting('lastTimeframe', timeframe);
     if (dateStr) this.settingsStore.saveSetting('lastDateStr', dateStr);
+    // The month on screen is what the sidebar must be able to draw, so the window it is
+    // serialised from widens to it. Without this, stepping to April in Month view drew an empty
+    // agenda: the events were in the cache, the poll reads a year ahead, but the window this
+    // manager filters by still ended 90 days from now.
+    this.coverMonth(dateStr);
     try {
       loadAddon().sidebarSetViewMode?.(timeframe, dateStr, this.activeFirstWeekday);
     } catch (err) {
       log.warn('Could not set sidebar view mode:', err);
     }
+    // The window just widened, so the events it now covers have to reach the pane. Without this
+    // the agenda stayed empty until something else happened to push.
+    this.pushData();
+  }
+
+  /**
+   * Widens the serialised window to cover the month a date falls in, and reads it if it is not
+   * already loaded.
+   *
+   * A month rather than the date: the sidebar draws a whole grid, and its lead and trailing weeks
+   * belong to the neighbouring months.
+   */
+  private coverMonth(dateStr?: string): void {
+    const match = /^(\d{4})-(\d{2})-\d{2}$/.exec(dateStr ?? '');
+    if (!match) return;
+    const start = new Date(Number(match[1]), Number(match[2]) - 1, 1);
+    const end = new Date(Number(match[1]), Number(match[2]), 0, 23, 59, 59, 999);
+    this.visibleRangeStartMs =
+      this.visibleRangeStartMs !== null
+        ? Math.min(this.visibleRangeStartMs, start.getTime())
+        : start.getTime();
+    this.visibleRangeEndMs =
+      this.visibleRangeEndMs !== null
+        ? Math.max(this.visibleRangeEndMs, end.getTime())
+        : end.getTime();
+    void this.getCalendarService?.()?.ensureRange(start, end);
   }
 
   /**
