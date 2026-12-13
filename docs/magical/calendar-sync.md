@@ -173,64 +173,49 @@ fault no reconnection will fix.
 
 ### What a poll reads
 
-`CalendarService` polls `[today - 90 days, today + 365 days]`, computed by `window()` from the
-calendar day on every poll. Recomputing matters because this is a menu bar app left running for weeks:
-a window fixed at launch would stop a month in, fetching history nobody can see while the far end of
-the year ahead went unread.
-
-The window never widens. One poll reads all of it, for every account, and that is the only recurring
-read there is.
+Every poll reads `[today - 90 days, today + 365 days]` for every account, and `today` is
+recomputed on each poll. The window never widens; everything else is read on demand.
 
 ### What is read on demand
 
-Anything outside the window is read when the user navigates to it in the main calendar grid, the
-sidebar or the menu bar tray, and only the part the window and the loaded days do not already cover.
+Only the part of a requested range that the window and the loaded days do not cover is fetched.
 
-- **The main calendar grid** reads the span of `data-datekey` cells it rendered, so an event on screen
-  is in the cache with its decoded fields. The period comes from the days on the grid rather than from
-  the URL, because a month's first and last weeks belong to the neighbouring months. A request is the
-  span on screen, never one running from where the user came from: jumping four years ahead reads one
-  month, not four years.
+- **The main calendar grid** reads the span of `data-datekey` cells it drew, taken from the grid
+  rather than the URL because a month's first and last weeks belong to the neighbouring months.
+  Jumping four years ahead reads one month, not four years.
 - **The tray and the sidebar** read 60 days either side of the date paged to, because a feed does not
   know what it will draw next.
-- **Year and Schedule read nothing**, so in those two views only the sidebar's own paging updates what
-  is fetched.
+- **Year and Schedule read nothing**, so there only the sidebar's own paging fetches anything.
 
-Rapid paging keeps the latest requested range in a trailing slot, so only the destination month is
-fetched once the in-flight read completes. A range wider than the window is read as one piece at each
-edge, not as one span that re-reads the window in between.
+Rapid paging buffers only the latest requested range, so scrubbing through time fetches the
+destination month alone. A range wider than the window is read as a piece at each edge, not as one
+span that re-reads the window in between.
 
 ### Storing fetched events
 
 Fetched events are merged into the cache, and they are authoritative for the range that was queried.
-Anything cached that overlaps that range is replaced by what came back, so a cancelled meeting
-disappears. Everything outside the range is kept, which is what lets a month paged to survive the poll
-that follows. The cache holds what has been fetched, not what the window covers.
+Anything cached in that range is replaced by what came back, so a cancelled meeting disappears.
+Everything outside the range is kept, so a month paged to survives the poll that follows.
 
 ### What bounds the cache
 
-Every fetch records, per account, the calendar days it covered and the part of each day it read. A
-paged day is served from that record only while its entry is no older than the five-minute mains poll
-interval, so paging back after that reads it again, and a day read only in part is asked for the rest.
-`pruneEventCache` drops a day, and any event no remaining day covers, once nothing has covered it for
-`LOADED_RETENTION_DAYS` (90), which keeps a session of browsing bounded.
+A paged day is fetched again once its last read is older than five minutes, the mains poll interval.
+`pruneEventCache` drops a day and its events once nothing has covered it for `LOADED_RETENTION_DAYS`
+(90), which bounds a session of browsing.
 
-### Triggers
+### What triggers fetching new events
 
-- **Background keep-alive**: every 5 minutes on mains, 15 on battery. A calendar changes far less
-  often than a mailbox, so both are longer than Magimail's equivalents.
-- **Window focus**: re-polls when the user returns to the window, rate-limited to once a minute so
-  switching between apps is not one request per switch.
-- **The range in view is refreshed too**, so that changes are reflected as soon as possible: an event
-  deleted while the user was away disappears from what is on screen.
-- **System wake**: re-fetches immediately on `powerMonitor.on('resume')`, and polling stops while
-  suspended.
-- **Backoff**: a round in which every account failed doubles the interval, capped at an hour. One
-  account succeeding resets it, so a signed-out second account cannot slow down the one that works.
+- **App start**: fetches the whole window.
+- **Background keep-alive**: 5 minutes on mains, 15 on battery; a calendar changes far less often than
+  a mailbox.
+- **Window focus**: re-polls on return, at most once a minute, not once per app switch.
+- **The range in view is refreshed** on focus and after any poll that read something, so an event
+  deleted while the user was away disappears.
+- **System wake**: re-fetches on `powerMonitor.on('resume')`, and polling stops while suspended.
+- **Backoff**: a round in which every account failed doubles the interval, capped at an hour; one
+  success resets it, so a signed-out account cannot slow the others.
 - **Timezone shift**: the UTC offset is compared on each poll, and every armed alert is re-armed when
-  it moves, because timers are delays from now and would otherwise point at the wrong wall-clock
-  moment across a zone or DST boundary. Electron has no timezone-change event, and per-poll is
-  frequent enough given the alert horizon.
+  it moves, because timers are delays from now.
 
 ## Suspending an inactive account
 

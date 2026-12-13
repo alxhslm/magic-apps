@@ -513,10 +513,7 @@ export class MenuBarManager {
       }
 
       case 'tray.popoverOpened': {
-        // The window is deliberately kept. Resetting it dropped the popover back to its default
-        // slice and hid every month the user had already paged to, so opening it again showed an
-        // agenda that had lost the weeks they were reading. It is a session window, bounded by
-        // the cache's own retention rather than by reopening the popover.
+        // Kept, so reopening the popover does not lose the months already paged to.
         this.getCalendarService()?.refreshIfStale();
         return true;
       }

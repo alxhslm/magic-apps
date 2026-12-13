@@ -237,18 +237,14 @@ export class SidebarManager {
     this.activeDateStr = dateStr;
     this.settingsStore.saveSetting('lastTimeframe', timeframe);
     if (dateStr) this.settingsStore.saveSetting('lastDateStr', dateStr);
-    // The month on screen is what the sidebar must be able to draw, so the window it is
-    // serialised from widens to it. Without this, stepping to April in Month view drew an empty
-    // agenda: the events were in the cache, the poll reads a year ahead, but the window this
-    // manager filters by still ended 90 days from now.
+    // Widen the window to the month on screen, so its events are in the serialised range.
     this.coverMonth(dateStr);
     try {
       loadAddon().sidebarSetViewMode?.(timeframe, dateStr, this.activeFirstWeekday);
     } catch (err) {
       log.warn('Could not set sidebar view mode:', err);
     }
-    // The window just widened, so the events it now covers have to reach the pane. Without this
-    // the agenda stayed empty until something else happened to push.
+    // The window just widened, so the events it now covers have to reach the pane.
     this.pushData();
   }
 

@@ -81,20 +81,18 @@ when it falls in that month, which keeps the clicked day selected; otherwise the
 Today is only the fallback when nothing is rendered yet. That is what keeps the sidebar on the
 range Google Calendar is showing rather than resetting to the current month.
 
-When the timeframe or anchor date changes, `calendar-preload.ts` emits `magical:gcal-view-mode` over
-IPC to the main process. The payload carries the mode, the anchor date and the first weekday, and
-`SidebarManager` passes those three to the native layer through `sidebarSetViewMode`.
+When the view changes, `calendar-preload.ts` emits `magical:gcal-view-mode` over IPC to the main
+process. The payload carries the mode, the anchor date and the first weekday, and `SidebarManager`
+passes those three to the native layer through `sidebarSetViewMode`.
 
-It also carries the span of dates the grid drew, which the sidebar has no use for. `SidebarManager`
-passes that to `CalendarService` instead, as the range the service should keep in sync, so an event
-on screen is one the cache holds. Only Day, Week, Month, 4-Day and custom weeks send a span; the
-reason Year and Schedule do not is in
+It also carries the span of dates the grid drew, which the sidebar does not use. `SidebarManager`
+passes that to `CalendarService` as the range to keep in sync, so an event on screen is one the cache
+holds. Year and Schedule send no span, for the reason in
 [`calendar-sync.md`](calendar-sync.md#what-is-read-on-demand).
 
-A report need not carry all three, and a value it omits is one that did not change. The anchor is
-absent when the date stayed put. The first weekday is absent in Day and Schedule, whose grids cannot
-say which day a week starts on. A report carrying only a first weekday still pushes, because changing
-Start of the week in Google's settings re-lays the grid without moving the date.
+A report omits what did not change: the anchor when the date stayed put, and the first weekday in a
+view whose grid cannot say which day a week starts on. A first weekday alone still pushes, because
+changing Start of the week re-lays the grid without moving the date.
 
 ## View modes and presentations
 
