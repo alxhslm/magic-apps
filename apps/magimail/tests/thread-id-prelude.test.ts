@@ -33,6 +33,16 @@ describe('THREAD_ID_PRELUDE', () => {
     expect(run(`threadIdFromUrl(${JSON.stringify(href)})`)).toBe('thread-f:1876779786492597973');
   });
 
+  it('tests against the pattern the module defines, not a copy of it', () => {
+    const run = pageContext();
+    // A bare reference is the one shape where the pattern decides the answer: every other
+    // branch either takes the parameter on length or splits the hash. If the prelude carried
+    // its own copy of the pattern, changing `REFERENCE` would leave this passing.
+    expect(
+      run(`threadIdFromUrl(${JSON.stringify('https://mail.google.com/mail/u/0/#thread-f:187')})`),
+    ).toBe('thread-f:187');
+  });
+
   it('reads an id out of a route, and refuses a list', () => {
     const run = pageContext();
     const id = (url: string) => run(`threadIdFromUrl(${JSON.stringify(url)})`);

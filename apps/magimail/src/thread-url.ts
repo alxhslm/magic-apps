@@ -74,9 +74,9 @@ export function isThreadUrl(url: string): boolean {
  * A permalink reference comes back whole. It is the id Gmail's own routes accept, so unwrapping
  * it here would mean every caller rebuilding the form it arrived in.
  *
- * Serialised into the resolver page, so it may not import anything or read a module constant:
- * the reference pattern is written out again below for that reason, and the two must change
- * together. Its own test fails if they drift.
+ * Serialised into the resolver page, so it may not import anything: the pattern it tests against
+ * arrives as `REFERENCE` in that page's scope instead, declared by `THREAD_ID_PRELUDE`. The name
+ * narrows the risk rather than removing it, so `THREAD_ID_PRELUDE` is tested in a page context.
  */
 export function threadIdFromUrl(url: string): string | null {
   if (!url) return null;
@@ -88,7 +88,7 @@ export function threadIdFromUrl(url: string): string | null {
 
     const cleanHash = urlObj.hash.replace(/^#/, '').split('?')[0];
     if (!cleanHash) return null;
-    if (/^thread-[fa]:[a-zA-Z0-9_-]+$/i.test(cleanHash)) return cleanHash;
+    if (new RegExp('^' + REFERENCE + '$', 'i').test(cleanHash)) return cleanHash;
 
     const parts = cleanHash.split('/');
     if (parts.length < 2) return null;
@@ -109,11 +109,12 @@ export const extractThreadIdFromUrl = threadIdFromUrl;
  * opaque forms have no fixed prefix. The two shape tests are here so an id is still recognised
  * if Gmail ever writes one shorter than that, which Gmail does not today.
  *
- * Serialised beside `threadIdFromUrl` for the resolver page, so it has the same restriction.
+ * Serialised beside `threadIdFromUrl` for the resolver page, so it reads `REFERENCE` from that
+ * page's scope rather than this module's.
  */
 export function isThreadId(segment: string): boolean {
   if (!segment || /^p\d+$/i.test(segment)) return false;
-  if (/^thread-[fa]:[a-zA-Z0-9_-]+$/i.test(segment)) return true;
+  if (new RegExp('^' + REFERENCE + '$', 'i').test(segment)) return true;
   if (/^(?:FMfcg|KtbxL)/i.test(segment)) return true;
   return /^[0-9a-fA-F]{10,}$/.test(segment) || segment.length >= 10;
 }
@@ -122,13 +123,17 @@ export function isThreadId(segment: string): boolean {
  * The two functions above, as source the resolver page can carry.
  *
  * A page cannot import a module, and the resolver runs inside a hidden window whose address
- * carries no thread at all: the id is only in the card's markup. `var` and the cached object
- * follow `DOM_DRIVE_PREAMBLE`, because every script in a page shares one context and a
- * re-run must redeclare harmlessly.
+ * carries no thread at all: the id is only in the card's markup. The pattern the functions test
+ * against is interpolated once, from `REFERENCE`, and declared in the page scope they close over,
+ * so the two never carry a copy of it. `var` and the cached object follow `DOM_DRIVE_PREAMBLE`,
+ * because every script in a page shares one context and a re-run must redeclare harmlessly.
  */
 export const THREAD_ID_PRELUDE = `
 var { isThreadId, threadIdFromUrl } = (() => {
   if (window.__magicThreadIds) return window.__magicThreadIds;
+  // The one constant the two serialised functions read. Declaring it here is what lets them
+  // name the pattern instead of repeating it.
+  var REFERENCE = '${REFERENCE}';
   ${isThreadId.toString()}
   ${threadIdFromUrl.toString()}
   return (window.__magicThreadIds = { isThreadId, threadIdFromUrl });
