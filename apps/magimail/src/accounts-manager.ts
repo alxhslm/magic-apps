@@ -72,7 +72,12 @@ import {
 import { type ComposeFields, populateComposeFields } from './compose-fields.js';
 import { DOM_ACTION_MAP, domAction } from './dom-labels.js';
 import { createShareTempDir, removeShareTempDir, writeIntoShareTempDir } from './share-staging.js';
-import { extractThreadIdFromUrl, isThreadReference, isThreadUrl } from './thread-url.js';
+import {
+  THREAD_ID_PRELUDE,
+  extractThreadIdFromUrl,
+  isThreadReference,
+  isThreadUrl,
+} from './thread-url.js';
 import { observeGmailSyncState } from './gmail-sync-state.js';
 import { type FocusFilterState } from './focus-filter-manager.js';
 import { createLogger, redactUrl } from '@magic-apps/core/logger';
@@ -3139,47 +3144,32 @@ export class AccountsManager {
       }
     };
 
-    const extractThreadIdScript = `(() => {
-      const hash = (location.hash || '').replace(/^#/, '').split('?')[0];
-      const parts = hash.split('/');
-      if (parts.length >= 2) {
-        const last = parts[parts.length - 1];
-        if (last && !/^p\\d+$/i.test(last) && last.length >= 10) return last;
-      }
-
-      const searchParams = new URLSearchParams(location.search);
-      const paramTh = searchParams.get('th') || searchParams.get('permthid');
-      if (paramTh && paramTh.trim().length >= 10) return paramTh.trim();
-
-      const selectors = [
-        '[data-legacy-thread-id]',
-        '[data-thread-id]',
-        '[data-legacy-message-id]',
-        '[data-message-id]',
+    // The card carries the thread in its own markup; the resolver window's address names the
+    // source link, not the thread. Both loops are the page-side half of `thread-url.ts`.
+    const extractThreadIdBody = `
+      const attributes = [
+        'data-legacy-thread-id',
+        'data-thread-id',
+        'data-legacy-message-id',
+        'data-message-id',
       ];
-      for (const sel of selectors) {
-        const el = document.querySelector(sel);
-        if (el) {
-          const val =
-            el.getAttribute('data-legacy-thread-id') ||
-            el.getAttribute('data-thread-id') ||
-            el.getAttribute('data-legacy-message-id') ||
-            el.getAttribute('data-message-id');
-          if (val && val.trim().length >= 10) return val.trim();
+      for (const attribute of attributes) {
+        for (const el of document.querySelectorAll('[' + attribute + ']')) {
+          const value = (el.getAttribute(attribute) || '').trim();
+          if (isThreadId(value)) return value;
         }
       }
 
-      const links = Array.from(document.querySelectorAll('a[href]'));
-      for (const a of links) {
-        const href = a.getAttribute('href') || '';
-        const m = /(?:#inbox\\/|#all\\/|#thread\\/|#sent\\/)([a-zA-Z0-9_-]{10,})/.exec(href);
-        if (m) return m[1];
-        const thMatch = /[?&](?:th|permthid)=([a-zA-Z0-9_-]{10,})/.exec(href);
-        if (thMatch) return thMatch[1];
+      // A link on the card, read as the address it is. A permalink's \`permthid\` holds
+      // \`thread-f:<decimal>\`, colon and all.
+      for (const a of document.querySelectorAll('a[href]')) {
+        const id = threadIdFromUrl(a.href);
+        if (id) return id;
       }
 
       return null;
-    })`;
+    `;
+    const extractThreadIdProbe = `(() => {${extractThreadIdBody}})`;
 
     const extractThreadIdFromPage = async (waitForDom = false): Promise<string | null> => {
       if (!resolverWin) return null;
@@ -3195,12 +3185,14 @@ export class AccountsManager {
         if (typeof resolverWin.webContents?.executeJavaScript === 'function') {
           const script = waitForDom
             ? `${DOM_DRIVE_PREAMBLE}
-               (async () => await waitUntil(${extractThreadIdScript}, {
+               ${THREAD_ID_PRELUDE}
+               (async () => await waitUntil(${extractThreadIdProbe}, {
                  quietMs: 0,
                  timeoutMs: ${Math.max(100, deadline - Date.now())},
                  label: 'cal-source',
                }))()`
-            : `${extractThreadIdScript}()`;
+            : `${THREAD_ID_PRELUDE}
+               ${extractThreadIdProbe}()`;
           const domId = await resolverWin.webContents.executeJavaScript(script);
 
           if (domId && typeof domId === 'string' && domId.trim().length >= 10) {

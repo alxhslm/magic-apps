@@ -173,9 +173,16 @@ only the last segment can be the id, since the query is made of segments too. A 
 comes over whole, because that is the id Gmail's own routes accept.
 
 Two page-side copies remain, and neither can import this module: the script
-`resolveCalendarEventSource` injects to read an id out of a resolver page, and the reference form
-`thread-actions/sync-driver.ts` builds for a `/sync/` write. Both accept an id where a hash does, so
-a rule added here has to be added in them too.
+`resolveCalendarEventSource` runs in its resolver window, and the reference form
+`thread-actions/sync-driver.ts` builds for a `/sync/` write. Both take their id rule from here
+instead of restating it. The resolver carries `THREAD_ID_PRELUDE`, which is `isThreadId` and
+`threadIdFromUrl` serialised into the page, and `sync-driver` takes the reference pattern from
+`isThreadReference`.
+
+The resolver's copy is the one that can drift silently, so it has its own test: the prelude is run
+in a page context, and a `permthid` holding a colon is read from it. The script it replaced matched
+ids against a `[a-zA-Z0-9_-]` character class, which cannot match that colon, so a permalink
+carried on a card was invisible to it.
 
 ## Routing an account's view to a thread
 

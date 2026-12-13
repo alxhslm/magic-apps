@@ -73,8 +73,12 @@ export function isThreadUrl(url: string): boolean {
  *
  * A permalink reference comes back whole. It is the id Gmail's own routes accept, so unwrapping
  * it here would mean every caller rebuilding the form it arrived in.
+ *
+ * Serialised into the resolver page, so it may not import anything or read a module constant:
+ * the reference pattern is written out again below for that reason, and the two must change
+ * together. Its own test fails if they drift.
  */
-export function extractThreadIdFromUrl(url: string): string | null {
+export function threadIdFromUrl(url: string): string | null {
   if (!url) return null;
   try {
     const urlObj = new URL(url);
@@ -84,7 +88,7 @@ export function extractThreadIdFromUrl(url: string): string | null {
 
     const cleanHash = urlObj.hash.replace(/^#/, '').split('?')[0];
     if (!cleanHash) return null;
-    if (isThreadReference(cleanHash)) return cleanHash;
+    if (/^thread-[fa]:[a-zA-Z0-9_-]+$/i.test(cleanHash)) return cleanHash;
 
     const parts = cleanHash.split('/');
     if (parts.length < 2) return null;
@@ -95,16 +99,38 @@ export function extractThreadIdFromUrl(url: string): string | null {
   }
 }
 
+/** `extractThreadIdFromUrl` under the name the window has always called it. */
+export const extractThreadIdFromUrl = threadIdFromUrl;
+
 /**
  * Whether a hash segment is a thread id.
  *
  * Gmail spells the id three ways and only the length test carries all of them, because the
  * opaque forms have no fixed prefix. The two shape tests are here so an id is still recognised
  * if Gmail ever writes one shorter than that, which Gmail does not today.
+ *
+ * Serialised beside `threadIdFromUrl` for the resolver page, so it has the same restriction.
  */
-function isThreadId(segment: string): boolean {
+export function isThreadId(segment: string): boolean {
   if (!segment || /^p\d+$/i.test(segment)) return false;
-  if (isThreadReference(segment)) return true;
+  if (/^thread-[fa]:[a-zA-Z0-9_-]+$/i.test(segment)) return true;
   if (/^(?:FMfcg|KtbxL)/i.test(segment)) return true;
   return /^[0-9a-fA-F]{10,}$/.test(segment) || segment.length >= 10;
 }
+
+/**
+ * The two functions above, as source the resolver page can carry.
+ *
+ * A page cannot import a module, and the resolver runs inside a hidden window whose address
+ * carries no thread at all: the id is only in the card's markup. `var` and the cached object
+ * follow `DOM_DRIVE_PREAMBLE`, because every script in a page shares one context and a
+ * re-run must redeclare harmlessly.
+ */
+export const THREAD_ID_PRELUDE = `
+var { isThreadId, threadIdFromUrl } = (() => {
+  if (window.__magicThreadIds) return window.__magicThreadIds;
+  ${isThreadId.toString()}
+  ${threadIdFromUrl.toString()}
+  return (window.__magicThreadIds = { isThreadId, threadIdFromUrl });
+})();
+`;
