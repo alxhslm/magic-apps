@@ -91,11 +91,10 @@ on screen is one the cache holds. Only Day, Week, Month, 4-Day and custom weeks 
 reason Year and Schedule do not is in
 [`calendar-sync.md`](calendar-sync.md#what-is-read-on-demand).
 
-Each of the three values is optional and a missing one leaves the previous alone, because Calendar
-changes one without changing the others. A report with no anchor means the date did not move; a
-report with no first weekday means the grid cannot tell which day a week starts on, which is true of
-Day and Schedule. A first weekday on its own is still worth sending, since changing Start of the week
-in Google's settings re-lays the grid without moving the date.
+A report need not carry all three, and a value it omits is one that did not change. The anchor is
+absent when the date stayed put. The first weekday is absent in Day and Schedule, whose grids cannot
+say which day a week starts on. A report carrying only a first weekday still pushes, because changing
+Start of the week in Google's settings re-lays the grid without moving the date.
 
 ## View modes and presentations
 

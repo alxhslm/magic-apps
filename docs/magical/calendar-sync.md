@@ -183,19 +183,18 @@ read there is.
 
 ### What is read on demand
 
-Anything outside the window is read when a surface shows it, and only the part the window and the
-loaded days do not already cover. Three surfaces ask.
+Anything outside the window is read when the user navigates to it in the main calendar grid, the
+sidebar or the menu bar tray, and only the part the window and the loaded days do not already cover.
 
-- **The account view** reads the span of `data-datekey` cells its grid rendered, so an event on screen
-  is in the cache with its decoded fields. Both ends come from the cells rather than from a count the
-  view mode implies, because a month fills its first and last weeks from the neighbouring months and
-  Google can change a view's shape. A request is therefore the span on screen and never a span running
-  from where the user came from: jumping four years ahead reads one month, not four years.
+- **The main calendar grid** reads the span of `data-datekey` cells it rendered, so an event on screen
+  is in the cache with its decoded fields. The period comes from the days on the grid rather than from
+  the URL, because a month's first and last weeks belong to the neighbouring months. A request is the
+  span on screen, never one running from where the user came from: jumping four years ahead reads one
+  month, not four years.
 - **The tray and the sidebar** read 60 days either side of the date paged to, because a feed does not
   know what it will draw next.
-- **Year and Schedule read nothing.** A Year grid draws 365 date cells, about 16 MiB an account, for a
-  view nobody reads event details from. Schedule is a continuous feed whose paging is the sidebar's
-  own long-running behaviour, and the account view reporting nothing there leaves it unchanged.
+- **Year and Schedule read nothing**, so in those two views only the sidebar's own paging updates what
+  is fetched.
 
 Rapid paging buffers the latest requested range in a trailing slot rather than queueing every
 intermediate month or dropping requests: once the in-flight read completes, it fetches the destination
@@ -230,24 +229,14 @@ The ledger is per launch, rebuilt from the fetches a run makes, so a page after 
 the last run had loaded. That is the same cost as the first page of a fresh install and needs no
 encrypted file of its own.
 
-### What it costs
-
-Measured across `d-90..d+365` on two live accounts, a poll is about 5 MiB and takes about 1.25 s. The
-90 days of history cost 3.92 MiB, about 44 KiB a day, and the 275 days of future beyond it cost
-2.59 MiB.
-
 ### Triggers
 
 - **Background keep-alive**: every 5 minutes on mains, 15 on battery. A calendar changes far less
   often than a mailbox, so both are longer than Magimail's equivalents.
 - **Window focus**: re-polls when the user returns to the window, rate-limited to once a minute so
   switching between apps is not one request per switch.
-- **The range in view is refreshed too.** We update the range as the user visits new periods in either
-  the main calendar grid, the sidebar or the tray, through `ensureRange`. A poll that read something,
-  and a return to the window, each re-read that range, which is how a meeting cancelled while the user
-  was away disappears from what is on screen.
-- **The cache is limited by `pruneEventCache`.** It drops any day nothing has read for 90 days, so a
-  range visited once and never returned to ages out like any other.
+- **The range in view is refreshed too**, so that changes are reflected as soon as possible: an event
+  deleted while the user was away disappears from what is on screen.
 - **System wake**: re-fetches immediately on `powerMonitor.on('resume')`, and polling stops while
   suspended.
 - **Backoff**: a round in which every account failed doubles the interval, capped at an hour. One
