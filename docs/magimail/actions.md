@@ -167,12 +167,9 @@ Link, Share Link, Print, Export as PDF, the reply controls and the toolbar state
 it names, over one id rule. They are separate questions, because a print or popout view passes the
 first with no id in it at all, and a caller that wants the id has to cope with that.
 
-A list is not a thread, and neither is a page of one: `#inbox` shows the mail, `#inbox/p2` shows its
-second page. The same goes for a label or a search, where the id follows the query or the label's own
-segments, so only the last one can be the id.
-
-A permalink reference is returned as it was written, `thread-f:<decimal>` and not the number inside
-it, because that is the form Gmail's own routes accept.
+Gmail spells a thread's permalink as `thread-f:<decimal>`. The number is the id and `thread-f:` tags
+it as a thread in full form, as against `msg-f:` for one message. The id comes back with the tag
+still on it, so a caller can put it straight into a Gmail address, which is the form they all take.
 
 The resolver window reads a card rather than a page, so it carries the rule into the page instead of
 importing it. That copy is the only one that can drift from this one, so it is tested against a
