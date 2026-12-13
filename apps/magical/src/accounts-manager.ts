@@ -1255,21 +1255,15 @@ export class AccountsManager {
   }
 
   /**
-   * The event in view on the account in the window, or undefined.
-   *
-   * The editor wins over a panel, because a view cannot be showing both: opening the
-   * editor from a panel covers it, and the panel's report would otherwise outlive it.
-   *
-   * Only an id a link can be built from counts. A task's chip and a working location's
-   * carry ids Google's `/calendar/event?eid=` route cannot open, so the surface that
-   * shares is told there is nothing to share rather than handed one that opens an error.
-   */
-  /**
    * The id of the entry in view, or undefined.
    *
-   * Google's event route opens every kind of entry, so nothing is filtered by kind. The Tasks tab
-   * is the one place with nothing to share: it draws task rows rather than the calendar grid, and
-   * a link from there would name an event the user cannot see.
+   * The editor wins over a panel, because a view cannot be showing both: opening the editor from
+   * a panel covers it, and the panel's report would otherwise outlive it.
+   *
+   * Nothing is filtered by kind, because Google's event route opens a task and a working location
+   * as it opens an appointment. The Tasks tab is the one place with nothing to share: it draws
+   * task rows rather than the calendar grid, and a link from there would name an event the user
+   * cannot see.
    */
   public getSelectedEventId(): string | undefined {
     if (this.getViewMode(this.activeAccountId) === 'tasks') return undefined;

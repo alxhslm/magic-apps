@@ -31,8 +31,8 @@ who has neither app.
 or a terminal. That one works only on this Mac, and it needs the event's date, so it is unavailable for
 an event Magical has not synced yet.
 
-Only events can be shared: not a task, a working location, an out-of-office block, focus time or a
-birthday, and not the calendar grid itself.
+Anything you can open can be shared: an event, a Google Task, a working location, focus time, a
+birthday. Only the empty calendar grid and the Tasks tab have nothing to share.
 
 When you share one instance of a repeating event, the link opens that occurrence rather than the
 series, so the other person sees the same date you do.

@@ -325,9 +325,14 @@ from the page because it names its event in the URL, which `updateViewMode` read
 The id is resolved through the cached events (`shareableEid`) rather than used as the page drew it: a
 panel is named by the chip it was opened from, and an occurrence this app expanded from a series
 schedule inherits the series instance's own eid, so sharing the drawn id would send the recipient to
-another week of the series. A task and a working location are excluded, because Google's
-`/calendar/event?eid=` route cannot open one. That is its own predicate rather than `isEditableEid`:
-a read-only calendar's event cannot be edited and can still be shared.
+another week of the series. A working location's chip holds no eid at all, and one is rebuilt from its
+composite.
+
+Nothing is filtered by kind. Google's `/calendar/event?eid=` opens a task, a working location, focus
+time and a birthday as it opens an appointment, so the only things that stop a share are what is on
+screen: the calendar grid has no entry, the Tasks tab draws no grid, and the editor's dialog is a form
+for a draft that may never be saved. Sharing is not `isEditableEid`'s question, which is why a
+read-only calendar's event can still be shared.
 
 The picker reads its items synchronously, so the URL is pushed with `setNativeToolbarShareUrl` as the
 selection changes rather than resolved on click.
