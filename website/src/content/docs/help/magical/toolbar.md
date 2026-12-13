@@ -29,9 +29,8 @@ The navigation control is dimmed while you are viewing Google Tasks, which have 
 
 ## Sharing an event
 
-The **Share** item sends the event on screen out of Magical as a link. Only events can be shared, so
-open one first; **File → Share** offers the same link as Copy Link, Copy Web Link and Copy App Link. See
-[Sharing](/help/magical/sharing/).
+The **Share** item sends the event on screen out of Magical as a link. It is dimmed whenever the thing
+on screen is not shareable, which is everything but an event. See [Sharing](/help/magical/sharing/).
 
 ## Customising Toolbar Buttons
 

@@ -32,8 +32,7 @@ or a terminal. That one works only on this Mac, and it needs the event's date, s
 an event Magical has not synced yet.
 
 Only events can be shared. A task, a working location, an out-of-office block, focus time and a
-birthday all lack a Calendar page to link to, so opening one leaves every item unavailable. So does the
-calendar grid itself.
+birthday all lack a Calendar page to link to, and so does the calendar grid itself.
 
 When you share one instance of a repeating event, the link opens that occurrence rather than the
 series, so the other person sees the same date you do.
