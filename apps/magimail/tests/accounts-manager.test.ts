@@ -894,6 +894,11 @@ describe('AccountsManager', () => {
     ).toBe(true);
     expect(
       accountsManager.isThreadUrl(
+        'https://mail.google.com/mail/u/0/#inbox/thread-f:1876779786492597973',
+      ),
+    ).toBe(true);
+    expect(
+      accountsManager.isThreadUrl(
         'https://mail.google.com/mail/u/0/#search/meeting/FMfcgzGxT123456789',
       ),
     ).toBe(true);
@@ -1759,6 +1764,21 @@ describe('calendar event source resolution', () => {
           'https://mail.google.com/mail/u/0/#thread-f:1800000000000000',
         ),
       ).toBe('thread-f:1800000000000000');
+    });
+
+    it('extracts a permalink reference sitting under a mailbox name', () => {
+      // The extraction answered this before the gate did, on length alone; the gate is what
+      // now agrees with it. Kept as a floor for the refactor rather than as evidence of the fix.
+      expect(
+        manager.extractThreadIdFromUrl(
+          'https://mail.google.com/mail/u/0/#inbox/thread-f:1876779786492597973',
+        ),
+      ).toBe('thread-f:1876779786492597973');
+      expect(
+        manager.extractThreadIdFromUrl(
+          'https://mail.google.com/mail/u/0/#label/Trips/thread-f:1876779786492597973',
+        ),
+      ).toBe('thread-f:1876779786492597973');
     });
 
     it('returns null for non-thread URLs and calendar source URLs without thread IDs', () => {

@@ -421,11 +421,18 @@ function applyMenu(): void {
       onCustomizeToolbar: () => runToolbarCustomization(),
       onToggleSidebar: () => sidebarManager?.toggleSidebar(),
       isEventSelected: Boolean(manager.getSelectedEventLink()),
+      hasEventAppLink: Boolean(manager.getSelectedEventAppLink()),
       onCopyEventLink: () => {
         accounts?.copySelectedEventLink();
       },
       onShareEvent: () => {
         accounts?.shareSelectedEvent();
+      },
+      onCopyEventWebLink: () => {
+        accounts?.copySelectedEventWebLink();
+      },
+      onCopyEventAppLink: () => {
+        accounts?.copySelectedEventAppLink();
       },
       currentTheme: loadSettings().theme,
       onSetTheme: applyTheme,

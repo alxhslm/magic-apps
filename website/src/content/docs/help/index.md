@@ -30,7 +30,7 @@ Both apps adhere to three shared foundations:
 - [Window Toolbar](/help/magimail/toolbar/)
 - [Menu Bar Panel & Quick Triage](/help/magimail/menu-bar/)
 - [Desktop Widgets](/help/magimail/widgets/)
-- [Share Sheet Extension](/help/magimail/share-sheet/)
+- [Sharing](/help/magimail/sharing/)
 - [Deep Links & Automation](/help/magimail/deep-links/)
 - [Keyboard Shortcuts](/help/magimail/shortcuts/)
 
@@ -39,6 +39,7 @@ Both apps adhere to three shared foundations:
 - [Getting Started & Caching](/help/magical/getting-started/)
 - [Settings Reference](/help/magical/settings/)
 - [Window Toolbar](/help/magical/toolbar/)
+- [Sharing](/help/magical/sharing/)
 - [Companion Sidebar](/help/magical/sidebar/)
 - [Google Tasks](/help/magical/tasks/)
 - [Invitations & Badges](/help/magical/invitation-tray/)

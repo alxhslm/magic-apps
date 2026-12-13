@@ -253,6 +253,19 @@ describe('Outbound Sharing & Authentic Print Logic', () => {
       );
     });
 
+    it('constructs print URL from a permalink reference under a mailbox name', async () => {
+      const activeView = accountsManager.getActiveWebContentsView();
+      (activeView?.webContents.getURL as unknown as Mock).mockReturnValue(
+        'https://mail.google.com/mail/u/0/#inbox/thread-f:1876779786492597973',
+      );
+      (activeView?.webContents.executeJavaScript as unknown as Mock).mockResolvedValueOnce(null);
+
+      const printUrl = await accountsManager.getAuthenticPrintUrl();
+      expect(printUrl).toBe(
+        'https://mail.google.com/mail/u/0/?view=pt&search=all&permthid=thread-f%3A1876779786492597973',
+      );
+    });
+
     it('constructs print URL from legacy hex thread identifier in URL hash and derives /u/0/', async () => {
       const activeView = accountsManager.getActiveWebContentsView();
       (activeView?.webContents.getURL as unknown as Mock).mockReturnValue(
@@ -433,34 +446,61 @@ describe('Outbound Sharing & Authentic Print Logic', () => {
   });
 
   describe('Share Actions', () => {
-    it('copies thread permalink to clipboard', async () => {
+    it('copies the googlegmail link, which opens on a phone as well as here', async () => {
       const activeView = accountsManager.getActiveWebContentsView();
       (activeView?.webContents.getURL as unknown as Mock).mockReturnValue(
         'https://mail.google.com/mail/u/0/#inbox/1800000000000001',
       );
-      (activeView?.webContents.executeJavaScript as unknown as Mock).mockResolvedValue(
-        'https://mail.google.com/mail/u/0/#inbox/1800000000000001',
-      );
+      (activeView?.webContents.executeJavaScript as unknown as Mock).mockResolvedValue(null);
 
       await accountsManager.copyActiveThreadLink();
+      // A decimal hash id is already the number the scheme wants; the account has no
+      // captured address in this fixture, so the link names the thread alone.
       expect(clipboard.writeText).toHaveBeenCalledWith(
-        'https://mail.google.com/mail/u/0/#inbox/1800000000000001',
+        'googlegmail://conversation/?conversationID=thread-f:1800000000000001',
       );
     });
 
-    it('invokes native sharing picker with thread URL', async () => {
+    it('copies a link for a permalink reference under a mailbox name', async () => {
+      // The hash form a thread opened from a permalink carries. The gate used to reject it
+      // and Copy Link raised the "no email selected" dialog; now it copies, and the id it
+      // carries is already the number the scheme wants.
+      const permalink = 'https://mail.google.com/mail/u/0/#inbox/thread-f:1876779786492597973';
+      const activeView = accountsManager.getActiveWebContentsView();
+      (activeView?.webContents.getURL as unknown as Mock).mockReturnValue(permalink);
+      (activeView?.webContents.executeJavaScript as unknown as Mock).mockResolvedValue(null);
+
+      await accountsManager.copyActiveThreadLink();
+
+      expect(dialog.showMessageBox).not.toHaveBeenCalled();
+      expect(clipboard.writeText).toHaveBeenCalledWith(
+        'googlegmail://conversation/?conversationID=thread-f:1876779786492597973',
+      );
+    });
+
+    it('invokes the native sharing picker with the same googlegmail link', async () => {
       const activeView = accountsManager.getActiveWebContentsView();
       (activeView?.webContents.getURL as unknown as Mock).mockReturnValue(
         'https://mail.google.com/mail/u/0/#inbox/1800000000000001',
       );
-      (activeView?.webContents.executeJavaScript as unknown as Mock).mockResolvedValue(
-        'https://mail.google.com/mail/u/0/#inbox/1800000000000001',
-      );
+      (activeView?.webContents.executeJavaScript as unknown as Mock).mockResolvedValue(null);
 
       await accountsManager.shareActiveThreadLink();
       expect(showNativeSharingPicker).toHaveBeenCalledWith(mockWin, [
-        'https://mail.google.com/mail/u/0/#inbox/1800000000000001',
+        'googlegmail://conversation/?conversationID=thread-f:1800000000000001',
       ]);
+    });
+
+    it('copies the https permalink from Copy Web Link, for a browser recipient', async () => {
+      const activeView = accountsManager.getActiveWebContentsView();
+      (activeView?.webContents.getURL as unknown as Mock).mockReturnValue(
+        'https://mail.google.com/mail/u/0/#inbox/1800000000000001',
+      );
+
+      accountsManager.copyActiveThreadWebLink();
+      expect(clipboard.writeText).toHaveBeenCalledWith(
+        'https://mail.google.com/mail/u/0/#inbox/1800000000000001',
+      );
     });
 
     it('invokes native sharing picker with generated PDF file path', async () => {

@@ -144,6 +144,22 @@ form does.
   same `eid` from either, so a link to one of those cannot choose between them and the active account
   answers.
 
+## Sharing an event
+
+The toolbar's Share item and File > Share offer four forms for the event on screen:
+
+| Item              | Link                                              |
+| :---------------- | :------------------------------------------------ |
+| **Share Link…**   | `googlecalendar://event?eid=<eid>`                |
+| **Copy Link**     | the same                                          |
+| **Copy Web Link** | `https://www.google.com/calendar/event?eid=<eid>` |
+| **Copy App Link** | `magical://event?account=<id>&eid=<eid>&at=<iso>` |
+
+What each form is for is in
+[`../shared/deep-links.md`](../shared/deep-links.md#what-a-share-hands-out). What decides whether the
+items are enabled, and which occurrence the `eid` names, is in
+[`actions.md`](actions.md#sharing-an-event).
+
 ## Outbound links
 
 External links clicked in Google Calendar views, event descriptions and tasks pass through `openExternalUrl`
