@@ -28,11 +28,12 @@ The link opens the event in Google Calendar, on a phone as well as on this Mac.
 who has neither app.
 
 **File → Share → Copy App Link** copies a link that opens the event in Magical, for a Shortcut, Raycast
-or a terminal. That one works only on this Mac, and it can stay dimmed for an event Magical has not
-synced yet.
+or a terminal. That one works only on this Mac, and it needs the event's date, so it is unavailable for
+an event Magical has not synced yet.
 
-All four are dimmed until you open an event, because there is nothing to share from the calendar grid
-itself. A Google Task or a working location has no Calendar page to link to, so those stay dimmed too.
+Only events can be shared. A task, a working location, an out-of-office block, focus time and a
+birthday all lack a Calendar page to link to, so opening one leaves every item unavailable. So does the
+calendar grid itself.
 
 When you share one instance of a repeating event, the link opens that occurrence rather than the
 series, so the other person sees the same date you do.
