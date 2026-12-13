@@ -14,10 +14,9 @@ import {
  * editor is a **form**, with a title box and date and time fields, and a panel has nothing to
  * type into.
  *
- * The first rule here was the panel's own Edit control, and it was wrong for a reason worth
- * keeping in the tests: an event on a read-only calendar cannot be edited, so its panel offers
- * no Edit control either. Testing for one would have left Share dimmed on exactly the events
- * that must stay shareable.
+ * The Edit control a panel offers is not the discriminator, and the read-only case below is
+ * why: an event on a read-only calendar cannot be edited, so its panel offers no Edit control
+ * either.
  */
 const PANEL_ID = 'Xzg4czNnaGE2cGx';
 const EDITOR_ID = 'NG4zOTdjYXBw';
@@ -26,9 +25,12 @@ const element = (attrs: Record<string, string | null>): EventTargetLike => ({
   getAttribute: (name: string) => attrs[name] ?? null,
 });
 
-/** A dialog holding the given event ids, and whether it also holds form fields. */
-function dialog(options: { ids?: string[]; form?: boolean } = {}): DialogLike {
+/** A dialog holding the given event ids, the given controls, and whether it holds form fields. */
+function dialog(
+  options: { ids?: string[]; form?: boolean; ariaLabels?: string[] } = {},
+): DialogLike {
   const ids = options.ids ?? [];
+  const ariaLabels = options.ariaLabels ?? [];
   return {
     querySelector: (selector: string) => {
       if (selector === '[data-eventid]') {
@@ -39,7 +41,10 @@ function dialog(options: { ids?: string[]; form?: boolean } = {}): DialogLike {
       }
       return null;
     },
-    querySelectorAll: () => [],
+    querySelectorAll: (selector: string) =>
+      selector === '[aria-label]'
+        ? ariaLabels.map((label) => element({ 'aria-label': label }))
+        : [],
   };
 }
 
@@ -50,12 +55,18 @@ const doc = (open: DialogLike | null) => ({
 describe('openPanelEventId', () => {
   it('names the event a detail panel is showing', () => {
     // The panel as the page drew it: its own id among four, and no fields to type into.
-    expect(openPanelEventId(doc(dialog({ ids: [PANEL_ID, 'a', 'b', 'c'] })))).toBe(PANEL_ID);
+    const panel = dialog({
+      ids: [PANEL_ID, 'a', 'b', 'c'],
+      ariaLabels: ['Close', 'Edit event', 'Delete event', 'Options'],
+    });
+    expect(openPanelEventId(doc(panel))).toBe(PANEL_ID);
   });
 
-  it('names a read-only calendar’s event, which has no Edit control to find', () => {
-    // The case the old rule got wrong: no editing, still shareable.
-    expect(openPanelEventId(doc(dialog({ ids: [PANEL_ID] })))).toBe(PANEL_ID);
+  it('names a read-only calendar’s event, which offers no Edit control', () => {
+    // Holidays and other subscribed calendars. The event cannot be edited, so its panel has
+    // no Edit control, and a rule keyed on that control would leave Share dimmed here.
+    const readOnlyPanel = dialog({ ids: [PANEL_ID], ariaLabels: ['Close', 'Options'] });
+    expect(openPanelEventId(doc(readOnlyPanel))).toBe(PANEL_ID);
   });
 
   it('names nothing while the event editor is open', () => {

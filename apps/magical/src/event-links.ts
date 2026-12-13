@@ -422,6 +422,20 @@ export function shareableEventLink(eid: string): string {
 }
 
 /**
+ * A `magical://` event link for an event with no cached start time to place it.
+ *
+ * `buildEventLink` carries `at` so a reveal can route to the day before its chip exists, and
+ * that needs the event. An event outside the polled window is the common case for a panel, and
+ * its id alone still names something worth sending to a Shortcut: the reveal opens the event
+ * without moving to its day first.
+ */
+export function eventLinkForEid(eid: string, accountId: string): string {
+  return `${MAGICAL_PROTOCOL}://event?account=${encodeURIComponent(
+    accountId,
+  )}&eid=${encodeURIComponent(eid)}`;
+}
+
+/**
  * The https address of the same event, for a recipient with neither Magical nor the iOS app.
  *
  * Also the form to reach for inside this machine when a browser is the destination, since a

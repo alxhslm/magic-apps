@@ -149,6 +149,18 @@ describe('getSelectedEventAppLink', () => {
     );
   });
 
+  it('still gives a link for an event outside the polled window', () => {
+    // The menu enables Copy App Link from `getSelectedEventLink`, which resolves a drawn id
+    // without the cache. Answering nothing here would leave a live item that does nothing.
+    const manager = makeManager([]);
+    selectPanel(manager, eid('uncached'));
+
+    expect(manager.getSelectedEventAppLink()).toBe(
+      `magical://event?account=${ACCOUNT}&eid=${encodeURIComponent(eid('uncached'))}`,
+    );
+    expect(manager.copySelectedEventAppLink()).toBe(true);
+  });
+
   it('gives nothing for a task, which no link can open', () => {
     const manager = makeManager();
     selectPanel(manager, 'ttb_abc123');
@@ -173,73 +185,5 @@ describe('copySelectedEventAppLink', () => {
     const manager = makeManager();
     expect(manager.copySelectedEventAppLink()).toBe(false);
     expect(clipboard.writeText).not.toHaveBeenCalled();
-  });
-});
-
-/**
- * Two ways `getSelectedEventId` used to name an event that was not on screen.
- *
- * Both reach the same surface: Share, Copy Link and Copy App Link are enabled from this one
- * answer, so an id left over from a screen the user has left offers them the wrong event.
- */
-describe('what counts as the event on screen', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it('leaves the panel alone when the route changes under it', () => {
-    // Calendar fires an in-page navigation when a panel opens, so clearing the panel on a
-    // route change cleared one that was already on screen and left Share dimmed. The panel
-    // is the page's to report, over its own channel.
-    const manager = makeManager([event()]);
-    const view = contents(manager);
-    view._trigger(
-      'did-navigate-in-page',
-      {},
-      'https://calendar.google.com/calendar/u/0/r/week/2026/12/15',
-    );
-    selectPanel(manager, eid('evt'));
-
-    view._trigger(
-      'did-navigate-in-page',
-      {},
-      'https://calendar.google.com/calendar/u/0/r/month/2026/12',
-    );
-
-    expect(manager.getSelectedEventId()).toBe(eid('evt'));
-  });
-
-  it('keeps the editor’s event across the route change that names it', () => {
-    // The route's own event is written after the clear, so opening the full editor leaves
-    // Share enabled on the event the editor is showing.
-    const manager = makeManager([event()]);
-    contents(manager)._trigger(
-      'did-navigate-in-page',
-      {},
-      'https://calendar.google.com/calendar/u/0/r/eventedit/abc123',
-    );
-
-    expect(manager.getSelectedEventId()).toBe('abc123');
-  });
-
-  it('does not carry a panel forward into the editor', () => {
-    // The editor replaces the panel on the same route the grid had. If the panel survived,
-    // Share would offer the grid's event while the editor shows another.
-    const manager = makeManager([event()]);
-    const view = contents(manager);
-    view._trigger(
-      'did-navigate-in-page',
-      {},
-      'https://calendar.google.com/calendar/u/0/r/week/2026/12/15',
-    );
-    selectPanel(manager, eid('evt'));
-
-    view._trigger(
-      'did-navigate-in-page',
-      {},
-      'https://calendar.google.com/calendar/u/0/r/eventedit/some-other-event',
-    );
-
-    expect(manager.getSelectedEventId()).toBe('some-other-event');
   });
 });

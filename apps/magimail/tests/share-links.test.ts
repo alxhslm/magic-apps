@@ -148,6 +148,18 @@ describe('getShareableThreadLink', () => {
     );
   });
 
+  it('falls back to the URL when the page names no number', async () => {
+    // `thread-a:r-…` is a page-drawn reference with no decimal in it, so the shared form
+    // cannot use it. The URL's hex id still converts, and that is a link worth sending.
+    const manager = makeManager({ accountEmail: ADDRESS });
+    setUrl(manager, THREAD_HASH);
+    setPage(manager, 'thread-a:r-987654321012345');
+
+    return expect(manager.getShareableThreadLink()).resolves.toBe(
+      'googlegmail://conversation/?conversationID=thread-f:7030435072360529&account=me%40work.com',
+    );
+  });
+
   it('gives nothing when the view is not on a thread', async () => {
     const manager = makeManager({ accountEmail: ADDRESS });
     setUrl(manager, 'https://mail.google.com/mail/u/0/#inbox');

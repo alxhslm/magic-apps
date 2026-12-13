@@ -351,6 +351,8 @@ export class AccountsManager {
   private isWindowFocused = true;
   /** Stops an older reply-control scan from overwriting a newer one. */
   private replyControlScan = 0;
+  /** Bumped on every share link pushed, so a late page read cannot replace a newer one. */
+  private shareUrlGeneration = 0;
 
   public onThreadStateChanged?: (isThread: boolean) => void;
   public onHistoryChanged?: () => void;
@@ -3370,21 +3372,18 @@ export class AccountsManager {
     setNativeToolbarShareUrl(url);
     if (!url) return;
 
+    // The page read is a round trip, so a reply can land after the selection has moved. The
+    // generation is compared before writing, the same way the reply-control scan does, so a
+    // late answer for the last thread cannot replace the link for this one.
+    const generation = (this.shareUrlGeneration += 1);
     void this.getShareableThreadLink()
       .then((link) => {
-        if (link) setNativeToolbarShareUrl(link);
+        if (!link || generation !== this.shareUrlGeneration) return;
+        setNativeToolbarShareUrl(link);
       })
       .catch(() => {
         // Keep the view URL already pushed above.
       });
-  }
-
-  public async getThreadUrl(): Promise<string | null> {
-    const view = this.getActiveWebContentsView();
-    if (!viewIsAlive(view)) return null;
-
-    const currentUrl = view.webContents.getURL();
-    return this.isThreadUrl(currentUrl) ? currentUrl : null;
   }
 
   /**
@@ -3397,8 +3396,8 @@ export class AccountsManager {
    * to it. The page's own heading carries the canonical `thread-f:` reference for all of
    * them, so that is asked first and the URL is the fallback.
    *
-   * The thread number rather than the view URL is also why this is not `getThreadUrl`:
-   * that one is the print permalink, which wants the view's own address.
+   * The print permalink is a different question and builds its own: `getAuthenticPrintUrl`
+   * asks the page for its `view=pt` link rather than taking the view's address.
    *
    * A thread whose id cannot be put into that form falls back to the https permalink. A
    * link that opens Gmail in a browser is worth more to the recipient than nothing, and
@@ -3448,7 +3447,12 @@ export class AccountsManager {
    * name different threads.
    */
   private async sharedThreadRef(view: WebContentsView, viewUrl: string): Promise<string | null> {
-    return (await this.threadPermRef(view)) ?? this.extractThreadIdFromUrl(viewUrl);
+    const fromPage = await this.threadPermRef(view);
+    const fromUrl = this.extractThreadIdFromUrl(viewUrl);
+    // The page is preferred, but only when its reference is one the shared form can use: a
+    // page reading `thread-a:r-…` names no number, and the URL's id may still carry one.
+    if (fromPage && googleGmailConversationLink(fromPage)) return fromPage;
+    return fromUrl ?? fromPage;
   }
 
   /**

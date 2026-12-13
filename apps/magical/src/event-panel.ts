@@ -9,13 +9,11 @@
  *   and for a new event that draft does not exist yet. Offering it would let Share hand out
  *   a link to an event that has never been saved.
  *
- * They are told apart by the panel's own Edit control. The editor is the form that control
- * opens, so it cannot also offer it: a dialog holding an event id but no Edit control is a
- * form rather than a panel.
+ * A form is the editor; a dialog with no fields to type into is the panel.
  *
- * Pure and DOM-typed rather than reachable from the preload's own scope, because the preload
- * is a page script that no suite can drive. `calendar-preload.ts` calls this with the live
- * document; the suite calls it with the two shapes captured from a real Calendar page.
+ * Pure and DOM-typed so a suite can call it, because the preload that uses it is a page script
+ * nothing here can drive. `calendar-preload.ts` passes the live document; the suite passes the
+ * two shapes captured from a real Calendar page.
  */
 
 /** A page-drawn id: an `eid`, and a task's or working location's composite, use this alphabet. */
@@ -32,15 +30,12 @@ export interface EventTargetLike {
 }
 
 /**
- * What the editor holds and a detail panel does not: fields to type into.
- *
- * The editor is a form, so it has a title box and date and time fields. A panel shows the
- * event and offers actions, and has nothing to edit in place.
+ * Fields to type into, which the editor has and a detail panel does not.
  *
  * This is the discriminator rather than the panel's own Edit control, because that control
- * answers a question about the *calendar*: an event on a read-only calendar cannot be
- * edited, so its panel offers no Edit control either, and testing for one would have left
- * Share dimmed on exactly the events the docs say must stay shareable.
+ * answers a question about the *calendar*: an event on a read-only calendar cannot be edited,
+ * so its panel offers no Edit control either, and testing for one would leave Share dimmed on
+ * exactly the events that must stay shareable.
  */
 const FORM_FIELDS = 'input, textarea, [contenteditable="true"]';
 

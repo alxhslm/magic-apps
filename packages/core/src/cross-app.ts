@@ -97,8 +97,8 @@ export function googleSchemeDeepLink(rawUrl: string): CrossAppLink | null {
  */
 export function googleCalendarEventLink(eid: string): string | null {
   if (!eid.trim()) return null;
-  // Encoded because an eid is base64url with its padding kept, and `+`, `/` and `=` are
-  // not legal unescaped in a query value. Google's own iOS app decodes the parameter.
+  // Encoded because an id carrying `+`, `/` or `=` is legal base64 that some Google pages
+  // emit, and none of the three is legal unescaped in a query value.
   return `googlecalendar://event?eid=${encodeURIComponent(eid)}`;
 }
 
@@ -136,10 +136,14 @@ export function googleGmailConversationLink(threadRef: string, address?: string)
 /**
  * The decimal a thread id names, or null when it does not name one.
  *
- * Accepts the forms a Gmail view or its page put in front of us, which is the same set
- * `toThreadReference` converts for the `/sync/` wire protocol: the canonical
+ * Accepts the forms a Gmail view or its page put in front of us: the canonical
  * `thread-f:`/`thread-a:` reference, a decimal id, and the legacy hex id Gmail's Atom feed
  * and older permalinks carry.
+ *
+ * This is wider than what `toThreadReference` converts for the `/sync/` wire protocol, which
+ * insists on 15-20 decimal digits and exactly 16 hex because that payload must be
+ * unambiguous. A link only has to name a thread, and `isGmailThreadId` already accepts ids of
+ * 10 characters and up, so the lengths here follow that rather than the wire.
  *
  * Hex and decimal overlap on a string of nothing but digits, and the two readings give
  * different numbers. A digit string is read as decimal, because that is the form Gmail's

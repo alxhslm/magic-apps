@@ -158,10 +158,8 @@ export function buildAppMenu({
         // Calendar event has no print form to export, and a share that could only
         // offer the link had nothing else to list.
         //
-        // The first two hand out `googlecalendar://`, which opens on a phone and on this
-        // Mac alike. Copy Web Link is the https form, for a recipient with neither app,
-        // and sits below them in its own group because it is the fallback rather than
-        // what most shares want.
+        // Copy Web Link is in its own group because it is the fallback: the two above it
+        // open on a phone as well as here, and this one needs neither app.
         {
           label: uiString('menu.file.share'),
           submenu: [

@@ -158,9 +158,8 @@ export function buildAppMenu({
               enabled: isMessageSelected,
               click: () => onSharePdf?.(),
             },
-            // The link entries above hand out `googlegmail://`, which opens on a phone and
-            // on this Mac alike. The https form is below in its own group, because it is
-            // the fallback for a recipient who has neither app rather than the default.
+            // Its own group because it is the fallback: the entries above open on a phone
+            // as well as here, and this one needs neither app.
             { type: 'separator' as const },
             {
               label: uiString('menu.file.share.copyWebLink'),
