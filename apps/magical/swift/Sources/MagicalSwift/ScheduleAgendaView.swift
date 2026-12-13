@@ -13,8 +13,8 @@ public struct ScheduleAgendaView: View {
     public let onPopOut: ((TrayEvent) -> Void)?
     public let onDayScrolledIntoView: ((Date) -> Void)?
     public let onHoverDate: ((Date?) -> Void)?
-    public let onScrolledNearEnd: ((Date) -> Void)?
     public let onScrolledNearStart: ((Date) -> Void)?
+    public let onScrolledNearEnd: ((Date) -> Void)?
 
     /// Whether a banner above is already explaining why the agenda is empty.
     ///
@@ -65,8 +65,8 @@ public struct ScheduleAgendaView: View {
         onPopOut: ((TrayEvent) -> Void)? = nil,
         onDayScrolledIntoView: ((Date) -> Void)? = nil,
         onHoverDate: ((Date?) -> Void)? = nil,
-        onScrolledNearEnd: ((Date) -> Void)? = nil,
         onScrolledNearStart: ((Date) -> Void)? = nil,
+        onScrolledNearEnd: ((Date) -> Void)? = nil,
         isExplainedElsewhere: Bool = false
     ) {
         self.feedItems = feedItems
@@ -81,8 +81,8 @@ public struct ScheduleAgendaView: View {
         self.onPopOut = onPopOut
         self.onDayScrolledIntoView = onDayScrolledIntoView
         self.onHoverDate = onHoverDate
-        self.onScrolledNearEnd = onScrolledNearEnd
         self.onScrolledNearStart = onScrolledNearStart
+        self.onScrolledNearEnd = onScrolledNearEnd
         self.isExplainedElsewhere = isExplainedElsewhere
     }
 
