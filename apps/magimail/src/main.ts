@@ -520,6 +520,9 @@ function updateApplicationMenu(preloadPath: string, isThreadSelected?: boolean):
     onCopyWebLink: () => {
       accountsManager?.copyActiveThreadWebLink();
     },
+    onCopyAppLink: () => {
+      void accountsManager?.copyActiveThreadAppLink();
+    },
     isMessageSelected: threadOpen,
     currentTheme,
     onSetTheme: (theme) => {
@@ -1220,6 +1223,9 @@ function createMainWindow(
         break;
       case 'copyWebLink':
         accountsManager?.copyActiveThreadWebLink();
+        break;
+      case 'copyAppLink':
+        void accountsManager?.copyActiveThreadAppLink();
         break;
       case 'search': {
         const activeView = accountsManager?.getActiveWebContentsView();

@@ -23,6 +23,7 @@ export interface AppMenuOptions {
   onCopyLink?: () => void;
   onShareLink?: () => void;
   onCopyWebLink?: () => void;
+  onCopyAppLink?: () => void;
   onSharePdf?: () => void;
   isMessageSelected?: boolean;
   currentTheme?: 'system' | 'light' | 'dark';
@@ -67,6 +68,7 @@ export function buildAppMenu({
   onCopyLink,
   onShareLink,
   onCopyWebLink,
+  onCopyAppLink,
   onSharePdf,
   isMessageSelected = true,
   currentTheme = 'system',
@@ -164,6 +166,11 @@ export function buildAppMenu({
               label: uiString('menu.file.share.copyWebLink'),
               enabled: isMessageSelected,
               click: () => onCopyWebLink?.(),
+            },
+            {
+              label: uiString('menu.file.share.copyAppLink'),
+              enabled: isMessageSelected,
+              click: () => onCopyAppLink?.(),
             },
           ],
         },

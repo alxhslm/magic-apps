@@ -161,6 +161,53 @@ describe('getShareableThreadLink', () => {
   });
 });
 
+describe('getThreadAppLink', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('builds the local link, which no surface otherwise shows', () => {
+    const manager = makeManager({ accountEmail: ADDRESS });
+    setUrl(manager, THREAD_HASH);
+    setPage(manager, PERM_REF);
+
+    return expect(manager.getThreadAppLink()).resolves.toBe(
+      `magimail://thread/${PERM_REF}?account=me%40work.com`,
+    );
+  });
+
+  it('uses the id the page drew, so an opaque one still gets a link', () => {
+    // The shared form cannot name a thread this way, which is why the app link keeps the
+    // id as drawn rather than converting it to a number.
+    const manager = makeManager({ accountEmail: ADDRESS });
+    setUrl(manager, THREAD_OPAQUE_HASH);
+    setPage(manager, 'FMfcgzGxT123456789');
+
+    return expect(manager.getThreadAppLink()).resolves.toBe(
+      'magimail://thread/FMfcgzGxT123456789?account=me%40work.com',
+    );
+  });
+
+  it('describes the same thread as the shared link, from one read of the page', async () => {
+    const manager = makeManager({ accountEmail: ADDRESS });
+    setUrl(manager, THREAD_HASH);
+    setPage(manager, PERM_REF);
+
+    const app = await manager.getThreadAppLink();
+    const shared = await manager.getShareableThreadLink();
+
+    expect(app).toContain(PERM_REF);
+    expect(shared).toContain(PERM_REF);
+  });
+
+  it('gives nothing off a list view', async () => {
+    const manager = makeManager({ accountEmail: ADDRESS });
+    setUrl(manager, 'https://mail.google.com/mail/u/0/#inbox');
+
+    await expect(manager.getThreadAppLink()).resolves.toBeNull();
+  });
+});
+
 describe('the share surfaces', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -203,6 +250,18 @@ describe('the share surfaces', () => {
     manager.copyActiveThreadWebLink();
 
     expect(clipboard.writeText).toHaveBeenCalledWith(THREAD_HASH);
+  });
+
+  it('copies the app link for a shortcut or a script', async () => {
+    const manager = makeManager({ accountEmail: ADDRESS });
+    setUrl(manager, THREAD_HASH);
+    setPage(manager, PERM_REF);
+
+    await manager.copyActiveThreadAppLink();
+
+    expect(clipboard.writeText).toHaveBeenCalledWith(
+      `magimail://thread/${PERM_REF}?account=me%40work.com`,
+    );
   });
 
   it('says nothing is selected rather than sharing an address off a list view', () => {

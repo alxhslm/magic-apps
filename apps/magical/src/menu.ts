@@ -22,6 +22,7 @@ export interface AppMenuOptions {
   onCopyEventLink?: () => void;
   onShareEvent?: () => void;
   onCopyEventWebLink?: () => void;
+  onCopyEventAppLink?: () => void;
   onSetAsDefault?: () => void;
   onFindInPage?: () => void;
   onFindNext?: () => void;
@@ -70,6 +71,7 @@ export function buildAppMenu({
   onCopyEventLink,
   onShareEvent,
   onCopyEventWebLink,
+  onCopyEventAppLink,
   onSetAsDefault,
   onFindInPage,
   onFindNext,
@@ -178,6 +180,11 @@ export function buildAppMenu({
               label: uiString('menu.file.share.copyWebLink'),
               enabled: Boolean(isEventSelected),
               click: () => onCopyEventWebLink?.(),
+            },
+            {
+              label: uiString('menu.file.share.copyAppLink'),
+              enabled: Boolean(isEventSelected),
+              click: () => onCopyEventAppLink?.(),
             },
           ],
         },

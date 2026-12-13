@@ -33,6 +33,8 @@ import {
   ACCOUNT_EMAIL_SCRIPT,
   readAccountEmail,
   googleGmailConversationLink,
+  magimailThreadLink,
+  resolveThreadRef,
 } from '@magic-apps/core';
 import { openExternalUrl } from './links.js';
 import { GMAIL_LOGIN_URL, type DomUnreadReport, type NotificationCategory } from './constants.js';
@@ -3410,9 +3412,39 @@ export class AccountsManager {
     const web = this.webThreadLinkFrom(view);
     if (!web) return null;
 
-    const ref = (await this.threadPermRef(view)) ?? this.extractThreadIdFromUrl(web);
+    const ref = await this.sharedThreadRef(view, web);
     const shared = ref ? googleGmailConversationLink(ref, this.getActiveAccount()?.email) : null;
     return shared ?? web;
+  }
+
+  /**
+   * The same thread on `magimail://`, which is the local and automation form.
+   *
+   * Not a share: this one is for the person at this Mac, pasting it into a Shortcut, Raycast
+   * or a terminal. It is the only way to obtain the form at all, since a `magimail://` link
+   * carries the thread alone and nothing on screen shows it.
+   *
+   * Placed here rather than beside the shared link because it has the same problem: the
+   * thread's id has to be read from the page, and the page is the async part.
+   */
+  public async getThreadAppLink(): Promise<string | null> {
+    const view = this.getActiveWebContentsView();
+    if (!viewIsAlive(view)) return null;
+
+    const web = this.webThreadLinkFrom(view);
+    if (!web) return null;
+
+    const ref = await this.sharedThreadRef(view, web);
+    return ref ? magimailThreadLink(ref, this.getActiveAccount()?.email) : null;
+  }
+
+  /**
+   * The thread reference both outbound forms describe.
+   *
+   * One reader for both, so Copy Link and Copy App Link cannot name different threads.
+   */
+  private async sharedThreadRef(view: WebContentsView, viewUrl: string): Promise<string | null> {
+    return resolveThreadRef(await this.threadPermRef(view), this.extractThreadIdFromUrl(viewUrl));
   }
 
   /**
@@ -3954,6 +3986,16 @@ export class AccountsManager {
 
     const url = (await this.getShareableThreadLink()) || view.webContents.getURL();
     clipboard.writeText(url);
+  }
+
+  /** Puts the `magimail://` link on the clipboard, for a shortcut, a script or a bookmark. */
+  public async copyActiveThreadAppLink(): Promise<void> {
+    const link = await this.getThreadAppLink();
+    if (!link) {
+      this.showNoEmailSelectedDialog();
+      return;
+    }
+    clipboard.writeText(link);
   }
 
   /** Puts the thread's https address on the clipboard, for a recipient without the app. */

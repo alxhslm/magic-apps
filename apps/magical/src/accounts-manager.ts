@@ -37,7 +37,10 @@ import { layoutCalendarView, SIDEBAR_WIDTH } from './window-layout.js';
 import { uiString } from './strings.js';
 import { getCalendarCss, getCalendarSubframeCss, isCalendarSubframeUrl } from './calendar-css.js';
 import {
+  buildEventLink,
   decodeEid,
+  eventEid,
+  extractEid,
   isShareableEid,
   shareableEid,
   shareableEventLink,
@@ -1289,6 +1292,41 @@ export class AccountsManager {
   }
 
   /**
+   * The same event on `magical://`, which is the local and automation form.
+   *
+   * Not a share: this one is for the person at this Mac, pasting it into a Shortcut, Raycast
+   * or a terminal. Nothing on screen shows a `magical://` link, so without this item there
+   * is no way to obtain one, and the `eid` these links are built from is not visible
+   * anywhere either.
+   *
+   * Built by `buildEventLink` rather than assembled here, so the reveal a banner sends and
+   * the link this menu hands out are the same string. That means it carries the account id
+   * and the occurrence's `at`, not the address and not only the id: an `eid` names an event
+   * but not where it sits, and revealing one routes to its day before its chip exists.
+   */
+  public getSelectedEventAppLink(): string | undefined {
+    const event = this.selectedEvent();
+    if (!event || !this.activeAccountId) return undefined;
+    return buildEventLink(event, this.activeAccountId);
+  }
+
+  /**
+   * The cached event the panel on screen names.
+   *
+   * The panel is named by a chip id, and an occurrence this app expanded from a series
+   * schedule keeps the series instance's own `eid`, so the cache is what turns the drawn id
+   * into the event on screen. Undefined when nothing cached accounts for the id, which is
+   * the common case for an event outside the polled window.
+   */
+  private selectedEvent(): NormalizedCalendarEvent | undefined {
+    const eid = this.getSelectedEventId();
+    if (!eid) return undefined;
+    return this.eventsForActiveAccount().find(
+      (event) => eventEid(event) === eid || extractEid(event) === eid,
+    );
+  }
+
+  /**
    * The `eid` of the event on screen, resolved through the cache.
    *
    * Shared by both link forms so they cannot answer about different occurrences, which is
@@ -1316,6 +1354,15 @@ export class AccountsManager {
     if (!link) return false;
     clipboard.writeText(link);
     log.info('Copied the selected event link');
+    return true;
+  }
+
+  /** Puts the event on screen's `magical://` link on the clipboard, for a shortcut or a script. */
+  public copySelectedEventAppLink(): boolean {
+    const link = this.getSelectedEventAppLink();
+    if (!link) return false;
+    clipboard.writeText(link);
+    log.info('Copied the selected event app link');
     return true;
   }
 

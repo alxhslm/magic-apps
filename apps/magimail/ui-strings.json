@@ -12,6 +12,7 @@
     "menu.file.share.shareLink": { "en": "Share Link..." },
     "menu.file.share.shareAsPdf": { "en": "Share as PDF..." },
     "menu.file.share.copyWebLink": { "en": "Copy Web Link" },
+    "menu.file.share.copyAppLink": { "en": "Copy App Link" },
     "menu.file.exportAsPdf": { "en": "Export as PDF..." },
     "menu.file.print": { "en": "Print..." },
     "menu.accounts": { "en": "Accounts" },

@@ -430,6 +430,9 @@ function applyMenu(): void {
       onCopyEventWebLink: () => {
         accounts?.copySelectedEventWebLink();
       },
+      onCopyEventAppLink: () => {
+        accounts?.copySelectedEventAppLink();
+      },
       currentTheme: loadSettings().theme,
       onSetTheme: applyTheme,
       onRemoveAllData,
