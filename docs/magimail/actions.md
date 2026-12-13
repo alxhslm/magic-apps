@@ -149,35 +149,31 @@ only the one the selection's state calls for, so `toggleReadState` clicks whiche
 popover row's menu works the same way: Archive, then whichever of Mark as Read and Mark as Unread the
 row is not already in, then Delete under a divider.
 
-## Which addresses name a thread
+## Thread parsing
 
-`thread-url.ts` answers those questions for every caller, and it is the only copy. Gmail writes a
-thread's id in three forms, and which one appears depends on where the thread was opened from: its
-permalink reference (`#inbox/thread-f:<decimal>`), its legacy hex id, and an opaque `FMfcgz…` id. All
-three sit under the mailbox the thread was opened from, and all three can appear under a label, a
-category or a search query, so a predicate that knows only the last two forms turns Copy Link, Share
-Link, Print and Export as PDF into the "no email selected" dialog for a thread opened from a
-permalink. The reference also stands alone as the whole hash, which is where a copied permalink
-lands.
+Gmail addresses a thread several ways, and the one you get depends on the route that opened it.
+The same thread reads as any of:
 
-The query-parameter forms come first, because a print (`view=pt`) or popout (`view=cv`) view names a
-thread with no hash at all. A list and a page of a list are not threads (`#inbox/p2`,
-`#category/social/p2`), and a label or search query is read only from its last segment, since the
-query itself is made of segments too. A `search` route therefore does read as a thread when its last
-segment is a bare decimal, which is the form a resolved calendar source arrives in and is
-indistinguishable from a query of one word. That is accepted: a search result list has nothing to
-print, and the alternative is refusing the thread the link does name.
+- `#inbox/18fa24b91ac051`, a legacy hex id.
+- `#inbox/FMfcgzGxT123456789`, an opaque id.
+- `#inbox/thread-f:1876779786492597973`, Gmail's own permalink reference.
+- `?view=pt&permthid=thread-f:1876779786492597973`, a print or popout view, with no hash.
+- `#thread-f:1876779786492597973`, a copied permalink, where the reference is the whole hash.
 
-`extractThreadIdFromUrl` sits beside the gate and answers the narrower question, which id does this
-hash name. It applies the same id rule to whatever hash it is given rather than only the routes the
-gate recognises, because it is asked before routing, by an open and by the calendar-source resolver,
-and neither has a gate in front of it. A permalink reference comes back whole, since that is the id
-Gmail's own routes accept.
+`thread-url.ts` parses all of them, and it is the only copy. Every thread action asks it whether a
+thread is open: Copy Link, Share Link, Print, Export as PDF, the reply controls and the toolbar
+state. A predicate that knew only the first two forms turned those four actions into the "no email
+selected" dialog on a thread opened from a permalink.
 
-The two used to live in different files, alongside a second copy of the pattern in
-`thread-actions/dom-driver.ts`. A rule applied in three places drifted apart the moment a third id
-form appeared, and the symptom was the "no email selected" dialog on a thread that was on screen.
-Every caller now imports both from `thread-url.ts`.
+`isThreadUrl` answers whether a route names a thread, and `extractThreadIdFromUrl` answers which id
+it names, over one id rule. A list and a page of a list are not threads (`#inbox`, `#inbox/p2`), and
+under a label or a search query only the last segment can be the id, since the query is made of
+segments too. A permalink reference comes over whole, because that is the id Gmail's own routes
+accept.
+
+The rules used to sit in three places, `accounts-manager.ts`, and a copy in
+`thread-actions/dom-driver.ts`. They drifted the moment a third id form appeared. Every caller now
+imports `thread-url.ts`.
 
 ## Routing an account's view to a thread
 

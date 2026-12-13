@@ -1,13 +1,9 @@
 /**
- * Whether a Gmail address names a thread, which thread id it names, and whether a bare
- * value is one of its permalink references.
+ * Parses the various different forms of URL Gmail uses for a thread.
  *
- * Gmail writes a thread's id three ways, and all three appear in the route under the
- * mailbox it was opened from: legacy hex (`#inbox/18fa24b91ac051`), an opaque id
- * (`#inbox/FMfcgz…`), and its own permalink reference (`#inbox/thread-f:<decimal>`).
- * The reference also stands alone as the whole hash, which is where a copied permalink
- * lands. Every thread action asks these questions, so they live in one module: a second
- * copy that knew only two of the three forms is what let a permalink disable Copy Link.
+ * Which id form a thread carries depends on the route that opened it: a legacy hex id, an
+ * opaque `FMfcgz…` id, or a permalink reference such as `thread-f:187677978649…`. They are
+ * parsed here so a caller never has to know which one it was handed.
  */
 
 const MAILBOXES = 'inbox|all|sent|starred|snoozed|trash|spam|drafts|imp|chats|section_default';
