@@ -1,203 +1,112 @@
 # Companion sidebar
 
-The companion sidebar is a native macOS SwiftUI surface anchored to the side of the Google
-Calendar web view. It adapts its contents to match Google Calendar's active timeframe, displays
-event density and schedules, and folds smoothly in and out without reloading web contents.
+The companion sidebar is a native SwiftUI pane on the right of the Magical window. It shows the
+same period as the Google Calendar view beside it, drawing from the same cache. Google Calendar
+decides the period; the sidebar follows it and never moves it.
 
 ```mermaid
-flowchart TD
-    subgraph Preload["Chromium Renderer (calendar-preload.ts)"]
-        Observer["DOM & URL Observer"] -->|"magical:gcal-view-mode"| MainIPC["IPC Relay"]
-    end
-
-    subgraph Main["Electron Main Process"]
-        MainIPC --> AccountsManager["AccountsManager"]
-        AccountsManager --> SidebarManager["SidebarManager"]
-        CalendarService["CalendarService"] -->|"eventsUpdated"| SidebarManager
-        SidebarManager -->|"sidebarUpdateData / sidebarSetViewMode"| Addon["Native Addon (magical_addon.mm)"]
-    end
-
-    subgraph Native["AppKit & SwiftUI (SidebarBridge.swift)"]
-        Addon --> HostView["NSVisualEffectView (.sidebar)"]
-        HostView --> Model["SidebarModel"]
-        Model --> RootView["SidebarRootView"]
-        RootView --> ModeChooser{"Active View Mode"}
-        ModeChooser -->|"month / year / schedule"| Fantastical["MiniMonthGridView + ScheduleAgendaView"]
-        ModeChooser -->|"week"| Week["WeekScrubberView + Day Agenda"]
-        ModeChooser -->|"day"| Day["Day Header + Day Agenda"]
-    end
+flowchart LR
+    Preload["calendar-preload.ts"] -->|"mode, date, weekday, span"| Accounts["AccountsManager"]
+    Accounts -->|"mode, date, weekday"| Sidebar["SidebarManager"]
+    Accounts -->|"span"| Service["CalendarService"]
+    Service -->|"cached events"| Sidebar
+    Sidebar -->|"sidebarSetViewMode, sidebarUpdateData"| Model["SidebarModel"]
 ```
 
-## Window layout and animated folding
+## View detection
 
-The sidebar occupies a fixed width of 340pt (`SIDEBAR_WIDTH`: a 324pt card plus 8pt margins) along
-the right edge of the main window. The window opens at 1320x850pt, and its minimum width is 1320pt
-with the sidebar visible (980pt of Google Calendar plus the sidebar) and 980pt with it hidden.
+Google Calendar changes period without loading a page, so the preload watches the URL and
+`div[data-viewkey]`, then reads the grid.
 
-When the sidebar is visible, `window-layout.ts` splits the window's content area below the 52pt
-native toolbar:
+### Anchor date
 
-- The active `WebContentsView` spans from `x = 0` to `width = windowWidth - 340`.
-- The native AppKit container (`NSVisualEffectView` with `.sidebar` vibrancy) spans from
-  `x = windowWidth - 340` to `width = 340`.
+The URL does not say which month is on screen. A month grid fills its first and last weeks with days
+from the neighbouring months, so `/r/month` can be showing any month. The preload reads the
+`data-datekey` cells and takes the month holding the most of them. A route date is used when it
+falls inside that month, which keeps the clicked day selected; otherwise the grid's month wins, and
+today is the fallback when nothing is drawn.
 
-When collapsed, the `WebContentsView` expands to fill the full width of the window, and the sidebar
-frame collapses to `width = 0`.
+The same read produces the span of dates the grid drew. The sidebar does not use that span itself;
+it goes to `CalendarService` as the range to keep in sync.
 
-Folding and unfolding animate smoothly across 250ms via AppKit's `NSAnimationContext` (`easeInEaseOut`),
-synchronising the `animator().frame` of both views.
+A report is sent only when the mode, the date, the weekday or the span changes. A weekday is
+replaced only when a report carries one, because a Day or Schedule grid cannot say which day a week
+starts on.
 
-### Toggling visibility
+### First weekday
 
-Sidebar visibility is toggled through three access points:
+Google stores Start of the week per account, and the sidebar takes it from the earliest cell Google
+drew. That keeps the sidebar's week in line with the calendar beside it, so two accounts can
+disagree while both are right. The value is stored per account, so the first frame after a switch
+does not jump; the Mac's own setting is only the fallback on an account's first launch. Why the menu
+bar and the widgets read a different source is in
+[`time-and-locale.md`](time-and-locale.md#first-day-of-the-week).
 
-- Keyboard shortcut `Cmd+\` (View → Toggle Sidebar).
-- Native toolbar button `sidebar.right` (labelled "Toggle Sidebar").
-- Menu item `View → Toggle Sidebar`.
+## Views
 
-Visibility is persisted in the global settings store under `sidebarVisible` (defaults to `true`).
+### What bounds each view
 
-## View mode detection
+| Google view | Range                                              |
+| :---------- | :------------------------------------------------- |
+| Month       | Google's; the agenda is limited to the grid's days |
+| Year        | Google's; the agenda is the continuous feed        |
+| Schedule    | the sidebar's own, with arrows to step it          |
+| Week, 4-day | Google's; the strip moves one day inside it        |
+| Day         | Google's                                           |
 
-Google Calendar is a single-page application that changes timeframes without document reloads.
-`calendar-preload.ts` observes view changes through two complementary mechanisms:
+Only Schedule has arrows and a title that acts as a button. It is the one view with a range of its
+own to step away from and come back to.
 
-1. **Navigation events**: Listening to `did-navigate-in-page` and URL changes under `/calendar/u/<n>/r`.
-2. **DOM attributes**: Observing attribute changes on `div[data-viewkey]` and grid containers using a
-   debounced `MutationObserver`.
+### Selection and hover
 
-`calendar-routes.ts` decodes the URL and viewkey into a canonical `CalendarRouteInfo`:
+Clicking a day selects it in the sidebar and leaves Google Calendar alone, so a day in the trailing
+week can be read without the calendar jumping to it.
 
-- `month`, `year`, `schedule` (or `agenda`): large timeframe overviews.
-- `week`, `customweek`: multi-day grids.
-- `day`, `customday`: single-day views.
+Three dates are kept apart on purpose. `selectedDate` is what the highlight follows, `hoveredDate`
+is what the pointer is over, and `requestedScrollDate` is what the agenda scrolls to. A scroll sets
+the selection but not the scroll request, and hovering sets neither. Merging them feeds the scroll
+back into itself and the highlight stops following the agenda.
 
-The route is not the authority on the date. Calendar changes view without changing the date in the
-path, so `/r/month` can be showing any month and `/r/week` any week. The preload reads the packed
-`data-datekey` cells inside `[role="main"]` and takes the displayed month from the grid
-(`calendar-visible-range.ts`): month view fills its first and last weeks with days from the
-neighbouring months, so the month with the most cells is the one on screen. A route date is used
-when it falls in that month, which keeps the clicked day selected; otherwise the grid's month wins.
-Today is only the fallback when nothing is rendered yet. That is what keeps the sidebar on the
-range Google Calendar is showing rather than resetting to the current month.
+Event actions are in [`actions.md`](actions.md).
 
-When the view changes, `calendar-preload.ts` emits `magical:gcal-view-mode` over IPC to the main
-process. The payload carries the mode, the anchor date and the first weekday, and `SidebarManager`
-passes those three to the native layer through `sidebarSetViewMode`.
+### Horizontal scroll
 
-It also carries the span of dates the grid drew, which the sidebar does not use. `SidebarManager`
-passes that to `CalendarService` as the range to keep in sync, so an event on screen is one the cache
-holds. Year and Schedule send no span, for the reason in
-[`calendar-sync.md`](calendar-sync.md#what-is-read-on-demand).
+A horizontal swipe over the sidebar moves the selection one day and stops at the edge of the week on
+screen. The sidebar consumes the gesture, so the same swipe cannot also change Google Calendar's
+period. The monitor that moves the period has to leave a gesture the sidebar has taken.
 
-A report omits what did not change: the anchor when the date stayed put, and the first weekday in a
-view whose grid cannot say which day a week starts on. A first weekday alone still pushes, because
-changing Start of the week re-lays the grid without moving the date.
+## Events
 
-## View modes and presentations
+### Fetch range and serialised range
 
-`SidebarRootView` switches its layout based on the active mode in `SidebarModel`:
+Two ranges are in play and they are not the same.
 
-### Fantastical style (Month, Year, Schedule)
+The fetch range is what `CalendarService` reads. The account view reports the span of dates its grid
+drew, and `SidebarManager` passes that on. Only Day, Week and Month report one: a Year grid would
+read a whole year for a glance at its shape, and Schedule's continuous feed belongs to the sidebar.
+In Year and Schedule the sidebar still reads the month its own grid shows, because that is what it
+draws.
 
-For high-level views where fitting a calendar grid into 280pt is impractical, the sidebar presents a
-compact Fantastical-style layout:
+The serialised range is what reaches the pane. `SidebarManager` starts at 30 days back and 90 days
+ahead of today, and widens it to any month the sidebar moves to. An event outside it can be in the
+cache and still not appear.
 
-- **`MiniMonthGridView`**: A compact month calendar displaying day numbers, selection highlights,
-  and event density dots. The grid shows the month Google Calendar is showing. The disclosure
-  chevron before the month title collapses the grid to give more vertical space to the agenda. It is
-  a separate control from the title, which in Schedule view returns to Google Calendar's date.
-- **`ScheduleAgendaView`**: A vertically scrollable list of upcoming events grouped by date. In
-  Month view the list is bounded to the days the grid draws, including the leading and trailing
-  weeks; in Schedule view it is the continuous agenda. Its event times and dates follow the Mac's
-  clock and locale through `TimeDisplay`, like the menu bar's; see
-  [`time-and-locale.md`](time-and-locale.md).
+Widening one range without the other is how an agenda goes empty with its events already cached. A
+view change has to widen the serialised range and read the fetch range.
 
-Selecting a day from the leading or trailing week of the grid (1 December while November is on
-screen, say) moves the agenda to that day but leaves the grid on November. That day is inside the
-grid, so its events are in the bounded agenda. The selection is local; Google Calendar is what
-changes the month.
+### Paging
 
-Schedule is the one timeframe with no bounded range of its own. Its month selector carries
-`<`/`>` arrows like the Menu Bar Tray, enabled only between the first and last months the agenda
-covers; Month and Year have no arrows, because Google Calendar owns their range. Scrolling the
-agenda moves the selector with it.
+Schedule's agenda loads in both directions. Reaching either end asks for 90 days past it, and the
+request is dropped if the last one was less than 30 days away, so one scroll fires one request
+rather than one per row. The main process reads 60 days either side of that date and widens the
+serialised range to match.
 
-Scrolling the agenda updates the selected day, and hovering a day's events draws that day in the
-grid without moving the agenda: the two are `selectedDate` and `hoveredDate`, and only an explicit
-click sets `requestedScrollDate`. Without that split, scroll tracking fed the selection back as a
-scroll request and the highlight could not follow the feed. The Menu Bar Tray's agenda and mini month
-behave the same way.
+The agenda asks for nothing in Month view. The month on screen was already read and covered when the
+view changed, because that is the month the grid draws.
 
-A filter toggle is pushed as a filter-only `sidebarUpdateData` carrying `hiddenCalendars`,
-`hiddenCalendarsRevision` and `showCompletedTasks`, not the event list, so the tick does not wait on
-serialising every event to reach the pane being watched.
+Two numbers are tied. A loaded day counts as stale after five minutes, the mains poll interval, so a
+slower poll moves that threshold with it. The 30-day dedupe has to stay well under the distance
+between two asks, or a real page is dropped as a repeat.
 
-Schedule's feed loads forward like the Menu Bar Tray's. Reaching the end calls
-`requestMoreEvents`, deduplicated over 30 days, which reaches the main process as
-`sidebarEnsureRange`: it fetches ±60 days around the date and widens the window `SidebarManager`
-serialises, so the new events survive the payload filter. Month view is bounded by its grid and does
-not ask for more.
-
-### Week mode
-
-When Google Calendar is in Week view, the sidebar shows:
-
-- **`WeekScrubberView`**: A horizontal bar of seven day pills, running from Google Calendar's
-  first weekday for that account to the day before it. Each pill
-  renders the weekday, date numeral, event density dots, a filled accent disc for Today, and a
-  selection outline for the active day. Seven pills share the card, so the weekday is the single
-  initial Google Calendar prints over its own columns; 4-Day view draws the same pills four at a
-  time and has the width for `SAT`. One horizontal swipe moves one day, and the gesture stops at
-  the edge of the week Google Calendar is showing: the sidebar moves inside Calendar's range, it does
-  not move Calendar to another week. A horizontal scroll over the card belongs to the sidebar only;
-  the window-wide navigation monitor leaves it alone, so the same swipe cannot also change the period
-  in Google Calendar.
-- **Day agenda**: A vertically scrollable agenda showing the selected day's events.
-
-### Day mode
-
-When Google Calendar is in Day view, the sidebar displays:
-
-- **Day header**: The month and year, then the date disc with the weekday beside it. The full date
-  is not repeated under the weekday: the month and year above already carry it.
-- **Day agenda**: A vertically scrollable agenda displaying the active day's events.
-
-## Today highlight and Now indicator
-
-Across all modes, the sidebar keeps the user anchored in time:
-
-- **Today highlighting**: The current date is marked with a filled accent disc in the mini-month grid
-  and week scrubber, and bold accent text in date gutters.
-- **Now indicator**: When viewing today's events, a horizontal red rule (`nowRule`) indicates the
-  current time position.
-
-## Navigation and actions
-
-An event's context menu carries **Edit in New Window**, which opens Google's editor for that event in a
-window of its own and leaves the account's view where it is. It is not offered on a task, whose id the
-editor answers with an error page. The modifier gestures that open the same window from the web view are in
-[`actions.md`](actions.md#editing-an-event-in-its-own-window).
-
-Google Calendar chooses the range; the sidebar follows it. Nothing in the sidebar navigates the web
-view to another date.
-
-That includes which day a week starts on. The strip, the mini month's lead padding and header row,
-and `displayedMonthGridRange` all take their first weekday from the earliest `[role="main"]
-[data-datekey]` cell Google has drawn, so the first day of the week cannot drift from the calendar
-beside it. The main process stores that weekday per account in `firstWeekdayByAccount`, and the
-sidebar draws the first frame from the stored value; the Mac's own first day is only the answer on the first
-launch for an account. Because Google keeps the setting per account, switching accounts can move
-the strip's first column. Why that weekday comes from Google rather than the Mac, what the popover
-and the widgets use instead, and why two accounts may disagree with each other while both being
-right, is in [`time-and-locale.md`](time-and-locale.md#first-day-of-the-week).
-
-- **Date selection**: Clicking a date in the mini-month grid or week scrubber selects that day in the
-  sidebar only. It never moves Google Calendar, so a day from the neighbouring month can be inspected
-  in the agenda without the calendar jumping to it.
-- **Bounded headers are labels**: In Day, Week, 4-Day, Month and Year, Google Calendar owns the
-  range, so the title is not a control. Schedule has an agenda the selector can step away from, so
-  its month title is a button calling `syncToGCalRange()` to return to Google Calendar's date.
-- **Event selection**: Clicking an event card brings the main window forward and reveals the event.
-- **Video calls**: Clicking a conference button on an event card immediately launches the meeting link
-  in the default system handler.
+What the poll reads, what the cache keeps and when it is pruned are in
+[`calendar-sync.md`](calendar-sync.md).
