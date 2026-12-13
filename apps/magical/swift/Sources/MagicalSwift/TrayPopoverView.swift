@@ -339,6 +339,11 @@ public struct TrayPopoverView: View {
                 onHoverDate: { date in
                     model.hoverScheduleDate(date)
                 },
+                onScrolledNearStart: { date in
+                    // The feed is anchored at today, so dragging back asks for what came before
+                    // the first row it has, the way reaching the end asks for what follows.
+                    model.requestMoreEvents(around: date.addingTimeInterval(-90 * 86400))
+                },
                 onScrolledNearEnd: { date in
                     model.requestMoreEvents(around: date.addingTimeInterval(90 * 86400))
                 },

@@ -1051,6 +1051,9 @@ public struct SidebarRootView: View {
                 onHoverDate: { date in
                     model.hoverScheduleDate(date)
                 },
+                onScrolledNearStart: { date in
+                    model.requestMoreEvents(around: date.addingTimeInterval(-90 * 86400))
+                },
                 onScrolledNearEnd: { date in
                     // Schedule keeps its continuous feed, so reaching the end asks for the
                     // next page the way the menu bar's agenda does.

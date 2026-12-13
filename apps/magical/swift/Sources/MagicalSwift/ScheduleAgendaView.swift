@@ -14,6 +14,10 @@ public struct ScheduleAgendaView: View {
     public let onDayScrolledIntoView: ((Date) -> Void)?
     public let onHoverDate: ((Date?) -> Void)?
     public let onScrolledNearEnd: ((Date) -> Void)?
+    /// Reaching the first row asks for what came before it. The feed is anchored at today, so
+    /// without this, dragging backwards stops at whatever was loaded first and never reaches
+    /// the past the user is scrolling into.
+    public let onScrolledNearStart: ((Date) -> Void)?
 
     /// Whether a banner above is already explaining why the agenda is empty.
     ///
@@ -65,6 +69,7 @@ public struct ScheduleAgendaView: View {
         onDayScrolledIntoView: ((Date) -> Void)? = nil,
         onHoverDate: ((Date?) -> Void)? = nil,
         onScrolledNearEnd: ((Date) -> Void)? = nil,
+        onScrolledNearStart: ((Date) -> Void)? = nil,
         isExplainedElsewhere: Bool = false
     ) {
         self.feedItems = feedItems
@@ -80,6 +85,7 @@ public struct ScheduleAgendaView: View {
         self.onDayScrolledIntoView = onDayScrolledIntoView
         self.onHoverDate = onHoverDate
         self.onScrolledNearEnd = onScrolledNearEnd
+        self.onScrolledNearStart = onScrolledNearStart
         self.isExplainedElsewhere = isExplainedElsewhere
     }
 
@@ -105,8 +111,11 @@ public struct ScheduleAgendaView: View {
                             feedItemRow(item)
                                 .id(item.id)
                                 .onAppear {
-                                    if hasInitialScrolled, item.id == feedItems.last?.id {
+                                    guard hasInitialScrolled else { return }
+                                    if item.id == feedItems.last?.id {
                                         onScrolledNearEnd?(item.date)
+                                    } else if item.id == feedItems.first?.id {
+                                        onScrolledNearStart?(item.date)
                                     }
                                 }
                         }
