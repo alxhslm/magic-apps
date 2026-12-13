@@ -196,38 +196,24 @@ sidebar or the menu bar tray, and only the part the window and the loaded days d
 - **Year and Schedule read nothing**, so in those two views only the sidebar's own paging updates what
   is fetched.
 
-Rapid paging buffers the latest requested range in a trailing slot rather than queueing every
-intermediate month or dropping requests: once the in-flight read completes, it fetches the destination
-month directly. A range wider than the window is read as one piece beyond each edge, rather than as one
-span that re-reads the whole baseline in between, so a back-tap two months out reads the 30 days before
-`d-90`, about 1.3 MiB rather than the 5.3 MiB a full 121 days would cost.
+Rapid paging keeps the latest requested range in a trailing slot, so only the destination month is
+fetched once the in-flight read completes. A range wider than the window is read as one piece at each
+edge, not as one span that re-reads the window in between.
 
-### How a read is applied
+### Storing fetched events
 
-A read is authoritative over the range it covered and over nothing else. Events overlapping that range
-are replaced wholesale by what came back, so a cancelled meeting disappears; events outside it are kept,
-which is what lets a paged-to month survive the poll that follows. The cache holds what has been
-fetched, not what the window covers.
+Fetched events are merged into the cache, and they are authoritative for the range that was queried.
+Anything cached that overlaps that range is replaced by what came back, so a cancelled meeting
+disappears. Everything outside the range is kept, which is what lets a month paged to survive the poll
+that follows. The cache holds what has been fetched, not what the window covers.
 
 ### What bounds the cache
 
-Every fetch records, per account, the calendar days it covered and the part of each day it actually
-read. That record does two jobs.
-
-- **It answers paging.** `ensureRange` subtracts the covered span from what it is asked for and fetches
-  only the gap, so a loaded month costs nothing and a partially read day is asked for again rather than
-  assumed. A day read more than five minutes ago, the mains poll interval, no longer counts as loaded,
-  so paging back after a longer gap reads it again rather than serving a copy that may name a meeting
-  cancelled since.
-- **It bounds the cache.** A day inside the poll window is re-recorded on every poll and so never ages.
-  A day paged to, or one the window has rolled past, ages from the last fetch that read it, and
-  `pruneEventCache` drops it and any event no remaining day covers once nothing has covered it for
-  `LOADED_RETENTION_DAYS` (90). That sweep runs after each successful poll, and it is what keeps a
-  session of browsing bounded.
-
-The ledger is per launch, rebuilt from the fetches a run makes, so a page after a restart re-reads what
-the last run had loaded. That is the same cost as the first page of a fresh install and needs no
-encrypted file of its own.
+Every fetch records, per account, the calendar days it covered and the part of each day it read. A
+paged day is served from that record only while its entry is no older than the five-minute mains poll
+interval, so paging back after that reads it again, and a day read only in part is asked for the rest.
+`pruneEventCache` drops a day, and any event no remaining day covers, once nothing has covered it for
+`LOADED_RETENTION_DAYS` (90), which keeps a session of browsing bounded.
 
 ### Triggers
 

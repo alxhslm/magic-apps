@@ -1284,9 +1284,8 @@ export class CalendarService {
    * The parts of a requested range that lie outside the baseline window.
    *
    * The sidebar asks for 60 days either side of the date the user paged to, so most of a
-   * request is days the poll already reads. Fetching the lot costs about 44 KiB a day
-   * across two accounts (`docs/magical/calendar-sync.md#window-and-paging`), which is several MiB
-   * to see one month nobody has fetched yet.
+   * request is days the poll already reads. Reading the lot is several MiB to see one month
+   * nobody has fetched yet.
    *
    * The baseline is read here rather than remembered, because `window()` rolls with the
    * calendar day. Clamping against a window computed an hour ago would leave the day it
