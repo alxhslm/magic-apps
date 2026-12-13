@@ -20,7 +20,7 @@ Open an event's details, or Google's full editor for it, then:
 
 The link opens the event in Google Calendar, on a phone as well as on this Mac.
 
-## The other three items
+## Sharing links
 
 **File → Share → Copy Link** puts that same link on the clipboard.
 

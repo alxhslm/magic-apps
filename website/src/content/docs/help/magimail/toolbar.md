@@ -37,7 +37,7 @@ You can tailor which buttons appear in the Magimail window header:
    - **Manage Group**: A compact 3-in-1 segmented control combining **Archive**, **Delete**, and **Toggle Read**.
    - **Reply Group**: A compact segmented control combining **Reply**, **Reply All**, and **Forward**.
    - **Print Item**: Dropdown menu for printing or generating a clean PDF.
-   - **Share Item**: Sends the open thread to another app or person. See [Sharing](/help/magimail/sharing/).
+   - **Share Item**: Sends the open thread to another app. See [Sharing](/help/magimail/sharing/).
    - **Space & Flexible Space**: Spacing elements to group or align buttons across the window.
 3. Drag buttons into or out of the toolbar to match your triage workflow.
 4. To reset to the original arrangement, drag the **Default Set** row onto the toolbar.

@@ -27,10 +27,19 @@ When browsing in Safari or any other macOS browser:
 
 ## Sharing content out of Magimail
 
-You can also send email content out of Magimail into other apps:
+Open a conversation first, because nothing in a mailbox list can be shared. Then use **Share** in the
+[Magimail toolbar](/help/magimail/toolbar/) or the File menu.
 
-- Open a conversation first: nothing in a mailbox list can be shared.
-- In the [Magimail toolbar](/help/magimail/toolbar/) or the File menu, click **Share**.
-- **Share Link…** opens the macOS share sheet with a link to the open conversation. **Copy Link** puts that same link on the clipboard. Either one opens in Gmail on a phone and in Magimail here.
-- **Copy Web Link** puts the conversation's ordinary web address on the clipboard instead, which is the one to send to someone who has neither app. **Copy App Link** copies a link that opens the conversation in Magimail, for a Shortcut, Raycast or a terminal; it works only on this Mac.
-- Select the **Print** button dropdown in the toolbar (or press <kbd>⌘P</kbd>) and choose **Export as PDF…** to save a clean, formatted PDF archive of the email conversation.
+## Sharing links
+
+**Share Link…** opens the macOS share sheet with a link to the open conversation. **Copy Link** puts
+that same link on the clipboard. Either one opens in Gmail on a phone and in Magimail here.
+
+**Copy Web Link** puts the conversation's ordinary web address on the clipboard instead, which is the
+one to send to someone who has neither app. **Copy App Link** copies a link that opens the conversation
+in Magimail, for a Shortcut, Raycast or a terminal; it works only on this Mac.
+
+## Saving a conversation as a PDF
+
+Select the **Print** button dropdown in the toolbar (or press <kbd>⌘P</kbd>) and choose **Export as
+PDF…** to save a clean, formatted PDF archive of the email conversation.
