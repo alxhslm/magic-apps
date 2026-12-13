@@ -103,9 +103,8 @@ Magimail exposes native macOS sharing and export through `File` → `Share`:
 - **Share Link**: opens Apple's `NSSharingServicePicker`, anchored to the toolbar or menu, so the
   active thread can go straight to Messages, AirDrop, Notes, Reminders or a third-party extension.
 - **Copy Link**, **Copy Web Link** and **Copy App Link**: put the thread's three link forms on the
-  pasteboard (`NSPasteboard`). `getShareableThreadLink`, `getWebThreadLink` and `getThreadAppLink`
-  build them, and which form is which is in
-  [`../shared/deep-links.md`](../shared/deep-links.md#what-a-share-hands-out).
+  pasteboard (`NSPasteboard`). The forms are in
+  [`deep-links.md`](deep-links.md#sharing-a-thread).
 - **Export as PDF**: calls Chromium's `webContents.printToPDF()` with print stylesheets that strip
   Gmail's navigation chrome, and writes the paginated PDF to the save destination the user chose.
 - **Share as PDF**: writes the PDF into a temporary directory, then presents `NSSharingServicePicker`

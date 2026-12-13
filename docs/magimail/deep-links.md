@@ -98,11 +98,6 @@ Gmail for iOS declares `googlegmail://`, and Magimail claims it, so a link share
 - `subject` is renamed to `su`, which is what the compose route reads. `popout=1` is added when the link carries any field, because only the popped-out compose can be filled from a link.
 - `account` is an address, resolved by internal id or verified email like every other route.
 - Every other parameter is ignored, including `huid` and `authuser`.
-- This is the form **Copy Link** and **Share Link…** hand out, so a link Magimail copies to the
-  pasteboard opens on a phone as well as here. `getShareableThreadLink` builds it. **Copy Web Link**
-  offers the https permalink, and **Copy App Link** a `magimail://` one; see
-  [`../shared/deep-links.md`](../shared/deep-links.md#what-a-share-hands-out). Which id the link
-  carries is [`actions.md`'s Thread parsing](actions.md#thread-parsing).
 - A conversation id that is not one of Gmail's forms drops the link, as does a route the app does not know. Neither falls back to `magimail://navigate`, and neither raises a window: an unrecognised route is logged by `servedLinkRoute` before the window is raised, and a served route that then fails follows the rule in
   [`../shared/deep-links.md`](../shared/deep-links.md#when-a-failed-link-shows-a-dialog-and-when-it-logs).
 
@@ -124,6 +119,22 @@ When `url` points to a calendar event source link (`extsrc=cal` and `plid=...`),
 the standalone card webview into the main window. Instead, it resolves the `plid` token in the background,
 extracts the real thread ID, and routes the main window directly to `#inbox/<threadId>`. If resolution fails
 or times out, the resolver window is cleanly destroyed without popping up extra windows.
+
+## Sharing a thread
+
+File > Share offers four forms for the open thread:
+
+| Item              | Link                                                                         |
+| :---------------- | :--------------------------------------------------------------------------- |
+| **Share Link…**   | `googlegmail://conversation/?conversationID=thread-f:<id>&account=<address>` |
+| **Copy Link**     | the same                                                                     |
+| **Copy Web Link** | the thread's `mail.google.com` permalink                                     |
+| **Copy App Link** | `magimail://thread/<id>?account=<address>`                                   |
+
+What each form is for is in
+[`../shared/deep-links.md`](../shared/deep-links.md#what-a-share-hands-out). Which id each one carries
+is [`actions.md`'s Thread parsing](actions.md#thread-parsing), and `getShareableThreadLink`,
+`getWebThreadLink` and `getThreadAppLink` build them.
 
 ## Outbound links
 
