@@ -219,15 +219,10 @@ public final class SidebarModel: ObservableObject {
     /// back; the rest follow Google's range, so their title has nothing to travel from. It also
     /// needs somewhere to go, which is the loaded range for Schedule and the year for Year.
     public var canReturnToAnchor: Bool {
-        guard canStepMonth else { return false }
         // Compared by month, not by day. The target is a day and `displayedMonthDate` is usually a
         // month's first, so a day comparison left the title a button whenever the two differed
         // inside one month, and clicking it moved the feed a few days or not at all.
-        return !calendar.isDate(
-            returnToAnchorTarget,
-            equalTo: displayedMonthDate,
-            toGranularity: .month
-        )
+        !calendar.isDate(returnToAnchorTarget, equalTo: displayedMonthDate, toGranularity: .month)
     }
 
     /// Where the title takes the view: today when the loaded range covers it, and the earliest
@@ -241,12 +236,8 @@ public final class SidebarModel: ObservableObject {
     /// first, and today is covered only in this year.
     private var returnToAnchorTarget: Date {
         let today = calendar.startOfDay(for: Date())
-        let lower = yearRange?.lowerBound ?? loadedRangeStart
-        let upper = yearRange?.upperBound ?? loadedRangeEnd
-        if let lower, let upper, today >= lower, today <= upper {
-            return today
-        }
-        return lower ?? today
+        guard let bounds = agendaBounds else { return today }
+        return bounds.contains(today) ? today : bounds.lowerBound
     }
 
     /// What the title's help text says, which is whichever of the two it will do.
@@ -282,7 +273,9 @@ public final class SidebarModel: ObservableObject {
     /// The agenda scrolled; follow it without asking it to scroll itself.
     public func agendaDidScroll(to date: Date) {
         selectedDate = date
-        guard canStepMonth else { return }
+        // Follow the feed everywhere but Month, whose agenda is bounded to the grid Google draws
+        // and whose month must not move off it.
+        guard !isMonthTimeframe else { return }
         // Follow every row, not only a month change: the grid's highlight is the row the feed
         // is actually showing, so a scroll inside one month still has to move it.
         displayedMonthDate = clampToYear(date)
@@ -373,6 +366,31 @@ public final class SidebarModel: ObservableObject {
             return displayedMonthGridRange
         }
         return yearRange
+    }
+
+    /// The days the view is showing: the grid Google draws, the strip, the year, or the loaded feed.
+    ///
+    /// This decides where the month title can take the view. The agenda scrolls freely in every
+    /// view but Month, so the bound is the period on screen rather than what the feed holds: Week
+    /// and 4-day are their strip, and Day is its day.
+    private var agendaBounds: ClosedRange<Date>? {
+        if let bounded = boundedAgendaRange {
+            return bounded
+        }
+        if let start = loadedRangeStart, let end = loadedRangeEnd {
+            return start ... end
+        }
+        if viewMode == .week || viewMode == .fourDay,
+           let first = currentWeekDays.first?.date,
+           let last = currentWeekDays.last?.date
+        {
+            return first ... last
+        }
+        if viewMode == .day {
+            let day = calendar.startOfDay(for: anchorDate)
+            return day ... day
+        }
+        return nil
     }
 
     /// The year Year view draws, which is Google Calendar's rather than a stepped one.

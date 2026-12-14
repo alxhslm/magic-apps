@@ -55,11 +55,14 @@ bar and the widgets read a different source is in
 | Day         | Google's                                           |
 
 Schedule and Year have arrows and a title that acts as a button, because they are the views that
-can travel away from the days they have. The title returns to today when the range covers it and to
-the earliest date in the range otherwise, and the help text names which. Schedule's range is the days
-Google loaded, from the anchor forward; Year's is the year Google Calendar is showing. Month, Week,
-4-day and Day follow Google's own range and get neither, since their title would have nothing to
-travel back from.
+can travel away from the days they have. Every other view but Month gets the title button too: the
+agenda scrolls freely in Week, 4-day and Day, so it can leave the strip behind and needs a way back.
+
+The title returns to today when the period on screen covers it and to that period's first day
+otherwise, and the help text names which. The period is the days Google loaded in Schedule, the year
+Google Calendar shows in Year, the strip in Week and 4-day, and the day in Day. Month is the
+exception: its agenda is bounded to the grid, so a scroll there must not move the month off it, and
+its title stays a label.
 
 ### Selection and hover
 
