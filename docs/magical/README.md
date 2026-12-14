@@ -31,5 +31,3 @@ Google Calendar instead of Gmail.
 | [`deep-links.md`](deep-links.md)                     | `magical://` route taxonomy, event reveal, actions and search                   |
 | [`ics-import.md`](ics-import.md)                     | `open-file` queueing, the account picker, Google's pane and being the default   |
 | [`focus-filters.md`](focus-filters.md)               | What a Focus silences, the App Intents extension and how it reaches the app     |
-
-Unbuilt work is specified in the Notion backlog.

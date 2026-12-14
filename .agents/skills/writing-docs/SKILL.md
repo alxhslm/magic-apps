@@ -23,9 +23,8 @@ topology, and every later section is about a part that diagram has already estab
 
 ## Living documents and specs
 
-`docs/<app>/` describes what runs on `main` today. The Notion backlog
-describes what nobody has built yet, and the choice the design settles on. Nothing unbuilt is
-written in the repo.
+`docs/<app>/` describes what runs on `main` today. An issue describes what nobody has built yet,
+and the choice the design settles on. Nothing unbuilt is written in the repo.
 
 `docs/shared/` holds what both apps or `@magic-apps/core` share: design, native UI, the menu bar,
 notifications, widgets, Focus filters, sessions, building, logging, licensing, performance.
@@ -40,13 +39,13 @@ The line is absolute in one direction: nothing unbuilt belongs in a living docum
 banners, no "not yet verified" warnings, no test counts. A living document that hedges describes
 your confidence rather than the code, and a reader cannot act on it.
 
-The other direction is softer. A backlog row may note which parts of its subject already exist, so
+The other direction is softer. An issue may note which parts of its subject already exist, so
 nobody rebuilds them.
 
-A living architecture page never links to the backlog. If a sentence needs the pointer to make sense,
+A living architecture page never links to an issue. If a sentence needs the pointer to make sense,
 state the thing outright instead. An index, such as `docs/README.md`, an app `README.md` or the
-workflow page, may point at the backlog; that is navigation, not a living page leaning on unbuilt
-work.
+workflow page, may point at the issue tracker; that is navigation, not a living page leaning on
+unbuilt work.
 
 ## Describe main, not its history
 
@@ -61,7 +60,7 @@ otherwise doubt the claim.
 ## Promotion
 
 When a subsystem ships, its spec is rewritten into `docs/<app>/` and what remains unbuilt stays in
-the backlog row.
+the issue.
 
 Promotion is a rewrite against the code, never a `git mv`. Read the implementation and write what
 it actually does. Specs drift, and promotion is where the drift shows; fix what you find in the
@@ -111,5 +110,5 @@ Settled across the tree; follow them without deliberating.
 
 ## Before finishing
 
-Check that every relative link resolves, that no living document points at the backlog, and that every
+Check that every relative link resolves, that no living document points at an issue, and that every
 claim you wrote from memory rather than read out of the code has been checked against the code.
