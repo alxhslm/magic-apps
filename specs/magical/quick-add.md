@@ -1,8 +1,8 @@
 # Natural language Quick Add
 
 Creating an event normally means opening a browser window or working through a multi-field dialogue:
-title, date picker, start time, end time, location. Quick Add takes a typed phrase instead, in the
-manner of Fantastical. `⌥⌘E` opens it from any macOS application, and `Cmd+N` does the same when
+title, date picker, start time, end time, location. Quick Add takes a typed phrase instead and fills
+those fields from it. `⌥⌘E` opens it from any macOS application, and `Cmd+N` does the same when
 Magical is focused. It renders as a floating AppKit bezel HUD, so there is no browser canvas to
 launch, and parses the phrase as the user types.
 
