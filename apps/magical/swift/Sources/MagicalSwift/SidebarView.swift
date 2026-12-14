@@ -218,6 +218,16 @@ public final class SidebarModel: ObservableObject {
     /// Only the views that can step away from the date Google Calendar is showing get a way
     /// back; the rest follow Google's range, so their title has nothing to travel from. It also
     /// needs somewhere to go, which is the loaded range for Schedule and the year for Year.
+    /// Today, when the strip Google Calendar is showing contains it.
+    ///
+    /// Week and 4-day draw Google's own week as a strip, so today is only reachable while that
+    /// week is this one. Selecting it is what the strip's title does, and it is the same as
+    /// clicking today's pill.
+    public var todayInStrip: Date? {
+        guard viewMode == .week || viewMode == .fourDay else { return nil }
+        return currentWeekDays.first { calendar.isDateInToday($0.date) }?.date
+    }
+
     public var canReturnToAnchor: Bool {
         // Compared by month, not by day. The target is a day and `displayedMonthDate` is usually a
         // month's first, so a day comparison left the title a button whenever the two differed
@@ -273,9 +283,9 @@ public final class SidebarModel: ObservableObject {
     /// The agenda scrolled; follow it without asking it to scroll itself.
     public func agendaDidScroll(to date: Date) {
         selectedDate = date
-        // Follow the feed everywhere but Month, whose agenda is bounded to the grid Google draws
-        // and whose month must not move off it.
-        guard !isMonthTimeframe else { return }
+        // Month's agenda is bounded to the grid Google draws, so a scroll there must not move the
+        // month off it; the views that step follow the feed.
+        guard canStepMonth else { return }
         // Follow every row, not only a month change: the grid's highlight is the row the feed
         // is actually showing, so a scroll inside one month still has to move it.
         displayedMonthDate = clampToYear(date)
@@ -368,29 +378,17 @@ public final class SidebarModel: ObservableObject {
         return yearRange
     }
 
-    /// The days the view is showing: the grid Google draws, the strip, the year, or the loaded feed.
+    /// The days the agenda cannot scroll past, or nil when it is the continuous feed.
     ///
-    /// This decides where the month title can take the view. The agenda scrolls freely in every
-    /// view but Month, so the bound is the period on screen rather than what the feed holds: Week
-    /// and 4-day are their strip, and Day is its day.
+    /// Month is bounded to the grid Google draws, Year to the year it shows, and Schedule to the
+    /// days Google loaded. Only those three draw the scrollable feed, which is what the month
+    /// title returns to the start of.
     private var agendaBounds: ClosedRange<Date>? {
         if let bounded = boundedAgendaRange {
             return bounded
         }
-        if let start = loadedRangeStart, let end = loadedRangeEnd {
-            return start ... end
-        }
-        if viewMode == .week || viewMode == .fourDay,
-           let first = currentWeekDays.first?.date,
-           let last = currentWeekDays.last?.date
-        {
-            return first ... last
-        }
-        if viewMode == .day {
-            let day = calendar.startOfDay(for: anchorDate)
-            return day ... day
-        }
-        return nil
+        guard let start = loadedRangeStart, let end = loadedRangeEnd else { return nil }
+        return start ... end
     }
 
     /// The year Year view draws, which is Google Calendar's rather than a stepped one.
@@ -716,11 +714,26 @@ public struct WeekScrubberView: View {
         VStack(spacing: 0) {
             // Header with week label and calendar filter/settings aligning with Google Calendar banner
             HStack(alignment: .center) {
-                // Week is bounded by Google Calendar, so this is a label, not a control:
-                // there is no range for a click to move the sidebar to.
-                Text(weekRangeText)
-                    .font(.system(size: HeaderTitleStyle.size, weight: .bold))
-                    .foregroundStyle(.primary)
+                // The strip is Google's own week, so today is reachable only while that week is
+                // this one. When it is, the title selects today, the same as clicking its pill;
+                // otherwise it is a label, because there is nowhere for a click to go.
+                if let today = model.todayInStrip {
+                    Button(action: {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            model.selectDate(today)
+                        }
+                    }) {
+                        Text(weekRangeText)
+                            .font(.system(size: HeaderTitleStyle.size, weight: .bold))
+                            .foregroundStyle(.primary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Go to Today")
+                } else {
+                    Text(weekRangeText)
+                        .font(.system(size: HeaderTitleStyle.size, weight: .bold))
+                        .foregroundStyle(.primary)
+                }
 
                 Spacer()
 

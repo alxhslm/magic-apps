@@ -61,24 +61,33 @@ struct SidebarModelReturnToRangeTests {
         #expect(Calendar.current.isDate(model.selectedDate, inSameDayAs: day(-300)))
     }
 
-    @Test func weekReturnsToTodayOnlyWhenTheStripCoversIt() throws {
-        // Week's bound is Google's own week. Today is in it only while Google shows this week.
-        // Google is showing this week, so today is in the strip and the title goes to today.
+    @Test func weekOffersTodayOnlyWhileTheStripCoversIt() throws {
+        // Week draws Google's own week, so today is selectable only while that week is this one.
         let thisWeek = model(timeframe: "week", anchor: Date(), viewMode: .week)
         thisWeek.recomputeWeekDays()
-        thisWeek.selectedDate = Date().addingTimeInterval(-60 * 86400)
-        thisWeek.returnToAnchor()
-        #expect(Calendar.current.isDateInToday(thisWeek.selectedDate))
+        #expect(thisWeek.todayInStrip != nil)
 
-        // Google is showing a week a year out, so today is not in the strip and the title goes to
-        // the strip's first day instead of to a day the strip does not hold.
+        // A week a year out does not hold today, so the title has nowhere to go.
         let nextYear = try #require(Calendar.current.date(byAdding: .year, value: 1, to: Date()))
         let other = model(timeframe: "week", anchor: nextYear, viewMode: .week)
         other.recomputeWeekDays()
-        let firstDay = try #require(other.currentWeekDays.first?.date)
-        other.selectedDate = nextYear.addingTimeInterval(60 * 86400)
-        other.returnToAnchor()
-        #expect(Calendar.current.isDate(other.selectedDate, inSameDayAs: firstDay))
+        #expect(other.todayInStrip == nil)
+    }
+
+    @Test func fourDayOffersTodayOnlyWhileItsStripCoversIt() throws {
+        let thisStrip = model(timeframe: "customday", anchor: Date(), viewMode: .fourDay)
+        thisStrip.recomputeWeekDays()
+        #expect(thisStrip.todayInStrip != nil)
+
+        let nextYear = try #require(Calendar.current.date(byAdding: .year, value: 1, to: Date()))
+        let other = model(timeframe: "customday", anchor: nextYear, viewMode: .fourDay)
+        other.recomputeWeekDays()
+        #expect(other.todayInStrip == nil)
+    }
+
+    @Test func monthAndDayHaveNoStrip() {
+        #expect(model(timeframe: "month", anchor: Date()).todayInStrip == nil)
+        #expect(model(timeframe: "day", anchor: Date(), viewMode: .day).todayInStrip == nil)
     }
 
     @Test func theTitleIsALabelWhenItWouldMoveWithinTheSameMonth() {
