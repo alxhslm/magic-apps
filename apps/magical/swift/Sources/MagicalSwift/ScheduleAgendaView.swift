@@ -4,6 +4,8 @@ public struct ScheduleAgendaView: View {
     public let feedItems: [TrayModel.ScheduleFeedItem]
     public let selectedDate: Date
     public let requestedScrollDate: Date?
+    /// Changes on every scroll request, so asking for the same date twice still scrolls.
+    public let scrollRequestToken: Int
     public let onSelectEvent: (TrayEvent) -> Void
     public let onJoinCall: (String, String) -> Void
     public let onOpenUrl: ((String, String) -> Void)?
@@ -13,6 +15,7 @@ public struct ScheduleAgendaView: View {
     public let onPopOut: ((TrayEvent) -> Void)?
     public let onDayScrolledIntoView: ((Date) -> Void)?
     public let onHoverDate: ((Date?) -> Void)?
+    public let onScrolledNearStart: ((Date) -> Void)?
     public let onScrolledNearEnd: ((Date) -> Void)?
 
     /// Whether a banner above is already explaining why the agenda is empty.
@@ -27,6 +30,9 @@ public struct ScheduleAgendaView: View {
     /// mini-calendar selection and month advancement as the user scrolls.
     @State private var topmostItemKey: String = ""
     @State private var hasInitialScrolled: Bool = false
+    /// A date the feed was asked to show and may not have reached yet, because its month's
+    /// events were still being fetched when the scroll ran.
+    @State private var pendingScrollDate: Date?
     @State private var isSuppressingScrollTracking: Bool = false
 
     private static let keyFormatter: DateFormatter = {
@@ -55,6 +61,7 @@ public struct ScheduleAgendaView: View {
         feedItems: [TrayModel.ScheduleFeedItem],
         selectedDate: Date,
         requestedScrollDate: Date? = nil,
+        scrollRequestToken: Int = 0,
         onSelectEvent: @escaping (TrayEvent) -> Void,
         onJoinCall: @escaping (String, String) -> Void,
         onOpenUrl: ((String, String) -> Void)? = nil,
@@ -64,12 +71,14 @@ public struct ScheduleAgendaView: View {
         onPopOut: ((TrayEvent) -> Void)? = nil,
         onDayScrolledIntoView: ((Date) -> Void)? = nil,
         onHoverDate: ((Date?) -> Void)? = nil,
+        onScrolledNearStart: ((Date) -> Void)? = nil,
         onScrolledNearEnd: ((Date) -> Void)? = nil,
         isExplainedElsewhere: Bool = false
     ) {
         self.feedItems = feedItems
         self.selectedDate = selectedDate
         self.requestedScrollDate = requestedScrollDate
+        self.scrollRequestToken = scrollRequestToken
         self.onSelectEvent = onSelectEvent
         self.onJoinCall = onJoinCall
         self.onOpenUrl = onOpenUrl
@@ -79,6 +88,7 @@ public struct ScheduleAgendaView: View {
         self.onPopOut = onPopOut
         self.onDayScrolledIntoView = onDayScrolledIntoView
         self.onHoverDate = onHoverDate
+        self.onScrolledNearStart = onScrolledNearStart
         self.onScrolledNearEnd = onScrolledNearEnd
         self.isExplainedElsewhere = isExplainedElsewhere
     }
@@ -105,8 +115,11 @@ public struct ScheduleAgendaView: View {
                             feedItemRow(item)
                                 .id(item.id)
                                 .onAppear {
-                                    if hasInitialScrolled, item.id == feedItems.last?.id {
+                                    guard hasInitialScrolled else { return }
+                                    if item.id == feedItems.last?.id {
                                         onScrolledNearEnd?(item.date)
+                                    } else if item.id == feedItems.first?.id {
+                                        onScrolledNearStart?(item.date)
                                     }
                                 }
                         }
@@ -126,9 +139,10 @@ public struct ScheduleAgendaView: View {
                 }
             }
             // Programmatic scrolling requested by user (e.g. clicking a date or the month title)
-            .onChange(of: requestedScrollDate) { _, newDate in
-                guard let newDate else { return }
+            .onChange(of: scrollRequestToken) { _, _ in
+                guard let newDate = requestedScrollDate else { return }
                 isSuppressingScrollTracking = true
+                pendingScrollDate = newDate
                 scroll(to: newDate, proxy: proxy, animated: true)
                 DispatchQueue.main.asyncAfter(deadline: .now() + Self.scrollSuppressionDelay) {
                     isSuppressingScrollTracking = false
@@ -142,6 +156,12 @@ public struct ScheduleAgendaView: View {
                 isSuppressingScrollTracking = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + Self.scrollSuppressionDelay) {
                     isSuppressingScrollTracking = false
+                    // A step to a month whose events had not arrived landed wherever the feed
+                    // happened to end. Now they are here, so try again; `pendingScrollDate` is
+                    // cleared once the feed actually contains that month.
+                    if let pending = pendingScrollDate {
+                        scroll(to: pending, proxy: proxy, animated: true)
+                    }
                 }
             }
             .onChange(of: feedItems.count) { _, count in
@@ -153,6 +173,9 @@ public struct ScheduleAgendaView: View {
         // When the topmost visible item changes as the user scrolls, update parent
         .onChange(of: topmostItemKey) { _, key in
             guard hasInitialScrolled, !isSuppressingScrollTracking else { return }
+            // A request that never landed would otherwise re-run on a poll minutes later and pull
+            // the user away from what they had moved on to. Any real scroll retires it.
+            pendingScrollDate = nil
             if let item = feedItems.first(where: { $0.id == key }) {
                 onDayScrolledIntoView?(item.date)
             }
@@ -193,6 +216,12 @@ public struct ScheduleAgendaView: View {
     /// keeps its animation.
     private func scroll(to date: Date, proxy: ScrollViewProxy, animated: Bool) {
         guard let targetId = targetItemId(for: date) else { return }
+        // Landed: the feed has a row for this month, so a later arrival has nothing to correct.
+        if feedItems.contains(where: {
+            Calendar.current.isDate($0.date, equalTo: date, toGranularity: .month)
+        }) {
+            pendingScrollDate = nil
+        }
         let isToday = Calendar.current.isDateInToday(date)
 
         move(animated: animated && !isToday) { proxy.scrollTo(targetId, anchor: .top) }

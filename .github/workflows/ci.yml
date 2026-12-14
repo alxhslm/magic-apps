@@ -344,6 +344,9 @@ jobs:
       - name: Build Magical native toolbar
         run: cd apps/magical/native && swift build
 
+      - name: Test Magical native toolbar
+        run: cd apps/magical/native && swift test
+
       - name: Build Magical widget extension
         env:
           MAGIC_SUITE_COMPILE_ONLY: '1'

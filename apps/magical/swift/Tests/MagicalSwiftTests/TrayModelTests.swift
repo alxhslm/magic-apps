@@ -464,3 +464,27 @@ struct TrayModelTests {
         #expect(model.upcomingEvent(within: nil, now: fixedNow) == nil)
     }
 }
+
+@Suite("TrayModel scroll request Tests")
+@MainActor
+struct TrayModelScrollRequestTests {
+    @Test func requestingTheSameDateTwiceStillFires() {
+        // `ScheduleAgendaView` scrolls on the request token rather than the date, because
+        // asking for the date it was already asked for wrote the same value and did nothing.
+        let model = TrayModel()
+        let today = Date()
+        model.requestScrollTo(date: today)
+        let firstToken = model.scrollRequestToken
+        model.requestScrollTo(date: today)
+        #expect(model.scrollRequestToken > firstToken)
+    }
+
+    @Test func jumpToTodayAsksForToday() throws {
+        let model = TrayModel()
+        model.selectedDate = Date().addingTimeInterval(-90 * 86400)
+        model.jumpToToday()
+        let requested = try? #require(model.requestedScrollDate)
+        #expect(requested != nil)
+        #expect(try Calendar.current.isDateInToday(#require(requested)))
+    }
+}

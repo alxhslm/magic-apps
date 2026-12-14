@@ -559,6 +559,10 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     public nonisolated func popoverWillClose(_: Notification) {
         MainActor.assumeIsolated {
             self.popoverClosedTimestamp = CFAbsoluteTimeGetCurrent()
+            // The window widened to whatever was paged to. The popover opens on today again, so
+            // the widened window has no reader once it is closed, and keeping it would serialise
+            // a year of events for the rest of the session.
+            self.transport?.sendEvent(method: "tray.popoverClosed")
         }
     }
 

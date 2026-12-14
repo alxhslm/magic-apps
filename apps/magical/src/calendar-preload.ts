@@ -1,7 +1,12 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { applyMainWorldIdentity, chromeBrands, chromeFullVersionBrands } from '@magic-apps/core';
 import { extractRawCalendarList, extractGaiaId, extractGoogleApiKey } from './calendar-list.js';
-import { resolveAnchorDate, visibleWeekStartWeekday } from './calendar-visible-range.js';
+import {
+  reportsDrawnRange,
+  resolveAnchorDate,
+  visibleDateRange,
+  visibleWeekStartWeekday,
+} from './calendar-visible-range.js';
 import {
   CALENDAR_LIST_CHANNEL,
   GCAL_EDIT_WINDOW_CHANNEL,
@@ -106,6 +111,8 @@ const VIEW_KEY_TO_TIMEFRAME: Record<string, string> = {
 let lastReportedTimeframe: string | null = null;
 let lastReportedDate: string | null = null;
 let lastReportedFirstWeekday: number | null = null;
+let lastReportedRangeStart: string | null = null;
+let lastReportedRangeEnd: string | null = null;
 
 /**
  * Month view turns a vertical wheel into a month change.
@@ -197,24 +204,34 @@ function checkViewMode(): void {
   });
   dateStr = resolvedDate;
 
-  // The grid the sidebar is aligned to also gives the day Google starts its weeks on. It
-  // travels with the view mode because it is a property of what is on screen, and it is
-  // included in the dedupe so that changing Start of the week in Google's settings
-  // republishes even when the date on screen does not move.
   const firstWeekday = visibleWeekStartWeekday(timeframe, dateKeys);
+
+  // The days drawn, never a span from where the user came from: jumping four years ahead reports
+  // one month. Schedule's is reported without being read.
+  const range = reportsDrawnRange(timeframe) ? visibleDateRange(dateKeys) : null;
+
+  // `?? null` on both sides: `undefined !== null`, so a view reporting no range would
+  // otherwise republish on every mutation.
+  const rangeStart = range?.start ?? null;
+  const rangeEnd = range?.end ?? null;
 
   if (
     timeframe !== lastReportedTimeframe ||
     dateStr !== lastReportedDate ||
-    firstWeekday !== lastReportedFirstWeekday
+    firstWeekday !== lastReportedFirstWeekday ||
+    rangeStart !== lastReportedRangeStart ||
+    rangeEnd !== lastReportedRangeEnd
   ) {
     lastReportedTimeframe = timeframe;
     lastReportedDate = dateStr;
     lastReportedFirstWeekday = firstWeekday;
+    lastReportedRangeStart = rangeStart;
+    lastReportedRangeEnd = rangeEnd;
     ipcRenderer.send(GCAL_VIEW_MODE_CHANNEL, {
       timeframe,
       dateStr,
       firstWeekday,
+      ...(range ? { rangeStart: range.start, rangeEnd: range.end } : {}),
     });
   }
 

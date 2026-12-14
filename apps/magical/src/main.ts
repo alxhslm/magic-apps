@@ -37,6 +37,7 @@ import { appGroupContainerPath, reloadNativeWidgets } from './native-widgets.js'
 import { buildAppMenu } from './menu.js';
 import { setUiLocale, uiString } from './strings.js';
 import { setClock } from './time-format.js';
+import { followsDrawnRange, reportsDrawnRange } from './calendar-visible-range.js';
 import { readMacForced24Hour, readMacLocale } from './mac-clock.js';
 import {
   openSettingsWindow,
@@ -1742,6 +1743,8 @@ function createWindow(
 
   mainWindow.on('closed', () => {
     log.info('Main window closed');
+    // Nothing is drawing a range any more, so a poll has no view to keep current.
+    calendarService?.clearViewedRange();
     // Before the manager goes, so a relaunch restores the account that was last on
     // screen.
     accounts?.persistActiveAccount();
@@ -1836,6 +1839,15 @@ function createWindow(
   };
   accounts.onTimeframeChanged = (timeframe, dateStr, firstWeekday) => {
     sidebarManager?.setTimeframe(timeframe, dateStr, firstWeekday);
+  };
+  accounts.onVisibleRangeChanged = (rangeStart, rangeEnd, timeframe, isActiveAccount) => {
+    // Schedule is followed, not read: those days are already cached.
+    if (followsDrawnRange(timeframe)) {
+      if (isActiveAccount) sidebarManager?.setRange(rangeStart, rangeEnd);
+      return;
+    }
+    if (!reportsDrawnRange(timeframe)) return;
+    void calendarService?.showRange(rangeStart, rangeEnd);
   };
   // The Share item offers whatever is in view, so it is pushed as the panel opens and
   // closes rather than resolved on click: the picker reads its items synchronously.

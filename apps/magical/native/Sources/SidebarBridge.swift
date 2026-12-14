@@ -281,6 +281,13 @@ public final class SidebarManager {
         else { return }
 
         SidebarModel.shared.trayModel.update(from: dict)
+        // The window this payload covers, which is Google's loaded range in Schedule.
+        if let startMs = dict["windowStartMs"] as? Double, let endMs = dict["windowEndMs"] as? Double {
+            SidebarModel.shared.setLoadedRange(
+                start: Date(timeIntervalSince1970: startMs / 1000),
+                end: Date(timeIntervalSince1970: endMs / 1000)
+            )
+        }
         SidebarModel.shared.recomputeWeekDays()
     }
 

@@ -42,14 +42,17 @@ export class SidebarManager {
    */
   private activeFirstWeekday?: number;
   /**
-   * How far the agenda has asked for events beyond the default window.
-   *
-   * Schedule is a continuous feed, so scrolling forward has to widen the window the
-   * sidebar serialises, not only what the poller fetches; otherwise the events arrive
-   * in the cache and are filtered out on the way to the sidebar.
+   * How far the agenda has asked for events beyond the default window. Without it the events
+   * arrive in the cache and are filtered out on the way to the pane.
    */
   private visibleRangeStartMs: number | null = null;
   private visibleRangeEndMs: number | null = null;
+  /**
+   * The days Google has loaded, when the sidebar follows a view's own range. Schedule's list
+   * cannot scroll past either end; null in the views whose agenda scrolls freely.
+   */
+  private loadedRangeStartMs: number | null = null;
+  private loadedRangeEndMs: number | null = null;
   public onFilterChanged?: () => void;
 
   constructor(
@@ -237,11 +240,84 @@ export class SidebarManager {
     this.activeDateStr = dateStr;
     this.settingsStore.saveSetting('lastTimeframe', timeframe);
     if (dateStr) this.settingsStore.saveSetting('lastDateStr', dateStr);
+    // Schedule's window is the range Google reports, which arrives before this call, so it is
+    // left alone here; the other views set theirs from the month on screen.
+    if (timeframe !== 'schedule' && timeframe !== 'agenda') {
+      this.clearLoadedRange();
+      this.coverMonth(dateStr);
+    }
     try {
       loadAddon().sidebarSetViewMode?.(timeframe, dateStr, this.activeFirstWeekday);
     } catch (err) {
       log.warn('Could not set sidebar view mode:', err);
     }
+    // The window just widened, so the events it now covers have to reach the pane.
+    this.pushData();
+  }
+
+  /**
+   * Sets the window to exactly the range Google has loaded, for a view the sidebar follows.
+   *
+   * Replaces rather than widens, because following means both ends move as the user navigates.
+   * Nothing is read: those events are already in the cache.
+   */
+  public setRange(rangeStart: string, rangeEnd: string): void {
+    const start = new Date(`${rangeStart}T00:00:00`);
+    const end = new Date(`${rangeEnd}T23:59:59.999`);
+    // This is the one place a reported string becomes a window, so it holds the same century
+    // bound `CalendarService.ensureRange` does, and refuses a range that runs backwards.
+    if (
+      Number.isNaN(start.getTime()) ||
+      Number.isNaN(end.getTime()) ||
+      start.getTime() > end.getTime() ||
+      start.getTime() < -2208988800000 ||
+      end.getTime() > 4102444800000
+    ) {
+      return;
+    }
+    if (start.getTime() === this.visibleRangeStartMs && end.getTime() === this.visibleRangeEndMs) {
+      return;
+    }
+    this.visibleRangeStartMs = start.getTime();
+    this.visibleRangeEndMs = end.getTime();
+    this.loadedRangeStartMs = start.getTime();
+    this.loadedRangeEndMs = end.getTime();
+    this.pushData();
+  }
+
+  /** Forgets the bound, so a view that does not follow Google's range can scroll freely again. */
+  private clearLoadedRange(): void {
+    this.loadedRangeStartMs = null;
+    this.loadedRangeEndMs = null;
+  }
+
+  /**
+   * Sets the serialised window to the month a date falls in, and reads it if needed.
+   *
+   * Padded a week at each end: a month grid draws whole weeks, so its first and last rows hold
+   * neighbouring-month days that the agenda under it shows.
+   */
+  private coverMonth(dateStr?: string): void {
+    // A report can arrive without a date; falling back to today keeps the previous view's
+    // window, which for Schedule is a year wide, from standing in.
+    const now = new Date();
+    const fallback = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate(),
+    ).padStart(2, '0')}`;
+    const match =
+      /^(\d{4})-(\d{2})-\d{2}$/.exec(dateStr ?? '') ?? /^(\d{4})-(\d{2})-\d{2}$/.exec(fallback)!;
+    const gridPaddingMs = 7 * 86_400_000;
+    const start = new Date(
+      new Date(Number(match[1]), Number(match[2]) - 1, 1).getTime() - gridPaddingMs,
+    );
+    const end = new Date(
+      new Date(Number(match[1]), Number(match[2]), 0, 23, 59, 59, 999).getTime() + gridPaddingMs,
+    );
+    // Set, not widened. The window is the month on screen, so stepping away and back drops the
+    // month left behind from the payload rather than carrying it forward for the session.
+    this.visibleRangeStartMs = start.getTime();
+    this.visibleRangeEndMs = end.getTime();
+    void this.getCalendarService?.()?.ensureRange(start, end);
   }
 
   /**
@@ -461,8 +537,16 @@ export class SidebarManager {
         start.setDate(start.getDate() - 60);
         const end = new Date(target);
         end.setDate(end.getDate() + 60);
-        const startMs = start.getTime();
-        const endMs = end.getTime();
+        // Held inside the days Google loaded, when this view has a bound. Its feed is one list
+        // that cannot scroll past either end, so widening the window beyond them would serialise
+        // days the agenda can never reach.
+        let startMs = start.getTime();
+        let endMs = end.getTime();
+        if (this.loadedRangeStartMs !== null && this.loadedRangeEndMs !== null) {
+          startMs = Math.max(startMs, this.loadedRangeStartMs);
+          endMs = Math.min(endMs, this.loadedRangeEndMs);
+          if (startMs > endMs) break;
+        }
 
         this.visibleRangeStartMs =
           this.visibleRangeStartMs !== null ? Math.min(this.visibleRangeStartMs, startMs) : startMs;
@@ -470,7 +554,7 @@ export class SidebarManager {
           this.visibleRangeEndMs !== null ? Math.max(this.visibleRangeEndMs, endMs) : endMs;
 
         log.info(`Sidebar agenda asked for events around ${target.toISOString()}`);
-        void this.getCalendarService?.()?.ensureRange(start, end);
+        void this.getCalendarService?.()?.ensureRange(new Date(startMs), new Date(endMs));
         this.pushData();
         break;
       }
@@ -547,18 +631,14 @@ export class SidebarManager {
       } = buildSerializedCalendars(accountsList, eventsMap);
 
       const serializedEvents: Array<Record<string, unknown>> = [];
+      // The range as set, and the default only before anything has been set. Unioning the two
+      // was how a window that once reached next year kept reaching it after the user came back
+      // to today, which serialised years of events for a pane showing one month.
       const now = Date.now();
       const defaultPastMs = 30 * 86_400_000;
       const defaultAheadMs = 90 * 86_400_000;
-      const windowStart =
-        this.visibleRangeStartMs !== null
-          ? Math.min(this.visibleRangeStartMs, now - defaultPastMs)
-          : now - defaultPastMs;
-      const windowEnd =
-        this.visibleRangeEndMs !== null
-          ? Math.max(this.visibleRangeEndMs, now + defaultAheadMs)
-          : now + defaultAheadMs;
-
+      const windowStart = this.visibleRangeStartMs ?? now - defaultPastMs;
+      const windowEnd = this.visibleRangeEndMs ?? now + defaultAheadMs;
       for (const [accountId, events] of eventsMap.entries()) {
         const accountColors = calendarColorMap.get(accountId);
         const accountNames = calendarNameMap.get(accountId);
@@ -640,6 +720,9 @@ export class SidebarManager {
         showCompletedTasks: Boolean(settings.showCompletedTasks),
         events: serializedEvents,
         activeAccountId: this.getAccountsManager()?.getActiveAccountId?.(),
+        // The days this payload covers, so the month title knows whether today is among them.
+        windowStartMs: windowStart,
+        windowEndMs: windowEnd,
         isCalendarCollapsed: Boolean(settings.isCalendarCollapsed),
       };
 

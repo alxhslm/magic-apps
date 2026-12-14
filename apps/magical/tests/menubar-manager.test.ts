@@ -449,6 +449,58 @@ describe('MenuBarManager', () => {
     expect(mockCalendarService.refreshIfStale).toHaveBeenCalled();
   });
 
+  it('keeps the window it widened when the popover is reopened', () => {
+    manager.createTray();
+    manager.updateAccounts([
+      {
+        id: 'acc_work',
+        name: 'Work',
+        color: '#039be5',
+        partition: 'persist:work',
+        email: 'work@example.com',
+      },
+    ]);
+    manager.updateEvents(
+      new Map([
+        [
+          'acc_work',
+          [
+            {
+              id: 'july',
+              calendarIds: ['work@example.com'],
+              summary: 'July standup',
+              created: null,
+              updated: null,
+              startTime: new Date('2027-07-06T10:00:00Z'),
+              endTime: new Date('2027-07-06T11:00:00Z'),
+              isAllDay: false,
+              eventType: 0,
+              attendees: [],
+              myResponseStatus: 1,
+              reminders: [],
+              webUrl: '',
+            } as NormalizedCalendarEvent,
+          ],
+        ],
+      ]),
+    );
+
+    // Paged to July, which widened the window past its default 60 days ahead.
+    manager.handleEvent('tray.ensureRange', {
+      targetDateMs: new Date('2027-07-06T12:00:00Z').getTime(),
+    });
+    const widened = mockPushTray.mock.calls.at(-1)?.[0] as SerializedTrayPayload;
+    expect(widened.events.map((e) => e.summary)).toContain('July standup');
+
+    // Reopening used to reset the window, dropping the agenda back to its default slice and
+    // hiding the month the user had just paged to. The reset only showed on the next push, which
+    // is what the poll after it would have done.
+    manager.handleEvent('tray.popoverOpened', {});
+    manager.pushUpdate();
+    const reopened = mockPushTray.mock.calls.at(-1)?.[0] as SerializedTrayPayload;
+    expect(reopened.events.map((e) => e.summary)).toContain('July standup');
+  });
+
   it('opens an external link from tray.openUrl and rejects non-http schemes', () => {
     const openExternalLink = vi.fn();
     (mockCalendarService as Record<string, unknown>).openExternalLink = openExternalLink;

@@ -513,9 +513,19 @@ export class MenuBarManager {
       }
 
       case 'tray.popoverOpened': {
-        this.visibleRangeStartMs = null;
-        this.visibleRangeEndMs = null;
         this.getCalendarService()?.refreshIfStale();
+        return true;
+      }
+
+      case 'tray.popoverClosed': {
+        // The window widened to whatever the user paged to. Nothing reads it while the popover
+        // is shut, and the popover opens on today, so it starts again from the default window
+        // rather than carrying every month this session has visited.
+        if (this.visibleRangeStartMs !== null || this.visibleRangeEndMs !== null) {
+          this.visibleRangeStartMs = null;
+          this.visibleRangeEndMs = null;
+          this.pushUpdate();
+        }
         return true;
       }
 

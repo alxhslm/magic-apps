@@ -324,6 +324,7 @@ public struct TrayPopoverView: View {
                 feedItems: model.scheduleFeedItems,
                 selectedDate: model.selectedDate,
                 requestedScrollDate: model.requestedScrollDate,
+                scrollRequestToken: model.scrollRequestToken,
                 onSelectEvent: onSelectEvent,
                 onJoinCall: onJoinCall,
                 onOpenUrl: onOpenUrl,
@@ -338,6 +339,9 @@ public struct TrayPopoverView: View {
                 },
                 onHoverDate: { date in
                     model.hoverScheduleDate(date)
+                },
+                onScrolledNearStart: { date in
+                    model.requestMoreEvents(around: date.addingTimeInterval(-90 * 86400))
                 },
                 onScrolledNearEnd: { date in
                     model.requestMoreEvents(around: date.addingTimeInterval(90 * 86400))

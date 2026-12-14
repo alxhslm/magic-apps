@@ -148,8 +148,7 @@ export function buildAppMenu({
           click: () => onNewEvent?.(),
         },
         // The same import a double-clicked file gets, for when Magical is already
-        // open and the file is not in front of you. Where Calendar and Fantastical
-        // both put it.
+        // open and the file is not in front of you. Where Calendar puts it.
         {
           label: uiString('menu.file.importCalendarFile'),
           accelerator: 'Shift+CmdOrCtrl+I',

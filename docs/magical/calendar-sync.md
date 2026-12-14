@@ -171,61 +171,55 @@ fault no reconnection will fix.
 
 ## Polling window and triggers
 
-### Window and paging
+### What a poll reads
 
-- **Window**: `CalendarService` polls `[today - 90 days, today + 365 days]`, computed by `window()`
-  from the calendar day on every poll, which keeps it current for a menu bar app left running for
-  weeks. There is no per-month cache and no prefetching; each poll fetches the whole window for every
-  account, and the window never widens.
-- **Paging**: paging the agenda or the mini-month past either edge calls `ensureRange` with 60 days
-  either side of the date paged to, and only the part outside the window that the account has not
-  already loaded is fetched; the poll keeps reading the baseline. Paging to March is a request to
-  see March, not a standing order to re-read it every five minutes, so a second page to a month
-  read within the last five minutes reads nothing and is answered from the cache, while one whose
-  ledger entry has aged is read again. The loaded-day ledger below is what
-  decides that, and it is consulted per account: one account having fetched a month does not stop
-  another from being asked for it, because a read is authoritative only over the range it covered.
-  Rapid paging buffers the latest requested range in a trailing slot rather than queueing every
-  intermediate month or dropping requests: once the in-flight read completes, it fetches the
-  destination month directly. A range wider than the window is read as one piece beyond each edge,
-  rather than as one span that re-reads the whole baseline in between. Clamping makes paging cheap:
-  a back-tap two months out reads only the 30 days before `d-90`, about 1.3 MiB rather than the
-  5.3 MiB a full 121 days would cost.
-- **Read authority**: a read is authoritative over the range it covered and over nothing else.
-  Events overlapping that range are replaced wholesale by what came back, so a cancelled meeting
-  disappears; events outside it are kept, which is what lets a paged-to month survive the poll that
-  follows. The cache holds what has been fetched rather than what the window covers.
-- **Loaded-day retention**: every fetch records, per account, the calendar days it covered and the
-  part of each day it actually read, and that record does two jobs. It bounds the cache: a day
-  inside the poll window is re-recorded on every poll, so it never ages; a day paged to, or one the
-  window has rolled past, ages from the last fetch that read it and is dropped once nothing has
-  covered it for `LOADED_RETENTION_DAYS` (90). An event is then dropped when none of its days is
-  still loaded, so the cache stops growing with every month visited and every day the window rolls
-  past. It also answers paging: `ensureRange` subtracts the covered span from what it is asked for
-  and fetches only the gap, so a loaded month costs nothing and a partially read day is asked for
-  again rather than assumed. An entry also has a life: a day read more than five minutes ago — the
-  mains poll interval — no longer counts as loaded, so paging back to a month after a longer gap
-  reads it again rather than serving a copy that may name a meeting cancelled since. The ledger is per launch, rebuilt from the fetches a run makes, so a
-  page after a restart re-reads what the last run had loaded; that is the same cost as the first
-  page of a fresh install and needs no encrypted file of its own. The sweep runs after each
-  successful poll. Measured across `d-90..d+365` on two live accounts, a poll is about 5 MiB and
-  takes about 1.25 s; the 90 days of history cost 3.92 MiB, about 44 KiB a day, and the 275 days of
-  future beyond it cost 2.59 MiB.
+Every poll reads `[today - 90 days, today + 365 days]` for every account, and `today` is
+recomputed on each poll. The window never widens; everything else is read on demand.
 
-### Triggers
+### What is read on demand
 
-- **Background keep-alive**: every 5 minutes on mains, 15 on battery. A calendar changes far less
-  often than a mailbox, so both are longer than Magimail's equivalents.
-- **Window focus**: re-polls when the user returns to the window, rate-limited to once a minute so
-  switching between apps is not one request per switch.
-- **System wake**: re-fetches immediately on `powerMonitor.on('resume')`, and polling stops while
-  suspended.
-- **Backoff**: a round in which every account failed doubles the interval, capped at an hour. One
-  account succeeding resets it, so a signed-out second account cannot slow down the one that works.
+Only the part of a requested range that the window and the loaded days do not cover is fetched.
+
+- **The main calendar grid** reads the span of `data-datekey` cells it drew, taken from the grid
+  rather than the URL because a month's first and last weeks belong to the neighbouring months.
+  Jumping four years ahead reads one month, not four years.
+- **The tray and the sidebar** read 60 days either side of the date paged to, because a feed does not
+  know what it will draw next.
+- **Year and Schedule read nothing.** Year draws 365 cells and the sidebar pages its own agenda;
+  Schedule reports the days it drew, because the sidebar follows that range rather than a window of
+  its own, but nothing is fetched for it: those days are already in the cache and the sidebar's
+  paging is clamped to them. Google builds one list of days from the anchor forward and scrolls
+  through it, so the first and last `data-datekey` are the range on screen.
+
+Rapid paging buffers only the latest requested range, so scrubbing through time fetches the
+destination month alone. A range wider than the window is read as a piece at each edge, not as one
+span that re-reads the window in between.
+
+### Storing fetched events
+
+Fetched events are merged into the cache, and they are authoritative for the range that was queried.
+Anything cached in that range is replaced by what came back, so a cancelled meeting disappears.
+Everything outside the range is kept, so a month paged to survives the poll that follows.
+
+### What bounds the cache
+
+A paged day is fetched again once its last read is older than five minutes, the mains poll interval.
+`pruneEventCache` drops a day and its events once nothing has covered it for `LOADED_RETENTION_DAYS`
+(90), which bounds a session of browsing.
+
+### What triggers fetching new events
+
+- **App start**: fetches the whole window.
+- **Background keep-alive**: 5 minutes on mains, 15 on battery; a calendar changes far less often than
+  a mailbox.
+- **Window focus**: re-polls on return, at most once a minute, not once per app switch.
+- **The range in view is refreshed** on focus and after any poll that read something, so an event
+  deleted while the user was away disappears.
+- **System wake**: re-fetches on `powerMonitor.on('resume')`, and polling stops while suspended.
+- **Backoff**: a round in which every account failed doubles the interval, capped at an hour; one
+  success resets it, so a signed-out account cannot slow the others.
 - **Timezone shift**: the UTC offset is compared on each poll, and every armed alert is re-armed when
-  it moves, because timers are delays from now and would otherwise point at the wrong wall-clock
-  moment across a zone or DST boundary. Electron has no timezone-change event, and per-poll is
-  frequent enough given the alert horizon.
+  it moves, because timers are delays from now.
 
 ## Suspending an inactive account
 

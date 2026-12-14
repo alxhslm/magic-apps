@@ -214,6 +214,13 @@ export class AccountsManager {
    * is on screen, and is absent in views whose grid cannot say which day a week starts on.
    */
   public onTimeframeChanged?: (timeframe: string, dateStr?: string, firstWeekday?: number) => void;
+  /** Fired when the account on screen draws a different span of calendar dates. */
+  public onVisibleRangeChanged?: (
+    rangeStart: string,
+    rangeEnd: string,
+    timeframe: string | undefined,
+    isActiveAccount: boolean,
+  ) => void;
   /** Fired when the active account's 24-hour time grid scrolls, so the companion sidebar can follow in lockstep. */
   public onGridScroll?: (
     hour: number,
@@ -1679,6 +1686,19 @@ export class AccountsManager {
         const [accountId] = entry;
         if (isChipTimeframe(payload?.timeframe)) {
           this.lastChipTimeframes.set(accountId, payload.timeframe);
+        }
+        // Any account starts a read, because the tray and the sidebar draw across all of them.
+        // Only the window's account moves the sidebar's window, or a background account would
+        // swap in its own dates.
+        const range = payload as { rangeStart?: string; rangeEnd?: string };
+        const isActive = accountId === this.activeAccountId;
+        if (range?.rangeStart && range?.rangeEnd) {
+          this.onVisibleRangeChanged?.(
+            range.rangeStart,
+            range.rangeEnd,
+            payload?.timeframe,
+            isActive,
+          );
         }
         if (accountId === this.activeAccountId && payload?.timeframe) {
           log.info(

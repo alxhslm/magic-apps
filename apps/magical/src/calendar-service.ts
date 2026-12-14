@@ -28,6 +28,7 @@ import {
   type NormalizedCalendarEvent,
 } from './calendar-decoder.js';
 import { expandRecurringEvents } from './calendar-recurrence.js';
+import { localDayRange } from './calendar-visible-range.js';
 import { duplicateMeetingWarning, findDuplicateMeetings } from './event-duplicates.js';
 import { AlertScheduler, type ScheduledAlert } from './alert-scheduler.js';
 import {
@@ -763,6 +764,8 @@ export class CalendarService {
    */
   public pollOnFocus(): void {
     if (Date.now() - this.lastPollAt < FOCUS_POLL_MIN_GAP_MS) return;
+    // Alongside the poll, not after it: the round takes about a second and a half.
+    this.refreshViewedRange();
     this.pollNow();
   }
 
@@ -1155,32 +1158,33 @@ export class CalendarService {
     return { start, end };
   }
 
-  /**
-   * Fetches the part of a range the baseline window does not reach, for the agenda or the
-   * mini-month to show, and merges it into the cache.
-   *
-   * One fetch, not a subscription: the cache keeps what came back and the recurring poll
-   * stays where it was. Nothing needs a month paged to re-read every five minutes, because the
-   * popover is `.transient` and dismisses the moment the user clicks away; reopening it
-   * sends `tray.popoverOpened`, which re-polls when the cache is stale.
-   *
-   * A page to a month the ledger already holds reads nothing and is answered from the cache; a
-   * request that overlaps loaded days reads only the days missing. `loadedDays` is consulted per
-   * account, so one account having fetched a month does not stop another from being asked for it.
-   *
-   * Concurrent requests buffer the latest range in a trailing slot rather than queueing every
-   * intermediate month or dropping requests: when the in-flight fetch finishes, it fetches
-   * the destination month directly.
-   */
+  /** Reads the part of a range the baseline does not reach. */
   private isFetchingRange = false;
   private pendingRange: { start: Date; end: Date } | null = null;
   private activeFetchPromise: Promise<void> | null = null;
+  /** The range a surface last asked to see, which later polls keep current. */
+  private viewedRange: { start: Date; end: Date } | null = null;
+
+  /** Reads the days the account view draws, given as calendar dates. */
+  public async showRange(rangeStartISO: string, rangeEndISO: string): Promise<void> {
+    const drawn = localDayRange(rangeStartISO, rangeEndISO);
+    if (!drawn) return;
+    await this.ensureRange(drawn.start, drawn.end);
+  }
+
+  public clearViewedRange(): void {
+    this.viewedRange = null;
+  }
+
+  private refreshViewedRange(): void {
+    if (!this.viewedRange) return;
+    void this.ensureRange(this.viewedRange.start, this.viewedRange.end);
+  }
 
   public async ensureRange(requestedStart: Date, requestedEnd: Date): Promise<void> {
     const startMs = requestedStart.getTime();
     const endMs = requestedEnd.getTime();
-    // Reject anything outside the 1900–2100 span, so a malformed request from the sidebar
-    // cannot ask Google for ten thousand years.
+    // Reject anything outside the 1900–2100 span.
     if (
       Number.isNaN(startMs) ||
       Number.isNaN(endMs) ||
@@ -1190,9 +1194,10 @@ export class CalendarService {
       return;
     }
 
+    // Every surface comes through here, so this is the range a poll keeps current.
+    this.viewedRange = { start: requestedStart, end: requestedEnd };
+
     const missing = this.missingRangesFor(requestedStart, requestedEnd);
-    // Wholly inside the baseline, or already loaded from an earlier page: the poll or that
-    // page has it and the cache is already current.
     if (missing.size === 0) return;
 
     if (this.isFetchingRange) {
@@ -1254,9 +1259,8 @@ export class CalendarService {
    * The parts of a requested range that lie outside the baseline window.
    *
    * The sidebar asks for 60 days either side of the date the user paged to, so most of a
-   * request is days the poll already reads. Fetching the lot costs about 44 KiB a day
-   * across two accounts (`docs/magical/calendar-sync.md#window-and-paging`), which is several MiB
-   * to see one month nobody has fetched yet.
+   * request is days the poll already reads. Reading the lot is several MiB to see one month
+   * nobody has fetched yet.
    *
    * The baseline is read here rather than remembered, because `window()` rolls with the
    * calendar day. Clamping against a window computed an hour ago would leave the day it
@@ -1505,20 +1509,18 @@ export class CalendarService {
   private async pollAll(): Promise<void> {
     if (this.isPolling) return;
     this.isPolling = true;
+    // Declared here rather than inside the `try`, so the `finally` can tell a round that read
+    // something from one that failed outright.
+    let anySucceeded = false;
     try {
-      // Rescheduling happens either way. An early return here would stop the loop dead,
-      // and turning alerts back on would not restart it until the next launch.
-      if (!this.loadSettings().meetingAlertsEnabled) {
-        log.info('Alerts are off; skipping the poll');
-        this.scheduleNext();
-        return;
-      }
-
+      // The setting silences banners, not the poll: the menu bar, the Dock badge and the sidebar
+      // all draw from this cache. An early return would also stop the loop until the next launch.
+      const alertsEnabled = this.loadSettings().meetingAlertsEnabled;
+      if (!alertsEnabled) log.info('Alerts are off; polling the window without arming any');
       this.lastPollAt = Date.now();
       this.lastPollStartedAt = Date.now();
       this.checkTimezoneShift();
       const range = this.window();
-      let anySucceeded = false;
       for (const [accountId, poller] of this.pollers) {
         try {
           const rawEvents = await poller.events(range);
@@ -1538,20 +1540,26 @@ export class CalendarService {
             (e) => !this.isCalendarAlertDisabled(e, account, disabled) && !e.isCompleted,
           );
 
-          this.scheduler.schedule(poller.id, alertableMerged);
-
-          for (const invite of this.invites.observe(poller.id, alertableExpanded)) {
-            dispatchInvite({
-              key: invite.key,
-              accountId,
-              calendarIds: invite.event.calendarIds,
-              eventId: invite.event.id,
-              summary: invite.event.summary,
-              organizerEmail: invite.event.organizerEmail,
-              startTime: invite.event.startTime,
-              isAllDay: invite.event.isAllDay,
-              deepLink: buildEventLink(invite.event, accountId),
-            });
+          // The two surfaces that answer to the setting. The cache is read either way, because
+          // `meetingAlertsEnabled` silences banners rather than the calendar.
+          if (alertsEnabled) this.scheduler.schedule(poller.id, alertableMerged);
+          // Observed regardless, so what counts as an arrival stays truthful while banners are
+          // off; only the dispatch is gated.
+          const arrivals = this.invites.observe(poller.id, alertableExpanded);
+          if (alertsEnabled) {
+            for (const invite of arrivals) {
+              dispatchInvite({
+                key: invite.key,
+                accountId,
+                calendarIds: invite.event.calendarIds,
+                eventId: invite.event.id,
+                summary: invite.event.summary,
+                organizerEmail: invite.event.organizerEmail,
+                startTime: invite.event.startTime,
+                isAllDay: invite.event.isAllDay,
+                deepLink: buildEventLink(invite.event, accountId),
+              });
+            }
           }
           this.staleReported.delete(accountId);
           this.reportHealth(accountId, 'ok', poller);
@@ -1577,6 +1585,10 @@ export class CalendarService {
       this.scheduleNext();
     } finally {
       this.isPolling = false;
+      // Only after a round that read something. A round in which every account failed has nothing
+      // to say about the month on screen, and asking again would turn a broken account into one
+      // request per view change on top of the backoff the poll has already earned.
+      if (anySucceeded) this.refreshViewedRange();
       if (this.needsFollowUpPoll) {
         this.needsFollowUpPoll = false;
         setTimeout(() => void this.pollAll(), CHANGE_HINT_POLL_DELAY_MS);

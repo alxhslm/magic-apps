@@ -185,10 +185,8 @@ thing that says which account they are waiting on.
 ## Companion sidebar
 
 The native companion sidebar is an AppKit and SwiftUI surface anchored to the right edge of the main
-window. It adapts its view mode to mirror Google Calendar's active timeframe (Fantastical-style for
-month, year and schedule views; scrubber and agenda for week view; single-day agenda for day view),
-folds smoothly via `NSAnimationContext`, and supports `Cmd+\` keyboard toggling. See
-[`sidebar.md`](sidebar.md).
+window. It mirrors Google Calendar's active timeframe, folds via `NSAnimationContext`, and toggles
+with `Cmd+\`. What each view shows is in [`sidebar.md`](sidebar.md).
 
 ## Menu bar
 

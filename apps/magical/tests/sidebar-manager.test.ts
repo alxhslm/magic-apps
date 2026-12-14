@@ -83,6 +83,7 @@ describe('SidebarManager', () => {
       revealEvent: vi.fn().mockResolvedValue('revealed'),
       switchAccount: vi.fn(),
       getActiveAccountId: vi.fn().mockReturnValue('acc_personal'),
+      getAccounts: vi.fn().mockReturnValue([]),
     } as unknown as AccountsManager;
   });
 
@@ -215,6 +216,241 @@ describe('SidebarManager', () => {
 
     manager.setTimeframe('day', '2026-10-15');
     expect(sidebarSetViewMode).toHaveBeenCalledWith('day', '2026-10-15', undefined);
+  });
+
+  it('covers the month the sidebar moved to, so its agenda is not empty', () => {
+    const ensureRange = vi.fn<(start: Date, end: Date) => Promise<void>>(async () => {});
+    const julyEvent = {
+      id: 'july',
+      summary: 'July standup',
+      startTime: new Date('2027-07-06T09:00:00Z'),
+      endTime: new Date('2027-07-06T09:30:00Z'),
+      isAllDay: false,
+      calendarIds: ['person@example.com'],
+      attendees: [],
+      eventType: 0,
+      webUrl: null,
+      created: null,
+      updated: null,
+      myResponseStatus: 0,
+      reminders: 'unknown',
+    };
+    const manager = new SidebarManager(
+      () => mockMainWindow,
+      () => mockAccountsManager,
+      settingsStore,
+      noAccountsFallback,
+      () =>
+        ({
+          ensureRange,
+          getCachedEvents: () => new Map([['acc_personal', [julyEvent]]]),
+        }) as unknown as CalendarService,
+    );
+    manager.attach(mockMainWindow);
+    manager.updateAccounts([
+      {
+        id: 'acc_personal',
+        name: 'Personal',
+        email: 'person@example.com',
+        color: '#4285f4',
+        calendarIds: ['person@example.com'],
+        partition: 'persist:test',
+      },
+    ] as never);
+
+    // Stepping to July in Month view. The event is already cached, because the poll reads a year
+    // ahead; the window this manager serialised from ended 90 days from now, so the agenda drew
+    // nothing until it widened to the month on screen.
+    manager.setTimeframe('month', '2027-07-01');
+
+    expect(ensureRange).toHaveBeenCalledTimes(1);
+    const [start, end] = ensureRange.mock.calls[0] as [Date, Date];
+    // The whole month is covered, and a week either side of it: a month grid draws whole weeks,
+    // so its first and last rows hold days of the neighbouring months and the agenda shows them.
+    expect(start.getTime()).toBeLessThanOrEqual(new Date(2027, 6, 1).getTime());
+    expect(end.getTime()).toBeGreaterThanOrEqual(new Date(2027, 6, 31, 23, 59, 59, 999).getTime());
+    expect(start.getTime()).toBeLessThan(new Date(2027, 6, 1).getTime());
+    expect(end.getTime()).toBeGreaterThan(new Date(2027, 6, 31, 23, 59, 59, 999).getTime());
+
+    const payload = JSON.parse(sidebarUpdateData.mock.calls.at(-1)![0]) as {
+      events: { summary: string }[];
+    };
+    expect(payload.events.map((e) => e.summary)).toContain('July standup');
+  });
+
+  it('does not carry a month left behind into the next window', () => {
+    // The window is the month on screen. It used to widen and never narrow, so stepping to 2028
+    // and back to today kept serialising 2028 for the rest of the session.
+    const farAhead = {
+      id: 'far',
+      summary: 'Far ahead standup',
+      startTime: new Date('2028-07-06T09:00:00Z'),
+      endTime: new Date('2028-07-06T09:30:00Z'),
+      isAllDay: false,
+      calendarIds: ['person@example.com'],
+      attendees: [],
+      eventType: 0,
+      webUrl: null,
+      created: null,
+      updated: null,
+      myResponseStatus: 0,
+      reminders: 'unknown',
+    };
+    const manager = new SidebarManager(
+      () => mockMainWindow,
+      () => mockAccountsManager,
+      settingsStore,
+      noAccountsFallback,
+      () =>
+        ({
+          ensureRange: vi.fn().mockResolvedValue(undefined),
+          getCachedEvents: () => new Map([['acc_personal', [farAhead]]]),
+        }) as unknown as CalendarService,
+    );
+    manager.attach(mockMainWindow);
+    manager.updateAccounts([
+      {
+        id: 'acc_personal',
+        name: 'Personal',
+        email: 'person@example.com',
+        color: '#4285f4',
+        calendarIds: ['person@example.com'],
+        partition: 'persist:test',
+      },
+    ] as never);
+
+    manager.setTimeframe('month', '2028-07-01');
+    manager.setTimeframe('month', '2026-12-01');
+
+    const payload = JSON.parse(sidebarUpdateData.mock.calls.at(-1)![0]) as {
+      events: { summary: string }[];
+    };
+    expect(payload.events.map((e) => e.summary)).not.toContain('Far ahead standup');
+  });
+
+  it('bounds the agenda scroll to the days Google loaded', () => {
+    // Schedule's feed is one list of days Google built, so it cannot scroll past either end.
+    // An agenda scroll beyond them must not widen the window to days the feed cannot reach.
+    const ensureRange = vi.fn().mockResolvedValue(undefined);
+    const manager = new SidebarManager(
+      () => mockMainWindow,
+      () => mockAccountsManager,
+      settingsStore,
+      noAccountsFallback,
+      () => ({ ensureRange, getCachedEvents: () => new Map() }) as unknown as CalendarService,
+    );
+    manager.updateAccounts([
+      {
+        id: 'acc_personal',
+        name: 'Personal',
+        email: 'person@example.com',
+        color: '#4285f4',
+        calendarIds: ['person@example.com'],
+        partition: 'persist:test',
+      },
+    ]);
+    manager.setRange('2026-12-14', '2027-02-14');
+
+    // Scrolling near the end asks for 60 days past the last loaded day.
+    manager.handleSidebarAction(
+      'sidebarEnsureRange',
+      String(new Date('2027-02-14T00:00:00').getTime()),
+    );
+
+    const [start, end] = ensureRange.mock.calls.at(-1) as [Date, Date];
+    expect(end.getTime()).toBeLessThanOrEqual(new Date('2027-02-14T23:59:59.999').getTime());
+    expect(start.getTime()).toBeGreaterThanOrEqual(new Date('2026-12-14T00:00:00').getTime());
+  });
+
+  it('lets the agenda scroll freely in a view with no loaded range', () => {
+    const ensureRange = vi.fn().mockResolvedValue(undefined);
+    const manager = new SidebarManager(
+      () => mockMainWindow,
+      () => mockAccountsManager,
+      settingsStore,
+      noAccountsFallback,
+      () => ({ ensureRange, getCachedEvents: () => new Map() }) as unknown as CalendarService,
+    );
+    manager.updateAccounts([
+      {
+        id: 'acc_personal',
+        name: 'Personal',
+        email: 'person@example.com',
+        color: '#4285f4',
+        calendarIds: ['person@example.com'],
+        partition: 'persist:test',
+      },
+    ]);
+
+    const target = new Date('2028-06-01T00:00:00');
+    manager.handleSidebarAction('sidebarEnsureRange', String(target.getTime()));
+
+    const [start, end] = ensureRange.mock.calls.at(-1) as [Date, Date];
+    expect(end.getTime()).toBeGreaterThan(target.getTime());
+    expect(start.getTime()).toBeLessThan(target.getTime());
+  });
+
+  it('refuses a range that runs backwards, or outside the calendar century', () => {
+    const manager = new SidebarManager(
+      () => mockMainWindow,
+      () => mockAccountsManager,
+      settingsStore,
+      noAccountsFallback,
+    );
+    manager.attach(mockMainWindow);
+    manager.updateAccounts([
+      {
+        id: 'acc_personal',
+        name: 'Personal',
+        email: 'person@example.com',
+        color: '#4285f4',
+        calendarIds: ['person@example.com'],
+        partition: 'persist:test',
+      },
+    ] as never);
+
+    const before = sidebarUpdateData.mock.calls.length;
+    manager.setRange('2027-06-14', '2027-02-14');
+    manager.setRange('1800-01-01', '1800-02-01');
+    expect(sidebarUpdateData.mock.calls.length).toBe(before);
+
+    // A sane range still lands.
+    manager.setRange('2026-12-14', '2027-02-14');
+    expect(sidebarUpdateData.mock.calls.length).toBe(before + 1);
+  });
+
+  it('covers the month in view when the report carries no date', () => {
+    // A report without a date must not leave the previous view's window in place, which for
+    // Schedule is a year wide and starts in another month.
+    const ensureRange = vi.fn().mockResolvedValue(undefined);
+    const manager = new SidebarManager(
+      () => mockMainWindow,
+      () => mockAccountsManager,
+      settingsStore,
+      noAccountsFallback,
+      () => ({ ensureRange, getCachedEvents: () => new Map() }) as unknown as CalendarService,
+    );
+    manager.attach(mockMainWindow);
+    manager.updateAccounts([
+      {
+        id: 'acc_personal',
+        name: 'Personal',
+        email: 'person@example.com',
+        color: '#4285f4',
+        calendarIds: ['person@example.com'],
+        partition: 'persist:test',
+      },
+    ] as never);
+
+    manager.setRange('2026-12-14', '2027-02-14');
+    manager.setTimeframe('month');
+
+    const [start, end] = ensureRange.mock.calls.at(-1) as [Date, Date];
+    const today = new Date();
+    const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
+    const monthEnd = new Date(today.getFullYear(), today.getMonth() + 1, 0, 23, 59, 59, 999);
+    expect(start.getTime()).toBeLessThanOrEqual(monthStart.getTime());
+    expect(end.getTime()).toBeGreaterThanOrEqual(monthEnd.getTime());
   });
 
   it('draws the first frame from the weekday Google last reported for the account', () => {
