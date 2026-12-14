@@ -12,11 +12,11 @@ import Testing
 struct SidebarModelReturnToRangeTests {
     /// `viewMode` is what the layout draws; `timeframe` is Google's own name for the view. The
     /// bridge maps week and 4-day to their own modes and month, year and schedule to
-    /// `.fantastical`, so the two are passed separately here as they are there.
+    /// `.monthAgenda`, so the two are passed separately here as they are there.
     private func model(
         timeframe: String,
         anchor: Date,
-        viewMode: SidebarViewMode = .fantastical
+        viewMode: SidebarViewMode = .monthAgenda
     ) -> SidebarModel {
         let model = SidebarModel(trayModel: TrayModel())
         model.setViewMode(viewMode, anchor: anchor, timeframe: timeframe)
