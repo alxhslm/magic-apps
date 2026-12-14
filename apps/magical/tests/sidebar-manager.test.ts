@@ -265,10 +265,12 @@ describe('SidebarManager', () => {
 
     expect(ensureRange).toHaveBeenCalledTimes(1);
     const [start, end] = ensureRange.mock.calls[0] as [Date, Date];
-    expect(start.getMonth()).toBe(6);
-    expect(start.getDate()).toBe(1);
-    expect(end.getMonth()).toBe(6);
-    expect(end.getDate()).toBe(31);
+    // The whole month is covered, and a week either side of it: a month grid draws whole weeks,
+    // so its first and last rows hold days of the neighbouring months and the agenda shows them.
+    expect(start.getTime()).toBeLessThanOrEqual(new Date(2027, 6, 1).getTime());
+    expect(end.getTime()).toBeGreaterThanOrEqual(new Date(2027, 6, 31, 23, 59, 59, 999).getTime());
+    expect(start.getTime()).toBeLessThan(new Date(2027, 6, 1).getTime());
+    expect(end.getTime()).toBeGreaterThan(new Date(2027, 6, 31, 23, 59, 59, 999).getTime());
 
     const payload = JSON.parse(sidebarUpdateData.mock.calls.at(-1)![0]) as {
       events: { summary: string }[];

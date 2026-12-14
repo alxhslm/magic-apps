@@ -1843,13 +1843,13 @@ function createWindow(
   // The account view draws days the poll window may not reach, and a day never read leaves its
   // events without the decoded fields the cache carries. Read what is on screen, and only that:
   // the range is the days the grid drew, never a span from where the user came from.
-  accounts.onVisibleRangeChanged = (rangeStart, rangeEnd, timeframe) => {
+  accounts.onVisibleRangeChanged = (rangeStart, rangeEnd, timeframe, isActiveAccount) => {
     // Schedule's feed is the list of days Google built, so the sidebar draws the same days. It is
     // followed rather than read: the feed already holds those events, and the range runs months
     // ahead of today. Every other view's range is read and the sidebar sets its own window from
     // the anchor, so following those would shrink it to a single day in Day view.
     if (followsDrawnRange(timeframe)) {
-      sidebarManager?.setRange(rangeStart, rangeEnd);
+      if (isActiveAccount) sidebarManager?.setRange(rangeStart, rangeEnd);
       return;
     }
     if (!reportsDrawnRange(timeframe)) return;

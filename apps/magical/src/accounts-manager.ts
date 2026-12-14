@@ -219,6 +219,7 @@ export class AccountsManager {
     rangeStart: string,
     rangeEnd: string,
     timeframe: string | undefined,
+    isActiveAccount: boolean,
   ) => void;
   /** Fired when the active account's 24-hour time grid scrolls, so the companion sidebar can follow in lockstep. */
   public onGridScroll?: (
@@ -1686,13 +1687,19 @@ export class AccountsManager {
         if (isChipTimeframe(payload?.timeframe)) {
           this.lastChipTimeframes.set(accountId, payload.timeframe);
         }
-        // Forwarded for every account, not only the one on screen: the tray and the sidebar
-        // already read across all accounts, so a month read for the view that asked is a month
-        // the menu bar can show. Only the account in the window reports a range, which is what
-        // keeps a background account's own navigation from starting a read.
+        // A read is started for any account, because the tray and the sidebar draw across all of
+        // them and a month read for the view that asked is a month the menu bar can show. The
+        // window is not: the sidebar shows one pane, and letting a background account's own
+        // navigation set it would swap in another account's dates.
         const range = payload as { rangeStart?: string; rangeEnd?: string };
+        const isActive = accountId === this.activeAccountId;
         if (range?.rangeStart && range?.rangeEnd) {
-          this.onVisibleRangeChanged?.(range.rangeStart, range.rangeEnd, payload?.timeframe);
+          this.onVisibleRangeChanged?.(
+            range.rangeStart,
+            range.rangeEnd,
+            payload?.timeframe,
+            isActive,
+          );
         }
         if (accountId === this.activeAccountId && payload?.timeframe) {
           log.info(

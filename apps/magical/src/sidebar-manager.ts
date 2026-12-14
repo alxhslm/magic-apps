@@ -288,12 +288,24 @@ export class SidebarManager {
     this.loadedRangeEndMs = null;
   }
 
-  /** Widens the serialised window to the month a date falls in, and reads it if needed. */
+  /**
+   * Sets the serialised window to the month a date falls in, and reads it if needed.
+   *
+   * Padded by a week at each end. A month grid draws whole weeks, so its first and last rows hold
+   * days of the neighbouring months, and the agenda under it is filtered to those rows. A window
+   * of exactly the calendar month fetched those days and then dropped them, which left the grid
+   * showing a day whose events were missing.
+   */
   private coverMonth(dateStr?: string): void {
     const match = /^(\d{4})-(\d{2})-\d{2}$/.exec(dateStr ?? '');
     if (!match) return;
-    const start = new Date(Number(match[1]), Number(match[2]) - 1, 1);
-    const end = new Date(Number(match[1]), Number(match[2]), 0, 23, 59, 59, 999);
+    const gridPaddingMs = 7 * 86_400_000;
+    const start = new Date(
+      new Date(Number(match[1]), Number(match[2]) - 1, 1).getTime() - gridPaddingMs,
+    );
+    const end = new Date(
+      new Date(Number(match[1]), Number(match[2]), 0, 23, 59, 59, 999).getTime() + gridPaddingMs,
+    );
     // Set, not widened. The window is the month on screen, so stepping away and back drops the
     // month left behind from the payload rather than carrying it forward for the session.
     this.visibleRangeStartMs = start.getTime();
