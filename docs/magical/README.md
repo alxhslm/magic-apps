@@ -32,4 +32,4 @@ Google Calendar instead of Gmail.
 | [`ics-import.md`](ics-import.md)                     | `open-file` queueing, the account picker, Google's pane and being the default   |
 | [`focus-filters.md`](focus-filters.md)               | What a Focus silences, the App Intents extension and how it reaches the app     |
 
-Unbuilt work is specified in [`../../specs/magical/`](../../specs/magical/).
+Unbuilt work is specified in the Notion backlog.

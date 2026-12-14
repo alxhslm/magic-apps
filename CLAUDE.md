@@ -17,8 +17,8 @@ down.
 **Add to this file only when the docs do not own it.** AGENTS.md is in context in every session, so
 a fact repeated here is a second copy that drifts. Scope-specific guidance belongs in
 `.agents/rules/`, a deep procedure in a skill, and the fact itself in `docs/`. A Magical spec is
-rewritten into `docs/magical/` once the subsystem ships, and what is still unbuilt stays in
-`specs/magical/`.
+rewritten into `docs/magical/` once the subsystem ships, and what is still unbuilt stays in the
+Notion backlog.
 
 ### Keeping documentation up to date
 
