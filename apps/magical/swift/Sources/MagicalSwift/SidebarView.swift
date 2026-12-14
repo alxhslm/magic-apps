@@ -47,8 +47,6 @@ public struct WeekDayItem: Identifiable, Equatable, Sendable {
 
 @MainActor
 public final class SidebarModel: ObservableObject {
-    public static let shared = SidebarModel()
-
     @Published public var transparentBackground: Bool = true
     @Published public var isDarkMode: Bool = true
     @Published public var viewMode: SidebarViewMode = .day
@@ -60,6 +58,12 @@ public final class SidebarModel: ObservableObject {
     /// agenda updates `selectedDate` without asking it to scroll again, which otherwise
     /// fights the user and suppresses the highlight from following the feed.
     @Published public var requestedScrollDate: Date? = nil
+    /// Bumped on every scroll request so a repeat of the same date still fires.
+    ///
+    /// `ScheduleAgendaView` observes `requestedScrollDate` with `onChange`, which compares by
+    /// value. After scrolling away from today the stored request is still today, so asking for
+    /// today again wrote the same value and the view did nothing.
+    @Published public var scrollRequestToken: Int = 0
     /// The day under the pointer in the agenda, shown as the grid's selection while it is
     /// there. Kept apart from `selectedDate` so hovering cannot trigger a scroll.
     @Published public var hoveredDate: Date? = nil
@@ -67,6 +71,13 @@ public final class SidebarModel: ObservableObject {
     /// The date Google Calendar is showing. It is the only source of the sidebar's range:
     /// local selection never moves it, so the two panes cannot disagree about the month.
     @Published public var anchorDate: Date = .init()
+    /// The days Google has loaded, as its own grid reports them.
+    ///
+    /// Schedule builds one list of days from the anchor forward and scrolls through it, so the
+    /// list's first and last day are the range on screen. The sidebar draws the same days rather
+    /// than a window of its own.
+    @Published public var loadedRangeStart: Date?
+    @Published public var loadedRangeEnd: Date?
     @Published public var isCalendarCollapsed: Bool = false
     @Published public var isVisible: Bool = true
     @Published public var currentWeekDays: [WeekDayItem] = []
@@ -108,9 +119,20 @@ public final class SidebarModel: ObservableObject {
         return cal
     }
 
+    /// The sidebar's own tray model.
+    ///
+    /// Not `TrayModel.shared`: the sidebar pushes its own payload through
+    /// `SidebarBridge.updateData`, which lands in this model, and the menu bar pushes a
+    /// different one through `tray.update`. Sharing one instance meant each push replaced the
+    /// other's event list, so paging the tray showed whichever window happened to land last.
+    /// The two also set the same `onCalendarFilterChanged` and `onShowCompletedTasksChanged`
+    /// closures, so a tick in one surface could be sent on the other's channel.
+    @MainActor
+    public static let shared = SidebarModel(trayModel: TrayModel())
+
     @MainActor
     public convenience init() {
-        self.init(trayModel: .shared)
+        self.init(trayModel: TrayModel())
     }
 
     @MainActor
@@ -132,9 +154,15 @@ public final class SidebarModel: ObservableObject {
         }
     }
 
+    /// Asks the agenda to scroll to a date, even if that is the date it was last asked for.
+    private func requestScroll(to date: Date) {
+        requestedScrollDate = date
+        scrollRequestToken &+= 1
+    }
+
     public func selectDate(_ date: Date) {
         selectedDate = date
-        requestedScrollDate = date
+        requestScroll(to: date)
         hoveredDate = nil
         // Selecting a day from the leading or trailing week of the month grid shows that
         // day in the agenda, but must not move the grid: Google Calendar still shows the
@@ -185,9 +213,60 @@ public final class SidebarModel: ObservableObject {
 
     /// Puts the sidebar back on the range Google Calendar is showing. Headers call this
     /// instead of jumping to today, because a header names the range it sits above.
+    /// Whether the month title acts as a button.
+    ///
+    /// Only the views that can step away from the date Google Calendar is showing get a way
+    /// back; the rest follow Google's range, so their title has nothing to travel from. It also
+    /// needs somewhere to go, which is the loaded range for Schedule and the year for Year.
+    public var canReturnToAnchor: Bool {
+        guard canStepMonth else { return false }
+        return returnToAnchorTarget != calendar.startOfDay(for: displayedMonthDate)
+    }
+
+    /// Where the title takes the view: today when the loaded range covers it, and the earliest
+    /// date in that range otherwise.
+    ///
+    /// Schedule's feed is the list of days Google built from the anchor forward, so its earliest
+    /// day is the top of the feed. Returning there is what makes the button do something when the
+    /// user has scrolled months ahead and today is behind them.
+    ///
+    /// Year is bounded to the year Google Calendar is showing, so its earliest day is January's
+    /// first, and today is covered only in this year.
+    private var returnToAnchorTarget: Date {
+        let today = calendar.startOfDay(for: Date())
+        let lower = yearRange?.lowerBound ?? loadedRangeStart
+        let upper = yearRange?.upperBound ?? loadedRangeEnd
+        if let lower, let upper, today >= lower, today <= upper {
+            return today
+        }
+        return lower ?? today
+    }
+
+    /// What the title's help text says, which is whichever of the two it will do.
+    public var returnToAnchorHelp: String {
+        calendar.isDate(returnToAnchorTarget, inSameDayAs: Date())
+            ? "Go to Today"
+            : "Go to Start of Range"
+    }
+
+    /// Returns the view to today, or to the anchor date when today is not on screen.
+    ///
+    /// The title used to call `syncToGCalRange`, which returns to Google's anchor date. In
+    /// Schedule that is a different thing from today, so a user who had scrolled away with
+    /// Google's grid still on today found the button did nothing.
+    public func returnToAnchor() {
+        let target = returnToAnchorTarget
+        selectedDate = target
+        requestScroll(to: target)
+        hoveredDate = nil
+        displayedMonthDate = clampToYear(target)
+        recomputeWeekDays()
+        requestMoreEvents(around: target)
+    }
+
     public func syncToGCalRange() {
         selectedDate = anchorDate
-        requestedScrollDate = anchorDate
+        requestScroll(to: anchorDate)
         hoveredDate = nil
         displayedMonthDate = anchorDate
         recomputeWeekDays()
@@ -196,10 +275,10 @@ public final class SidebarModel: ObservableObject {
     /// The agenda scrolled; follow it without asking it to scroll itself.
     public func agendaDidScroll(to date: Date) {
         selectedDate = date
-        guard isScheduleTimeframe else { return }
-        if !calendar.isDate(date, equalTo: displayedMonthDate, toGranularity: .month) {
-            displayedMonthDate = date
-        }
+        guard canStepMonth else { return }
+        // Follow every row, not only a month change: the grid's highlight is the row the feed
+        // is actually showing, so a scroll inside one month still has to move it.
+        displayedMonthDate = clampToYear(date)
         requestMoreEvents(around: date)
     }
 
@@ -218,7 +297,7 @@ public final class SidebarModel: ObservableObject {
     /// like the menu bar's own request, so a scroll that keeps firing near the end of the
     /// feed does not turn into a request per event.
     public func requestMoreEvents(around date: Date) {
-        guard isScheduleTimeframe else { return }
+        guard canStepMonth else { return }
         if let last = lastEnsuredRangeDate, abs(date.timeIntervalSince(last)) < 30 * 86400 {
             return
         }
@@ -226,11 +305,20 @@ public final class SidebarModel: ObservableObject {
         onEnsureRange?(date)
     }
 
-    /// Schedule is the one timeframe with no bounded range of its own, so its month
-    /// selector may step. Month and Year own the range Google Calendar is showing; their
-    /// selector must not travel away from it.
+    /// Schedule has no bounded range of its own, so its selector may step anywhere.
     public var isScheduleTimeframe: Bool {
         gcalTimeframe == "schedule" || gcalTimeframe == "agenda"
+    }
+
+    /// Year draws twelve months and may step through them, reading each year it lands on.
+    public var isYearTimeframe: Bool {
+        gcalTimeframe == "year"
+    }
+
+    /// The views whose month selector steps. Month and the day and week views follow Google
+    /// Calendar's own range, so their selector is a label rather than a control.
+    public var canStepMonth: Bool {
+        isScheduleTimeframe || isYearTimeframe
     }
 
     public var isMonthTimeframe: Bool {
@@ -277,22 +365,46 @@ public final class SidebarModel: ObservableObject {
         if isMonthTimeframe {
             return displayedMonthGridRange
         }
-        guard gcalTimeframe == "year",
-              let year = calendar.dateInterval(of: .year, for: displayedMonthDate)
+        return yearRange
+    }
+
+    /// The year Year view draws, which is Google Calendar's rather than a stepped one.
+    ///
+    /// One definition for the feed's filter, the stepper's clamp and the stepper's disabled
+    /// state. Two of them disagreeing is how a view is bounded to one year and clamped to
+    /// another, which strands the agenda partway through.
+    private var yearRange: ClosedRange<Date>? {
+        guard isYearTimeframe,
+              let year = calendar.dateInterval(of: .year, for: anchorDate)
         else { return nil }
         let start = calendar.startOfDay(for: year.start)
         let lastDay = calendar.date(byAdding: .day, value: -1, to: year.end) ?? year.end
         return start ... calendar.startOfDay(for: lastDay)
     }
 
-    /// Schedule steps without a bound, as the tray does: the feed has no range of its own, so
-    /// there is nothing to stop at. Month and Year own the range Google Calendar is showing.
+    /// The days the selector may step through: the year Year draws, or the range Google loaded.
+    ///
+    /// One definition, because the stepper's clamp and its disabled state disagreeing is how a
+    /// view ends up bounded to one range and clamped to another, which strands the agenda.
+    private var stepRange: ClosedRange<Date>? {
+        if let year = yearRange {
+            return year
+        }
+        guard let start = loadedRangeStart, let end = loadedRangeEnd else { return nil }
+        return start ... end
+    }
+
     public var canStepToPreviousMonth: Bool {
-        isScheduleTimeframe
+        guard canStepMonth else { return false }
+        guard let range = stepRange else { return true }
+        return displayedMonthDate > range.lowerBound
     }
 
     public var canStepToNextMonth: Bool {
-        isScheduleTimeframe
+        guard canStepMonth else { return false }
+        guard let range = stepRange else { return true }
+        let next = calendar.date(byAdding: .month, value: 1, to: displayedMonthDate)
+        return (next ?? displayedMonthDate) <= range.upperBound
     }
 
     public func previousMonth() {
@@ -306,9 +418,39 @@ public final class SidebarModel: ObservableObject {
     private func stepMonth(by months: Int) {
         guard let target = calendar.date(byAdding: .month, value: months, to: displayedMonthDate)
         else { return }
-        displayedMonthDate = target
-        requestedScrollDate = target
-        requestMoreEvents(around: target)
+        displayedMonthDate = clampToYear(target)
+        selectedDate = displayedMonthDate
+        requestScroll(to: displayedMonthDate)
+        hoveredDate = nil
+        recomputeWeekDays()
+        requestMoreEvents(around: displayedMonthDate)
+    }
+
+    /// The days the sidebar's payload covers, which is Google's loaded range in Schedule.
+    public func setLoadedRange(start: Date, end: Date) {
+        let dayStart = calendar.startOfDay(for: start)
+        let dayEnd = calendar.startOfDay(for: end)
+        if loadedRangeStart != dayStart {
+            loadedRangeStart = dayStart
+        }
+        if loadedRangeEnd != dayEnd {
+            loadedRangeEnd = dayEnd
+        }
+    }
+
+    /// Holds a date inside what the view may step through, and passes anything else through.
+    ///
+    /// Year is bounded by the twelve months its grid shows and Schedule by the range Google has
+    /// loaded, so stepping past either would move the view off the days it has.
+    private func clampToYear(_ date: Date) -> Date {
+        guard let range = stepRange else { return date }
+        if date < range.lowerBound {
+            return range.lowerBound
+        }
+        if date > range.upperBound {
+            return range.upperBound
+        }
+        return date
     }
 
     public func toggleCalendarCollapse() {
@@ -334,7 +476,7 @@ public final class SidebarModel: ObservableObject {
             anchorDate = anchor
         }
         selectedDate = anchorDate
-        requestedScrollDate = anchorDate
+        requestScroll(to: anchorDate)
         hoveredDate = nil
         displayedMonthDate = anchorDate
         recomputeWeekDays()
@@ -949,19 +1091,19 @@ public struct SidebarRootView: View {
                     .buttonStyle(.plain)
                     .help(model.isCalendarCollapsed ? "Expand Calendar" : "Collapse Calendar")
 
-                    // Month and year own a fixed range too, so their title is a label. Only
-                    // Schedule has an agenda the selector can step away from, so only there
-                    // does the title offer a way back to Google Calendar's date.
-                    if model.isScheduleTimeframe {
+                    // A view that can step away from today gets a way back. Month and the day
+                    // and week views follow Google Calendar's own range, so their title is a
+                    // label rather than a control.
+                    if model.canReturnToAnchor {
                         Button(action: {
                             withAnimation(.easeInOut(duration: 0.2)) {
-                                model.syncToGCalRange()
+                                model.returnToAnchor()
                             }
                         }) {
                             monthTitleLabel
                         }
                         .buttonStyle(.plain)
-                        .help("Match Google Calendar")
+                        .help(model.returnToAnchorHelp)
                     } else {
                         monthTitleLabel
                     }
@@ -970,11 +1112,9 @@ public struct SidebarRootView: View {
                 Spacer()
 
                 HStack(spacing: 4) {
-                    // Schedule has no bounded range in Google Calendar, so its selector may
-                    // step through the months the agenda covers. Month view owns a fixed
-                    // range and gets no arrows: Google Calendar is the only thing that
-                    // changes which month is on screen.
-                    if model.isScheduleTimeframe {
+                    // Schedule and Year have a selector that steps; the other views follow
+                    // the range Google Calendar is showing, so their title is a label.
+                    if model.canStepMonth {
                         Button(action: {
                             withAnimation(.easeInOut(duration: 0.2)) {
                                 model.previousMonth()
@@ -1036,6 +1176,7 @@ public struct SidebarRootView: View {
                 // Only an explicit selection scrolls the agenda. Scroll tracking feeds
                 // `selectedDate` back without asking for another scroll.
                 requestedScrollDate: model.requestedScrollDate,
+                scrollRequestToken: model.scrollRequestToken,
                 onSelectEvent: { event in model.onAction?("sidebarOpenEvent", event.id) },
                 onJoinCall: { url, accountId in model.onAction?("sidebarJoinCall", "\(accountId)|\(url)") },
                 onOpenUrl: { url, accountId in model.onAction?("sidebarOpenUrl", "\(accountId)|\(url)") },

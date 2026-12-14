@@ -392,6 +392,9 @@ public final class TrayModel: ObservableObject {
     @Published public var hoveredDate: Date? = nil
     @Published public var displayedMonthDate: Date = .init()
     @Published public var requestedScrollDate: Date? = nil
+    /// Bumped on every scroll request so a repeat of the same date still fires. See the
+    /// sidebar's copy for why `onChange` on the date alone is not enough.
+    @Published public var scrollRequestToken: Int = 0
 
     public var highlightedDate: Date {
         hoveredDate ?? selectedDate
@@ -1002,9 +1005,15 @@ public final class TrayModel: ObservableObject {
         requestScrollTo(date: today)
     }
 
+    /// Asks the agenda to scroll to a date, even if that is the date it was last asked for.
+    private func requestScroll(to date: Date) {
+        requestedScrollDate = date
+        scrollRequestToken &+= 1
+    }
+
     public func requestScrollTo(date: Date) {
         selectedDate = date
-        requestedScrollDate = date
+        requestScroll(to: date)
         let calendar = Calendar.current
         if !calendar.isDate(date, equalTo: displayedMonthDate, toGranularity: .month) {
             displayedMonthDate = date
@@ -1065,7 +1074,7 @@ public final class TrayModel: ObservableObject {
             displayedMonthDate = today
         }
         if requestedScrollDate == nil || !cal.isDateInToday(requestedScrollDate!) {
-            requestedScrollDate = today
+            requestScroll(to: today)
         }
     }
 }

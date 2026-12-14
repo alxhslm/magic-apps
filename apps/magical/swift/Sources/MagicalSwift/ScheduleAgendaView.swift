@@ -4,6 +4,8 @@ public struct ScheduleAgendaView: View {
     public let feedItems: [TrayModel.ScheduleFeedItem]
     public let selectedDate: Date
     public let requestedScrollDate: Date?
+    /// Changes on every scroll request, so asking for the same date twice still scrolls.
+    public let scrollRequestToken: Int
     public let onSelectEvent: (TrayEvent) -> Void
     public let onJoinCall: (String, String) -> Void
     public let onOpenUrl: ((String, String) -> Void)?
@@ -59,6 +61,7 @@ public struct ScheduleAgendaView: View {
         feedItems: [TrayModel.ScheduleFeedItem],
         selectedDate: Date,
         requestedScrollDate: Date? = nil,
+        scrollRequestToken: Int = 0,
         onSelectEvent: @escaping (TrayEvent) -> Void,
         onJoinCall: @escaping (String, String) -> Void,
         onOpenUrl: ((String, String) -> Void)? = nil,
@@ -75,6 +78,7 @@ public struct ScheduleAgendaView: View {
         self.feedItems = feedItems
         self.selectedDate = selectedDate
         self.requestedScrollDate = requestedScrollDate
+        self.scrollRequestToken = scrollRequestToken
         self.onSelectEvent = onSelectEvent
         self.onJoinCall = onJoinCall
         self.onOpenUrl = onOpenUrl
@@ -135,8 +139,8 @@ public struct ScheduleAgendaView: View {
                 }
             }
             // Programmatic scrolling requested by user (e.g. clicking a date or the month title)
-            .onChange(of: requestedScrollDate) { _, newDate in
-                guard let newDate else { return }
+            .onChange(of: scrollRequestToken) { _, _ in
+                guard let newDate = requestedScrollDate else { return }
                 isSuppressingScrollTracking = true
                 pendingScrollDate = newDate
                 scroll(to: newDate, proxy: proxy, animated: true)

@@ -324,6 +324,7 @@ public struct TrayPopoverView: View {
                 feedItems: model.scheduleFeedItems,
                 selectedDate: model.selectedDate,
                 requestedScrollDate: model.requestedScrollDate,
+                scrollRequestToken: model.scrollRequestToken,
                 onSelectEvent: onSelectEvent,
                 onJoinCall: onJoinCall,
                 onOpenUrl: onOpenUrl,
