@@ -163,6 +163,17 @@ export function reportsDrawnRange(timeframe: string | null | undefined): boolean
 }
 
 /**
+ * Whether the sidebar adopts a view's drawn range as its own window.
+ *
+ * Schedule only. Its feed is the list of days Google built, so the sidebar draws the same days.
+ * The other views draw a day, a week or a month, which is a window the sidebar already sets from
+ * the anchor; following them would shrink its window to a single day in Day view.
+ */
+export function followsDrawnRange(timeframe: string | null | undefined): boolean {
+  return Boolean(timeframe) && REPORTED_RANGE_TIMEFRAMES.has(timeframe as string);
+}
+
+/**
  * The weekday Google Calendar is starting its weeks on, or null when the view cannot say.
  *
  * The earliest visible cell is the week's first day in Week and 4-Day view, and the lead

@@ -37,7 +37,7 @@ import { appGroupContainerPath, reloadNativeWidgets } from './native-widgets.js'
 import { buildAppMenu } from './menu.js';
 import { setUiLocale, uiString } from './strings.js';
 import { setClock } from './time-format.js';
-import { reportsDrawnRange } from './calendar-visible-range.js';
+import { followsDrawnRange, reportsDrawnRange } from './calendar-visible-range.js';
 import { readMacForced24Hour, readMacLocale } from './mac-clock.js';
 import {
   openSettingsWindow,
@@ -1844,9 +1844,14 @@ function createWindow(
   // events without the decoded fields the cache carries. Read what is on screen, and only that:
   // the range is the days the grid drew, never a span from where the user came from.
   accounts.onVisibleRangeChanged = (rangeStart, rangeEnd, timeframe) => {
-    // Schedule reports the extent Google has loaded so the sidebar can follow it, but it is not
-    // read: the feed already holds those events, and its extent runs months ahead of today.
-    sidebarManager?.setRange(rangeStart, rangeEnd);
+    // Schedule's feed is the list of days Google built, so the sidebar draws the same days. It is
+    // followed rather than read: the feed already holds those events, and the range runs months
+    // ahead of today. Every other view's range is read and the sidebar sets its own window from
+    // the anchor, so following those would shrink it to a single day in Day view.
+    if (followsDrawnRange(timeframe)) {
+      sidebarManager?.setRange(rangeStart, rangeEnd);
+      return;
+    }
     if (!reportsDrawnRange(timeframe)) return;
     void calendarService?.showRange(rangeStart, rangeEnd);
   };

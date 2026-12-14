@@ -107,6 +107,10 @@ request is dropped if the last one was less than 30 days away, so one scroll fir
 rather than one per row. The main process reads 60 days either side of that date and widens the
 serialised range to match.
 
+In Schedule that widening stops at the days Google loaded. Its feed is one list it built and
+scrolls through, so it cannot reach past either end, and widening beyond them would serialise days
+the agenda can never show. The bound is cleared when the user leaves the view.
+
 The agenda asks for nothing in Month view. The month on screen was already read and covered when the
 view changed, because that is the month the grid draws.
 

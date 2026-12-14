@@ -326,6 +326,68 @@ describe('SidebarManager', () => {
     expect(payload.events.map((e) => e.summary)).not.toContain('Far ahead standup');
   });
 
+  it('bounds the agenda scroll to the days Google loaded', () => {
+    // Schedule's feed is one list of days Google built, so it cannot scroll past either end.
+    // An agenda scroll beyond them must not widen the window to days the feed cannot reach.
+    const ensureRange = vi.fn().mockResolvedValue(undefined);
+    const manager = new SidebarManager(
+      () => mockMainWindow,
+      () => mockAccountsManager,
+      settingsStore,
+      noAccountsFallback,
+      () => ({ ensureRange, getCachedEvents: () => new Map() }) as unknown as CalendarService,
+    );
+    manager.updateAccounts([
+      {
+        id: 'acc_personal',
+        name: 'Personal',
+        email: 'person@example.com',
+        color: '#4285f4',
+        calendarIds: ['person@example.com'],
+        partition: 'persist:test',
+      },
+    ]);
+    manager.setRange('2026-12-14', '2027-02-14');
+
+    // Scrolling near the end asks for 60 days past the last loaded day.
+    manager.handleSidebarAction(
+      'sidebarEnsureRange',
+      String(new Date('2027-02-14T00:00:00').getTime()),
+    );
+
+    const [start, end] = ensureRange.mock.calls.at(-1) as [Date, Date];
+    expect(end.getTime()).toBeLessThanOrEqual(new Date('2027-02-14T23:59:59.999').getTime());
+    expect(start.getTime()).toBeGreaterThanOrEqual(new Date('2026-12-14T00:00:00').getTime());
+  });
+
+  it('lets the agenda scroll freely in a view with no loaded range', () => {
+    const ensureRange = vi.fn().mockResolvedValue(undefined);
+    const manager = new SidebarManager(
+      () => mockMainWindow,
+      () => mockAccountsManager,
+      settingsStore,
+      noAccountsFallback,
+      () => ({ ensureRange, getCachedEvents: () => new Map() }) as unknown as CalendarService,
+    );
+    manager.updateAccounts([
+      {
+        id: 'acc_personal',
+        name: 'Personal',
+        email: 'person@example.com',
+        color: '#4285f4',
+        calendarIds: ['person@example.com'],
+        partition: 'persist:test',
+      },
+    ]);
+
+    const target = new Date('2028-06-01T00:00:00');
+    manager.handleSidebarAction('sidebarEnsureRange', String(target.getTime()));
+
+    const [start, end] = ensureRange.mock.calls.at(-1) as [Date, Date];
+    expect(end.getTime()).toBeGreaterThan(target.getTime());
+    expect(start.getTime()).toBeLessThan(target.getTime());
+  });
+
   it('draws the first frame from the weekday Google last reported for the account', () => {
     mockLoadSettings.mockReturnValue({
       sidebarVisible: true,

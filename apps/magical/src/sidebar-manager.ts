@@ -50,6 +50,14 @@ export class SidebarManager {
    */
   private visibleRangeStartMs: number | null = null;
   private visibleRangeEndMs: number | null = null;
+  /**
+   * The days Google has loaded, when the sidebar follows a view's own range.
+   *
+   * Schedule builds one list of days and scrolls through it, so the feed cannot reach past either
+   * end. Null in the views that draw a day, a week or a month, whose agenda may scroll freely.
+   */
+  private loadedRangeStartMs: number | null = null;
+  private loadedRangeEndMs: number | null = null;
   public onFilterChanged?: () => void;
 
   constructor(
@@ -237,8 +245,12 @@ export class SidebarManager {
     this.activeDateStr = dateStr;
     this.settingsStore.saveSetting('lastTimeframe', timeframe);
     if (dateStr) this.settingsStore.saveSetting('lastDateStr', dateStr);
-    // Widen the window to the month on screen, so its events are in the serialised range.
-    this.coverMonth(dateStr);
+    // Schedule's window is the range Google reports, which arrives before this call, so it is
+    // left alone here; the other views set theirs from the month on screen.
+    if (timeframe !== 'schedule' && timeframe !== 'agenda') {
+      this.clearLoadedRange();
+      this.coverMonth(dateStr);
+    }
     try {
       loadAddon().sidebarSetViewMode?.(timeframe, dateStr, this.activeFirstWeekday);
     } catch (err) {
@@ -265,7 +277,15 @@ export class SidebarManager {
     }
     this.visibleRangeStartMs = start.getTime();
     this.visibleRangeEndMs = end.getTime();
+    this.loadedRangeStartMs = start.getTime();
+    this.loadedRangeEndMs = end.getTime();
     this.pushData();
+  }
+
+  /** Forgets the bound, so a view that does not follow Google's range can scroll freely again. */
+  private clearLoadedRange(): void {
+    this.loadedRangeStartMs = null;
+    this.loadedRangeEndMs = null;
   }
 
   /** Widens the serialised window to the month a date falls in, and reads it if needed. */
@@ -498,8 +518,16 @@ export class SidebarManager {
         start.setDate(start.getDate() - 60);
         const end = new Date(target);
         end.setDate(end.getDate() + 60);
-        const startMs = start.getTime();
-        const endMs = end.getTime();
+        // Held inside the days Google loaded, when this view has a bound. Its feed is one list
+        // that cannot scroll past either end, so widening the window beyond them would serialise
+        // days the agenda can never reach.
+        let startMs = start.getTime();
+        let endMs = end.getTime();
+        if (this.loadedRangeStartMs !== null && this.loadedRangeEndMs !== null) {
+          startMs = Math.max(startMs, this.loadedRangeStartMs);
+          endMs = Math.min(endMs, this.loadedRangeEndMs);
+          if (startMs > endMs) break;
+        }
 
         this.visibleRangeStartMs =
           this.visibleRangeStartMs !== null ? Math.min(this.visibleRangeStartMs, startMs) : startMs;
@@ -507,7 +535,7 @@ export class SidebarManager {
           this.visibleRangeEndMs !== null ? Math.max(this.visibleRangeEndMs, endMs) : endMs;
 
         log.info(`Sidebar agenda asked for events around ${target.toISOString()}`);
-        void this.getCalendarService?.()?.ensureRange(start, end);
+        void this.getCalendarService?.()?.ensureRange(new Date(startMs), new Date(endMs));
         this.pushData();
         break;
       }
@@ -592,7 +620,6 @@ export class SidebarManager {
       const defaultAheadMs = 90 * 86_400_000;
       const windowStart = this.visibleRangeStartMs ?? now - defaultPastMs;
       const windowEnd = this.visibleRangeEndMs ?? now + defaultAheadMs;
-
       for (const [accountId, events] of eventsMap.entries()) {
         const accountColors = calendarColorMap.get(accountId);
         const accountNames = calendarNameMap.get(accountId);
