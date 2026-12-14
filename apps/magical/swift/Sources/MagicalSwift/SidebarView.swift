@@ -220,7 +220,14 @@ public final class SidebarModel: ObservableObject {
     /// needs somewhere to go, which is the loaded range for Schedule and the year for Year.
     public var canReturnToAnchor: Bool {
         guard canStepMonth else { return false }
-        return returnToAnchorTarget != calendar.startOfDay(for: displayedMonthDate)
+        // Compared by month, not by day. The target is a day and `displayedMonthDate` is usually a
+        // month's first, so a day comparison left the title a button whenever the two differed
+        // inside one month, and clicking it moved the feed a few days or not at all.
+        return !calendar.isDate(
+            returnToAnchorTarget,
+            equalTo: displayedMonthDate,
+            toGranularity: .month
+        )
     }
 
     /// Where the title takes the view: today when the loaded range covers it, and the earliest
