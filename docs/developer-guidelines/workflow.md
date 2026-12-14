@@ -27,15 +27,16 @@ the release it shipped in, and merged PRs follow their issue.
 ## Specs
 
 For complex new functionality, or a change big enough that the approach is not obvious, write the spec
-before the code and commit it under `specs/<app>/`. The spec records the approach, what it does not
-cover, and any major decision whose reason is not obvious.
+before the code and open it as an issue. The spec records the approach, what it does not cover, and
+any major decision whose reason is not obvious.
 
-Open the spec as its own pull request and get it reviewed before implementation starts. Agreeing the
-design first is cheaper than reviewing code written to a design nobody else settled on, and an agent
-implementing the change works from the agreed spec rather than from the issue prose.
+Get the design agreed on the issue before implementation starts. Agreeing the design first is cheaper
+than reviewing code written to a design nobody else settled on, and an agent implementing the change
+works from the agreed design rather than from a summary of it.
 
-[`../../specs/README.md`](../../specs/README.md) indexes the specs. When the subsystem ships, its spec
-is rewritten into the living docs and deleted; the `writing-docs` skill defines the rules for how to write a spec.
+Nothing unbuilt is written in the repo: the issue carries the design and the living docs carry what
+ships. When the subsystem ships, the design is rewritten into `docs/<app>/` and the issue closed; the
+`writing-docs` skill defines the rules for how to write a spec.
 
 ## Label taxonomy
 
