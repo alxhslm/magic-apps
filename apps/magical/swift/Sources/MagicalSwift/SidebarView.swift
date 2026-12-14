@@ -89,6 +89,8 @@ public final class SidebarModel: ObservableObject {
     @Published public var hasReceivedScroll: Bool = false
     public let topMargin: CGFloat = 8.0
 
+    /// The events this pane draws, kept apart from the menu bar's so neither push overwrites the
+    /// other's window.
     public let trayModel: TrayModel
 
     public var onAction: ((_ action: String, _ value: String) -> Void)?
@@ -119,14 +121,10 @@ public final class SidebarModel: ObservableObject {
         return cal
     }
 
-    /// The sidebar's own tray model.
+    /// One sidebar, with a tray model of its own rather than the menu bar's.
     ///
-    /// Not `TrayModel.shared`: the sidebar pushes its own payload through
-    /// `SidebarBridge.updateData`, which lands in this model, and the menu bar pushes a
-    /// different one through `tray.update`. Sharing one instance meant each push replaced the
-    /// other's event list, so paging the tray showed whichever window happened to land last.
-    /// The two also set the same `onCalendarFilterChanged` and `onShowCompletedTasksChanged`
-    /// closures, so a tick in one surface could be sent on the other's channel.
+    /// The two surfaces receive different payloads for different windows, so sharing a model let
+    /// each push replace the other's events. See `docs/magical/sidebar.md`.
     @MainActor
     public static let shared = SidebarModel(trayModel: TrayModel())
 
@@ -229,10 +227,17 @@ public final class SidebarModel: ObservableObject {
     }
 
     public var canReturnToAnchor: Bool {
+        // Month follows Google Calendar, and its target when today is off the grid is a lead day
+        // of the previous month, so a button there would move the grid off the month on screen.
+        guard !isMonthTimeframe else { return false }
         // Compared by month, not by day. The target is a day and `displayedMonthDate` is usually a
         // month's first, so a day comparison left the title a button whenever the two differed
         // inside one month, and clicking it moved the feed a few days or not at all.
-        !calendar.isDate(returnToAnchorTarget, equalTo: displayedMonthDate, toGranularity: .month)
+        return !calendar.isDate(
+            returnToAnchorTarget,
+            equalTo: displayedMonthDate,
+            toGranularity: .month
+        )
     }
 
     /// Where the title takes the view: today when the loaded range covers it, and the earliest
@@ -267,7 +272,7 @@ public final class SidebarModel: ObservableObject {
         selectedDate = target
         requestScroll(to: target)
         hoveredDate = nil
-        displayedMonthDate = clampToYear(target)
+        displayedMonthDate = clampToStepRange(target)
         recomputeWeekDays()
         requestMoreEvents(around: target)
     }
@@ -288,7 +293,7 @@ public final class SidebarModel: ObservableObject {
         guard canStepMonth else { return }
         // Follow every row, not only a month change: the grid's highlight is the row the feed
         // is actually showing, so a scroll inside one month still has to move it.
-        displayedMonthDate = clampToYear(date)
+        displayedMonthDate = clampToStepRange(date)
         requestMoreEvents(around: date)
     }
 
@@ -441,7 +446,7 @@ public final class SidebarModel: ObservableObject {
     private func stepMonth(by months: Int) {
         guard let target = calendar.date(byAdding: .month, value: months, to: displayedMonthDate)
         else { return }
-        displayedMonthDate = clampToYear(target)
+        displayedMonthDate = clampToStepRange(target)
         selectedDate = displayedMonthDate
         requestScroll(to: displayedMonthDate)
         hoveredDate = nil
@@ -465,7 +470,7 @@ public final class SidebarModel: ObservableObject {
     ///
     /// Year is bounded by the twelve months its grid shows and Schedule by the range Google has
     /// loaded, so stepping past either would move the view off the days it has.
-    private func clampToYear(_ date: Date) -> Date {
+    private func clampToStepRange(_ date: Date) -> Date {
         guard let range = stepRange else { return date }
         if date < range.lowerBound {
             return range.lowerBound

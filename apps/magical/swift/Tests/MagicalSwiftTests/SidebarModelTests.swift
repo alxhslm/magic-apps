@@ -85,6 +85,19 @@ struct SidebarModelReturnToRangeTests {
         #expect(other.todayInStrip == nil)
     }
 
+    @Test func monthNeverOffersTheTitleAsAButton() throws {
+        // Month follows Google Calendar. Its target when today is off the grid is a lead day of
+        // the previous month, so a button there would move the mini-month off the month on screen.
+        let nextYear = try #require(Calendar.current.date(byAdding: .year, value: 1, to: Date()))
+        let other = model(timeframe: "month", anchor: nextYear)
+        other.displayedMonthDate = nextYear
+        #expect(!other.canReturnToAnchor)
+
+        // The month containing today is a label too: there is nothing to travel back from.
+        let thisMonth = model(timeframe: "month", anchor: Date())
+        #expect(!thisMonth.canReturnToAnchor)
+    }
+
     @Test func monthAndDayHaveNoStrip() {
         #expect(model(timeframe: "month", anchor: Date()).todayInStrip == nil)
         #expect(model(timeframe: "day", anchor: Date(), viewMode: .day).todayInStrip == nil)
