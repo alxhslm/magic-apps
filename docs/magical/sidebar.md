@@ -26,8 +26,9 @@ from the neighbouring months, so `/r/month` can be showing any month. The preloa
 falls inside that month, which keeps the clicked day selected; otherwise the grid's month wins, and
 today is the fallback when nothing is drawn.
 
-The same read produces the span of dates the grid drew. The sidebar does not use that span itself;
-it goes to `CalendarService` as the range to keep in sync.
+The same read produces the span of dates the grid drew. In Schedule that span is the sidebar's
+window, because the feed is one list of days Google built; in every other view it goes to
+`CalendarService` as the range to keep in sync, and the sidebar sets its window from the anchor.
 
 A report is sent only when the mode, the date, the weekday or the span changes. A weekday is
 replaced only when a report carries one, because a Day or Schedule grid cannot say which day a week
@@ -49,20 +50,21 @@ bar and the widgets read a different source is in
 | Google view | Range                                              |
 | :---------- | :------------------------------------------------- |
 | Month       | Google's; the agenda is limited to the grid's days |
-| Year        | Google's; the agenda is the continuous feed        |
+| Year        | Google's; the agenda is limited to the year        |
 | Schedule    | Google's loaded range, with arrows to step it      |
 | Week, 4-day | Google's; the strip moves one day inside it        |
 | Day         | Google's                                           |
 
-Schedule and Year have arrows and a title that acts as a button, because they are the views that
-can travel away from the days they have. Every other view but Month gets the title button too: the
-agenda scrolls freely in Week, 4-day and Day, so it can leave the strip behind and needs a way back.
+Schedule and Year have arrows to step, and a title that acts as a button. Schedule's title returns
+to today when the loaded days cover it and to the first of them otherwise; Year's does the same
+against the year it draws.
 
-The title returns to today when the period on screen covers it and to that period's first day
-otherwise, and the help text names which. The period is the days Google loaded in Schedule, the year
-Google Calendar shows in Year, the strip in Week and 4-day, and the day in Day. Month is the
-exception: its agenda is bounded to the grid, so a scroll there must not move the month off it, and
-its title stays a label.
+Week and 4-day have a title that selects today, and only while Google's strip holds today. When
+Google is showing another week the title is a label, because the strip beside it has no today to
+select and the list below shows one chosen day rather than a feed that can scroll away.
+
+Month and Day get no button. Both follow the day or month Google Calendar is showing, so there is
+nothing for a click to travel back from.
 
 ### Selection and hover
 

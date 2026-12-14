@@ -185,10 +185,11 @@ Only the part of a requested range that the window and the loaded days do not co
   Jumping four years ahead reads one month, not four years.
 - **The tray and the sidebar** read 60 days either side of the date paged to, because a feed does not
   know what it will draw next.
-- **Year and Schedule read nothing**, so there only the sidebar's own paging fetches anything.
-  Schedule still reports the days it drew, because the sidebar follows that range rather than a
-  window of its own: Google builds one list of days from the anchor forward and scrolls through it,
-  so the first and last `data-datekey` are the range on screen.
+- **Year and Schedule read nothing.** Year draws 365 cells and the sidebar pages its own agenda;
+  Schedule reports the days it drew, because the sidebar follows that range rather than a window of
+  its own, but nothing is fetched for it: those days are already in the cache and the sidebar's
+  paging is clamped to them. Google builds one list of days from the anchor forward and scrolls
+  through it, so the first and last `data-datekey` are the range on screen.
 
 Rapid paging buffers only the latest requested range, so scrubbing through time fetches the
 destination month alone. A range wider than the window is read as a piece at each edge, not as one

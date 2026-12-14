@@ -115,8 +115,7 @@ const WEEK_BASED_TIMEFRAMES = new Set(['week', 'customweek', 'month']);
 /**
  * The views whose drawn days are worth reading.
  *
- * Year and Schedule are absent: see
- * [`calendar-sync.md`'s What is read on demand](../../docs/magical/calendar-sync.md#what-is-read-on-demand).
+ * Year and Schedule are absent: see `docs/magical/calendar-sync.md`, What is read on demand.
  */
 const READ_RANGE_TIMEFRAMES = new Set(['day', 'week', 'month', 'customday', 'customweek']);
 

@@ -14,6 +14,8 @@ import {
   displayedMonthStart,
   localDayRange,
   readsDrawnRange,
+  reportsDrawnRange,
+  followsDrawnRange,
   visibleDateRange,
   visibleStartDate,
   visibleWeekStartWeekday,
@@ -270,5 +272,39 @@ describe('resolveAnchorDate', () => {
         todayISO: '2027-02-14',
       }),
     ).toBe('2027-02-14');
+  });
+});
+
+describe('reportsDrawnRange', () => {
+  it('reports the views that are read, and Schedule which is only followed', () => {
+    for (const timeframe of ['day', 'week', 'month', 'customday', 'customweek']) {
+      expect(reportsDrawnRange(timeframe)).toBe(true);
+    }
+    expect(reportsDrawnRange('schedule')).toBe(true);
+    // Google's own route for the view the app calls Schedule. Losing this name is what silently
+    // dropped the range, so it is asserted rather than implied by the other two.
+    expect(reportsDrawnRange('agenda')).toBe(true);
+  });
+
+  it('reports nothing for Year, which reads and follows nothing', () => {
+    expect(reportsDrawnRange('year')).toBe(false);
+    expect(reportsDrawnRange(null)).toBe(false);
+    expect(reportsDrawnRange(undefined)).toBe(false);
+  });
+});
+
+describe('followsDrawnRange', () => {
+  it('follows Schedule under both of its names, and nothing else', () => {
+    expect(followsDrawnRange('schedule')).toBe(true);
+    expect(followsDrawnRange('agenda')).toBe(true);
+  });
+
+  it('does not follow a view that draws a day, a week or a month', () => {
+    // Those set the sidebar's window from the anchor. Following them would shrink it to a single
+    // day in Day view, which emptied the agenda while the cache held the events.
+    for (const timeframe of ['day', 'week', 'month', 'customday', 'customweek', 'year']) {
+      expect(followsDrawnRange(timeframe)).toBe(false);
+    }
+    expect(followsDrawnRange(null)).toBe(false);
   });
 });
