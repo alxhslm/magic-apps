@@ -248,6 +248,26 @@ export class SidebarManager {
     this.pushData();
   }
 
+  /**
+   * Sets the window to exactly the range Google has loaded, for a view the sidebar follows.
+   *
+   * Schedule is the case: its feed is one list of days Google built from the anchor forward, so
+   * the sidebar draws the same days rather than a window of its own. Unlike `coverMonth` this
+   * replaces the window rather than widening it, because following means the ends move both ways
+   * as the user navigates. Nothing is read: those events are already in the cache.
+   */
+  public setRange(rangeStart: string, rangeEnd: string): void {
+    const start = new Date(`${rangeStart}T00:00:00`);
+    const end = new Date(`${rangeEnd}T23:59:59.999`);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return;
+    if (start.getTime() === this.visibleRangeStartMs && end.getTime() === this.visibleRangeEndMs) {
+      return;
+    }
+    this.visibleRangeStartMs = start.getTime();
+    this.visibleRangeEndMs = end.getTime();
+    this.pushData();
+  }
+
   /** Widens the serialised window to the month a date falls in, and reads it if needed. */
   private coverMonth(dateStr?: string): void {
     const match = /^(\d{4})-(\d{2})-\d{2}$/.exec(dateStr ?? '');
@@ -661,6 +681,9 @@ export class SidebarManager {
         showCompletedTasks: Boolean(settings.showCompletedTasks),
         events: serializedEvents,
         activeAccountId: this.getAccountsManager()?.getActiveAccountId?.(),
+        // The days this payload covers, so the month title knows whether today is among them.
+        windowStartMs: windowStart,
+        windowEndMs: windowEnd,
         isCalendarCollapsed: Boolean(settings.isCalendarCollapsed),
       };
 

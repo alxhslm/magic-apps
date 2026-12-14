@@ -37,6 +37,7 @@ import { appGroupContainerPath, reloadNativeWidgets } from './native-widgets.js'
 import { buildAppMenu } from './menu.js';
 import { setUiLocale, uiString } from './strings.js';
 import { setClock } from './time-format.js';
+import { reportsDrawnRange } from './calendar-visible-range.js';
 import { readMacForced24Hour, readMacLocale } from './mac-clock.js';
 import {
   openSettingsWindow,
@@ -1842,7 +1843,11 @@ function createWindow(
   // The account view draws days the poll window may not reach, and a day never read leaves its
   // events without the decoded fields the cache carries. Read what is on screen, and only that:
   // the range is the days the grid drew, never a span from where the user came from.
-  accounts.onVisibleRangeChanged = (rangeStart, rangeEnd) => {
+  accounts.onVisibleRangeChanged = (rangeStart, rangeEnd, timeframe) => {
+    // Schedule reports the extent Google has loaded so the sidebar can follow it, but it is not
+    // read: the feed already holds those events, and its extent runs months ahead of today.
+    sidebarManager?.setRange(rangeStart, rangeEnd);
+    if (!reportsDrawnRange(timeframe)) return;
     void calendarService?.showRange(rangeStart, rangeEnd);
   };
   // The Share item offers whatever is in view, so it is pushed as the panel opens and

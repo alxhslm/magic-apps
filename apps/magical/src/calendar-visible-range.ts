@@ -121,6 +121,18 @@ const WEEK_BASED_TIMEFRAMES = new Set(['week', 'customweek', 'month']);
 const READ_RANGE_TIMEFRAMES = new Set(['day', 'week', 'month', 'customday', 'customweek']);
 
 /**
+ * The views whose drawn days are reported without being read.
+ *
+ * Schedule is the whole list Google has loaded, from the anchor forward. The sidebar follows it,
+ * so the range has to reach the main process; reading it would fetch months of history for a
+ * feed that already holds them. Its extent is not virtualised: the list is built once and
+ * scrolled, so the cells are the range.
+ */
+// `agenda` is the route Google uses for the view the app calls Schedule; both names reach here,
+// so both have to be listed or the range is dropped on the one that actually loads.
+const REPORTED_RANGE_TIMEFRAMES = new Set(['schedule', 'agenda']);
+
+/**
  * A whole local day range from two `YYYY-MM-DD` dates, both ends included.
  *
  * Ending at the end day's first millisecond would be recorded by the loaded-day ledger as a partial
@@ -139,6 +151,15 @@ export function localDayRange(startISO: string, endISO: string): { start: Date; 
 /** Whether a view's drawn dates should be read, rather than only reflected in the sidebar. */
 export function readsDrawnRange(timeframe: string | null | undefined): boolean {
   return Boolean(timeframe) && READ_RANGE_TIMEFRAMES.has(timeframe as string);
+}
+
+/** Whether a view's drawn dates should be reported to the main process at all. */
+export function reportsDrawnRange(timeframe: string | null | undefined): boolean {
+  if (!timeframe) return false;
+  return (
+    READ_RANGE_TIMEFRAMES.has(timeframe as string) ||
+    REPORTED_RANGE_TIMEFRAMES.has(timeframe as string)
+  );
 }
 
 /**

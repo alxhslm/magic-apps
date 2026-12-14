@@ -215,7 +215,11 @@ export class AccountsManager {
    */
   public onTimeframeChanged?: (timeframe: string, dateStr?: string, firstWeekday?: number) => void;
   /** Fired when the account on screen draws a different span of calendar dates. */
-  public onVisibleRangeChanged?: (rangeStart: string, rangeEnd: string) => void;
+  public onVisibleRangeChanged?: (
+    rangeStart: string,
+    rangeEnd: string,
+    timeframe: string | undefined,
+  ) => void;
   /** Fired when the active account's 24-hour time grid scrolls, so the companion sidebar can follow in lockstep. */
   public onGridScroll?: (
     hour: number,
@@ -1688,7 +1692,7 @@ export class AccountsManager {
         // keeps a background account's own navigation from starting a read.
         const range = payload as { rangeStart?: string; rangeEnd?: string };
         if (range?.rangeStart && range?.rangeEnd) {
-          this.onVisibleRangeChanged?.(range.rangeStart, range.rangeEnd);
+          this.onVisibleRangeChanged?.(range.rangeStart, range.rangeEnd, payload?.timeframe);
         }
         if (accountId === this.activeAccountId && payload?.timeframe) {
           log.info(

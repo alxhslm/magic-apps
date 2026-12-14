@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 import { applyMainWorldIdentity, chromeBrands, chromeFullVersionBrands } from '@magic-apps/core';
 import { extractRawCalendarList, extractGaiaId, extractGoogleApiKey } from './calendar-list.js';
 import {
-  readsDrawnRange,
+  reportsDrawnRange,
   resolveAnchorDate,
   visibleDateRange,
   visibleWeekStartWeekday,
@@ -208,7 +208,9 @@ function checkViewMode(): void {
 
   // The days drawn, so the main process can widen its fetch window to them. Not a span from
   // where the user came from: jumping four years ahead reports one month.
-  const range = readsDrawnRange(timeframe) ? visibleDateRange(dateKeys) : null;
+  // Read what the grid draws only where a read is wanted; Schedule reports its loaded extent
+  // without asking for it to be fetched.
+  const range = reportsDrawnRange(timeframe) ? visibleDateRange(dateKeys) : null;
 
   // `?? null` on both sides: `undefined !== null`, so a view reporting no range would
   // otherwise republish on every mutation.
