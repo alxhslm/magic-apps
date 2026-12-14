@@ -42,19 +42,14 @@ export class SidebarManager {
    */
   private activeFirstWeekday?: number;
   /**
-   * How far the agenda has asked for events beyond the default window.
-   *
-   * Schedule is a continuous feed, so scrolling forward has to widen the window the
-   * sidebar serialises, not only what the poller fetches; otherwise the events arrive
-   * in the cache and are filtered out on the way to the sidebar.
+   * How far the agenda has asked for events beyond the default window. Without it the events
+   * arrive in the cache and are filtered out on the way to the pane.
    */
   private visibleRangeStartMs: number | null = null;
   private visibleRangeEndMs: number | null = null;
   /**
-   * The days Google has loaded, when the sidebar follows a view's own range.
-   *
-   * Schedule builds one list of days and scrolls through it, so the feed cannot reach past either
-   * end. Null in the views that draw a day, a week or a month, whose agenda may scroll freely.
+   * The days Google has loaded, when the sidebar follows a view's own range. Schedule's list
+   * cannot scroll past either end; null in the views whose agenda scrolls freely.
    */
   private loadedRangeStartMs: number | null = null;
   private loadedRangeEndMs: number | null = null;
@@ -263,15 +258,23 @@ export class SidebarManager {
   /**
    * Sets the window to exactly the range Google has loaded, for a view the sidebar follows.
    *
-   * Schedule is the case: its feed is one list of days Google built from the anchor forward, so
-   * the sidebar draws the same days rather than a window of its own. Unlike `coverMonth` this
-   * replaces the window rather than widening it, because following means the ends move both ways
-   * as the user navigates. Nothing is read: those events are already in the cache.
+   * Replaces rather than widens, because following means both ends move as the user navigates.
+   * Nothing is read: those events are already in the cache.
    */
   public setRange(rangeStart: string, rangeEnd: string): void {
     const start = new Date(`${rangeStart}T00:00:00`);
     const end = new Date(`${rangeEnd}T23:59:59.999`);
-    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return;
+    // This is the one place a reported string becomes a window, so it holds the same century
+    // bound `CalendarService.ensureRange` does, and refuses a range that runs backwards.
+    if (
+      Number.isNaN(start.getTime()) ||
+      Number.isNaN(end.getTime()) ||
+      start.getTime() > end.getTime() ||
+      start.getTime() < -2208988800000 ||
+      end.getTime() > 4102444800000
+    ) {
+      return;
+    }
     if (start.getTime() === this.visibleRangeStartMs && end.getTime() === this.visibleRangeEndMs) {
       return;
     }
@@ -291,14 +294,18 @@ export class SidebarManager {
   /**
    * Sets the serialised window to the month a date falls in, and reads it if needed.
    *
-   * Padded by a week at each end. A month grid draws whole weeks, so its first and last rows hold
-   * days of the neighbouring months, and the agenda under it is filtered to those rows. A window
-   * of exactly the calendar month fetched those days and then dropped them, which left the grid
-   * showing a day whose events were missing.
+   * Padded a week at each end: a month grid draws whole weeks, so its first and last rows hold
+   * neighbouring-month days that the agenda under it shows.
    */
   private coverMonth(dateStr?: string): void {
-    const match = /^(\d{4})-(\d{2})-\d{2}$/.exec(dateStr ?? '');
-    if (!match) return;
+    // A report can arrive without a date; falling back to today keeps the previous view's
+    // window, which for Schedule is a year wide, from standing in.
+    const now = new Date();
+    const fallback = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate(),
+    ).padStart(2, '0')}`;
+    const match =
+      /^(\d{4})-(\d{2})-\d{2}$/.exec(dateStr ?? '') ?? /^(\d{4})-(\d{2})-\d{2}$/.exec(fallback)!;
     const gridPaddingMs = 7 * 86_400_000;
     const start = new Date(
       new Date(Number(match[1]), Number(match[2]) - 1, 1).getTime() - gridPaddingMs,
