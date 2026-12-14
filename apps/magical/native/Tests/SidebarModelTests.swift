@@ -192,7 +192,7 @@ struct SidebarModelTests {
         let november = try #require(df.date(from: "2026-11-15"))
         let decemberFirst = try #require(df.date(from: "2026-12-01"))
 
-        model.setViewMode(.fantastical, anchor: november, timeframe: "month")
+        model.setViewMode(.monthAgenda, anchor: november, timeframe: "month")
         model.selectDate(decemberFirst)
 
         // The agenda follows the selection, but the grid stays on the month Google
@@ -210,7 +210,7 @@ struct SidebarModelTests {
         let november = try #require(df.date(from: "2026-11-15"))
 
         // A Monday-first grid, which is what Google Calendar does for a Monday region.
-        model.setViewMode(.fantastical, anchor: november, timeframe: "month", firstWeekday: 2)
+        model.setViewMode(.monthAgenda, anchor: november, timeframe: "month", firstWeekday: 2)
 
         // November 2026 starts on a Sunday, so a Monday-first grid leads with six October
         // days and trails with six December ones.
@@ -229,7 +229,7 @@ struct SidebarModelTests {
 
         // The same month on Google's Sunday-first setting: the 1st is a Sunday, so the grid
         // needs no lead padding at all and trails five days into December.
-        model.setViewMode(.fantastical, anchor: november, timeframe: "month", firstWeekday: 1)
+        model.setViewMode(.monthAgenda, anchor: november, timeframe: "month", firstWeekday: 1)
 
         let range = try #require(model.displayedMonthGridRange)
         #expect(df.string(from: range.lowerBound) == "2026-11-01")
@@ -274,13 +274,13 @@ struct SidebarModelTests {
             }
         }
 
-        model.setViewMode(.fantastical, anchor: november, timeframe: "month", firstWeekday: 2)
+        model.setViewMode(.monthAgenda, anchor: november, timeframe: "month", firstWeekday: 2)
         let monthDays = dayGroupDates(model.visibleScheduleFeedItems)
         #expect(monthDays.contains("2026-12-03"))
         #expect(!monthDays.contains("2026-12-10"))
 
         // Schedule view keeps the continuous agenda, which is the whole point of it.
-        model.setViewMode(.fantastical, anchor: november, timeframe: "schedule")
+        model.setViewMode(.monthAgenda, anchor: november, timeframe: "schedule")
         let scheduleDays = dayGroupDates(model.visibleScheduleFeedItems)
         #expect(scheduleDays.contains("2026-12-03"))
         #expect(scheduleDays.contains("2026-12-10"))
@@ -294,7 +294,7 @@ struct SidebarModelTests {
         let november = try #require(df.date(from: "2026-11-15"))
         let december = try #require(df.date(from: "2026-12-03"))
 
-        model.setViewMode(.fantastical, anchor: november, timeframe: "schedule")
+        model.setViewMode(.monthAgenda, anchor: november, timeframe: "schedule")
         model.hoverScheduleDate(december)
 
         #expect(df.string(from: model.highlightedDate) == "2026-12-03")
@@ -315,7 +315,7 @@ struct SidebarModelTests {
         let november = try #require(df.date(from: "2026-11-15"))
         let december = try #require(df.date(from: "2026-12-03"))
 
-        model.setViewMode(.fantastical, anchor: november, timeframe: "schedule")
+        model.setViewMode(.monthAgenda, anchor: november, timeframe: "schedule")
         model.agendaDidScroll(to: december)
 
         #expect(df.string(from: model.selectedDate) == "2026-12-03")
@@ -346,7 +346,7 @@ struct SidebarModelTests {
         df.timeZone = .current
         let november = try #require(df.date(from: "2026-11-15"))
 
-        model.setViewMode(.fantastical, anchor: november, timeframe: "month")
+        model.setViewMode(.monthAgenda, anchor: november, timeframe: "month")
         #expect(!model.canReturnToAnchor)
     }
 
@@ -373,14 +373,14 @@ struct SidebarModelTests {
         let november = try #require(df.date(from: "2026-11-15"))
 
         // Month view is bounded by Google Calendar, so there is nothing to step through.
-        model.setViewMode(.fantastical, anchor: november, timeframe: "month")
+        model.setViewMode(.monthAgenda, anchor: november, timeframe: "month")
         #expect(!model.isScheduleTimeframe)
         #expect(!model.canStepToPreviousMonth)
         #expect(!model.canStepToNextMonth)
 
         // Schedule's arrows exist and are bounded by the days Google loaded. Until a range
         // arrives there is nothing to hold them, so they step.
-        model.setViewMode(.fantastical, anchor: november, timeframe: "schedule")
+        model.setViewMode(.monthAgenda, anchor: november, timeframe: "schedule")
         #expect(model.isScheduleTimeframe)
         #expect(model.canStepToPreviousMonth)
         #expect(model.canStepToNextMonth)

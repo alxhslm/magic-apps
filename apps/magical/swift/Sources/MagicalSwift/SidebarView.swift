@@ -6,7 +6,7 @@ import SwiftUI
 // MARK: - View Mode
 
 public enum SidebarViewMode: String, Sendable {
-    case fantastical // Month, Schedule, Year
+    case monthAgenda // Month, Schedule, Year
     case week // 7-Day Week
     case fourDay // 4-Day View
     case day // Day
@@ -51,7 +51,7 @@ public final class SidebarModel: ObservableObject {
     @Published public var isDarkMode: Bool = true
     @Published public var viewMode: SidebarViewMode = .day
     /// Google Calendar's own timeframe name, which distinguishes the two views that share
-    /// `.fantastical`: Month owns a fixed range, Schedule has an open agenda.
+    /// `.monthAgenda`: Month owns a fixed range, Schedule has an open agenda.
     @Published public var gcalTimeframe: String = "day"
     @Published public var selectedDate: Date = .init()
     /// Where the agenda should scroll to, set only by an explicit selection. Scrolling the
@@ -1046,8 +1046,8 @@ public struct SidebarRootView: View {
     public var body: some View {
         VStack(spacing: 0) {
             switch model.viewMode {
-            case .fantastical:
-                fantasticalModeView
+            case .monthAgenda:
+                monthAgendaModeView
             case .week, .fourDay:
                 weekModeView
             case .day:
@@ -1076,8 +1076,8 @@ public struct SidebarRootView: View {
         }
     }
 
-    /// Fantastical Style: Month grid + continuous Schedule feed
-    private var fantasticalModeView: some View {
+    /// Month grid with a continuous Schedule feed beneath it.
+    private var monthAgendaModeView: some View {
         VStack(spacing: 0) {
             // Month header & collapse toggle matching Menu Bar Tray
             HStack(alignment: .center) {

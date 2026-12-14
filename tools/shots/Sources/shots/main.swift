@@ -910,6 +910,6 @@ MainActor.assumeIsolated {
     let sidebarShotSize = CGSize(width: 324 + 52, height: 600 + 52)
     write("shot-sidebar-week-magical", makeSidebarShot(mode: .week, timeframe: "week"), size: sidebarShotSize)
     write("shot-sidebar-magical", makeSidebarShot(mode: .week, timeframe: "week"), size: sidebarShotSize)
-    write("shot-sidebar-month-magical", makeSidebarShot(mode: .fantastical, timeframe: "month"), size: sidebarShotSize)
+    write("shot-sidebar-month-magical", makeSidebarShot(mode: .monthAgenda, timeframe: "month"), size: sidebarShotSize)
     write("shot-sidebar-day-magical", makeSidebarShot(mode: .day, timeframe: "day"), size: sidebarShotSize)
 }

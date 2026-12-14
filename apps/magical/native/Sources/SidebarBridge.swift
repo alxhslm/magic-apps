@@ -299,8 +299,8 @@ public final class SidebarManager {
             .week
         case "day":
             .day
-        case "month", "year", "agenda", "schedule", "fantastical":
-            .fantastical
+        case "month", "year", "agenda", "schedule":
+            .monthAgenda
         default:
             .day
         }
