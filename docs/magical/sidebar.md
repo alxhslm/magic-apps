@@ -50,12 +50,16 @@ bar and the widgets read a different source is in
 | :---------- | :------------------------------------------------- |
 | Month       | Google's; the agenda is limited to the grid's days |
 | Year        | Google's; the agenda is the continuous feed        |
-| Schedule    | the sidebar's own, with arrows to step it          |
+| Schedule    | Google's loaded range, with arrows to step it      |
 | Week, 4-day | Google's; the strip moves one day inside it        |
 | Day         | Google's                                           |
 
-Only Schedule has arrows and a title that acts as a button. It is the one view with a range of its
-own to step away from and come back to.
+Schedule and Year have arrows and a title that acts as a button, because they are the views that
+can travel away from the days they have. The title returns to today when the range covers it and to
+the earliest date in the range otherwise, and the help text names which. Schedule's range is the days
+Google loaded, from the anchor forward; Year's is the year Google Calendar is showing. Month, Week,
+4-day and Day follow Google's own range and get neither, since their title would have nothing to
+travel back from.
 
 ### Selection and hover
 
