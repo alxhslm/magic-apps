@@ -1513,10 +1513,8 @@ export class CalendarService {
     // something from one that failed outright.
     let anySucceeded = false;
     try {
-      // Rescheduling happens either way. An early return here would stop the loop dead, and
-      // turning alerts back on would not restart it until the next launch. The setting silences
-      // banners rather than the poll: the menu bar, the Dock badge and the companion sidebar all
-      // draw from this cache, so reading it is the poll's job whatever the banner setting says.
+      // The setting silences banners, not the poll: the menu bar, the Dock badge and the sidebar
+      // all draw from this cache. An early return would also stop the loop until the next launch.
       const alertsEnabled = this.loadSettings().meetingAlertsEnabled;
       if (!alertsEnabled) log.info('Alerts are off; polling the window without arming any');
       this.lastPollAt = Date.now();

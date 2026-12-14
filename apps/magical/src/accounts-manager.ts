@@ -1687,10 +1687,9 @@ export class AccountsManager {
         if (isChipTimeframe(payload?.timeframe)) {
           this.lastChipTimeframes.set(accountId, payload.timeframe);
         }
-        // A read is started for any account, because the tray and the sidebar draw across all of
-        // them and a month read for the view that asked is a month the menu bar can show. The
-        // window is not: the sidebar shows one pane, and letting a background account's own
-        // navigation set it would swap in another account's dates.
+        // Any account starts a read, because the tray and the sidebar draw across all of them.
+        // Only the window's account moves the sidebar's window, or a background account would
+        // swap in its own dates.
         const range = payload as { rangeStart?: string; rangeEnd?: string };
         const isActive = accountId === this.activeAccountId;
         if (range?.rangeStart && range?.rangeEnd) {

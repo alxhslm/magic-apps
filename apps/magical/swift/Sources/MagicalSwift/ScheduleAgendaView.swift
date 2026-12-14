@@ -173,10 +173,8 @@ public struct ScheduleAgendaView: View {
         // When the topmost visible item changes as the user scrolls, update parent
         .onChange(of: topmostItemKey) { _, key in
             guard hasInitialScrolled, !isSuppressingScrollTracking else { return }
-            // A request that never landed stays pending until the feed has a row in its month, so
-            // a scroll to a month with nothing in it would be re-run on a poll minutes later,
-            // pulling the user away from whatever they had moved on to. Any real scroll retires
-            // it: they have taken over from the request.
+            // A request that never landed would otherwise re-run on a poll minutes later and pull
+            // the user away from what they had moved on to. Any real scroll retires it.
             pendingScrollDate = nil
             if let item = feedItems.first(where: { $0.id == key }) {
                 onDayScrolledIntoView?(item.date)

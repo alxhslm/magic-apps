@@ -206,10 +206,8 @@ function checkViewMode(): void {
 
   const firstWeekday = visibleWeekStartWeekday(timeframe, dateKeys);
 
-  // The days drawn, so the main process can widen its fetch window to them. Not a span from
-  // where the user came from: jumping four years ahead reports one month.
-  // Read what the grid draws only where a read is wanted; Schedule reports its loaded extent
-  // without asking for it to be fetched.
+  // The days drawn, never a span from where the user came from: jumping four years ahead reports
+  // one month. Schedule's is reported without being read.
   const range = reportsDrawnRange(timeframe) ? visibleDateRange(dateKeys) : null;
 
   // `?? null` on both sides: `undefined !== null`, so a view reporting no range would
