@@ -122,13 +122,9 @@ const READ_RANGE_TIMEFRAMES = new Set(['day', 'week', 'month', 'customday', 'cus
 /**
  * The views whose drawn days are reported without being read.
  *
- * Schedule is the whole list Google has loaded, from the anchor forward. The sidebar follows it,
- * so the range has to reach the main process; reading it would fetch months of history for a
- * feed that already holds them. Its extent is not virtualised: the list is built once and
- * scrolled, so the cells are the range.
+ * Schedule is one list Google builds from the anchor forward and scrolls, so its cells are the
+ * range. `agenda` is the route that view actually loads on.
  */
-// `agenda` is the route Google uses for the view the app calls Schedule; both names reach here,
-// so both have to be listed or the range is dropped on the one that actually loads.
 const REPORTED_RANGE_TIMEFRAMES = new Set(['schedule', 'agenda']);
 
 /**
@@ -164,9 +160,8 @@ export function reportsDrawnRange(timeframe: string | null | undefined): boolean
 /**
  * Whether the sidebar adopts a view's drawn range as its own window.
  *
- * Schedule only. Its feed is the list of days Google built, so the sidebar draws the same days.
- * The other views draw a day, a week or a month, which is a window the sidebar already sets from
- * the anchor; following them would shrink its window to a single day in Day view.
+ * Schedule only. The rest set their window from the anchor, and following a Day grid would shrink
+ * it to a single day.
  */
 export function followsDrawnRange(timeframe: string | null | undefined): boolean {
   return Boolean(timeframe) && REPORTED_RANGE_TIMEFRAMES.has(timeframe as string);

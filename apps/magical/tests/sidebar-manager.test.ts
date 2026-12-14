@@ -390,6 +390,69 @@ describe('SidebarManager', () => {
     expect(start.getTime()).toBeLessThan(target.getTime());
   });
 
+  it('refuses a range that runs backwards, or outside the calendar century', () => {
+    const manager = new SidebarManager(
+      () => mockMainWindow,
+      () => mockAccountsManager,
+      settingsStore,
+      noAccountsFallback,
+    );
+    manager.attach(mockMainWindow);
+    manager.updateAccounts([
+      {
+        id: 'acc_personal',
+        name: 'Personal',
+        email: 'person@example.com',
+        color: '#4285f4',
+        calendarIds: ['person@example.com'],
+        partition: 'persist:test',
+      },
+    ] as never);
+
+    const before = sidebarUpdateData.mock.calls.length;
+    manager.setRange('2027-06-14', '2027-02-14');
+    manager.setRange('1800-01-01', '1800-02-01');
+    expect(sidebarUpdateData.mock.calls.length).toBe(before);
+
+    // A sane range still lands.
+    manager.setRange('2026-12-14', '2027-02-14');
+    expect(sidebarUpdateData.mock.calls.length).toBe(before + 1);
+  });
+
+  it('covers the month in view when the report carries no date', () => {
+    // A report without a date must not leave the previous view's window in place, which for
+    // Schedule is a year wide and starts in another month.
+    const ensureRange = vi.fn().mockResolvedValue(undefined);
+    const manager = new SidebarManager(
+      () => mockMainWindow,
+      () => mockAccountsManager,
+      settingsStore,
+      noAccountsFallback,
+      () => ({ ensureRange, getCachedEvents: () => new Map() }) as unknown as CalendarService,
+    );
+    manager.attach(mockMainWindow);
+    manager.updateAccounts([
+      {
+        id: 'acc_personal',
+        name: 'Personal',
+        email: 'person@example.com',
+        color: '#4285f4',
+        calendarIds: ['person@example.com'],
+        partition: 'persist:test',
+      },
+    ] as never);
+
+    manager.setRange('2026-12-14', '2027-02-14');
+    manager.setTimeframe('month');
+
+    const [start, end] = ensureRange.mock.calls.at(-1) as [Date, Date];
+    const today = new Date();
+    const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
+    const monthEnd = new Date(today.getFullYear(), today.getMonth() + 1, 0, 23, 59, 59, 999);
+    expect(start.getTime()).toBeLessThanOrEqual(monthStart.getTime());
+    expect(end.getTime()).toBeGreaterThanOrEqual(monthEnd.getTime());
+  });
+
   it('draws the first frame from the weekday Google last reported for the account', () => {
     mockLoadSettings.mockReturnValue({
       sidebarVisible: true,

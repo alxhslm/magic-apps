@@ -103,7 +103,8 @@ struct SidebarModelTests {
     }
 
     @Test func updateDataPopulatesEventsAndDensityDots() throws {
-        let model = SidebarModel()
+        // `SidebarManager.updateData` writes into the shared model, which owns its own tray model.
+        let model = SidebarModel.shared
         let df = DateFormatter()
         df.dateFormat = "yyyy-MM-dd"
         df.timeZone = .current
@@ -336,21 +337,17 @@ struct SidebarModelTests {
         #expect(model.requestedScrollDate.map { df.string(from: $0) } == "2026-12-01")
     }
 
-    @Test func headerSyncReturnsToGCalRangeNotToday() throws {
+    @Test func monthTitleDoesNotActAsAButton() throws {
+        // Month follows Google Calendar. Its target when today is off the grid is a lead day of
+        // the previous month, so a button would move the mini-month off the month on screen.
         let model = SidebarModel()
         let df = DateFormatter()
         df.dateFormat = "yyyy-MM-dd"
         df.timeZone = .current
         let november = try #require(df.date(from: "2026-11-15"))
-        let december = try #require(df.date(from: "2026-12-20"))
 
         model.setViewMode(.fantastical, anchor: november, timeframe: "month")
-        model.selectDate(december)
-        model.syncToGCalRange()
-
-        #expect(df.string(from: model.selectedDate) == "2026-11-15")
-        let cal = Calendar.current
-        #expect(cal.component(.month, from: model.displayedMonthDate) == 11)
+        #expect(!model.canReturnToAnchor)
     }
 
     @Test func setViewModeWithoutAnchorKeepsGCalRange() throws {
@@ -381,12 +378,17 @@ struct SidebarModelTests {
         #expect(!model.canStepToPreviousMonth)
         #expect(!model.canStepToNextMonth)
 
-        // Schedule has an open agenda; the arrows exist, and stop when the agenda has no
-        // other month to show.
+        // Schedule's arrows exist and are bounded by the days Google loaded. Until a range
+        // arrives there is nothing to hold them, so they step.
         model.setViewMode(.fantastical, anchor: november, timeframe: "schedule")
         #expect(model.isScheduleTimeframe)
+        #expect(model.canStepToPreviousMonth)
+        #expect(model.canStepToNextMonth)
+
+        // With a loaded range, the arrows stop at its ends.
+        model.setLoadedRange(start: november, end: november.addingTimeInterval(40 * 86400))
+        model.displayedMonthDate = november
         #expect(!model.canStepToPreviousMonth)
-        #expect(!model.canStepToNextMonth)
     }
 
     @Test func setScrollPositionUpdatesHourHeightAndScrollY() {
