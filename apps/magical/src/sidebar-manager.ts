@@ -274,14 +274,10 @@ export class SidebarManager {
     if (!match) return;
     const start = new Date(Number(match[1]), Number(match[2]) - 1, 1);
     const end = new Date(Number(match[1]), Number(match[2]), 0, 23, 59, 59, 999);
-    this.visibleRangeStartMs =
-      this.visibleRangeStartMs !== null
-        ? Math.min(this.visibleRangeStartMs, start.getTime())
-        : start.getTime();
-    this.visibleRangeEndMs =
-      this.visibleRangeEndMs !== null
-        ? Math.max(this.visibleRangeEndMs, end.getTime())
-        : end.getTime();
+    // Set, not widened. The window is the month on screen, so stepping away and back drops the
+    // month left behind from the payload rather than carrying it forward for the session.
+    this.visibleRangeStartMs = start.getTime();
+    this.visibleRangeEndMs = end.getTime();
     void this.getCalendarService?.()?.ensureRange(start, end);
   }
 
@@ -588,17 +584,14 @@ export class SidebarManager {
       } = buildSerializedCalendars(accountsList, eventsMap);
 
       const serializedEvents: Array<Record<string, unknown>> = [];
+      // The range as set, and the default only before anything has been set. Unioning the two
+      // was how a window that once reached next year kept reaching it after the user came back
+      // to today, which serialised years of events for a pane showing one month.
       const now = Date.now();
       const defaultPastMs = 30 * 86_400_000;
       const defaultAheadMs = 90 * 86_400_000;
-      const windowStart =
-        this.visibleRangeStartMs !== null
-          ? Math.min(this.visibleRangeStartMs, now - defaultPastMs)
-          : now - defaultPastMs;
-      const windowEnd =
-        this.visibleRangeEndMs !== null
-          ? Math.max(this.visibleRangeEndMs, now + defaultAheadMs)
-          : now + defaultAheadMs;
+      const windowStart = this.visibleRangeStartMs ?? now - defaultPastMs;
+      const windowEnd = this.visibleRangeEndMs ?? now + defaultAheadMs;
 
       for (const [accountId, events] of eventsMap.entries()) {
         const accountColors = calendarColorMap.get(accountId);

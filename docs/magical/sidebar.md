@@ -92,11 +92,13 @@ to the sidebar. In Year and Schedule the sidebar still reads the month its own g
 that is what it draws.
 
 The serialised range is what reaches the pane. `SidebarManager` starts at 30 days back and 90 days
-ahead of today, and widens it to any month the sidebar moves to. An event outside it can be in the
-cache and still not appear.
+ahead of today, and a view change replaces it with the month on screen, or with the range Google has
+loaded in Schedule. It does not widen and keep: a window that once reached 2028 would otherwise keep
+reaching it for the rest of the session, serialising years of events for a pane showing one month.
+An event outside the range can be in the cache and still not appear.
 
-Widening one range without the other is how an agenda goes empty with its events already cached. A
-view change has to widen the serialised range and read the fetch range.
+Replacing the serialised range without reading the new one is how an agenda goes empty with its
+events already cached. A view change has to set the serialised range and read the fetch range.
 
 ### Paging
 

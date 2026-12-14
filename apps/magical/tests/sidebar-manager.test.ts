@@ -276,6 +276,56 @@ describe('SidebarManager', () => {
     expect(payload.events.map((e) => e.summary)).toContain('July standup');
   });
 
+  it('does not carry a month left behind into the next window', () => {
+    // The window is the month on screen. It used to widen and never narrow, so stepping to 2028
+    // and back to today kept serialising 2028 for the rest of the session.
+    const farAhead = {
+      id: 'far',
+      summary: 'Far ahead standup',
+      startTime: new Date('2028-07-06T09:00:00Z'),
+      endTime: new Date('2028-07-06T09:30:00Z'),
+      isAllDay: false,
+      calendarIds: ['person@example.com'],
+      attendees: [],
+      eventType: 0,
+      webUrl: null,
+      created: null,
+      updated: null,
+      myResponseStatus: 0,
+      reminders: 'unknown',
+    };
+    const manager = new SidebarManager(
+      () => mockMainWindow,
+      () => mockAccountsManager,
+      settingsStore,
+      noAccountsFallback,
+      () =>
+        ({
+          ensureRange: vi.fn().mockResolvedValue(undefined),
+          getCachedEvents: () => new Map([['acc_personal', [farAhead]]]),
+        }) as unknown as CalendarService,
+    );
+    manager.attach(mockMainWindow);
+    manager.updateAccounts([
+      {
+        id: 'acc_personal',
+        name: 'Personal',
+        email: 'person@example.com',
+        color: '#4285f4',
+        calendarIds: ['person@example.com'],
+        partition: 'persist:test',
+      },
+    ] as never);
+
+    manager.setTimeframe('month', '2028-07-01');
+    manager.setTimeframe('month', '2026-12-01');
+
+    const payload = JSON.parse(sidebarUpdateData.mock.calls.at(-1)![0]) as {
+      events: { summary: string }[];
+    };
+    expect(payload.events.map((e) => e.summary)).not.toContain('Far ahead standup');
+  });
+
   it('draws the first frame from the weekday Google last reported for the account', () => {
     mockLoadSettings.mockReturnValue({
       sidebarVisible: true,
