@@ -47,7 +47,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@playwright/test": "^1.65.2",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "@types/ws": "^8.18.2",
     "electron": "^45.7.0",
