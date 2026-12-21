@@ -31,7 +31,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
-    "electron": "^45.7.0",
+    "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
     "node-addon-api": "^8.9.2",
     "node-gyp": "^13.2.0",
