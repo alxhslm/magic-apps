@@ -50,7 +50,7 @@ public struct EventCardView: View {
     public let date: Date?
     public let height: CGFloat
     public let onSelect: () -> Void
-    public let onJoinCall: ((String, String, String) -> Void)?
+    public let onJoinCall: ((String, String) -> Void)?
     public let onOpenUrl: ((String, String) -> Void)?
     public let onRsvp: ((String) -> Void)?
     public let onDelete: ((TrayEvent) -> Void)?
@@ -62,7 +62,7 @@ public struct EventCardView: View {
     public init(
         event: TrayEvent,
         onSelect: @escaping () -> Void,
-        onJoinCall: ((String, String, String) -> Void)? = nil,
+        onJoinCall: ((String, String) -> Void)? = nil,
         onOpenUrl: ((String, String) -> Void)? = nil,
         onRsvp: ((String) -> Void)? = nil,
         onDelete: ((TrayEvent) -> Void)? = nil,
@@ -188,7 +188,6 @@ public struct EventCardView: View {
                     url: conferenceUrl,
                     serviceName: event.conferenceServiceName,
                     accountId: event.accountId,
-                    eventId: event.id,
                     iconSize: 10,
                     textSize: event.conferenceServiceName != nil ? 10 : nil,
                     onJoinCall: onJoinCall
@@ -225,7 +224,6 @@ public struct EventCardView: View {
                     url: conferenceUrl,
                     serviceName: event.conferenceServiceName,
                     accountId: event.accountId,
-                    eventId: event.id,
                     iconSize: style == .grid ? 8 : 8.5,
                     onJoinCall: onJoinCall
                 )
@@ -360,7 +358,6 @@ public struct EventCardView: View {
                     url: conferenceUrl,
                     serviceName: event.conferenceServiceName,
                     accountId: event.accountId,
-                    eventId: event.id,
                     iconSize: 8.5,
                     onJoinCall: onJoinCall
                 )
@@ -587,10 +584,9 @@ struct EventConferenceButton: View {
     let url: String
     let serviceName: String?
     let accountId: String
-    let eventId: String
     let iconSize: CGFloat
     var textSize: CGFloat?
-    var onJoinCall: ((String, String, String) -> Void)?
+    var onJoinCall: ((String, String) -> Void)?
 
     @State private var isHovering = false
 
@@ -604,7 +600,7 @@ struct EventConferenceButton: View {
     var body: some View {
         Button {
             if let onJoinCall {
-                onJoinCall(url, accountId, eventId)
+                onJoinCall(url, accountId)
             } else if let parsed = URL(string: url) {
                 NSWorkspace.shared.open(parsed)
             }

@@ -1785,9 +1785,7 @@ export class CalendarService {
   }): void {
     switch (action.action) {
       case 'join':
-        if (action.conferenceUrl) {
-          void this.joinCall(action.conferenceUrl, action.accountId, action.eventId);
-        }
+        if (action.conferenceUrl) void this.joinCall(action.conferenceUrl, action.accountId);
         break;
 
       case 'snooze':
@@ -2065,18 +2063,16 @@ export class CalendarService {
    * user who turned the preference on is saying something different from a user who never
    * installed Zoom.
    */
-  public async joinCall(conferenceUrl: string, accountId: string, eventId = ''): Promise<void> {
+  public async joinCall(conferenceUrl: string, accountId: string): Promise<void> {
     // The account decides which Google session the call joins as, and the browser profile
     // falls back to whichever window is open, so a join without one is refused.
     const account = this.getAccounts().find((a) => a.id === accountId);
     if (!account) {
-      log.warn(
-        `Cannot join event ${eventId || 'unknown'} on account ${accountId || 'none'}: no such account`,
-      );
+      log.warn(`Cannot join on account ${accountId || 'none'}: no such account`);
       this.reportJoinFailure();
       return;
     }
-    log.info(`Joining event ${eventId || 'unknown'} on account ${account.id}`);
+    log.info(`Joining on account ${account.id}`);
     await this.openExternalUrl(conferenceUrl, account);
   }
 

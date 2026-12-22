@@ -285,15 +285,12 @@ export class MenuBarManager {
       case 'tray.joinCall': {
         const url = typeof params.url === 'string' ? params.url : '';
         const accountId = typeof params.accountId === 'string' ? params.accountId : '';
-        const eventId = typeof params.eventId === 'string' ? params.eventId : '';
         const service = this.getCalendarService();
         if (url && service) {
-          // The scheme and the ids, never the URL: a meeting link is a credential to anyone
-          // holding it, and this file is written to disk.
-          log.info(
-            `Joining a call via ${url.split(':')[0]}: event=${eventId || 'none'} account=${accountId || 'none'}`,
-          );
-          void service.joinCall(url, accountId, eventId);
+          // The scheme and the account, never the URL: a meeting link is a credential to
+          // anyone holding it, and this file is written to disk.
+          log.info(`Joining a call via ${url.split(':')[0]}: account=${accountId || 'none'}`);
+          void service.joinCall(url, accountId);
         }
         return true;
       }

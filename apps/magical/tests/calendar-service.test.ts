@@ -187,7 +187,7 @@ describe('joinCall', () => {
 
   it('hands the call to the shared opener with the account the id names', async () => {
     const url = 'https://zoom.us/j/1234567890';
-    await makeService().joinCall(url, 'account_work', 'event_123');
+    await makeService().joinCall(url, 'account_work');
     expect(openExternalUrl).toHaveBeenCalledWith(url, accounts[0]);
   });
 
@@ -197,7 +197,7 @@ describe('joinCall', () => {
     const { dialog } = await import('electron');
     const url = 'https://meet.google.com/abc-defg-hij';
 
-    await makeService().joinCall(url, 'account_gone', 'event_123');
+    await makeService().joinCall(url, 'account_gone');
 
     expect(openExternalUrl).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(dialog.showMessageBox).toHaveBeenCalled());
@@ -208,7 +208,7 @@ describe('joinCall', () => {
   it('refuses a join that arrived with no account at all', async () => {
     const { dialog } = await import('electron');
 
-    await makeService().joinCall('https://meet.google.com/abc-defg-hij', '', '');
+    await makeService().joinCall('https://meet.google.com/abc-defg-hij', '');
 
     expect(openExternalUrl).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(dialog.showMessageBox).toHaveBeenCalled());

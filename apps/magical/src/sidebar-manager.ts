@@ -430,16 +430,16 @@ export class SidebarManager {
       case 'sidebarJoinCall': {
         // Through the service, so the call is opened the way every other Join is: native client
         // where there is one, and the account's own browser profile otherwise. The view sends the
-        // account and the event with the URL, since it knows which event the Join belongs to.
-        const [accountId, eventId, url] = splitJoinValue(value);
+        // account with the URL, since it knows which event the Join belongs to.
+        const [accountId, url] = splitJoinValue(value);
         if (url && /^https?:\/\//i.test(url)) {
-          void this.getCalendarService?.()?.joinCall(url, accountId ?? '', eventId);
+          void this.getCalendarService?.()?.joinCall(url, accountId ?? '');
         }
         break;
       }
 
       case 'sidebarOpenUrl': {
-        const [accountId, url] = splitOpenUrlValue(value);
+        const [accountId, url] = splitJoinValue(value);
         if (url && /^https?:\/\//i.test(url)) {
           void this.getCalendarService?.()?.openExternalLink(url, accountId);
         }
@@ -733,25 +733,8 @@ export class SidebarManager {
   }
 }
 
-/** `accountId|eventId|url`, as the sidebar sends a join. The URL is last because it can hold `|`. */
-function splitJoinValue(
-  value: string | undefined,
-): [string | undefined, string | undefined, string | undefined] {
-  if (!value) return [undefined, undefined, undefined];
-  const accountEnd = value.indexOf('|');
-  if (accountEnd === -1) return [undefined, undefined, value];
-  const eventEnd = value.indexOf('|', accountEnd + 1);
-  if (eventEnd === -1)
-    return [value.slice(0, accountEnd) || undefined, undefined, value.slice(accountEnd + 1)];
-  return [
-    value.slice(0, accountEnd) || undefined,
-    value.slice(accountEnd + 1, eventEnd) || undefined,
-    value.slice(eventEnd + 1),
-  ];
-}
-
-/** `accountId|url`, as the sidebar sends a link to open. */
-function splitOpenUrlValue(value: string | undefined): [string | undefined, string | undefined] {
+/** `accountId|url`, as the sidebar sends it. */
+function splitJoinValue(value: string | undefined): [string | undefined, string | undefined] {
   if (!value) return [undefined, undefined];
   const separator = value.indexOf('|');
   if (separator === -1) return [undefined, value];

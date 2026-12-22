@@ -93,32 +93,17 @@ struct MenuBarControllerTests {
         #expect(params["eventId"] as? String == "evt_focus")
     }
 
-    @Test func joinCallSendsUrlAccountAndEvent() throws {
+    @Test func joinCallSendsJoinCallWithUrlAndAccount() throws {
         let (controller, getLastEvent) = makeTestSetup()
         let popoverView = controller.makePopoverView()
 
-        popoverView.onJoinCall("https://meet.google.com/abc-defg-hij", "acc_work", "evt_meet")
+        popoverView.onJoinCall("https://meet.google.com/abc-defg-hij", "acc_work")
 
         let eventSent = try #require(getLastEvent())
         #expect(eventSent.method == "tray.joinCall")
         let params = try #require(eventSent.params?.dict)
         #expect(params["url"] as? String == "https://meet.google.com/abc-defg-hij")
         #expect(params["accountId"] as? String == "acc_work")
-        #expect(params["eventId"] as? String == "evt_meet")
-    }
-
-    @Test func joinCallSendsTheIdsEvenWhenTheEventHasNone() throws {
-        let (controller, getLastEvent) = makeTestSetup()
-        let popoverView = controller.makePopoverView()
-
-        popoverView.onJoinCall("https://zoom.us/j/123456789", "", "")
-
-        // Sending the keys as empty strings lets the main process tell this from an id that
-        // no longer resolves.
-        let eventSent = try #require(getLastEvent())
-        let params = try #require(eventSent.params?.dict)
-        #expect(params["accountId"] as? String == "")
-        #expect(params["eventId"] as? String == "")
     }
 
     @Test func otherPopoverClosuresSendExpectedMethods() throws {

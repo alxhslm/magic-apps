@@ -340,7 +340,6 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
             join.target = StatusItemTarget.shared
             StatusItemTarget.shared.pendingJoinUrl = url
             StatusItemTarget.shared.pendingJoinAccountId = next.event.accountId
-            StatusItemTarget.shared.pendingJoinEventId = next.event.id
             menu.addItem(join)
 
             let when = NSMenuItem(
@@ -445,13 +444,8 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
                 self?.dismissPopover()
                 self?.send(method: "tray.quit")
             },
-            onJoinCall: { [weak self] url, accountId, eventId in
-                // The event id names the meeting in the log line if the main process refuses the join.
-                self?.send(method: "tray.joinCall", params: [
-                    "url": url,
-                    "accountId": accountId,
-                    "eventId": eventId,
-                ])
+            onJoinCall: { [weak self] url, accountId in
+                self?.send(method: "tray.joinCall", params: ["url": url, "accountId": accountId])
             },
             onOpenUrl: { [weak self] url, accountId in
                 self?.send(method: "tray.openUrl", params: ["url": url, "accountId": accountId])
@@ -588,7 +582,6 @@ private final class StatusItemTarget: NSObject {
     /// The conference link the menu's Join item opens, set as that menu is built.
     var pendingJoinUrl: String?
     var pendingJoinAccountId: String?
-    var pendingJoinEventId: String?
 
     @objc func handleClick() {
         let isSecondary = NSApp.currentEvent.map { event in
@@ -614,7 +607,6 @@ private final class StatusItemTarget: NSObject {
         controller?.send(method: "tray.joinCall", params: [
             "url": url,
             "accountId": pendingJoinAccountId ?? "",
-            "eventId": pendingJoinEventId ?? "",
         ])
     }
 

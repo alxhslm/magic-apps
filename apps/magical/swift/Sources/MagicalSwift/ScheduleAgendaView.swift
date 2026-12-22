@@ -7,7 +7,7 @@ public struct ScheduleAgendaView: View {
     /// Changes on every scroll request, so asking for the same date twice still scrolls.
     public let scrollRequestToken: Int
     public let onSelectEvent: (TrayEvent) -> Void
-    public let onJoinCall: (String, String, String) -> Void
+    public let onJoinCall: (String, String) -> Void
     public let onOpenUrl: ((String, String) -> Void)?
     public let onRsvp: (TrayEvent, String) -> Void
     public let onDeleteEvent: ((TrayEvent) -> Void)?
@@ -63,7 +63,7 @@ public struct ScheduleAgendaView: View {
         requestedScrollDate: Date? = nil,
         scrollRequestToken: Int = 0,
         onSelectEvent: @escaping (TrayEvent) -> Void,
-        onJoinCall: @escaping (String, String, String) -> Void,
+        onJoinCall: @escaping (String, String) -> Void,
         onOpenUrl: ((String, String) -> Void)? = nil,
         onRsvp: @escaping (TrayEvent, String) -> Void,
         onDeleteEvent: ((TrayEvent) -> Void)? = nil,

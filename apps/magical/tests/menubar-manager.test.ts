@@ -535,13 +535,11 @@ describe('MenuBarManager', () => {
     manager.handleEvent('tray.joinCall', {
       url: 'https://zoom.us/j/123456789',
       accountId: 'acc_work',
-      eventId: 'evt_meet',
     });
 
     expect(mockCalendarService.joinCall).toHaveBeenCalledWith(
       'https://zoom.us/j/123456789',
       'acc_work',
-      'evt_meet',
     );
     expect(mockShellOpenExternal).not.toHaveBeenCalled();
   });
@@ -553,13 +551,11 @@ describe('MenuBarManager', () => {
     manager.handleEvent('tray.joinCall', {
       url: 'https://meet.google.com/abc-defg-hij',
       accountId: '',
-      eventId: 'evt_meet',
     });
 
     expect(mockCalendarService.joinCall).toHaveBeenCalledWith(
       'https://meet.google.com/abc-defg-hij',
       '',
-      'evt_meet',
     );
     expect(mockShellOpenExternal).not.toHaveBeenCalled();
   });
