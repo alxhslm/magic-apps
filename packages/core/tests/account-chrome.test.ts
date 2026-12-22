@@ -3,13 +3,7 @@ import type { BaseWindow, WebContents, WebContentsView, WebFrameMain } from 'ele
 import { AccountChrome } from '../src/account-chrome.js';
 import type { UiTranslator } from '../src/ui-strings.js';
 
-/**
- * The rules both apps share around an account view: which account a launch opens on, the
- * offline page and its retry, the subframe walk, and learning the signed-in address.
- *
- * Everything is asserted against stand-ins: a view costs a renderer process, and none of
- * these rules need a page.
- */
+/** The shared account-chrome rules, against stand-in views and stores. */
 
 const ACCOUNT_A = 'account_a';
 const ACCOUNT_B = 'account_b';

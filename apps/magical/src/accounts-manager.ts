@@ -143,7 +143,7 @@ export class AccountsManager {
   private accounts: CalendarAccount[];
   private activeAccountId: string;
   private readonly pool: RendererPool<CalendarAccount, WebContentsView>;
-  /** What both apps share around an account view: offline page, subframes, email, launch. */
+  /** The shared chrome around each account view. */
   private readonly chrome: AccountChrome<CalendarAccount>;
   /** The key from the last `insertCSS` per view, so re-injecting replaces
    *  rather than stacks. */
@@ -591,7 +591,7 @@ export class AccountsManager {
     return view;
   }
 
-  /** Reloads what the network took out, once it is back, for the account on screen. */
+  /** Reloads the active account's failed URL when the network returns. */
   public handleNetworkStatusChange(isOnline: boolean): void {
     this.chrome.handleNetworkStatusChange(isOnline);
   }

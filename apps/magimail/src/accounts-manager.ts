@@ -302,7 +302,7 @@ export class AccountsManager {
   /** Actions queued while an active editor or compose window is busy. */
   private mailActionQueue: Map<string, QueuedMailAction> = new Map();
   private mailActionTimer: ReturnType<typeof setInterval> | null = null;
-  /** What both apps share around an account view: offline page, subframes, email, launch. */
+  /** The shared chrome around each account view. */
   private readonly chrome: AccountChrome<AccountConfig>;
   public onAccountsChanged?: () => void;
   public onGmailSignIn?: (accountId: string) => void;
@@ -1899,7 +1899,7 @@ export class AccountsManager {
     this.onUnreadChanged?.(focused, total);
   }
 
-  /** Reloads what the network took out, once it is back, for the account on screen. */
+  /** Reloads the active account's failed URL when the network returns. */
   public handleNetworkStatusChange(isOnline: boolean): void {
     this.chrome.handleNetworkStatusChange(isOnline);
   }
