@@ -67,15 +67,10 @@ The direct write changes the server, but Gmail's own client never hears about it
 page has fetched the new state. When the account already has a view open, the driver presses Gmail's
 toolbar refresh control (`div[act="20"]`) so the list re-renders without a reload. With no view there
 is nothing to refresh: a sleeping account has released its renderer, so whatever wakes it fetches the
-server's state. A hidden view takes the same path, because it is the same renderer holding the same
-list.
+server's state.
 
-Gmail offers no such control while a route changes or a dialog is up, so the press is retried for
-about a second and then the view's current URL is reloaded. The reload does not touch Gmail's DOM,
-which is why it is the fallback, and it is skipped while the page is holding work it would destroy:
-an open draft or reply, a text field with text in it, settings, or a modal. A row that outlives the
-action costs less than a lost draft. The driver logs `press`, `reload`, `held` or `none`, because a
-successful press used to leave no trace at all.
+When no control appears, the press is retried and then the view reloads, unless the page holds a
+draft it would destroy.
 
 `gmail-sync-state.ts` records the headers Gmail's own `/sync/` request carried. It watches
 `session.webRequest.onBeforeSendHeaders`, not the request body, because `X-Framework-Xsrf-Token` rides
