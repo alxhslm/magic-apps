@@ -98,6 +98,14 @@ describe('routeIncomingLink', () => {
     expect(await route('magical://date?at=2026-09-15')).toBe(false);
   });
 
+  it('claims a widget join link that names an event', async () => {
+    expect(await route('magical://join?account=account_work&event=evt_meet')).toBe(true);
+  });
+
+  it('leaves a join link with no event to the fallback', async () => {
+    expect(await route('magical://join?account=account_work')).toBe(false);
+  });
+
   it('does not claim a route this build does not serve', async () => {
     // `false` is what stops the window coming forward for a link that is about to be dropped.
     expect(await route('magical://settings')).toBe(false);

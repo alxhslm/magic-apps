@@ -1025,6 +1025,14 @@ export async function routeIncomingLink(url: string, parsed: URL): Promise<boole
     return true;
   }
 
+  if (parsed.hostname === 'join') {
+    const accountId = parsed.searchParams.get('account') || '';
+    const eventId = parsed.searchParams.get('event') || '';
+    if (!eventId) return false;
+    handleJoinEvent(accountId, eventId);
+    return true;
+  }
+
   if (parsed.hostname === 'create') {
     const templateUrl = eventTemplateUrl(parsed);
     const title = parsed.searchParams.get('text') || undefined;
@@ -1112,6 +1120,43 @@ export async function routeIncomingLink(url: string, parsed: URL): Promise<boole
   return true;
 }
 
+/**
+ * The account a named link or action resolves to.
+ *
+ * An id or address that names no configured account resolves to nothing: substituting the
+ * active account would act in an account the caller did not name. An action that named no
+ * account at all still falls back to the active one.
+ */
+function resolveTargetAccount(
+  manager: AccountsManager,
+  targetAccountId?: string,
+): CalendarAccount | undefined {
+  if (!targetAccountId) return manager.getActiveAccount();
+  const account = findAccountByIdOrEmail(manager.getAccounts(), targetAccountId);
+  if (!account) log.warn(`Named account ${targetAccountId} is not configured`);
+  return account;
+}
+
+/**
+ * Joins the call on a cached event, from a widget's `magical://join` link.
+ *
+ * Through `CalendarService.joinCall` so the account's browser profile, the native client and
+ * the refusal behave as they do from the tray. The widget cannot reach this path itself,
+ * which is why its Join is a link into the app rather than a raw meeting URL.
+ */
+function handleJoinEvent(accountId: string, eventId: string): void {
+  const event = calendarService
+    ?.getCachedEvents()
+    .get(accountId)
+    ?.find((e) => e.id === eventId);
+  const url = event?.conferenceUrl;
+  if (!url) {
+    log.warn(`No cached call to join on account ${accountId || 'none'}`);
+    return;
+  }
+  void calendarService?.joinCall(url, accountId);
+}
+
 async function handleNewEvent(
   targetAccountId?: string,
   external = false,
@@ -1128,10 +1173,15 @@ async function handleNewEvent(
     ? uiString('dialog.eventAccount.templateDetail', { title: eventTitle })
     : undefined;
 
+  const named = targetAccountId
+    ? findAccountByIdOrEmail(manager.getAccounts(), targetAccountId)
+    : undefined;
+  if (targetAccountId && !named) {
+    log.warn(`Named account ${targetAccountId} is not configured`);
+    return;
+  }
   const account =
-    (targetAccountId
-      ? findAccountByIdOrEmail(manager.getAccounts(), targetAccountId)
-      : undefined) ??
+    named ??
     (await chooseEventAccount(manager, {
       parentWindow: mainWindow,
       fromMainWindow: !external,
@@ -1189,10 +1239,7 @@ function handleTasks(targetAccountId?: string): void {
   const manager = accounts;
   if (!manager) return;
 
-  const account =
-    (targetAccountId
-      ? findAccountByIdOrEmail(manager.getAccounts(), targetAccountId)
-      : undefined) ?? manager.getActiveAccount();
+  const account = resolveTargetAccount(manager, targetAccountId);
   if (!account) return;
 
   if (mainWindow) {
@@ -1210,12 +1257,12 @@ function handleOpen(targetAccountId?: string): void {
   const manager = accounts;
   if (!manager) return;
 
-  const account =
-    (targetAccountId
-      ? findAccountByIdOrEmail(manager.getAccounts(), targetAccountId)
-      : undefined) ?? manager.getActiveAccount();
-  if (account && account.id !== manager.getActiveAccountId()) {
-    manager.switchAccount(account.id);
+  const named = targetAccountId
+    ? findAccountByIdOrEmail(manager.getAccounts(), targetAccountId)
+    : undefined;
+  if (targetAccountId && !named) log.warn(`Named account ${targetAccountId} is not configured`);
+  if (named && named.id !== manager.getActiveAccountId()) {
+    manager.switchAccount(named.id);
     pushToolbarAccounts();
     applyMenu();
   }
@@ -1233,10 +1280,7 @@ function handleNavigate(targetUrl: string, targetAccountId?: string): void {
   const manager = accounts;
   if (!manager) return;
 
-  const account =
-    (targetAccountId
-      ? findAccountByIdOrEmail(manager.getAccounts(), targetAccountId)
-      : undefined) ?? manager.getActiveAccount();
+  const account = resolveTargetAccount(manager, targetAccountId);
   if (!account) return;
 
   if (mainWindow) {
@@ -1263,9 +1307,7 @@ async function handleNewTask(targetAccountId?: string): Promise<void> {
   const manager = accounts;
   if (!manager) return;
 
-  const account = targetAccountId
-    ? findAccountByIdOrEmail(manager.getAccounts(), targetAccountId)
-    : manager.getActiveAccount();
+  const account = resolveTargetAccount(manager, targetAccountId);
   if (!account) return;
 
   if (account.id !== manager.getActiveAccountId()) {
@@ -1563,10 +1605,9 @@ function handleSearch(query?: string, accountId?: string): void {
   if (!manager) return;
 
   if (accountId) {
-    const target = findAccountByIdOrEmail(manager.getAccounts(), accountId);
-    if (target && target.id !== manager.getActiveAccountId()) {
-      manager.switchAccount(target.id);
-    }
+    const target = resolveTargetAccount(manager, accountId);
+    if (!target) return;
+    if (target.id !== manager.getActiveAccountId()) manager.switchAccount(target.id);
   }
 
   if (mainWindow) {

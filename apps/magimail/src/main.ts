@@ -735,9 +735,11 @@ async function handleCalendarSourceNavigation({
   let accountId: string | undefined;
   if (targetAccountId) {
     const acc = findAccountByIdOrEmail(accountsManager.getAccounts(), targetAccountId);
-    if (acc) {
-      accountId = acc.id;
+    if (!acc) {
+      log.warn(`Named account ${targetAccountId} is not configured; calendar source link dropped`);
+      return;
     }
+    accountId = acc.id;
   }
   if (!accountId) {
     const accounts = accountsManager.getAccounts();

@@ -310,6 +310,19 @@ describe('openDeepLink', () => {
     expect(reveal).not.toHaveBeenCalled();
   });
 
+  it('refuses a link naming an account that is not configured instead of using another', async () => {
+    const { dialog } = await import('electron');
+    vi.mocked(dialog.showMessageBox).mockClear();
+    const { service, navigate, reveal } = serviceWithReveal('revealed');
+    const eid = Buffer.from('event123 calendar@example.com', 'utf8').toString('base64url');
+
+    expect(service.openDeepLink(`magical://event?account=account_gone&eid=${eid}`)).toBe(false);
+
+    expect(navigate).not.toHaveBeenCalled();
+    expect(reveal).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(dialog.showMessageBox).toHaveBeenCalled());
+  });
+
   it('shows a dialog for an outside link that named an event it could not open', async () => {
     const { dialog } = await import('electron');
     vi.mocked(dialog.showMessageBox).mockClear();

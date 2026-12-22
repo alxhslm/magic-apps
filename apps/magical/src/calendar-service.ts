@@ -2118,11 +2118,20 @@ export class CalendarService {
     const active = this.getAccounts().find((a) => a.id === this.activeAccountId);
     // An `eid` names the calendar's owner, so a link carrying no account still belongs to
     // one, and a `ctok` picks between accounts that hold it. Without either a
-    // `googlecalendar://` link lands on whichever account is active.
+    // `googlecalendar://` link lands on whichever account is active. A link that names an
+    // account is held to it: falling through would act in an account it did not name.
+    const named = target.accountId
+      ? findAccountByIdOrEmail(this.getAccounts(), target.accountId)
+      : undefined;
+    if (target.accountId && !named) {
+      log.warn(`Deep link names account ${target.accountId}, which is not configured`);
+      this.reportLinkFailure(rawUrl, target.eid);
+      return false;
+    }
     const owner = target.eid
       ? accountForEid(target.eid, this.getAccounts(), this.activeAccountId, target.ctok)
       : undefined;
-    const account = findAccountByIdOrEmail(this.getAccounts(), target.accountId) ?? owner ?? active;
+    const account = named ?? owner ?? active;
     if (!account) {
       // No account to resolve against, which is a setup state; the link still named an event
       // and saying so is more use than calling it a link that names nothing.

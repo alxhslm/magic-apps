@@ -1260,6 +1260,10 @@ export class AccountsManager {
       return;
     }
     const targetAccount = findAccountByIdOrEmail(this.accounts, accountId);
+    if (accountId && !targetAccount) {
+      log.warn(`Named account ${accountId} is not configured; navigation dropped`);
+      return;
+    }
     const target = targetAccount ? targetAccount.id : this.activeAccountId;
     this.switchAccount(target);
 
@@ -2157,6 +2161,23 @@ export class AccountsManager {
     }
   }
 
+  /**
+   * The account an action naming an account resolves to.
+   *
+   * A named id or address that matches no configured account resolves to nothing rather than
+   * the active account: falling back would act in an account the caller never named. An
+   * action that named no account at all still uses the active one.
+   */
+  private resolveActionAccountId(targetAccountId?: string): string | undefined {
+    if (!targetAccountId) return this.activeAccountId;
+    const account = findAccountByIdOrEmail(this.accounts, targetAccountId);
+    if (!account) {
+      log.warn(`Named account ${targetAccountId} is not configured; action dropped`);
+      return undefined;
+    }
+    return account.id;
+  }
+
   public async triggerMailAction(
     action:
       | 'archive'
@@ -2169,7 +2190,8 @@ export class AccountsManager {
       | 'forward',
     targetAccountId?: string,
   ): Promise<boolean> {
-    const accountId = targetAccountId || this.activeAccountId;
+    const accountId = this.resolveActionAccountId(targetAccountId);
+    if (!accountId) return false;
 
     // One lookup drives all of these. The map resolves each action through the
     // band it belongs to: a strong hook where Gmail left one (`act`, `gh`,
@@ -3080,10 +3102,11 @@ export class AccountsManager {
     accountId: string | undefined,
     sourceUrl: string,
   ): Promise<boolean> {
-    const targetAccount = findAccountByIdOrEmail(this.accounts, accountId);
-    const target = targetAccount ? targetAccount.id : this.activeAccountId;
-    const account = this.accounts.find((a) => a.id === target) || this.getActiveAccount();
+    const targetAccountId = this.resolveActionAccountId(accountId);
+    if (!targetAccountId) return false;
+    const account = this.accounts.find((a) => a.id === targetAccountId);
     if (!account) return false;
+    const target = account.id;
 
     log.info(`Resolving calendar event source for ${target}:`, redactUrl(sourceUrl));
 
@@ -3520,7 +3543,8 @@ export class AccountsManager {
   }
 
   public async getAuthenticPrintUrl(accountId?: string): Promise<string | null> {
-    const targetAccountId = accountId || this.activeAccountId;
+    const targetAccountId = this.resolveActionAccountId(accountId);
+    if (!targetAccountId) return null;
     const view = this.pool.view(targetAccountId);
     if (!viewIsAlive(view)) return null;
 
@@ -3629,8 +3653,9 @@ export class AccountsManager {
     printUrl: string,
     accountId?: string,
   ): Promise<BrowserWindow | null> {
-    const targetAccountId = accountId || this.activeAccountId;
-    const account = this.accounts.find((a) => a.id === targetAccountId) || this.getActiveAccount();
+    const targetAccountId = this.resolveActionAccountId(accountId);
+    if (!targetAccountId) return null;
+    const account = this.accounts.find((a) => a.id === targetAccountId);
     if (!account) return null;
 
     const printWin = new BrowserWindow({
