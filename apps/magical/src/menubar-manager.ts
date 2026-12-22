@@ -4,7 +4,8 @@ import { createLogger } from '@magic-apps/core/logger';
 import type { CalendarAccount } from './accounts.js';
 import type { AccountsManager } from './accounts-manager.js';
 import type { SourceHealth } from './calendar-poller.js';
-import type { CalendarService, NormalizedCalendarEvent } from './calendar-service.js';
+import type { EventsByAccount } from './calendar-cache.js';
+import type { CalendarService } from './calendar-service.js';
 import { buildEventLink, extractEid } from './event-links.js';
 import type { RsvpResponse } from './invite-watcher.js';
 import type { CalendarRef, MagicalSettings } from './settings-store.js';
@@ -34,7 +35,7 @@ export interface MenuBarWidgetCache {
 export class MenuBarManager {
   private trayCreated = false;
   private cachedAccounts: CalendarAccount[] = [];
-  private cachedEvents = new Map<string, NormalizedCalendarEvent[]>();
+  private cachedEvents: EventsByAccount = new Map();
   private health = new Map<string, SourceHealth>();
   /** When each source last read successfully, for the popover's "last synced" line. */
   private lastSyncedAt = new Map<string, number>();
@@ -112,7 +113,7 @@ export class MenuBarManager {
     this.pushUpdate();
   }
 
-  public updateEvents(eventsByAccount: Map<string, NormalizedCalendarEvent[]>): void {
+  public updateEvents(eventsByAccount: EventsByAccount): void {
     this.cachedEvents = eventsByAccount;
     this.pushUpdate();
   }
@@ -318,7 +319,7 @@ export class MenuBarManager {
         const accountId = typeof params.accountId === 'string' ? params.accountId : '';
         const eventId = typeof params.eventId === 'string' ? params.eventId : '';
         const service = this.getCalendarService();
-        const event = (this.cachedEvents.get(accountId) ?? []).find((e) => e.id === eventId);
+        const event = service?.findEvent(accountId, eventId);
 
         if (service && event) {
           log.info(`Revealing ${eventId} in ${accountId}`);
@@ -345,7 +346,8 @@ export class MenuBarManager {
       case 'tray.popOutEvent': {
         const accountId = typeof params.accountId === 'string' ? params.accountId : '';
         const eventId = typeof params.eventId === 'string' ? params.eventId : '';
-        const event = (this.cachedEvents.get(accountId) ?? []).find((e) => e.id === eventId);
+        const service = this.getCalendarService();
+        const event = service?.findEvent(accountId, eventId);
         if (accountId && event) {
           log.info(`Popping ${eventId} out from ${accountId}`);
           this.getAccountsManager()?.editEventInWindow(

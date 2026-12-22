@@ -11,7 +11,7 @@ import {
 } from '@magic-apps/core';
 import { prepareNotifications } from '@magic-apps/core/notifications';
 
-import { CalendarCache, type TimeRange } from './calendar-cache.js';
+import { CalendarCache, type EventsByAccount, type TimeRange } from './calendar-cache.js';
 import { CalendarPoller, classifyFailure, type SourceHealth } from './calendar-poller.js';
 import { TasksPoller } from './tasks-poller.js';
 import { EVENT_TYPE, type NormalizedCalendarEvent } from './calendar-decoder.js';
@@ -43,6 +43,7 @@ import {
   DEEP_LINK_FAILURE_KEYS,
   decodeEid,
   eventEid,
+  extractEid,
   isWellFormedEid,
   parseEventLink,
   resolveToCalendarUrl,
@@ -228,10 +229,31 @@ export class CalendarService {
   private hintTimer: ReturnType<typeof setTimeout> | null = null;
   private lastHintPollAt = 0;
   private needsFollowUpPoll = false;
-  public onEventsUpdated?: (events: Map<string, NormalizedCalendarEvent[]>) => void;
+  public onEventsUpdated?: (events: EventsByAccount) => void;
 
-  public getCachedEvents(): Map<string, NormalizedCalendarEvent[]> {
-    return this.cache.getEvents();
+  /** All cached events by account, as a snapshot callers cannot mutate. */
+  public getEvents(): EventsByAccount {
+    return this.cache.snapshot();
+  }
+
+  public getEventsFor(accountId: string): readonly NormalizedCalendarEvent[] {
+    return [...this.cache.eventsFor(accountId)];
+  }
+
+  public findEvent(accountId: string, eventId: string): NormalizedCalendarEvent | undefined {
+    return this.cache.findEvent(accountId, eventId);
+  }
+
+  public findEventByEid(accountId: string, eid: string): NormalizedCalendarEvent | undefined {
+    const linkedId = decodeEid(eid)?.eventId;
+    return this.cache
+      .eventsFor(accountId)
+      .find(
+        (event) =>
+          eventEid(event) === eid ||
+          extractEid(event) === eid ||
+          (linkedId !== undefined && event.id === linkedId),
+      );
   }
 
   /**
@@ -248,7 +270,7 @@ export class CalendarService {
     eventId: string,
     response: RsvpResponse,
   ): Promise<void> {
-    const event = this.cache.findEvent(accountId, eventId);
+    const event = this.findEvent(accountId, eventId);
     if (!event) {
       log.warn(`nothing cached as ${eventId} on ${accountId}; cannot answer it`);
       return;
@@ -259,7 +281,7 @@ export class CalendarService {
   }
 
   public async deleteEvent(accountId: string, eventId: string): Promise<boolean> {
-    const event = this.cache.findEvent(accountId, eventId);
+    const event = this.findEvent(accountId, eventId);
     if (!event) return false;
 
     const eid = eventEid(event);
@@ -273,7 +295,7 @@ export class CalendarService {
 
     // Optimistically remove from the cache so the popover immediately updates
     this.cache.removeEvent(accountId, eventId);
-    this.onEventsUpdated?.(this.getCachedEvents());
+    this.onEventsUpdated?.(this.getEvents());
 
     const outcome = await this.performDelete(
       accountId,
@@ -322,7 +344,7 @@ export class CalendarService {
     eventId: string,
     completed: boolean,
   ): Promise<boolean> {
-    const event = this.cache.findEvent(accountId, eventId);
+    const event = this.findEvent(accountId, eventId);
     if (!event) {
       log.warn(`nothing cached as ${eventId} on ${accountId}; cannot change it`);
       return false;
@@ -367,7 +389,7 @@ export class CalendarService {
     log.info(`marked task ${eventId} ${completed ? 'complete' : 'open'} in background`);
     this.cache.applyLocalCompletion(accountId, event, completed);
     this.cache.persistEventCache();
-    this.onEventsUpdated?.(this.cache.getEvents());
+    this.onEventsUpdated?.(this.getEvents());
     void this.pollNow();
     return true;
   }
@@ -616,7 +638,7 @@ export class CalendarService {
    */
   private rearmCachedAlerts(): void {
     if (!this.loadSettings().meetingAlertsEnabled) {
-      for (const [accountId] of this.cache.getEvents()) {
+      for (const [accountId] of this.getEvents()) {
         const poller = this.pollers.get(accountId);
         const pollerId = poller?.id ?? `google:${accountId}`;
         this.scheduler.forget(pollerId);
@@ -624,7 +646,7 @@ export class CalendarService {
       return;
     }
     const disabled = new Set(this.loadSettings().disabledAlertCalendarIds);
-    for (const [accountId, events] of this.cache.getEvents()) {
+    for (const [accountId, events] of this.getEvents()) {
       const poller = this.pollers.get(accountId);
       const pollerId = poller?.id ?? `google:${accountId}`;
       const account = this.getAccounts().find((a) => a.id === accountId);
@@ -813,7 +835,7 @@ export class CalendarService {
     if (dropped) {
       this.cache.persistEventCache();
       this.persistState();
-      this.onEventsUpdated?.(this.cache.getEvents());
+      this.onEventsUpdated?.(this.getEvents());
     }
     if (removed) this.publishPending();
   }
@@ -856,7 +878,7 @@ export class CalendarService {
 
     this.cache.persistEventCache();
     this.persistState();
-    this.onEventsUpdated?.(this.cache.getEvents());
+    this.onEventsUpdated?.(this.getEvents());
     this.publishPending();
   }
 
@@ -991,7 +1013,7 @@ export class CalendarService {
       }
     }
 
-    this.onEventsUpdated?.(this.cache.getEvents());
+    this.onEventsUpdated?.(this.getEvents());
   }
 
   /**
@@ -1110,7 +1132,7 @@ export class CalendarService {
         this.cache.pruneEventCache();
         this.cache.persistEventCache();
       }
-      this.onEventsUpdated?.(this.cache.getEvents());
+      this.onEventsUpdated?.(this.getEvents());
       this.publishPending();
       this.scheduleNext();
     } finally {
@@ -1400,12 +1422,7 @@ export class CalendarService {
     // The eid's calendar half is the copy that raised the link; an attendee's copy of the
     // same event carries the organiser's, so the same event can arrive under two eids.
     // The event id is shared, so it is the fallback that finds the cached row either way.
-    const linkedId = decodeEid(eid)?.eventId;
-    // Compared against the occurrence's own eid, not the one its web URL carries: for an
-    // expanded occurrence those differ, and the link names the occurrence.
-    const cached = this.cache
-      .eventsFor(accountId)
-      .find((e) => eventEid(e) === eid || (linkedId !== undefined && e.id === linkedId));
+    const cached = this.findEventByEid(accountId, eid);
 
     if (cached) {
       if (action === 'delete') {
@@ -1556,11 +1573,11 @@ export class CalendarService {
       } else if (item.intent === 'complete') {
         if (outcome === 'ok') {
           if (item.eventId) {
-            const event = this.cache.findEvent(item.accountId, item.eventId);
+            const event = this.findEvent(item.accountId, item.eventId);
             if (event) {
               this.cache.applyLocalCompletion(item.accountId, event, item.completed ?? true);
               this.cache.persistEventCache();
-              this.onEventsUpdated?.(this.cache.getEvents());
+              this.onEventsUpdated?.(this.getEvents());
             }
           }
           void this.pollNow();
@@ -1685,9 +1702,7 @@ export class CalendarService {
     // working rather than dropping the user on today.
     const at =
       target.date ??
-      (target.eid
-        ? this.cache.eventsFor(account.id).find((e) => eventEid(e) === target.eid)?.startTime
-        : undefined);
+      (target.eid ? this.findEventByEid(account.id, target.eid)?.startTime : undefined);
 
     if (this.revealEvent && target.eid && at) {
       const { eid } = target;

@@ -243,7 +243,7 @@ describe('SidebarManager', () => {
       () =>
         ({
           ensureRange,
-          getCachedEvents: () => new Map([['acc_personal', [julyEvent]]]),
+          getEvents: () => new Map([['acc_personal', [julyEvent]]]),
         }) as unknown as CalendarService,
     );
     manager.attach(mockMainWindow);
@@ -304,7 +304,7 @@ describe('SidebarManager', () => {
       () =>
         ({
           ensureRange: vi.fn().mockResolvedValue(undefined),
-          getCachedEvents: () => new Map([['acc_personal', [farAhead]]]),
+          getEvents: () => new Map([['acc_personal', [farAhead]]]),
         }) as unknown as CalendarService,
     );
     manager.attach(mockMainWindow);
@@ -337,7 +337,7 @@ describe('SidebarManager', () => {
       () => mockAccountsManager,
       settingsStore,
       noAccountsFallback,
-      () => ({ ensureRange, getCachedEvents: () => new Map() }) as unknown as CalendarService,
+      () => ({ ensureRange, getEvents: () => new Map() }) as unknown as CalendarService,
     );
     manager.updateAccounts([
       {
@@ -369,7 +369,7 @@ describe('SidebarManager', () => {
       () => mockAccountsManager,
       settingsStore,
       noAccountsFallback,
-      () => ({ ensureRange, getCachedEvents: () => new Map() }) as unknown as CalendarService,
+      () => ({ ensureRange, getEvents: () => new Map() }) as unknown as CalendarService,
     );
     manager.updateAccounts([
       {
@@ -428,7 +428,7 @@ describe('SidebarManager', () => {
       () => mockAccountsManager,
       settingsStore,
       noAccountsFallback,
-      () => ({ ensureRange, getCachedEvents: () => new Map() }) as unknown as CalendarService,
+      () => ({ ensureRange, getEvents: () => new Map() }) as unknown as CalendarService,
     );
     manager.attach(mockMainWindow);
     manager.updateAccounts([
@@ -829,7 +829,7 @@ describe('SidebarManager', () => {
       () => mockAccountsManager,
       settingsStore,
       noAccountsFallback,
-      () => ({ ensureRange, getCachedEvents: () => new Map() }) as unknown as CalendarService,
+      () => ({ ensureRange, getEvents: () => new Map() }) as unknown as CalendarService,
     );
     manager.updateAccounts([
       {

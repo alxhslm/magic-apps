@@ -244,7 +244,7 @@ export class AccountsManager {
    *
    * Injected because the cache belongs to `CalendarService`, which owns the pollers.
    */
-  public cachedEvents?: (accountId: string) => NormalizedCalendarEvent[];
+  public eventsForAccount?: (accountId: string) => NormalizedCalendarEvent[];
 
   /** RSVP, delete and task completion: the sync API first, the page as fallback. */
   private readonly actions: CalendarActionDriver;
@@ -1363,7 +1363,7 @@ export class AccountsManager {
    * `CalendarService`, and this manager has no reference to it.
    */
   private eventsForActiveAccount(): NormalizedCalendarEvent[] {
-    return this.cachedEvents?.(this.activeAccountId) ?? [];
+    return this.eventsForAccount?.(this.activeAccountId) ?? [];
   }
 
   /** Puts the event on screen's link on the clipboard. Does nothing when nothing is in view. */

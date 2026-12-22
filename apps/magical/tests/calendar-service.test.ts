@@ -118,6 +118,17 @@ function makeService() {
   );
 }
 
+async function seedEvents(
+  service: InstanceType<typeof CalendarService>,
+  accountId: string,
+  events: NormalizedCalendarEvent[],
+): Promise<void> {
+  pollerEvents.set(`google:${accountId}`, events);
+  service.syncPollers();
+  service.pollNow();
+  await vi.waitFor(() => expect(service.getEventsFor(accountId)).toHaveLength(events.length));
+}
+
 /**
  * A time relative to the clock the test runs on, which is how every event here is dated.
  * Both the poll and the cache keep a window around today and drop what falls outside it,
@@ -449,6 +460,52 @@ describe('openDeepLink', () => {
   });
 });
 
+describe('event reads', () => {
+  it('returns snapshots and targeted lookups without exposing the cache', async () => {
+    const account = { id: 'a', name: 'Work', partition: 'pa', color: '#000' };
+    const service = new CalendarService(
+      loadSettings,
+      openExternalUrl,
+      () => [account],
+      () => {},
+      async () => 'ok' as const,
+    );
+    const event: NormalizedCalendarEvent = {
+      id: 'e1',
+      calendarIds: ['primary'],
+      summary: 'Standup',
+      webUrl: 'https://www.google.com/calendar/event?eid=ABC',
+      created: null,
+      updated: null,
+      startTime: inHours(1),
+      endTime: inHours(2),
+      isAllDay: false,
+      eventType: EVENT_TYPE.DEFAULT,
+      attendees: [],
+      myResponseStatus: 1,
+      reminders: [],
+    };
+    await seedEvents(service, 'a', [event]);
+
+    expect(
+      service
+        .getEvents()
+        .get('a')
+        ?.map((e) => e.id),
+    ).toEqual(['e1']);
+    expect(service.getEventsFor('a').map((e) => e.id)).toEqual(['e1']);
+    expect(service.findEvent('a', 'e1')?.id).toBe('e1');
+    expect(service.findEventByEid('a', 'ABC')?.id).toBe('e1');
+
+    const snapshot = service.getEvents() as Map<string, NormalizedCalendarEvent[]>;
+    snapshot.set('a', []);
+    const events = service.getEventsFor('a') as NormalizedCalendarEvent[];
+    events.push(event);
+    expect(service.getEventsFor('a')).toHaveLength(1);
+    service.stop();
+  });
+});
+
 describe('deleteEvent', () => {
   it('returns false when the event is not found in cached events', async () => {
     const service = makeService();
@@ -484,8 +541,8 @@ describe('deleteEvent', () => {
       webUrl: 'https://www.google.com/calendar/event?eid=ABC123xyz',
       created: null,
       updated: null,
-      startTime: new Date('2026-09-17T10:00:00Z'),
-      endTime: new Date('2026-09-17T11:00:00Z'),
+      startTime: inHours(1),
+      endTime: inHours(2),
       isAllDay: false,
       eventType: EVENT_TYPE.DEFAULT,
       attendees: [],
@@ -493,13 +550,12 @@ describe('deleteEvent', () => {
       reminders: [],
     };
 
-    // Populate cachedEvents
-    service.getCachedEvents().set('acc1', [testEvent]);
+    await seedEvents(service, 'acc1', [testEvent]);
 
     const result = await service.deleteEvent('acc1', 'event-123');
     expect(result).toBe(true);
     expect(performDelete).toHaveBeenCalledWith('acc1', 'ABC123xyz', testEvent.startTime, false);
-    expect(service.getCachedEvents().get('acc1')).toEqual([]);
+    expect(service.getEvents().get('acc1')).toEqual([]);
   });
 
   it('shows the day, not the edit form, when a background delete fails', async () => {
@@ -533,8 +589,8 @@ describe('deleteEvent', () => {
       webUrl: 'https://www.google.com/calendar/event?eid=ABC123xyz',
       created: null,
       updated: null,
-      startTime: new Date('2026-09-17T10:00:00Z'),
-      endTime: new Date('2026-09-17T11:00:00Z'),
+      startTime: inHours(1),
+      endTime: inHours(2),
       isAllDay: false,
       eventType: EVENT_TYPE.DEFAULT,
       attendees: [],
@@ -542,7 +598,7 @@ describe('deleteEvent', () => {
       reminders: [],
     };
 
-    service.getCachedEvents().set('acc1', [testEvent]);
+    await seedEvents(service, 'acc1', [testEvent]);
 
     const result = await service.deleteEvent('acc1', 'event-123');
     expect(result).toBe(false);
@@ -581,15 +637,15 @@ describe('deleteEvent', () => {
       webUrl: 'https://www.google.com/calendar/event?eid=TASKEID',
       created: null,
       updated: null,
-      startTime: new Date('2026-09-17T10:00:00Z'),
-      endTime: new Date('2026-09-17T11:00:00Z'),
+      startTime: inHours(1),
+      endTime: inHours(2),
       isAllDay: false,
       eventType: EVENT_TYPE.TASK,
       attendees: [],
       myResponseStatus: 'notInvited',
       reminders: [],
     };
-    service.getCachedEvents().set('acc1', [task]);
+    await seedEvents(service, 'acc1', [task]);
 
     await service.deleteEvent('acc1', 'task-1');
 
@@ -621,14 +677,14 @@ describe('deleteEvent', () => {
       id: 'focus-1',
       calendarIds: ['me@work.com'],
       summary: 'Focus time',
-      startTime: new Date('2026-09-17T10:00:00Z'),
-      endTime: new Date('2026-09-17T11:00:00Z'),
+      startTime: inHours(1),
+      endTime: inHours(2),
       isAllDay: false,
       eventType: EVENT_TYPE.FOCUS_TIME,
       myResponseStatus: 'notInvited',
       webUrl: 'https://www.google.com/calendar/event?eid=FOCUSEID',
     };
-    service.getCachedEvents().set('acc1', [focusTime as NormalizedCalendarEvent]);
+    await seedEvents(service, 'acc1', [focusTime as NormalizedCalendarEvent]);
 
     await service.deleteEvent('acc1', 'focus-1');
 
@@ -644,8 +700,8 @@ describe('setTaskCompleted', () => {
     webUrl: 'https://www.google.com/calendar/event?eid=TASKEID',
     created: null,
     updated: null,
-    startTime: new Date('2026-09-17T10:00:00Z'),
-    endTime: new Date('2026-09-17T11:00:00Z'),
+    startTime: inHours(1),
+    endTime: inHours(2),
     isAllDay: false,
     eventType: EVENT_TYPE.TASK,
     attendees: [],
@@ -653,7 +709,7 @@ describe('setTaskCompleted', () => {
     reminders: [],
   };
 
-  function serviceWith(outcome: 'ok' | 'busy' | 'failed') {
+  async function serviceWith(outcome: 'ok' | 'busy' | 'failed') {
     const performComplete = vi.fn().mockResolvedValue(outcome);
     let navigatedUrl = '';
     const service = new CalendarService(
@@ -677,41 +733,41 @@ describe('setTaskCompleted', () => {
       undefined,
       performComplete,
     );
-    service.getCachedEvents().set('acc1', [task]);
+    await seedEvents(service, 'acc1', [task]);
     return { service, performComplete, navigatedUrl: () => navigatedUrl };
   }
 
   it('drives the view with the task\u2019s own eid', async () => {
-    const { service, performComplete } = serviceWith('ok');
+    const { service, performComplete } = await serviceWith('ok');
 
     expect(await service.setTaskCompleted('acc1', 'task-1', true)).toBe(true);
     expect(performComplete).toHaveBeenCalledWith('acc1', 'TASKEID', task.startTime, true);
   });
 
   it('marks the task completed in the cache', async () => {
-    const { service } = serviceWith('ok');
+    const { service } = await serviceWith('ok');
 
     await service.setTaskCompleted('acc1', 'task-1', true);
 
-    const cached = service.getCachedEvents().get('acc1');
+    const cached = service.getEvents().get('acc1');
     expect(cached).toHaveLength(1);
     expect(cached?.[0].isCompleted).toBe(true);
     expect(cached?.[0].completedAt).toBeInstanceOf(Date);
   });
 
   it('marks the task open again in the cache', async () => {
-    const { service, performComplete } = serviceWith('ok');
+    const { service, performComplete } = await serviceWith('ok');
 
     await service.setTaskCompleted('acc1', 'task-1', false);
 
     expect(performComplete).toHaveBeenCalledWith('acc1', 'TASKEID', task.startTime, false);
-    const cached = service.getCachedEvents().get('acc1');
+    const cached = service.getEvents().get('acc1');
     expect(cached?.[0].isCompleted).toBe(false);
     expect(cached?.[0].completedAt).toBeNull();
   });
 
   it('opens the task when completing it in the background fails', async () => {
-    const { service, navigatedUrl } = serviceWith('failed');
+    const { service, navigatedUrl } = await serviceWith('failed');
 
     expect(await service.setTaskCompleted('acc1', 'task-1', true)).toBe(false);
     expect(navigatedUrl()).toContain('/r/day/');
@@ -816,12 +872,12 @@ describe('forgetting a removed account', () => {
       () => {},
       async () => 'ok' as const,
     );
-    expect(service.getCachedEvents().get('a')).toHaveLength(1);
+    expect(service.getEvents().get('a')).toHaveLength(1);
 
     service.forgetAccount('a');
 
-    expect(service.getCachedEvents().has('a')).toBe(false);
-    expect(service.getCachedEvents().get('b')).toHaveLength(1);
+    expect(service.getEvents().has('a')).toBe(false);
+    expect(service.getEvents().get('b')).toHaveLength(1);
 
     const alerts = readSecretFile<{ notified: string[]; activeArrivals: string[] }>(alertsFile);
     expect(alerts?.notified).toEqual(['google:b|invite|b1', 'tasks:b|task2']);
@@ -832,7 +888,7 @@ describe('forgetting a removed account', () => {
 
     // service.forget is an alias for forgetAccount matching the suite's lifecycle contract
     service.forget('b');
-    expect(service.getCachedEvents().has('b')).toBe(false);
+    expect(service.getEvents().has('b')).toBe(false);
 
     service.stop();
   });
@@ -869,8 +925,8 @@ describe('forgetting a removed account', () => {
     );
 
     // Cached events in memory must not include the orphaned account immediately on load.
-    expect(service.getCachedEvents().has('orphaned')).toBe(false);
-    expect(service.getCachedEvents().get('a')).toHaveLength(1);
+    expect(service.getEvents().has('orphaned')).toBe(false);
+    expect(service.getEvents().get('a')).toHaveLength(1);
 
     // Files on disk must have been pruned of the unconfigured account.
     const events = readSecretFile<{ events: Record<string, unknown[]> }>(eventsFile);
@@ -1074,16 +1130,18 @@ describe('the invitations dropdown', () => {
 
     it('answers an invitation the watcher never saw, and has nothing to drop', async () => {
       const { service, performRsvp } = await serviceWithInvites([account]);
-      // An event in the cache that no poll ever reported as pending — one outside the
-      // window the watcher was seeded from.
-      const cached = service.getCachedEvents().get('a') ?? [];
-      cached.push(
+      // An event in the cache that no poll ever reported as pending: fetched by a paged
+      // range, which the invitation watcher does not observe.
+      pollerEvents.set('google:a', [
         invite({
           id: 'a-unseen',
           summary: 'Budget review',
           webUrl: 'https://www.google.com/calendar/event?eid=XYZ',
+          startTime: new Date('2029-06-15T09:00:00Z'),
+          endTime: new Date('2029-06-15T10:00:00Z'),
         }),
-      );
+      ]);
+      await service.ensureRange(new Date('2029-06-01T00:00:00Z'), new Date('2029-06-30T23:59:59Z'));
 
       await service.answerRsvp('a', 'a-unseen', 'yes');
 
@@ -1441,7 +1499,7 @@ describe('what each account owes a reply on', () => {
     // This is why the count comes from here rather than from the events the tray was
     // pushed: the cache still holds both, and still says `needsAction` on both, until a
     // poll returns.
-    expect(service.getCachedEvents().get('a')).toHaveLength(2);
+    expect(service.getEvents().get('a')).toHaveLength(2);
 
     service.stop();
   });
@@ -1544,7 +1602,7 @@ describe('the polled window', () => {
     expect(polledRanges[1].end.getTime()).toBeGreaterThanOrEqual(end.getTime());
     expect(
       magical
-        .getCachedEvents()
+        .getEvents()
         .get('a')
         ?.map((e) => e.id),
     ).toEqual(['june']);
@@ -1558,7 +1616,7 @@ describe('the polled window', () => {
     // must not evict it.
     expect(
       magical
-        .getCachedEvents()
+        .getEvents()
         .get('a')
         ?.map((e) => e.id),
     ).toEqual(['june']);
@@ -1729,7 +1787,7 @@ describe('the polled window', () => {
       await flush();
 
       expect(polledRanges).toHaveLength(1);
-      expect(magical.getCachedEvents().get('a')).toBeDefined();
+      expect(magical.getEvents().get('a')).toBeDefined();
       magical.stop();
     } finally {
       settings.meetingAlertsEnabled = true;
@@ -1782,7 +1840,7 @@ describe('the polled window', () => {
     const magical = service();
     magical.pollNow();
     await flush();
-    expect(magical.getCachedEvents().get('a')).toHaveLength(1);
+    expect(magical.getEvents().get('a')).toHaveLength(1);
 
     // Forty days on it sits before the window start, so the poll no longer returns it.
     pollerEvents.set('google:a', []);
@@ -1793,7 +1851,7 @@ describe('the polled window', () => {
 
     expect(
       magical
-        .getCachedEvents()
+        .getEvents()
         .get('a')
         ?.map((e) => e.id),
     ).toEqual(['old']);
@@ -1805,7 +1863,7 @@ describe('the polled window', () => {
     const magical = service();
     magical.pollNow();
     await flush();
-    expect(magical.getCachedEvents().get('a')).toHaveLength(1);
+    expect(magical.getEvents().get('a')).toHaveLength(1);
 
     // The retention clock runs from the last fetch that covered the day, not
     // from the event: ninety-one days on, no poll has re-read it, so it goes.
@@ -1815,7 +1873,7 @@ describe('the polled window', () => {
     await flush();
     magical.stop();
 
-    expect(magical.getCachedEvents().get('a')).toHaveLength(0);
+    expect(magical.getEvents().get('a')).toHaveLength(0);
   });
 
   it('drops an event the poll no longer returns from inside the range it read', async () => {
@@ -1824,14 +1882,14 @@ describe('the polled window', () => {
     const magical = service();
     magical.pollNow();
     await flush();
-    expect(magical.getCachedEvents().get('a')).toHaveLength(1);
+    expect(magical.getEvents().get('a')).toHaveLength(1);
 
     pollerEvents.set('google:a', []);
     magical.pollNow();
     await flush();
     magical.stop();
 
-    expect(magical.getCachedEvents().get('a')).toHaveLength(0);
+    expect(magical.getEvents().get('a')).toHaveLength(0);
   });
 
   it('reads nothing for a range the baseline window already covers', async () => {
@@ -1944,7 +2002,7 @@ describe('the polled window', () => {
     expect(polledRanges[2].end.getTime()).toBeGreaterThanOrEqual(aprilEnd.getTime());
 
     const eventIds = magical
-      .getCachedEvents()
+      .getEvents()
       .get('a')
       ?.map((e) => e.id);
     expect(eventIds).toContain('ev-march');
@@ -2051,7 +2109,7 @@ describe('calendar alert configuration', () => {
     await flush();
 
     // Cache should hold both events for agenda/views
-    expect(magical.getCachedEvents().get('a')).toHaveLength(2);
+    expect(magical.getEvents().get('a')).toHaveLength(2);
 
     // Alert scheduler should have received only the enabled calendar's event
     expect(scheduleSpy).toHaveBeenCalled();
@@ -2337,14 +2395,14 @@ describe('a poll that fails', () => {
     pollerEvents.set('google:a', [invite('a1')]);
     const { service } = serviceFor([account]);
     service.pollNow();
-    await vi.waitFor(() => expect(service.getCachedEvents().get('a')).toHaveLength(1));
+    await vi.waitFor(() => expect(service.getEvents().get('a')).toHaveLength(1));
 
     pollerFailures.set('google:a', () => new FakeNetworkError('ERR_NAME_NOT_RESOLVED'));
     service.pollNow();
     await vi.waitFor(() => expect(updateDockBadge).toHaveBeenCalled());
     // An agenda that empties the moment the wifi drops is worse than one that admits it
     // is behind.
-    expect(service.getCachedEvents().get('a')).toHaveLength(1);
+    expect(service.getEvents().get('a')).toHaveLength(1);
 
     service.stop();
   });
@@ -2358,7 +2416,7 @@ describe('a poll that fails', () => {
 
     await vi.waitFor(() => expect(onHealth).toHaveBeenCalledWith('a', 'offline', null));
     expect(onHealth).toHaveBeenCalledWith('b', 'ok', expect.any(Date));
-    expect(service.getCachedEvents().get('b')).toHaveLength(1);
+    expect(service.getEvents().get('b')).toHaveLength(1);
 
     service.stop();
   });
@@ -2435,7 +2493,7 @@ describe('the event cache across a restart', () => {
     );
     // Seeded before any poll has answered: an agenda that is empty until the network
     // returns is the silent failure, not a fix for it.
-    expect(next.getCachedEvents().get('a')).toHaveLength(2);
+    expect(next.getEvents().get('a')).toHaveLength(2);
     next.stop();
   });
 
@@ -2454,7 +2512,7 @@ describe('the event cache across a restart', () => {
     next.syncPollers();
     next.pollNow();
     await vi.waitFor(() => expect(updateDockBadge).toHaveBeenCalled());
-    expect(next.getCachedEvents().get('a')).toHaveLength(1);
+    expect(next.getEvents().get('a')).toHaveLength(1);
     next.stop();
   });
 
@@ -2474,7 +2532,7 @@ describe('the event cache across a restart', () => {
     );
     replacement.syncPollers();
 
-    expect(replacement.getCachedEvents().has('a')).toBe(false);
+    expect(replacement.getEvents().has('a')).toBe(false);
     replacement.stop();
     const written = JSON.parse(fs.readFileSync(cacheFile(), 'utf8'));
     expect(written.events.a).toBeUndefined();
@@ -2504,7 +2562,7 @@ describe('the event cache across a restart', () => {
       () => {},
       async () => 'ok' as const,
     );
-    const revived = next.getCachedEvents().get('a')?.[0];
+    const revived = next.getEvents().get('a')?.[0];
     // An event whose startTime came back a string alerts at NaN, which is worse than
     // not alerting: the timer never fires and nothing says why.
     expect(revived?.startTime).toBeInstanceOf(Date);
@@ -2527,7 +2585,7 @@ describe('the event cache across a restart', () => {
       () => {},
       async () => 'ok' as const,
     );
-    const ids = (next.getCachedEvents().get('a') ?? []).map((e) => e.id);
+    const ids = (next.getEvents().get('a') ?? []).map((e) => e.id);
     expect(ids).toEqual(['good']);
     next.stop();
   });
@@ -2542,7 +2600,7 @@ describe('the event cache across a restart', () => {
       async () => 'ok' as const,
     );
     // The cache is an optimisation for this launch, not something it needs.
-    expect(next.getCachedEvents().size).toBe(0);
+    expect(next.getEvents().size).toBe(0);
     next.stop();
   });
 
@@ -2604,7 +2662,7 @@ describe('the event cache across a restart', () => {
         () => {},
         async () => 'ok' as const,
       );
-      expect(next.getCachedEvents().get('a')).toHaveLength(2);
+      expect(next.getEvents().get('a')).toHaveLength(2);
       next.stop();
     });
 
@@ -2622,11 +2680,11 @@ describe('the event cache across a restart', () => {
         () => {},
         async () => 'ok' as const,
       );
-      expect(next.getCachedEvents().size).toBe(0);
+      expect(next.getEvents().size).toBe(0);
 
       next.syncPollers();
       next.pollNow();
-      await vi.waitFor(() => expect(next.getCachedEvents().get('a')).toHaveLength(1));
+      await vi.waitFor(() => expect(next.getEvents().get('a')).toHaveLength(1));
       next.stop();
 
       const reopened = new CalendarService(
@@ -2636,7 +2694,7 @@ describe('the event cache across a restart', () => {
         () => {},
         async () => 'ok' as const,
       );
-      expect(reopened.getCachedEvents().get('a')).toHaveLength(1);
+      expect(reopened.getEvents().get('a')).toHaveLength(1);
       reopened.stop();
     });
 
@@ -2785,7 +2843,7 @@ describe('an occurrence expanded from a series schedule', () => {
     service.setActiveAccount(account.id);
     service.syncPollers();
     service.pollNow();
-    await vi.waitFor(() => expect(service.getCachedEvents().get(account.id) ?? []).toHaveLength(1));
+    await vi.waitFor(() => expect(service.getEvents().get(account.id) ?? []).toHaveLength(1));
   }
 
   it('answers an invitation under its own eid rather than the one the url carries', async () => {

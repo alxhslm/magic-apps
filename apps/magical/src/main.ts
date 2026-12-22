@@ -394,7 +394,7 @@ function applyMenu(): void {
         openSettingsWindow(
           manager,
           'general',
-          calendarService?.getCachedEvents(),
+          calendarService?.getEvents(),
           accountsNeedingSignIn(),
         ),
       onReload: () => reloadCalendar(),
@@ -655,7 +655,7 @@ function applySettingChange(key: string, value: unknown): void {
         menuBarManager.onShowCompletedTasksChanged = pushFilterStateToSurfaces;
         menuBarManager.createTray();
         if (accounts) menuBarManager.updateAccounts(accounts.getAccounts());
-        if (calendarService) menuBarManager.updateEvents(calendarService.getCachedEvents());
+        if (calendarService) menuBarManager.updateEvents(calendarService.getEvents());
       } else {
         menuBarManager?.destroyTray();
       }
@@ -718,12 +718,7 @@ function ensureWindowForLink(accountId?: string): void {
 function openSettingsFromMenuBar(): void {
   if (!accounts) createWindow();
   if (!accounts) return;
-  openSettingsWindow(
-    accounts,
-    'general',
-    calendarService?.getCachedEvents(),
-    accountsNeedingSignIn(),
-  );
+  openSettingsWindow(accounts, 'general', calendarService?.getEvents(), accountsNeedingSignIn());
 }
 
 /** Brings the window up, on the account the menu bar named. */
@@ -798,11 +793,7 @@ function startCalendarService(): void {
       if ((previous === 'signed-out') !== (health === 'signed-out')) {
         pushToolbarAccounts();
         if (accounts)
-          pushAccountsToSettings(
-            accounts,
-            calendarService?.getCachedEvents(),
-            accountsNeedingSignIn(),
-          );
+          pushAccountsToSettings(accounts, calendarService?.getEvents(), accountsNeedingSignIn());
       }
     },
     // Deleting and completing take the same route as an RSVP.
@@ -848,7 +839,7 @@ function startCalendarService(): void {
   accounts.onCalendarIdsChanged = () => {
     calendarService?.syncPollers();
     if (accounts) {
-      pushCalendarsToSettings(accounts, calendarService?.getCachedEvents());
+      pushCalendarsToSettings(accounts, calendarService?.getEvents());
       menuBarManager?.updateAccounts(accounts.getAccounts());
       sidebarManager?.updateAccounts(accounts.getAccounts());
     }
@@ -861,9 +852,10 @@ function startCalendarService(): void {
       pushCalendarsToSettings(accounts, events);
     }
   };
-  if (calendarService.getCachedEvents().size > 0) {
-    menuBarManager?.updateEvents(calendarService.getCachedEvents());
-    sidebarManager?.updateEvents(calendarService.getCachedEvents());
+  const cachedEvents = calendarService.getEvents();
+  if (cachedEvents.size > 0) {
+    menuBarManager?.updateEvents(cachedEvents);
+    sidebarManager?.updateEvents(cachedEvents);
   }
 
   calendarService.setActiveAccount(accounts.getActiveAccountId());
@@ -1835,7 +1827,7 @@ function createWindow(
     calendarService?.syncPollers();
     // Cheap, and it keeps an open settings window in step with the Accounts
     // menu. The window ignores it when it is not showing.
-    pushAccountsToSettings(accounts, calendarService?.getCachedEvents(), accountsNeedingSignIn());
+    pushAccountsToSettings(accounts, calendarService?.getEvents(), accountsNeedingSignIn());
   };
   accounts.onTimeframeChanged = (timeframe, dateStr, firstWeekday) => {
     sidebarManager?.setTimeframe(timeframe, dateStr, firstWeekday);
@@ -1851,7 +1843,7 @@ function createWindow(
   };
   // The Share item offers whatever is in view, so it is pushed as the panel opens and
   // closes rather than resolved on click: the picker reads its items synchronously.
-  accounts.cachedEvents = (accountId) => calendarService?.getCachedEvents().get(accountId) ?? [];
+  accounts.eventsForAccount = (accountId) => [...(calendarService?.getEventsFor(accountId) ?? [])];
   accounts.onEventSelectionChanged = () => {
     pushSelectedEventShare();
     // The File > Share entries dim with the same state the toolbar item reads.
@@ -1881,7 +1873,7 @@ function createWindow(
     menuBarManager.createTray();
     menuBarManager.updateAccounts(accounts.getAccounts());
     if (calendarService) {
-      menuBarManager.updateEvents(calendarService.getCachedEvents());
+      menuBarManager.updateEvents(calendarService.getEvents());
     }
   }
 
@@ -1889,7 +1881,7 @@ function createWindow(
     sidebarManager?.updateAccounts(accounts.getAccounts());
   }
   if (calendarService) {
-    sidebarManager?.updateEvents(calendarService.getCachedEvents());
+    sidebarManager?.updateEvents(calendarService.getEvents());
   }
 
   pushToolbarAccounts();

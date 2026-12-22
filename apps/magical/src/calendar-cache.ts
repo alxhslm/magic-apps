@@ -71,6 +71,8 @@ export interface TimeRange {
   end: Date;
 }
 
+export type EventsByAccount = ReadonlyMap<string, readonly NormalizedCalendarEvent[]>;
+
 /** The occurrences of recurring tasks that fall in a range, as events to draw. */
 function occurrencesInRange(
   occurrences: TaskOccurrence[],
@@ -184,11 +186,14 @@ export class CalendarCache {
     if (loaded.pruned) this.persistEventCache();
   }
 
-  public getEvents(): Map<string, NormalizedCalendarEvent[]> {
-    return this.cachedEvents;
+  /** A snapshot of every account's events that callers cannot mutate. */
+  public snapshot(): EventsByAccount {
+    const snapshot = new Map<string, readonly NormalizedCalendarEvent[]>();
+    for (const [accountId, events] of this.cachedEvents) snapshot.set(accountId, [...events]);
+    return snapshot;
   }
 
-  public eventsFor(accountId: string): NormalizedCalendarEvent[] {
+  public eventsFor(accountId: string): readonly NormalizedCalendarEvent[] {
     return this.cachedEvents.get(accountId) ?? [];
   }
 

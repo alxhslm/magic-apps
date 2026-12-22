@@ -3,7 +3,6 @@ import { createLogger } from '@magic-apps/core/logger';
 import { loadAddon } from './native-addon.js';
 import { type CalendarRef, type MagicalSettings } from './settings-store.js';
 import type { CalendarAccount } from './accounts.js';
-import type { NormalizedCalendarEvent } from './calendar-decoder.js';
 import {
   buildSerializedCalendars,
   friendlyCalendarName,
@@ -13,6 +12,7 @@ import {
 import { uiString } from './strings.js';
 import { buildEventLink, extractEid } from './event-links.js';
 import type { AccountsManager } from './accounts-manager.js';
+import type { EventsByAccount } from './calendar-cache.js';
 import type { CalendarService } from './calendar-service.js';
 import { CALENDAR_MIN_HEIGHT, windowMinWidth } from './window-layout.js';
 import { GCAL_SCROLL_TO_HOUR_CHANNEL } from './constants.js';
@@ -29,7 +29,7 @@ export class SidebarManager {
   private attachedWindow: BaseWindow | null = null;
   private isVisible: boolean;
   private cachedAccounts: CalendarAccount[] = [];
-  private cachedEvents = new Map<string, NormalizedCalendarEvent[]>();
+  private cachedEvents: EventsByAccount = new Map();
   private activeTimeframe: string;
   private activeDateStr?: string;
   /**
@@ -213,7 +213,7 @@ export class SidebarManager {
     this.pushData();
   }
 
-  public updateEvents(eventsByAccount: Map<string, NormalizedCalendarEvent[]>): void {
+  public updateEvents(eventsByAccount: EventsByAccount): void {
     this.cachedEvents = eventsByAccount;
     this.pushData();
   }
@@ -619,7 +619,7 @@ export class SidebarManager {
       const eventsMap =
         this.cachedEvents.size > 0
           ? this.cachedEvents
-          : (this.getCalendarService?.()?.getCachedEvents() ?? this.cachedEvents);
+          : (this.getCalendarService?.()?.getEvents() ?? this.cachedEvents);
       if (this.cachedEvents.size === 0 && eventsMap.size > 0) {
         this.cachedEvents = eventsMap;
       }
