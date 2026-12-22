@@ -280,21 +280,26 @@ export class MenuBarManager {
       }
 
       // Opened through `CalendarService.joinCall`, not by rewriting the URL here. That is
+      // Opened through `CalendarService.joinCall`, not by rewriting the URL here. That is
       // where `alwaysJoinInBrowser` is read, and every surface has to go through it or the
       // preference works on a banner and nowhere else.
+      //
+      // Both ids are passed on and both are logged. A join with no account used to fall back to
+      // Chrome's current profile, so the warning named neither the event nor the id and the log
+      // could not tell an empty id from a stale one. The service refuses either case, because it
+      // is the only layer that can put a dialog in front of the user.
       case 'tray.joinCall': {
         const url = typeof params.url === 'string' ? params.url : '';
-        const accountId = typeof params.accountId === 'string' ? params.accountId : undefined;
+        const accountId = typeof params.accountId === 'string' ? params.accountId : '';
+        const eventId = typeof params.eventId === 'string' ? params.eventId : '';
         const service = this.getCalendarService();
         if (url && service) {
           // The scheme alone, never the URL: a meeting link is a credential to anyone
           // holding it, and this file is written to disk.
-          log.info(`Joining a call via ${url.split(':')[0]}`);
-          if (accountId) {
-            void service.joinCall(url, accountId);
-          } else {
-            void service.joinCall(url);
-          }
+          log.info(
+            `Joining a call via ${url.split(':')[0]}: event=${eventId || 'none'} account=${accountId || 'none'}`,
+          );
+          void service.joinCall(url, accountId, eventId);
         }
         return true;
       }

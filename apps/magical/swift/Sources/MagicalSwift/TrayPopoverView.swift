@@ -51,7 +51,7 @@ public struct TrayPopoverView: View {
     let onQuickAdd: (String?) -> Void
     let onOpenSettings: () -> Void
     let onQuit: () -> Void
-    let onJoinCall: (String, String) -> Void
+    let onJoinCall: (String, String, String) -> Void
     let onOpenUrl: ((String, String) -> Void)?
     let onSelectEvent: (TrayEvent) -> Void
     let onRsvp: (TrayEvent, String) -> Void
@@ -67,7 +67,7 @@ public struct TrayPopoverView: View {
         onQuickAdd: @escaping (String?) -> Void,
         onOpenSettings: @escaping () -> Void,
         onQuit: @escaping () -> Void,
-        onJoinCall: @escaping (String, String) -> Void,
+        onJoinCall: @escaping (String, String, String) -> Void,
         onOpenUrl: ((String, String) -> Void)? = nil,
         onSelectEvent: @escaping (TrayEvent) -> Void,
         onRsvp: @escaping (TrayEvent, String) -> Void,

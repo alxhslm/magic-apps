@@ -630,11 +630,12 @@ describe('SidebarManager', () => {
     // Through the service, which owns the native-client check and the browser profile.
     manager.handleSidebarAction(
       'sidebarJoinCall',
-      'acc_personal|https://meet.google.com/xyz-uvw-rst',
+      'acc_personal|evt_special|https://meet.google.com/xyz-uvw-rst',
     );
     expect(mockCalendarService.joinCall).toHaveBeenCalledWith(
       'https://meet.google.com/xyz-uvw-rst',
       'acc_personal',
+      'evt_special',
     );
 
     // 4. Delete event

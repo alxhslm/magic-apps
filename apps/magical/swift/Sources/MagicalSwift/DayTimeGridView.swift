@@ -12,7 +12,7 @@ public struct DayTimeGridView: View {
     public let date: Date
     public let events: [TrayEvent]
     public let onSelectEvent: (TrayEvent) -> Void
-    public let onJoinCall: ((String, String) -> Void)?
+    public let onJoinCall: ((String, String, String) -> Void)?
     public let onOpenUrl: ((String, String) -> Void)?
     public let onRsvp: ((TrayEvent, String) -> Void)?
     public let onDeleteEvent: ((TrayEvent) -> Void)?
@@ -31,7 +31,7 @@ public struct DayTimeGridView: View {
         date: Date,
         events: [TrayEvent],
         onSelectEvent: @escaping (TrayEvent) -> Void,
-        onJoinCall: ((String, String) -> Void)? = nil,
+        onJoinCall: ((String, String, String) -> Void)? = nil,
         onOpenUrl: ((String, String) -> Void)? = nil,
         onRsvp: ((TrayEvent, String) -> Void)? = nil,
         onDeleteEvent: ((TrayEvent) -> Void)? = nil,

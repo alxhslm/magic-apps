@@ -5,7 +5,7 @@ public extension View {
     func eventContextMenu(
         event: TrayEvent,
         onSelect: @escaping () -> Void,
-        onJoinCall: ((String, String) -> Void)? = nil,
+        onJoinCall: ((String, String, String) -> Void)? = nil,
         onOpenUrl: ((String, String) -> Void)? = nil,
         onRsvp: ((String) -> Void)? = nil,
         onDelete: ((TrayEvent) -> Void)? = nil,
@@ -50,7 +50,7 @@ public extension View {
 
             if let conferenceUrl = event.conferenceUrl, let onJoinCall {
                 Button {
-                    onJoinCall(conferenceUrl, event.accountId)
+                    onJoinCall(conferenceUrl, event.accountId, event.id)
                 } label: {
                     Label("Join Meeting", systemImage: "video")
                 }

@@ -1,4 +1,4 @@
-import { app, powerMonitor } from 'electron';
+import { app, dialog, powerMonitor } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createLogger, redactUrl } from '@magic-apps/core/logger';
@@ -666,9 +666,9 @@ export class CalendarService {
     private editEventInWindow?: (accountId: string, eid: string) => boolean,
     /**
      * The window a failure dialog attaches to, so it is a sheet rather than a floating box.
-     * Optional because a link can arrive before the window exists, and a test has none.
+     * Optional because a link or a join can arrive before the window exists, and a test has none.
      */
-    private linkFailureWindow?: () => import('electron').BaseWindow | null,
+    private failureDialogWindow?: () => import('electron').BaseWindow | null,
   ) {
     const persisted = this.loadState();
     this.notified = persisted.notified;
@@ -1778,13 +1778,16 @@ export class CalendarService {
   private onAlertAction(action: {
     key: string;
     accountId: string;
+    eventId: string;
     deepLink: string;
     conferenceUrl?: string;
     action: string;
   }): void {
     switch (action.action) {
       case 'join':
-        if (action.conferenceUrl) void this.joinCall(action.conferenceUrl, action.accountId);
+        if (action.conferenceUrl) {
+          void this.joinCall(action.conferenceUrl, action.accountId, action.eventId);
+        }
         break;
 
       case 'snooze':
@@ -2062,13 +2065,23 @@ export class CalendarService {
    * user who turned the preference on is saying something different from a user who never
    * installed Zoom.
    */
-  public async joinCall(conferenceUrl: string, accountId?: string): Promise<void> {
-    const account = accountId ? this.getAccounts().find((a) => a.id === accountId) : undefined;
+  public async joinCall(conferenceUrl: string, accountId: string, eventId = ''): Promise<void> {
+    // The account is what decides which Google session the call joins as, so there is no
+    // sensible join without one: the browser profile falls back to whichever window the
+    // browser already has open, which is the wrong account often enough to have been
+    // reported seven times in one release. A stale id — an account removed, or one the
+    // tray still holds from a payload from before the change — is refused out loud instead.
+    const account = this.getAccounts().find((a) => a.id === accountId);
     if (!account) {
-      // Only a caller that has no account to give, which today is a notification action. The
-      // browser profile decides which session the call joins as, so the difference is worth a line.
-      log.warn(`Joining ${redactUrl(conferenceUrl)} without an account`);
+      log.warn(
+        `Cannot join event ${eventId || 'unknown'} on account ${accountId || 'none'}: no such account`,
+      );
+      this.reportJoinFailure();
+      return;
     }
+    // The event id and the account id, never the link: a meeting URL is a credential to
+    // anyone holding it, and this file is written to disk.
+    log.info(`Joining event ${eventId || 'unknown'} on account ${account.id}`);
     await this.openExternalUrl(conferenceUrl, account);
   }
 
@@ -2225,11 +2238,34 @@ export class CalendarService {
     );
     if (deepLinkFailureReport(failure) !== 'dialog') return;
     void showDeepLinkFailureDialog(
-      this.linkFailureWindow?.() ?? null,
+      this.failureDialogWindow?.() ?? null,
       DEEP_LINK_FAILURE_KEYS,
       named ?? rawUrl,
       uiString,
     );
+  }
+
+  /**
+   * Tells the user a Join did nothing, rather than opening the call in whatever session the
+   * browser happens to have in front.
+   *
+   * A join is a request to be in a meeting, and one that lands in the wrong Google account asks
+   * to be let in from an address the organiser does not know. Saying the account could not be
+   * found is something the user can act on; the wrong session is not.
+   */
+  private reportJoinFailure(): void {
+    const parent = this.failureDialogWindow?.() ?? null;
+    const options = {
+      type: 'warning' as const,
+      message: uiString('dialog.joinFailed.message'),
+      detail: uiString('dialog.joinFailed.detail'),
+      buttons: [uiString('dialog.ok')],
+      defaultId: 0,
+      noLink: true,
+    };
+    void (parent && !parent.isDestroyed()
+      ? dialog.showMessageBox(parent, options)
+      : dialog.showMessageBox(options));
   }
 
   // MARK: - Already-notified persistence

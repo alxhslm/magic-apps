@@ -837,9 +837,9 @@ function startCalendarService(): void {
     // about, and the lookup a link does next resolves against the manager this builds.
     (accountId) => ensureWindowForLink(accountId),
     (accountId, eid) => accounts?.editEventInWindow(accountId, eid) ?? false,
-    // The window a failed link's dialog attaches to. Read per failure rather than captured,
-    // because a link can arrive before the window exists and one that arrives after it has
-    // closed must still show its dialog.
+    // The window a failed link or join's dialog attaches to. Read per failure rather than
+    // captured, because a link can arrive before the window exists and one that arrives after
+    // it has closed must still show its dialog.
     () => mainWindow,
   );
 

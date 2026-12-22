@@ -340,6 +340,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
             join.target = StatusItemTarget.shared
             StatusItemTarget.shared.pendingJoinUrl = url
             StatusItemTarget.shared.pendingJoinAccountId = next.event.accountId
+            StatusItemTarget.shared.pendingJoinEventId = next.event.id
             menu.addItem(join)
 
             let when = NSMenuItem(
@@ -444,8 +445,14 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
                 self?.dismissPopover()
                 self?.send(method: "tray.quit")
             },
-            onJoinCall: { [weak self] url, accountId in
-                self?.send(method: "tray.joinCall", params: ["url": url, "accountId": accountId])
+            onJoinCall: { [weak self] url, accountId, eventId in
+                // Both ids travel: an empty or stale account is refused in the main process, and
+                // it is the event id that makes the refusal say which meeting it was.
+                self?.send(method: "tray.joinCall", params: [
+                    "url": url,
+                    "accountId": accountId,
+                    "eventId": eventId,
+                ])
             },
             onOpenUrl: { [weak self] url, accountId in
                 self?.send(method: "tray.openUrl", params: ["url": url, "accountId": accountId])
@@ -582,6 +589,7 @@ private final class StatusItemTarget: NSObject {
     /// The conference link the menu's Join item opens, set as that menu is built.
     var pendingJoinUrl: String?
     var pendingJoinAccountId: String?
+    var pendingJoinEventId: String?
 
     @objc func handleClick() {
         let isSecondary = NSApp.currentEvent.map { event in
@@ -603,11 +611,13 @@ private final class StatusItemTarget: NSObject {
 
     @objc func joinCall() {
         guard let url = pendingJoinUrl else { return }
-        var params: [String: String] = ["url": url]
-        if let accountId = pendingJoinAccountId, !accountId.isEmpty {
-            params["accountId"] = accountId
-        }
-        controller?.send(method: "tray.joinCall", params: params)
+        // Sent even when empty, so the main process can refuse a join it cannot place rather
+        // than opening the call in whichever browser profile happens to be in front.
+        controller?.send(method: "tray.joinCall", params: [
+            "url": url,
+            "accountId": pendingJoinAccountId ?? "",
+            "eventId": pendingJoinEventId ?? "",
+        ])
     }
 
     @objc func openApp() {

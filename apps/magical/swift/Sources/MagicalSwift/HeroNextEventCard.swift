@@ -12,7 +12,7 @@ public struct HeroNextEventCard: View {
     public let event: TrayEvent
     public let minutesUntil: Int
     public let calendarColor: Color
-    public let onJoinCall: (String, String) -> Void
+    public let onJoinCall: (String, String, String) -> Void
     public let onOpenUrl: ((String, String) -> Void)?
     public let onSelectEvent: (TrayEvent) -> Void
     public let onRsvp: ((String) -> Void)?
@@ -26,7 +26,7 @@ public struct HeroNextEventCard: View {
         event: TrayEvent,
         minutesUntil: Int,
         calendarColor: Color,
-        onJoinCall: @escaping (String, String) -> Void,
+        onJoinCall: @escaping (String, String, String) -> Void,
         onOpenUrl: ((String, String) -> Void)? = nil,
         onSelectEvent: @escaping (TrayEvent) -> Void,
         onRsvp: ((String) -> Void)? = nil,
@@ -130,7 +130,7 @@ public struct HeroNextEventCard: View {
                     // A verb, carrying `video.fill`. The service is named in the line above,
                     // where the agenda rows name theirs, so the button does not repeat it.
                     if let url = event.conferenceUrl, !url.isEmpty {
-                        Button(action: { onJoinCall(url, event.accountId) }) {
+                        Button(action: { onJoinCall(url, event.accountId, event.id) }) {
                             Label("Join", systemImage: "video.fill")
                         }
                         .modifier(TrayProminentButton())
