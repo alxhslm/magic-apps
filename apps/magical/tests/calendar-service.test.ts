@@ -2896,6 +2896,22 @@ describe('an occurrence expanded from a series schedule', () => {
     service.stop();
   });
 
+  it('does not match an occurrence through the eid its web URL inherited', async () => {
+    const service = new CalendarService(
+      loadSettings,
+      openExternalUrl,
+      () => [account],
+      () => {},
+      async () => 'ok' as const,
+    );
+    const event = occurrence();
+    await polled(service, event);
+
+    const inheritedEid = eidOf(`${series}_20261111T230000Z`);
+    expect(service.findEventByEid(account.id, inheritedEid)).toBeUndefined();
+    service.stop();
+  });
+
   it('finds the cached occurrence when the link answering it arrives', async () => {
     const performRsvp = vi.fn(
       async (

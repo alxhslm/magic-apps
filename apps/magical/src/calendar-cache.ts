@@ -186,7 +186,7 @@ export class CalendarCache {
     if (loaded.pruned) this.persistEventCache();
   }
 
-  /** A snapshot of every account's events that callers cannot mutate. */
+  /** A fresh map and arrays; event objects are shared and read-only by convention. */
   public snapshot(): EventsByAccount {
     const snapshot = new Map<string, readonly NormalizedCalendarEvent[]>();
     for (const [accountId, events] of this.cachedEvents) snapshot.set(accountId, [...events]);
@@ -221,7 +221,10 @@ export class CalendarCache {
     this.recentCompletions.set(`${accountId}:${event.id}`, Date.now() + COMPLETION_GRACE_MS);
   }
 
-  /** The parts of the given ranges each account still has to read, keyed by account. */
+  /**
+   * The parts of the given ranges each account still has to read, keyed by account.
+   * Per account because a read is authoritative only over the range it covered.
+   */
   public missingRangesFor(
     accountIds: Iterable<string>,
     beyond: TimeRange[],
@@ -409,7 +412,10 @@ export class CalendarCache {
     }
   }
 
-  /** Drops accounts not in `live`, returning whether any cached events or loaded days went. */
+  /**
+   * Drops accounts not in `live`, returning whether any cached events or loaded days went.
+   * Recent completions are swept but not counted because they are not persisted.
+   */
   public retainAccounts(live: ReadonlySet<string>): boolean {
     let dropped = false;
     for (const accountId of [...this.cachedEvents.keys()]) {
@@ -555,7 +561,10 @@ export class CalendarCache {
     };
   }
 
-  /** The local calendar day a moment falls on, keyed in days and rounded for DST. */
+  /**
+   * The local calendar day a moment falls on, keyed in days and rounded for DST. Local
+   * midnight matches the poll window's day boundaries.
+   */
   private dayKey(date: Date): number {
     const local = new Date(date.getTime());
     local.setHours(0, 0, 0, 0);

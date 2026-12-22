@@ -43,7 +43,6 @@ import {
   DEEP_LINK_FAILURE_KEYS,
   decodeEid,
   eventEid,
-  extractEid,
   isWellFormedEid,
   parseEventLink,
   resolveToCalendarUrl,
@@ -231,7 +230,7 @@ export class CalendarService {
   private needsFollowUpPoll = false;
   public onEventsUpdated?: (events: EventsByAccount) => void;
 
-  /** All cached events by account, as a snapshot callers cannot mutate. */
+  /** All cached events by account, as a fresh map and arrays; event objects are read-only. */
   public getEvents(): EventsByAccount {
     return this.cache.snapshot();
   }
@@ -249,10 +248,7 @@ export class CalendarService {
     return this.cache
       .eventsFor(accountId)
       .find(
-        (event) =>
-          eventEid(event) === eid ||
-          extractEid(event) === eid ||
-          (linkedId !== undefined && event.id === linkedId),
+        (event) => eventEid(event) === eid || (linkedId !== undefined && event.id === linkedId),
       );
   }
 
@@ -1422,6 +1418,8 @@ export class CalendarService {
     // The eid's calendar half is the copy that raised the link; an attendee's copy of the
     // same event carries the organiser's, so the same event can arrive under two eids.
     // The event id is shared, so it is the fallback that finds the cached row either way.
+    // Compared against the occurrence's own eid, not its web URL: an expanded occurrence
+    // inherits the series' URL, which names a different occurrence.
     const cached = this.findEventByEid(accountId, eid);
 
     if (cached) {
