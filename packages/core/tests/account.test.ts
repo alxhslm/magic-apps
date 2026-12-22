@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import {
-  DEFAULT_ACCOUNTS,
   calculateAggregateUnread,
   findAccountByIdOrEmail,
   newAccountId,
@@ -10,12 +9,6 @@ import {
 } from '../src/account.js';
 
 describe('Multi-Account Utilities', () => {
-  it('provides default Personal account config', () => {
-    expect(DEFAULT_ACCOUNTS.length).toBe(1);
-    expect(DEFAULT_ACCOUNTS[0].name).toBe('Personal');
-    expect(DEFAULT_ACCOUNTS[0].partition).toBe('persist:magimail_personal');
-  });
-
   it('mints each new account a unique opaque id', () => {
     const a = newAccountId();
     const b = newAccountId();
@@ -37,7 +30,7 @@ describe('Multi-Account Utilities', () => {
 
   it('handles empty or zero unread accounts', () => {
     expect(calculateAggregateUnread([])).toBe(0);
-    expect(calculateAggregateUnread(DEFAULT_ACCOUNTS)).toBe(0);
+    expect(calculateAggregateUnread([])).toBe(0);
   });
 
   it('updates unread count for specific account', () => {

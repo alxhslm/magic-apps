@@ -167,8 +167,10 @@ describe('toNativeMeetingUrl', () => {
 });
 
 describe('joinCall', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     openExternalUrl.mockClear();
+    const { dialog } = await import('electron');
+    vi.mocked(dialog.showMessageBox).mockClear();
   });
 
   it('hands the call to the shared opener with the account the id names', async () => {
@@ -177,16 +179,44 @@ describe('joinCall', () => {
     expect(openExternalUrl).toHaveBeenCalledWith(url, accounts[0]);
   });
 
-  it('hands the call over without an account when the id names nobody', async () => {
-    const url = 'https://zoom.us/j/1234567890';
-    await makeService().joinCall(url);
-    expect(openExternalUrl).toHaveBeenCalledWith(url, undefined);
+  it('refuses an account id that names nobody rather than opening the current profile', async () => {
+    // The reported defect: an event whose account id no longer matched `getAccounts()`
+    // reached Meet as whichever session the browser already had in front.
+    const { dialog } = await import('electron');
+    const url = 'https://meet.google.com/abc-defg-hij';
+
+    await makeService().joinCall(url, 'account_gone');
+
+    expect(openExternalUrl).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(dialog.showMessageBox).toHaveBeenCalled());
+    const [options] = vi.mocked(dialog.showMessageBox).mock.calls[0];
+    expect(options).toEqual(expect.objectContaining({ type: 'warning' }));
+  });
+
+  it('refuses a join that arrived with no account at all', async () => {
+    const { dialog } = await import('electron');
+
+    await makeService().joinCall('https://meet.google.com/abc-defg-hij', '');
+
+    expect(openExternalUrl).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(dialog.showMessageBox).toHaveBeenCalled());
   });
 
   it('opens external links through the shared opener too', async () => {
     const url = 'https://docs.google.com/document/d/123';
     await makeService().openExternalLink(url, 'account_work');
     expect(openExternalUrl).toHaveBeenCalledWith(url, accounts[0]);
+  });
+
+  it('refuses an external link whose account names nobody rather than using the current profile', async () => {
+    const { dialog } = await import('electron');
+
+    await makeService().openExternalLink('https://maps.google.com/?q=here', 'account_gone');
+
+    expect(openExternalUrl).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(dialog.showMessageBox).toHaveBeenCalled());
+    const [options] = vi.mocked(dialog.showMessageBox).mock.calls[0];
+    expect(options).toEqual(expect.objectContaining({ type: 'warning' }));
   });
 });
 
@@ -266,6 +296,19 @@ describe('openDeepLink', () => {
 
     expect(navigate).not.toHaveBeenCalled();
     expect(reveal).not.toHaveBeenCalled();
+  });
+
+  it('refuses a link naming an account that is not configured instead of using another', async () => {
+    const { dialog } = await import('electron');
+    vi.mocked(dialog.showMessageBox).mockClear();
+    const { service, navigate, reveal } = serviceWithReveal('revealed');
+    const eid = Buffer.from('event123 calendar@example.com', 'utf8').toString('base64url');
+
+    expect(service.openDeepLink(`magical://event?account=account_gone&eid=${eid}`)).toBe(false);
+
+    expect(navigate).not.toHaveBeenCalled();
+    expect(reveal).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(dialog.showMessageBox).toHaveBeenCalled());
   });
 
   it('shows a dialog for an outside link that named an event it could not open', async () => {

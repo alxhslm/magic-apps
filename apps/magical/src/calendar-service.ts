@@ -1,4 +1,4 @@
-import { app, powerMonitor } from 'electron';
+import { app, dialog, powerMonitor } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createLogger, redactUrl } from '@magic-apps/core/logger';
@@ -429,9 +429,9 @@ export class CalendarService {
     private editEventInWindow?: (accountId: string, eid: string) => boolean,
     /**
      * The window a failure dialog attaches to, so it is a sheet rather than a floating box.
-     * Optional because a link can arrive before the window exists, and a test has none.
+     * Optional because a link or a join can arrive before the window exists, and a test has none.
      */
-    private linkFailureWindow?: () => import('electron').BaseWindow | null,
+    private failureDialogWindow?: () => import('electron').BaseWindow | null,
   ) {
     const persisted = this.loadState();
     this.notified = persisted.notified;
@@ -1326,6 +1326,7 @@ export class CalendarService {
   private onAlertAction(action: {
     key: string;
     accountId: string;
+    eventId: string;
     deepLink: string;
     conferenceUrl?: string;
     action: string;
@@ -1605,22 +1606,37 @@ export class CalendarService {
    * user who turned the preference on is saying something different from a user who never
    * installed Zoom.
    */
-  public async joinCall(conferenceUrl: string, accountId?: string): Promise<void> {
-    const account = accountId ? this.getAccounts().find((a) => a.id === accountId) : undefined;
+  public async joinCall(conferenceUrl: string, accountId: string): Promise<void> {
+    // The account decides which Google session the call joins as, and the browser profile
+    // falls back to whichever window is open, so a join without one is refused.
+    const account = this.getAccounts().find((a) => a.id === accountId);
     if (!account) {
-      // Only a caller that has no account to give, which today is a notification action. The
-      // browser profile decides which session the call joins as, so the difference is worth a line.
-      log.warn(`Joining ${redactUrl(conferenceUrl)} without an account`);
+      log.warn(`Cannot join on account ${accountId || 'none'}: no such account`);
+      this.reportAccountFailure(
+        uiString('dialog.joinFailed.message'),
+        uiString('dialog.joinFailed.detail'),
+      );
+      return;
     }
+    log.info(`Joining on account ${account.id}`);
     await this.openExternalUrl(conferenceUrl, account);
   }
 
   /**
    * Opens an external URL (such as a Google Maps location link) using the user's configured
-   * browser and the event account's Chrome/Chromium profile when set.
+   * browser and the event account's Chrome/Chromium profile. The account is required for the
+   * same reason as a join: without it the browser uses whichever profile is in front.
    */
-  public async openExternalLink(url: string, accountId?: string): Promise<void> {
-    const account = accountId ? this.getAccounts().find((a) => a.id === accountId) : undefined;
+  public async openExternalLink(url: string, accountId: string): Promise<void> {
+    const account = this.getAccounts().find((a) => a.id === accountId);
+    if (!account) {
+      log.warn(`Cannot open a link on account ${accountId || 'none'}: no such account`);
+      this.reportAccountFailure(
+        uiString('dialog.linkFailed.message'),
+        uiString('dialog.linkFailed.detail'),
+      );
+      return;
+    }
     await this.openExternalUrl(url, account);
   }
 
@@ -1642,18 +1658,27 @@ export class CalendarService {
     // Before the lookup: the accounts come from the window this may build.
     this.ensureWindowForLink?.(target.accountId);
 
-    const active =
-      this.getAccounts().find((a) => a.id === this.activeAccountId) ?? this.getAccounts()[0];
+    const active = this.getAccounts().find((a) => a.id === this.activeAccountId);
     // An `eid` names the calendar's owner, so a link carrying no account still belongs to
     // one, and a `ctok` picks between accounts that hold it. Without either a
-    // `googlecalendar://` link lands on whichever account is active.
+    // `googlecalendar://` link lands on whichever account is active. A link that names an
+    // account is held to it: falling through would act in an account it did not name.
+    const named = target.accountId
+      ? findAccountByIdOrEmail(this.getAccounts(), target.accountId)
+      : undefined;
+    if (target.accountId && !named) {
+      log.warn(`Deep link names account ${target.accountId}, which is not configured`);
+      this.reportLinkFailure(rawUrl, target.eid);
+      return false;
+    }
     const owner = target.eid
       ? accountForEid(target.eid, this.getAccounts(), this.activeAccountId, target.ctok)
       : undefined;
-    const account = findAccountByIdOrEmail(this.getAccounts(), target.accountId) ?? owner ?? active;
+    const account = named ?? owner ?? active;
     if (!account) {
-      // No accounts at all, which is a setup state rather than a link naming something.
-      this.reportLinkFailure(rawUrl);
+      // No account to resolve against, which is a setup state; the link still named an event
+      // and saying so is more use than calling it a link that names nothing.
+      this.reportLinkFailure(rawUrl, target.eid);
       return false;
     }
     log.info(`Deep link ${target.action} on ${account.id}`);
@@ -1765,11 +1790,27 @@ export class CalendarService {
     );
     if (deepLinkFailureReport(failure) !== 'dialog') return;
     void showDeepLinkFailureDialog(
-      this.linkFailureWindow?.() ?? null,
+      this.failureDialogWindow?.() ?? null,
       DEEP_LINK_FAILURE_KEYS,
       named ?? rawUrl,
       uiString,
     );
+  }
+
+  /** Says an action did nothing, rather than opening it in whatever session the browser has in front. */
+  private reportAccountFailure(message: string, detail: string): void {
+    const parent = this.failureDialogWindow?.() ?? null;
+    const options = {
+      type: 'warning' as const,
+      message,
+      detail,
+      buttons: [uiString('dialog.ok')],
+      defaultId: 0,
+      noLink: true,
+    };
+    void (parent && !parent.isDestroyed()
+      ? dialog.showMessageBox(parent, options)
+      : dialog.showMessageBox(options));
   }
 
   // MARK: - Already-notified persistence

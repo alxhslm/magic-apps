@@ -3,8 +3,7 @@
 ## Multi-partition session sandboxing
 
 Every account runs in its own Chromium session partition. `account-store.ts` names partitions
-`persist:magimail_<accountId>`; the default account uses `persist:magimail_personal`
-(`DEFAULT_PARTITION` in `apps/magimail/src/constants.ts`). A new account's id comes from
+`persist:magimail_<accountId>`, fixed when the account is created. A new account's id comes from
 `newAccountId()` in `packages/core`, shared by both apps: `account_` plus a random uuid, so it is
 unique across the two apps without coordination and carries neither the created time nor the order.
 Accounts already on disk keep the id they were saved with.
@@ -12,18 +11,18 @@ Accounts already on disk keep the id they were saved with.
 ```mermaid
 graph TD
     subgraph Storage["~/Library/Application Support/Magimail/Partitions/"]
-        P1["Partitions/magimail_work/"]
-        P2["Partitions/magimail_personal/"]
+        P1["Partitions/magimail_account_1/"]
+        P2["Partitions/magimail_account_2/"]
     end
 
     subgraph Sessions["Electron Chromium Sessions"]
-        S1["session.fromPartition('persist:magimail_work')"]
-        S2["session.fromPartition('persist:magimail_personal')"]
+        S1["session.fromPartition('persist:magimail_account_1')"]
+        S2["session.fromPartition('persist:magimail_account_2')"]
     end
 
     subgraph Views["WebContentsViews"]
-        W1["Work Inbox (Always /u/0/)"]
-        W2["Personal Inbox (Always /u/0/)"]
+        W1["Account 1 Inbox (Always /u/0/)"]
+        W2["Account 2 Inbox (Always /u/0/)"]
     end
 
     P1 <--> S1 <--> W1

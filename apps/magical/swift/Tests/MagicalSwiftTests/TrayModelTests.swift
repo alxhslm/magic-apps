@@ -479,6 +479,39 @@ struct TrayModelScrollRequestTests {
         #expect(model.scrollRequestToken > firstToken)
     }
 
+    @Test func updateDropsItemsWithoutAnAccountAndClearsAnUnknownSelection() {
+        let model = TrayModel()
+        model.selectedAccountId = "acc_gone"
+        let now = Date(timeIntervalSince1970: 1_790_244_000)
+        let start = now.addingTimeInterval(600)
+        let end = now.addingTimeInterval(1800)
+
+        model.update(from: [
+            "accounts": [["id": "acc_1", "name": "Work", "color": "#3b82f6"]],
+            "calendars": [
+                ["id": "cal_ok", "accountId": "acc_1", "name": "Work", "colorHex": "#3b82f6"],
+                ["id": "cal_orphan", "name": "Orphan", "colorHex": "#3b82f6"],
+            ],
+            "events": [
+                [
+                    "id": "evt_ok", "accountId": "acc_1", "summary": "Kept",
+                    "startTime": start.timeIntervalSince1970 * 1000,
+                    "endTime": end.timeIntervalSince1970 * 1000,
+                ],
+                [
+                    "id": "evt_orphan", "summary": "Dropped",
+                    "startTime": start.timeIntervalSince1970 * 1000,
+                    "endTime": end.timeIntervalSince1970 * 1000,
+                ],
+            ],
+            "activeAccountId": "acc_missing",
+        ])
+
+        #expect(model.events.map(\.id) == ["evt_ok"])
+        #expect(model.explicitCalendars.map(\.id) == ["cal_ok"])
+        #expect(model.selectedAccountId == nil)
+    }
+
     @Test func jumpToTodayAsksForToday() throws {
         let model = TrayModel()
         model.selectedDate = Date().addingTimeInterval(-90 * 86400)

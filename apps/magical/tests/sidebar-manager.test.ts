@@ -754,6 +754,53 @@ describe('SidebarManager', () => {
     expect(wEvt?.colorHex).toBe('#7cb342'); // Calendar color (Green), not account color (#0096ff)
   });
 
+  it('drops events whose account is gone from the sidebar payload', () => {
+    const day = new Date(Date.now() - 86_400_000);
+    day.setUTCHours(0, 0, 0, 0);
+    const manager = new SidebarManager(
+      () => mockMainWindow,
+      () => mockAccountsManager,
+      settingsStore,
+      noAccountsFallback,
+    );
+
+    manager.updateAccounts([
+      {
+        id: 'acc_1',
+        name: 'Personal',
+        partition: 'persist:magical_acc_1',
+        color: '#0096ff',
+      },
+    ]);
+    manager.updateEvents(
+      new Map([
+        [
+          'acc_removed',
+          [
+            {
+              id: 'evt_orphan',
+              summary: 'Orphan',
+              startTime: new Date(day.getTime() + 10 * 3_600_000),
+              endTime: new Date(day.getTime() + 11 * 3_600_000),
+              isAllDay: false,
+              calendarIds: ['gone@example.com'],
+              attendees: [],
+              eventType: 0,
+              created: null,
+              updated: null,
+              webUrl: '',
+              myResponseStatus: 0,
+              reminders: 'unknown',
+            },
+          ],
+        ],
+      ]),
+    );
+
+    const payload = JSON.parse(sidebarUpdateData.mock.calls.at(-1)![0]) as SerializedTrayPayload;
+    expect(payload.events).toEqual([]);
+  });
+
   it('sends the stored filter revision with the sidebar payload', () => {
     const manager = new SidebarManager(
       () => mockMainWindow,

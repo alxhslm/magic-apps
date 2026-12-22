@@ -531,12 +531,34 @@ describe('MenuBarManager', () => {
     expect(mockAppQuit).toHaveBeenCalled();
   });
 
-  it('hands a call to the calendar service rather than opening it itself', () => {
+  it('hands a call to the calendar service with its account and event, rather than opening it itself', () => {
     // The service is where `alwaysJoinInBrowser` is read. Rewriting the URL here instead
     // left the preference working on a notification banner and nowhere else.
-    manager.handleEvent('tray.joinCall', { url: 'https://zoom.us/j/123456789' });
+    manager.handleEvent('tray.joinCall', {
+      url: 'https://zoom.us/j/123456789',
+      accountId: 'acc_work',
+    });
 
-    expect(mockCalendarService.joinCall).toHaveBeenCalledWith('https://zoom.us/j/123456789');
+    expect(mockCalendarService.joinCall).toHaveBeenCalledWith(
+      'https://zoom.us/j/123456789',
+      'acc_work',
+    );
+    expect(mockShellOpenExternal).not.toHaveBeenCalled();
+  });
+
+  it('passes an empty account on to the service rather than opening the call itself', () => {
+    // The tray sends the key as an empty string when the event has no account. The service
+    // refuses it and raises the dialog, because it is the only layer that can do both; this
+    // handler falling back to the browser on its own is what the defect was.
+    manager.handleEvent('tray.joinCall', {
+      url: 'https://meet.google.com/abc-defg-hij',
+      accountId: '',
+    });
+
+    expect(mockCalendarService.joinCall).toHaveBeenCalledWith(
+      'https://meet.google.com/abc-defg-hij',
+      '',
+    );
     expect(mockShellOpenExternal).not.toHaveBeenCalled();
   });
 

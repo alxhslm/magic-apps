@@ -115,14 +115,13 @@ the rule and the glyph grid are in [`../shared/widgets.md`](../shared/widgets.md
 **Every button is a `Link`. The extension declares no App Intents at all**, which is what Magimail's
 does too.
 
-The Join destination is the conference URL, and Magical is not the registered handler for `https`,
-`zoommtg` or `msteams`, so the app that comes forward is Zoom, Teams or the browser, which is the
-whole requirement. An `AppIntents`-based intent would give the same behaviour at the cost of linking
-`AppIntents` into an `APPLICATION_EXTENSION_API_ONLY` target and finding a way to open a URL from
-inside an app extension, where `NSWorkspace` is unavailable.
-
-The snapshot carries the launch URL already converted by `toNativeMeetingUrl` rather than the raw
-meeting link, because the extension cannot reach `calendar-service.ts` to convert it.
+The Join destination is `magical://join?account=…&event=…`, which opens Magical. The app looks the
+cached event up and calls `CalendarService.joinCall`, so the native client, the account's browser
+profile and the refusal when the account cannot be resolved are the same as from the tray. A link
+straight to the conference URL would open it in whichever browser profile was in front, because the
+extension cannot reach `calendar-service.ts`. An `AppIntents`-based intent would give the same
+behaviour at the cost of linking `AppIntents` into an `APPLICATION_EXTENSION_API_ONLY` target, which
+is why the button stays a `Link` on the app's own scheme.
 
 Join is drawn as the hero band draws it, `Label("Join", systemImage: "video.fill")` in a filled
 rounded rect, so the glyph leads the verb. **Only the hero carries one.** The popover puts a Join on
@@ -138,8 +137,8 @@ carries its `eid`, so each event reaches the snapshot with `buildEventLink`'s an
 where it did not. A day cell in the grid uses the second shape with the snapshot's `activeAccountId`,
 because a day belongs to no account and `magical://date` needs one.
 
-`magical://create` and `magical://open` name no event and carry no account, so `parseEventLink`
-refuses them by design. `main.ts` answers both in `handleWidgetLink` before the link reaches
+`magical://create`, `magical://join` and `magical://open` name no event link a `parseEventLink`
+route understands, so they are answered in `routeIncomingLink` in `main.ts` before a link reaches
 `openDeepLink`.
 
 ## App Group container and the snapshot

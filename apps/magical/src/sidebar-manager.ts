@@ -433,7 +433,7 @@ export class SidebarManager {
         // account with the URL, since it knows which event the Join belongs to.
         const [accountId, url] = splitJoinValue(value);
         if (url && /^https?:\/\//i.test(url)) {
-          void this.getCalendarService?.()?.joinCall(url, accountId);
+          void this.getCalendarService?.()?.joinCall(url, accountId ?? '');
         }
         break;
       }
@@ -441,7 +441,7 @@ export class SidebarManager {
       case 'sidebarOpenUrl': {
         const [accountId, url] = splitJoinValue(value);
         if (url && /^https?:\/\//i.test(url)) {
-          void this.getCalendarService?.()?.openExternalLink(url, accountId);
+          void this.getCalendarService?.()?.openExternalLink(url, accountId ?? '');
         }
         break;
       }
@@ -643,10 +643,13 @@ export class SidebarManager {
         const accountColors = calendarColorMap.get(accountId);
         const accountNames = calendarNameMap.get(accountId);
         const account = accountsList.find((a) => a.id === accountId);
-        const defaultColor = account?.color || '#039be5';
+        // No account, no row: an event whose account is gone has no calendar filter to hide it
+        // by and no browser profile to join in. `tray-payload.ts` drops it the same way.
+        if (!account) continue;
+        const defaultColor = account.color || '#039be5';
         const primaryEmail =
-          account?.email ||
-          (account?.calendarIds || []).find(
+          account.email ||
+          (account.calendarIds || []).find(
             (id) => id.includes('@') && !id.includes('@group.') && !id.includes('@import.'),
           ) ||
           accountId;

@@ -90,9 +90,8 @@ export interface WidgetCacheEvent {
   /** The calendar's colour, resolved by `tray-payload.ts`. */
   colorHex: string;
   /**
-   * Already converted for the desktop client. The Join intent runs in the
-   * extension's sandbox and cannot reach `toNativeMeetingUrl`, so it opens
-   * whatever this field holds.
+   * The join URL, present when the event has a call. The widget's Join opens a `magical://join`
+   * link naming the account and event; this field is what tells it a call exists.
    */
   joinUrl?: string;
   /** Worded as the banner and the popover word it; a meeting must not read two ways. */

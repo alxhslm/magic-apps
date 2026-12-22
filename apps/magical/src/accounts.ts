@@ -62,15 +62,6 @@ export interface CalendarAccount {
 
 const ACCOUNTS_FILENAME = 'accounts.json';
 
-export const DEFAULT_ACCOUNTS: CalendarAccount[] = [
-  {
-    id: 'account_personal',
-    name: 'Personal',
-    partition: 'persist:magical_personal',
-    color: '#a855f7',
-  },
-];
-
 /** Cycled through as accounts are added, so two accounts never share a dot. */
 export const ACCOUNT_COLORS = [
   '#a855f7',
@@ -127,17 +118,50 @@ function normaliseAccount(account: CalendarAccount): CalendarAccount {
   };
 }
 
-/** Parses one accounts file, or null when it is absent, empty or unreadable. */
+/**
+ * The field an entry needs and lacks, or null when it is usable.
+ *
+ * Only `id` and `partition` are required: they are what the lookup and the Chromium session
+ * depend on. An entry missing either cannot be kept; one missing only its display name or
+ * colour is kept, because dropping it would orphan a session the sweep then deletes.
+ */
+function accountProblem(entry: unknown): string | null {
+  if (!entry || typeof entry !== 'object') return 'not an object';
+  const candidate = entry as Record<string, unknown>;
+  for (const field of ['id', 'partition'] as const) {
+    if (typeof candidate[field] !== 'string' || candidate[field] === '') return `no ${field}`;
+  }
+  return null;
+}
+
+/** Parses one accounts file, or null when it is absent or unreadable. */
 function readAccountsFile(file: string): CalendarAccount[] | null {
   try {
-    if (fs.existsSync(file)) {
-      const data = JSON.parse(fs.readFileSync(file, 'utf8'));
-      if (Array.isArray(data) && data.length > 0) return data.map(normaliseAccount);
+    if (!fs.existsSync(file)) return null;
+    const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (!Array.isArray(data)) {
+      log.warn('accounts.json is not a list; ignoring it');
+      return null;
     }
+    const accounts: CalendarAccount[] = [];
+    data.forEach((entry, index) => {
+      const problem = accountProblem(entry);
+      if (problem) {
+        log.warn(`Ignoring accounts.json entry ${index}: ${problem}`);
+        return;
+      }
+      const account = entry as CalendarAccount;
+      accounts.push(
+        normaliseAccount({
+          ...account,
+          name: typeof account.name === 'string' && account.name ? account.name : account.id,
+          color: typeof account.color === 'string' && account.color ? account.color : '#039be5',
+        }),
+      );
+    });
+    return accounts.length > 0 ? accounts : null;
   } catch (err) {
-    // The user's configured accounts are then replaced by a single default,
-    // which is indistinguishable from a fresh install.
-    log.error('accounts.json could not be read; falling back to the defaults:', err);
+    log.error('accounts.json could not be read:', err);
   }
   return null;
 }
@@ -164,7 +188,7 @@ export function loadAccounts(): CalendarAccount[] {
     const fromLegacy = readAccountsFile(legacyAccountsPath());
     if (fromLegacy) return fromLegacy;
   }
-  return [...DEFAULT_ACCOUNTS];
+  return [];
 }
 
 export function saveAccounts(accounts: CalendarAccount[]): void {

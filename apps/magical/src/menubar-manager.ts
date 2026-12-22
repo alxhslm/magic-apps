@@ -285,24 +285,20 @@ export class MenuBarManager {
       // preference works on a banner and nowhere else.
       case 'tray.joinCall': {
         const url = typeof params.url === 'string' ? params.url : '';
-        const accountId = typeof params.accountId === 'string' ? params.accountId : undefined;
+        const accountId = typeof params.accountId === 'string' ? params.accountId : '';
         const service = this.getCalendarService();
         if (url && service) {
-          // The scheme alone, never the URL: a meeting link is a credential to anyone
-          // holding it, and this file is written to disk.
-          log.info(`Joining a call via ${url.split(':')[0]}`);
-          if (accountId) {
-            void service.joinCall(url, accountId);
-          } else {
-            void service.joinCall(url);
-          }
+          // The scheme and the account, never the URL: a meeting link is a credential to
+          // anyone holding it, and this file is written to disk.
+          log.info(`Joining a call via ${url.split(':')[0]}: account=${accountId || 'none'}`);
+          void service.joinCall(url, accountId);
         }
         return true;
       }
 
       case 'tray.openUrl': {
         const url = typeof params.url === 'string' ? params.url : '';
-        const accountId = typeof params.accountId === 'string' ? params.accountId : undefined;
+        const accountId = typeof params.accountId === 'string' ? params.accountId : '';
         const service = this.getCalendarService();
         if (url && /^https?:\/\//i.test(url) && service) {
           void service.openExternalLink(url, accountId);

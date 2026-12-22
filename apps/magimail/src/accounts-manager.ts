@@ -236,11 +236,11 @@ interface QueuedMailAction {
 /**
  * Deletes partition directories no configured account uses.
  *
- * An account id is a timestamp, so a removed account's partition is orphaned: nothing ever
- * signs in to it again, and its cookies are a Google session left on disk for the life of
- * the install. `removeAccount` clears the one it just removed; this catches a crash between
- * the two, and runs before any timestamp-named session is created so nothing holds the
- * files open. The fixed `magimail_personal` and `magimail_work` partitions are left alone.
+ * An account id is a uuid, so a removed account's partition is orphaned: nothing ever signs
+ * in to it again, and its cookies are a Google session left on disk for the life of the
+ * install. `removeAccount` clears the one it just removed; this catches a crash between the
+ * two, and runs before any account-named session is created so nothing holds the files
+ * open. Only `magimail_account_*` directories are considered.
  */
 function pruneOrphanPartitions(partitions: readonly string[]): void {
   const keep = new Set(partitions.map((p) => p.replace(/^persist:/, '')));
@@ -691,7 +691,8 @@ export class AccountsManager {
       const remembered = this.accounts.find((a) => a.id === rememberedId);
       if (remembered) return { id: remembered.id, source: 'last active' };
       // The saved last active account is no longer configured; sweep it from settings.
-      this.settingsStore.saveSetting('lastActiveAccountId', this.accounts[0]?.id ?? '');
+      log.warn(`Last active account ${rememberedId} is not configured; clearing it`);
+      this.settingsStore.saveSetting('lastActiveAccountId', '');
     }
 
     return { id: this.accounts[0]?.id ?? '', source: 'first account' };
@@ -1259,6 +1260,10 @@ export class AccountsManager {
       return;
     }
     const targetAccount = findAccountByIdOrEmail(this.accounts, accountId);
+    if (accountId && !targetAccount) {
+      log.warn(`Named account ${accountId} is not configured; navigation dropped`);
+      return;
+    }
     const target = targetAccount ? targetAccount.id : this.activeAccountId;
     this.switchAccount(target);
 
@@ -2156,6 +2161,23 @@ export class AccountsManager {
     }
   }
 
+  /**
+   * The account an action naming an account resolves to.
+   *
+   * A named id or address that matches no configured account resolves to nothing rather than
+   * the active account: falling back would act in an account the caller never named. An
+   * action that named no account at all still uses the active one.
+   */
+  private resolveActionAccountId(targetAccountId?: string): string | undefined {
+    if (!targetAccountId) return this.activeAccountId;
+    const account = findAccountByIdOrEmail(this.accounts, targetAccountId);
+    if (!account) {
+      log.warn(`Named account ${targetAccountId} is not configured; action dropped`);
+      return undefined;
+    }
+    return account.id;
+  }
+
   public async triggerMailAction(
     action:
       | 'archive'
@@ -2168,7 +2190,8 @@ export class AccountsManager {
       | 'forward',
     targetAccountId?: string,
   ): Promise<boolean> {
-    const accountId = targetAccountId || this.activeAccountId;
+    const accountId = this.resolveActionAccountId(targetAccountId);
+    if (!accountId) return false;
 
     // One lookup drives all of these. The map resolves each action through the
     // band it belongs to: a strong hook where Gmail left one (`act`, `gh`,
@@ -2879,9 +2902,9 @@ export class AccountsManager {
       fields = fieldsOrParams;
     }
 
-    const woken = await this.wakeAccountForAction(
-      findAccountByIdOrEmail(this.accounts, accountId)?.id ?? this.activeAccountId,
-    );
+    const targetAccountId = this.resolveActionAccountId(accountId);
+    if (!targetAccountId) return null;
+    const woken = await this.wakeAccountForAction(targetAccountId);
     if (!woken) return null;
     const { view, release } = woken;
 
@@ -3003,7 +3026,7 @@ export class AccountsManager {
     for (const key of [...this.mailActionQueue.keys()]) {
       if (key.startsWith(`${accountId}:`)) this.mailActionQueue.delete(key);
     }
-    // The account id is a timestamp, so the partition it used is never signed in to again:
+    // An account id is never reused, so the partition it used is never signed in to again:
     // its cookies are a Google session left on disk for the life of the install. Clearing
     // removes the credential now; the directory itself is swept on the next launch.
     const ses = session.fromPartition(removedPartition);
@@ -3079,10 +3102,11 @@ export class AccountsManager {
     accountId: string | undefined,
     sourceUrl: string,
   ): Promise<boolean> {
-    const targetAccount = findAccountByIdOrEmail(this.accounts, accountId);
-    const target = targetAccount ? targetAccount.id : this.activeAccountId;
-    const account = this.accounts.find((a) => a.id === target) || this.getActiveAccount();
+    const targetAccountId = this.resolveActionAccountId(accountId);
+    if (!targetAccountId) return false;
+    const account = this.accounts.find((a) => a.id === targetAccountId);
     if (!account) return false;
+    const target = account.id;
 
     log.info(`Resolving calendar event source for ${target}:`, redactUrl(sourceUrl));
 
@@ -3519,7 +3543,8 @@ export class AccountsManager {
   }
 
   public async getAuthenticPrintUrl(accountId?: string): Promise<string | null> {
-    const targetAccountId = accountId || this.activeAccountId;
+    const targetAccountId = this.resolveActionAccountId(accountId);
+    if (!targetAccountId) return null;
     const view = this.pool.view(targetAccountId);
     if (!viewIsAlive(view)) return null;
 
@@ -3628,8 +3653,9 @@ export class AccountsManager {
     printUrl: string,
     accountId?: string,
   ): Promise<BrowserWindow | null> {
-    const targetAccountId = accountId || this.activeAccountId;
-    const account = this.accounts.find((a) => a.id === targetAccountId) || this.getActiveAccount();
+    const targetAccountId = this.resolveActionAccountId(accountId);
+    if (!targetAccountId) return null;
+    const account = this.accounts.find((a) => a.id === targetAccountId);
     if (!account) return null;
 
     const printWin = new BrowserWindow({
