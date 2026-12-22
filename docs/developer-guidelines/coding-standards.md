@@ -46,33 +46,34 @@ imports nothing from the Electron main process and holds what both apps use unch
 ## Decomposing code
 
 Give each piece of code one job. Callers should ask for what they want, not how it works. Hide the
-detail behind the interface: DOM selectors and click sequences, file paths and formats, native
-calls, network requests, and the state a class keeps between calls. A wrapper hides the DOM or
-native call, a cache hides the ledger and file format, a store hides the file, and a service hides
-which account or adapter it used. If a caller or a test has to know a private field, a module-level
-singleton or the shape of a file, the detail has leaked out.
+detail behind the interface. The detail is the DOM selectors and click sequences, the file paths
+and formats, the native calls, the network requests, and the state a class keeps between calls. For
+example, a wrapper hides the DOM or native call, a cache hides the ledger and file format, a store
+hides the file, and a service hides which account or adapter it used. If a caller or a test has to
+know a private field, a module-level singleton or the shape of a file, the detail has leaked out.
 
 ### One job
 
-Give each piece of code one job: one piece of state, one outside system to wrap, or one rule. The
-calendar cache, day ledger and task settle belong together because they answer one question about
-which days are covered. Splitting by line count or method count gives you more files without
-smaller ideas. A file being long is not a reason to split it.
+Give each piece of code one job: one piece of state, one outside system to wrap, or one rule. A unit
+that does two jobs is harder to name, test and change. For example, the calendar cache, day ledger
+and task settle belong together because they answer one question about which days are covered.
+Splitting by line count or method count gives you more files without smaller ideas. A file being long
+is not a reason to split it.
 
 ### Functions, classes and wrappers
 
 Use one of three shapes:
 
 - **A plain function** when the rule is the same every time and nothing has to be remembered
-  between calls, such as decoding calendar data, expanding recurring events, building a tray
-  payload or deciding whether a failed link deserves a dialog. You test it directly, with no
-  mocks.
-- **A class** when state has to last across calls, such as the calendar cache, poll cadence,
-  renderer pool or a store. The class owns that state, its methods keep it consistent, and its
-  constructor takes what it needs from outside.
-- **A wrapper behind an interface** when the code talks to the DOM, the native addon, the
-  filesystem or the network. Callers depend on the interface and tests pass a fake; the wrapper
-  holds the real calls.
+  between calls. You test it directly, with no mocks. Examples are decoding calendar data,
+  expanding recurring events, building a tray payload and deciding whether a failed link deserves
+  a dialog.
+- **A class** when state has to last across calls. The class owns that state, its methods keep it
+  consistent, and its constructor takes what it needs from outside. Examples are the calendar
+  cache, poll cadence, renderer pool and a store.
+- **A wrapper behind an interface** when the code talks to an outside system. Callers depend on the
+  interface and tests pass a fake; the wrapper holds the real calls. Examples are the DOM, the
+  native addon, the filesystem and the network.
 
 Do not make a class just to hold functions. Do not spread a state machine across plain functions
 with module-level variables either. If the logic is stuck inside a stateful class and tests reach
@@ -81,11 +82,11 @@ collaborators before optional ones in the constructor, so forgetting one fails t
 
 ### Composition
 
-Prefer composition over inheritance. Hold the pieces you need instead of subclassing to reuse
-them: `CalendarService` holds `CalendarCache` and `PollCadence`, and `AccountsManager` holds
-`RendererPool`. Pass outside tools in when you create the object, including settings, accounts, the
-Electron session, clocks, timers and link openers. A test can then replace the piece it cares about
-instead of mocking the whole module. Do not add an interface with one implementation unless a
+Prefer composition over inheritance. Hold the pieces you need instead of subclassing to reuse them.
+For example, `CalendarService` holds `CalendarCache` and `PollCadence`, and `AccountsManager` holds
+`RendererPool`. Pass outside tools in when you create the object. That includes settings, accounts,
+the Electron session, clocks, timers and link openers. A test can then replace the piece it cares
+about instead of mocking the whole module. Do not add an interface with one implementation unless a
 test or an outside system needs it; a wrapper that only forwards calls hides nothing.
 
 ### When to split a class or module
@@ -105,12 +106,13 @@ tidying.
 
 ### Share or duplicate
 
-Share code when two copies could drift on the same rule, or when more than two callers need it.
-Poll cadence, the busy-page probe, the deep-link failure policy and the thread-id rule are shared
-because a fix to one copy has to change the others. Keep code separate when the inputs or the
-shape do not match, as with the two tray payloads or each app's native stubs; merging those would
-force branches only one caller uses. Share the mechanism and pass each app's settings as options,
-the way `PollCadence` takes its intervals and backoff cap. If a script runs inside a page and
+Share code when the logic is the same and you would otherwise keep two copies of the same rule, or
+when more than two callers need it. For example, poll cadence, the busy-page probe, the deep-link
+failure policy and the thread-id rule are shared because each answers one question in more than one
+place. Keep code separate when the inputs or the shape do not match. For example, the two tray
+payloads and each app's native stubs stay separate, because merging them would force branches only
+one caller uses. Share the mechanism and pass each app's settings as options. For example,
+`PollCadence` takes its intervals and backoff cap as options. If a script runs inside a page and
 cannot import the module, build the script from the rule instead of copying it by hand.
 
 ### Errors
