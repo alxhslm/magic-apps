@@ -15,7 +15,7 @@ const CHOOSABLE_BROWSERS = SUPPORTED_BROWSERS.filter((b) => b.id !== 'system').m
 import { buildSerializedCalendars } from './calendars.js';
 import { getActiveFocusFilter } from './focus-filter-manager.js';
 import type { AccountsManager } from './accounts-manager.js';
-import type { NormalizedCalendarEvent } from './calendar-decoder.js';
+import type { EventsByAccount } from './calendar-cache.js';
 
 const log = createLogger('Settings');
 
@@ -27,7 +27,7 @@ const log = createLogger('Settings');
 export function openSettingsWindow(
   accounts: AccountsManager,
   pane?: string,
-  events?: Map<string, NormalizedCalendarEvent[]>,
+  events?: EventsByAccount,
   needsSignIn?: ReadonlySet<string>,
 ): void {
   const { calendars } = buildSerializedCalendars(accounts.getAccounts(), events);
@@ -50,7 +50,7 @@ export function openSettingsWindow(
 /** Pushes the account list and their calendars to an already-open settings window. */
 export function pushAccountsToSettings(
   accounts: AccountsManager,
-  events?: Map<string, NormalizedCalendarEvent[]>,
+  events?: EventsByAccount,
   needsSignIn?: ReadonlySet<string>,
 ): void {
   log.info(`Pushing ${accounts.getAccounts().length} account(s) to settings`);
@@ -63,10 +63,7 @@ export function pushAccountsToSettings(
 }
 
 /** Pushes updated calendar metadata to an already-open settings window. */
-export function pushCalendarsToSettings(
-  accounts: AccountsManager,
-  events?: Map<string, NormalizedCalendarEvent[]>,
-): void {
+export function pushCalendarsToSettings(accounts: AccountsManager, events?: EventsByAccount): void {
   const { calendars } = buildSerializedCalendars(accounts.getAccounts(), events);
   pushSettings({ calendars });
 }

@@ -81,7 +81,7 @@ function contents(manager: AccountsManager): WebContentsStub {
 function makeManager(cached: NormalizedCalendarEvent[] = []): AccountsManager {
   const manager = new AccountsManager(new BaseWindow(), '/mock/preload.js', makeFakeAccounts());
   // The cache belongs to CalendarService; this manager only reads it.
-  manager.cachedEvents = () => cached;
+  manager.eventsForAccount = () => cached;
   return manager;
 }
 

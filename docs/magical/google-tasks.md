@@ -108,7 +108,7 @@ carries nothing for it, and its record in the Tasks sync carries no calendar bin
 the read names an event to match it against. The grid still draws it — a chip whose
 `data-eventid` is `tasks_<Tasks id>` — and that id is the only handle on it.
 
-`CalendarService.syncTasksCompletion` therefore surfaces every task the read holds with no binding as
+`CalendarCache.syncTasksCompletion` therefore surfaces every task the read holds with no binding as
 an entry of its own: id and `chipEid` both built from the Tasks id, filed under the Tasks calendar,
 `isAllDay` when the record carries no time of day, and `fromTasksSync` set like an occurrence. A task
 _with_ a binding is skipped there, because the range feed already carries it under the event it is
@@ -127,7 +127,7 @@ Google answers `403` for an account it will not serve Tasks to, most often one t
 granted it. That is not a malformed payload and not an expired session, so `TasksPoller` raises a
 `TasksRefusedError` rather than the `TasksDecodeError` the decoder uses, and stops asking: the first
 refusal pauses the sync for 15 minutes, and each refusal after that doubles the pause up to six
-hours. A read that succeeds clears it. `CalendarService.syncTasksCompletion` leaves the cached
+hours. A read that succeeds clears it. `CalendarCache.syncTasksCompletion` leaves the cached
 completion state alone on any failure, and does not repeat the warning the poller has already logged
 once for the episode, so a refused account costs a handful of requests and one line a day instead of
 one request and one line per poll. `401` stays the expired-session case, and `5xx` stays a transient
@@ -143,7 +143,7 @@ malformed response and stay quiet as it does for a refusal.
 
 ## Integration with the event cache and UI
 
-- `CalendarService.syncTasksCompletion` runs after calendar events are expanded; it matches tasks by
+- `CalendarCache.syncTasksCompletion` runs after calendar events are expanded; it matches tasks by
   `calendarEventId`, or by the Tasks id an unbound one is filed under, and sets `isCompleted` and
   `completedAt`.
 - **Only a task Google draws on the calendar carries a binding.** An occurrence of a recurring task
@@ -193,8 +193,8 @@ id, the shared title, a due date, and a schedule holding the start as epoch seco
 monthly task returned 31 of them in one response, covering a month. So there is no recurrence rule to
 expand locally, and `calendar-recurrence.ts` is not involved.
 
-`occurrencesInRange` builds an event from each occurrence that falls in the range being fetched, and
-`syncTasksCompletion` appends them to what the caller folds into the cache. They are filed under
+`occurrencesInRange` in `calendar-cache.ts` builds an event from each occurrence that falls in the
+range being fetched, and `syncTasksCompletion` appends them to what the caller folds into the cache. They are filed under
 `tasks@tasks.google.com`, which is what gives them the Tasks calendar's name and colour and lets
 hiding that calendar hide them. The start is taken from the epoch seconds rather than rebuilt from
 the date and time parts, which would reintroduce every question about the zone they are in; the

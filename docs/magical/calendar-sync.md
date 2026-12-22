@@ -39,12 +39,13 @@ flowchart TD
     Partition["per-account partition (persist:magical_<id>)"] --> Fetch["session.fetch (Chromium network stack)"]
     Fetch --> Endpoint["POST /calendar/u/<index>/sync.prefetcheventrange"]
     Endpoint --> Decoder["calendar-decoder.ts"]
-    Decoder --> Cache["CalendarService cache"]
+    Decoder --> Cache["CalendarCache (calendar-cache.ts)"]
     Cache --> Surfaces["menu bar and Dock"]
 ```
 
 `CalendarPoller` keeps no events: it returns what it read and forgets it. They live in
-`CalendarService.cachedEvents`, keyed by account. The poller only reads; it never writes to Google.
+`CalendarCache`, keyed by account, which also owns the loaded-day ledger and task-completion
+settle. The poller only reads; it never writes to Google.
 
 ### Zero-OAuth session mechanism
 
@@ -204,8 +205,8 @@ Everything outside the range is kept, so a month paged to survives the poll that
 ### What bounds the cache
 
 A paged day is fetched again once its last read is older than five minutes, the mains poll interval.
-`pruneEventCache` drops a day and its events once nothing has covered it for `LOADED_RETENTION_DAYS`
-(90), which bounds a session of browsing.
+`CalendarCache.pruneEventCache` drops a day and its events once nothing has covered it for
+`LOADED_RETENTION_DAYS` (90), which bounds a session of browsing.
 
 ### What triggers fetching new events
 

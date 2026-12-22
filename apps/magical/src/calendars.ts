@@ -1,5 +1,5 @@
 import type { CalendarAccount } from './accounts.js';
-import type { NormalizedCalendarEvent } from './calendar-decoder.js';
+import type { EventsByAccount } from './calendar-cache.js';
 import { uiString } from './strings.js';
 
 export interface SerializedTrayCalendar {
@@ -293,7 +293,7 @@ export function calendarAlertKey(accountId: string, calendarId: string): string 
  */
 export function buildSerializedCalendars(
   accounts: CalendarAccount[],
-  eventsMap?: Map<string, NormalizedCalendarEvent[]>,
+  eventsMap?: EventsByAccount,
 ): CalendarResolution {
   const serializedCalendars: SerializedTrayCalendar[] = [];
   const calendarColorMap = new Map<string, Map<string, string>>();

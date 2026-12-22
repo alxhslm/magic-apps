@@ -1,6 +1,6 @@
 import type { CalendarAccount } from './accounts.js';
 import type { SourceHealth } from './calendar-poller.js';
-import type { NormalizedCalendarEvent } from './calendar-service.js';
+import type { EventsByAccount } from './calendar-cache.js';
 import type { MagicalSettings } from './settings-store.js';
 import {
   buildSerializedCalendars,
@@ -89,7 +89,7 @@ export interface SerializedTrayPayload {
 
 export interface BuildTrayPayloadInput {
   accounts: CalendarAccount[];
-  events: Map<string, NormalizedCalendarEvent[]>;
+  events: EventsByAccount;
   health: Map<string, SourceHealth>;
   lastSyncedAt: Map<string, number>;
   visibleRangeStartMs: number | null;

@@ -81,6 +81,7 @@ describe('MenuBarManager', () => {
     ensureRange: Mock;
     refreshIfStale: Mock;
     pollNow: Mock;
+    findEvent: Mock;
   };
   let mockOnNewEvent: Mock<(accountId?: string) => void>;
   let mockOnOpenSettings: Mock<() => void>;
@@ -108,6 +109,7 @@ describe('MenuBarManager', () => {
       ensureRange: vi.fn().mockResolvedValue(undefined),
       refreshIfStale: vi.fn(),
       pollNow: vi.fn(),
+      findEvent: vi.fn(),
     };
     mockOnNewEvent = vi.fn<(accountId?: string) => void>();
     mockOnOpenSettings = vi.fn<() => void>();
@@ -1003,6 +1005,7 @@ describe('MenuBarManager', () => {
       reminders: 'unknown',
     };
     manager.updateEvents(new Map([['acc_work', [testEvent]]]));
+    mockCalendarService.findEvent.mockReturnValue(testEvent);
 
     manager.handleEvent('tray.focusEvent', {
       accountId: 'acc_work',
@@ -1017,24 +1020,17 @@ describe('MenuBarManager', () => {
   });
 
   it('falls back to a day link when the event carries no resolvable eid', () => {
-    manager.updateEvents(
-      new Map([
-        [
-          'acc_work',
-          [
-            {
-              id: 'event_no_eid',
-              calendarIds: ['cal_work'],
-              summary: 'No Link',
-              startTime: new Date('2026-09-17T12:00:00Z'),
-              endTime: new Date('2026-09-17T13:00:00Z'),
-              isAllDay: false,
-              myResponseStatus: 1,
-            } as NormalizedCalendarEvent,
-          ],
-        ],
-      ]),
-    );
+    const noEidEvent = {
+      id: 'event_no_eid',
+      calendarIds: ['cal_work'],
+      summary: 'No Link',
+      startTime: new Date('2026-09-17T12:00:00Z'),
+      endTime: new Date('2026-09-17T13:00:00Z'),
+      isAllDay: false,
+      myResponseStatus: 1,
+    } as NormalizedCalendarEvent;
+    manager.updateEvents(new Map([['acc_work', [noEidEvent]]]));
+    mockCalendarService.findEvent.mockReturnValue(noEidEvent);
 
     manager.handleEvent('tray.focusEvent', { accountId: 'acc_work', eventId: 'event_no_eid' });
 
