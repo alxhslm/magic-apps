@@ -2902,9 +2902,9 @@ export class AccountsManager {
       fields = fieldsOrParams;
     }
 
-    const woken = await this.wakeAccountForAction(
-      findAccountByIdOrEmail(this.accounts, accountId)?.id ?? this.activeAccountId,
-    );
+    const targetAccountId = this.resolveActionAccountId(accountId);
+    if (!targetAccountId) return null;
+    const woken = await this.wakeAccountForAction(targetAccountId);
     if (!woken) return null;
     const { view, release } = woken;
 

@@ -1433,6 +1433,10 @@ async function handleIcsFile(filePath: string, targetAccountId?: string): Promis
     targetAccountId && manager
       ? findAccountByIdOrEmail(manager.getAccounts(), targetAccountId)
       : undefined;
+  if (targetAccountId && !account) {
+    log.warn(`Named account ${targetAccountId} is not configured`);
+    return;
+  }
 
   if (!account) {
     account = await chooseEventAccount(manager, {
@@ -1484,6 +1488,10 @@ async function handleWebcalSubscription(
     resolvedAccountId && manager
       ? findAccountByIdOrEmail(manager.getAccounts(), resolvedAccountId)
       : undefined;
+  if (resolvedAccountId && !account) {
+    log.warn(`Named account ${resolvedAccountId} is not configured`);
+    return;
+  }
 
   if (!account) {
     const accts = manager.getAccounts();

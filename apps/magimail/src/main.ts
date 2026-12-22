@@ -917,9 +917,11 @@ export async function dispatchProtocolUrl(
         let accountId: string | undefined;
         if (targetAccountId) {
           const acc = findAccountByIdOrEmail(activeManager.getAccounts(), targetAccountId);
-          if (acc) {
-            accountId = acc.id;
+          if (!acc) {
+            log.warn(`Named account ${targetAccountId} is not configured; thread link dropped`);
+            return;
           }
+          accountId = acc.id;
         }
         if (!accountId) {
           const accounts = activeManager.getAccounts();
