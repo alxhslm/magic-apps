@@ -46,7 +46,7 @@ import {
   redactUrl,
 } from '@magic-apps/core/logger';
 import { buildAppMenu } from './menu.js';
-import { setUiLocale, uiString } from './strings.js';
+import { setUiLocale, uiString, uiStringTemplate } from './strings.js';
 import { AccountsManager, asThreadAction, TRIAGE_ACTIONS } from './accounts-manager.js';
 import { updateDockBadge, refreshDockBadge, setDockSettingsStore } from './dock.js';
 import {
@@ -1076,7 +1076,7 @@ function createMainWindow(
   findInPageController = new FindInPageController(
     win,
     () => accountsManager?.getActiveWebContentsView()?.webContents,
-    uiString,
+    uiStringTemplate,
   );
   accountsManager.onAccountSwitched = () => {
     findInPageController?.updateTarget();
