@@ -1208,30 +1208,31 @@ describe('AccountsManager', () => {
     expect(loadURL).toHaveBeenCalledWith(target);
   });
 
-  it('handles network reconnect and reloads failed offline URL', () => {
+  it('handles network reconnect and reloads the failed URL once', () => {
     const activeView = accountsManager.getActiveWebContentsView();
     expect(activeView).toBeDefined();
-    (activeView?.webContents.loadURL as unknown as Mock).mockClear();
+    const loadURL = activeView?.webContents.loadURL as unknown as Mock;
+    const listeners = (activeView?.webContents.on as unknown as Mock).mock.calls.filter(
+      (call) => call[0] === 'did-fail-load',
+    );
+    const didFailLoad = listeners[listeners.length - 1][1] as (...args: unknown[]) => void;
+    const target = 'https://mail.google.com/mail/u/0/#inbox';
 
-    // Simulate offline failed URL recorded
-    (
-      accountsManager as unknown as { failedOfflineUrls: Map<string, string> }
-    ).failedOfflineUrls.set('account_personal', 'https://mail.google.com/mail/u/0/#inbox');
+    didFailLoad({}, -106, 'ERR_INTERNET_DISCONNECTED', target, true);
+    loadURL.mockClear();
 
     // Offline event should not reload
     accountsManager.handleNetworkStatusChange(false);
-    expect(activeView?.webContents.loadURL).not.toHaveBeenCalled();
+    expect(loadURL).not.toHaveBeenCalled();
 
-    // Online event should reload the failed URL and clear the recorded URL
+    // Online event reloads the failed URL and forgets it
     accountsManager.handleNetworkStatusChange(true);
-    expect(activeView?.webContents.loadURL).toHaveBeenCalledWith(
-      'https://mail.google.com/mail/u/0/#inbox',
-    );
-    expect(
-      (
-        accountsManager as unknown as { failedOfflineUrls: Map<string, string> }
-      ).failedOfflineUrls.has('account_personal'),
-    ).toBe(false);
+    expect(loadURL).toHaveBeenCalledWith(target);
+
+    // A second reconnect does not reload again
+    loadURL.mockClear();
+    accountsManager.handleNetworkStatusChange(true);
+    expect(loadURL).not.toHaveBeenCalled();
   });
 });
 

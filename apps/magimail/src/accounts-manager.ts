@@ -14,6 +14,7 @@ import {
 } from 'electron';
 import {
   type AccountConfig,
+  AccountChrome,
   findAccountByIdOrEmail,
   TOOLBAR_HEIGHT,
   calculateAggregateBadge,
@@ -22,7 +23,6 @@ import {
   updateAccountAuth,
   configureGoogleSession,
   isNetworkLoadFailure,
-  offlinePageDataUrl,
   DOM_DRIVE_PREAMBLE,
   getGoogleSurfaceColor,
   RendererPool,
@@ -30,8 +30,6 @@ import {
   viewIsAlive,
   unwrapRedirectors,
   type OpenExternalUrlOptions,
-  ACCOUNT_EMAIL_SCRIPT,
-  readAccountEmail,
   googleGmailConversationLink,
   magimailThreadLink,
 } from '@magic-apps/core';
@@ -304,10 +302,8 @@ export class AccountsManager {
   /** Actions queued while an active editor or compose window is busy. */
   private mailActionQueue: Map<string, QueuedMailAction> = new Map();
   private mailActionTimer: ReturnType<typeof setInterval> | null = null;
-  /** Tracks URLs that failed loading due to network/offline errors, so reconnect reloads them. */
-  private failedOfflineUrls: Map<string, string> = new Map();
-  /** Accounts whose address has been asked of the page, so a reload does not ask again. */
-  private emailCaptured = new Set<string>();
+  /** The shared chrome around each account view. */
+  private readonly chrome: AccountChrome<AccountConfig>;
   public onAccountsChanged?: () => void;
   public onGmailSignIn?: (accountId: string) => void;
   public onUnreadChanged?: (accounts: AccountConfig[], totalUnread: number) => void;
@@ -394,7 +390,7 @@ export class AccountsManager {
           // Suspending every view on window close runs after the window is gone, and
           // its contentView throws once destroyed. The view is still closed either way;
           // there is simply nothing left to take it off.
-          if (this.windowIsGone()) return;
+          if (this.chrome.windowIsGone()) return;
           if (this.mainWindow.contentView.children.includes(view)) {
             this.mainWindow.contentView.removeChildView(view);
             log.info(`Detached view for account ${accountId} (${this.pool.attachedSummary()})`);
@@ -422,6 +418,22 @@ export class AccountsManager {
         log,
       },
     );
+
+    this.chrome = new AccountChrome<AccountConfig>({
+      window: () => this.mainWindow,
+      accounts: { list: () => this.accounts, save: (list) => saveAccounts(list) },
+      settings: this.settingsStore,
+      activeAccountId: () => this.activeAccountId,
+      viewFor: (accountId) => this.pool.view(accountId),
+      appName: 'Magimail',
+      serviceName: 'Gmail',
+      isDark: () => this.themeManager?.isDark() ?? false,
+      translate: uiString,
+      signedInUrlPrefix: 'https://mail.google.com/mail/',
+      injectSubframeCss: (frame) => this.injectSubframeCss(frame),
+      onEmailCaptured: () => this.onAccountsChanged?.(),
+      log,
+    });
 
     for (const account of this.accounts) {
       this.mailboxSources.set(account.id, this.createMailboxSource(account));
@@ -670,35 +682,6 @@ export class AccountsManager {
   }
 
   /**
-   * The account the first view should be built for.
-   *
-   * A cold-launch link wins, because it names what the user asked to see. Without
-   * one the last active account is restored, which is what a normal relaunch should
-   * do. The account list is authoritative, so a request naming a removed account
-   * falls through to the first account.
-   */
-  private resolveInitialAccountId(requestedFromLink?: string): { id: string; source: string } {
-    if (requestedFromLink) {
-      const linked = findAccountByIdOrEmail(this.accounts, requestedFromLink);
-      if (linked) return { id: linked.id, source: 'launch link' };
-      log.warn(
-        `Cold launch named account ${requestedFromLink}, which is not configured; falling back`,
-      );
-    }
-
-    const rememberedId = this.settingsStore.loadSettings().lastActiveAccountId;
-    if (rememberedId) {
-      const remembered = this.accounts.find((a) => a.id === rememberedId);
-      if (remembered) return { id: remembered.id, source: 'last active' };
-      // The saved last active account is no longer configured; sweep it from settings.
-      log.warn(`Last active account ${rememberedId} is not configured; clearing it`);
-      this.settingsStore.saveSetting('lastActiveAccountId', '');
-    }
-
-    return { id: this.accounts[0]?.id ?? '', source: 'first account' };
-  }
-
-  /**
    * Records the account on screen so a plain relaunch returns to it.
    *
    * Called on the way out rather than on every switch, so an ordinary member switch
@@ -711,7 +694,7 @@ export class AccountsManager {
   }
 
   public initialize(): void {
-    const initial = this.resolveInitialAccountId(this.requestedInitialAccountId);
+    const initial = this.chrome.resolveInitialAccountId(this.requestedInitialAccountId);
     this.activeAccountId = initial.id;
     log.info(
       `Initializing with ${this.accounts.length} account(s), active=${this.activeAccountId} ` +
@@ -798,7 +781,7 @@ export class AccountsManager {
         for (const [, view] of this.pool.entries()) {
           if (viewIsAlive(view)) {
             this.injectEarlyCss(view).catch(() => {});
-            this.injectAllSubframes(view);
+            this.chrome.injectAllSubframes(view);
           }
         }
         // Update window background when transparency is off
@@ -829,19 +812,6 @@ export class AccountsManager {
     } catch {
       // Ignore if frame is navigating or destroyed
     }
-  }
-
-  private injectAllSubframes(view: WebContentsView): void {
-    const root = view.webContents.mainFrame;
-    if (!root) return;
-    const injectRecursively = (frame: WebFrameMain) => {
-      if (!frame || frame.isDestroyed()) return;
-      for (const child of frame.frames || []) {
-        this.injectSubframeCss(child).catch(() => {});
-        injectRecursively(child);
-      }
-    };
-    injectRecursively(root);
   }
 
   private buildFullCss(): string {
@@ -1059,9 +1029,7 @@ export class AccountsManager {
         this.clearBannerTimer();
         this.hideCategoryBanner();
       }
-      if (!url.startsWith('data:')) {
-        this.failedOfflineUrls.delete(account.id);
-      }
+      this.chrome.clearFailedUrl(account.id, url);
       if (url.startsWith('https://mail.google.com/mail/') && !this.signInDetected.has(account.id)) {
         this.signInDetected.add(account.id);
         this.setAccountAuthRequired(account.id, false);
@@ -1077,7 +1045,7 @@ export class AccountsManager {
       if (account.id === this.activeAccountId) {
         this.syncCategoryBannerForActiveAccount();
       }
-      this.captureAccountEmail(account.id, view.webContents);
+      this.chrome.captureAccountEmail(account.id, view.webContents);
     });
 
     view.webContents.on('did-navigate-in-page', (_event, url) => {
@@ -1098,8 +1066,7 @@ export class AccountsManager {
             `Account ${account.id} is offline: ${errorCode} ${errorDescription} at`,
             redactUrl(validatedURL),
           );
-          this.failedOfflineUrls.set(account.id, validatedURL);
-          this.renderOfflineError(view, validatedURL);
+          this.chrome.handleLoadFailure(account.id, view, validatedURL);
           return;
         }
 
@@ -1151,7 +1118,7 @@ export class AccountsManager {
       // The banner's view is a child of a window that may already be gone, by the same
       // route as an account view: suspend timers outlive the window that armed them.
       if (
-        !this.windowIsGone() &&
+        !this.chrome.windowIsGone() &&
         this.mainWindow.contentView.children.includes(this.categoryBannerView)
       ) {
         this.mainWindow.contentView.removeChildView(this.categoryBannerView);
@@ -1170,12 +1137,6 @@ export class AccountsManager {
     this.mailActionQueue.clear();
 
     this.pool.suspendAllAccounts();
-  }
-
-  /** Whether the window the pool attaches to is gone, taking its contentView with it. */
-  private windowIsGone(): boolean {
-    if (typeof this.mainWindow.isDestroyed !== 'function') return false;
-    return this.mainWindow.isDestroyed();
   }
 
   /** Whether an account currently has a live renderer. */
@@ -1912,42 +1873,6 @@ export class AccountsManager {
   }
 
   /**
-   * Learns and stores the address the account is signed in as.
-   *
-   * An account record holds a name, colour and partition, which cannot tell the link router
-   * which Chromium profile is the same person. The page can, so it is asked once it settles.
-   */
-  private captureAccountEmail(accountId: string, contents: WebContents): void {
-    const account = this.accounts.find((a) => a.id === accountId);
-    if (!account || account.email) return;
-    if (!contents.getURL().startsWith('https://mail.google.com/mail/')) return;
-    if (this.emailCaptured.has(accountId)) return;
-    this.emailCaptured.add(accountId);
-
-    void readAccountEmail({
-      read: () => contents.executeJavaScript(ACCOUNT_EMAIL_SCRIPT, true),
-      isAlive: () => !contents.isDestroyed(),
-    }).then((email) => {
-      if (!email) {
-        // A page that never showed one may be signed out, or may need a reload. Either way
-        // the next load is the next chance, so it is not remembered as a failure. Said out
-        // loud because the alternative is an account that silently never matches a profile.
-        log.info(`No signed-in address on the page for account ${accountId}`);
-        this.emailCaptured.delete(accountId);
-        return;
-      }
-      const target = this.accounts.find((a) => a.id === accountId);
-      if (!target || target.email === email) return;
-      target.email = email;
-      saveAccounts(this.accounts);
-      // The address itself stays out of the log: it is account data, and the id is enough
-      // to follow what happened.
-      log.info(`Recorded the signed-in address for account ${accountId}`);
-      this.onAccountsChanged?.();
-    });
-  }
-
-  /**
    * How a link should leave this app, for one account.
    *
    * Reads settings each time rather than caching: the user can change any of it while the window is
@@ -1974,33 +1899,9 @@ export class AccountsManager {
     this.onUnreadChanged?.(focused, total);
   }
 
+  /** Reloads the active account's failed URL when the network returns. */
   public handleNetworkStatusChange(isOnline: boolean): void {
-    if (!isOnline) return;
-    const failedUrl = this.failedOfflineUrls.get(this.activeAccountId);
-    const activeView = this.getActiveWebContentsView();
-    if (failedUrl && viewIsAlive(activeView)) {
-      this.failedOfflineUrls.delete(this.activeAccountId);
-      log.info(`Back online; reloading ${this.activeAccountId}`);
-      activeView.webContents
-        .loadURL(failedUrl)
-        .catch((err) => log.error('The reload after coming back online failed:', err));
-    }
-  }
-
-  private renderOfflineError(view: WebContentsView, retryUrl: string): void {
-    view.webContents
-      .loadURL(
-        offlinePageDataUrl(
-          {
-            appName: 'Magimail',
-            serviceName: 'Gmail',
-            retryUrl,
-            isDark: this.themeManager?.isDark() ?? false,
-          },
-          uiString,
-        ),
-      )
-      .catch(() => {});
+    this.chrome.handleNetworkStatusChange(isOnline);
   }
 
   /** Resolves the account that owns a given webContents id, if any. */
@@ -2107,7 +2008,7 @@ export class AccountsManager {
     for (const [, view] of this.pool.entries()) {
       if (viewIsAlive(view)) {
         this.injectEarlyCss(view).catch(() => {});
-        this.injectAllSubframes(view);
+        this.chrome.injectAllSubframes(view);
       }
     }
   }
@@ -3013,14 +2914,13 @@ export class AccountsManager {
     // account being gone, so a stale entry stays in memory for the life of the process and,
     // for the queued action, is still drained against a view that no longer exists.
     this.signInDetected.delete(accountId);
-    this.failedOfflineUrls.delete(accountId);
+    this.chrome.forgetAccount(accountId);
     this.dismissedBannersThisSession.delete(accountId);
     this.offlineCacheAvailableByAccount.delete(accountId);
     this.domReports.delete(accountId);
     this.lastKnownCategoryCounts.delete(accountId);
     this.cacheDerivedCategories.delete(accountId);
     this.missingCategoriesByAccount.delete(accountId);
-    this.emailCaptured.delete(accountId);
     if (this.routeHoldAccountId === accountId) this.routeHoldAccountId = null;
     if (this.deferredSwitchAccountId === accountId) this.deferredSwitchAccountId = null;
     for (const key of [...this.mailActionQueue.keys()]) {
