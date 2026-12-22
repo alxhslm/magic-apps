@@ -149,9 +149,15 @@ const RETRY_INTERVAL_MS = 250;
 /** How a view was brought back in line with the server after a direct write. */
 export type ViewRefresh = 'press' | 'reload' | 'held' | 'none';
 
-/** Whether Gmail holds work a reload would destroy. */
-export async function viewIsBusy(wc: WebContents): Promise<boolean> {
-  if (wc.isDestroyed()) return false;
+/**
+ * Whether a page holds work a reload or a route change would destroy, or `undefined` when the
+ * page cannot be asked.
+ *
+ * The caller decides what an unanswerable page means: a refresh treats it as busy and leaves
+ * it alone, while routing to a thread treats a dead renderer as nothing to protect.
+ */
+export async function viewHoldsWork(wc: WebContents): Promise<boolean | undefined> {
+  if (wc.isDestroyed()) return undefined;
   try {
     return Boolean(
       await wc.executeJavaScript(`
@@ -167,6 +173,12 @@ export async function viewIsBusy(wc: WebContents): Promise<boolean> {
           )) {
             return true;
           }
+          // A compose keeps its subject and recipients when focus moves off them, and an
+          // empty body is no evidence the draft is empty.
+          const typed = document.querySelector(
+            'input[name="subjectbox"], div[name="to"] input, div[name="cc"] input, div[name="bcc"] input'
+          );
+          if (typed && typed.value) return true;
           const textboxes = document.querySelectorAll('div[role="textbox"][contenteditable="true"]');
           for (const box of textboxes) {
             if ((box.textContent || '').trim().length > 0) return true;
@@ -176,8 +188,7 @@ export async function viewIsBusy(wc: WebContents): Promise<boolean> {
       `),
     );
   } catch {
-    // A page that cannot be asked is treated as holding a draft: reloading it loses work.
-    return true;
+    return undefined;
   }
 }
 
@@ -193,7 +204,7 @@ export async function refreshGmailView(
     press?: (wc: WebContents) => Promise<boolean>;
     waitMs?: number;
     retryMs?: number;
-    isBusy?: (wc: WebContents) => Promise<boolean>;
+    holdsWork?: (wc: WebContents) => Promise<boolean | undefined>;
   } = {},
 ): Promise<ViewRefresh> {
   const wc = view.webContents;
@@ -202,7 +213,7 @@ export async function refreshGmailView(
   const press = deps.press ?? pressRefreshControl;
   const waitMs = deps.waitMs ?? REFRESH_ATTEMPT_TIMEOUT_MS;
   const retryMs = deps.retryMs ?? RETRY_INTERVAL_MS;
-  const isBusy = deps.isBusy ?? viewIsBusy;
+  const holdsWork = deps.holdsWork ?? viewHoldsWork;
 
   const deadline = Date.now() + waitMs;
   do {
@@ -214,12 +225,13 @@ export async function refreshGmailView(
     await delay(Math.min(retryMs, Math.max(0, deadline - Date.now())));
   } while (!wc.isDestroyed() && Date.now() < deadline);
 
-  if (await isBusy(wc)) {
-    log.warn('Gmail offered no refresh control and the page is holding work; not reloading it');
+  // An unanswerable page counts as busy: a lost draft costs more than a stale row.
+  if ((await holdsWork(wc)) !== false) {
+    log.warn('Gmail offered no refresh control and the page may hold work; not reloading it');
     return 'held';
   }
 
-  return reloadView(view);
+  return reloadView(view, press);
 }
 
 /**
@@ -227,7 +239,10 @@ export async function refreshGmailView(
  *
  * The press afterwards restores the toolbar state a reload discards.
  */
-async function reloadView(view: WebContentsView): Promise<ViewRefresh> {
+async function reloadView(
+  view: WebContentsView,
+  press: (wc: WebContents) => Promise<boolean>,
+): Promise<ViewRefresh> {
   const wc = view.webContents;
   if (wc.isDestroyed()) return 'none';
 
@@ -235,7 +250,10 @@ async function reloadView(view: WebContentsView): Promise<ViewRefresh> {
   await loadViewUrl(view, wc.getURL());
   if (wc.isDestroyed()) return 'none';
 
-  await pressRefreshControl(wc);
+  // The page is settling rather than finished when loadURL resolves, so the press waits for
+  // the render Gmail would have started from a click.
+  await waitForLoad(wc);
+  await press(wc);
   return 'reload';
 }
 
@@ -386,7 +404,9 @@ export class SyncThreadActionDriver implements ThreadActionDriver {
       }
 
       log.info(`Direct ${action} accepted: HTTP ${response.status}`);
-      await this.pressRefresh(accountId, action);
+      // Not awaited: the write has landed, so nothing the caller does next depends on the
+      // page. Awaiting it would hold a triage deep link behind a reload.
+      void this.pressRefresh(accountId, action);
       return true;
     } catch (err) {
       log.warn(`Direct ${action} threw: ${err}`);

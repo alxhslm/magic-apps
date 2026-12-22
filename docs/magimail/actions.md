@@ -58,8 +58,7 @@ the direct driver and the DOM driver, tried in order.
    from the main process, mapping Gmail's legacy hex thread id onto the decimal reference that
    protocol names. It needs no renderer: the partition's cookies authenticate the request and the
    headers Gmail's own `/sync/` traffic carried are replayed from `gmail-sync-state.ts`. The thread
-   changes without routing the viewport or flashing the UI.
-2. **Fallback (`DomThreadActionDriver`)**: If the direct write returns false or throws, it wakes the
+   changes without routing the viewport or flashing the UI.2. **Fallback (`DomThreadActionDriver`)**: If the direct write returns false or throws, it wakes the
    account's own view, routes it to the thread, clicks the control in the thread toolbar, and routes
    back to where it interrupted.
 
@@ -70,7 +69,7 @@ is nothing to refresh: a sleeping account has released its renderer, so whatever
 server's state.
 
 When no control appears, the press is retried and then the view reloads, unless the page holds a
-draft it would destroy.
+draft it would destroy; a held page stays stale until Gmail next polls.
 
 `gmail-sync-state.ts` records the headers Gmail's own `/sync/` request carried. It watches
 `session.webRequest.onBeforeSendHeaders`, not the request body, because `X-Framework-Xsrf-Token` rides

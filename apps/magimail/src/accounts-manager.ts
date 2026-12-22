@@ -54,7 +54,7 @@ import { updateDockBadge, type ArrivalBadgeState } from './dock.js';
 import { openDetachedThreadWindow } from './compose.js';
 import { saveAccounts, createNewAccount } from './account-store.js';
 import type { AppSettings } from './settings-store.js';
-import { pressRefreshControl } from './thread-actions/sync-driver.js';
+import { pressRefreshControl, viewHoldsWork } from './thread-actions/sync-driver.js';
 import {
   type MailboxSource,
   type MailboxChangeEvent,
@@ -2289,31 +2289,8 @@ export class AccountsManager {
    * active text inputs, settings, and modal alerts.
    */
   private async isBusyEditing(view: WebContentsView): Promise<boolean> {
-    try {
-      const busy = await view.webContents.executeJavaScript(`
-        (() => {
-          if (location.hash.startsWith('#settings')) return true;
-          if (document.querySelector('[role="dialog"], [role="alertdialog"]') !== null) return true;
-          const active = document.activeElement;
-          if (active && (
-            active.tagName === 'INPUT' ||
-            active.tagName === 'TEXTAREA' ||
-            active.isContentEditable ||
-            active.getAttribute('role') === 'textbox'
-          )) {
-            return true;
-          }
-          const textboxes = document.querySelectorAll('div[role="textbox"][contenteditable="true"]');
-          for (const box of textboxes) {
-            if ((box.textContent || '').trim().length > 0) return true;
-          }
-          return false;
-        })();
-      `);
-      return Boolean(busy);
-    } catch {
-      return false;
-    }
+    // A page that cannot be asked is treated as free: routing to a thread needs no guard.
+    return (await viewHoldsWork(view.webContents)) === true;
   }
 
   private queueMailAction(item: QueuedMailAction): void {

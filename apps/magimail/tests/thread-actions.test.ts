@@ -584,11 +584,11 @@ describe('refreshGmailView', () => {
     return { view: { webContents: wc } as unknown as WebContentsView, loads, wc };
   }
 
-  const noBusy = async (): Promise<boolean> => false;
+  const noBusy = async (): Promise<boolean | undefined> => false;
 
   it('presses the control once and never reloads when the list re-renders', async () => {
     const { view, loads } = refreshableView();
-    const outcome = await refreshGmailView(view, { press: async () => true, isBusy: noBusy });
+    const outcome = await refreshGmailView(view, { press: async () => true, holdsWork: noBusy });
 
     expect(outcome).toBe('press');
     expect(loads).toEqual([]);
@@ -604,7 +604,7 @@ describe('refreshGmailView', () => {
       },
       waitMs: 1000,
       retryMs: 1,
-      isBusy: noBusy,
+      holdsWork: noBusy,
     });
 
     expect(outcome).toBe('press');
@@ -620,7 +620,7 @@ describe('refreshGmailView', () => {
       press: async () => false,
       waitMs: 2,
       retryMs: 1,
-      isBusy: noBusy,
+      holdsWork: noBusy,
     });
 
     expect(outcome).toBe('reload');
@@ -633,7 +633,7 @@ describe('refreshGmailView', () => {
       press: async () => false,
       waitMs: 2,
       retryMs: 1,
-      isBusy: async () => true,
+      holdsWork: async () => true,
     });
 
     expect(outcome).toBe('held');
@@ -654,6 +654,49 @@ describe('refreshGmailView', () => {
 
     expect(outcome).toBe('held');
     expect(loads).toEqual([]);
+  });
+
+  it('stops retrying when the deadline passes, however fast the press answers', async () => {
+    const { view, loads } = refreshableView();
+    let attempts = 0;
+    const outcome = await refreshGmailView(view, {
+      press: async () => {
+        attempts += 1;
+        return false;
+      },
+      waitMs: 25,
+      retryMs: 5,
+      holdsWork: noBusy,
+    });
+
+    expect(outcome).toBe('reload');
+    expect(attempts).toBeGreaterThan(1);
+    expect(attempts).toBeLessThan(10);
+    expect(loads).toEqual(['https://mail.google.com/mail/u/0/#inbox']);
+  });
+
+  it('presses again once the reloaded page settles', async () => {
+    const { view, wc } = refreshableView();
+    const presses: number[] = [];
+    let settled = false;
+    const load = wc.loadURL;
+    wc.loadURL = vi.fn(async (url: string) => {
+      await load(url);
+      settled = true;
+    });
+    const outcome = await refreshGmailView(view, {
+      press: async () => {
+        presses.push(settled ? 1 : 0);
+        return settled;
+      },
+      waitMs: 2,
+      retryMs: 1,
+      holdsWork: noBusy,
+    });
+
+    expect(outcome).toBe('reload');
+    // The last press is the one after the load, which is the only one that can succeed.
+    expect(presses[presses.length - 1]).toBe(1);
   });
 
   it('reports nothing to do when the view is already gone', async () => {
