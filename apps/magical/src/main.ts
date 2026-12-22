@@ -35,7 +35,7 @@ import { loadSettings, saveSetting, type MagicalSettings } from './settings-stor
 import { buildWidgetCache, writeWidgetCache } from './widget-cache.js';
 import { appGroupContainerPath, reloadNativeWidgets } from './native-widgets.js';
 import { buildAppMenu } from './menu.js';
-import { setUiLocale, uiString } from './strings.js';
+import { setUiLocale, uiString, uiStringTemplate } from './strings.js';
 import { setClock } from './time-format.js';
 import { followsDrawnRange, reportsDrawnRange } from './calendar-visible-range.js';
 import { readMacForced24Hour, readMacLocale } from './mac-clock.js';
@@ -1835,7 +1835,7 @@ function createWindow(
   findInPageController = new FindInPageController(
     mainWindow,
     () => accounts?.getActiveView()?.webContents,
-    uiString,
+    uiStringTemplate,
   );
   accounts.onAccountSwitched = () => {
     if (!accounts) return;

@@ -7,7 +7,7 @@ import {
   type Input as ElectronInput,
 } from 'electron';
 import { TOOLBAR_HEIGHT } from './constants.js';
-import type { UiTranslator } from './ui-strings.js';
+import type { UiTemplateReader } from './ui-strings.js';
 import { viewIsAlive } from './window.js';
 
 /**
@@ -41,7 +41,7 @@ const DEFAULT_RIGHT_OFFSET = 16;
 /**
  * Generates self-contained HTML/CSS/JS for the floating Find in Page view.
  */
-export function getFindInPageHtml(t: UiTranslator): string {
+export function getFindInPageHtml(template: UiTemplateReader): string {
   return `<!DOCTYPE html>
 <html>
 <head>
@@ -221,22 +221,22 @@ export function getFindInPageHtml(t: UiTranslator): string {
         <path d="M10 10l4.5 4.5" />
       </svg>
     </div>
-    <input type="text" id="find-input" placeholder="${t('find.placeholder')}" spellcheck="false" autocomplete="off" />
+    <input type="text" id="find-input" placeholder="${template('find.placeholder')}" spellcheck="false" autocomplete="off" />
     <span class="counter" id="find-counter"></span>
     <div class="divider"></div>
     <div class="steppers">
-      <button id="btn-prev" class="btn-stepper" title="${t('find.previous')}">
+      <button id="btn-prev" class="btn-stepper" title="${template('find.previous')}">
         <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M2.5 7.5L6 4L9.5 7.5" />
         </svg>
       </button>
-      <button id="btn-next" class="btn-stepper" title="${t('find.next')}">
+      <button id="btn-next" class="btn-stepper" title="${template('find.next')}">
         <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M2.5 4.5L6 8L9.5 4.5" />
         </svg>
       </button>
     </div>
-    <button id="btn-close" class="btn-close" title="${t('find.close')}">
+    <button id="btn-close" class="btn-close" title="${template('find.close')}">
       <svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M1.5 1.5L8.5 8.5M8.5 1.5L1.5 8.5" />
       </svg>
@@ -248,7 +248,7 @@ export function getFindInPageHtml(t: UiTranslator): string {
     const btnPrev = document.getElementById('btn-prev');
     const btnNext = document.getElementById('btn-next');
     const btnClose = document.getElementById('btn-close');
-    const counterFormat = ${JSON.stringify(t('find.counter'))};
+    const counterFormat = ${JSON.stringify(template('find.counter'))};
     function __formatCounter(current, total) {
       return counterFormat.replace('{current}', String(current)).replace('{total}', String(total));
     }
@@ -342,17 +342,17 @@ export class FindInPageController {
   private boundFoundInPage: (event: unknown, result?: unknown) => void;
   private boundBeforeInput: (event: ElectronEvent, input: ElectronInput) => void;
   private options: Required<FindInPageOptions>;
-  private t: UiTranslator;
+  private template: UiTemplateReader;
 
   constructor(
     window: BaseWindow,
     getTargetWebContents: () => WebContents | null | undefined,
-    t: UiTranslator,
+    template: UiTemplateReader,
     options?: FindInPageOptions,
   ) {
     this.window = window;
     this.getTargetWebContents = getTargetWebContents;
-    this.t = t;
+    this.template = template;
     this.options = {
       width: options?.width ?? DEFAULT_WIDTH,
       height: options?.height ?? DEFAULT_HEIGHT,
@@ -420,7 +420,11 @@ export class FindInPageController {
 
     this.visible = false;
     this.inputFocused = false;
-    if (this.view && this.window.contentView.children.includes(this.view)) {
+    if (
+      this.view &&
+      !this.window.isDestroyed() &&
+      this.window.contentView.children.includes(this.view)
+    ) {
       this.window.contentView.removeChildView(this.view);
     }
 
@@ -494,7 +498,9 @@ export class FindInPageController {
 
   public destroy(): void {
     this.hide();
-    this.window.removeListener('resize', this.boundResize);
+    if (!this.window.isDestroyed()) {
+      this.window.removeListener('resize', this.boundResize);
+    }
     if (this.currentTarget && !this.currentTarget.isDestroyed()) {
       this.currentTarget.removeListener('found-in-page', this.boundFoundInPage);
       this.currentTarget.removeListener('before-input-event', this.boundBeforeInput);
@@ -554,7 +560,7 @@ export class FindInPageController {
       }
     });
 
-    const html = getFindInPageHtml(this.t);
+    const html = getFindInPageHtml(this.template);
     this.view.webContents.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
   }
 
