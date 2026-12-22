@@ -149,13 +149,7 @@ const RETRY_INTERVAL_MS = 250;
 /** How a view was brought back in line with the server after a direct write. */
 export type ViewRefresh = 'press' | 'reload' | 'held' | 'none';
 
-/**
- * Whether Gmail holds work a reload would destroy, so the list is left as it is.
- *
- * Reloading is the only refresh that does not depend on Gmail's DOM, and it is also the
- * only one that would take an open draft or a live dialog with it. A row that outlives the
- * action is the lesser cost when the alternative is a lost message.
- */
+/** Whether Gmail holds work a reload would destroy. */
 export async function viewIsBusy(wc: WebContents): Promise<boolean> {
   if (wc.isDestroyed()) return false;
   try {
@@ -182,8 +176,7 @@ export async function viewIsBusy(wc: WebContents): Promise<boolean> {
       `),
     );
   } catch {
-    // Unreadable means unsaid: a question that cannot be answered is not a licence to
-    // reload a page that might be holding a draft.
+    // A page that cannot be asked is treated as holding a draft: reloading it loses work.
     return true;
   }
 }
@@ -191,14 +184,8 @@ export async function viewIsBusy(wc: WebContents): Promise<boolean> {
 /**
  * Makes an open Gmail view show the new server state after a direct write.
  *
- * The list usually re-renders from the refresh control. Gmail sometimes has no control to
- * press, because the page is mid-render, is not on a mailbox route, or is showing a dialog,
- * and then pressing it again cannot succeed. Reloading is what is left: it does not depend
- * on Gmail's DOM at all, so the view cannot sit on a row the server has already trashed.
- *
- * Nothing here asks whether the view is on screen. A hidden view is still the same renderer
- * with the same stale list, and reloading it, or pressing a control in it, is what makes it
- * right before the reader arrives. Only a sleeping account differs, and it has no view.
+ * Gmail offers no refresh control while a route changes or a dialog is up, so the press is
+ * retried and then the view is reloaded, which does not depend on the page's DOM.
  */
 export async function refreshGmailView(
   view: WebContentsView,
@@ -236,11 +223,9 @@ export async function refreshGmailView(
 }
 
 /**
- * Reloads the URL a view is on, which re-fetches the list and cannot keep a trashed row.
+ * Reloads the URL a view is on, which re-fetches the list.
  *
- * The control is pressed again once the page has settled. Reloading throws away the
- * selection and the dropdown state the page held, and the press is what puts the toolbar
- * back where the previous press would have left it.
+ * The press afterwards restores the toolbar state a reload discards.
  */
 async function reloadView(view: WebContentsView): Promise<ViewRefresh> {
   const wc = view.webContents;
@@ -254,12 +239,7 @@ async function reloadView(view: WebContentsView): Promise<ViewRefresh> {
   return 'reload';
 }
 
-/**
- * Loads a URL in a view and waits for it to settle, without throwing.
- *
- * Navigation is reported asynchronously, so waiting here is what keeps the caller from
- * driving a control in a page that is still being replaced.
- */
+/** Loads a URL in a view and waits for it to settle, without throwing. */
 async function loadViewUrl(view: WebContentsView, url: string): Promise<void> {
   const wc = view.webContents;
   if (wc.isDestroyed()) return;
@@ -419,13 +399,7 @@ export class SyncThreadActionDriver implements ThreadActionDriver {
     return session.fromPartition(partition).fetch(url, init);
   }
 
-  /**
-   * Presses Gmail's refresh control in a view that is already open, reloading it when the
-   * list will not re-render.
-   *
-   * Skipped when the account has no view: a sleeping account releases its renderer, so
-   * whatever wakes it next fetches the server's state and there is nothing stale to show.
-   */
+  /** Refreshes the account's open view, if it has one. No view means nothing is stale. */
   private async pressRefresh(accountId: string, action: TriageAction): Promise<void> {
     const view = this.options.existingView?.(accountId);
     if (!view || view.webContents.isDestroyed()) return;

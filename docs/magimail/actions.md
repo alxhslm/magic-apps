@@ -64,28 +64,18 @@ the direct driver and the DOM driver, tried in order.
    back to where it interrupted.
 
 The direct write changes the server, but Gmail's own client never hears about it, so nothing in the
-page has fetched the new state. When the account already has a view open, the driver therefore
-presses Gmail's toolbar refresh control (`div[act="20"]`) so the open list re-renders without a page
-reload. With no view there is nothing to refresh: a sleeping account has released its renderer, so
-whatever wakes it fetches the server's state.
+page has fetched the new state. When the account already has a view open, the driver presses Gmail's
+toolbar refresh control (`div[act="20"]`) so the list re-renders without a reload. With no view there
+is nothing to refresh: a sleeping account has released its renderer, so whatever wakes it fetches the
+server's state. A hidden view takes the same path, because it is the same renderer holding the same
+list.
 
-The press is not always available. Gmail offers no such control while a route is changing, while a
-spinner stands in for the list, and while a dialog is up, so the driver retries the press for about
-a second and then reloads the URL the view is on. A reload does not touch Gmail's DOM at all, which
-is what makes it the fallback: the list cannot keep a row the server has already trashed. It is the
-more destructive of the two, because it takes the page's selection and dropdown state with it, so it
-is skipped while the page is holding work a reload would destroy: an open draft or reply, a focused
-text field with text in it, settings, or a modal. A row that outlives the action is the lesser cost
-then.
-
-The driver logs which of the three happened: the press, the reload, or neither, named `press`,
-`reload`, `held` and `none`. A press that succeeds leaves no other trace, and whether it is usually
-available is not something the code can assume; the line is what makes the next occurrence
-answerable rather than a guess.
-
-Whether the view is on screen does not change any of this. A hidden account is still the same
-renderer holding the same list, so it is refreshed by the same path and is right before it is looked
-at.
+Gmail offers no such control while a route changes or a dialog is up, so the press is retried for
+about a second and then the view's current URL is reloaded. The reload does not touch Gmail's DOM,
+which is why it is the fallback, and it is skipped while the page is holding work it would destroy:
+an open draft or reply, a text field with text in it, settings, or a modal. A row that outlives the
+action costs less than a lost draft. The driver logs `press`, `reload`, `held` or `none`, because a
+successful press used to leave no trace at all.
 
 `gmail-sync-state.ts` records the headers Gmail's own `/sync/` request carried. It watches
 `session.webRequest.onBeforeSendHeaders`, not the request body, because `X-Framework-Xsrf-Token` rides
