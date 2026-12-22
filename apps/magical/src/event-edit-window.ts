@@ -65,6 +65,8 @@ export interface EventEditWindowOptions {
   email?: string;
   /** The account, so an external link opens in its browser profile. */
   account?: CalendarAccount;
+  /** Whether the account still exists; a removed one must not have its profile used. */
+  isAccountCurrent?: () => boolean;
 }
 
 /**
@@ -270,15 +272,22 @@ export function openEventEditWindow(options: EventEditWindowOptions): BrowserWin
   // The editor's own links are not this window's job. Same split as the account's view: a
   // Google page opens in place, anything else goes to the browser rather than replacing the
   // editor with a page it cannot show.
+  const openBrowserLink = (target: string): void => {
+    if (options.isAccountCurrent && !options.isAccountCurrent()) {
+      log.warn('Edit window dropped an external link after its account was removed');
+      return;
+    }
+    void openExternalUrl(target, account);
+  };
   window.webContents.setWindowOpenHandler(({ url: target }) => {
     if (isInternalUrl(target)) return { action: 'allow' };
-    void openExternalUrl(target, account);
+    openBrowserLink(target);
     return { action: 'deny' };
   });
   window.webContents.on('will-navigate', (event, target) => {
     if (isInternalUrl(target)) return;
     event.preventDefault();
-    void openExternalUrl(target, account);
+    openBrowserLink(target);
     log.info('Edit window sent a navigation to the browser');
   });
 

@@ -1133,6 +1133,7 @@ export class AccountsManager {
       accountIndex: index >= 0 ? index : 0,
       email: account.email,
       account,
+      isAccountCurrent: () => this.accounts.some((a) => a.id === account.id),
     });
     return true;
   }
@@ -1156,6 +1157,7 @@ export class AccountsManager {
       accountIndex: index >= 0 ? index : 0,
       email: account.email,
       account,
+      isAccountCurrent: () => this.accounts.some((a) => a.id === account.id),
     });
     return true;
   }
