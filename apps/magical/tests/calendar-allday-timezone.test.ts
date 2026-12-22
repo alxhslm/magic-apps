@@ -4,7 +4,6 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { EVENT_TYPE, type NormalizedCalendarEvent } from '../src/calendar-decoder.js';
-import { mergeSettings } from '../src/settings-store.js';
 import { collapseWorkingLocations } from '../src/working-locations.js';
 import { buildWidgetCache } from '../src/widget-cache.js';
 import type { SerializedTrayEvent } from '../src/tray-payload.js';
@@ -64,18 +63,8 @@ vi.mock('../src/dock', () => ({ updateDockBadge: vi.fn() }));
 vi.mock('../src/native-handlers', () => ({ hasApplicationForUrl: () => true }));
 vi.mock('../src/native-toolbar', () => ({ updateNativeToolbarInvites: vi.fn() }));
 
-const { formatInviteWhen, CalendarService } = await import('../src/calendar-service.js');
-
-/** The private ledger state these tests seed directly. */
-interface CalendarServiceLedger {
-  loadedDays: Map<string, Map<number, { at: number; from: number; to: number }>>;
-  cachedEvents: Map<string, NormalizedCalendarEvent[]>;
-  pruneEventCache(): void;
-}
-
-function internals(service: InstanceType<typeof CalendarService>): CalendarServiceLedger {
-  return service as unknown as CalendarServiceLedger;
-}
+const { formatInviteWhen } = await import('../src/calendar-service.js');
+const { CalendarCache } = await import('../src/calendar-cache.js');
 
 const DAY_MS = 86_400_000;
 
@@ -165,9 +154,9 @@ describe('the invitation line for an all-day event', () => {
 });
 
 /**
- * The loaded-day ledger, as `CalendarService` keys it: local midnight, rounded, in days.
+ * The loaded-day ledger, as `CalendarCache` keys it: local midnight, rounded, in days.
  *
- * Mirroring `CalendarService.dayKey` here rather than reading it keeps this file black-box over the
+ * Mirroring `CalendarCache.dayKey` here rather than reading it keeps this file black-box over the
  * ledger's own units; a day is named by the machine's calendar date for it, which is how every fetch
  * records the range it read.
  */
@@ -179,20 +168,21 @@ function ledgerDayNumber(at: Date): number {
 
 /** What survives the cache sweep for one account, given the days the ledger holds. */
 function surviveSweep(loadedDays: number[], events: NormalizedCalendarEvent[]): string[] {
-  const service = new CalendarService(
-    () => mergeSettings({}),
-    async () => {},
-    () => [],
-    () => {},
-    async () => 'ok' as const,
-  );
-  internals(service).loadedDays.set(
+  const cache = new CalendarCache({
+    getAccounts: () => [],
+    cachePath: () => path.join(stateDir, 'event-cache.json'),
+  });
+  for (const day of loadedDays) {
+    const start = new Date(day * DAY_MS + 12 * 3_600_000);
+    cache.markRangeLoaded('a', { start, end: new Date(start.getTime() + 3_600_000) });
+  }
+  cache.foldIntoCache(
     'a',
-    new Map(loadedDays.map((day) => [day, { at: Date.now(), from: 0, to: 0 }])),
+    { start: new Date('2000-01-01T00:00:00Z'), end: new Date('2100-01-01T00:00:00Z') },
+    events,
   );
-  internals(service).cachedEvents.set('a', events);
-  internals(service).pruneEventCache();
-  return (service.getCachedEvents().get('a') ?? []).map((event) => event.id);
+  cache.pruneEventCache();
+  return cache.eventsFor('a').map((event) => event.id);
 }
 
 describe('the day ledger an all-day event is judged against', () => {

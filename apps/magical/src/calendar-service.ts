@@ -11,22 +11,10 @@ import {
 } from '@magic-apps/core';
 import { prepareNotifications } from '@magic-apps/core/notifications';
 
-import { collapseWorkingLocations } from './working-locations.js';
+import { CalendarCache } from './calendar-cache.js';
 import { CalendarPoller, classifyFailure, type SourceHealth } from './calendar-poller.js';
 import { TasksPoller } from './tasks-poller.js';
-import {
-  TasksRateLimitedError,
-  TasksRefusedError,
-  type TaskEntry,
-  type TaskOccurrence,
-  type TaskState,
-} from './tasks-decoder.js';
-import {
-  EVENT_TYPE,
-  TASK_CHIP_PREFIX,
-  TASKS_CALENDAR_ID,
-  type NormalizedCalendarEvent,
-} from './calendar-decoder.js';
+import { EVENT_TYPE, type NormalizedCalendarEvent } from './calendar-decoder.js';
 import { expandRecurringEvents } from './calendar-recurrence.js';
 import { localDayRange } from './calendar-visible-range.js';
 import { duplicateMeetingWarning, findDuplicateMeetings } from './event-duplicates.js';
@@ -88,15 +76,6 @@ const log = createLogger('CalendarService');
  * Battery-aware, as Magimail's `atom-poller.ts` is. A calendar changes far less often
  * than a mailbox, so both intervals are much longer than Magimail's.
  */
-/**
- * How long a completion the user has just asked for outlives a sync that disagrees.
- *
- * Long enough for Google Tasks to record a change driven through Calendar's UI, short
- * enough that a completion made in the browser and retracted there still settles within
- * one poll.
- */
-const COMPLETION_GRACE_MS = 30 * 1000;
-
 const POLL_INTERVAL_AC_MS = 5 * 60 * 1000;
 const POLL_INTERVAL_BATTERY_MS = 15 * 60 * 1000;
 
@@ -112,51 +91,8 @@ const WINDOW_DAYS_AHEAD = 365;
  */
 const STALE_AFTER_MS = 20 * 60 * 1000;
 
-/**
- * How long a ledger entry counts as loaded.
- *
- * Only days outside the baseline window reach the ledger at all — `missingRangesFor` subtracts
- * the window the poll owns first — so this is the life of a paged day. Without it, a month the
- * user paged to once was never read again for the rest of the launch, and a meeting cancelled on
- * the server after that first read stayed on screen every time they paged back to it. A day read
- * more recently than this is served from the cache; an older one is fetched again.
- *
- * Set to the mains poll interval: the baseline is refreshed that often, so a paged day is held to
- * the same standard as a day inside the window.
- */
-const LOADED_TTL_MS = POLL_INTERVAL_AC_MS;
-
 /** Bounded so a long-lived install does not grow the file without limit. */
 const MAX_REMEMBERED_ALERTS = 500;
-
-/**
- * How much of the event cache is written to disk, either side of now.
- *
- * Far less than the poll window, which runs 90 days back and a year ahead. What the cache
- * has to survive a restart for is the day in front of the user: the alerts that fire from
- * it, and an agenda that opens on today rather than on nothing. A year of events would be
- * megabytes written every poll to answer a month nobody is looking at.
- *
- * Paging beyond it while offline shows nothing, which the banner already accounts for.
- */
-const CACHED_DAYS_PAST = 7;
-const CACHED_DAYS_AHEAD = 60;
-
-/**
- * How long a calendar day stays loaded after the last fetch that read it.
- *
- * The cache can only drop a day once it knows the day was read, and it knows
- * that because every fetch records the days it covered. A day inside the poll
- * window is re-recorded on every poll, so it never ages; a day fetched by
- * paging, or one the window has since rolled past, ages from the last time it
- * was read and is dropped after this long. Paging back to a dropped day
- * re-fetches it, which is what already happens for a day this session has not
- * loaded.
- */
-const LOADED_RETENTION_DAYS = 90;
-
-/** One day, in the same units `loadedDays` keys on. */
-const MS_PER_DAY = 86_400_000;
 
 /**
  * Backoff for a poll in which every account failed.
@@ -242,29 +178,6 @@ interface HeldAction {
   completed?: boolean;
 }
 
-/**
- * One event, as it survives a restart.
- *
- * Dates go over as epoch milliseconds because `JSON.parse` gives strings back, and an
- * event whose `startTime` is a string alerts at `NaN`. Everything else round-trips as
- * itself.
- */
-type PersistedEvent = Omit<
-  NormalizedCalendarEvent,
-  'created' | 'updated' | 'startTime' | 'endTime' | 'completedAt'
-> & {
-  created: number | null;
-  updated: number | null;
-  startTime: number;
-  endTime: number;
-  completedAt?: number | null;
-};
-
-interface PersistedEventCache {
-  /** Keyed by account id, as `cachedEvents` is. */
-  events: Record<string, PersistedEvent[]>;
-}
-
 interface PersistedState {
   notified: string[];
   /**
@@ -276,138 +189,6 @@ interface PersistedState {
    * nothing distinguishes the two that arrived.
    */
   activeArrivals?: string[];
-}
-
-/**
- * One calendar day a fetch has read, and how much of it.
- *
- * The span matters because a paged request rarely starts and ends on midnight: a fetch
- * that covers only the first hour of a day must not let a later request skip the rest of
- * it. `at` is the last time any fetch touched the day, which is what the retention sweep
- * ages against.
- */
-interface LoadedDay {
-  at: number;
-  /** The part of the day covered, as epoch milliseconds, clamped to the day. */
-  from: number;
-  to: number;
-}
-
-/** How long a task with a time of day is drawn for, the way Google draws one. */
-const TASK_DURATION_MS = 60 * 60 * 1000;
-
-/**
- * The occurrences of recurring tasks that fall in a range, as events to draw.
- *
- * Google expands a recurring task itself, so each occurrence arrives with its own id and
- * its own start and needs no rule expanded locally. None of them appears in the calendar
- * feed, so nothing here can collide with a decoded event; see
- * `docs/magical/google-tasks.md#recurring-tasks-come-from-the-tasks-sync`.
- *
- * They are filed under the Tasks calendar, which is what gives them the colour and the
- * name the popover draws, and what lets hiding that calendar hide them.
- */
-function occurrencesInRange(
-  occurrences: TaskOccurrence[],
-  range: { start: Date; end: Date },
-): NormalizedCalendarEvent[] {
-  const events: NormalizedCalendarEvent[] = [];
-
-  for (const occurrence of occurrences) {
-    const startTime = occurrence.startTime;
-    const endTime = new Date(
-      startTime.getTime() + (occurrence.isAllDay ? 86_400_000 : TASK_DURATION_MS),
-    );
-    if (endTime < range.start || startTime > range.end) continue;
-
-    events.push({
-      // The Tasks id of this occurrence, which Google gives each one of its own.
-      id: occurrence.taskId,
-      calendarIds: [TASKS_CALENDAR_ID],
-      summary: occurrence.title,
-      // No Calendar event id exists for an occurrence, and so no `webUrl` to read one
-      // out of. The grid still draws a chip for it, under the Tasks id.
-      webUrl: '',
-      chipEid: `${TASK_CHIP_PREFIX}${occurrence.taskId}`,
-      created: null,
-      updated: null,
-      startTime,
-      endTime,
-      isAllDay: occurrence.isAllDay,
-      timezone: occurrence.timezone,
-      attendees: [],
-      eventType: EVENT_TYPE.TASK,
-      myResponseStatus: 'notInvited',
-      // At the task's own time, which is what a one-off task carries from the calendar
-      // wire. The occurrence record says nothing about notifications, and the global
-      // lead would warn about a task some minutes before it is due, which is not what a
-      // due time means.
-      reminders: [0],
-      fromTasksSync: true,
-      isCompleted: occurrence.completed,
-      completedAt: occurrence.completedAt,
-    });
-  }
-
-  return events;
-}
-
-/**
- * The tasks Google draws nowhere, as events to draw.
- *
- * A task with a time of day is materialised onto the calendar, so the range feed carries it
- * under the event it is drawn as and its own record carries that event's binding. Tasks
- * with a binding are skipped here, so a time-blocked task is never listed twice. A task
- * with a date and no time has neither, and this is the only account of it the app has.
- *
- * They are filed under the Tasks calendar, like an occurrence, which gives them the colour
- * and the name the popover draws and lets hiding that calendar hide them. A finished one is
- * drawn too, and the popover's own "show completed tasks" setting is what hides it.
- */
-function unboundTasksInRange(
-  tasks: Iterable<TaskEntry>,
-  range: { start: Date; end: Date },
-): NormalizedCalendarEvent[] {
-  const events: NormalizedCalendarEvent[] = [];
-
-  for (const task of tasks) {
-    if (task.calendarEventId) continue;
-
-    const startTime = task.startTime;
-    if (!startTime) continue;
-
-    const endTime = new Date(startTime.getTime() + (task.isAllDay ? 86_400_000 : TASK_DURATION_MS));
-    if (endTime < range.start || startTime > range.end) continue;
-
-    events.push({
-      // The Tasks id, which is the only handle on a task Google draws nowhere.
-      id: task.taskId,
-      calendarIds: [TASKS_CALENDAR_ID],
-      summary: task.title,
-      // No Calendar event exists for it and so no `webUrl` to read an `eid` out of. The
-      // grid still draws a chip for it, under the Tasks id, which is what a link reaches
-      // it by and what the task write resolves through.
-      webUrl: '',
-      chipEid: `${TASK_CHIP_PREFIX}${task.taskId}`,
-      created: null,
-      updated: null,
-      startTime,
-      endTime,
-      isAllDay: task.isAllDay,
-      timezone: task.timezone,
-      attendees: [],
-      eventType: EVENT_TYPE.TASK,
-      myResponseStatus: 'notInvited',
-      // At the task's own time, which is what a one-off task carries from the calendar
-      // wire. The occurrence path sends the same, and for the same reason.
-      reminders: [0],
-      fromTasksSync: true,
-      isCompleted: task.completed,
-      completedAt: task.completedAt,
-    });
-  }
-
-  return events;
 }
 
 export class CalendarService {
@@ -435,23 +216,7 @@ export class CalendarService {
   /** Actions pressed while the user was editing, waiting for the editor to close. */
   private heldActions = new Map<string, HeldAction & { queuedAt: number }>();
   private heldTimer: ReturnType<typeof setInterval> | null = null;
-  private cachedEvents = new Map<string, NormalizedCalendarEvent[]>();
-  /**
-   * Which calendar days have been read, per account, as epoch-day -> the part of the
-   * day last covered and when. Absent for an account that has never been polled,
-   * which is why `pruneEventCache` leaves such a cache alone. See `markRangeLoaded`.
-   */
-  private loadedDays = new Map<string, Map<number, LoadedDay>>();
-  /**
-   * Completions the user has just asked for, as `<accountId>:<eventId>` against the
-   * moment a sync may start overruling them.
-   *
-   * Google Tasks takes a moment to record a completion driven through Calendar's own UI,
-   * and the poll that follows the click answers in well under a second. Without this the
-   * sync that answered would settle the tick away as one it cannot confirm, and the row
-   * the user just ticked goes solid again until the next poll.
-   */
-  private recentCompletions = new Map<string, number>();
+  private cache: CalendarCache;
   /**
    * Duplicate meetings already reported, so the canary warns once per meeting rather than
    * on every poll. Bounded below, because a corrupt payload can invent them endlessly.
@@ -466,7 +231,7 @@ export class CalendarService {
   public onEventsUpdated?: (events: Map<string, NormalizedCalendarEvent[]>) => void;
 
   public getCachedEvents(): Map<string, NormalizedCalendarEvent[]> {
-    return this.cachedEvents;
+    return this.cache.getEvents();
   }
 
   /**
@@ -483,7 +248,7 @@ export class CalendarService {
     eventId: string,
     response: RsvpResponse,
   ): Promise<void> {
-    const event = (this.cachedEvents.get(accountId) ?? []).find((e) => e.id === eventId);
+    const event = this.cache.findEvent(accountId, eventId);
     if (!event) {
       log.warn(`nothing cached as ${eventId} on ${accountId}; cannot answer it`);
       return;
@@ -494,8 +259,7 @@ export class CalendarService {
   }
 
   public async deleteEvent(accountId: string, eventId: string): Promise<boolean> {
-    const calendarEvents = this.cachedEvents.get(accountId) ?? [];
-    const event = calendarEvents.find((e) => e.id === eventId);
+    const event = this.cache.findEvent(accountId, eventId);
     if (!event) return false;
 
     const eid = eventEid(event);
@@ -507,9 +271,8 @@ export class CalendarService {
       return false;
     }
 
-    // Optimistically remove from cachedEvents so the popover immediately updates
-    const updated = calendarEvents.filter((e) => e.id !== eventId);
-    this.cachedEvents.set(accountId, updated);
+    // Optimistically remove from the cache so the popover immediately updates
+    this.cache.removeEvent(accountId, eventId);
     this.onEventsUpdated?.(this.getCachedEvents());
 
     const outcome = await this.performDelete(
@@ -559,7 +322,7 @@ export class CalendarService {
     eventId: string,
     completed: boolean,
   ): Promise<boolean> {
-    const event = (this.cachedEvents.get(accountId) ?? []).find((e) => e.id === eventId);
+    const event = this.cache.findEvent(accountId, eventId);
     if (!event) {
       log.warn(`nothing cached as ${eventId} on ${accountId}; cannot change it`);
       return false;
@@ -602,29 +365,11 @@ export class CalendarService {
     }
 
     log.info(`marked task ${eventId} ${completed ? 'complete' : 'open'} in background`);
-    this.applyLocalCompletion(accountId, event, completed);
-    this.persistEventCache();
-    this.onEventsUpdated?.(this.cachedEvents);
+    this.cache.applyLocalCompletion(accountId, event, completed);
+    this.cache.persistEventCache();
+    this.onEventsUpdated?.(this.cache.getEvents());
     void this.pollNow();
     return true;
-  }
-
-  /**
-   * Writes a completion the user has just asked for straight into the cache, before
-   * Google has been asked about it.
-   *
-   * The menu bar has to redraw now, and the Tasks poller is the only thing that
-   * actually knows. So this holds only until the next sync that answers, which
-   * rewrites it either way.
-   */
-  private applyLocalCompletion(
-    accountId: string,
-    event: NormalizedCalendarEvent,
-    completed: boolean,
-  ): void {
-    event.isCompleted = completed;
-    event.completedAt = completed ? new Date() : null;
-    this.recentCompletions.set(`${accountId}:${event.id}`, Date.now() + COMPLETION_GRACE_MS);
   }
 
   constructor(
@@ -673,13 +418,9 @@ export class CalendarService {
     const persisted = this.loadState();
     this.notified = persisted.notified;
     this.arrivals = persisted.activeArrivals ?? [];
-    const loadedEvents = this.loadEventCache();
-    this.cachedEvents = loadedEvents.cache;
+    this.cache = new CalendarCache({ getAccounts: this.getAccounts });
     if (persisted.pruned) {
       this.persistState();
-    }
-    if (loadedEvents.pruned) {
-      this.persistEventCache();
     }
     const settings = this.loadSettings();
     this.badgeMode = settings.dockBadgeMode;
@@ -872,7 +613,7 @@ export class CalendarService {
    */
   private rearmCachedAlerts(): void {
     if (!this.loadSettings().meetingAlertsEnabled) {
-      for (const [accountId] of this.cachedEvents) {
+      for (const [accountId] of this.cache.getEvents()) {
         const poller = this.pollers.get(accountId);
         const pollerId = poller?.id ?? `google:${accountId}`;
         this.scheduler.forget(pollerId);
@@ -880,7 +621,7 @@ export class CalendarService {
       return;
     }
     const disabled = new Set(this.loadSettings().disabledAlertCalendarIds);
-    for (const [accountId, events] of this.cachedEvents) {
+    for (const [accountId, events] of this.cache.getEvents()) {
       const poller = this.pollers.get(accountId);
       const pollerId = poller?.id ?? `google:${accountId}`;
       const account = this.getAccounts().find((a) => a.id === accountId);
@@ -1019,17 +760,14 @@ export class CalendarService {
       removed = true;
     }
 
-    // An account that has gone takes its events with it. They are still in `cachedEvents`
+    // An account that has gone takes its events with it. They are still in the cache
     // from its last poll and reloaded from `event-cache.json` at launch, so leaving them
     // draws a diary for an account nobody has configured: a second copy of every calendar
     // it shared with the account that replaced it, in the fallback colour, and out of reach
     // of the popover's filter because that filter names the account that still exists.
     let dropped = false;
     if (live.size > 0) {
-      for (const accountId of [...this.cachedEvents.keys()]) {
-        if (live.has(accountId)) continue;
-        this.cachedEvents.delete(accountId);
-        this.loadedDays.delete(accountId);
+      if (this.cache.retainAccounts(live)) {
         dropped = true;
         removed = true;
       }
@@ -1038,10 +776,6 @@ export class CalendarService {
       // is still holding would outlive the account it belongs to.
       for (const accountId of [...this.staleReported]) {
         if (!live.has(accountId)) this.staleReported.delete(accountId);
-      }
-      for (const key of [...this.recentCompletions.keys()]) {
-        const accountId = key.slice(0, key.indexOf(':'));
-        if (!live.has(accountId)) this.recentCompletions.delete(key);
       }
       // A held action names its account and is replayed until it settles, so one left on a
       // removed account would keep being retried against a view that is gone.
@@ -1074,9 +808,9 @@ export class CalendarService {
       this.pollNow();
     }
     if (dropped) {
-      this.persistEventCache();
+      this.cache.persistEventCache();
       this.persistState();
-      this.onEventsUpdated?.(this.cachedEvents);
+      this.onEventsUpdated?.(this.cache.getEvents());
     }
     if (removed) this.publishPending();
   }
@@ -1097,12 +831,8 @@ export class CalendarService {
    * accounts manager's to clear, and the pollers are `syncPollers`'.
    */
   public forgetAccount(accountId: string): void {
-    this.cachedEvents.delete(accountId);
-    this.loadedDays.delete(accountId);
+    this.cache.forgetAccount(accountId);
     this.staleReported.delete(accountId);
-    for (const key of [...this.recentCompletions.keys()]) {
-      if (key.startsWith(`${accountId}:`)) this.recentCompletions.delete(key);
-    }
     for (const [key, item] of [...this.heldActions]) {
       if (item.accountId === accountId) this.heldActions.delete(key);
     }
@@ -1121,9 +851,9 @@ export class CalendarService {
     this.invites.forget(`google:${accountId}`);
     this.scheduler.forget(`google:${accountId}`);
 
-    this.persistEventCache();
+    this.cache.persistEventCache();
     this.persistState();
-    this.onEventsUpdated?.(this.cachedEvents);
+    this.onEventsUpdated?.(this.cache.getEvents());
     this.publishPending();
   }
 
@@ -1240,9 +970,15 @@ export class CalendarService {
       for (const range of ranges) {
         try {
           const expanded = expandRecurringEvents(await poller.events(range), range);
-          await this.syncTasksCompletion(accountId, expanded, range);
-          this.cachedEvents.set(accountId, this.foldIntoCache(accountId, range, expanded));
-          this.markRangeLoaded(accountId, range);
+          await this.cache.syncTasksCompletion(
+            accountId,
+            expanded,
+            range,
+            this.tasksPollers.get(accountId),
+          );
+          const merged = this.cache.foldIntoCache(accountId, range, expanded);
+          this.reportDuplicateMeetings(accountId, merged);
+          this.cache.markRangeLoaded(accountId, range);
         } catch (err) {
           log.warn(
             `could not read ${range.start.toDateString()} to ${range.end.toDateString()} for ${accountId}:`,
@@ -1252,7 +988,7 @@ export class CalendarService {
       }
     }
 
-    this.onEventsUpdated?.(this.cachedEvents);
+    this.onEventsUpdated?.(this.cache.getEvents());
   }
 
   /**
@@ -1299,190 +1035,7 @@ export class CalendarService {
    * authoritative only over the range it covered, so the two cannot share a fetch.
    */
   private missingRangesFor(start: Date, end: Date): Map<string, { start: Date; end: Date }[]> {
-    const missing = new Map<string, { start: Date; end: Date }[]>();
-    const beyond = this.beyondBaseline(start, end);
-    if (beyond.length === 0) return missing;
-    for (const accountId of this.pollers.keys()) {
-      const gaps = beyond.flatMap((piece) => this.subtractLoadedDays(accountId, piece));
-      if (gaps.length > 0) missing.set(accountId, gaps);
-    }
-    return missing;
-  }
-
-  /**
-   * Cuts the days an account has already loaded out of one range, returning the gaps.
-   *
-   * A day is only subtracted as far as it was actually read, so a fetch that stopped an
-   * hour into a day leaves the rest of it to be asked for again. A run of uncovered time
-   * keeps the requested boundary at whichever end of the range it reaches, so a request
-   * that does read anything is still read over exactly the span asked for rather than
-   * snapped to midnight.
-   */
-  private subtractLoadedDays(
-    accountId: string,
-    range: { start: Date; end: Date },
-  ): { start: Date; end: Date }[] {
-    const days = this.loadedDays.get(accountId);
-    // An account with no ledger has read nothing this launch, so nothing is missing from
-    // the request: it all is.
-    if (!days || days.size === 0) return [range];
-
-    const now = Date.now();
-    const gaps: { start: Date; end: Date }[] = [];
-    const endMs = range.end.getTime();
-    let cursor = range.start.getTime();
-    const day = new Date(range.start);
-    day.setHours(0, 0, 0, 0);
-    while (cursor <= endMs && day.getTime() <= endMs) {
-      const covered = days.get(this.dayKey(day));
-      // A ledger entry ages. Only days outside the baseline reach this function, so the check
-      // costs the poll nothing; for a paged day it is the difference between serving a copy that
-      // may name a cancelled meeting and reading the day again.
-      if (covered && now - covered.at <= LOADED_TTL_MS) {
-        const from = Math.max(covered.from, cursor);
-        const to = Math.min(covered.to, endMs);
-        if (from > cursor) gaps.push({ start: new Date(cursor), end: new Date(from - 1) });
-        if (to >= cursor) cursor = to + 1;
-      }
-      day.setDate(day.getDate() + 1);
-    }
-    if (cursor <= endMs) gaps.push({ start: new Date(cursor), end: range.end });
-    return gaps;
-  }
-
-  /**
-   * Folds a fetched range into an account's cache.
-   *
-   * A read is authoritative over the range it covered and over nothing else. Everything
-   * overlapping that range comes from the fresh result alone, so an event cancelled on
-   * the server disappears rather than lingering; so does a stale entry no key can evict,
-   * such as the generated instance id of an all-day occurrence the user has converted to
-   * a timed event. Everything outside the range is kept, because this read says nothing
-   * about it.
-   *
-   * That second half is what lets the poll stay at the baseline. A month the user paged
-   * to sits outside every subsequent poll, and dropping it would make paging useless:
-   * what you fetched would vanish seconds later. So the stored events are what has been fetched,
-   * which is a wider thing than what the poll covers. It is bounded by `pruneEventCache` rather
-   * than by the process: a day is kept while a fetch has covered it recently, and the months the
-   * user visits and the history the window rolls off age out with it.
-   */
-  /**
-   * Settles the task events of a fetched range against Google Tasks, and adds the
-   * occurrences of recurring tasks, which the range carries nothing about.
-   *
-   * The calendar wire carries no completion at all, so a freshly fetched task event
-   * arrives blank and would un-tick itself on every poll. The cached state is copied
-   * over first to stop that, and the sync then settles it.
-   *
-   * `events` is appended to, since the caller folds it into the cache.
-   */
-  private async syncTasksCompletion(
-    accountId: string,
-    events: NormalizedCalendarEvent[],
-    range: { start: Date; end: Date },
-  ): Promise<void> {
-    const tasksPoller = this.tasksPollers.get(accountId);
-    if (!tasksPoller) return;
-
-    const taskEvents = events.filter((e) => e.eventType === EVENT_TYPE.TASK);
-
-    const existing = new Map((this.cachedEvents.get(accountId) ?? []).map((e) => [e.id, e]));
-    for (const event of taskEvents) {
-      const cached = existing.get(event.id);
-      if (!cached) continue;
-      event.isCompleted = cached.isCompleted;
-      event.completedAt = cached.completedAt;
-    }
-
-    let tasks: Map<string, TaskState>;
-    let tasksById: Map<string, TaskEntry>;
-    let occurrences: TaskOccurrence[];
-    try {
-      ({ tasks, tasksById, occurrences } = await tasksPoller.fetchTasks());
-    } catch (err) {
-      // The cached state stands. It is the last thing Google actually said, and
-      // guessing is worse than showing it.
-      //
-      // A refusal or a rate limit has already been said once by the poller and is paused
-      // there, so it is not repeated here on every poll; a decode or network failure is
-      // worth a line each time it happens.
-      if (!(err instanceof TasksRefusedError) && !(err instanceof TasksRateLimitedError)) {
-        log.warn(`could not sync tasks completion for ${accountId}:`, err);
-      }
-      return;
-    }
-
-    for (const event of occurrencesInRange(occurrences, range)) {
-      events.push(event);
-    }
-
-    for (const event of unboundTasksInRange(tasksById.values(), range)) {
-      events.push(event);
-    }
-
-    if (taskEvents.length === 0) return;
-
-    // An answer that recognises none of the tasks on the calendar is a decode that
-    // failed, not an account with nothing in it: Tasks holds a record for an open task
-    // as much as a finished one. Settling on it would clear every tick the user has.
-    const named = taskEvents.filter(
-      (e) => tasks.has(e.id) || tasks.has(e.id.split('_')[0]) || tasksById.has(e.id),
-    ).length;
-    if (named === 0) {
-      log.warn(
-        `the tasks sync for ${accountId} named none of ${taskEvents.length} task event(s); leaving the cached state alone`,
-      );
-      return;
-    }
-
-    // A sync that answered is Google's whole answer, so it settles every task event
-    // rather than only the ones it names. A task the sync omits is one Tasks does not
-    // hold as complete; carrying the cached tick forward instead is what left a task
-    // reopened in the browser greyed out in the popover for good.
-    const now = Date.now();
-    for (const event of taskEvents) {
-      const baseId = event.id.split('_')[0];
-      const task = tasks.get(event.id) ?? tasks.get(baseId) ?? tasksById.get(event.id);
-      const completed = task?.completed ?? false;
-
-      const key = `${accountId}:${event.id}`;
-      const protectedUntil = this.recentCompletions.get(key);
-      if (protectedUntil !== undefined) {
-        if (completed === event.isCompleted || protectedUntil <= now) {
-          this.recentCompletions.delete(key);
-        } else {
-          // Google has not caught up with the click yet. Leaving the user's own tick
-          // alone for the moment beats flickering it back and correcting it five
-          // minutes later.
-          continue;
-        }
-      }
-
-      event.isCompleted = completed;
-      event.completedAt = task?.completedAt ?? null;
-    }
-  }
-
-  private foldIntoCache(
-    accountId: string,
-    range: { start: Date; end: Date },
-    fetched: NormalizedCalendarEvent[],
-  ): NormalizedCalendarEvent[] {
-    const byId = new Map<string, NormalizedCalendarEvent>();
-    for (const e of this.cachedEvents.get(accountId) ?? []) {
-      if (e.endTime >= range.start && e.startTime <= range.end) continue;
-      byId.set(e.id, e);
-    }
-    for (const e of fetched) byId.set(e.id, e);
-    // One working location per day, the way Google draws them. It has to run over the
-    // merged list rather than the fetched one: the entry a one-off replaces can have come
-    // from an earlier poll and be sitting in the cache.
-    const merged = collapseWorkingLocations(
-      [...byId.values()].sort((a, b) => a.startTime.getTime() - b.startTime.getTime()),
-    );
-    this.reportDuplicateMeetings(accountId, merged);
-    return merged;
+    return this.cache.missingRangesFor(this.pollers.keys(), this.beyondBaseline(start, end));
   }
 
   /**
@@ -1526,10 +1079,15 @@ export class CalendarService {
           const rawEvents = await poller.events(range);
           anySucceeded = true;
           const expanded = expandRecurringEvents(rawEvents, range);
-          await this.syncTasksCompletion(accountId, expanded, range);
-          const merged = this.foldIntoCache(accountId, range, expanded);
-          this.cachedEvents.set(accountId, merged);
-          this.markRangeLoaded(accountId, range);
+          await this.cache.syncTasksCompletion(
+            accountId,
+            expanded,
+            range,
+            this.tasksPollers.get(accountId),
+          );
+          const merged = this.cache.foldIntoCache(accountId, range, expanded);
+          this.reportDuplicateMeetings(accountId, merged);
+          this.cache.markRangeLoaded(accountId, range);
 
           const disabled = new Set(this.loadSettings().disabledAlertCalendarIds);
           const account = this.getAccounts().find((a) => a.id === accountId);
@@ -1577,10 +1135,10 @@ export class CalendarService {
       // nothing worth writing, and rewriting the file would cost a megabyte of disk per
       // failed poll for no new information.
       if (anySucceeded) {
-        this.pruneEventCache();
-        this.persistEventCache();
+        this.cache.pruneEventCache();
+        this.cache.persistEventCache();
       }
-      this.onEventsUpdated?.(this.cachedEvents);
+      this.onEventsUpdated?.(this.cache.getEvents());
       this.publishPending();
       this.scheduleNext();
     } finally {
@@ -1873,9 +1431,9 @@ export class CalendarService {
     const linkedId = decodeEid(eid)?.eventId;
     // Compared against the occurrence's own eid, not the one its web URL carries: for an
     // expanded occurrence those differ, and the link names the occurrence.
-    const cached = (this.cachedEvents.get(accountId) ?? []).find(
-      (e) => eventEid(e) === eid || (linkedId !== undefined && e.id === linkedId),
-    );
+    const cached = this.cache
+      .eventsFor(accountId)
+      .find((e) => eventEid(e) === eid || (linkedId !== undefined && e.id === linkedId));
 
     if (cached) {
       if (action === 'delete') {
@@ -2026,13 +1584,11 @@ export class CalendarService {
       } else if (item.intent === 'complete') {
         if (outcome === 'ok') {
           if (item.eventId) {
-            const event = (this.cachedEvents.get(item.accountId) ?? []).find(
-              (e) => e.id === item.eventId,
-            );
+            const event = this.cache.findEvent(item.accountId, item.eventId);
             if (event) {
-              this.applyLocalCompletion(item.accountId, event, item.completed ?? true);
-              this.persistEventCache();
-              this.onEventsUpdated?.(this.cachedEvents);
+              this.cache.applyLocalCompletion(item.accountId, event, item.completed ?? true);
+              this.cache.persistEventCache();
+              this.onEventsUpdated?.(this.cache.getEvents());
             }
           }
           void this.pollNow();
@@ -2158,8 +1714,7 @@ export class CalendarService {
     const at =
       target.date ??
       (target.eid
-        ? (this.cachedEvents.get(account.id) ?? []).find((e) => eventEid(e) === target.eid)
-            ?.startTime
+        ? this.cache.eventsFor(account.id).find((e) => eventEid(e) === target.eid)?.startTime
         : undefined);
 
     if (this.revealEvent && target.eid && at) {
@@ -2296,225 +1851,6 @@ export class CalendarService {
   private rememberArrivals(keys: string[]): void {
     this.arrivals = keys;
     this.persistState();
-  }
-
-  private eventCachePath(): string {
-    const userData =
-      typeof app?.getPath === 'function' ? app.getPath('userData') : '/tmp/magical-alerts';
-    return path.join(userData, 'event-cache.json');
-  }
-
-  /**
-   * The last good read, so an outage does not start from nothing.
-   *
-   * A separate file from `alert-state.json` deliberately. That one is rewritten every
-   * time a banner fires, and it is a few hundred keys; this one is written once a poll
-   * and is three orders of magnitude bigger. Sharing a file would put a megabyte of
-   * events on the path an alert takes.
-   *
-   * Alerts are re-armed from it on the next `schedule`, and the already-notified set
-   * stops a restart replaying the morning's meetings, so seeding the cache cannot
-   * resurrect an alert that has already fired.
-   */
-  private loadEventCache(): { cache: Map<string, NormalizedCalendarEvent[]>; pruned: boolean } {
-    const cache = new Map<string, NormalizedCalendarEvent[]>();
-    let pruned = false;
-    try {
-      const parsed = readSecretFile<Partial<PersistedEventCache>>(this.eventCachePath()) ?? {};
-      const live = new Set(this.getAccounts().map((a) => a.id));
-      let total = 0;
-      for (const [accountId, events] of Object.entries(parsed.events ?? {})) {
-        if (!live.has(accountId)) {
-          pruned = true;
-          continue;
-        }
-        if (!Array.isArray(events)) continue;
-        const revived = events
-          .map((e) => this.reviveEvent(e))
-          .filter((e): e is NormalizedCalendarEvent => e !== null);
-        if (revived.length === 0) continue;
-        cache.set(accountId, revived);
-        total += revived.length;
-      }
-      if (total > 0) log.info(`Seeded ${total} event(s) from the last good read`);
-      if (pruned) {
-        log.info('Pruned unconfigured accounts from startup event cache');
-      }
-    } catch (err) {
-      // A cache that will not read is discarded rather than repaired: it is an
-      // optimisation for this launch, and the next poll refills it.
-      log.warn('could not read the event cache; the next poll refills it:', err);
-    }
-    return { cache, pruned };
-  }
-
-  /**
-   * Turns a stored event back into one the scheduler can use.
-   *
-   * Returns null rather than an event with a `NaN` time. A banner at the wrong hour is
-   * worse than a missing one, and a file hand-edited or half-written is exactly where an
-   * unusable timestamp comes from.
-   */
-  private reviveEvent(stored: PersistedEvent): NormalizedCalendarEvent | null {
-    const startTime = new Date(stored.startTime);
-    const endTime = new Date(stored.endTime);
-    if (Number.isNaN(startTime.getTime()) || Number.isNaN(endTime.getTime())) return null;
-
-    const { completedAt: storedCompletedAt, ...rest } = stored;
-    let completedAt: Date | null | undefined;
-    if (storedCompletedAt !== undefined) {
-      completedAt = storedCompletedAt === null ? null : new Date(storedCompletedAt);
-    }
-
-    return {
-      ...rest,
-      created: stored.created === null ? null : new Date(stored.created),
-      updated: stored.updated === null ? null : new Date(stored.updated),
-      startTime,
-      endTime,
-      ...(completedAt !== undefined ? { completedAt } : {}),
-    };
-  }
-
-  /**
-   * The calendar day a moment falls on, keyed the way `loadedDays` stores days.
-   *
-   * Local midnight rather than a UTC division of the timestamp: the poll window begins
-   * and ends at local midnight (`window()`), so a UTC day would straddle two calendar
-   * days and let a request be answered from a day that was only partly read. The result
-   * is rounded because a DST boundary moves midnight by an hour either way.
-   */
-  private dayKey(date: Date): number {
-    const local = new Date(date.getTime());
-    local.setHours(0, 0, 0, 0);
-    return Math.round(local.getTime() / MS_PER_DAY);
-  }
-
-  /**
-   * Records that a fetched range's calendar days are loaded, as of now.
-   *
-   * Day granularity rather than a range list: the window's trailing edge rolls
-   * forward every poll, so a range merged across polls would keep inheriting
-   * the newest timestamp and never age. A day that rolls out simply stops being
-   * re-recorded and ages from the last poll that covered it.
-   */
-  private markRangeLoaded(accountId: string, range: { start: Date; end: Date }): void {
-    let days = this.loadedDays.get(accountId);
-    if (!days) {
-      days = new Map();
-      this.loadedDays.set(accountId, days);
-    }
-    const now = Date.now();
-    const startMs = range.start.getTime();
-    const endMs = range.end.getTime();
-    const day = new Date(range.start);
-    day.setHours(0, 0, 0, 0);
-    while (day.getTime() <= endMs) {
-      const next = new Date(day.getTime());
-      next.setDate(next.getDate() + 1);
-      // The fetched span, clamped to this local day, so a partial read is recorded as
-      // partial and the rest of the day is fetched when a later request needs it.
-      const from = Math.max(day.getTime(), startMs);
-      const to = Math.min(next.getTime() - 1, endMs);
-      if (from <= to) {
-        const key = this.dayKey(day);
-        const existing = days.get(key);
-        if (existing) {
-          existing.from = Math.min(existing.from, from);
-          existing.to = Math.max(existing.to, to);
-          existing.at = now;
-        } else {
-          days.set(key, { at: now, from, to });
-        }
-      }
-      day.setDate(day.getDate() + 1);
-    }
-  }
-
-  /**
-   * Whether a loaded day still covers this event, so it is safe to keep.
-   *
-   * Judged on the event's instants, all-day and timed alike: the ledger records the ranges a
-   * fetch read, so a day answers "was this range fetched" and not "which date is this event
-   * on". An all-day event's date is a UTC date, but reading its ends through it would ask the
-   * ledger about a day past the edge of what was fetched and drop an event the fetch did read.
-   */
-  private isCoveredByLoadedDay(accountId: string, event: NormalizedCalendarEvent): boolean {
-    const days = this.loadedDays.get(accountId);
-    // An account that has never been read has nothing to judge against, so its
-    // cache is left alone rather than emptied.
-    if (!days || days.size === 0) return true;
-    const from = this.dayKey(event.startTime);
-    const to = this.dayKey(event.endTime);
-    // A year-long event is not worth walking day by day; the ends decide.
-    if (to - from > 366) return days.has(from) || days.has(to);
-    for (let day = from; day <= to; day++) {
-      if (days.has(day)) return true;
-    }
-    return false;
-  }
-
-  /**
-   * Drops cached events whose calendar days are no longer loaded.
-   *
-   * The days it judges against are only ever ones a fetch recorded, so it
-   * never claims anything about dates that were never read; the worst a drop
-   * costs is a re-fetch if the user pages back, which is what an unloaded month
-   * already costs. Bounds a cache that otherwise grows with every month visited
-   * and every day the window rolls past.
-   */
-  private pruneEventCache(): void {
-    const now = Date.now();
-    const retentionMs = LOADED_RETENTION_DAYS * MS_PER_DAY;
-    for (const [accountId, days] of this.loadedDays) {
-      for (const [day, loaded] of days) {
-        if (now - loaded.at > retentionMs) days.delete(day);
-      }
-      const events = this.cachedEvents.get(accountId);
-      if (!events) continue;
-      const kept = events.filter((event) => this.isCoveredByLoadedDay(accountId, event));
-      if (kept.length === events.length) continue;
-      this.cachedEvents.set(accountId, kept);
-      log.info(
-        `Dropped ${events.length - kept.length} cached event(s) outside the loaded retention window for ${accountId}`,
-      );
-    }
-  }
-
-  private persistEventCache(): void {
-    try {
-      const now = Date.now();
-      const from = now - CACHED_DAYS_PAST * 86_400_000;
-      const to = now + CACHED_DAYS_AHEAD * 86_400_000;
-
-      const events: Record<string, PersistedEvent[]> = {};
-      let total = 0;
-      for (const [accountId, cached] of this.cachedEvents) {
-        const window = cached
-          .filter((e) => e.endTime.getTime() >= from && e.startTime.getTime() <= to)
-          .map((e) => ({
-            ...e,
-            created: e.created ? e.created.getTime() : null,
-            updated: e.updated ? e.updated.getTime() : null,
-            startTime: e.startTime.getTime(),
-            endTime: e.endTime.getTime(),
-            completedAt:
-              e.completedAt instanceof Date
-                ? e.completedAt.getTime()
-                : (e.completedAt ?? undefined),
-          }));
-        if (window.length === 0) continue;
-        events[accountId] = window;
-        total += window.length;
-      }
-
-      fs.mkdirSync(path.dirname(this.eventCachePath()), { recursive: true });
-      writeSecretFile(this.eventCachePath(), { events } satisfies PersistedEventCache);
-      log.info(`Wrote ${total} event(s) to the cache`);
-    } catch (err) {
-      // The cache is an optimisation for the next launch, not something this one needs.
-      log.warn('could not persist the event cache:', err);
-    }
   }
 
   private persistState(): void {
