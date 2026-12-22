@@ -1,4 +1,4 @@
-import type { WebContentsView } from 'electron';
+import type { WebContents, WebContentsView } from 'electron';
 import { session } from 'electron';
 import { createLogger } from '@magic-apps/core/logger';
 import { isDomActionsForced } from '@magic-apps/core/debug-flags';
@@ -140,6 +140,174 @@ export async function pressRefreshControl(wc: Electron.WebContents | undefined):
   }
 }
 
+/** How long a list that would not re-render is retried before the page is reloaded. */
+export const REFRESH_ATTEMPT_TIMEOUT_MS = 1500;
+
+/** How often the refresh control is pressed again while that wait runs. */
+const RETRY_INTERVAL_MS = 250;
+
+/** How a view was brought back in line with the server after a direct write. */
+export type ViewRefresh = 'press' | 'reload' | 'held' | 'none';
+
+/**
+ * Whether Gmail holds work a reload would destroy, so the list is left as it is.
+ *
+ * Reloading is the only refresh that does not depend on Gmail's DOM, and it is also the
+ * only one that would take an open draft or a live dialog with it. A row that outlives the
+ * action is the lesser cost when the alternative is a lost message.
+ */
+export async function viewIsBusy(wc: WebContents): Promise<boolean> {
+  if (wc.isDestroyed()) return false;
+  try {
+    return Boolean(
+      await wc.executeJavaScript(`
+        (() => {
+          if (location.hash.startsWith('#settings')) return true;
+          if (document.querySelector('[role="dialog"], [role="alertdialog"]') !== null) return true;
+          const active = document.activeElement;
+          if (active && (
+            active.tagName === 'INPUT' ||
+            active.tagName === 'TEXTAREA' ||
+            active.isContentEditable ||
+            active.getAttribute('role') === 'textbox'
+          )) {
+            return true;
+          }
+          const textboxes = document.querySelectorAll('div[role="textbox"][contenteditable="true"]');
+          for (const box of textboxes) {
+            if ((box.textContent || '').trim().length > 0) return true;
+          }
+          return false;
+        })()
+      `),
+    );
+  } catch {
+    // Unreadable means unsaid: a question that cannot be answered is not a licence to
+    // reload a page that might be holding a draft.
+    return true;
+  }
+}
+
+/**
+ * Makes an open Gmail view show the new server state after a direct write.
+ *
+ * The list usually re-renders from the refresh control. Gmail sometimes has no control to
+ * press, because the page is mid-render, is not on a mailbox route, or is showing a dialog,
+ * and then pressing it again cannot succeed. Reloading is what is left: it does not depend
+ * on Gmail's DOM at all, so the view cannot sit on a row the server has already trashed.
+ *
+ * Nothing here asks whether the view is on screen. A hidden view is still the same renderer
+ * with the same stale list, and reloading it, or pressing a control in it, is what makes it
+ * right before the reader arrives. Only a sleeping account differs, and it has no view.
+ */
+export async function refreshGmailView(
+  view: WebContentsView,
+  deps: {
+    press?: (wc: WebContents) => Promise<boolean>;
+    waitMs?: number;
+    retryMs?: number;
+    isBusy?: (wc: WebContents) => Promise<boolean>;
+  } = {},
+): Promise<ViewRefresh> {
+  const wc = view.webContents;
+  if (wc.isDestroyed()) return 'none';
+
+  const press = deps.press ?? pressRefreshControl;
+  const waitMs = deps.waitMs ?? REFRESH_ATTEMPT_TIMEOUT_MS;
+  const retryMs = deps.retryMs ?? RETRY_INTERVAL_MS;
+  const isBusy = deps.isBusy ?? viewIsBusy;
+
+  const deadline = Date.now() + waitMs;
+  do {
+    if (await press(wc)) {
+      await waitForLoad(wc);
+      return 'press';
+    }
+    if (wc.isDestroyed()) return 'none';
+    await delay(Math.min(retryMs, Math.max(0, deadline - Date.now())));
+  } while (!wc.isDestroyed() && Date.now() < deadline);
+
+  if (await isBusy(wc)) {
+    log.warn('Gmail offered no refresh control and the page is holding work; not reloading it');
+    return 'held';
+  }
+
+  return reloadView(view);
+}
+
+/**
+ * Reloads the URL a view is on, which re-fetches the list and cannot keep a trashed row.
+ *
+ * The control is pressed again once the page has settled. Reloading throws away the
+ * selection and the dropdown state the page held, and the press is what puts the toolbar
+ * back where the previous press would have left it.
+ */
+async function reloadView(view: WebContentsView): Promise<ViewRefresh> {
+  const wc = view.webContents;
+  if (wc.isDestroyed()) return 'none';
+
+  log.info('Gmail offered no refresh control; reloading the view instead');
+  await loadViewUrl(view, wc.getURL());
+  if (wc.isDestroyed()) return 'none';
+
+  await pressRefreshControl(wc);
+  return 'reload';
+}
+
+/**
+ * Loads a URL in a view and waits for it to settle, without throwing.
+ *
+ * Navigation is reported asynchronously, so waiting here is what keeps the caller from
+ * driving a control in a page that is still being replaced.
+ */
+async function loadViewUrl(view: WebContentsView, url: string): Promise<void> {
+  const wc = view.webContents;
+  if (wc.isDestroyed()) return;
+  if (!url.startsWith('https://mail.google.com')) return;
+  try {
+    await wc.loadURL(url);
+  } catch (err) {
+    log.warn(`Reloading the Gmail view failed: ${err}`);
+  }
+  await waitForLoad(wc);
+}
+
+/** Resolves when the page has stopped loading, or the wait runs out. */
+function waitForLoad(wc: WebContents, timeoutMs = REFRESH_ATTEMPT_TIMEOUT_MS): Promise<void> {
+  const contents = wc as unknown as {
+    isDestroyed?: () => boolean;
+    isLoading?: () => boolean;
+    once?: (event: string, listener: () => void) => void;
+    off?: (event: string, listener: () => void) => void;
+  };
+  if (contents.isDestroyed?.() || !contents.isLoading?.() || !contents.once) {
+    return Promise.resolve();
+  }
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      contents.off?.('did-stop-loading', finish);
+      contents.off?.('destroyed', finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, timeoutMs);
+    timer.unref?.();
+    contents.once?.('did-stop-loading', finish);
+    contents.once?.('destroyed', finish);
+  });
+}
+
+function delay(ms: number): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    timer.unref?.();
+  });
+}
 export interface SyncThreadActionDriverOptions {
   /** The account's partition, where its captured `/sync/` headers live. */
   getAccountContext: (accountId: string) => { partition: string } | undefined;
@@ -252,18 +420,21 @@ export class SyncThreadActionDriver implements ThreadActionDriver {
   }
 
   /**
-   * Presses Gmail's refresh control in a view that is already open.
+   * Presses Gmail's refresh control in a view that is already open, reloading it when the
+   * list will not re-render.
    *
-   * Skipped when the account has no view: the write has landed, and the next sync
-   * picks it up.
+   * Skipped when the account has no view: a sleeping account releases its renderer, so
+   * whatever wakes it next fetches the server's state and there is nothing stale to show.
    */
   private async pressRefresh(accountId: string, action: TriageAction): Promise<void> {
-    const wc = this.options.existingView?.(accountId)?.webContents;
-    if (!wc || wc.isDestroyed()) return;
+    const view = this.options.existingView?.(accountId);
+    if (!view || view.webContents.isDestroyed()) return;
 
-    const refreshed = await pressRefreshControl(wc);
-    if (refreshed === false) {
-      log.warn(`Direct ${action} left the Gmail list unrefreshed: no refresh control was drawn`);
+    const refresh = await refreshGmailView(view);
+    if (refresh === 'press' || refresh === 'reload') {
+      log.info(`Direct ${action} refreshed the Gmail view by ${refresh}`);
+    } else {
+      log.warn(`Direct ${action} left the Gmail view unrefreshed (${refresh})`);
     }
   }
 }

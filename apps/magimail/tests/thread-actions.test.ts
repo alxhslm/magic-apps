@@ -9,6 +9,7 @@ import {
   DomThreadActionDriver,
   FallbackThreadActionDriver,
   createDefaultThreadActionDriver,
+  refreshGmailView,
   type ThreadActionDriver,
 } from '../src/thread-actions/index.js';
 import { setGmailSyncStateForTest } from '../src/gmail-sync-state.js';
@@ -564,5 +565,101 @@ describe('DomThreadActionDriver', () => {
     expect(wake).toHaveBeenCalledWith('account_personal', {
       initialUrl: `https://mail.google.com/mail/u/0/#inbox/${THREAD_HEX}`,
     });
+  });
+});
+
+describe('refreshGmailView', () => {
+  /** A view whose page offers, or refuses, the refresh control and records reloads. */
+  function refreshableView() {
+    const loads: string[] = [];
+    const wc = {
+      isDestroyed: () => false,
+      isLoading: () => false,
+      getURL: () => 'https://mail.google.com/mail/u/0/#inbox',
+      loadURL: vi.fn(async (url: string) => {
+        loads.push(url);
+      }),
+      executeJavaScript: vi.fn(async () => true),
+    };
+    return { view: { webContents: wc } as unknown as WebContentsView, loads, wc };
+  }
+
+  const noBusy = async (): Promise<boolean> => false;
+
+  it('presses the control once and never reloads when the list re-renders', async () => {
+    const { view, loads } = refreshableView();
+    const outcome = await refreshGmailView(view, { press: async () => true, isBusy: noBusy });
+
+    expect(outcome).toBe('press');
+    expect(loads).toEqual([]);
+  });
+
+  it('retries the press before giving up, and takes a later success', async () => {
+    const { view, loads } = refreshableView();
+    let attempts = 0;
+    const outcome = await refreshGmailView(view, {
+      press: async () => {
+        attempts += 1;
+        return attempts >= 2;
+      },
+      waitMs: 1000,
+      retryMs: 1,
+      isBusy: noBusy,
+    });
+
+    expect(outcome).toBe('press');
+    expect(attempts).toBe(2);
+    expect(loads).toEqual([]);
+  });
+
+  it('reloads the URL it is on when no control ever appears', async () => {
+    const { view, loads } = refreshableView();
+    // The reload presses the control again once the page has settled, which is the call
+    // after the loads, so the press answers false until then.
+    const outcome = await refreshGmailView(view, {
+      press: async () => false,
+      waitMs: 2,
+      retryMs: 1,
+      isBusy: noBusy,
+    });
+
+    expect(outcome).toBe('reload');
+    expect(loads).toEqual(['https://mail.google.com/mail/u/0/#inbox']);
+  });
+
+  it('leaves a page holding a draft alone rather than reloading it', async () => {
+    const { view, loads } = refreshableView();
+    const outcome = await refreshGmailView(view, {
+      press: async () => false,
+      waitMs: 2,
+      retryMs: 1,
+      isBusy: async () => true,
+    });
+
+    expect(outcome).toBe('held');
+    expect(loads).toEqual([]);
+  });
+
+  it('treats a page that cannot answer the busy question as busy', async () => {
+    const { view, loads } = refreshableView();
+    view.webContents.executeJavaScript = vi.fn(async () => {
+      throw new Error('renderer gone');
+    });
+
+    const outcome = await refreshGmailView(view, {
+      press: async () => false,
+      waitMs: 2,
+      retryMs: 1,
+    });
+
+    expect(outcome).toBe('held');
+    expect(loads).toEqual([]);
+  });
+
+  it('reports nothing to do when the view is already gone', async () => {
+    const { view, wc } = refreshableView();
+    wc.isDestroyed = () => true;
+
+    expect(await refreshGmailView(view)).toBe('none');
   });
 });
