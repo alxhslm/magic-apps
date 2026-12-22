@@ -45,18 +45,19 @@ imports nothing from the Electron main process and holds what both apps use unch
 
 ## Decomposing code
 
-Give each piece of code one job. Callers should ask for what they want, not for how it works: a
-wrapper hides the DOM or native call, a cache hides the ledger and file format, a store hides the
-file, and a service hides which account or adapter it used. If a caller or a test has to know a
-private field, a module-level singleton or the shape of a file, the detail has leaked out.
+Give each piece of code one job. Callers should ask for what they want, not how it works. Hide the
+detail behind the interface: DOM selectors and click sequences, file paths and formats, native
+calls, network requests, and the state a class keeps between calls. A wrapper hides the DOM or
+native call, a cache hides the ledger and file format, a store hides the file, and a service hides
+which account or adapter it used. If a caller or a test has to know a private field, a module-level
+singleton or the shape of a file, the detail has leaked out.
 
 ### One job
 
 Give each piece of code one job: one piece of state, one outside system to wrap, or one rule. The
 calendar cache, day ledger and task settle belong together because they answer one question about
 which days are covered. Splitting by line count or method count gives you more files without
-smaller ideas. Split when the code holds two separate rules that can fail on their own, not
-because a file feels long.
+smaller ideas. A file being long is not a reason to split it.
 
 ### Functions, classes and wrappers
 
@@ -89,15 +90,36 @@ test or an outside system needs it; a wrapper that only forwards calls hides not
 
 ### When to split
 
-Split code when:
+Split when you can name two jobs inside the same piece of code. A file or function being long is not
+a reason. Where to split depends on what you are splitting.
 
-- A test needs a private field or a module mock to reach the behaviour.
-- Two callers need the same state flow.
-- One rule can fail on its own and can be tested apart from the code around it.
+- **Split a function** when part of it makes a decision and another part reads a file, touches the
+  DOM or changes state. Pull the decision into a plain function that takes what it needs and
+  returns the answer, and leave the caller to do the IO and state change. `buildTrayPayload` is one
+  job: turning state into a payload. The menu bar manager keeps the deduplication and sending. If
+  you cannot name what the pulled-out function returns, it is not a separate rule yet.
+- **Split a class** when a group of fields and the methods that use them answer one question
+  without the rest of the class. Move that group of fields, the methods that touch them, and the
+  file reads and writes for them into a new class in its own file, then pass that class into the
+  old one. `CalendarService` moved its cached events, loaded days, range coverage, pruning and
+  `event-cache.json` into `CalendarCache`. Split along that group of fields, not along a list of
+  method names. A new class with no state should be a plain function or a wrapper instead.
+- **Split for a second caller** when another caller needs the same state flow. Move the shared
+  state into one class that both callers hold. `CalendarService` and the mail poller each carried
+  their own timer, backoff, suspend flag and hint debounce; those became `PollCadence`. If the
+  callers share only a rule and no state, share a plain function instead.
+- **Split because a test cannot reach it** when a test needs a private field or a module mock to
+  exercise one rule. Do not make the field public or cast the object to reach inside. Move the
+  state or rule into its own object with public methods and let the test use those. A cast or a
+  module mock in a test is a sign the split is in the wrong place.
+- **Split because one rule fails on its own** when one part has its own ways to go wrong and you can
+  test it without the code around it. Day coverage is the example: a stale event lingers, a page
+  refetches a month, or a tick un-ticks. Those failures are unrelated to polling or alerts, so the
+  cache and day ledger moved out of `CalendarService`.
 
-Everything else is tidying. Move the state into its own object rather than opening a private field
-for a test. The cast goes away because the state has a new owner, not because the test can reach
-in.
+Leave the code together when the parts change for the same reason and fail together. The cache, day
+ledger and task settle stayed in `CalendarCache` because they answer the same question about which
+days are covered. Everything else is tidying.
 
 ### Share or duplicate
 
