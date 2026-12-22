@@ -280,7 +280,6 @@ export class MenuBarManager {
       }
 
       // Opened through `CalendarService.joinCall`, not by rewriting the URL here. That is
-      // Opened through `CalendarService.joinCall`, not by rewriting the URL here. That is
       // where `alwaysJoinInBrowser` is read, and every surface has to go through it or the
       // preference works on a banner and nowhere else.
       case 'tray.joinCall': {

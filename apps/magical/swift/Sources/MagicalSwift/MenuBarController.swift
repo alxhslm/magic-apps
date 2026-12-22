@@ -446,7 +446,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
                 self?.send(method: "tray.quit")
             },
             onJoinCall: { [weak self] url, accountId, eventId in
-                // The event id is what names the meeting in the refusal the main process raises.
+                // The event id names the meeting in the log line if the main process refuses the join.
                 self?.send(method: "tray.joinCall", params: [
                     "url": url,
                     "accountId": accountId,

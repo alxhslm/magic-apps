@@ -105,7 +105,7 @@ The tray's handler rewrites nothing itself; it calls `this.getCalendarService()?
 accountId, eventId)`, so a call joined from the popover, from an agenda card or from the status item
 honours the preference exactly as a banner does. `joinCall` needs the event's account and refuses
 with a dialog when the id names nobody, rather than opening the call in whatever browser profile is
-in front.
+in front. The sidebar reaches it through `sidebarJoinCall`, carrying `accountId|eventId|url`.
 
 The diagram leaves out one edge: a client macOS named can still refuse to launch, because a
 registration outlives the app it points at. `shell.openExternal` rejects when it does, and the web URL
@@ -149,7 +149,8 @@ the popover, and reading two ways looks like two meetings.
 ## What never reaches the log
 
 A meeting link is a credential to anyone holding it, and the log is written to disk. The tray handler
-logs the scheme alone, `target.split(':')[0]`, plus the event and account ids, and the banner path
-logs only whether the event could offer a Join button at all. A password lifted out of a `pwd=`
-parameter lives in the URL string passed to `shell.openExternal` and nowhere else. The line recording
-a fallback to the browser names the native scheme for the same reason, never the meeting.
+logs `url.split(':')[0]` with the event and account ids, and `joinCall` logs the same two ids; the
+banner path logs the event id and whether it could offer a Join button at all. A password lifted out
+of a `pwd=` parameter lives in the URL string passed to `shell.openExternal` and nowhere else. The
+line recording a fallback to the browser names the native scheme for the same reason, never the
+meeting.
