@@ -88,38 +88,20 @@ Electron session, clocks, timers and link openers. A test can then replace the p
 instead of mocking the whole module. Do not add an interface with one implementation unless a
 test or an outside system needs it; a wrapper that only forwards calls hides nothing.
 
-### When to split
+### When to split a class or module
 
-Split when you can name two jobs inside the same piece of code. A file or function being long is not
-a reason. Where to split depends on what you are splitting.
+Split a class or module when it holds two jobs that can fail separately: a test needs a private
+field or a module mock to reach one of them, two callers need the same state flow, or one rule
+inside it can fail and be tested without the rest. Move the fields, methods and file access for
+that job into a new class or module, then pass it into the old one. Do not split because a file is
+long or has many methods.
 
-- **Split a function** when part of it makes a decision and another part reads a file, touches the
-  DOM or changes state. Pull the decision into a plain function that takes what it needs and
-  returns the answer, and leave the caller to do the IO and state change. `buildTrayPayload` is one
-  job: turning state into a payload. The menu bar manager keeps the deduplication and sending. If
-  you cannot name what the pulled-out function returns, it is not a separate rule yet.
-- **Split a class** when a group of fields and the methods that use them answer one question
-  without the rest of the class. Move that group of fields, the methods that touch them, and the
-  file reads and writes for them into a new class in its own file, then pass that class into the
-  old one. `CalendarService` moved its cached events, loaded days, range coverage, pruning and
-  `event-cache.json` into `CalendarCache`. Split along that group of fields, not along a list of
-  method names. A new class with no state should be a plain function or a wrapper instead.
-- **Split for a second caller** when another caller needs the same state flow. Move the shared
-  state into one class that both callers hold. `CalendarService` and the mail poller each carried
-  their own timer, backoff, suspend flag and hint debounce; those became `PollCadence`. If the
-  callers share only a rule and no state, share a plain function instead.
-- **Split because a test cannot reach it** when a test needs a private field or a module mock to
-  exercise one rule. Do not make the field public or cast the object to reach inside. Move the
-  state or rule into its own object with public methods and let the test use those. A cast or a
-  module mock in a test is a sign the split is in the wrong place.
-- **Split because one rule fails on its own** when one part has its own ways to go wrong and you can
-  test it without the code around it. Day coverage is the example: a stale event lingers, a page
-  refetches a month, or a tick un-ticks. Those failures are unrelated to polling or alerts, so the
-  cache and day ledger moved out of `CalendarService`.
+Split a function when it both makes a decision and reads a file, touches the DOM or changes state.
+Move the decision into a plain function that returns the answer; leave the IO and state change in
+the caller.
 
-Leave the code together when the parts change for the same reason and fail together. The cache, day
-ledger and task settle stayed in `CalendarCache` because they answer the same question about which
-days are covered. Everything else is tidying.
+Leave code together when its parts change for the same reason and fail together. Everything else is
+tidying.
 
 ### Share or duplicate
 
