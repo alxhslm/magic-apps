@@ -118,11 +118,17 @@ function normaliseAccount(account: CalendarAccount): CalendarAccount {
   };
 }
 
-/** The first required field an entry is missing or has wrong, or null when it is usable. */
+/**
+ * The field an entry needs and lacks, or null when it is usable.
+ *
+ * Only `id` and `partition` are required: they are what the lookup and the Chromium session
+ * depend on. An entry missing either cannot be kept; one missing only its display name or
+ * colour is kept, because dropping it would orphan a session the sweep then deletes.
+ */
 function accountProblem(entry: unknown): string | null {
   if (!entry || typeof entry !== 'object') return 'not an object';
   const candidate = entry as Record<string, unknown>;
-  for (const field of ['id', 'name', 'partition', 'color'] as const) {
+  for (const field of ['id', 'partition'] as const) {
     if (typeof candidate[field] !== 'string' || candidate[field] === '') return `no ${field}`;
   }
   return null;
@@ -144,7 +150,14 @@ function readAccountsFile(file: string): CalendarAccount[] | null {
         log.warn(`Ignoring accounts.json entry ${index}: ${problem}`);
         return;
       }
-      accounts.push(normaliseAccount(entry as CalendarAccount));
+      const account = entry as CalendarAccount;
+      accounts.push(
+        normaliseAccount({
+          ...account,
+          name: typeof account.name === 'string' && account.name ? account.name : account.id,
+          color: typeof account.color === 'string' && account.color ? account.color : '#039be5',
+        }),
+      );
     });
     return accounts.length > 0 ? accounts : null;
   } catch (err) {

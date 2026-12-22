@@ -3004,7 +3004,7 @@ export class AccountsManager {
     for (const key of [...this.mailActionQueue.keys()]) {
       if (key.startsWith(`${accountId}:`)) this.mailActionQueue.delete(key);
     }
-    // The account id is a timestamp, so the partition it used is never signed in to again:
+    // An account id is never reused, so the partition it used is never signed in to again:
     // its cookies are a Google session left on disk for the life of the install. Clearing
     // removes the credential now; the directory itself is swept on the next launch.
     const ses = session.fromPartition(removedPartition);
@@ -3014,8 +3014,7 @@ export class AccountsManager {
     void ses.clearCache().catch(() => {});
 
     if (this.activeAccountId === accountId) {
-      const next = this.accounts[0];
-      if (next) this.switchAccount(next.id);
+      this.switchAccount(this.accounts[0].id);
       this.settingsStore.saveSetting('lastActiveAccountId', this.activeAccountId);
     } else if (this.settingsStore.loadSettings().lastActiveAccountId === accountId) {
       this.settingsStore.saveSetting('lastActiveAccountId', this.activeAccountId);

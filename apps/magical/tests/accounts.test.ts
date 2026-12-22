@@ -133,6 +133,14 @@ describe('loadAccounts', () => {
     expect(loadAccounts()).toEqual([]);
   });
 
+  it('keeps an entry missing only its display fields, so its session is not orphaned', () => {
+    writeAccounts(LEGACY_DIR, [{ id: 'acc', partition: 'persist:magical_acc' }]);
+
+    const accounts = loadAccounts();
+    expect(accounts.map((a) => a.id)).toEqual(['acc']);
+    expect(accounts[0].name).toBe('acc');
+  });
+
   it('drops an entry that has no account id instead of keeping a nameless account', () => {
     writeAccounts(LEGACY_DIR, [
       { name: 'Work', partition: 'persist:magical_work', color: '#3b82f6' },

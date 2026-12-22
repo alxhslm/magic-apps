@@ -542,7 +542,7 @@ public final class TrayModel: ObservableObject {
             if selectedAccountId == nil || !accounts.contains(where: { $0.id == selectedAccountId }) {
                 selectedAccountId = activeAcc
             }
-        } else if selectedAccountId == nil || !accounts.contains(where: { $0.id == selectedAccountId }) {
+        } else if let selected = selectedAccountId, !accounts.contains(where: { $0.id == selected }) {
             selectedAccountId = nil
         }
         if let collapsed = params["isCalendarCollapsed"] as? Bool, collapsed != isCalendarCollapsed {

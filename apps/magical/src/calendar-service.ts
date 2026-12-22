@@ -2112,8 +2112,9 @@ export class CalendarService {
       : undefined;
     const account = findAccountByIdOrEmail(this.getAccounts(), target.accountId) ?? owner ?? active;
     if (!account) {
-      // No accounts at all, which is a setup state rather than a link naming something.
-      this.reportLinkFailure(rawUrl);
+      // No account to resolve against, which is a setup state; the link still named an event
+      // and saying so is more use than calling it a link that names nothing.
+      this.reportLinkFailure(rawUrl, target.eid);
       return false;
     }
     log.info(`Deep link ${target.action} on ${account.id}`);
