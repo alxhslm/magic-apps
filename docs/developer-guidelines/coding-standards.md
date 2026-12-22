@@ -54,11 +54,10 @@ singleton or the shape of a file, the detail has leaked out.
 
 ### One job
 
-Give each piece of code one job: one piece of state, one outside system to wrap, or one rule. A unit
+A piece of code owns one thing: one piece of state, one outside system to wrap, or one rule. A unit
 that does two jobs is harder to name, test and change. For example, the calendar cache, day ledger
 and task settle stay together because they all answer one question about which days are covered,
-while splitting them by line count would only give more files. A file being long is not a reason to
-split it.
+while splitting them by line count would only give more files.
 
 ### Functions, classes and wrappers
 
@@ -77,15 +76,14 @@ Use one of three shapes:
   directly.
 
 Do not make a class just to hold functions. Do not spread a state machine across plain functions
-with module-level variables either. If the logic is stuck inside a stateful class and tests reach
-it through module mocks, it is probably a plain function waiting to come out. Put required
-collaborators before optional ones in the constructor, so forgetting one fails to compile.
+with module-level variables either. Make each collaborator a required parameter, not an optional
+one with a default, so forgetting to pass it is a type error.
 
 ### Composition
 
-Prefer composition over inheritance: hold the pieces you need instead of subclassing to reuse them.
-For example, `CalendarService` holds `CalendarCache` and `PollCadence`, and `AccountsManager` holds
-`RendererPool`, so each piece can be replaced or tested on its own. Pass outside tools in when you
+Use composition rather than inheritance to reuse code: hold the piece you need instead of
+subclassing it. For example, `CalendarService` holds `CalendarCache` and `PollCadence`, and
+`AccountsManager` holds `RendererPool`, so each piece can be replaced or tested on its own. Pass outside tools in when you
 create the object. For example, settings, accounts, the Electron session, clocks, timers and link
 openers arrive through the constructor, so a test can pass a fake instead of mocking the whole
 module. Do not add an interface with one implementation unless a test or an outside system needs
@@ -108,10 +106,10 @@ tidying.
 
 ### Share or duplicate
 
-Share code when the logic is the same and two copies could drift on it, or when more than two callers
-need it. For example, poll cadence, the busy-page probe, the deep-link failure policy and the
-thread-id rule each answer one question in more than one place, so they are shared. Keep code
-separate when the inputs or the shape do not match. For example, the two tray payloads and each
+Share code when two copies of the same logic could drift, even if there are only two callers, or
+when more than two callers need it. For example, poll cadence, the busy-page probe, the deep-link
+failure policy and the thread-id rule each answer one question in more than one place, so they are
+shared. Keep code separate when the inputs or the shape do not match. For example, the two tray payloads and each
 app's native stubs take different inputs, so merging them would force branches only one caller uses.
 Share the mechanism and pass each app's settings as options. For example, `PollCadence` takes its
 intervals and backoff cap as options, so both apps share the state machine but keep their own
@@ -120,8 +118,9 @@ instead of copying it by hand.
 
 ### Errors
 
-Fail loudly on bad lookups or missing files. Do not invent a quiet default that hides a bug until
-later. If a fallback makes sense, choose it where you have the context to explain it and log it.
+Fail loudly on bad lookups or missing files: throw, or return an explicit failure that names what
+was missing. Do not return `undefined` or an empty default that looks like success. If a fallback
+makes sense, choose it where you have the context to explain it and log it.
 
 ### Testing
 
