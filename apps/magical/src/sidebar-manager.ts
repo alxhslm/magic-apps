@@ -441,7 +441,7 @@ export class SidebarManager {
       case 'sidebarOpenUrl': {
         const [accountId, url] = splitJoinValue(value);
         if (url && /^https?:\/\//i.test(url)) {
-          void this.getCalendarService?.()?.openExternalLink(url, accountId);
+          void this.getCalendarService?.()?.openExternalLink(url, accountId ?? '');
         }
         break;
       }

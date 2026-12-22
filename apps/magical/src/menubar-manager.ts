@@ -297,7 +297,7 @@ export class MenuBarManager {
 
       case 'tray.openUrl': {
         const url = typeof params.url === 'string' ? params.url : '';
-        const accountId = typeof params.accountId === 'string' ? params.accountId : undefined;
+        const accountId = typeof params.accountId === 'string' ? params.accountId : '';
         const service = this.getCalendarService();
         if (url && /^https?:\/\//i.test(url) && service) {
           void service.openExternalLink(url, accountId);

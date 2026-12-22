@@ -148,7 +148,9 @@ offered as browsers alone, so links open in the window each already has.
 
 `_auto` means the profile signed in as the account's address, and nothing more: where no profile
 carries that address the answer is `null`, which leaves `--profile-directory` off the launch line
-so the browser uses whatever window it already has. `accounts.json` did not carry an address at
+so the browser uses whatever window it already has. Magical's `joinCall` and `openExternalLink`
+require the event's account and refuse with a dialog when the id names nobody, instead of accepting
+that fallback. `accounts.json` did not carry an address at
 all, so each app reads it from Google's account chip once the page settles
 (`ACCOUNT_EMAIL_SCRIPT` and `readAccountEmail` in `account-email.ts`) and treats the answer as
 input rather than fact before storing it.

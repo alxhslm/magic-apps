@@ -2069,7 +2069,10 @@ export class CalendarService {
     const account = this.getAccounts().find((a) => a.id === accountId);
     if (!account) {
       log.warn(`Cannot join on account ${accountId || 'none'}: no such account`);
-      this.reportJoinFailure();
+      this.reportAccountFailure(
+        uiString('dialog.joinFailed.message'),
+        uiString('dialog.joinFailed.detail'),
+      );
       return;
     }
     log.info(`Joining on account ${account.id}`);
@@ -2078,10 +2081,19 @@ export class CalendarService {
 
   /**
    * Opens an external URL (such as a Google Maps location link) using the user's configured
-   * browser and the event account's Chrome/Chromium profile when set.
+   * browser and the event account's Chrome/Chromium profile. The account is required for the
+   * same reason as a join: without it the browser uses whichever profile is in front.
    */
-  public async openExternalLink(url: string, accountId?: string): Promise<void> {
-    const account = accountId ? this.getAccounts().find((a) => a.id === accountId) : undefined;
+  public async openExternalLink(url: string, accountId: string): Promise<void> {
+    const account = this.getAccounts().find((a) => a.id === accountId);
+    if (!account) {
+      log.warn(`Cannot open a link on account ${accountId || 'none'}: no such account`);
+      this.reportAccountFailure(
+        uiString('dialog.linkFailed.message'),
+        uiString('dialog.linkFailed.detail'),
+      );
+      return;
+    }
     await this.openExternalUrl(url, account);
   }
 
@@ -2236,13 +2248,13 @@ export class CalendarService {
     );
   }
 
-  /** Says a join did nothing, rather than opening it in whatever session the browser has in front. */
-  private reportJoinFailure(): void {
+  /** Says an action did nothing, rather than opening it in whatever session the browser has in front. */
+  private reportAccountFailure(message: string, detail: string): void {
     const parent = this.failureDialogWindow?.() ?? null;
     const options = {
       type: 'warning' as const,
-      message: uiString('dialog.joinFailed.message'),
-      detail: uiString('dialog.joinFailed.detail'),
+      message,
+      detail,
       buttons: [uiString('dialog.ok')],
       defaultId: 0,
       noLink: true,

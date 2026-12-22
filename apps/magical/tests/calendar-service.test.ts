@@ -219,6 +219,17 @@ describe('joinCall', () => {
     await makeService().openExternalLink(url, 'account_work');
     expect(openExternalUrl).toHaveBeenCalledWith(url, accounts[0]);
   });
+
+  it('refuses an external link whose account names nobody rather than using the current profile', async () => {
+    const { dialog } = await import('electron');
+
+    await makeService().openExternalLink('https://maps.google.com/?q=here', 'account_gone');
+
+    expect(openExternalUrl).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(dialog.showMessageBox).toHaveBeenCalled());
+    const [options] = vi.mocked(dialog.showMessageBox).mock.calls[0];
+    expect(options).toEqual(expect.objectContaining({ type: 'warning' }));
+  });
 });
 
 describe('openDeepLink', () => {
