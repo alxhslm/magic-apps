@@ -45,72 +45,80 @@ imports nothing from the Electron main process and holds what both apps use unch
 
 ## Decomposing code
 
-A unit hides an implementation detail behind a boundary. A caller depends on what the unit does,
-not on how: a driver hides the DOM or native call, a cache hides the ledger and file format, a
-store hides persistence, and a service hides which account or driver it chose. If a caller or a
-test has to know a private field, a module singleton or the shape of a file, the detail has leaked.
+Give each piece of code one job. Callers should ask for what they want, not for how it works: a
+wrapper hides the DOM or native call, a cache hides the ledger and file format, a store hides the
+file, and a service hides which account or adapter it used. If a caller or a test has to know a
+private field, a module-level singleton or the shape of a file, the detail has leaked out.
 
-### One responsibility
+### One job
 
-Give each unit one responsibility: one piece of state, one boundary or one invariant. The calendar
-cache, day ledger and task settle belong together because they answer one question about day
-coverage. Splitting by line count or by method name gives more files without giving the reader
-smaller ideas. Length is not the test; a second independent invariant is.
+Give each piece of code one job: one piece of state, one outside system to wrap, or one rule. The
+calendar cache, day ledger and task settle belong together because they answer one question about
+which days are covered. Splitting by line count or method count gives you more files without
+smaller ideas. Split when the code holds two separate rules that can fail on their own, not
+because a file feels long.
 
-### Functions, state and drivers
+### Functions, classes and wrappers
 
 Use one of three shapes:
 
-- **A pure function** for logic that has an invariant and no state, such as calendar decoding,
-  recurrence, a tray payload or the deep-link failure rule. It tests directly with no mocks.
-- **A class** when state has to survive between calls and has a lifetime, such as the calendar
-  cache, poll cadence, renderer pool or a store. The class owns that state, its methods maintain
-  the invariant, and its constructor takes the boundaries.
-- **A driver behind an interface** when the code reaches the DOM, the native addon, the filesystem
-  or the network. Callers depend on the interface and tests pass a fake; the driver holds the
-  implementation.
+- **A plain function** when the rule is the same every time and nothing has to be remembered
+  between calls, such as decoding calendar data, expanding recurring events, building a tray
+  payload or deciding whether a failed link deserves a dialog. You test it directly, with no
+  mocks.
+- **A class** when state has to last across calls, such as the calendar cache, poll cadence,
+  renderer pool or a store. The class owns that state, its methods keep it consistent, and its
+  constructor takes what it needs from outside.
+- **A wrapper behind an interface** when the code talks to the DOM, the native addon, the
+  filesystem or the network. Callers depend on the interface and tests pass a fake; the wrapper
+  holds the real calls.
 
-A class with no state is a namespace. A state machine spread across free functions with module
-state is worse. Logic trapped inside a stateful class behind module mocks is usually a pure
-function waiting to be extracted. Make required collaborators required parameters ahead of
-optional ones, so forgetting one fails to compile.
+Do not make a class just to hold functions. Do not spread a state machine across plain functions
+with module-level variables either. If the logic is stuck inside a stateful class and tests reach
+it through module mocks, it is probably a plain function waiting to come out. Put required
+collaborators before optional ones in the constructor, so forgetting one fails to compile.
 
 ### Composition
 
-Prefer composition to inheritance. A coordinator holds its collaborators and takes them as
-arguments: `CalendarService` holds `CalendarCache` and `PollCadence`, and `AccountsManager` holds
-`RendererPool`. Inject every boundary at the construction site, including settings, accounts,
-session, clock, timers and link openers. A test replaces the boundary, not the module around the
-unit under test. Do not add an interface with one implementation unless it crosses a real boundary
-or a test needs the seam; a wrapper that only forwards calls hides nothing.
+Prefer composition over inheritance. Hold the pieces you need instead of subclassing to reuse
+them: `CalendarService` holds `CalendarCache` and `PollCadence`, and `AccountsManager` holds
+`RendererPool`. Pass outside tools in when you create the object, including settings, accounts, the
+Electron session, clocks, timers and link openers. A test can then replace the piece it cares about
+instead of mocking the whole module. Do not add an interface with one implementation unless a
+test or an outside system needs it; a wrapper that only forwards calls hides nothing.
 
 ### When to split
 
-Split a unit when:
+Split code when:
 
-- A test needs a private member or a module mock to reach the behaviour.
-- Two callers need the same state machine.
-- An invariant has its own failure mode and can be tested apart from the orchestration.
+- A test needs a private field or a module mock to reach the behaviour.
+- Two callers need the same state flow.
+- One rule can fail on its own and can be tested apart from the code around it.
 
-Everything else is tidying. Move state out of the class rather than making the member public for
-the test; the cast disappears because the state has an owner, not because the test can reach it.
+Everything else is tidying. Move the state into its own object rather than opening a private field
+for a test. The cast goes away because the state has a new owner, not because the test can reach
+in.
 
 ### Share or duplicate
 
-Share a rule when it has one correct answer and two copies can disagree. Poll cadence, the
-busy-page probe, the deep-link failure policy and the thread-id rule are shared because a fix to
-one copy has to change both. Duplicate when the contracts differ in shape or input, such as the
-two tray payloads or each app's native stubs; merging those would force branches only one caller
-uses. Share the mechanism and pass each app's values as options, as `PollCadence` takes its
-intervals and backoff cap. When a copy cannot import the original, such as a script sent into a
-page, serialise the rule from the original rather than restating it.
+Share code when two copies could drift on the same rule, or when more than two callers need it.
+Poll cadence, the busy-page probe, the deep-link failure policy and the thread-id rule are shared
+because a fix to one copy has to change the others. Keep code separate when the inputs or the
+shape do not match, as with the two tray payloads or each app's native stubs; merging those would
+force branches only one caller uses. Share the mechanism and pass each app's settings as options,
+the way `PollCadence` takes its intervals and backoff cap. If a script runs inside a page and
+cannot import the module, build the script from the rule instead of copying it by hand.
 
-### Failure at boundaries
+### Errors
 
-A missing file, an unknown account or a failed lookup throws or returns an explicit failure. Do
-not invent a default to let the call continue; the fallback hides the fault until it shows up
-somewhere else. Where a fallback is genuinely needed, choose it at the call site that can explain
-it and log it.
+Fail loudly on bad lookups or missing files. Do not invent a quiet default that hides a bug until
+later. If a fallback makes sense, choose it where you have the context to explain it and log it.
+
+### Testing
+
+Test plain functions directly. Pull stateful logic out from behind module mocks into a plain
+function. Swap dependencies at construction instead of mocking whole modules. Use simple fakes for
+outside adapters.
 
 ## CSS injection
 
