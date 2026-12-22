@@ -446,8 +446,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
                 self?.send(method: "tray.quit")
             },
             onJoinCall: { [weak self] url, accountId, eventId in
-                // Both ids travel: an empty or stale account is refused in the main process, and
-                // it is the event id that makes the refusal say which meeting it was.
+                // The event id is what names the meeting in the refusal the main process raises.
                 self?.send(method: "tray.joinCall", params: [
                     "url": url,
                     "accountId": accountId,
@@ -611,8 +610,7 @@ private final class StatusItemTarget: NSObject {
 
     @objc func joinCall() {
         guard let url = pendingJoinUrl else { return }
-        // Sent even when empty, so the main process can refuse a join it cannot place rather
-        // than opening the call in whichever browser profile happens to be in front.
+        // Sent even when empty, so the main process can refuse a join it cannot place.
         controller?.send(method: "tray.joinCall", params: [
             "url": url,
             "accountId": pendingJoinAccountId ?? "",

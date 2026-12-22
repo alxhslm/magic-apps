@@ -2066,11 +2066,8 @@ export class CalendarService {
    * installed Zoom.
    */
   public async joinCall(conferenceUrl: string, accountId: string, eventId = ''): Promise<void> {
-    // The account is what decides which Google session the call joins as, so there is no
-    // sensible join without one: the browser profile falls back to whichever window the
-    // browser already has open, which is the wrong account often enough to have been
-    // reported seven times in one release. A stale id — an account removed, or one the
-    // tray still holds from a payload from before the change — is refused out loud instead.
+    // The account decides which Google session the call joins as, and the browser profile
+    // falls back to whichever window is open, so a join without one is refused.
     const account = this.getAccounts().find((a) => a.id === accountId);
     if (!account) {
       log.warn(
@@ -2079,8 +2076,6 @@ export class CalendarService {
       this.reportJoinFailure();
       return;
     }
-    // The event id and the account id, never the link: a meeting URL is a credential to
-    // anyone holding it, and this file is written to disk.
     log.info(`Joining event ${eventId || 'unknown'} on account ${account.id}`);
     await this.openExternalUrl(conferenceUrl, account);
   }
@@ -2245,14 +2240,7 @@ export class CalendarService {
     );
   }
 
-  /**
-   * Tells the user a Join did nothing, rather than opening the call in whatever session the
-   * browser happens to have in front.
-   *
-   * A join is a request to be in a meeting, and one that lands in the wrong Google account asks
-   * to be let in from an address the organiser does not know. Saying the account could not be
-   * found is something the user can act on; the wrong session is not.
-   */
+  /** Says a join did nothing, rather than opening it in whatever session the browser has in front. */
   private reportJoinFailure(): void {
     const parent = this.failureDialogWindow?.() ?? null;
     const options = {

@@ -94,9 +94,7 @@ flowchart LR
 
   Action --> Join["CalendarService.joinCall"]
   Handler --> Join
-  Join --> Account{"account resolved?"}
-  Account -->|no| Refuse["Dialog: the account was not found"]
-  Account -->|yes| Pref{"alwaysJoinInBrowser"}
+  Join --> Pref{"alwaysJoinInBrowser"}
   Pref -->|on| Web["openExternalUrl(webUrl, { account })"]
   Pref -->|off| Installed{"client installed?"}
   Installed -->|no| Web
@@ -105,7 +103,9 @@ flowchart LR
 
 The tray's handler rewrites nothing itself; it calls `this.getCalendarService()?.joinCall(url,
 accountId, eventId)`, so a call joined from the popover, from an agenda card or from the status item
-honours the preference exactly as a banner does.
+honours the preference exactly as a banner does. `joinCall` needs the event's account and refuses
+with a dialog when the id names nobody, rather than opening the call in whatever browser profile is
+in front.
 
 The diagram leaves out one edge: a client macOS named can still refuse to launch, because a
 registration outlives the app it points at. `shell.openExternal` rejects when it does, and the web URL
@@ -114,27 +114,6 @@ account's Chromium profile).
 `joinCall` never rejects, whichever way it ends; both callers discard the promise,
 so a throw would reach the log as an unhandled rejection and the user would see a Join button that
 does nothing.
-
-### The account is required, and a join without one is refused
-
-`joinCall` takes the event's `accountId` and `eventId` and resolves the account before it opens
-anything. An id that names no account still has a browser profile behind it, and that profile is
-whichever Chromium window is already open, so the call joins as whoever happens to be signed in
-there. A stale id is the ordinary case: the account was removed, or the tray is holding a payload
-from before a change.
-
-Where the account cannot be resolved the join does nothing and says so in a dialog. It does not fall
-back to the current profile, and it does not rewrite the link. Accepting an absent `accountId` and
-opening the call anyway was rejected: it reads as working, and it reaches Meet as whoever the browser
-is already signed in as, which was reported seven times in one release.
-
-Both ids are required by every sender: the popover and its agenda rows carry them, `tray.joinCall`
-carries them, and the sidebar's `sidebarJoinCall` action carries them as `accountId|eventId|url`.
-The tray sends the keys as empty strings rather than omitting them, so the main process can tell a
-join that arrived without an account from one whose id no longer resolves.
-
-`MenuBarManager.handleEvent` logs both received ids and `joinCall` logs them again with the resolved
-account, so a refusal in the log names the event it was for. Neither line carries the link.
 
 ## Where the join controls are
 
@@ -170,9 +149,7 @@ the popover, and reading two ways looks like two meetings.
 ## What never reaches the log
 
 A meeting link is a credential to anyone holding it, and the log is written to disk. The tray handler
-logs the scheme alone, `target.split(':')[0]`, and the banner path logs only whether the event could
-offer a Join button at all. Both halves of a join's diagnostic — the ids the tray sent and the
-account `joinCall` resolved — name the event and the account instead of the link. A password lifted
-out of a `pwd=` parameter lives in the URL string passed to `shell.openExternal` and nowhere else.
-The line recording a fallback to the browser names the native scheme for the same reason, never the
-meeting.
+logs the scheme alone, `target.split(':')[0]`, plus the event and account ids, and the banner path
+logs only whether the event could offer a Join button at all. A password lifted out of a `pwd=`
+parameter lives in the URL string passed to `shell.openExternal` and nowhere else. The line recording
+a fallback to the browser names the native scheme for the same reason, never the meeting.

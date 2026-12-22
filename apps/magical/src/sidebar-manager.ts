@@ -431,8 +431,6 @@ export class SidebarManager {
         // Through the service, so the call is opened the way every other Join is: native client
         // where there is one, and the account's own browser profile otherwise. The view sends the
         // account and the event with the URL, since it knows which event the Join belongs to.
-        // The service refuses a join it cannot place, so the dialog is raised once for every
-        // surface rather than in each sender.
         const [accountId, eventId, url] = splitJoinValue(value);
         if (url && /^https?:\/\//i.test(url)) {
           void this.getCalendarService?.()?.joinCall(url, accountId ?? '', eventId);
@@ -735,12 +733,7 @@ export class SidebarManager {
   }
 }
 
-/**
- * `accountId|eventId|url`, as the sidebar sends a join.
- *
- * The URL is last because it is the one field that can hold a separator: everything after the
- * second one is the link, so the service receives it whole.
- */
+/** `accountId|eventId|url`, as the sidebar sends a join. The URL is last because it can hold `|`. */
 function splitJoinValue(
   value: string | undefined,
 ): [string | undefined, string | undefined, string | undefined] {

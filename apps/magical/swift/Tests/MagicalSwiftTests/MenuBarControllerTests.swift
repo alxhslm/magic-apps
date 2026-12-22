@@ -113,9 +113,8 @@ struct MenuBarControllerTests {
 
         popoverView.onJoinCall("https://zoom.us/j/123456789", "", "")
 
-        // The main process refuses a join it cannot place. Sending the keys as empty strings
-        // rather than leaving them out is what lets it tell that case from one that never
-        // carried an account at all.
+        // Sending the keys as empty strings lets the main process tell this from an id that
+        // no longer resolves.
         let eventSent = try #require(getLastEvent())
         let params = try #require(eventSent.params?.dict)
         #expect(params["accountId"] as? String == "")
