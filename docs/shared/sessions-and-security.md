@@ -11,18 +11,18 @@ Accounts already on disk keep the id they were saved with.
 ```mermaid
 graph TD
     subgraph Storage["~/Library/Application Support/Magimail/Partitions/"]
-        P1["Partitions/magimail_work/"]
-        P2["Partitions/magimail_personal/"]
+        P1["Partitions/magimail_account_1/"]
+        P2["Partitions/magimail_account_2/"]
     end
 
     subgraph Sessions["Electron Chromium Sessions"]
-        S1["session.fromPartition('persist:magimail_work')"]
-        S2["session.fromPartition('persist:magimail_personal')"]
+        S1["session.fromPartition('persist:magimail_account_1')"]
+        S2["session.fromPartition('persist:magimail_account_2')"]
     end
 
     subgraph Views["WebContentsViews"]
-        W1["Work Inbox (Always /u/0/)"]
-        W2["Personal Inbox (Always /u/0/)"]
+        W1["Account 1 Inbox (Always /u/0/)"]
+        W2["Account 2 Inbox (Always /u/0/)"]
     end
 
     P1 <--> S1 <--> W1

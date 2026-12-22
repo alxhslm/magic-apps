@@ -129,7 +129,7 @@ export type SourceHealth = 'ok' | 'stale' | 'signed-out' | 'restricted' | 'offli
 
 export interface CalendarEventSource {
   /** Stable across restarts; scopes the cache and the already-notified set. */
-  readonly id: string; // 'google:account_personal'
+  readonly id: string; // 'google:<accountId>'
   readonly kind: 'google-session';
 
   /** The account this source speaks for, for banner attribution. */

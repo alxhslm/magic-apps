@@ -103,11 +103,11 @@ function decodedEventId(eid: string | undefined): string {
 /**
  * Deletes partition directories no configured account uses.
  *
- * An account id is a timestamp, so a removed account's partition is orphaned: nothing ever
+ * An account id is a uuid, so a removed account's partition is orphaned: nothing ever
  * signs in to it again, and its cookies are a Google session left on disk for the life of
  * the install. `removeAccount` clears the one it just removed; this catches a crash
- * between the two, and runs before any timestamp-named session is created so nothing holds
- * the files open. The fixed `magical_personal` partition is left alone.
+ * between the two, and runs before any account-named session is created so nothing holds
+ * the files open. Only `magical_account_*` directories are considered.
  */
 function pruneOrphanPartitions(partitions: readonly string[]): void {
   const keep = new Set(partitions.map((p) => p.replace(/^persist:/, '')));
