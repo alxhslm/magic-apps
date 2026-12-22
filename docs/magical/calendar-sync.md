@@ -217,10 +217,15 @@ A paged day is fetched again once its last read is older than five minutes, the 
 - **The range in view is refreshed** on focus and after any poll that read something, so an event
   deleted while the user was away disappears.
 - **System wake**: re-fetches on `powerMonitor.on('resume')`, and polling stops while suspended.
+- **Web UI changes**: a sync mutation noticed in the Calendar page polls shortly after the change,
+  [debounced](../shared/polling.md#hint-debounce) so a burst costs one fetch.
 - **Backoff**: a round in which every account failed doubles the interval, capped at an hour; one
   success resets it, so a signed-out account cannot slow the others.
 - **Timezone shift**: the UTC offset is compared on each poll, and every armed alert is re-armed when
   it moves, because timers are delays from now.
+
+The timer, power-source switching, suspension, backoff and hint debounce are `PollCadence` in
+`@magic-apps/core`; the intervals above are what Magical configures.
 
 ## Suspending an inactive account
 

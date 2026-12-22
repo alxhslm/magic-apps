@@ -1,7 +1,12 @@
 import * as electron from 'electron';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { DEFAULT_CLEAN_USER_AGENT, readSecretFile, writeSecretFile } from '@magic-apps/core';
+import {
+  DEFAULT_CLEAN_USER_AGENT,
+  PollCadence,
+  readSecretFile,
+  writeSecretFile,
+} from '@magic-apps/core';
 import { GMAIL_ATOM_FEED_URL } from './constants.js';
 import { createLogger } from '@magic-apps/core/logger';
 import type { TrayMessageItem } from './tray-payload.js';
@@ -403,22 +408,14 @@ export function resolveMessageCategory(
   return 'primary';
 }
 
-/**
- * Delay before re-polling after a mailbox change hint. Gmail's Atom feed is
- * served from a backend that lags the mutation slightly, so a fetch issued the
- * instant the hint arrives tends to return the pre-change count.
- */
-const CHANGE_HINT_POLL_DELAY_MS = 750;
-
-/** Minimum gap between hint-driven polls, so a burst of hints costs one fetch. */
-export const CHANGE_HINT_COOLDOWN_MS = 3000;
+/** Interval while the window is focused on this account, so triage updates quickly. */
+const FAST_AC_INTERVAL_MS = 5000;
+const FAST_BATTERY_INTERVAL_MS = 8000;
 
 export class AtomFeedPoller {
   private accountId: string;
   private partition: string;
-  private acIntervalMs: number;
-  private batteryIntervalMs: number;
-  private timer: ReturnType<typeof setTimeout> | null = null;
+  private cadence: PollCadence;
   private onPoll: AtomPollCallback;
   private seenMessageIds: Set<string>;
   private lastIssuedAt = 0;
@@ -429,11 +426,6 @@ export class AtomFeedPoller {
   private isFirstPoll = true;
   /** Message ids the latest feed listed, i.e. still unread. See `isLive`. */
   private liveMessageIds = new Set<string>();
-  private isOnBattery = false;
-  private isPaused = false;
-  private isPolling = false;
-  private hintTimer: ReturnType<typeof setTimeout> | null = null;
-  private lastHintPollAt = 0;
   private notificationSettings: Record<string, string> = {};
   /**
    * Category per message id, for as long as the feed still lists it.
@@ -443,7 +435,6 @@ export class AtomFeedPoller {
    * it. Pruned in `classifyEntries`.
    */
   private categoryById = new Map<string, NotificationCategory>();
-  private isWindowFocused = false;
   private powerListenersAttached = false;
   private isDisposed = false;
   private powerListeners: Partial<
@@ -463,15 +454,22 @@ export class AtomFeedPoller {
     this.accountId = accountId;
     this.partition = partition;
 
-    if (typeof batteryIntervalSecondsOrOnPoll === 'function') {
-      this.acIntervalMs = acIntervalSeconds * 1000;
-      this.batteryIntervalMs = acIntervalSeconds * 2 * 1000;
-      this.onPoll = batteryIntervalSecondsOrOnPoll;
-    } else {
-      this.acIntervalMs = acIntervalSeconds * 1000;
-      this.batteryIntervalMs = batteryIntervalSecondsOrOnPoll * 1000;
-      this.onPoll = maybeOnPoll!;
-    }
+    const acIntervalMs = acIntervalSeconds * 1000;
+    const batteryIntervalMs =
+      typeof batteryIntervalSecondsOrOnPoll === 'function'
+        ? acIntervalMs * 2
+        : batteryIntervalSecondsOrOnPoll * 1000;
+    this.onPoll =
+      typeof batteryIntervalSecondsOrOnPoll === 'function'
+        ? batteryIntervalSecondsOrOnPoll
+        : maybeOnPoll!;
+    this.cadence = new PollCadence({
+      acIntervalMs,
+      batteryIntervalMs,
+      fastAcIntervalMs: FAST_AC_INTERVAL_MS,
+      fastBatteryIntervalMs: FAST_BATTERY_INTERVAL_MS,
+      poll: () => void this.pollNow(),
+    });
 
     const state = loadState(accountId);
     this.seenMessageIds = new Set(state.seenIds);
@@ -488,15 +486,7 @@ export class AtomFeedPoller {
   }
 
   public stop(): void {
-    if (this.timer) {
-      clearTimeout(this.timer);
-      this.timer = null;
-    }
-    if (this.hintTimer) {
-      clearTimeout(this.hintTimer);
-      this.hintTimer = null;
-    }
-    this.isPaused = true;
+    this.cadence.suspend();
     this.teardownPowerMonitor();
   }
 
@@ -536,48 +526,16 @@ export class AtomFeedPoller {
    * rewrites Gmail's title — so they are rate-limited rather than trusted.
    */
   public requestImmediatePoll(): void {
-    if (this.isPaused || this.isDisposed) return;
-
-    // A queued hint poll already covers this hint; let it stand rather than
-    // pushing it further out, so a steady trickle of hints still gets served.
-    if (this.hintTimer) return;
-
-    // Hints are rate-limited but never dropped. Switching accounts rewrites the
-    // title, so the user's next action often lands inside the cooldown — a hint
-    // arriving then is deferred to the end of it instead of discarded, which is
-    // what previously left the badge waiting for the next scheduled tick.
-    const sinceLastPoll = Date.now() - this.lastHintPollAt;
-    const delay =
-      sinceLastPoll >= CHANGE_HINT_COOLDOWN_MS
-        ? CHANGE_HINT_POLL_DELAY_MS
-        : Math.max(CHANGE_HINT_POLL_DELAY_MS, CHANGE_HINT_COOLDOWN_MS - sinceLastPoll);
-
-    this.hintTimer = setTimeout(() => {
-      this.hintTimer = null;
-      this.lastHintPollAt = Date.now();
-      void this.pollNow();
-    }, delay);
+    if (this.isDisposed) return;
+    this.cadence.requestHint();
   }
 
   public setIntervals(acSeconds: number, batterySeconds: number): void {
-    this.acIntervalMs = acSeconds * 1000;
-    this.batteryIntervalMs = batterySeconds * 1000;
-    if (this.timer) {
-      clearTimeout(this.timer);
-    }
-    if (!this.isPaused) {
-      this.scheduleNext();
-    }
+    this.cadence.setIntervals(acSeconds * 1000, batterySeconds * 1000);
   }
 
   public setBaseInterval(seconds: number): void {
-    this.acIntervalMs = seconds * 1000;
-    if (this.timer) {
-      clearTimeout(this.timer);
-    }
-    if (!this.isPaused) {
-      this.scheduleNext();
-    }
+    this.cadence.setBaseInterval(seconds * 1000);
   }
 
   /**
@@ -617,23 +575,8 @@ export class AtomFeedPoller {
   }
 
   public setFocusAndMissingCategories(isFocused: boolean, missing: NotificationCategory[]): void {
-    const prevEffective = this.getEffectiveInterval();
-    this.isWindowFocused = isFocused;
     this.missingCategories = new Set(missing);
-    const newEffective = this.getEffectiveInterval();
-    if (prevEffective !== newEffective && !this.isPaused) {
-      // If we accelerated into focused missing-category polling (5s), poll immediately
-      // rather than waiting out an existing slow timer (e.g. 60s)
-      if (newEffective < prevEffective) {
-        if (this.timer) {
-          clearTimeout(this.timer);
-          this.timer = null;
-        }
-        void this.pollNow();
-      } else {
-        this.scheduleNext();
-      }
-    }
+    this.cadence.setFastMode(isFocused);
   }
 
   public getLatestEntries(): AtomMessage[] {
@@ -645,8 +588,7 @@ export class AtomFeedPoller {
   }
 
   public async pollNow(): Promise<void> {
-    if (this.isPolling || this.isDisposed) return;
-    this.isPolling = true;
+    if (this.isDisposed || !this.cadence.beginPoll()) return;
 
     try {
       const electronSession = getSession();
@@ -830,12 +772,10 @@ export class AtomFeedPoller {
         status: 'ok',
       });
 
-      // Released before the tail, not by the `finally` after it. Classification
-      // must not leave the poller looking busy: `pollNow` drops a call that
-      // arrives while one is in flight, so a hint landing here — and marking a
-      // message unread produces one — would be discarded outright and the badge
-      // left waiting for the next scheduled tick.
-      this.isPolling = false;
+      // Released before the tail: `pollNow` refuses a call while a poll is in
+      // flight, and marking a message unread during classification produces a hint
+      // that would otherwise wait out another hint delay.
+      this.cadence.endPoll();
       await this.classifyRemainder(ses, entries, subFeeds);
       this.latestEntries = entries;
     } catch (err) {
@@ -848,10 +788,8 @@ export class AtomFeedPoller {
         status: 'network_error',
       });
     } finally {
-      this.isPolling = false;
-      if (!this.isPaused) {
-        this.scheduleNext();
-      }
+      this.cadence.endPoll();
+      this.cadence.scheduleNext();
     }
   }
 
@@ -1072,27 +1010,12 @@ export class AtomFeedPoller {
     });
   }
 
-  private scheduleNext(): void {
-    if (this.isPaused || this.isDisposed) return;
-    if (this.timer) {
-      clearTimeout(this.timer);
-    }
-    const interval = this.getEffectiveInterval();
-    this.timer = setTimeout(() => this.pollNow(), interval);
-  }
-
   /**
-   * The effective polling interval.
-   *
-   * If the window is focused on this account, polling accelerates to 5s (8s on battery)
-   * so triage in all mailboxes and categories updates quickly. Otherwise, the configured
-   * background interval is used.
+   * The effective polling interval: the configured one, or the focused interval
+   * while the window is in front.
    */
   public getEffectiveInterval(): number {
-    if (this.isWindowFocused) {
-      return this.isOnBattery ? 8000 : 5000;
-    }
-    return this.isOnBattery ? this.batteryIntervalMs : this.acIntervalMs;
+    return this.cadence.effectiveIntervalMs();
   }
 
   private setupPowerMonitor(): void {
@@ -1113,7 +1036,7 @@ export class AtomFeedPoller {
 
     try {
       if (typeof pm.isOnBatteryPower === 'function') {
-        this.isOnBattery = pm.isOnBatteryPower();
+        this.cadence.setOnBattery(pm.isOnBatteryPower(), false);
       }
     } catch {
       // Fallback
@@ -1121,26 +1044,20 @@ export class AtomFeedPoller {
 
     const onBattery = () => {
       if (this.isDisposed) return;
-      this.isOnBattery = true;
-      this.scheduleNext();
+      this.cadence.setOnBattery(true);
     };
     const onAc = () => {
       if (this.isDisposed) return;
-      this.isOnBattery = false;
-      this.scheduleNext();
+      this.cadence.setOnBattery(false);
     };
     const onSuspend = () => {
       if (this.isDisposed) return;
-      this.isPaused = true;
-      if (this.timer) {
-        clearTimeout(this.timer);
-        this.timer = null;
-      }
+      this.cadence.suspend();
     };
     const onResume = () => {
       if (this.isDisposed) return;
-      this.isPaused = false;
-      this.pollNow();
+      this.cadence.resume();
+      void this.pollNow();
     };
 
     this.powerListeners = {
