@@ -172,11 +172,12 @@ public struct MagimailAccountQuery: EntityQuery, EnumerableEntityQuery {
             }
 
             let accounts = json.compactMap { dict -> MagimailAccountEntity? in
-                guard let id = dict["id"] as? String,
-                      let name = dict["name"] as? String else { return nil }
+                guard let id = dict["id"] as? String, !id.isEmpty,
+                      let partition = dict["partition"] as? String, !partition.isEmpty
+                else { return nil }
                 return MagimailAccountEntity(
                     id: id,
-                    name: name,
+                    name: (dict["name"] as? String) ?? id,
                     colorHex: (dict["color"] as? String) ?? ""
                 )
             }
@@ -186,12 +187,8 @@ public struct MagimailAccountQuery: EntityQuery, EnumerableEntityQuery {
             }
         }
 
-        logger.info("loadAccounts: accounts.json not found, falling back to default Personal account")
-        return [
-            // The colour `DEFAULT_ACCOUNTS` gives this account, so the fallback row looks
-            // like the real one rather than like a different kind of thing.
-            MagimailAccountEntity(id: "account_personal", name: "Personal", colorHex: "#a855f7"),
-        ]
+        logger.info("loadAccounts: no accounts found")
+        return []
     }
 
     public func entities(for identifiers: [String]) async throws -> [MagimailAccountEntity] {

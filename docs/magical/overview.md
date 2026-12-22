@@ -297,6 +297,8 @@ claims are in the same process for the same reason.
 - **Edits come back as events**, not replies: `settings.changed` for a toggle and `account.*` for the
   account list, over the addon's settings callback.
 - **It adds no Dock icon**, because there is no second process to give one to.
+- **A launch with no accounts opens it on the Accounts tab**, because there is no account view to
+  draw and the Accounts tab holds the only control that adds one.
 
 ## Removing app data
 

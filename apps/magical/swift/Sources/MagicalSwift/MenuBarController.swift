@@ -603,11 +603,11 @@ private final class StatusItemTarget: NSObject {
 
     @objc func joinCall() {
         guard let url = pendingJoinUrl else { return }
-        var params: [String: String] = ["url": url]
-        if let accountId = pendingJoinAccountId, !accountId.isEmpty {
-            params["accountId"] = accountId
-        }
-        controller?.send(method: "tray.joinCall", params: params)
+        // Sent even when empty, so the main process can refuse a join it cannot place.
+        controller?.send(method: "tray.joinCall", params: [
+            "url": url,
+            "accountId": pendingJoinAccountId ?? "",
+        ])
     }
 
     @objc func openApp() {

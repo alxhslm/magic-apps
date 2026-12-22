@@ -1,7 +1,7 @@
 import { openExternalUrl, unwrapRedirectors } from './links.js';
 import type { AccountConfig } from '@magic-apps/core';
 import { BrowserWindow } from 'electron';
-import { GMAIL_COMPOSE_URL, DEFAULT_PARTITION } from './constants.js';
+import { GMAIL_COMPOSE_URL } from './constants.js';
 import { createComposeWindowOptions, createThreadWindowOptions } from './window.js';
 import { getHideSidebarCss, injectGmailStyles } from './css.js';
 import type { AppSettings } from './settings-store.js';
@@ -22,7 +22,7 @@ export function setComposeSettingsStore(store: ComposeSettingsStore): void {
 
 export function openDetachedComposeWindow(
   preloadPath: string,
-  partitionName: string = DEFAULT_PARTITION,
+  partitionName: string,
   /** The account list, so a pop-out's links open in its own account's browser profile. */
   accounts: AccountConfig[],
   draftUrl?: string,
@@ -87,7 +87,7 @@ export function openDetachedComposeWindow(
 
 export function openDetachedThreadWindow(
   preloadPath: string,
-  partitionName: string = DEFAULT_PARTITION,
+  partitionName: string,
   /** The account list, so a pop-out's links open in its own account's browser profile. */
   accounts: AccountConfig[],
   threadUrl: string,

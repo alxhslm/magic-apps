@@ -53,6 +53,14 @@
     "dialog.deepLinkFailed.eventDetail": {
       "en": "The event {target} was not found in this account, or the calendar view would not open it. The event may have been deleted, or the link may be for an account that is no longer signed in."
     },
+    "dialog.joinFailed.message": { "en": "The call was not opened." },
+    "dialog.joinFailed.detail": {
+      "en": "Magical could not find the account for this event, so it did not open the call in a browser session that might belong to someone else. Add or sign in to the account in Settings → Accounts."
+    },
+    "dialog.linkFailed.message": { "en": "The link was not opened." },
+    "dialog.linkFailed.detail": {
+      "en": "Magical could not find the account for this link, so it did not open it in a browser session that might belong to someone else. Add or sign in to the account in Settings → Accounts."
+    },
     "dialog.eventAccount.templateDetail": { "en": "Add event: {title}" },
     "dialog.openEventAccount.title": { "en": "Open Event" },
     "dialog.openEventAccount.message": { "en": "Choose Account for Event" },

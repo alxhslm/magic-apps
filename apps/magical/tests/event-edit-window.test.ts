@@ -206,6 +206,24 @@ describe('openEventEditWindow', () => {
     expect(openExternalUrl).toHaveBeenCalledWith('https://example.com/maps', undefined);
   });
 
+  it('drops an external link once its account has been removed', async () => {
+    const { openEventEditWindow, openExternalUrl } = await load();
+    const window = openEventEditWindow({
+      eid: 'abc',
+      partition: 'persist:one',
+      accountIndex: 0,
+      isAccountCurrent: () => false,
+    });
+
+    window.webContents._trigger(
+      'will-navigate',
+      { preventDefault: vi.fn() },
+      'https://example.com/maps',
+    );
+
+    expect(openExternalUrl).not.toHaveBeenCalled();
+  });
+
   it('answers a window.open the same way', async () => {
     const { openEventEditWindow, openExternalUrl } = await load();
     const window = openEventEditWindow({ eid: 'abc', partition: 'persist:one', accountIndex: 0 });

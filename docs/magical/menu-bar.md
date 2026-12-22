@@ -89,16 +89,16 @@ reserves the difference. The width rule is in
 
 `TrayModel.update(from:)` unpacks the last `tray.update` into the state every surface reads:
 
-| Payload key                                                           | Sets                                                          |
-| :-------------------------------------------------------------------- | :------------------------------------------------------------ |
-| `accounts`                                                            | `accounts`: id, name, colour, unread count, `needsAuth`.      |
-| `calendars`                                                           | `explicitCalendars`, the list the filter menu is built from.  |
-| `events`                                                              | `events`, kept within the 1900–2100 span and sorted by start. |
-| `activeAccountId`                                                     | `selectedAccountId`, falling back to the first account.       |
-| `hiddenCalendars`                                                     | `disabledCalendars`, the persisted filter.                    |
-| `hiddenCalendarsRevision`                                             | The version of the filter this push carries.                  |
-| `isCalendarCollapsed`, `isOffline`, `isRestricted`, `lastSyncedAt`    | The matching flags and the banner's age.                      |
-| `menuBarDisplayMode`, `showMenuBarAccountColor`, `showCompletedTasks` | The title's and the agenda's settings.                        |
+| Payload key                                                           | Sets                                                              |
+| :-------------------------------------------------------------------- | :---------------------------------------------------------------- |
+| `accounts`                                                            | `accounts`: id, name, colour, unread count, `needsAuth`.          |
+| `calendars`                                                           | `explicitCalendars`, dropping entries with no account id.         |
+| `events`                                                              | `events`, within the 1900–2100 span, sorted, no empty account id. |
+| `activeAccountId`                                                     | `selectedAccountId`, cleared when it names no account.            |
+| `hiddenCalendars`                                                     | `disabledCalendars`, the persisted filter.                        |
+| `hiddenCalendarsRevision`                                             | The version of the filter this push carries.                      |
+| `isCalendarCollapsed`, `isOffline`, `isRestricted`, `lastSyncedAt`    | The matching flags and the banner's age.                          |
+| `menuBarDisplayMode`, `showMenuBarAccountColor`, `showCompletedTasks` | The title's and the agenda's settings.                            |
 
 `buildTrayPayload()` in `tray-payload.ts` filters events to a bounded window (by default 30 days
 past to 60 days ahead) rather than transmitting the full multi-year cache, and `pushUpdate()` drops

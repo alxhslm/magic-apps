@@ -15,8 +15,6 @@ export const INTERNAL_ORIGINS = [
   'https://myaccount.google.com',
 ] as const;
 
-export const DEFAULT_PARTITION = 'persist:magical_personal';
-
 /**
  * Vertical inset reserved above the calendar view for the native NSToolbar.
  */

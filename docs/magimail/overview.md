@@ -64,8 +64,8 @@ graph TD
   subgraph "BaseWindow (1280x850, vibrancy: sidebar)"
     direction TB
     toolbar["Native NSToolbar (unified style)<br/>SF Symbols, NSSegmentedControl account switcher"]
-    acc1["Account 1 WebContentsView<br/>persist:magimail_personal<br/>mail.google.com"]
-    acc2["Account 2 WebContentsView<br/>persist:magimail_work<br/>mail.google.com"]
+    acc1["Account 1 WebContentsView<br/>persist:magimail_account_1<br/>mail.google.com"]
+    acc2["Account 2 WebContentsView<br/>persist:magimail_account_2<br/>mail.google.com"]
   end
 
   toolbar ~~~ acc1
@@ -86,9 +86,9 @@ Electron window; see [`process-model-and-ipc.md`](process-model-and-ipc.md).
 
 ## Sessions and browser identity
 
-Each account gets its own Chromium session partition, named `persist:magimail_<id>` by
-`account-store.ts` (`persist:magimail_personal`, `persist:magimail_work`, …), so cookies, storage and
-auth state are fully isolated. The shared session configuration and browser identity are in
+Each account gets its own Chromium session partition, named `persist:magimail_<accountId>` by
+`account-store.ts`, where the id is the app's own random `account_<uuid>`. Cookies, storage and auth
+state are fully isolated. The shared session configuration and browser identity are in
 [`../shared/sessions-and-security.md`](../shared/sessions-and-security.md).
 
 ## Native toolbar
@@ -157,7 +157,8 @@ Intents extension owns that file, and an account id it names that no longer exis
 The removal immediately resets `lastActiveAccountId` in `settings.json` when the removed account was
 active, and purges its stored unread count from `unread-counts.json` alongside its `atom-state/` file.
 The partition directory itself stays until the next launch's `pruneOrphanPartitions` sweep, rather
-than the removal, because Chromium may still hold the files open. The fixed `magimail_personal` and
-`magimail_work` partitions are exempt from both. Startup also sweeps `atom-state/` and `unread-counts.json`
-via `sweepOrphanedMailboxState`, and resets `lastActiveAccountId` if pointing to an unconfigured ID,
-deleting any state left behind by an interrupted removal or a crash.
+than the removal, because Chromium may still hold the files open. Startup also sweeps `atom-state/`
+and `unread-counts.json` via `sweepOrphanedMailboxState`, and resets `lastActiveAccountId` if it
+points to an unconfigured ID, deleting any state left behind by an interrupted removal or a crash.
+A launch with no accounts opens Settings on the Accounts tab, since there is no inbox to draw and
+that tab holds the control that adds one.

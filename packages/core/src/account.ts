@@ -22,16 +22,6 @@ export interface AccountConfig {
   browserProfile?: string;
 }
 
-export const DEFAULT_ACCOUNTS: AccountConfig[] = [
-  {
-    id: 'account_personal',
-    name: 'Personal',
-    partition: 'persist:magimail_personal',
-    color: '#a855f7', // Purple
-    unreadCount: 0,
-  },
-];
-
 /**
  * A new account's id.
  *

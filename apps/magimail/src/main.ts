@@ -735,9 +735,11 @@ async function handleCalendarSourceNavigation({
   let accountId: string | undefined;
   if (targetAccountId) {
     const acc = findAccountByIdOrEmail(accountsManager.getAccounts(), targetAccountId);
-    if (acc) {
-      accountId = acc.id;
+    if (!acc) {
+      log.warn(`Named account ${targetAccountId} is not configured; calendar source link dropped`);
+      return;
     }
+    accountId = acc.id;
   }
   if (!accountId) {
     const accounts = accountsManager.getAccounts();
@@ -915,9 +917,11 @@ export async function dispatchProtocolUrl(
         let accountId: string | undefined;
         if (targetAccountId) {
           const acc = findAccountByIdOrEmail(activeManager.getAccounts(), targetAccountId);
-          if (acc) {
-            accountId = acc.id;
+          if (!acc) {
+            log.warn(`Named account ${targetAccountId} is not configured; thread link dropped`);
+            return;
           }
+          accountId = acc.id;
         }
         if (!accountId) {
           const accounts = activeManager.getAccounts();
@@ -1785,6 +1789,12 @@ if (!hasLock) {
     mainWindow = createMainWindow(startupAccountId, {
       initialThread: startupUrl ? initialThreadFromLink(incomingLink(startupUrl)) : undefined,
     });
+
+    // With no accounts there is no inbox to draw, so open the only surface that can add one.
+    if (accountsManager && accountsManager.getAccounts().length === 0) {
+      log.info('No accounts configured; opening Settings on the Accounts tab');
+      openSettingsWindow('accounts', accountsManager.getAccounts());
+    }
 
     // 4b. Hold ⌥⌘C if the setting says so. After the window, because the
     // handler composes through the managers it creates.

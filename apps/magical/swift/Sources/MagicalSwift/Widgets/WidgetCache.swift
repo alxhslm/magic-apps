@@ -239,7 +239,7 @@ public struct CachedEvent: Codable, Identifiable {
     public var eventType: Int?
     public var isCompleted: Bool?
     public var colorHex: String?
-    /// Already converted for the desktop client by `toNativeMeetingUrl`.
+    /// Present when the event has a call; the Join button opens `magical://join` for it.
     public var joinUrl: String?
     public var conferenceService: String?
     /// Opens Magical on the event's day.

@@ -81,6 +81,23 @@ enum Metrics {
 /// conference URL, already converted for the desktop client, so the app that
 /// opens is Zoom, Teams or the browser; Magical is not the handler for any of
 /// those schemes and does not come forward.
+/// The `magical://join` link the app answers.
+///
+/// A widget cannot reach `CalendarService`, so the meeting URL would open in whatever browser
+/// profile is in front. The link names the account and event instead, and the app joins it
+/// through the same path as the tray.
+func widgetJoinLink(for event: CachedEvent) -> URL? {
+    guard event.joinUrl != nil else { return nil }
+    var components = URLComponents()
+    components.scheme = "magical"
+    components.host = "join"
+    components.queryItems = [
+        URLQueryItem(name: "account", value: event.accountId),
+        URLQueryItem(name: "event", value: event.id),
+    ]
+    return components.url
+}
+
 struct JoinButton: View {
     let url: URL
     var compact = false
@@ -259,8 +276,8 @@ struct HeroEvent: View {
             .overlay(alignment: .leading) { AccentBar(colour: event.colour, inset: 1) }
             .fixedSize(horizontal: false, vertical: true)
 
-            if let join = event.joinUrl, let url = URL(string: join) {
-                JoinButton(url: url)
+            if let join = widgetJoinLink(for: event) {
+                JoinButton(url: join)
             }
         }
     }
@@ -430,8 +447,8 @@ public struct UpNextSmallView: View {
 
                 Spacer(minLength: 5)
 
-                if let join = event.joinUrl, let url = URL(string: join) {
-                    JoinButton(url: url)
+                if let join = widgetJoinLink(for: event) {
+                    JoinButton(url: join)
                 }
             } else {
                 // Nothing to count down to, so the date becomes the subject

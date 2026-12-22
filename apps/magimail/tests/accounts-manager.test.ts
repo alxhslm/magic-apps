@@ -278,7 +278,8 @@ describe('AccountsManager', () => {
       makeFakeAccounts(),
     );
     freshManager.initialize();
-    expect(settingsStore.loadSettings().lastActiveAccountId).toBe('account_personal');
+    // The stale id is cleared, not rewritten to whichever account happens to be first.
+    expect(settingsStore.loadSettings().lastActiveAccountId).toBe('');
   });
 
   it('drops a removed account from the Focus Filter it was named by', () => {

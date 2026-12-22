@@ -103,11 +103,11 @@ function decodedEventId(eid: string | undefined): string {
 /**
  * Deletes partition directories no configured account uses.
  *
- * An account id is a timestamp, so a removed account's partition is orphaned: nothing ever
+ * An account id is a uuid, so a removed account's partition is orphaned: nothing ever
  * signs in to it again, and its cookies are a Google session left on disk for the life of
  * the install. `removeAccount` clears the one it just removed; this catches a crash
- * between the two, and runs before any timestamp-named session is created so nothing holds
- * the files open. The fixed `magical_personal` partition is left alone.
+ * between the two, and runs before any account-named session is created so nothing holds
+ * the files open. Only `magical_account_*` directories are considered.
  */
 function pruneOrphanPartitions(partitions: readonly string[]): void {
   const keep = new Set(partitions.map((p) => p.replace(/^persist:/, '')));
@@ -1133,6 +1133,7 @@ export class AccountsManager {
       accountIndex: index >= 0 ? index : 0,
       email: account.email,
       account,
+      isAccountCurrent: () => this.accounts.some((a) => a.id === account.id),
     });
     return true;
   }
@@ -1156,6 +1157,7 @@ export class AccountsManager {
       accountIndex: index >= 0 ? index : 0,
       email: account.email,
       account,
+      isAccountCurrent: () => this.accounts.some((a) => a.id === account.id),
     });
     return true;
   }
@@ -1451,7 +1453,8 @@ export class AccountsManager {
       const remembered = this.accounts.find((a) => a.id === rememberedId);
       if (remembered) return { id: remembered.id, source: 'last active' };
       // The saved last active account is no longer configured; sweep it from settings.
-      saveSetting('lastActiveAccountId', this.accounts[0]?.id ?? '');
+      log.warn(`Last active account ${rememberedId} is not configured; clearing it`);
+      saveSetting('lastActiveAccountId', '');
     }
 
     return { id: this.accounts[0]?.id ?? '', source: 'first account' };

@@ -1,7 +1,7 @@
 import { app } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-import { type AccountConfig, DEFAULT_ACCOUNTS, newAccountId } from '@magic-apps/core';
+import { type AccountConfig, newAccountId } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
 import { appGroupContainerPath } from './native-widgets.js';
 
@@ -30,19 +30,49 @@ function legacyAccountsPath(): string {
   return path.join(userData, ACCOUNTS_FILENAME);
 }
 
-/** Parses one accounts file, or null when it is absent, empty or unreadable. */
+/**
+ * The field an entry needs and lacks, or null when it is usable.
+ *
+ * Only `id` and `partition` are required: they are what the lookup and the Chromium session
+ * depend on. An entry missing either cannot be kept; one missing only its display name or
+ * colour is kept, because dropping it would orphan a session the sweep then deletes.
+ */
+function accountProblem(entry: unknown): string | null {
+  if (!entry || typeof entry !== 'object') return 'not an object';
+  const candidate = entry as Record<string, unknown>;
+  for (const field of ['id', 'partition'] as const) {
+    if (typeof candidate[field] !== 'string' || candidate[field] === '') return `no ${field}`;
+  }
+  return null;
+}
+
+/** Parses one accounts file, or null when it is absent or unreadable. */
 function readAccountsFile(filePath: string): AccountConfig[] | null {
   try {
-    if (fs.existsSync(filePath)) {
-      const data = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-      if (Array.isArray(data) && data.length > 0) {
-        return data;
-      }
+    if (!fs.existsSync(filePath)) return null;
+    const data = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    if (!Array.isArray(data)) {
+      log.warn('accounts.json is not a list; ignoring it');
+      return null;
     }
+    const accounts: AccountConfig[] = [];
+    data.forEach((entry, index) => {
+      const problem = accountProblem(entry);
+      if (problem) {
+        log.warn(`Ignoring accounts.json entry ${index}: ${problem}`);
+        return;
+      }
+      const account = entry as AccountConfig;
+      accounts.push({
+        ...account,
+        name: typeof account.name === 'string' && account.name ? account.name : account.id,
+        color: typeof account.color === 'string' && account.color ? account.color : '#039be5',
+        unreadCount: typeof account.unreadCount === 'number' ? account.unreadCount : 0,
+      });
+    });
+    return accounts.length > 0 ? accounts : null;
   } catch (err) {
-    // The user's configured accounts are then replaced by a single one called
-    // "Personal", which is indistinguishable from a fresh install.
-    log.error('accounts.json could not be read; falling back to the defaults:', err);
+    log.error('accounts.json could not be read:', err);
   }
   return null;
 }
@@ -74,7 +104,7 @@ export function loadAccounts(): AccountConfig[] {
     const fromLegacy = readAccountsFile(legacyAccountsPath());
     if (fromLegacy) return fromLegacy;
   }
-  return [...DEFAULT_ACCOUNTS];
+  return [];
 }
 
 /**
