@@ -146,7 +146,8 @@ take the UTC fields, and a multi-day all-day event's end is exclusive, so it cov
 start to its end minus one. Read the instant with local getters instead and every birthday, holiday
 and working location is a day early west of UTC.
 
-The loaded-day ledger is the exception in wording only. Its coverage answers "was this range fetched",
+The loaded-day ledger in `calendar-cache.ts` is the exception in wording only. Its coverage answers
+"was this range fetched",
 so `isCoveredByLoadedDay` judges an event on its instants, all-day and timed alike, while the UTC date
 is only how the day is drawn. Keying coverage on the date instead drops an all-day event one day past
 the window edge west of UTC.
@@ -407,8 +408,8 @@ first the user has not hidden; a filter drops the event only when it hides all o
 for one meeting would arm its alert twice and count it twice in the Dock badge.
 
 Because that invariant is what the whole recurrence path exists to keep, and the path has already
-been wrong in several different ways, `CalendarService.foldIntoCache` runs a canary over the merged
-agenda. `event-duplicates.ts` groups the list by `uid` and start and logs a warning naming the
+been wrong in several different ways, the merge path runs a canary over the merged agenda that
+`CalendarCache.foldIntoCache` returns. `event-duplicates.ts` groups the list by `uid` and start and logs a warning naming the
 account and the colliding ids for any group of two or more. The title is not part of the key, so
 three candidates sharing one interview slot are left alone. A meeting is reported once rather than
 on every poll, and the warning is the signal to look for: a regression nobody predicted shows up in

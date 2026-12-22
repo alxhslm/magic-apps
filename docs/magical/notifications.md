@@ -277,9 +277,9 @@ be undone. macOS never prompts twice.
 
 ### Restart during an outage
 
-`CalendarService` writes the normalised event cache to `event-cache.json` in `userData` after any poll
-round in which at least one account read something, and seeds it back in the constructor. `start()`
-arms the scheduler from it before the first poll has answered.
+`CalendarCache` writes the normalised event cache to `event-cache.json` in `userData` after any poll
+round in which at least one account read something, and seeds it back when constructed.
+`CalendarService.start()` arms the scheduler from it before the first poll has answered.
 
 Without it, launching into an outage would draw an empty agenda and fire no alert until the network
 returns. The already-notified set is what stops the seeded cache replaying a morning of meetings.
