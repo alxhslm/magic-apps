@@ -1963,6 +1963,13 @@ app.whenReady().then(async () => {
 
   createWindow(startupAccountId);
 
+  // With no accounts there is no view to draw and nothing a Join or a link can resolve
+  // against, so open the only surface that can add one.
+  if (accounts && accounts.getAccounts().length === 0) {
+    log.info('No accounts configured; opening Settings on the Accounts tab');
+    openSettingsWindow(accounts, 'accounts');
+  }
+
   // After the window, because the service needs AccountsManager to navigate on a
   // notification click.
   startCalendarService();

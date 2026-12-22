@@ -1786,6 +1786,12 @@ if (!hasLock) {
       initialThread: startupUrl ? initialThreadFromLink(incomingLink(startupUrl)) : undefined,
     });
 
+    // With no accounts there is no inbox to draw, so open the only surface that can add one.
+    if (accountsManager && accountsManager.getAccounts().length === 0) {
+      log.info('No accounts configured; opening Settings on the Accounts tab');
+      openSettingsWindow('accounts', accountsManager.getAccounts());
+    }
+
     // 4b. Hold ⌥⌘C if the setting says so. After the window, because the
     // handler composes through the managers it creates.
     syncQuickComposeShortcut();
