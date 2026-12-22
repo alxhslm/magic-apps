@@ -7,21 +7,20 @@ import {
   nativeTheme,
   session,
   webFrameMain,
-  type WebContents,
   type WebFrameMain,
 } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  AccountChrome,
   configureGoogleSession,
   isNetworkLoadFailure,
-  offlinePageDataUrl,
   RendererPool,
   SUSPEND_NEVER,
   viewIsAlive,
   findAccountByIdOrEmail,
+  type SettingsStore,
 } from '@magic-apps/core';
-import { ACCOUNT_EMAIL_SCRIPT, readAccountEmail } from '@magic-apps/core';
 import { createLogger, redactUrl } from '@magic-apps/core/logger';
 import {
   CALENDAR_BASE_URL,
@@ -82,6 +81,9 @@ export type { ViewMode };
 
 const log = createLogger('Accounts');
 
+/** The narrow settings seam the shared account chrome reads. */
+const chromeSettings: SettingsStore = { loadSettings, saveSetting };
+
 export { SUSPEND_NEVER };
 
 /** Why an RSVP did or did not land. `busy` is retryable; `failed` is not. */
@@ -139,18 +141,10 @@ function pruneOrphanPartitions(partitions: readonly string[]): void {
 export class AccountsManager {
   /** The accounts the manager owns, seeded from the constructor argument. */
   private accounts: CalendarAccount[];
-  /** Accounts whose address has been asked of the page, so a reload does not ask again. */
-  private emailCaptured = new Set<string>();
   private activeAccountId: string;
   private readonly pool: RendererPool<CalendarAccount, WebContentsView>;
-  /**
-   * What each account's view was trying to load when the network took it out.
-   *
-   * Kept so reconnecting returns to the page the user was on rather than to the calendar
-   * root; a link followed from a banner, or a month paged to, would otherwise be lost to
-   * a dropped connection.
-   */
-  private failedOfflineUrls = new Map<string, string>();
+  /** The shared chrome around each account view. */
+  private readonly chrome: AccountChrome<CalendarAccount>;
   /** The key from the last `insertCSS` per view, so re-injecting replaces
    *  rather than stacks. */
   private injectedCss = new WeakMap<WebContentsView, string>();
@@ -260,10 +254,6 @@ export class AccountsManager {
     options: { initialAccountId?: string } = {},
   ) {
     this.accounts = accounts;
-    // Chosen before the first `switchAccount`, because that call is what builds and
-    // loads an account's view.
-    const initial = this.resolveInitialAccountId(options.initialAccountId);
-    this.activeAccountId = initial.id;
 
     this.pool = new RendererPool<CalendarAccount, WebContentsView>(
       {
@@ -284,7 +274,7 @@ export class AccountsManager {
           // Suspending every view on window close runs after the window is gone, and
           // its contentView throws once destroyed. The view is still closed either way;
           // there is simply nothing left to take it off.
-          if (this.windowIsGone()) return;
+          if (this.chrome.windowIsGone()) return;
           if (this.mainWindow.contentView.children.includes(view)) {
             this.mainWindow.contentView.removeChildView(view);
             log.info(`Detached view for account ${accountId} (${this.pool.attachedSummary()})`);
@@ -311,6 +301,27 @@ export class AccountsManager {
         log,
       },
     );
+
+    this.chrome = new AccountChrome<CalendarAccount>({
+      window: () => this.mainWindow,
+      accounts: { list: () => this.accounts, save: (list) => saveAccounts(list) },
+      settings: chromeSettings,
+      activeAccountId: () => this.activeAccountId,
+      viewFor: (accountId) => this.pool.view(accountId),
+      appName: 'Magical',
+      serviceName: 'Google Calendar',
+      isDark: () => nativeTheme.shouldUseDarkColors,
+      translate: uiString,
+      signedInUrlPrefix: 'https://calendar.google.com/',
+      injectSubframeCss: (frame) => this.injectSubframeCss(frame),
+      onEmailCaptured: () => this.onAccountsChanged?.(),
+      log,
+    });
+
+    // Chosen before the first `switchAccount`, because that call is what builds and
+    // loads an account's view.
+    const initial = this.chrome.resolveInitialAccountId(options.initialAccountId);
+    this.activeAccountId = initial.id;
 
     const stack = createCalendarActionDriver(
       {
@@ -497,10 +508,9 @@ export class AccountsManager {
         url.startsWith('data:') ? 'the offline page' : redactUrl(url),
       );
       this.injectCss(view);
-      // The offline page is itself a `data:` navigation, so it must not clear the URL it
-      // exists to retry.
+      this.chrome.clearFailedUrl(account.id, url);
+      // The offline page has no calendar route to read the view mode from.
       if (!url.startsWith('data:')) {
-        this.failedOfflineUrls.delete(account.id);
         this.updateViewMode(account.id, url);
       }
       if (account.id === this.activeAccountId) this.onHistoryChanged?.();
@@ -519,7 +529,7 @@ export class AccountsManager {
 
     // The calendar settles here after sign-in, which is when its account chip exists.
     view.webContents.on('did-stop-loading', () => {
-      this.captureAccountEmail(account.id, view.webContents);
+      this.chrome.captureAccountEmail(account.id, view.webContents);
     });
 
     // Chromium's own error page names a net:: code, offers a reload that fails the same
@@ -530,8 +540,7 @@ export class AccountsManager {
       (_event, errorCode, _errorDescription, validatedURL, isMainFrame) => {
         if (!isMainFrame || !isNetworkLoadFailure(errorCode)) return;
         log.warn(`Account ${account.id} could not load ${redactUrl(validatedURL)}: ${errorCode}`);
-        this.failedOfflineUrls.set(account.id, validatedURL);
-        this.renderOfflineError(view, validatedURL);
+        this.chrome.handleLoadFailure(account.id, view, validatedURL);
       },
     );
 
@@ -582,40 +591,9 @@ export class AccountsManager {
     return view;
   }
 
-  private renderOfflineError(view: WebContentsView, retryUrl: string): void {
-    view.webContents
-      .loadURL(
-        offlinePageDataUrl(
-          {
-            appName: 'Magical',
-            serviceName: 'Google Calendar',
-            retryUrl,
-            isDark: nativeTheme.shouldUseDarkColors,
-          },
-          uiString,
-        ),
-      )
-      .catch(() => {});
-  }
-
-  /**
-   * Reloads what the network took out, once it is back.
-   *
-   * The active account only. A suspended account has no view to reload, and one that is
-   * merely off screen reloads when it is next switched to, which is soon enough and
-   * costs nothing while the user is not looking at it.
-   */
+  /** Reloads the active account's failed URL when the network returns. */
   public handleNetworkStatusChange(isOnline: boolean): void {
-    if (!isOnline) return;
-    const failedUrl = this.failedOfflineUrls.get(this.activeAccountId);
-    if (!failedUrl) return;
-
-    const view = this.pool.view(this.activeAccountId);
-    if (!viewIsAlive(view)) return;
-
-    log.info(`Back online; reloading ${redactUrl(failedUrl)}`);
-    this.failedOfflineUrls.delete(this.activeAccountId);
-    view.webContents.loadURL(failedUrl).catch(() => {});
+    this.chrome.handleNetworkStatusChange(isOnline);
   }
 
   /** The window's `hide`, and a window built hidden, which fires no event. */
@@ -683,19 +661,6 @@ export class AccountsManager {
     }
   }
 
-  private injectAllSubframes(view: WebContentsView): void {
-    const root = view.webContents.mainFrame;
-    if (!root) return;
-    const walk = (frame: WebFrameMain): void => {
-      if (!frame || frame.isDestroyed()) return;
-      for (const child of frame.frames) {
-        void this.injectSubframeCss(child);
-        walk(child);
-      }
-    };
-    walk(root);
-  }
-
   private injectCss(view: WebContentsView): void {
     if (!viewIsAlive(view)) return;
 
@@ -719,7 +684,7 @@ export class AccountsManager {
         this.injectedCss.set(view, key);
         // A companion panel is a separate document; re-apply its sheet too, so
         // a theme or transparency change reaches it without a reload.
-        this.injectAllSubframes(view);
+        this.chrome.injectAllSubframes(view);
       })
       // Google Calendar then renders on its own canvas under vibrancy, which
       // the user reports as washed-out or unreadable rather than as a failure.
@@ -796,7 +761,7 @@ export class AccountsManager {
    * cubic curve keeps Google Calendar resizing in lockstep with the sidebar.
    */
   public animateContentResize(sidebarVisible: boolean, durationMs: number = 250): void {
-    if (this.windowIsGone()) return;
+    if (this.chrome.windowIsGone()) return;
 
     this.cancelContentAnimation();
     if (this.windowAnimationTimer) {
@@ -818,7 +783,7 @@ export class AccountsManager {
     const frameIntervalMs = 16;
 
     this.contentAnimationTimer = setInterval(() => {
-      if (this.windowIsGone()) {
+      if (this.chrome.windowIsGone()) {
         this.cancelContentAnimation();
         return;
       }
@@ -849,7 +814,7 @@ export class AccountsManager {
   }
 
   public updateLayout(): void {
-    if (this.windowIsGone()) return;
+    if (this.chrome.windowIsGone()) return;
     if (this.windowAnimationTarget) return;
 
     this.cancelContentAnimation();
@@ -862,12 +827,6 @@ export class AccountsManager {
     for (const [, view] of this.pool.entries()) {
       view.setBounds(bounds);
     }
-  }
-
-  /** Whether the window the pool attaches to is gone, taking its contentView with it. */
-  private windowIsGone(): boolean {
-    if (typeof this.mainWindow.isDestroyed !== 'function') return false;
-    return this.mainWindow.isDestroyed();
   }
 
   /**
@@ -1432,35 +1391,6 @@ export class AccountsManager {
   }
 
   /**
-   * The account the first view should be built for.
-   *
-   * A cold-launch link wins, because it names what the user asked to see. Without
-   * one the last active account is restored, which is what a normal relaunch should
-   * do. A request naming an account that no longer exists falls through to the first
-   * account, because the account list is authoritative.
-   */
-  private resolveInitialAccountId(requestedFromLink?: string): { id: string; source: string } {
-    if (requestedFromLink) {
-      const linked = findAccountByIdOrEmail(this.accounts, requestedFromLink);
-      if (linked) return { id: linked.id, source: 'launch link' };
-      log.warn(
-        `Cold launch named account ${requestedFromLink}, which is not configured; falling back`,
-      );
-    }
-
-    const rememberedId = loadSettings().lastActiveAccountId;
-    if (rememberedId) {
-      const remembered = this.accounts.find((a) => a.id === rememberedId);
-      if (remembered) return { id: remembered.id, source: 'last active' };
-      // The saved last active account is no longer configured; sweep it from settings.
-      log.warn(`Last active account ${rememberedId} is not configured; clearing it`);
-      saveSetting('lastActiveAccountId', '');
-    }
-
-    return { id: this.accounts[0]?.id ?? '', source: 'first account' };
-  }
-
-  /**
    * Records the account on screen so a plain relaunch returns to it.
    *
    * Called on the way out rather than on every switch, so an ordinary member switch
@@ -1553,7 +1483,7 @@ export class AccountsManager {
     log.info(`Removing account ${accountId}`);
     this.onAccountRemoving?.(accountId);
     this.pool.removeView(accountId);
-    this.failedOfflineUrls.delete(accountId);
+    this.chrome.forgetAccount(accountId);
     this.actionQueues.delete(accountId);
     // A mode belongs to the account record; an entry left behind would be read back if
     // the same id were ever reused.
@@ -1580,7 +1510,6 @@ export class AccountsManager {
     });
     void ses.clearCache().catch(() => {});
 
-    this.emailCaptured.delete(accountId);
     if (this.activeAccountId === accountId) {
       this.switchAccount(this.accounts[Math.min(index, this.accounts.length - 1)].id);
       saveSetting('lastActiveAccountId', this.activeAccountId);
@@ -1898,42 +1827,6 @@ export class AccountsManager {
 
   /** Fired when an account's calendar set grows, so a running poller can pick it up. */
   public onCalendarIdsChanged?: (accountId: string, calendarIds: string[]) => void;
-
-  /**
-   * Learns and stores the address the account is signed in as.
-   *
-   * An account record holds a name, colour and partition, which cannot tell the link router
-   * which Chromium profile is the same person. The page can, so it is asked once it settles.
-   */
-  private captureAccountEmail(accountId: string, contents: WebContents): void {
-    const account = this.accounts.find((a) => a.id === accountId);
-    if (!account || account.email) return;
-    if (!contents.getURL().startsWith('https://calendar.google.com/')) return;
-    if (this.emailCaptured.has(accountId)) return;
-    this.emailCaptured.add(accountId);
-
-    void readAccountEmail({
-      read: () => contents.executeJavaScript(ACCOUNT_EMAIL_SCRIPT, true),
-      isAlive: () => !contents.isDestroyed(),
-    }).then((email) => {
-      if (!email) {
-        // A page that never showed one may be signed out, or may need a reload. Either way
-        // the next load is the next chance, so it is not remembered as a failure. Said out
-        // loud because the alternative is an account that silently never matches a profile.
-        log.info(`No signed-in address on the page for account ${accountId}`);
-        this.emailCaptured.delete(accountId);
-        return;
-      }
-      const target = this.accounts.find((a) => a.id === accountId);
-      if (!target || target.email === email) return;
-      target.email = email;
-      saveAccounts(this.accounts);
-      // The address itself stays out of the log: it is account data, and the id is enough
-      // to follow what happened.
-      log.info(`Recorded the signed-in address for account ${accountId}`);
-      this.onAccountsChanged?.();
-    });
-  }
 
   public updateAccount(
     accountId: string,

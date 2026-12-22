@@ -57,6 +57,31 @@ The pool owns the views, their timers, the remembered URL and the window's visib
 
 `onRelease` is where Magimail drops the injected stylesheet key and the account's unread report; its category banner is per window, not per view, so it is released once when every view goes. Magical holds nothing per view.
 
+## Account chrome and its stores
+
+`AccountChrome` in `packages/core/src/account-chrome.ts` owns the parts of an account view that both apps do identically: the offline page and the URL it retries, the walk that injects the companion stylesheet into subframes, learning the signed-in address from the page, resolving which account a launch opens on, and the destroyed-window guard the pool's `detach` uses. It holds the failed URL per account that a reconnect reloads, and the set of accounts already asked for their address.
+
+The app-specific parts arrive through `AccountChromeSpec`, as with the pool:
+
+| Spec member              | What the app supplies                                                        |
+| :----------------------- | :--------------------------------------------------------------------------- |
+| `window`                 | The window whose destruction makes detaching a view meaningless.             |
+| `accounts`               | The app's account list, and how a learned address is saved back to it.       |
+| `settings`               | The settings holding `lastActiveAccountId`.                                  |
+| `activeAccountId`        | The account on screen, whose failed load a reconnect retries.                |
+| `viewFor`                | The view for an account, or undefined when it has none.                      |
+| `appName`, `serviceName` | The names the offline page uses for what cannot reach what.                  |
+| `isDark`                 | Whether the app is painting dark, for the offline page's colours.            |
+| `translate`              | The app's string translator for the offline page.                            |
+| `signedInUrlPrefix`      | The prefix of the URL that is the signed-in page able to name the account.   |
+| `injectSubframeCss`      | Injects the app's stylesheet into one subframe.                              |
+| `onEmailCaptured`        | Called after a learned address is saved, so the app refreshes its own views. |
+| `log`                    | The app's logger, so the chrome's lines keep that app's scope.               |
+
+The chrome depends on two interfaces in `packages/core/src/stores.ts` rather than on store modules: `SettingsStore`, which reads settings and writes `lastActiveAccountId`, and `AccountStore`, which lists the app's accounts and saves them back. The interfaces declare only the members the chrome uses; each app keeps its own settings schema, account record, storage paths and migration rules. The account file is the one both apps already share, `accounts.json` in the App Group container.
+
+Two rules the chrome settles for both apps. Each subframe's injection is started independently and its rejection swallowed, because a frame can navigate away between the event and the call and the walk must still reach its siblings. A reconnect reloads only the active account's failed URL, logs the redacted URL, and logs a reload that fails; the remembered URL is cleared when the page navigates to something that loaded, with a `data:` navigation left alone because that is the offline page itself, and when the reconnect reload starts.
+
 ## Routing an action across the window boundary
 
 An action can arrive with no window to serve it, because a banner outlives the window that scheduled it. `routeAcrossWindow` in `packages/core/src/window-route.ts` runs exactly one of three paths:
