@@ -1137,10 +1137,7 @@ function resolveTargetAccount(
  * which is why its Join is a link into the app rather than a raw meeting URL.
  */
 function handleJoinEvent(accountId: string, eventId: string): void {
-  const event = calendarService
-    ?.getCachedEvents()
-    .get(accountId)
-    ?.find((e) => e.id === eventId);
+  const event = calendarService?.findEvent(accountId, eventId);
   const url = event?.conferenceUrl;
   if (!url) {
     log.warn(`No cached call to join on account ${accountId || 'none'}`);
