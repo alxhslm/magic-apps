@@ -7,8 +7,6 @@ export const GMAIL_COMPOSE_POPOUT_URL = 'https://mail.google.com/mail/u/0/popout
 export const GMAIL_ATOM_FEED_URL = 'https://mail.google.com/mail/feed/atom';
 export const GMAIL_HELP_URL = 'https://support.google.com/mail';
 
-export const DEFAULT_PARTITION = 'persist:magimail_personal';
-
 export const IPC_CHANNELS = {
   GET_APP_VERSION: 'magimail:get-app-version',
   SWITCH_ACCOUNT: 'magimail:switch-account',

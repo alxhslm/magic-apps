@@ -186,12 +186,8 @@ public struct MagimailAccountQuery: EntityQuery, EnumerableEntityQuery {
             }
         }
 
-        logger.info("loadAccounts: accounts.json not found, falling back to default Personal account")
-        return [
-            // The colour `DEFAULT_ACCOUNTS` gives this account, so the fallback row looks
-            // like the real one rather than like a different kind of thing.
-            MagimailAccountEntity(id: "account_personal", name: "Personal", colorHex: "#a855f7"),
-        ]
+        logger.info("loadAccounts: no accounts found")
+        return []
     }
 
     public func entities(for identifiers: [String]) async throws -> [MagimailAccountEntity] {

@@ -94,7 +94,7 @@ reserves the difference. The width rule is in
 | `accounts`                                                            | `accounts`: id, name, colour, unread count, `needsAuth`.      |
 | `calendars`                                                           | `explicitCalendars`, the list the filter menu is built from.  |
 | `events`                                                              | `events`, kept within the 1900–2100 span and sorted by start. |
-| `activeAccountId`                                                     | `selectedAccountId`, falling back to the first account.       |
+| `activeAccountId`                                                     | `selectedAccountId`, cleared when it names no account.        |
 | `hiddenCalendars`                                                     | `disabledCalendars`, the persisted filter.                    |
 | `hiddenCalendarsRevision`                                             | The version of the filter this push carries.                  |
 | `isCalendarCollapsed`, `isOffline`, `isRestricted`, `lastSyncedAt`    | The matching flags and the banner's age.                      |

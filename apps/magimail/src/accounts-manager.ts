@@ -691,7 +691,8 @@ export class AccountsManager {
       const remembered = this.accounts.find((a) => a.id === rememberedId);
       if (remembered) return { id: remembered.id, source: 'last active' };
       // The saved last active account is no longer configured; sweep it from settings.
-      this.settingsStore.saveSetting('lastActiveAccountId', this.accounts[0]?.id ?? '');
+      log.warn(`Last active account ${rememberedId} is not configured; clearing it`);
+      this.settingsStore.saveSetting('lastActiveAccountId', '');
     }
 
     return { id: this.accounts[0]?.id ?? '', source: 'first account' };
@@ -3013,7 +3014,8 @@ export class AccountsManager {
     void ses.clearCache().catch(() => {});
 
     if (this.activeAccountId === accountId) {
-      this.switchAccount(this.accounts[0].id);
+      const next = this.accounts[0];
+      if (next) this.switchAccount(next.id);
       this.settingsStore.saveSetting('lastActiveAccountId', this.activeAccountId);
     } else if (this.settingsStore.loadSettings().lastActiveAccountId === accountId) {
       this.settingsStore.saveSetting('lastActiveAccountId', this.activeAccountId);

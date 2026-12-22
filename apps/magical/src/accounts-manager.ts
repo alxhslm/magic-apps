@@ -1451,7 +1451,8 @@ export class AccountsManager {
       const remembered = this.accounts.find((a) => a.id === rememberedId);
       if (remembered) return { id: remembered.id, source: 'last active' };
       // The saved last active account is no longer configured; sweep it from settings.
-      saveSetting('lastActiveAccountId', this.accounts[0]?.id ?? '');
+      log.warn(`Last active account ${rememberedId} is not configured; clearing it`);
+      saveSetting('lastActiveAccountId', '');
     }
 
     return { id: this.accounts[0]?.id ?? '', source: 'first account' };

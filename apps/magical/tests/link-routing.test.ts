@@ -27,6 +27,24 @@ vi.mock('../src/account-picker.js', () => ({
 
 // A route that opens a window reaches the native surfaces, which are a dylib a unit test has
 // no way to load.
+// Two accounts, so an event link naming none reaches the picker the cancelled-prompt case is
+// about. Without a configured account there is nothing to open and the route does not claim it.
+vi.mock('../src/accounts.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/accounts.js')>();
+  return {
+    ...actual,
+    loadAccounts: () => [
+      { id: 'account_work', name: 'Work', partition: 'persist:magical_work', color: '#3b82f6' },
+      {
+        id: 'account_personal',
+        name: 'Personal',
+        partition: 'persist:magical_personal',
+        color: '#a855f7',
+      },
+    ],
+  };
+});
+
 vi.mock('../src/native-addon.js', async () => {
   const { makeAddonStub } = await import('./native-stubs.js');
   return makeAddonStub();

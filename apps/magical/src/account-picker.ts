@@ -58,7 +58,7 @@ export async function chooseEventAccount(
 ): Promise<CalendarAccount | null> {
   const accounts = accountsManager.getAccounts();
   const activeAccountId = accountsManager.getActiveAccountId();
-  const active = accounts.find((a) => a.id === activeAccountId) ?? accounts[0] ?? null;
+  const active = accounts.find((a) => a.id === activeAccountId) ?? null;
 
   if (accounts.length <= 1) return active;
   if (!forceAsk) {

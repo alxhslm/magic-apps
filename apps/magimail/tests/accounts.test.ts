@@ -4,7 +4,6 @@ import path from 'node:path';
 import { app } from 'electron';
 import { loadAccounts, saveAccounts, createNewAccount } from '../src/account-store.js';
 import { appGroupContainerPath } from '../src/native-widgets.js';
-import { DEFAULT_ACCOUNTS } from '@magic-apps/core';
 
 vi.mock('electron', async () => {
   const { makeElectronStub } = await import('./native-stubs.js');
@@ -72,18 +71,28 @@ describe('loadAccounts', () => {
     expect(loadAccounts()).toEqual(ACCOUNTS);
   });
 
-  it('falls back to the defaults when there is no file anywhere', () => {
+  it('reports no accounts when there is no file anywhere', () => {
     vi.mocked(appGroupContainerPath).mockReturnValue(null);
 
-    expect(loadAccounts()).toEqual(DEFAULT_ACCOUNTS);
+    expect(loadAccounts()).toEqual([]);
   });
 
-  it('falls back to the defaults when the file is unreadable', () => {
+  it('reports no accounts when the file is unreadable', () => {
     vi.mocked(appGroupContainerPath).mockReturnValue(null);
     fs.mkdirSync(LEGACY_DIR, { recursive: true });
     fs.writeFileSync(path.join(LEGACY_DIR, 'accounts.json'), 'not json');
 
-    expect(loadAccounts()).toEqual(DEFAULT_ACCOUNTS);
+    expect(loadAccounts()).toEqual([]);
+  });
+
+  it('drops an entry that has no account id instead of keeping a nameless account', () => {
+    vi.mocked(appGroupContainerPath).mockReturnValue(null);
+    writeAccounts(LEGACY_DIR, [
+      { name: 'Work', partition: 'persist:magimail_work', color: '#3b82f6', unreadCount: 0 },
+      ACCOUNTS[0],
+    ]);
+
+    expect(loadAccounts().map((a) => a.id)).toEqual([ACCOUNTS[0].id]);
   });
 
   it('prefers the App Group file over the legacy one', () => {

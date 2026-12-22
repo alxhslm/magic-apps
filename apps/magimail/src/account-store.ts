@@ -1,7 +1,7 @@
 import { app } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-import { type AccountConfig, DEFAULT_ACCOUNTS, newAccountId } from '@magic-apps/core';
+import { type AccountConfig, newAccountId } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
 import { appGroupContainerPath } from './native-widgets.js';
 
@@ -30,19 +30,37 @@ function legacyAccountsPath(): string {
   return path.join(userData, ACCOUNTS_FILENAME);
 }
 
-/** Parses one accounts file, or null when it is absent, empty or unreadable. */
+/** The first required field an entry is missing or has wrong, or null when it is usable. */
+function accountProblem(entry: unknown): string | null {
+  if (!entry || typeof entry !== 'object') return 'not an object';
+  const candidate = entry as Record<string, unknown>;
+  for (const field of ['id', 'name', 'partition', 'color'] as const) {
+    if (typeof candidate[field] !== 'string' || candidate[field] === '') return `no ${field}`;
+  }
+  return null;
+}
+
+/** Parses one accounts file, or null when it is absent or unreadable. */
 function readAccountsFile(filePath: string): AccountConfig[] | null {
   try {
-    if (fs.existsSync(filePath)) {
-      const data = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-      if (Array.isArray(data) && data.length > 0) {
-        return data;
-      }
+    if (!fs.existsSync(filePath)) return null;
+    const data = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    if (!Array.isArray(data)) {
+      log.warn('accounts.json is not a list; ignoring it');
+      return null;
     }
+    const accounts: AccountConfig[] = [];
+    data.forEach((entry, index) => {
+      const problem = accountProblem(entry);
+      if (problem) {
+        log.warn(`Ignoring accounts.json entry ${index}: ${problem}`);
+        return;
+      }
+      accounts.push(entry as AccountConfig);
+    });
+    return accounts.length > 0 ? accounts : null;
   } catch (err) {
-    // The user's configured accounts are then replaced by a single one called
-    // "Personal", which is indistinguishable from a fresh install.
-    log.error('accounts.json could not be read; falling back to the defaults:', err);
+    log.error('accounts.json could not be read:', err);
   }
   return null;
 }
@@ -74,7 +92,7 @@ export function loadAccounts(): AccountConfig[] {
     const fromLegacy = readAccountsFile(legacyAccountsPath());
     if (fromLegacy) return fromLegacy;
   }
-  return [...DEFAULT_ACCOUNTS];
+  return [];
 }
 
 /**

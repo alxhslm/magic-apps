@@ -2103,8 +2103,7 @@ export class CalendarService {
     // Before the lookup: the accounts come from the window this may build.
     this.ensureWindowForLink?.(target.accountId);
 
-    const active =
-      this.getAccounts().find((a) => a.id === this.activeAccountId) ?? this.getAccounts()[0];
+    const active = this.getAccounts().find((a) => a.id === this.activeAccountId);
     // An `eid` names the calendar's owner, so a link carrying no account still belongs to
     // one, and a `ctok` picks between accounts that hold it. Without either a
     // `googlecalendar://` link lands on whichever account is active.

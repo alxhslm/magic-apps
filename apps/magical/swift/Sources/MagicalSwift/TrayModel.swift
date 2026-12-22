@@ -468,7 +468,9 @@ public final class TrayModel: ObservableObject {
             }
         }
         if let rawCalendars = params["calendars"] as? [[String: Any]] {
-            let parsed = rawCalendars.map { TrayCalendarItem(from: $0) }
+            // A calendar names the account it belongs to, so one without an account is dropped
+            // rather than drawn against nobody.
+            let parsed = rawCalendars.map { TrayCalendarItem(from: $0) }.filter { !$0.accountId.isEmpty }
             if parsed != explicitCalendars {
                 explicitCalendars = parsed
             }
@@ -529,6 +531,7 @@ public final class TrayModel: ObservableObject {
             let maxDate = Date(timeIntervalSince1970: 4_102_444_800) // 2100-01-01
             let parsed = rawEvents
                 .map { TrayEvent(from: $0) }
+                .filter { !$0.accountId.isEmpty }
                 .filter { $0.startTime >= minDate && $0.startTime <= maxDate }
                 .sorted { $0.startTime < $1.startTime }
             if parsed != events {
@@ -540,7 +543,7 @@ public final class TrayModel: ObservableObject {
                 selectedAccountId = activeAcc
             }
         } else if selectedAccountId == nil || !accounts.contains(where: { $0.id == selectedAccountId }) {
-            selectedAccountId = accounts.first?.id
+            selectedAccountId = nil
         }
         if let collapsed = params["isCalendarCollapsed"] as? Bool, collapsed != isCalendarCollapsed {
             isCalendarCollapsed = collapsed

@@ -3,8 +3,7 @@
 ## Multi-partition session sandboxing
 
 Every account runs in its own Chromium session partition. `account-store.ts` names partitions
-`persist:magimail_<accountId>`; the default account uses `persist:magimail_personal`
-(`DEFAULT_PARTITION` in `apps/magimail/src/constants.ts`). A new account's id comes from
+`persist:magimail_<accountId>`, fixed when the account is created. A new account's id comes from
 `newAccountId()` in `packages/core`, shared by both apps: `account_` plus a random uuid, so it is
 unique across the two apps without coordination and carries neither the created time nor the order.
 Accounts already on disk keep the id they were saved with.

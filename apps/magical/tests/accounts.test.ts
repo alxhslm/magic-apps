@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vites
 import fs from 'node:fs';
 import path from 'node:path';
 import { appGroupContainerPath } from '../src/native-widgets.js';
+import type { CalendarAccount } from '../src/accounts.js';
 
 // A per-run root, so two overlapping runs or a stray leftover can never collide.
 const TEST_ROOT = vi.hoisted(() => `/tmp/magical-accounts-test-${process.pid}-${Date.now()}`);
@@ -25,14 +26,8 @@ vi.mock('../src/native-widgets.js', async () => {
   return makeWidgetsStub({ appGroupContainerPath: vi.fn() });
 });
 
-const {
-  ACCOUNT_COLORS,
-  DEFAULT_ACCOUNTS,
-  loadAccounts,
-  saveAccounts,
-  nextAccountColor,
-  createAccount,
-} = await import('../src/accounts.js');
+const { ACCOUNT_COLORS, loadAccounts, saveAccounts, nextAccountColor, createAccount } =
+  await import('../src/accounts.js');
 
 /** The legacy accounts file, and the group container `loadAccounts` migrates into. */
 const legacyFile = () => path.join(LEGACY_DIR, 'accounts.json');
@@ -43,20 +38,29 @@ function writeAccounts(dir: string, accounts: unknown[]): void {
   fs.writeFileSync(path.join(dir, 'accounts.json'), JSON.stringify(accounts));
 }
 
+const SEED_ACCOUNTS: CalendarAccount[] = [
+  {
+    id: 'account_personal',
+    name: 'Personal',
+    partition: 'persist:magical_personal',
+    color: ACCOUNT_COLORS[0],
+  },
+];
+
 describe('accounts', () => {
   it('partitions every account under its own magical prefix', () => {
     // Sharing a partition with Magimail would put two apps on one Chromium
     // profile directory and collide on its SQLite locks.
-    for (const account of DEFAULT_ACCOUNTS) {
+    for (const account of SEED_ACCOUNTS) {
       expect(account.partition.startsWith('persist:magical_')).toBe(true);
     }
-    const created = createAccount('Work', DEFAULT_ACCOUNTS);
+    const created = createAccount('Work', SEED_ACCOUNTS);
     expect(created.partition.startsWith('persist:magical_')).toBe(true);
     expect(created.partition).toContain(created.id);
   });
 
   it('gives each new account the next unused colour', () => {
-    const accounts = [...DEFAULT_ACCOUNTS];
+    const accounts = [...SEED_ACCOUNTS];
     accounts.push(createAccount('Work', accounts));
     accounts.push(createAccount('Side', accounts));
     expect(accounts.map((a) => a.color)).toEqual([
@@ -86,7 +90,7 @@ describe('accounts', () => {
   });
 
   it('never reuses an id within a run', () => {
-    const ids = new Set(Array.from({ length: 50 }, () => createAccount('x', DEFAULT_ACCOUNTS).id));
+    const ids = new Set(Array.from({ length: 50 }, () => createAccount('x', SEED_ACCOUNTS).id));
     expect(ids.size).toBe(50);
   });
 });
@@ -118,15 +122,25 @@ describe('loadAccounts', () => {
     expect(accounts[0].partition).toBe('persist:magical_acc');
   });
 
-  it('falls back to the defaults when the accounts file is unreadable', () => {
+  it('reports no accounts when the accounts file is unreadable', () => {
     fs.mkdirSync(LEGACY_DIR, { recursive: true });
     fs.writeFileSync(legacyFile(), 'not json');
 
-    expect(loadAccounts()).toEqual(DEFAULT_ACCOUNTS);
+    expect(loadAccounts()).toEqual([]);
   });
 
-  it('falls back to the defaults when no accounts file exists', () => {
-    expect(loadAccounts()).toEqual(DEFAULT_ACCOUNTS);
+  it('reports no accounts when no accounts file exists', () => {
+    expect(loadAccounts()).toEqual([]);
+  });
+
+  it('drops an entry that has no account id instead of keeping a nameless account', () => {
+    writeAccounts(LEGACY_DIR, [
+      { name: 'Work', partition: 'persist:magical_work', color: '#3b82f6' },
+      { id: 'acc', name: 'Home', partition: 'persist:magical_home', color: '#3b82f6' },
+    ]);
+
+    const accounts = loadAccounts();
+    expect(accounts.map((a) => a.id)).toEqual(['acc']);
   });
 
   it('prefers the App Group file over the legacy one when both exist', () => {
