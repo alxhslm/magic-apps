@@ -1029,9 +1029,7 @@ export class AccountsManager {
         this.clearBannerTimer();
         this.hideCategoryBanner();
       }
-      if (!url.startsWith('data:')) {
-        this.chrome.clearFailedUrl(account.id);
-      }
+      this.chrome.clearFailedUrl(account.id, url);
       if (url.startsWith('https://mail.google.com/mail/') && !this.signInDetected.has(account.id)) {
         this.signInDetected.add(account.id);
         this.setAccountAuthRequired(account.id, false);

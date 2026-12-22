@@ -76,6 +76,7 @@ The app-specific parts arrive through `AccountChromeSpec`, as with the pool:
 | `signedInUrlPrefix`      | The prefix of the URL that is the signed-in page able to name the account.   |
 | `injectSubframeCss`      | Injects the app's stylesheet into one subframe.                              |
 | `onEmailCaptured`        | Called after a learned address is saved, so the app refreshes its own views. |
+| `log`                    | The app's logger, so the chrome's lines keep that app's scope.               |
 
 The chrome depends on two interfaces in `packages/core/src/stores.ts` rather than on store modules: `SettingsStore`, which reads settings and writes `lastActiveAccountId`, and `AccountStore`, which lists the app's accounts and saves them back. The interfaces declare only the members the chrome uses; each app keeps its own settings schema, account record, storage paths and migration rules. The account file is the one both apps already share, `accounts.json` in the App Group container.
 

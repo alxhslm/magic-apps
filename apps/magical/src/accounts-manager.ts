@@ -508,10 +508,9 @@ export class AccountsManager {
         url.startsWith('data:') ? 'the offline page' : redactUrl(url),
       );
       this.injectCss(view);
-      // The offline page is itself a `data:` navigation, so it must not clear the URL it
-      // exists to retry.
+      this.chrome.clearFailedUrl(account.id, url);
+      // The offline page has no calendar route to read the view mode from.
       if (!url.startsWith('data:')) {
-        this.chrome.clearFailedUrl(account.id);
         this.updateViewMode(account.id, url);
       }
       if (account.id === this.activeAccountId) this.onHistoryChanged?.();

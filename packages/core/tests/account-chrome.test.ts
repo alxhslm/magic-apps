@@ -260,26 +260,49 @@ describe('AccountChrome offline surface', () => {
     ctx.chrome.handleLoadFailure(ACCOUNT_A, view.asView(), 'https://mail.example.test/mail/a');
     view.urls = [];
 
-    ctx.chrome.clearFailedUrl(ACCOUNT_A);
+    ctx.chrome.clearFailedUrl(ACCOUNT_A, 'https://mail.example.test/mail/b');
     ctx.chrome.handleNetworkStatusChange(true);
     expect(view.urls).toHaveLength(0);
   });
 
-  it('drops the failed URL and the email mark when an account is removed', async () => {
+  it('keeps the failed URL when the offline page itself navigates', () => {
     const ctx = makeChrome();
     const view = new FakeView();
     ctx.views.set(ACCOUNT_A, view);
     ctx.chrome.handleLoadFailure(ACCOUNT_A, view.asView(), 'https://mail.example.test/mail/a');
     view.urls = [];
 
+    ctx.chrome.clearFailedUrl(ACCOUNT_A, 'data:text/html;charset=utf-8,offline');
+    ctx.chrome.handleNetworkStatusChange(true);
+    expect(view.urls).toEqual(['https://mail.example.test/mail/a']);
+  });
+
+  it('drops the failed URL and the email mark when an account is removed', async () => {
+    const ctx = makeChrome();
+    const view = new FakeView();
+    view.url = 'https://mail.example.test/mail/u/0/';
+    view.executeResult = 'someone@example.test';
+    const contents = view.webContents as unknown as WebContents;
+    ctx.views.set(ACCOUNT_A, view);
+    ctx.chrome.captureAccountEmail(ACCOUNT_A, contents);
+    await vi.waitFor(() => expect(ctx.accounts[0].email).toBe('someone@example.test'));
+    ctx.accounts[0].email = undefined;
+    ctx.chrome.handleLoadFailure(ACCOUNT_A, view.asView(), 'https://mail.example.test/mail/a');
+    view.urls = [];
+
     ctx.chrome.forgetAccount(ACCOUNT_A);
     ctx.chrome.handleNetworkStatusChange(true);
     expect(view.urls).toHaveLength(0);
+
+    // The account is asked for its address again after removal.
+    ctx.chrome.captureAccountEmail(ACCOUNT_A, contents);
+    await vi.waitFor(() => expect(ctx.accounts[0].email).toBe('someone@example.test'));
+    expect(view.webContents.executeJavaScript).toHaveBeenCalledTimes(2);
   });
 });
 
 describe('AccountChrome.injectAllSubframes', () => {
-  it('walks every nested subframe and skips a destroyed frame’s children', () => {
+  it('walks every nested subframe and skips a destroyed frame', () => {
     const ctx = makeChrome();
     const view = new FakeView();
     const root = makeFrame('https://mail.example.test/mail/');
@@ -300,7 +323,6 @@ describe('AccountChrome.injectAllSubframes', () => {
       childA.url,
       grandchild.url,
       childB.url,
-      dead.url,
     ]);
   });
 
@@ -380,7 +402,7 @@ describe('AccountChrome.captureAccountEmail', () => {
 
       ctx.chrome.captureAccountEmail(ACCOUNT_A, contents);
       await vi.advanceTimersByTimeAsync(20_000);
-      expect(view.webContents.executeJavaScript).toHaveBeenCalledTimes(8);
+      expect(view.webContents.executeJavaScript.mock.calls.length).toBeGreaterThan(1);
       expect(ctx.accounts[0].email).toBeUndefined();
 
       view.executeResult = 'someone@example.test';

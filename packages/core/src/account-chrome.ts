@@ -97,7 +97,8 @@ export class AccountChrome<T extends { id: string; email?: string }> {
   /** Whether the window the pool attaches to is gone, taking its contentView with it. */
   windowIsGone(): boolean {
     const mainWindow = this.spec.window();
-    if (typeof mainWindow?.isDestroyed !== 'function') return false;
+    if (!mainWindow) return true;
+    if (typeof mainWindow.isDestroyed !== 'function') return false;
     return mainWindow.isDestroyed();
   }
 
@@ -158,8 +159,14 @@ export class AccountChrome<T extends { id: string; email?: string }> {
       .catch(() => {});
   }
 
-  /** Forgets a failed URL once the page has navigated somewhere that loaded. */
-  clearFailedUrl(accountId: string): void {
+  /**
+   * Forgets a failed URL once the page has navigated somewhere that loaded.
+   *
+   * A `data:` navigation is the offline page itself, so it must not clear the URL it
+   * exists to retry.
+   */
+  clearFailedUrl(accountId: string, url: string): void {
+    if (url.startsWith('data:')) return;
     this.failedOfflineUrls.delete(accountId);
   }
 
@@ -198,8 +205,9 @@ export class AccountChrome<T extends { id: string; email?: string }> {
     const root = view.webContents.mainFrame;
     if (!root) return;
     const walk = (frame: WebFrameMain): void => {
-      if (!frame || frame.isDestroyed()) return;
+      if (frame.isDestroyed()) return;
       for (const child of frame.frames) {
+        if (child.isDestroyed()) continue;
         void this.spec.injectSubframeCss(child).catch(() => {});
         walk(child);
       }
