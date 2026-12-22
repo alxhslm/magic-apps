@@ -143,7 +143,7 @@ The Share extension draws no interface of its own, so it carries only
 `CFBundleDisplayName` stays English: the Focus UI attributes a filter to the app and shows the
 intent's `title`, not the extension bundle's name, so `Magimail Focus Filters` is never drawn.
 
-Everything core builds that a user reads — the diagnostics dialog (`diagnostics.ts`), the pre-release expiry alert (`prerelease-build-expiry.ts`), the offline page (`offline-page.ts`) and the Find in Page bar (`find-in-page.ts`) — takes the app's `uiString` rather than holding wording of its own, because core owns the layout and no app's data. Core exports the keys it needs (`DIAGNOSTICS_DIALOG_KEYS`, `PRERELEASE_EXPIRY_KEYS`, `OFFLINE_PAGE_KEYS`, `FIND_IN_PAGE_KEYS`) and each app's `ui-strings` test asserts they exist.
+Everything core builds that a user reads — the diagnostics dialog (`diagnostics.ts`), the pre-release expiry alert (`prerelease-build-expiry.ts`), the offline page (`offline-page.ts`) and the Find in Page bar (`find-in-page.ts`) — takes the app's strings rather than holding wording of its own, because core owns the layout and no app's data. The Find in Page bar takes `uiStringTemplate` because its view fills in the match counter's `{current}` and `{total}` placeholders itself. Core exports the keys it needs (`DIAGNOSTICS_DIALOG_KEYS`, `PRERELEASE_EXPIRY_KEYS`, `OFFLINE_PAGE_KEYS`, `FIND_IN_PAGE_KEYS`) and each app's `ui-strings` test asserts they exist.
 
 The native toolbar's item labels are the exception among the native surfaces. Its addon is a dylib
 loaded into Electron rather than a bundle, so it has no resource bundle of its own, and `swift build`

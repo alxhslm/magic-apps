@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { FindInPageController, getFindInPageHtml } from '../src/find-in-page.js';
-import type { UiTranslator } from '../src/ui-strings.js';
+import { createUiStringTemplate, type UiTemplateReader } from '../src/ui-strings.js';
 
 /** Returns the key, so a test can see which catalogue entries the view asks for. */
-const t: UiTranslator = (key) => key;
+const t: UiTemplateReader = (key) => key;
 
 type TestListener = (...args: unknown[]) => void;
 
@@ -61,6 +61,21 @@ describe('FindInPageController', () => {
     expect(html).toContain('title="find.next"');
     expect(html).toContain('title="find.close"');
     expect(html).toContain('"find.counter"');
+  });
+
+  it('keeps the counter placeholders for the view to fill', () => {
+    const template = createUiStringTemplate({
+      version: 1,
+      strings: {
+        'find.placeholder': { en: 'Find in page' },
+        'find.previous': { en: 'Previous match' },
+        'find.next': { en: 'Next match' },
+        'find.close': { en: 'Close find bar' },
+        'find.counter': { en: '{current} of {total}' },
+      },
+    });
+    const html = getFindInPageHtml(template);
+    expect(html).toContain('"{current} of {total}"');
   });
 
   it('is initially hidden', () => {
@@ -283,6 +298,23 @@ describe('FindInPageController', () => {
     );
     expect(escapePreventDefault).toHaveBeenCalled();
     expect(controller.isVisible()).toBe(false);
+  });
+
+  it('ignores the destroyed window when destroying after close', () => {
+    controller.show();
+    const view = constructedViews()[0];
+    (
+      mockWindow as unknown as { isDestroyed: ReturnType<typeof vi.fn> }
+    ).isDestroyed.mockReturnValue(true);
+    Object.defineProperty(mockWindow, 'contentView', {
+      configurable: true,
+      get() {
+        throw new Error('Object has been destroyed');
+      },
+    });
+
+    expect(() => controller.destroy()).not.toThrow();
+    expect(view.webContents.close).toHaveBeenCalled();
   });
 
   it('destroys all resources on destroy()', () => {
