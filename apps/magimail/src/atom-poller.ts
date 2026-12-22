@@ -772,11 +772,9 @@ export class AtomFeedPoller {
         status: 'ok',
       });
 
-      // Released before the tail, not by the `finally` after it. Classification
-      // must not leave the poller looking busy: `pollNow` drops a call that
-      // arrives while one is in flight, so a hint landing here — and marking a
-      // message unread produces one — would be discarded outright and the badge
-      // left waiting for the next scheduled tick.
+      // Released before the tail: `pollNow` refuses a call while a poll is in
+      // flight, and marking a message unread during classification produces a hint
+      // that would otherwise wait out another hint delay.
       this.cadence.endPoll();
       await this.classifyRemainder(ses, entries, subFeeds);
       this.latestEntries = entries;

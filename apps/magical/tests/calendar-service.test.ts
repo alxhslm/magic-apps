@@ -2827,11 +2827,19 @@ describe('requestImmediatePoll', () => {
     service.pollNow();
     expect(polledRanges).toHaveLength(1);
     service.requestImmediatePoll();
+
+    // The hint comes due while the first poll is still waiting, so it waits out
+    // another delay rather than polling alongside it.
+    await vi.advanceTimersByTimeAsync(POLL_HINT_DELAY_MS);
+    expect(polledRanges).toHaveLength(1);
+
     release();
     await vi.advanceTimersByTimeAsync(0);
-    await vi.advanceTimersByTimeAsync(POLL_HINT_DELAY_MS);
+    expect(polledRanges).toHaveLength(1);
 
-    expect(polledRanges.length).toBeGreaterThanOrEqual(2);
+    await vi.advanceTimersByTimeAsync(POLL_HINT_DELAY_MS);
+    expect(polledRanges).toHaveLength(2);
+
     vi.useRealTimers();
     service.stop();
   });

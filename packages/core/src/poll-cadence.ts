@@ -183,9 +183,12 @@ export class PollCadence {
    * Releases the in-flight slot and records whether the round read anything.
    *
    * A failed round advances the backoff and a successful one resets it. The caller
-   * decides what counts as failure; a cadence without a backoff cap ignores it.
+   * decides what counts as failure; a cadence without a backoff cap ignores it. A
+   * call with no poll in flight does nothing, so an app may release early and again
+   * in its `finally`.
    */
   public endPoll(succeeded = true): void {
+    if (!this.isPolling) return;
     this.isPolling = false;
     if (this.backoffCapMs === undefined) return;
     this.consecutiveFailures = succeeded ? 0 : this.consecutiveFailures + 1;

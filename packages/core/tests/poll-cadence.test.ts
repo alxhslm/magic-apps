@@ -136,6 +136,31 @@ describe('PollCadence', () => {
     expect(cadence.effectiveIntervalMs()).toBe(60_000);
   });
 
+  it('stops doubling after eight failed rounds', () => {
+    const { cadence } = makeCadence({ acIntervalMs: 1000, backoffCapMs: 10_000_000 });
+
+    for (let round = 0; round < 12; round++) {
+      cadence.beginPoll();
+      cadence.endPoll(false);
+    }
+    expect(cadence.effectiveIntervalMs()).toBe(1000 * 2 ** 8);
+  });
+
+  it('ignores an end without a poll in flight', () => {
+    const { cadence } = makeCadence({ backoffCapMs: 300_000 });
+
+    cadence.beginPoll();
+    cadence.endPoll(false);
+    expect(cadence.effectiveIntervalMs()).toBe(120_000);
+
+    // Releasing early and again in a `finally` must not count the failure twice.
+    cadence.endPoll(false);
+    expect(cadence.effectiveIntervalMs()).toBe(120_000);
+
+    cadence.endPoll(true);
+    expect(cadence.effectiveIntervalMs()).toBe(120_000);
+  });
+
   it('stops polling while suspended and arms again after resume', () => {
     const { cadence, clock, poll } = makeCadence();
 
@@ -219,6 +244,16 @@ describe('PollCadence', () => {
 
     cadence.suspend();
     cadence.requestHint();
+    clock.advance(POLL_HINT_DELAY_MS * 10);
+    expect(poll).not.toHaveBeenCalled();
+  });
+
+  it('cancels a queued hint on suspend', () => {
+    const { cadence, clock, poll } = makeCadence();
+
+    cadence.requestHint();
+    cadence.suspend();
+    cadence.resume();
     clock.advance(POLL_HINT_DELAY_MS * 10);
     expect(poll).not.toHaveBeenCalled();
   });

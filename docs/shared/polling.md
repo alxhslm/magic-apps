@@ -20,7 +20,7 @@ A change to one of those lands in both apps at once.
 - **Suspension.** `suspend` cancels both timers and makes `scheduleNext` a no-op; `resume` clears the
   state and the app polls or schedules the next round.
 - **In-flight guard.** `beginPoll` claims the slot and returns false while a round is running;
-  `endPoll` releases it. An app may release early before tail work so a hint is not lost.
+  `endPoll` releases it. An app may release early before tail work so a hint is not delayed by it.
 - **Clock.** Time and timers come from an injected `PollClock`, so
   `packages/core/tests/poll-cadence.test.ts` drives the cadence by hand instead of with fake globals.
 
