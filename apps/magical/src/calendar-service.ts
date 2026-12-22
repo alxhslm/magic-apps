@@ -11,7 +11,7 @@ import {
 } from '@magic-apps/core';
 import { prepareNotifications } from '@magic-apps/core/notifications';
 
-import { CalendarCache } from './calendar-cache.js';
+import { CalendarCache, type TimeRange } from './calendar-cache.js';
 import { CalendarPoller, classifyFailure, type SourceHealth } from './calendar-poller.js';
 import { TasksPoller } from './tasks-poller.js';
 import { EVENT_TYPE, type NormalizedCalendarEvent } from './calendar-decoder.js';
@@ -418,7 +418,10 @@ export class CalendarService {
     const persisted = this.loadState();
     this.notified = persisted.notified;
     this.arrivals = persisted.activeArrivals ?? [];
-    this.cache = new CalendarCache({ getAccounts: this.getAccounts });
+    this.cache = new CalendarCache({
+      getAccounts: this.getAccounts,
+      loadedTtlMs: POLL_INTERVAL_AC_MS,
+    });
     if (persisted.pruned) {
       this.persistState();
     }
@@ -992,27 +995,14 @@ export class CalendarService {
   }
 
   /**
-   * The parts of a requested range that lie outside the baseline window.
-   *
-   * The sidebar asks for 60 days either side of the date the user paged to, so most of a
-   * request is days the poll already reads. Reading the lot is several MiB to see one month
-   * nobody has fetched yet.
-   *
-   * The baseline is read here rather than remembered, because `window()` rolls with the
-   * calendar day. Clamping against a window computed an hour ago would leave the day it
-   * has since rolled onto unfetched.
-   *
-   * A range wider than the baseline needs a piece at each end, and those are returned and
-   * fetched separately rather than joined into one. Joining them would re-read the whole
-   * baseline in between, which is the expense this exists to avoid, and each read is
-   * authoritative over the range it covered: `foldIntoCache` must be told the two ends,
-   * not the span they sit at either end of.
+   * The parts of a requested range outside the baseline window, recomputed because
+   * `window()` rolls with the calendar day. A range wider than the baseline yields a
+   * piece at each end rather than one span that re-reads the baseline.
    */
-  private beyondBaseline(start: Date, end: Date): { start: Date; end: Date }[] {
+  private beyondBaseline(start: Date, end: Date): TimeRange[] {
     const baseline = this.window();
-    const pieces: { start: Date; end: Date }[] = [];
-    // A millisecond short of the baseline on each side, so a piece never overlaps a day
-    // the poll owns and cannot evict what the poll cached there.
+    const pieces: TimeRange[] = [];
+    // Stay a millisecond short of the baseline so a piece cannot evict the poll's cache.
     if (start < baseline.start) {
       pieces.push({ start, end: new Date(Math.min(end.getTime(), baseline.start.getTime() - 1)) });
     }
@@ -1022,30 +1012,12 @@ export class CalendarService {
     return pieces;
   }
 
-  /**
-   * What each account still has to read to answer a request, keyed by account.
-   *
-   * The baseline window is subtracted first, because the poll owns those days and keeps
-   * them current; what is left is then cut against the days the ledger says that account
-   * has already read. A range loaded for every account yields an empty map, which is how
-   * a second page to the same month issues no request at all.
-   *
-   * Per account rather than one shared set of ranges: one account that paged to a month
-   * must not be asked for it again because another has never read it, and a read is
-   * authoritative only over the range it covered, so the two cannot share a fetch.
-   */
-  private missingRangesFor(start: Date, end: Date): Map<string, { start: Date; end: Date }[]> {
+  /** The range pieces each account still has to read beyond the baseline. */
+  private missingRangesFor(start: Date, end: Date): Map<string, TimeRange[]> {
     return this.cache.missingRangesFor(this.pollers.keys(), this.beyondBaseline(start, end));
   }
 
-  /**
-   * Warns, once per meeting, when the merged agenda names one meeting twice.
-   *
-   * This is the choke point every poll and every paged range passes through, so it is the
-   * one place that sees the final list rather than one fetch of it. A warning names the
-   * account, the count and the start — never the event's title or id, which are the user's
-   * own data and must not reach a log that a bug report may carry off the machine.
-   */
+  /** Warns once per meeting when the merged agenda names it twice, without title or id. */
   private reportDuplicateMeetings(accountId: string, events: NormalizedCalendarEvent[]): void {
     for (const { key, events: group } of findDuplicateMeetings(events)) {
       const reportKey = `${accountId}\u0000${key}`;

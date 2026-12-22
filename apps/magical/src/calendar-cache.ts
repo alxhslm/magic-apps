@@ -22,54 +22,17 @@ import type { CalendarAccount } from './accounts.js';
 
 const log = createLogger('CalendarCache');
 
-/**
- * How long a completion the user has just asked for outlives a sync that disagrees.
- *
- * Long enough for Google Tasks to record a change driven through Calendar's UI, short
- * enough that a completion made in the browser and retracted there still settles within
- * one poll.
- */
+/** How long a local completion survives a sync that has not caught up yet. */
 const COMPLETION_GRACE_MS = 30 * 1000;
 
-/**
- * How long a ledger entry counts as loaded.
- *
- * Only days outside the baseline window reach the ledger at all — the service subtracts
- * the window the poll owns first — so this is the life of a paged day. Without it, a
- * month the user paged to once was never read again for the rest of the launch, and a
- * meeting cancelled on the server after that first read stayed on screen every time they
- * paged back to it. A day read more recently than this is served from the cache; an
- * older one is fetched again.
- *
- * Set to the mains poll interval: the baseline is refreshed that often, so a paged day is
- * held to the same standard as a day inside the window.
- */
-const LOADED_TTL_MS = 5 * 60 * 1000;
+/** Default ledger-entry life when the caller does not tie it to a poll interval. */
+const DEFAULT_LOADED_TTL_MS = 5 * 60 * 1000;
 
-/**
- * How much of the event cache is written to disk, either side of now.
- *
- * Far less than the poll window, which runs 90 days back and a year ahead. What the cache
- * has to survive a restart for is the day in front of the user: the alerts that fire from
- * it, and an agenda that opens on today rather than on nothing. A year of events would be
- * megabytes written every poll to answer a month nobody is looking at.
- *
- * Paging beyond it while offline shows nothing, which the banner already accounts for.
- */
+/** How far either side of now the event cache is written to disk. */
 const CACHED_DAYS_PAST = 7;
 const CACHED_DAYS_AHEAD = 60;
 
-/**
- * How long a calendar day stays loaded after the last fetch that read it.
- *
- * The cache can only drop a day once it knows the day was read, and it knows
- * that because every fetch records the days it covered. A day inside the poll
- * window is re-recorded on every poll, so it never ages; a day fetched by
- * paging, or one the window has since rolled past, ages from the last time it
- * was read and is dropped after this long. Paging back to a dropped day
- * re-fetches it, which is what already happens for a day this session has not
- * loaded.
- */
+/** How long a loaded day keeps its cached events after the last fetch that read it. */
 const LOADED_RETENTION_DAYS = 90;
 
 /** One day, in the same units `loadedDays` keys on. */
@@ -78,13 +41,7 @@ const MS_PER_DAY = 86_400_000;
 /** How long a task with a time of day is drawn for, the way Google draws one. */
 const TASK_DURATION_MS = 60 * 60 * 1000;
 
-/**
- * One event, as it survives a restart.
- *
- * Dates go over as epoch milliseconds because `JSON.parse` gives strings back, and an
- * event whose `startTime` is a string alerts at `NaN`. Everything else round-trips as
- * itself.
- */
+/** One event as it survives a restart; dates are epoch milliseconds. */
 type PersistedEvent = Omit<
   NormalizedCalendarEvent,
   'created' | 'updated' | 'startTime' | 'endTime' | 'completedAt'
@@ -101,17 +58,10 @@ interface PersistedEventCache {
   events: Record<string, PersistedEvent[]>;
 }
 
-/**
- * One calendar day a fetch has read, and how much of it.
- *
- * The span matters because a paged request rarely starts and ends on midnight: a fetch
- * that covers only the first hour of a day must not let a later request skip the rest of
- * it. `at` is the last time any fetch touched the day, which is what the retention sweep
- * ages against.
- */
 interface LoadedDay {
+  /** Last time a fetch covered the day; the retention sweep ages against it. */
   at: number;
-  /** The part of the day covered, as epoch milliseconds, clamped to the day. */
+  /** The part of the day covered, as epoch milliseconds. */
   from: number;
   to: number;
 }
@@ -136,12 +86,10 @@ function occurrencesInRange(
     if (endTime < range.start || startTime > range.end) continue;
 
     events.push({
-      // The Tasks id of this occurrence, which Google gives each one of its own.
       id: occurrence.taskId,
       calendarIds: [TASKS_CALENDAR_ID],
       summary: occurrence.title,
-      // No Calendar event id exists for an occurrence, and so no `webUrl` to read one
-      // out of. The grid still draws a chip for it, under the Tasks id.
+      // No Calendar event id exists, so the chip is named by the Tasks id.
       webUrl: '',
       chipEid: `${TASK_CHIP_PREFIX}${occurrence.taskId}`,
       created: null,
@@ -153,10 +101,7 @@ function occurrencesInRange(
       attendees: [],
       eventType: EVENT_TYPE.TASK,
       myResponseStatus: 'notInvited',
-      // At the task's own time, which is what a one-off task carries from the calendar
-      // wire. The occurrence record says nothing about notifications, and the global
-      // lead would warn about a task some minutes before it is due, which is not what a
-      // due time means.
+      // At the task's own time, not before it.
       reminders: [0],
       fromTasksSync: true,
       isCompleted: occurrence.completed,
@@ -184,13 +129,10 @@ function unboundTasksInRange(
     if (endTime < range.start || startTime > range.end) continue;
 
     events.push({
-      // The Tasks id, which is the only handle on a task Google draws nowhere.
       id: task.taskId,
       calendarIds: [TASKS_CALENDAR_ID],
       summary: task.title,
-      // No Calendar event exists for it and so no `webUrl` to read an `eid` out of. The
-      // grid still draws a chip for it, under the Tasks id, which is what a link reaches
-      // it by and what the task write resolves through.
+      // No Calendar event exists, so the chip is named by the Tasks id.
       webUrl: '',
       chipEid: `${TASK_CHIP_PREFIX}${task.taskId}`,
       created: null,
@@ -202,8 +144,7 @@ function unboundTasksInRange(
       attendees: [],
       eventType: EVENT_TYPE.TASK,
       myResponseStatus: 'notInvited',
-      // At the task's own time, which is what a one-off task carries from the calendar
-      // wire. The occurrence path sends the same, and for the same reason.
+      // At the task's own time, not before it.
       reminders: [0],
       fromTasksSync: true,
       isCompleted: task.completed,
@@ -219,36 +160,25 @@ export interface CalendarCacheOptions {
   getAccounts: () => CalendarAccount[];
   /** Where `event-cache.json` lives. Defaults to Electron's userData directory. */
   cachePath?: () => string;
+  /** How long a loaded day is served before it is read again. */
+  loadedTtlMs?: number;
 }
 
-/**
- * Owns the event cache and the loaded-day ledger for every account.
- *
- * A fetched range is authoritative over the days it covers and nothing else. The ledger
- * records which part of each calendar day a fetch covered and when, so a paged day is
- * served only while its entry is younger than the poll interval, and the rest ages out.
- * The cache also settles task completion against Google Tasks and persists the events
- * near now across launches.
- */
+/** Owns each account's event cache, loaded-day ledger and task completion settle. */
 export class CalendarCache {
   private cachedEvents = new Map<string, NormalizedCalendarEvent[]>();
-  /**
-   * Which calendar days have been read, per account, as epoch-day -> the part of the
-   * day last covered and when. Absent for an account that has never been polled,
-   * which is why `pruneEventCache` leaves such a cache alone. See `markRangeLoaded`.
-   */
+  /** Loaded days per account, as epoch-day to coverage and last-read time. */
   private loadedDays = new Map<string, Map<number, LoadedDay>>();
-  /**
-   * Completions the user has just asked for, as `<accountId>:<eventId>` against the
-   * moment a sync may start overruling them.
-   */
+  /** Local completions to protect from a stale sync, keyed `<accountId>:<eventId>`. */
   private recentCompletions = new Map<string, number>();
   private readonly getAccounts: () => CalendarAccount[];
   private readonly cachePath: () => string;
+  private readonly loadedTtlMs: number;
 
   constructor(options: CalendarCacheOptions) {
     this.getAccounts = options.getAccounts;
     this.cachePath = options.cachePath ?? defaultEventCachePath;
+    this.loadedTtlMs = options.loadedTtlMs ?? DEFAULT_LOADED_TTL_MS;
     const loaded = this.loadEventCache();
     this.cachedEvents = loaded.cache;
     if (loaded.pruned) this.persistEventCache();
@@ -275,14 +205,7 @@ export class CalendarCache {
     );
   }
 
-  /**
-   * Writes a completion the user has just asked for straight into the cache, before
-   * Google has been asked about it.
-   *
-   * The menu bar has to redraw now, and the Tasks poller is the only thing that
-   * actually knows. So this holds only until the next sync that answers, which
-   * rewrites it either way.
-   */
+  /** Holds a local completion until the next sync that answers. */
   public applyLocalCompletion(
     accountId: string,
     event: NormalizedCalendarEvent,
@@ -293,18 +216,7 @@ export class CalendarCache {
     this.recentCompletions.set(`${accountId}:${event.id}`, Date.now() + COMPLETION_GRACE_MS);
   }
 
-  /**
-   * What each account still has to read to answer a request, keyed by account.
-   *
-   * The service subtracts the baseline window first, because the poll owns those days and
-   * keeps them current; what is left is then cut against the days the ledger says that
-   * account has already read. A range loaded for every account yields an empty map, which
-   * is how a second page to the same month issues no request at all.
-   *
-   * Per account rather than one shared set of ranges: one account that paged to a month
-   * must not be asked for it again because another has never read it, and a read is
-   * authoritative only over the range it covered, so the two cannot share a fetch.
-   */
+  /** The parts of the given ranges each account still has to read, keyed by account. */
   public missingRangesFor(
     accountIds: Iterable<string>,
     beyond: TimeRange[],
@@ -318,19 +230,10 @@ export class CalendarCache {
     return missing;
   }
 
-  /**
-   * Cuts the days an account has already loaded out of one range, returning the gaps.
-   *
-   * A day is only subtracted as far as it was actually read, so a fetch that stopped an
-   * hour into a day leaves the rest of it to be asked for again. A run of uncovered time
-   * keeps the requested boundary at whichever end of the range it reaches, so a request
-   * that does read anything is still read over exactly the span asked for rather than
-   * snapped to midnight.
-   */
+  /** Cuts the days an account has already loaded out of one range, returning the gaps. */
   private subtractLoadedDays(accountId: string, range: TimeRange): TimeRange[] {
     const days = this.loadedDays.get(accountId);
-    // An account with no ledger has read nothing this launch, so nothing is missing from
-    // the request: it all is.
+    // No ledger means nothing has been read this launch, so all of it is missing.
     if (!days || days.size === 0) return [range];
 
     const now = Date.now();
@@ -341,10 +244,8 @@ export class CalendarCache {
     day.setHours(0, 0, 0, 0);
     while (cursor <= endMs && day.getTime() <= endMs) {
       const covered = days.get(this.dayKey(day));
-      // A ledger entry ages. Only days outside the baseline reach this function, so the check
-      // costs the poll nothing; for a paged day it is the difference between serving a copy that
-      // may name a cancelled meeting and reading the day again.
-      if (covered && now - covered.at <= LOADED_TTL_MS) {
+      // Only an unexpired entry covers the day; an older one is read again.
+      if (covered && now - covered.at <= this.loadedTtlMs) {
         const from = Math.max(covered.from, cursor);
         const to = Math.min(covered.to, endMs);
         if (from > cursor) gaps.push({ start: new Date(cursor), end: new Date(from - 1) });
@@ -358,21 +259,8 @@ export class CalendarCache {
 
   /**
    * Folds a fetched range into an account's cache and returns the merged list.
-   *
-   * A read is authoritative over the range it covered and over nothing else. Everything
-   * overlapping that range comes from the fresh result alone, so an event cancelled on
-   * the server disappears rather than lingering; so does a stale entry no key can evict,
-   * such as the generated instance id of an all-day occurrence the user has converted to
-   * a timed event. Everything outside the range is kept, because this read says nothing
-   * about it.
-   *
-   * That second half is what lets the poll stay at the baseline. A month the user paged
-   * to sits outside every subsequent poll, and dropping it would make paging useless:
-   * what you fetched would vanish seconds later. So the stored events are what has been
-   * fetched, which is a wider thing than what the poll covers. It is bounded by
-   * `pruneEventCache` rather than by the process: a day is kept while a fetch has covered
-   * it recently, and the months the user visits and the history the window rolls off age
-   * out with it.
+   * The range is authoritative: entries overlapping it come from the fresh result, and
+   * everything outside it is kept.
    */
   public foldIntoCache(
     accountId: string,
@@ -385,9 +273,7 @@ export class CalendarCache {
       byId.set(e.id, e);
     }
     for (const e of fetched) byId.set(e.id, e);
-    // One working location per day, the way Google draws them. It has to run over the
-    // merged list rather than the fetched one: the entry a one-off replaces can have come
-    // from an earlier poll and be sitting in the cache.
+    // Collapse over the merged list; the entry a one-off replaces may come from the cache.
     const merged = collapseWorkingLocations(
       [...byId.values()].sort((a, b) => a.startTime.getTime() - b.startTime.getTime()),
     );
@@ -396,14 +282,8 @@ export class CalendarCache {
   }
 
   /**
-   * Settles the task events of a fetched range against Google Tasks, and adds the
-   * occurrences of recurring tasks, which the range carries nothing about.
-   *
-   * The calendar wire carries no completion at all, so a freshly fetched task event
-   * arrives blank and would un-tick itself on every poll. The cached state is copied
-   * over first to stop that, and the sync then settles it.
-   *
-   * `events` is appended to, since the caller folds it into the cache.
+   * Settles task completion for a fetched range and appends recurring and unbound task
+   * events to `events`, which the caller folds into the cache.
    */
   public async syncTasksCompletion(
     accountId: string,
@@ -429,12 +309,7 @@ export class CalendarCache {
     try {
       ({ tasks, tasksById, occurrences } = await tasksPoller.fetchTasks());
     } catch (err) {
-      // The cached state stands. It is the last thing Google actually said, and
-      // guessing is worse than showing it.
-      //
-      // A refusal or a rate limit has already been said once by the poller and is paused
-      // there, so it is not repeated here on every poll; a decode or network failure is
-      // worth a line each time it happens.
+      // The cached state stands. Refusals and rate limits are already logged by the poller.
       if (!(err instanceof TasksRefusedError) && !(err instanceof TasksRateLimitedError)) {
         log.warn(`could not sync tasks completion for ${accountId}:`, err);
       }
@@ -451,9 +326,7 @@ export class CalendarCache {
 
     if (taskEvents.length === 0) return;
 
-    // An answer that recognises none of the tasks on the calendar is a decode that
-    // failed, not an account with nothing in it: Tasks holds a record for an open task
-    // as much as a finished one. Settling on it would clear every tick the user has.
+    // An answer naming none of the tasks is a failed decode; leave every tick alone.
     const named = taskEvents.filter(
       (e) => tasks.has(e.id) || tasks.has(e.id.split('_')[0]) || tasksById.has(e.id),
     ).length;
@@ -464,10 +337,7 @@ export class CalendarCache {
       return;
     }
 
-    // A sync that answered is Google's whole answer, so it settles every task event
-    // rather than only the ones it names. A task the sync omits is one Tasks does not
-    // hold as complete; carrying the cached tick forward instead is what left a task
-    // reopened in the browser greyed out in the popover for good.
+    // A sync that answered settles every task; an omitted task is not complete in Tasks.
     const now = Date.now();
     for (const event of taskEvents) {
       const baseId = event.id.split('_')[0];
@@ -480,9 +350,7 @@ export class CalendarCache {
         if (completed === event.isCompleted || protectedUntil <= now) {
           this.recentCompletions.delete(key);
         } else {
-          // Google has not caught up with the click yet. Leaving the user's own tick
-          // alone for the moment beats flickering it back and correcting it five
-          // minutes later.
+          // Google has not caught up with the click yet; keep the user's tick.
           continue;
         }
       }
@@ -492,14 +360,7 @@ export class CalendarCache {
     }
   }
 
-  /**
-   * Records that a fetched range's calendar days are loaded, as of now.
-   *
-   * Day granularity rather than a range list: the window's trailing edge rolls
-   * forward every poll, so a range merged across polls would keep inheriting
-   * the newest timestamp and never age. A day that rolls out simply stops being
-   * re-recorded and ages from the last poll that covered it.
-   */
+  /** Records that a fetched range's calendar days are loaded, as of now. */
   public markRangeLoaded(accountId: string, range: TimeRange): void {
     let days = this.loadedDays.get(accountId);
     if (!days) {
@@ -514,8 +375,7 @@ export class CalendarCache {
     while (day.getTime() <= endMs) {
       const next = new Date(day.getTime());
       next.setDate(next.getDate() + 1);
-      // The fetched span, clamped to this local day, so a partial read is recorded as
-      // partial and the rest of the day is fetched when a later request needs it.
+      // Clamp to this local day so a partial read leaves the rest to be fetched again.
       const from = Math.max(day.getTime(), startMs);
       const to = Math.min(next.getTime() - 1, endMs);
       if (from <= to) {
@@ -544,11 +404,7 @@ export class CalendarCache {
     }
   }
 
-  /**
-   * Drops every account not in `live`, returning whether any cached events or loaded days
-   * went with them. Recent completions are swept but are not persisted, so they do not
-   * count as a drop.
-   */
+  /** Drops accounts not in `live`, returning whether any cached events or loaded days went. */
   public retainAccounts(live: ReadonlySet<string>): boolean {
     let dropped = false;
     for (const accountId of [...this.cachedEvents.keys()]) {
@@ -567,18 +423,10 @@ export class CalendarCache {
     return dropped;
   }
 
-  /**
-   * Whether a loaded day still covers this event, so it is safe to keep.
-   *
-   * Judged on the event's instants, all-day and timed alike: the ledger records the ranges a
-   * fetch read, so a day answers "was this range fetched" and not "which date is this event
-   * on". An all-day event's date is a UTC date, but reading its ends through it would ask the
-   * ledger about a day past the edge of what was fetched and drop an event the fetch did read.
-   */
+  /** Whether a loaded day covers this event; judged on its instants, not its UTC date. */
   private isCoveredByLoadedDay(accountId: string, event: NormalizedCalendarEvent): boolean {
     const days = this.loadedDays.get(accountId);
-    // An account that has never been read has nothing to judge against, so its
-    // cache is left alone rather than emptied.
+    // An account never read has nothing to judge against, so its cache is left alone.
     if (!days || days.size === 0) return true;
     const from = this.dayKey(event.startTime);
     const to = this.dayKey(event.endTime);
@@ -590,15 +438,7 @@ export class CalendarCache {
     return false;
   }
 
-  /**
-   * Drops cached events whose calendar days are no longer loaded.
-   *
-   * The days it judges against are only ever ones a fetch recorded, so it
-   * never claims anything about dates that were never read; the worst a drop
-   * costs is a re-fetch if the user pages back, which is what an unloaded month
-   * already costs. Bounds a cache that otherwise grows with every month visited
-   * and every day the window rolls past.
-   */
+  /** Drops cached events whose calendar days are no longer loaded. */
   public pruneEventCache(): void {
     const now = Date.now();
     const retentionMs = LOADED_RETENTION_DAYS * MS_PER_DAY;
@@ -653,18 +493,7 @@ export class CalendarCache {
     }
   }
 
-  /**
-   * The last good read, so an outage does not start from nothing.
-   *
-   * A separate file from `alert-state.json` deliberately. That one is rewritten every
-   * time a banner fires, and it is a few hundred keys; this one is written once a poll
-   * and is three orders of magnitude bigger. Sharing a file would put a megabyte of
-   * events on the path an alert takes.
-   *
-   * Alerts are re-armed from it on the next `schedule`, and the already-notified set
-   * stops a restart replaying the morning's meetings, so seeding the cache cannot
-   * resurrect an alert that has already fired.
-   */
+  /** Loads the last good read, so an outage does not start from nothing. */
   private loadEventCache(): {
     cache: Map<string, NormalizedCalendarEvent[]>;
     pruned: boolean;
@@ -693,20 +522,13 @@ export class CalendarCache {
         log.info('Pruned unconfigured accounts from startup event cache');
       }
     } catch (err) {
-      // A cache that will not read is discarded rather than repaired: it is an
-      // optimisation for this launch, and the next poll refills it.
+      // Discard an unreadable cache; the next poll refills it.
       log.warn('could not read the event cache; the next poll refills it:', err);
     }
     return { cache, pruned };
   }
 
-  /**
-   * Turns a stored event back into one the scheduler can use.
-   *
-   * Returns null rather than an event with a `NaN` time. A banner at the wrong hour is
-   * worse than a missing one, and a file hand-edited or half-written is exactly where an
-   * unusable timestamp comes from.
-   */
+  /** Turns a stored event back into one the scheduler can use, or null for an unusable time. */
   private reviveEvent(stored: PersistedEvent): NormalizedCalendarEvent | null {
     const startTime = new Date(stored.startTime);
     const endTime = new Date(stored.endTime);
@@ -728,14 +550,7 @@ export class CalendarCache {
     };
   }
 
-  /**
-   * The calendar day a moment falls on, keyed the way `loadedDays` stores days.
-   *
-   * Local midnight rather than a UTC division of the timestamp: the poll window begins
-   * and ends at local midnight, so a UTC day would straddle two calendar days and let a
-   * request be answered from a day that was only partly read. The result is rounded
-   * because a DST boundary moves midnight by an hour either way.
-   */
+  /** The local calendar day a moment falls on, keyed in days and rounded for DST. */
   private dayKey(date: Date): number {
     const local = new Date(date.getTime());
     local.setHours(0, 0, 0, 0);

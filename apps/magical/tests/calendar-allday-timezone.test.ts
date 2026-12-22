@@ -153,28 +153,14 @@ describe('the invitation line for an all-day event', () => {
   });
 });
 
-/**
- * The loaded-day ledger, as `CalendarCache` keys it: local midnight, rounded, in days.
- *
- * Mirroring `CalendarCache.dayKey` here rather than reading it keeps this file black-box over the
- * ledger's own units; a day is named by the machine's calendar date for it, which is how every fetch
- * records the range it read.
- */
-function ledgerDayNumber(at: Date): number {
-  const local = new Date(at.getTime());
-  local.setHours(0, 0, 0, 0);
-  return Math.round(local.getTime() / DAY_MS);
-}
-
-/** What survives the cache sweep for one account, given the days the ledger holds. */
-function surviveSweep(loadedDays: number[], events: NormalizedCalendarEvent[]): string[] {
+/** What survives the cache sweep for one account, given the instants the ledger covered. */
+function surviveSweep(loadedInstants: Date[], events: NormalizedCalendarEvent[]): string[] {
   const cache = new CalendarCache({
     getAccounts: () => [],
     cachePath: () => path.join(stateDir, 'event-cache.json'),
   });
-  for (const day of loadedDays) {
-    const start = new Date(day * DAY_MS + 12 * 3_600_000);
-    cache.markRangeLoaded('a', { start, end: new Date(start.getTime() + 3_600_000) });
+  for (const instant of loadedInstants) {
+    cache.markRangeLoaded('a', { start: instant, end: instant });
   }
   cache.foldIntoCache(
     'a',
@@ -189,7 +175,7 @@ describe('the day ledger an all-day event is judged against', () => {
   it('keeps an all-day event whose own date the ledger holds', () => {
     const event = allDayOn('2026-09-18');
 
-    expect(surviveSweep([ledgerDayNumber(new Date(2026, 8, 18))], [event])).toEqual([event.id]);
+    expect(surviveSweep([new Date(2026, 8, 18)], [event])).toEqual([event.id]);
   });
 
   it('keeps an all-day event whose start instant the fetched local day covered', () => {
@@ -199,13 +185,13 @@ describe('the day ledger an all-day event is judged against', () => {
     // drop an event the fetch did read.
     const event = allDayOn('2026-09-18');
 
-    expect(surviveSweep([ledgerDayNumber(event.startTime)], [event])).toEqual([event.id]);
+    expect(surviveSweep([event.startTime], [event])).toEqual([event.id]);
   });
 
   it('drops an all-day event no fetched day covered', () => {
     const event = allDayOn('2026-09-18');
 
-    expect(surviveSweep([ledgerDayNumber(new Date('2026-09-10T00:00:00Z'))], [event])).toEqual([]);
+    expect(surviveSweep([new Date('2026-09-10T00:00:00Z')], [event])).toEqual([]);
   });
 });
 

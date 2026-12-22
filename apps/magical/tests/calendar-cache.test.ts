@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { EVENT_TYPE } from '../src/calendar-decoder.js';
+import { EVENT_TYPE, RESPONSE_DECLINED } from '../src/calendar-decoder.js';
 import type { NormalizedCalendarEvent } from '../src/calendar-decoder.js';
 import { buildEventLink, extractEid } from '../src/event-links.js';
 import { isAlertable } from '../src/alert-scheduler.js';
@@ -32,7 +32,6 @@ function makeCache(cachePath = cacheFile, accounts = [account]) {
 
 beforeEach(() => {
   fs.rmSync(cacheFile, { force: true });
-  fs.rmSync(path.join(stateDir, 'alert-state.json'), { force: true });
 });
 
 describe('calendar cache and ledger', () => {
@@ -47,10 +46,10 @@ describe('calendar cache and ledger', () => {
       startTime: start,
       endTime: end,
       isAllDay: false,
-      myResponseStatus: 1,
+      myResponseStatus: RESPONSE_DECLINED,
       attendees: [],
       reminders: 'unknown',
-      eventType: 0,
+      eventType: EVENT_TYPE.DEFAULT,
     }) as NormalizedCalendarEvent;
 
   it('asks for the whole range until its days are marked loaded', () => {
@@ -634,8 +633,7 @@ describe('task completion sync', () => {
     expect(open.startTime.toISOString()).toBe('2026-09-24T00:00:00.000Z');
     // A day, the way Google draws a task with a date and no time of day.
     expect(open.endTime.getTime() - open.startTime.getTime()).toBe(86_400_000);
-    // The grid draws it under the Tasks id, which is what a link reaches it by and what
-    // the task write resolves through — the chip carries the id, so no read is needed.
+    // The grid draws it under the Tasks id, which the link and task write resolve through.
     expect(open.chipEid).toBe('tasks_tid-date-only');
     expect(extractEid(open)).toBe('tasks_tid-date-only');
     expect(buildEventLink(open, 'a')).toContain('eid=tasks_tid-date-only');
