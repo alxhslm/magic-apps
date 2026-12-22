@@ -28,6 +28,7 @@ export * from './prerelease-build-expiry.js';
 export * from './app-removal.js';
 export * from './diagnostics.js';
 export * from './retry-scheduler.js';
+export * from './poll-cadence.js';
 export * from './links.js';
 export * from './native-handlers.js';
 export * from './focus-filter-file.js';

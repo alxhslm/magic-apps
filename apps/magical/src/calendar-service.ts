@@ -8,6 +8,7 @@ import {
   findAccountByIdOrEmail,
   deepLinkFailureReport,
   showDeepLinkFailureDialog,
+  PollCadence,
 } from '@magic-apps/core';
 import { prepareNotifications } from '@magic-apps/core/notifications';
 
@@ -107,16 +108,6 @@ const BACKOFF_CAP_MS = 60 * 60 * 1000;
 /** Ignore a focus re-poll this soon after the last one, so window switching is free. */
 const FOCUS_POLL_MIN_GAP_MS = 60 * 1000;
 
-/**
- * Write-settling delay after observing a sync mutation in Google Calendar web UI.
- *
- * Gives Google's backend time to commit and index the write before we fetch the range.
- */
-const CHANGE_HINT_POLL_DELAY_MS = 600;
-
-/** Rate-limits rapid sync mutations (e.g. dragging, multi-deletes). */
-const CHANGE_HINT_COOLDOWN_MS = 2500;
-
 /** How often to retry an action held back while the user edits, and when to give up. */
 const HELD_RETRY_MS = 5_000;
 const HELD_EXPIRY_MS = 15 * 60 * 1000;
@@ -195,15 +186,11 @@ export class CalendarService {
   private pollers = new Map<string, CalendarPoller>();
   private tasksPollers = new Map<string, TasksPoller>();
   private scheduler: AlertScheduler;
-  private pollTimer: ReturnType<typeof setTimeout> | null = null;
-  private isOnBattery = false;
-  private isSuspended = false;
+  private cadence: PollCadence;
   private notified: string[] = [];
   private arrivals: string[] = [];
   private badgeMode: MagicalSettings['dockBadgeMode'] = 'allPending';
   private staleReported = new Set<string>();
-  /** Consecutive rounds in which no account read successfully. */
-  private consecutiveFailedRounds = 0;
   private lastPollAt = 0;
   /** When this process started, as the fallback age for a source that has never read. */
   private readonly startedAt = Date.now();
@@ -224,10 +211,6 @@ export class CalendarService {
   private reportedDuplicates = new Set<string>();
   /** Timestamp of the most-recently-started `pollAll` — used by `refreshIfStale`. */
   private lastPollStartedAt: number | null = null;
-  private isPolling = false;
-  private hintTimer: ReturnType<typeof setTimeout> | null = null;
-  private lastHintPollAt = 0;
-  private needsFollowUpPoll = false;
   public onEventsUpdated?: (events: EventsByAccount) => void;
 
   /** All cached events by account, as a fresh map and arrays; event objects are read-only. */
@@ -457,6 +440,13 @@ export class CalendarService {
       alreadyNotified: this.notified,
       onNotified: (key) => this.rememberNotified(key),
     });
+
+    this.cadence = new PollCadence({
+      acIntervalMs: POLL_INTERVAL_AC_MS,
+      batteryIntervalMs: POLL_INTERVAL_BATTERY_MS,
+      backoffCapMs: BACKOFF_CAP_MS,
+      poll: () => void this.pollAll(),
+    });
   }
 
   public start(): void {
@@ -476,13 +466,13 @@ export class CalendarService {
   public stop(): void {
     if (this.heldTimer) clearInterval(this.heldTimer);
     this.heldTimer = null;
-    this.clearPollTimer();
+    this.cadence.suspend();
     this.scheduler.dispose();
   }
 
   /** Polls now and re-arms, cancelling whatever was pending. */
   public pollNow(): void {
-    this.clearPollTimer();
+    this.cadence.clearTimer();
     void this.pollAll();
   }
 
@@ -493,29 +483,10 @@ export class CalendarService {
    * Google on rapid toggles.
    */
   public refreshIfStale(minIntervalMs = FOCUS_POLL_MIN_GAP_MS): void {
-    if (this.isPolling) return;
+    if (this.cadence.polling) return;
     if (this.lastPollStartedAt === null || Date.now() - this.lastPollStartedAt > minIntervalMs) {
       void this.pollAll();
     }
-  }
-
-  private clearPollTimer(): void {
-    if (this.pollTimer) clearTimeout(this.pollTimer);
-    this.pollTimer = null;
-  }
-
-  private scheduleNext(): void {
-    this.clearPollTimer();
-    if (this.isSuspended) return;
-    this.pollTimer = setTimeout(() => void this.pollAll(), this.nextInterval());
-  }
-
-  /** The base cadence, doubled once per consecutive wholly-failed round. */
-  private nextInterval(): number {
-    const base = this.isOnBattery ? POLL_INTERVAL_BATTERY_MS : POLL_INTERVAL_AC_MS;
-    if (this.consecutiveFailedRounds === 0) return base;
-    const scaled = base * 2 ** Math.min(this.consecutiveFailedRounds, 8);
-    return Math.min(scaled, BACKOFF_CAP_MS);
   }
 
   /**
@@ -539,25 +510,7 @@ export class CalendarService {
    * the mutation before we query for the updated event range.
    */
   public requestImmediatePoll(_accountId?: string): void {
-    if (this.isSuspended) return;
-
-    if (this.isPolling) {
-      this.needsFollowUpPoll = true;
-    }
-
-    if (this.hintTimer) return;
-
-    const sinceLastPoll = Date.now() - this.lastHintPollAt;
-    const delay =
-      sinceLastPoll >= CHANGE_HINT_COOLDOWN_MS
-        ? CHANGE_HINT_POLL_DELAY_MS
-        : Math.max(CHANGE_HINT_POLL_DELAY_MS, CHANGE_HINT_COOLDOWN_MS - sinceLastPoll);
-
-    this.hintTimer = setTimeout(() => {
-      this.hintTimer = null;
-      this.lastHintPollAt = Date.now();
-      void this.pollAll();
-    }, delay);
+    this.cadence.requestHint();
   }
 
   /**
@@ -582,30 +535,21 @@ export class CalendarService {
     this.scheduler.reconcile();
   }
 
-  /** Mirrors `atom-poller.ts`: back off on battery, stop dead while suspended. */
+  /** Feeds the power source into the poll cadence; resume re-arms alerts before polling. */
   private setupPowerMonitor(): void {
     try {
       if (typeof powerMonitor.isOnBatteryPower === 'function') {
-        this.isOnBattery = powerMonitor.isOnBatteryPower();
+        this.cadence.setOnBattery(powerMonitor.isOnBatteryPower(), false);
       }
     } catch {
       // Leave the AC default; a wrong guess only affects cadence.
     }
 
-    powerMonitor.on('on-battery', () => {
-      this.isOnBattery = true;
-      this.scheduleNext();
-    });
-    powerMonitor.on('on-ac', () => {
-      this.isOnBattery = false;
-      this.scheduleNext();
-    });
-    powerMonitor.on('suspend', () => {
-      this.isSuspended = true;
-      this.clearPollTimer();
-    });
+    powerMonitor.on('on-battery', () => this.cadence.setOnBattery(true));
+    powerMonitor.on('on-ac', () => this.cadence.setOnBattery(false));
+    powerMonitor.on('suspend', () => this.cadence.suspend());
     powerMonitor.on('resume', () => {
-      this.isSuspended = false;
+      this.cadence.resume();
       // Before polling, not after: setTimeout counts elapsed rather than wall-clock
       // time, so every armed alert is behind. A meeting that started while the lid was
       // shut still gets its banner if it is inside the late tolerance.
@@ -1050,8 +994,7 @@ export class CalendarService {
   }
 
   private async pollAll(): Promise<void> {
-    if (this.isPolling) return;
-    this.isPolling = true;
+    if (!this.cadence.beginPoll()) return;
     // Declared here rather than inside the `try`, so the `finally` can tell a round that read
     // something from one that failed outright.
     let anySucceeded = false;
@@ -1115,11 +1058,6 @@ export class CalendarService {
           this.reportUnhealthy(accountId, poller, err);
         }
       }
-      // One healthy account is enough to keep full cadence; backing the whole loop off
-      // because a second account is signed out would punish the account that still works.
-      this.consecutiveFailedRounds =
-        anySucceeded || this.pollers.size === 0 ? 0 : this.consecutiveFailedRounds + 1;
-
       this.checkStaleness();
       // Only when something was read. A round in which every account failed has changed
       // nothing worth writing, and rewriting the file would cost a megabyte of disk per
@@ -1130,17 +1068,15 @@ export class CalendarService {
       }
       this.onEventsUpdated?.(this.getEvents());
       this.publishPending();
-      this.scheduleNext();
     } finally {
-      this.isPolling = false;
+      // One healthy account is enough to keep full cadence; backing the whole loop off
+      // because a second account is signed out would punish the account that still works.
+      this.cadence.endPoll(anySucceeded || this.pollers.size === 0);
+      this.cadence.scheduleNext();
       // Only after a round that read something. A round in which every account failed has nothing
       // to say about the month on screen, and asking again would turn a broken account into one
       // request per view change on top of the backoff the poll has already earned.
       if (anySucceeded) this.refreshViewedRange();
-      if (this.needsFollowUpPoll) {
-        this.needsFollowUpPoll = false;
-        setTimeout(() => void this.pollAll(), CHANGE_HINT_POLL_DELAY_MS);
-      }
     }
   }
 

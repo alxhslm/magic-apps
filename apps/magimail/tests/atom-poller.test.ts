@@ -2,14 +2,13 @@ import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vites
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { configureSecretFiles, resetSecretFiles } from '@magic-apps/core';
+import { configureSecretFiles, POLL_HINT_COOLDOWN_MS, resetSecretFiles } from '@magic-apps/core';
 import {
   parseAtomXml,
   extractMessageId,
   toGmailUrlId,
   AtomFeedPoller,
   clearPollerState,
-  CHANGE_HINT_COOLDOWN_MS,
   resolveMessageCategory,
   isNewArrival,
   messageArrivedAt,
@@ -755,7 +754,7 @@ describe('Mailbox change hints', () => {
     // the regression: the action used to be discarded, leaving the badge to
     // wait for the next scheduled tick.
     poller.requestImmediatePoll();
-    await vi.advanceTimersByTimeAsync(CHANGE_HINT_COOLDOWN_MS);
+    await vi.advanceTimersByTimeAsync(POLL_HINT_COOLDOWN_MS);
     expect(mockFetch.mock.calls.length).toBe(baseline + 2);
 
     poller.stop();

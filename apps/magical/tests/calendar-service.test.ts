@@ -8,6 +8,7 @@ import { buildEventLink } from '../src/event-links.js';
 import { calendarAlertKey } from '../src/calendars.js';
 import type { CalendarAccount } from '../src/accounts.js';
 import { mergeSettings } from '../src/settings-store.js';
+import { POLL_HINT_DELAY_MS } from '@magic-apps/core';
 
 // A fresh state directory per run. CalendarService persists fired alerts and seen
 // invitations to a real file, and a shared path lets one run's state decide the next
@@ -2790,7 +2791,7 @@ describe('requestImmediatePoll', () => {
     service.requestImmediatePoll();
     service.requestImmediatePoll();
 
-    await vi.advanceTimersByTimeAsync(599);
+    await vi.advanceTimersByTimeAsync(POLL_HINT_DELAY_MS - 1);
     expect(polledRanges).toHaveLength(0);
 
     await vi.advanceTimersByTimeAsync(1);
@@ -2828,7 +2829,7 @@ describe('requestImmediatePoll', () => {
     service.requestImmediatePoll();
     release();
     await vi.advanceTimersByTimeAsync(0);
-    await vi.advanceTimersByTimeAsync(600);
+    await vi.advanceTimersByTimeAsync(POLL_HINT_DELAY_MS);
 
     expect(polledRanges.length).toBeGreaterThanOrEqual(2);
     vi.useRealTimers();

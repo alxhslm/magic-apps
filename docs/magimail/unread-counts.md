@@ -28,13 +28,17 @@ slice. A thread missing from a truncated feed may simply be outside the window.
 `sourceAsOf` is the response's `Date`, capped at receipt and falling back to the feed's root
 `<modified>`. It is the generation time. The ledger subtracts the read-path grace from it.
 
-| Poll state                    | Interval                                      |
-| :---------------------------- | :-------------------------------------------- |
-| Mains power, idle             | Configured interval, 60 s by default          |
-| Battery, idle                 | Configured battery interval, 180 s by default |
-| Window focused on the account | 5 s on mains, 8 s on battery                  |
-| Mailbox change hint           | 750 ms after the hint, at most once every 3 s |
-| Suspended                     | Paused, then an immediate poll on resume      |
+| Poll state                    | Interval                                                   |
+| :---------------------------- | :--------------------------------------------------------- |
+| Mains power, idle             | Configured interval, 60 s by default                       |
+| Battery, idle                 | Configured battery interval, 180 s by default              |
+| Window focused on the account | 5 s on mains, 8 s on battery                               |
+| Mailbox change hint           | [Shared hint debounce](../shared/polling.md#hint-debounce) |
+| Suspended                     | Paused, then an immediate poll on resume                   |
+
+The timer, power-source switching, hint debounce and in-flight guard are `PollCadence` in
+`@magic-apps/core`; the intervals above are what Magimail configures. Magimail has no failure
+backoff: a failed poll leaves the next poll at its configured interval.
 
 A poll reports `ok`, `auth_required`, `restricted` or `network_error`. Only `ok` changes the ledger.
 A failed poll tells the ledger nothing, so the count stays where it was. A response with no
