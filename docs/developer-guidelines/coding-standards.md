@@ -43,6 +43,75 @@ imports nothing from the Electron main process and holds what both apps use unch
 **`apps/`** owns everything that reaches Electron or the OS: window lifecycle (`BrowserWindow` /
 `WebContentsView`), the AppKit toolbar bridge and Gmail DOM CSS injection.
 
+## Decomposing code
+
+A unit hides an implementation detail behind a boundary. A caller depends on what the unit does,
+not on how: a driver hides the DOM or native call, a cache hides the ledger and file format, a
+store hides persistence, and a service hides which account or driver it chose. If a caller or a
+test has to know a private field, a module singleton or the shape of a file, the detail has leaked.
+
+### One responsibility
+
+Give each unit one responsibility: one piece of state, one boundary or one invariant. The calendar
+cache, day ledger and task settle belong together because they answer one question about day
+coverage. Splitting by line count or by method name gives more files without giving the reader
+smaller ideas. Length is not the test; a second independent invariant is.
+
+### Functions, state and drivers
+
+Use one of three shapes:
+
+- **A pure function** for logic that has an invariant and no state, such as calendar decoding,
+  recurrence, a tray payload or the deep-link failure rule. It tests directly with no mocks.
+- **A class** when state has to survive between calls and has a lifetime, such as the calendar
+  cache, poll cadence, renderer pool or a store. The class owns that state, its methods maintain
+  the invariant, and its constructor takes the boundaries.
+- **A driver behind an interface** when the code reaches the DOM, the native addon, the filesystem
+  or the network. Callers depend on the interface and tests pass a fake; the driver holds the
+  implementation.
+
+A class with no state is a namespace. A state machine spread across free functions with module
+state is worse. Logic trapped inside a stateful class behind module mocks is usually a pure
+function waiting to be extracted. Make required collaborators required parameters ahead of
+optional ones, so forgetting one fails to compile.
+
+### Composition
+
+Prefer composition to inheritance. A coordinator holds its collaborators and takes them as
+arguments: `CalendarService` holds `CalendarCache` and `PollCadence`, and `AccountsManager` holds
+`RendererPool`. Inject every boundary at the construction site, including settings, accounts,
+session, clock, timers and link openers. A test replaces the boundary, not the module around the
+unit under test. Do not add an interface with one implementation unless it crosses a real boundary
+or a test needs the seam; a wrapper that only forwards calls hides nothing.
+
+### When to split
+
+Split a unit when:
+
+- A test needs a private member or a module mock to reach the behaviour.
+- Two callers need the same state machine.
+- An invariant has its own failure mode and can be tested apart from the orchestration.
+
+Everything else is tidying. Move state out of the class rather than making the member public for
+the test; the cast disappears because the state has an owner, not because the test can reach it.
+
+### Share or duplicate
+
+Share a rule when it has one correct answer and two copies can disagree. Poll cadence, the
+busy-page probe, the deep-link failure policy and the thread-id rule are shared because a fix to
+one copy has to change both. Duplicate when the contracts differ in shape or input, such as the
+two tray payloads or each app's native stubs; merging those would force branches only one caller
+uses. Share the mechanism and pass each app's values as options, as `PollCadence` takes its
+intervals and backoff cap. When a copy cannot import the original, such as a script sent into a
+page, serialise the rule from the original rather than restating it.
+
+### Failure at boundaries
+
+A missing file, an unknown account or a failed lookup throws or returns an explicit failure. Do
+not invent a default to let the call continue; the fallback hides the fault until it shows up
+somewhere else. Where a fallback is genuinely needed, choose it at the call site that can explain
+it and log it.
+
 ## CSS injection
 
 - Inject baseline layout and dark-mode styling through `session.webRequest` or
