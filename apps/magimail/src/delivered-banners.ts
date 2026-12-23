@@ -9,21 +9,12 @@ import type { TrayMessageItem } from './tray-payload.js';
 
 const log = createLogger('DeliveredBanners');
 
-/**
- * How many delivered banners one account keeps.
- *
- * The feed's unread window is twenty threads, so a live set is far smaller. The cap
- * only stops a machine that never reads its mail growing the file without bound.
- */
+/** How many delivered banners one account keeps. */
 export const MAX_DELIVERED_BANNERS = 500;
 
 /**
- * One banner the app posted and has not yet withdrawn.
- *
- * `messageId` is the Atom feed's entry id, and the suffix of the notification id;
- * `threadId` is the id banner actions and deep links address. Gmail rewrites an
- * opened thread's URL from the legacy id to its canonical form, so matching
- * accepts either form.
+ * One delivered banner. `messageId` is the Atom entry id and notification suffix;
+ * `threadId` is what actions and links address.
  */
 export interface DeliveredBanner {
   messageId: string;
@@ -101,11 +92,8 @@ function saveBanners(accountId: string, banners: DeliveredBanner[]): void {
 }
 
 /**
- * Every form of one identifier that could name the same message or thread.
- *
- * The Atom feed reports decimal ids while URLs take the hex form, and permalink
- * references carry either behind a `thread-f:`/`msg-f:` prefix. Expanding both
- * sides means a caller never has to know which form was stored.
+ * Expands an identifier into every form Gmail may use for it: decimal and hex ids,
+ * and `thread-f:`/`msg-f:` references.
  */
 function expandIdentifiers(identifiers: Iterable<string>): Set<string> {
   const expanded = new Set<string>();
@@ -191,12 +179,8 @@ export function trackDeliveredBanners(
 }
 
 /**
- * Removes every delivered banner for the named message or thread.
- *
- * Callers pass every id they have for the affected thread (message id, legacy
- * thread id, canonical id), because a banner is recorded under the feed's ids
- * while Gmail's page may know the thread by another id. Returns the notification
- * ids that were removed.
+ * Removes delivered banners matching any form of the affected thread's id and returns
+ * the notification ids removed.
  */
 export function withdrawDeliveredBannersForThread(
   accountId: string,
@@ -211,11 +195,8 @@ export function withdrawDeliveredBannersForThread(
 }
 
 /**
- * Removes banners a complete feed no longer lists.
- *
- * The feed carries unread mail only, so absence from a complete feed means the
- * thread was read, archived or deleted, including while the app was closed. A
- * truncated feed cannot prove absence, so it removes nothing.
+ * Removes banners a complete feed no longer lists. A truncated feed cannot prove
+ * absence, so it removes nothing.
  */
 export function reconcileDeliveredBannersWithFeed(
   accountId: string,
@@ -243,10 +224,8 @@ export function reconcileDeliveredBannersWithFeed(
 }
 
 /**
- * Removes banners a cache read shows as read.
- *
- * A missing row proves nothing: the cache returns the newest slice of the
- * inbox and hides archived mail, so only an explicit `unread: false` counts.
+ * Removes banners a cache read marks read. Only an explicit `unread: false` counts,
+ * because a missing row proves nothing.
  */
 export function reconcileDeliveredBannersWithCache(
   accountId: string,
@@ -277,12 +256,7 @@ export function forgetDeliveredBanners(accountId: string): void {
   }
 }
 
-/**
- * Deletes delivered-banner files for accounts that are no longer configured.
- *
- * As with the poller's orphan sweep, an interrupted removal leaves a file nothing
- * will read again, under an account id nobody has.
- */
+/** Deletes delivered-banner files for accounts that are no longer configured. */
 export function sweepOrphanedDeliveredBanners(activeAccountIds: readonly string[]): void {
   const keep = new Set(activeAccountIds);
   let dir: string;

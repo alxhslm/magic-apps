@@ -109,13 +109,7 @@ export { SUSPEND_NEVER };
 /** Height of the native category notification banner placed beneath the toolbar. */
 export const CATEGORY_BANNER_HEIGHT = 34;
 
-/**
- * How long a thread navigation is given to render before its ids are read again.
- *
- * A hash change lands before Gmail has drawn the thread, and moving between two
- * threads can keep the same document title, so neither `did-navigate-in-page`
- * nor `page-title-updated` alone catches the rendered ids.
- */
+/** How long Gmail has to render a thread before its ids are read again. */
 const OPEN_THREAD_BANNER_SETTLE_MS = 400;
 
 /**
@@ -2632,12 +2626,8 @@ export class AccountsManager {
   }
 
   /**
-   * Removes delivered banners for the thread a view has opened.
-   *
-   * Gmail resolves a legacy id and rewrites the hash to its canonical form, so
-   * the id an open asked for can stop appearing in the address. The rendered
-   * thread still carries the legacy ids on its container and the canonical
-   * reference on its heading, so those are read too.
+   * Removes delivered banners for an opened thread, reading the URL and the rendered
+   * thread so canonical URL ids still match.
    */
   private async withdrawOpenThreadBanners(
     accountId: AccountId,
@@ -2681,12 +2671,7 @@ export class AccountsManager {
     );
   }
 
-  /**
-   * Reacts to a view landing on a thread, so opening one clears its banners.
-   *
-   * The immediate read catches a URL that already names the thread; the settled
-   * read catches Gmail's rewrite and render, which land after the hash change.
-   */
+  /** Removes a thread's banners when its view lands, and again after Gmail renders it. */
   private onViewThreadNavigation(accountId: AccountId, view: WebContentsView, url?: string): void {
     const currentUrl = url ?? view.webContents.getURL();
     if (!this.isThreadUrl(currentUrl)) return;

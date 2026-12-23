@@ -97,13 +97,7 @@ const STALE_AFTER_MS = 20 * 60 * 1000;
 /** Bounded so a long-lived install does not grow the file without limit. */
 const MAX_REMEMBERED_ALERTS = 500;
 
-/**
- * How many invitation banners are remembered for withdrawal.
- *
- * A banner is tracked from the moment it is posted until its invitation stops being pending,
- * so the set holds what the user has been told about. The cap stops a corrupt or
- * clock-driven run growing the file without bound.
- */
+/** How many invitation banners are remembered. Bounded so state cannot grow without limit. */
 const MAX_DELIVERED_INVITES = 64;
 
 /**
@@ -191,13 +185,7 @@ interface PersistedState {
    * nothing distinguishes the two that arrived.
    */
   activeArrivals?: string[];
-  /**
-   * Banners delivered and possibly still on screen.
-   *
-   * Persisted because a banner outlives the process: its meeting can end, be answered, be
-   * moved or be deleted while the app is closed, and the next launch is the first chance to
-   * remove it.
-   */
+  /** Delivered alert banners, persisted so a later launch can still remove them. */
   deliveredAlerts?: DeliveredAlert[];
   /** Invitation banners delivered, by the key they were posted with; see `deliveredAlerts`. */
   deliveredInvites?: string[];
@@ -1942,24 +1930,14 @@ export class CalendarService {
     this.persistState();
   }
 
-  /**
-   * Records an invitation banner as delivered, so it can be withdrawn.
-   *
-   * Only the key is kept: whether the banner is still current is whether the invitation is
-   * still pending, which the watcher already answers.
-   */
+  /** Records an invitation banner so a later answer or poll can remove it. */
   private rememberInviteBanner(key: string): void {
     if (this.deliveredInvites.includes(key)) return;
     this.deliveredInvites = [...this.deliveredInvites, key].slice(-MAX_DELIVERED_INVITES);
     this.persistState();
   }
 
-  /**
-   * Removes invitation banners and stops tracking them.
-   *
-   * Withdrawal is by the id each banner was posted with, so this reaches one delivered
-   * before a restart as well as one on screen now.
-   */
+  /** Removes invitation banners and stops tracking them. */
   private withdrawInviteBanners(keys: readonly string[]): void {
     if (keys.length === 0) return;
     const tracked = new Set(this.deliveredInvites);
@@ -1972,12 +1950,7 @@ export class CalendarService {
     this.persistState();
   }
 
-  /**
-   * Removes the banners of invitations that are no longer awaiting a reply.
-   *
-   * An answer given in Google or on a phone never reaches this app, so the next poll is the
-   * first it hears of it, and the watcher's pending pile is where that shows.
-   */
+  /** Removes banners for invitations no longer pending, including answered elsewhere. */
   private withdrawSettledInviteBanners(sourceId: string): void {
     const pending = new Set(this.invites.pending().map((invite) => invite.key));
     this.withdrawInviteBanners(

@@ -44,13 +44,7 @@ const MAX_TIMER_MS = 10 * 60 * 1000;
  */
 const LATE_TOLERANCE_MS = 2 * 60 * 1000;
 
-/**
- * How many delivered banners are remembered.
- *
- * In use it holds only banners still on screen, so a handful at most. The cap stops a
- * backwards clock, or banners whose meetings never end, growing the persisted list without
- * bound.
- */
+/** How many delivered banners are remembered. Bounded so persisted state cannot grow without limit. */
 const MAX_DELIVERED_ALERTS = 64;
 
 export interface ScheduledAlert {
@@ -73,11 +67,8 @@ export interface ScheduledAlert {
 }
 
 /**
- * A banner that has been delivered and may still be on screen.
- *
- * It names the meeting rather than carrying its `ScheduledAlert`, because `alertKey`
- * includes the lead time and the start time. A settings change or a reschedule gives the
- * meeting a new key that matches no delivered banner.
+ * A delivered banner. It is keyed by the meeting rather than the alert key so a move or
+ * lead-time change still matches it.
  */
 export interface DeliveredAlert {
   /** The notification id the banner was posted with. */
@@ -107,22 +98,12 @@ export interface AlertSchedulerOptions {
   now?: () => number;
 }
 
-/**
- * When a delivered banner stops being current: the end of its meeting.
- *
- * A zero-length or malformed entry can carry an end before its start, which must not
- * withdraw a banner before the meeting has begun.
- */
+/** End of the meeting, never earlier than its start. */
 function meetingEndOf(event: NormalizedCalendarEvent): number {
   return Math.max(event.endTime.getTime(), event.startTime.getTime());
 }
 
-/**
- * Names one occurrence, without the lead time `alertKey` carries.
- *
- * The start time is part of it: a meeting moved to another slot is a different banner, so
- * the one already delivered has to be recognised as stale rather than matched to the move.
- */
+/** Names one occurrence so a moved meeting no longer matches the delivered banner. */
 function occurrenceOf(eventId: string, startTime: number): string {
   return `${eventId}@${startTime}`;
 }
@@ -228,12 +209,7 @@ export class AlertScheduler {
     this.now = options.now ?? (() => Date.now());
   }
 
-  /**
-   * Banners delivered and not yet withdrawn, for the caller to persist.
-   *
-   * Banners delivered in an earlier run are here from construction, so a relaunch can
-   * withdraw one whose meeting ended while the app was closed.
-   */
+  /** Delivered banners still on screen, for the caller to persist. */
   public deliveredAlerts(): DeliveredAlert[] {
     return [...this.delivered.values()];
   }
@@ -485,11 +461,8 @@ export class AlertScheduler {
   }
 
   /**
-   * Re-checks one source's delivered banners against the events it now reports.
-   *
-   * A banner is removed when its meeting is no longer one to alert for: deleted, declined,
-   * muted, or moved to another start. Matching is by occurrence rather than alert key, so a
-   * moved meeting still matches the banner it produced.
+   * Removes delivered banners whose meeting is gone, declined, muted or moved.
+   * Matching uses event id and start rather than alert key.
    */
   private reconcileDelivered(sourceId: string, events: NormalizedCalendarEvent[]): void {
     const current = new Map<string, NormalizedCalendarEvent>();
@@ -534,13 +507,7 @@ export class AlertScheduler {
     this.reportDelivered();
   }
 
-  /**
-   * Keeps the persisted set bounded; see `MAX_DELIVERED_ALERTS`.
-   *
-   * The record closest to its end goes, and its banner is left to macOS: evicting only
-   * happens with far more live banners than macOS shows, and a stale banner is a smaller
-   * failure than one removed while it is being read.
-   */
+  /** Keeps the delivered set bounded; the record closest to its end is dropped. */
   private trimDelivered(): void {
     while (this.delivered.size > MAX_DELIVERED_ALERTS) {
       let nearest: DeliveredAlert | null = null;
@@ -553,10 +520,7 @@ export class AlertScheduler {
     }
   }
 
-  /**
-   * Arms one banner's withdrawal at the end of its meeting, or takes it back now if that
-   * moment has already passed.
-   */
+  /** Arms withdrawal for the meeting's end, or removes the banner now if that has passed. */
   private recheckWithdraw(delivered: DeliveredAlert): void {
     const remaining = delivered.endTime - this.now();
     if (Number.isNaN(remaining) || remaining <= 0) {
@@ -570,12 +534,7 @@ export class AlertScheduler {
     );
   }
 
-  /**
-   * The expiry timer for one banner.
-   *
-   * It judges itself against the clock, as the fire path does, because a timer that slept
-   * through the end of a meeting runs behind the wall clock.
-   */
+  /** Re-checks the expiry against the clock, as the fire path does after sleep. */
   private recheckWithdrawTimer(key: string): void {
     this.withdrawTimers.delete(key);
     const delivered = this.delivered.get(key);
@@ -588,12 +547,7 @@ export class AlertScheduler {
     this.withdrawTimers.delete(key);
   }
 
-  /**
-   * Removes one banner and forgets it.
-   *
-   * The banner goes first, so a caller that throws while recording the change tries again
-   * rather than leaving a banner nothing knows about.
-   */
+  /** Removes one banner and forgets it. The banner goes first so a throw still retries. */
   private dropDelivered(key: string, reason: string): void {
     const delivered = this.delivered.get(key);
     if (!delivered) return;
