@@ -1,4 +1,5 @@
 import AppKit
+import AppRPC
 
 // MARK: - Toolbar Manager Base
 

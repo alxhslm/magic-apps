@@ -32,7 +32,7 @@ struct AllDayDisplayTests {
         let from = try instant(start)
         let to = try instant(end)
 
-        return TrayEvent(from: [
+        return requireTrayEvent([
             "id": id,
             "accountId": "acc_1",
             "summary": "Bank holiday",
@@ -40,7 +40,7 @@ struct AllDayDisplayTests {
             "endTime": to.timeIntervalSince1970 * 1000,
             "isAllDay": true,
             "calendarIds": ["holidays@group.v.calendar.google.com"],
-        ])!
+        ])
     }
 
     /// The same entry in the widget's snapshot, which carries milliseconds rather than dates.
@@ -63,7 +63,7 @@ struct AllDayDisplayTests {
     private func timedEvent(id: String, on day: Date, hour: Int) -> TrayEvent {
         let start = day.addingTimeInterval(Double(hour) * 3600)
 
-        return TrayEvent(from: [
+        return requireTrayEvent([
             "id": id,
             "accountId": "acc_1",
             "summary": "Standup",
@@ -71,7 +71,7 @@ struct AllDayDisplayTests {
             "endTime": start.addingTimeInterval(3600).timeIntervalSince1970 * 1000,
             "isAllDay": false,
             "calendarIds": ["cal_1"],
-        ])!
+        ])
     }
 
     private func instant(_ iso: String) throws -> Date {

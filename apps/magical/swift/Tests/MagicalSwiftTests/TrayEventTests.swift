@@ -12,7 +12,7 @@ import Testing
         "eventType": TrayEventKind.focusTime,
         "calendarIds": ["user@example.com"],
     ]
-    let event = TrayEvent(from: dict)!
+    let event = requireTrayEvent(dict)
 
     #expect(event.eventType == 7)
     #expect(event.isTask == false)
@@ -30,7 +30,7 @@ import Testing
         "isCompleted": false,
         "calendarIds": ["tasks@tasks.google.com"],
     ]
-    let openTask = TrayEvent(from: openDict)!
+    let openTask = requireTrayEvent(openDict)
 
     #expect(openTask.eventType == 9)
     #expect(openTask.isTask == true)
@@ -46,7 +46,7 @@ import Testing
         "isCompleted": true,
         "calendarIds": ["tasks@tasks.google.com"],
     ]
-    let completedTask = TrayEvent(from: completedDict)!
+    let completedTask = requireTrayEvent(completedDict)
 
     #expect(completedTask.eventType == 9)
     #expect(completedTask.isTask == true)
@@ -63,7 +63,7 @@ import Testing
         "eventType": 0,
         "calendarIds": ["user@example.com"],
     ]
-    let event = TrayEvent(from: dict)!
+    let event = requireTrayEvent(dict)
 
     #expect(event.eventType == 0)
     #expect(event.isTask == false)
@@ -80,25 +80,25 @@ import Testing
         "calendarIds": ["user@example.com"],
     ]
 
-    let missing = TrayEvent(from: base)!
+    let missing = requireTrayEvent(base)
     #expect(missing.trimmedLocation == nil)
     #expect(missing.locationMapsUrl == nil)
 
     var emptyDict = base
     emptyDict["location"] = ""
-    let empty = TrayEvent(from: emptyDict)!
+    let empty = requireTrayEvent(emptyDict)
     #expect(empty.trimmedLocation == nil)
     #expect(empty.locationMapsUrl == nil)
 
     var whitespaceDict = base
     whitespaceDict["location"] = "   \n\t  "
-    let whitespace = TrayEvent(from: whitespaceDict)!
+    let whitespace = requireTrayEvent(whitespaceDict)
     #expect(whitespace.trimmedLocation == nil)
     #expect(whitespace.locationMapsUrl == nil)
 }
 
 @Test func locationMapsUrlConstructsGoogleMapsSearchUrlForAddresses() {
-    let event = TrayEvent(from: [
+    let event = requireTrayEvent([
         "id": "loc_evt_2",
         "accountId": "acc_1",
         "summary": "Lunch",
@@ -106,7 +106,7 @@ import Testing
         "endTime": 1_789_030_800_000.0,
         "calendarIds": ["user@example.com"],
         "location": "  1600 Amphitheatre Parkway, Mountain View & Co  ",
-    ])!
+    ])
 
     #expect(event.trimmedLocation == "1600 Amphitheatre Parkway, Mountain View & Co")
     let url = event.locationMapsUrl
@@ -122,7 +122,7 @@ import Testing
 }
 
 @Test func locationMapsUrlOpensHttpAndHttpsUrlsDirectly() {
-    let httpsEvent = TrayEvent(from: [
+    let httpsEvent = requireTrayEvent([
         "id": "loc_evt_3",
         "accountId": "acc_1",
         "summary": "Map Link",
@@ -130,10 +130,10 @@ import Testing
         "endTime": 1_789_030_800_000.0,
         "calendarIds": ["user@example.com"],
         "location": " https://maps.app.goo.gl/abcdef123 ",
-    ])!
+    ])
     #expect(httpsEvent.locationMapsUrl == URL(string: "https://maps.app.goo.gl/abcdef123"))
 
-    let httpEvent = TrayEvent(from: [
+    let httpEvent = requireTrayEvent([
         "id": "loc_evt_4",
         "accountId": "acc_1",
         "summary": "HTTP Link",
@@ -141,10 +141,10 @@ import Testing
         "endTime": 1_789_030_800_000.0,
         "calendarIds": ["user@example.com"],
         "location": "http://example.com/office",
-    ])!
+    ])
     #expect(httpEvent.locationMapsUrl == URL(string: "http://example.com/office"))
 
-    let roomWithColon = TrayEvent(from: [
+    let roomWithColon = requireTrayEvent([
         "id": "loc_evt_5",
         "accountId": "acc_1",
         "summary": "Room",
@@ -152,10 +152,10 @@ import Testing
         "endTime": 1_789_030_800_000.0,
         "calendarIds": ["user@example.com"],
         "location": "BuildingA:Room4",
-    ])!
+    ])
     #expect(roomWithColon.locationMapsUrl?.host == "www.google.com")
 
-    let uppercaseScheme = TrayEvent(from: [
+    let uppercaseScheme = requireTrayEvent([
         "id": "loc_evt_6",
         "accountId": "acc_1",
         "summary": "Uppercase Scheme",
@@ -163,10 +163,10 @@ import Testing
         "endTime": 1_789_030_800_000.0,
         "calendarIds": ["user@example.com"],
         "location": "HTTPS://maps.example.com/place",
-    ])!
+    ])
     #expect(uppercaseScheme.locationMapsUrl == URL(string: "https://maps.example.com/place"))
 
-    let hostlessPath = TrayEvent(from: [
+    let hostlessPath = requireTrayEvent([
         "id": "loc_evt_7",
         "accountId": "acc_1",
         "summary": "Hostless",
@@ -174,6 +174,6 @@ import Testing
         "endTime": 1_789_030_800_000.0,
         "calendarIds": ["user@example.com"],
         "location": "http:///path",
-    ])!
+    ])
     #expect(hostlessPath.locationMapsUrl?.host == "www.google.com")
 }

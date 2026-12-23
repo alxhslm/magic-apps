@@ -36,7 +36,7 @@ struct TrayModelTests {
             "isCompleted": isCompleted,
             "calendarIds": ["cal_1"],
         ]
-        return TrayEvent(from: dict)!
+        return requireTrayEvent(dict)
     }
 
     @Test func rule1SkipsAllDayEventsAndCompletedTasks() {
@@ -131,7 +131,7 @@ struct TrayModelTests {
             "endTime": fixedNow.addingTimeInterval(60 * 60).timeIntervalSince1970 * 1000,
             "calendarIds": ["cal_2"],
         ]
-        model.events = [hiddenEvent, TrayEvent(from: visibleDict)!]
+        model.events = [hiddenEvent, requireTrayEvent(visibleDict)]
         model.disabledCalendars = [CalendarRef(accountId: "acc_1", calendarId: "cal_1")]
 
         let next = model.nextEvent(within: nil, now: fixedNow, calendar: calendar)
@@ -145,14 +145,14 @@ struct TrayModelTests {
         // account, so a filter keyed on the id alone would hide both accounts' copies.
         let shared = "en-gb.uk#holiday@group.v.calendar.google.com"
         func holiday(id: String, accountId: String) -> TrayEvent {
-            TrayEvent(from: [
+            requireTrayEvent([
                 "id": id,
                 "accountId": accountId,
                 "summary": "Daylight Saving Time ends",
                 "startTime": fixedNow.addingTimeInterval(30 * 60).timeIntervalSince1970 * 1000,
                 "endTime": fixedNow.addingTimeInterval(60 * 60).timeIntervalSince1970 * 1000,
                 "calendarIds": [shared],
-            ])!
+            ])
         }
 
         model.events = [
@@ -189,7 +189,7 @@ struct TrayModelTests {
             "endTime": fixedNow.addingTimeInterval(30 * 60).timeIntervalSince1970 * 1000,
             "calendarIds": ["cal_1"],
         ]
-        model.events = [TrayEvent(from: dict)!]
+        model.events = [requireTrayEvent(dict)]
 
         let next = model.nextEvent(within: nil, now: fixedNow, calendar: calendar)
         #expect(next?.event.id == "starting_in_30s")

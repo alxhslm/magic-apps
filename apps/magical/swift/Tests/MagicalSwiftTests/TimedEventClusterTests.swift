@@ -11,7 +11,7 @@ struct TimedEventClusterTests {
         durationMinutes: Int
     ) -> TrayEvent {
         let endTime = startTime.addingTimeInterval(TimeInterval(durationMinutes * 60))
-        return TrayEvent(from: [
+        return requireTrayEvent([
             "id": id,
             "accountId": "acc_1",
             "calendarIds": [calendarId],
@@ -21,7 +21,7 @@ struct TimedEventClusterTests {
             "endTime": endTime.timeIntervalSince1970 * 1000,
             "isAllDay": false,
             "colorHex": "#039BE5",
-        ])!
+        ])
     }
 
     @Test("Sequential events form separate single-event clusters")
