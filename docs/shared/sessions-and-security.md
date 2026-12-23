@@ -8,6 +8,13 @@ Every account runs in its own Chromium session partition. `account-store.ts` nam
 unique across the two apps without coordination and carries neither the created time nor the order.
 Accounts already on disk keep the id they were saved with.
 
+An account id is the branded `AccountId` type in `packages/core`: a non-empty string that a plain
+`string` cannot be passed as. `newAccountId()` mints one, and `parseAccountId()` is the only parser
+at a boundary. It returns undefined for a missing or empty value, so callers drop the item rather
+than carrying `''` forward. The boundaries are `accounts.json` in both apps, addon and tray JSON,
+sidebar action strings, deep links and widget links. The Swift tray and toolbar models parse
+`id` and `accountId` as optional and drop rows without one, instead of defaulting to `""`.
+
 ```mermaid
 graph TD
     subgraph Storage["~/Library/Application Support/Magimail/Partitions/"]

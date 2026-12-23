@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -160,15 +161,15 @@ function surviveSweep(loadedInstants: Date[], events: NormalizedCalendarEvent[])
     cachePath: () => path.join(stateDir, 'event-cache.json'),
   });
   for (const instant of loadedInstants) {
-    cache.markRangeLoaded('a', { start: instant, end: instant });
+    cache.markRangeLoaded('a' as AccountId, { start: instant, end: instant });
   }
   cache.foldIntoCache(
-    'a',
+    'a' as AccountId,
     { start: new Date('2000-01-01T00:00:00Z'), end: new Date('2100-01-01T00:00:00Z') },
     events,
   );
   cache.pruneEventCache();
-  return cache.eventsFor('a').map((event) => event.id);
+  return cache.eventsFor('a' as AccountId).map((event) => event.id);
 }
 
 describe('the day ledger an all-day event is judged against', () => {
@@ -199,7 +200,7 @@ describe('the day ledger an all-day event is judged against', () => {
 function trayAllDay(id: string, startIso: string, endIso: string): SerializedTrayEvent {
   return {
     id,
-    accountId: 'a1',
+    accountId: 'a1' as AccountId,
     calendarIds: ['holidays@group.v.calendar.google.com'],
     summary: 'Bank holiday',
     startTime: Date.parse(startIso),

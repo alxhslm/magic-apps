@@ -1,5 +1,5 @@
 import { app, type BaseWindow } from 'electron';
-import { isDemoMode } from '@magic-apps/core';
+import { isDemoMode, parseAccountId, type AccountId } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
 import type { CalendarAccount } from './accounts.js';
 import type { AccountsManager } from './accounts-manager.js';
@@ -36,9 +36,9 @@ export class MenuBarManager {
   private trayCreated = false;
   private cachedAccounts: CalendarAccount[] = [];
   private cachedEvents: EventsByAccount = new Map();
-  private health = new Map<string, SourceHealth>();
+  private health = new Map<AccountId, SourceHealth>();
   /** When each source last read successfully, for the popover's "last synced" line. */
-  private lastSyncedAt = new Map<string, number>();
+  private lastSyncedAt = new Map<AccountId, number>();
   private visibleRangeStartMs: number | null = null;
   private visibleRangeEndMs: number | null = null;
   private lastPayloadJson: string | null = null;
@@ -68,10 +68,10 @@ export class MenuBarManager {
     private getCalendarService: () => CalendarService | null,
     private settingsStore: MenuBarSettings,
     private widgetCache: MenuBarWidgetCache,
-    private onNewEvent: (accountId?: string) => void,
+    private onNewEvent: (accountId?: AccountId) => void,
     private onOpenSettings: () => void,
-    private onOpenApp?: (accountId?: string) => void,
-    private onSearch?: (query: string, accountId?: string) => void,
+    private onOpenApp?: (accountId?: AccountId) => void,
+    private onSearch?: (query: string, accountId?: AccountId) => void,
   ) {}
 
   public createTray(): void {
@@ -132,7 +132,7 @@ export class MenuBarManager {
    * poll already ends in a `tray.update` of its own.
    */
   public setAccountHealth(
-    accountId: string,
+    accountId: AccountId,
     health: SourceHealth,
     lastSuccessfulReadAt?: Date | null,
   ): void {
@@ -265,7 +265,7 @@ export class MenuBarManager {
       }
 
       case 'tray.openQuickAdd': {
-        const accountId = typeof params.accountId === 'string' ? params.accountId : undefined;
+        const accountId = parseAccountId(params.accountId);
         this.onNewEvent(accountId);
         return true;
       }
@@ -285,12 +285,16 @@ export class MenuBarManager {
       // preference works on a banner and nowhere else.
       case 'tray.joinCall': {
         const url = typeof params.url === 'string' ? params.url : '';
-        const accountId = typeof params.accountId === 'string' ? params.accountId : '';
+        const accountId = parseAccountId(params.accountId);
         const service = this.getCalendarService();
+        if (!accountId) {
+          log.warn(`Ignoring a join for ${url.split(':')[0] || 'no scheme'} with no account`);
+          return true;
+        }
         if (url && service) {
           // The scheme and the account, never the URL: a meeting link is a credential to
           // anyone holding it, and this file is written to disk.
-          log.info(`Joining a call via ${url.split(':')[0]}: account=${accountId || 'none'}`);
+          log.info(`Joining a call via ${url.split(':')[0]}: account=${accountId}`);
           void service.joinCall(url, accountId);
         }
         return true;
@@ -298,9 +302,9 @@ export class MenuBarManager {
 
       case 'tray.openUrl': {
         const url = typeof params.url === 'string' ? params.url : '';
-        const accountId = typeof params.accountId === 'string' ? params.accountId : '';
+        const accountId = parseAccountId(params.accountId);
         const service = this.getCalendarService();
-        if (url && /^https?:\/\//i.test(url) && service) {
+        if (url && accountId && /^https?:\/\//i.test(url) && service) {
           void service.openExternalLink(url, accountId);
         }
         return true;
@@ -312,12 +316,12 @@ export class MenuBarManager {
       // event's own panel. `openDeepLink` also picks the link form, so an event with no
       // resolvable `eid` still opens the right day.
       case 'tray.focusEvent': {
-        const accountId = typeof params.accountId === 'string' ? params.accountId : '';
+        const accountId = parseAccountId(params.accountId);
         const eventId = typeof params.eventId === 'string' ? params.eventId : '';
         const service = this.getCalendarService();
-        const event = service?.findEvent(accountId, eventId);
+        const event = accountId ? service?.findEvent(accountId, eventId) : undefined;
 
-        if (service && event) {
+        if (service && accountId && event) {
           log.info(`Revealing ${eventId} in ${accountId}`);
           service.openDeepLink(buildEventLink(event, accountId));
         } else if (accountId) {
@@ -340,10 +344,10 @@ export class MenuBarManager {
       }
 
       case 'tray.popOutEvent': {
-        const accountId = typeof params.accountId === 'string' ? params.accountId : '';
+        const accountId = parseAccountId(params.accountId);
         const eventId = typeof params.eventId === 'string' ? params.eventId : '';
         const service = this.getCalendarService();
-        const event = service?.findEvent(accountId, eventId);
+        const event = accountId ? service?.findEvent(accountId, eventId) : undefined;
         if (accountId && event) {
           log.info(`Popping ${eventId} out from ${accountId}`);
           this.getAccountsManager()?.editEventInWindow(
@@ -355,7 +359,7 @@ export class MenuBarManager {
       }
 
       case 'tray.deleteEvent': {
-        const accountId = typeof params.accountId === 'string' ? params.accountId : '';
+        const accountId = parseAccountId(params.accountId);
         const eventId = typeof params.eventId === 'string' ? params.eventId : '';
         const service = this.getCalendarService();
         if (service && accountId && eventId) {
@@ -366,7 +370,7 @@ export class MenuBarManager {
       }
 
       case 'tray.setTaskCompleted': {
-        const accountId = typeof params.accountId === 'string' ? params.accountId : '';
+        const accountId = parseAccountId(params.accountId);
         const eventId = typeof params.eventId === 'string' ? params.eventId : '';
         // Absent means complete, so an older payload that only ever ticked tasks off
         // still does that rather than reopening them.
@@ -380,7 +384,7 @@ export class MenuBarManager {
       }
 
       case 'tray.rsvp': {
-        const accountId = typeof params.accountId === 'string' ? params.accountId : '';
+        const accountId = parseAccountId(params.accountId);
         const eventId = typeof params.eventId === 'string' ? params.eventId : '';
         // The answer arrives as the word, not a code. It used to be a number, and the
         // numbering collided with the `myResponseStatus` codes the poller reports — `2` is
@@ -391,7 +395,7 @@ export class MenuBarManager {
         const responseStr: RsvpResponse | null =
           raw === 'yes' || raw === 'no' || raw === 'maybe' ? raw : null;
         if (!responseStr) {
-          log.warn(`Ignoring an RSVP with no recognisable answer on ${accountId}`);
+          log.warn(`Ignoring an RSVP with no recognisable answer on ${accountId ?? 'no account'}`);
           return true;
         }
 
@@ -402,7 +406,7 @@ export class MenuBarManager {
         const service = this.getCalendarService();
         if (!service || !accountId || !eventId) {
           log.warn(
-            `Dropping an RSVP ${responseStr}: ${!service ? 'no calendar service' : `account=${accountId || 'none'} event=${eventId || 'none'}`}`,
+            `Dropping an RSVP ${responseStr}: ${!service ? 'no calendar service' : `account=${accountId ?? 'none'} event=${eventId || 'none'}`}`,
           );
           return true;
         }
@@ -413,7 +417,7 @@ export class MenuBarManager {
       }
 
       case 'tray.showAccount': {
-        const accountId = typeof params.accountId === 'string' ? params.accountId : '';
+        const accountId = parseAccountId(params.accountId);
         if (!accountId) return true;
 
         const manager = this.getAccountsManager();
@@ -479,18 +483,18 @@ export class MenuBarManager {
       case 'tray.setHiddenCalendars': {
         const raw = params.hiddenCalendars;
         const hidden: CalendarRef[] = Array.isArray(raw)
-          ? raw
-              .filter(
-                (entry): entry is CalendarRef =>
-                  typeof entry === 'object' &&
-                  entry !== null &&
-                  typeof (entry as CalendarRef).accountId === 'string' &&
-                  typeof (entry as CalendarRef).calendarId === 'string',
-              )
-              .map((ref) => ({
-                accountId: ref.accountId,
-                calendarId: canonicaliseCalendarId(ref.calendarId),
-              }))
+          ? raw.flatMap((entry) => {
+              if (typeof entry !== 'object' || entry === null) return [];
+              const candidate = entry as Record<string, unknown>;
+              const accountId = parseAccountId(candidate.accountId);
+              if (!accountId || typeof candidate.calendarId !== 'string') return [];
+              return [
+                {
+                  accountId,
+                  calendarId: canonicaliseCalendarId(candidate.calendarId),
+                },
+              ];
+            })
           : [];
         this.settingsStore.saveSetting('hiddenCalendars', hidden);
         const revision = (this.settingsStore.loadSettings().hiddenCalendarsRevision ?? 0) + 1;
@@ -502,7 +506,7 @@ export class MenuBarManager {
 
       case 'tray.search': {
         const query = typeof params.query === 'string' ? params.query : '';
-        const accountId = typeof params.accountId === 'string' ? params.accountId : undefined;
+        const accountId = parseAccountId(params.accountId);
         if (query) {
           log.info(`Search requested from tray${accountId ? ` in ${accountId}` : ''}`);
           this.onSearch?.(query, accountId);

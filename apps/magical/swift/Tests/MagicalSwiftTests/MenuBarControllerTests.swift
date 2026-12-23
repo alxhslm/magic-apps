@@ -27,7 +27,7 @@ struct MenuBarControllerTests {
             "startTime": 1_789_027_200_000.0,
             "endTime": 1_789_030_800_000.0,
             "calendarIds": ["user@example.com"],
-        ])
+        ])!
     }
 
     @Test func completeTaskSendsSetTaskCompletedWithExpectedParams() throws {
@@ -235,7 +235,7 @@ struct MenuBarControllerTests {
             "startTime": now.timeIntervalSince1970 * 1000,
             "endTime": now.addingTimeInterval(30 * 60).timeIntervalSince1970 * 1000,
             "conferenceUrl": "https://meet.google.com/abc-defg-hij",
-        ])
+        ])!
         let eventB = TrayEvent(from: [
             "id": "meeting_b",
             "accountId": "acc_1",
@@ -243,7 +243,7 @@ struct MenuBarControllerTests {
             "startTime": now.addingTimeInterval(30 * 60).timeIntervalSince1970 * 1000,
             "endTime": now.addingTimeInterval(60 * 60).timeIntervalSince1970 * 1000,
             "conferenceUrl": "https://meet.google.com/klm-nopq-rst",
-        ])
+        ])!
         model.events = [eventA, eventB]
 
         // At 10:15 (during Meeting A)

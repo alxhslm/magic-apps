@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import type { WebContentsView } from 'electron';
 
 export type TriageAction = 'archive' | 'trash' | 'markRead' | 'markUnread';
@@ -14,7 +15,7 @@ export type ThreadActionOutcome = 'ok' | 'failed';
 export interface ThreadActionDriver {
   perform(
     view: WebContentsView | undefined,
-    accountId: string,
+    accountId: AccountId,
     threadId: string,
     action: TriageAction,
   ): Promise<boolean>;

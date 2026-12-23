@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
 import fs from 'node:fs';
 import { BaseWindow } from 'electron';
@@ -91,17 +92,17 @@ describe('DOM unread observation and adaptive polling', () => {
       ['promotions', 10],
       ['forums', 0],
     ]);
-    accountsManager.handleCacheCategoryCounts('account_personal', cacheCounts);
+    accountsManager.handleCacheCategoryCounts('account_personal' as AccountId, cacheCounts);
 
     // Effective: Primary (1) + Social (5) + Updates (2) = 8
     // Promotions (10) is excluded because notifications.promotions is 'off'
-    expect(accountsManager.getEffectiveUnreadForAccount('account_personal')).toBe(8);
+    expect(accountsManager.getEffectiveUnreadForAccount('account_personal' as AccountId)).toBe(8);
   });
 
   it('accelerates AtomFeedPoller interval to 5s when window is focused', () => {
     const onPoll = vi.fn();
     const poller = new AtomFeedPoller(
-      'account_personal',
+      'account_personal' as AccountId,
       'persist:magimail_personal',
       60,
       120,
@@ -125,7 +126,7 @@ describe('DOM unread observation and adaptive polling', () => {
     expect(accountsManager.isCategoryBannerShowing()).toBe(false);
 
     // 2. DOM report without updates or social tabs
-    accountsManager.handleDomUnreadUpdate('account_personal', {
+    accountsManager.handleDomUnreadUpdate('account_personal' as AccountId, {
       timestamp: Date.now(),
       counts: { inbox: 2 },
       presentCategories: ['inbox'],
@@ -133,13 +134,15 @@ describe('DOM unread observation and adaptive polling', () => {
 
     // Banner is NOT shown because local cache supplies category counts
     expect(accountsManager.isCategoryBannerShowing()).toBe(false);
-    expect(accountsManager.getMissingCategoriesForAccount('account_personal')).toEqual([]);
+    expect(accountsManager.getMissingCategoriesForAccount('account_personal' as AccountId)).toEqual(
+      [],
+    );
   });
 
   it('manages native category banner dismissal methods safely', () => {
     expect(accountsManager.isCategoryBannerShowing()).toBe(false);
-    accountsManager.dismissCategoryBanner('account_personal');
-    expect(accountsManager.isCategoryBannerDismissed('account_personal')).toBe(true);
+    accountsManager.dismissCategoryBanner('account_personal' as AccountId);
+    expect(accountsManager.isCategoryBannerDismissed('account_personal' as AccountId)).toBe(true);
     expect(accountsManager.isCategoryBannerShowing()).toBe(false);
 
     // Ensure it was NOT written to settings
@@ -154,29 +157,29 @@ describe('DOM unread observation and adaptive polling', () => {
 
     expect(accountsManager.isCategoryBannerShowing()).toBe(false);
 
-    accountsManager.handleOfflineCacheStatus('account_personal', false);
+    accountsManager.handleOfflineCacheStatus('account_personal' as AccountId, false);
 
     expect(accountsManager.isCategoryBannerShowing()).toBe(true);
-    expect(accountsManager.isOfflineCacheAvailable('account_personal')).toBe(false);
+    expect(accountsManager.isOfflineCacheAvailable('account_personal' as AccountId)).toBe(false);
     expect(onAbsent).toHaveBeenCalledWith('account_personal', ['updates', 'social']);
 
     // Dismissing banner hides it
-    accountsManager.dismissCategoryBanner('account_personal');
+    accountsManager.dismissCategoryBanner('account_personal' as AccountId);
     expect(accountsManager.isCategoryBannerShowing()).toBe(false);
 
     // If cache becomes available later, status updates and banner stays hidden
-    accountsManager.handleOfflineCacheStatus('account_personal', true);
-    expect(accountsManager.isOfflineCacheAvailable('account_personal')).toBe(true);
+    accountsManager.handleOfflineCacheStatus('account_personal' as AccountId, true);
+    expect(accountsManager.isOfflineCacheAvailable('account_personal' as AccountId)).toBe(true);
     expect(accountsManager.isCategoryBannerShowing()).toBe(false);
   });
 
   it('hides offline mail banner when cache status transitions to true', () => {
     expect(accountsManager.isCategoryBannerShowing()).toBe(false);
 
-    accountsManager.handleOfflineCacheStatus('account_personal', false);
+    accountsManager.handleOfflineCacheStatus('account_personal' as AccountId, false);
     expect(accountsManager.isCategoryBannerShowing()).toBe(true);
 
-    accountsManager.handleOfflineCacheStatus('account_personal', true);
+    accountsManager.handleOfflineCacheStatus('account_personal' as AccountId, true);
     expect(accountsManager.isCategoryBannerShowing()).toBe(false);
   });
 
@@ -200,25 +203,27 @@ describe('DOM unread observation and adaptive polling', () => {
     accountsManager.onAbsentCategoriesChanged = onAbsent;
 
     // Report arrives for an account with only inbox tab (no category tabs enabled/present)
-    accountsManager.handleDomUnreadUpdate('account_personal', {
+    accountsManager.handleDomUnreadUpdate('account_personal' as AccountId, {
       timestamp: Date.now(),
       counts: { inbox: 2 },
       presentCategories: ['inbox'],
     });
 
     // For banner UI: not missing because offline cache is available
-    expect(accountsManager.getMissingCategoriesForAccount('account_personal')).toEqual([]);
+    expect(accountsManager.getMissingCategoriesForAccount('account_personal' as AccountId)).toEqual(
+      [],
+    );
     expect(accountsManager.isCategoryBannerShowing()).toBe(false);
 
     // For Atom feed polling: updates and social are absent from the DOM, so they must be polled!
-    const absent = accountsManager.getAbsentCategoriesForAccount('account_personal');
+    const absent = accountsManager.getAbsentCategoriesForAccount('account_personal' as AccountId);
     expect(absent).toEqual(['updates', 'social']);
     expect(onAbsent).toHaveBeenCalledWith('account_personal', ['updates', 'social']);
   });
 
   it('accurately blends unread counts from Atom feeds when categories are folded', () => {
     // 1. Account has inbox unread: 2 in DOM, but social is absent
-    accountsManager.handleDomUnreadUpdate('account_personal', {
+    accountsManager.handleDomUnreadUpdate('account_personal' as AccountId, {
       timestamp: Date.now(),
       counts: { inbox: 2 },
       presentCategories: ['inbox'],
@@ -230,17 +235,17 @@ describe('DOM unread observation and adaptive polling', () => {
       ['social', 1],
       ['updates', 0],
     ]);
-    accountsManager.handleExternalUnreadUpdate('account_personal', 3, atomCounts);
+    accountsManager.handleExternalUnreadUpdate('account_personal' as AccountId, 3, atomCounts);
 
     // 3. Effective unread must be 2 (DOM inbox) + 1 (Atom social) = 3!
-    const effective = accountsManager.getEffectiveUnreadForAccount('account_personal');
+    const effective = accountsManager.getEffectiveUnreadForAccount('account_personal' as AccountId);
     expect(effective).toBe(3);
   });
 
   it('holds the count steady when the user folds Categories away', () => {
     // 1. Initial state from local cache: Updates holds the account's only unread message.
     accountsManager.handleCacheCategoryCounts(
-      'account_personal',
+      'account_personal' as AccountId,
       new Map<NotificationCategory, number>([
         ['primary', 0],
         ['updates', 1],
@@ -250,18 +255,18 @@ describe('DOM unread observation and adaptive polling', () => {
       ]),
     );
     // Categories expanded: every category tab is present.
-    accountsManager.handleDomUnreadUpdate('account_personal', {
+    accountsManager.handleDomUnreadUpdate('account_personal' as AccountId, {
       timestamp: Date.now(),
       counts: { inbox: 0, updates: 1, promotions: 0, social: 0, forums: 0 },
       presentCategories: ['inbox', 'updates', 'promotions', 'social', 'forums'],
     });
-    expect(accountsManager.getEffectiveUnreadForAccount('account_personal')).toBe(1);
+    expect(accountsManager.getEffectiveUnreadForAccount('account_personal' as AccountId)).toBe(1);
 
     // 2. A poll lands while the section is open. Nothing is absent from the
     //    DOM, so the poller fetches only the sub-feeds it must -- the
     //    silenced ones -- and reports no count for Updates or Social.
     accountsManager.handleExternalUnreadUpdate(
-      'account_personal',
+      'account_personal' as AccountId,
       1,
       new Map<NotificationCategory, number>([
         ['promotions', 0],
@@ -269,38 +274,38 @@ describe('DOM unread observation and adaptive polling', () => {
         ['primary', 1],
       ]),
     );
-    expect(accountsManager.getEffectiveUnreadForAccount('account_personal')).toBe(1);
+    expect(accountsManager.getEffectiveUnreadForAccount('account_personal' as AccountId)).toBe(1);
 
     // 3. The user folds Categories or navigates away. The message
     //    is still unread, so the count must not move.
-    accountsManager.handleDomUnreadUpdate('account_personal', {
+    accountsManager.handleDomUnreadUpdate('account_personal' as AccountId, {
       timestamp: Date.now(),
       counts: { inbox: 0 },
       presentCategories: ['inbox'],
     });
-    expect(accountsManager.getEffectiveUnreadForAccount('account_personal')).toBe(1);
+    expect(accountsManager.getEffectiveUnreadForAccount('account_personal' as AccountId)).toBe(1);
   });
 
   it('prevents account-wide Atom sub-feeds from clobbering inbox cache category counts', () => {
     // 1. Local cache reports 0 unread for Social (unread email was archived)
     accountsManager.handleCacheCategoryCounts(
-      'account_personal',
+      'account_personal' as AccountId,
       new Map<NotificationCategory, number>([
         ['primary', 0],
         ['social', 0],
       ]),
     );
-    accountsManager.handleDomUnreadUpdate('account_personal', {
+    accountsManager.handleDomUnreadUpdate('account_personal' as AccountId, {
       timestamp: Date.now(),
       counts: { inbox: 0 },
       presentCategories: ['inbox'],
     });
-    expect(accountsManager.getEffectiveUnreadForAccount('account_personal')).toBe(0);
+    expect(accountsManager.getEffectiveUnreadForAccount('account_personal' as AccountId)).toBe(0);
 
     // 2. Routine Atom poller sub-feed reports social: 1 (because Google's ^smartlabel_social feed
     // includes archived mail account-wide).
     accountsManager.handleExternalUnreadUpdate(
-      'account_personal',
+      'account_personal' as AccountId,
       1,
       new Map<NotificationCategory, number>([
         ['primary', 0],
@@ -309,7 +314,7 @@ describe('DOM unread observation and adaptive polling', () => {
     );
 
     // 3. Effective unread must REMAIN 0, protected by the local cache reading!
-    expect(accountsManager.getEffectiveUnreadForAccount('account_personal')).toBe(0);
+    expect(accountsManager.getEffectiveUnreadForAccount('account_personal' as AccountId)).toBe(0);
   });
 });
 
@@ -345,14 +350,14 @@ describe('a sidebar count off screen', () => {
       settingsStore,
       makeFakeAccounts([
         {
-          id: 'account_personal',
+          id: 'account_personal' as AccountId,
           name: 'Personal',
           partition: 'persist:magimail_personal',
           color: '#4285f4',
           unreadCount: 0,
         },
         {
-          id: 'account_work',
+          id: 'account_work' as AccountId,
           name: 'Work',
           partition: 'persist:magimail_work',
           color: '#db4437',
@@ -365,26 +370,26 @@ describe('a sidebar count off screen', () => {
   });
 
   it('counts a hidden window the same as one on screen', () => {
-    accountsManager.handleCacheCategoryCounts('account_personal', cacheReport(4));
-    expect(accountsManager.getEffectiveUnreadForAccount('account_personal')).toBe(4);
+    accountsManager.handleCacheCategoryCounts('account_personal' as AccountId, cacheReport(4));
+    expect(accountsManager.getEffectiveUnreadForAccount('account_personal' as AccountId)).toBe(4);
   });
 
   it('counts an account that is not the one in front', () => {
-    accountsManager.switchAccount('account_work');
-    accountsManager.handleCacheCategoryCounts('account_personal', cacheReport(2));
-    expect(accountsManager.getEffectiveUnreadForAccount('account_personal')).toBe(2);
+    accountsManager.switchAccount('account_work' as AccountId);
+    accountsManager.handleCacheCategoryCounts('account_personal' as AccountId, cacheReport(2));
+    expect(accountsManager.getEffectiveUnreadForAccount('account_personal' as AccountId)).toBe(2);
   });
 
   it('pressGmailRefreshControl executes refresh script on open view', async () => {
     // Open a view for personal account
     await accountsManager.openInAccount(
-      'account_personal',
+      'account_personal' as AccountId,
       'https://mail.google.com/mail/u/0/#inbox',
     );
-    const view = accountsManager.getWebContentsViewForAccount('account_personal');
+    const view = accountsManager.getWebContentsViewForAccount('account_personal' as AccountId);
     expect(view).toBeDefined();
 
-    await accountsManager.pressGmailRefreshControl('account_personal');
+    await accountsManager.pressGmailRefreshControl('account_personal' as AccountId);
     expect(view?.webContents.executeJavaScript).toHaveBeenCalled();
   });
 });

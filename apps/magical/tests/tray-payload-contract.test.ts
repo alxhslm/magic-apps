@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -61,7 +62,7 @@ describe('Magical Tray Payload Contracts', () => {
 
   it('builds tray.update matching wire schema and includes lastSyncedAt for stalled accounts', () => {
     const account = {
-      id: 'account_work',
+      id: 'account_work' as AccountId,
       name: 'Work',
       partition: 'persist:magical_work',
       color: '#0096ff',
@@ -92,14 +93,19 @@ describe('Magical Tray Payload Contracts', () => {
 
     const payload = buildTrayPayload({
       accounts: [account],
-      events: new Map([['account_work', [event]]]),
-      health: new Map([['account_work', 'offline']]),
-      lastSyncedAt: new Map([['account_work', 1789750800000]]),
+      events: new Map([
+        [
+          'account_work' as AccountId,
+          [event as unknown as import('../src/calendar-decoder.js').NormalizedCalendarEvent],
+        ],
+      ]),
+      health: new Map([['account_work' as AccountId, 'offline']]),
+      lastSyncedAt: new Map([['account_work' as AccountId, 1789750800000]]),
       visibleRangeStartMs: null,
       visibleRangeEndMs: null,
       now: 1789750800000,
       pendingByAccount: new Map(),
-      getActiveAccountId: () => 'account_work',
+      getActiveAccountId: () => 'account_work' as AccountId,
       settings: {
         isCalendarCollapsed: false,
         menuBarDisplayMode: 'iconOnly',

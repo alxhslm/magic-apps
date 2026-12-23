@@ -136,7 +136,7 @@ open class ToolbarManagerBase: NSObject, NSToolbarDelegate {
         else { return }
 
         if let accounts = parsed["accounts"] as? [[String: Any]] {
-            model.accounts = accounts.map { ToolbarAccount(from: $0) }
+            model.accounts = accounts.compactMap { ToolbarAccount(from: $0) }
         }
         if let activeId = parsed["activeAccountId"] as? String {
             model.activeAccountId = activeId

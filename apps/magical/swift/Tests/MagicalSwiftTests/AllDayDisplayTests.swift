@@ -40,7 +40,7 @@ struct AllDayDisplayTests {
             "endTime": to.timeIntervalSince1970 * 1000,
             "isAllDay": true,
             "calendarIds": ["holidays@group.v.calendar.google.com"],
-        ])
+        ])!
     }
 
     /// The same entry in the widget's snapshot, which carries milliseconds rather than dates.
@@ -71,7 +71,7 @@ struct AllDayDisplayTests {
             "endTime": start.addingTimeInterval(3600).timeIntervalSince1970 * 1000,
             "isAllDay": false,
             "calendarIds": ["cal_1"],
-        ])
+        ])!
     }
 
     private func instant(_ iso: String) throws -> Date {

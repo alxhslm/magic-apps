@@ -1,4 +1,4 @@
-import type { AccountConfig } from '@magic-apps/core';
+import type { AccountConfig, AccountId } from '@magic-apps/core';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { TrayMessageItem } from './tray-payload.js';
@@ -24,7 +24,7 @@ export interface WidgetCache {
 }
 
 export interface WidgetCacheAccount {
-  id: string;
+  id: AccountId;
   name: string;
   color: string;
   email: string;
@@ -34,7 +34,7 @@ export interface WidgetCacheAccount {
 export interface WidgetCacheMessage {
   id: string;
   threadId: string;
-  accountId: string;
+  accountId: AccountId;
   sender: string;
   subject: string;
   snippet: string;
@@ -93,7 +93,7 @@ function senderName(from: string): string {
 export function buildWidgetCache(
   accounts: AccountConfig[],
   totalUnread: number,
-  messagesByAccount: Map<string, TrayMessageItem[]>,
+  messagesByAccount: Map<AccountId, TrayMessageItem[]>,
 ): WidgetCache {
   const messages: WidgetCacheMessage[] = [];
 

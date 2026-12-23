@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   dispatchNotifications,
@@ -70,7 +71,7 @@ beforeEach(() => {
 
 describe('dispatchNotifications', () => {
   it('posts a banner with the Gmail category and its actions', () => {
-    dispatchNotifications('account_work', [message('msg_a')]);
+    dispatchNotifications('account_work' as AccountId, [message('msg_a')]);
 
     expect(postNotification).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -89,13 +90,13 @@ describe('dispatchNotifications', () => {
   });
 
   it('silences a category set to silent', () => {
-    dispatchNotifications('account_work', [message('msg_b', { category: 'updates' })]);
+    dispatchNotifications('account_work' as AccountId, [message('msg_b', { category: 'updates' })]);
 
     expect(postNotification).toHaveBeenCalledWith(expect.objectContaining({ silent: true }));
   });
 
   it('holds back badge-only and off categories', () => {
-    dispatchNotifications('account_work', [
+    dispatchNotifications('account_work' as AccountId, [
       message('msg_c', { category: 'promotions' }),
       message('msg_d', { category: 'social' }),
     ]);
@@ -104,9 +105,12 @@ describe('dispatchNotifications', () => {
   });
 
   it('drops every banner for an account the Focus silences', () => {
-    setFocusFilter({ activeAccountIds: ['account_work'], disableExcludedAccounts: false });
+    setFocusFilter({
+      activeAccountIds: ['account_work' as AccountId],
+      disableExcludedAccounts: false,
+    });
 
-    dispatchNotifications('account_personal', [message('msg_e')]);
+    dispatchNotifications('account_personal' as AccountId, [message('msg_e')]);
 
     expect(postNotification).not.toHaveBeenCalled();
   });
@@ -115,7 +119,7 @@ describe('dispatchNotifications', () => {
     vi.mocked(extractVerificationCode).mockReturnValue({ code: '123456' } as never);
     settings = { ...settings, menuBarVerificationCodes: true };
 
-    dispatchNotifications('account_work', [message('msg_f')]);
+    dispatchNotifications('account_work' as AccountId, [message('msg_f')]);
 
     expect(postNotification).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -129,8 +133,8 @@ describe('dispatchNotifications', () => {
   });
 
   it('does not post the same message twice', () => {
-    dispatchNotifications('account_work', [message('msg_g')]);
-    dispatchNotifications('account_work', [message('msg_g')]);
+    dispatchNotifications('account_work' as AccountId, [message('msg_g')]);
+    dispatchNotifications('account_work' as AccountId, [message('msg_g')]);
 
     expect(postNotification).toHaveBeenCalledTimes(1);
   });
@@ -140,7 +144,7 @@ describe('banner presses', () => {
   it('reports a click as an open', () => {
     const onClick = vi.fn();
     setNotificationClickHandler(onClick);
-    dispatchNotifications('account_work', [message('msg_h')]);
+    dispatchNotifications('account_work' as AccountId, [message('msg_h')]);
 
     const options = vi.mocked(postNotification).mock.calls[0][0];
     options.onClick?.();
@@ -157,7 +161,7 @@ describe('banner presses', () => {
     setNotificationActionHandler(onAction);
     vi.mocked(extractVerificationCode).mockReturnValue({ code: '123456' } as never);
     settings = { ...settings, menuBarVerificationCodes: true };
-    dispatchNotifications('account_work', [message('msg_i')]);
+    dispatchNotifications('account_work' as AccountId, [message('msg_i')]);
 
     const options = vi.mocked(postNotification).mock.calls[0][0];
     options.onAction?.('copyCode');

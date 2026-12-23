@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { session } from 'electron';
 import { createLogger } from '@magic-apps/core/logger';
 import {
@@ -210,7 +211,7 @@ export function buildSecondaryCalendarsBody(range: DateRange): string {
 export interface CalendarPollerOptions {
   /** Identifies the source to the alert engine and scopes its caches. */
   id: string;
-  accountId: string;
+  accountId: AccountId;
   /** Chromium partition holding the account's Google cookies. */
   partition: string;
   /**
@@ -249,7 +250,7 @@ export interface CalendarPollerOptions {
  */
 export class CalendarPoller {
   public readonly id: string;
-  public readonly accountId: string;
+  public readonly accountId: AccountId;
   public readonly kind = 'google-session' as const;
 
   private readonly partition: string;

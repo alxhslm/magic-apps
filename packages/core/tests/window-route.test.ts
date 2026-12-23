@@ -1,3 +1,4 @@
+import type { AccountId } from '../src/account.js';
 import { describe, it, expect, vi } from 'vitest';
 import type { BaseWindow } from 'electron';
 import {
@@ -102,7 +103,9 @@ describe('openWindowForAction', () => {
   it('builds a hidden window for an action that drives a page, and raises nothing', () => {
     const target = makeTarget();
 
-    expect(openWindowForAction(target, 'account_personal', { show: false })).toBe(manager);
+    expect(openWindowForAction(target, 'account_personal' as AccountId, { show: false })).toBe(
+      manager,
+    );
     expect(target.createWindow).toHaveBeenCalledWith('account_personal', { show: false });
     expect(target.focusApp).not.toHaveBeenCalled();
   });
@@ -110,7 +113,7 @@ describe('openWindowForAction', () => {
   it('shows the window it builds by default, on the account the action is about', () => {
     const target = makeTarget();
 
-    expect(openWindowForAction(target, 'account_personal')).toBe(manager);
+    expect(openWindowForAction(target, 'account_personal' as AccountId)).toBe(manager);
     expect(target.createWindow).toHaveBeenCalledWith('account_personal', { show: true });
   });
 
@@ -125,7 +128,7 @@ describe('openWindowForAction', () => {
     const win = makeWindow();
     const target = makeTarget({ getWindow: vi.fn().mockReturnValue(win) });
 
-    expect(openWindowForAction(target, 'account_personal')).toBe(manager);
+    expect(openWindowForAction(target, 'account_personal' as AccountId)).toBe(manager);
     expect(target.focusApp).toHaveBeenCalledTimes(1);
     expect(win.show).toHaveBeenCalledTimes(1);
     expect(win.focus).toHaveBeenCalledTimes(1);
@@ -136,7 +139,9 @@ describe('openWindowForAction', () => {
     const win = makeWindow();
     const target = makeTarget({ getWindow: vi.fn().mockReturnValue(win) });
 
-    expect(openWindowForAction(target, 'account_personal', { show: false })).toBe(manager);
+    expect(openWindowForAction(target, 'account_personal' as AccountId, { show: false })).toBe(
+      manager,
+    );
     expect(target.focusApp).not.toHaveBeenCalled();
     expect(win.show).not.toHaveBeenCalled();
     expect(win.focus).not.toHaveBeenCalled();
@@ -146,6 +151,8 @@ describe('openWindowForAction', () => {
   it('returns null while the window has built no manager', () => {
     const target = makeTarget({ getManager: vi.fn().mockReturnValue(null) });
 
-    expect(openWindowForAction(target, 'account_personal', { show: false })).toBeNull();
+    expect(
+      openWindowForAction(target, 'account_personal' as AccountId, { show: false }),
+    ).toBeNull();
   });
 });

@@ -1,4 +1,4 @@
-import { type AccountConfig } from '@magic-apps/core';
+import { parseAccountId, type AccountConfig, type AccountId } from '@magic-apps/core';
 import type { AppSettings } from './settings-store.js';
 import {
   hideTray,
@@ -153,14 +153,14 @@ export function destroyTray(): void {
   hideTray();
 }
 
-export function pushTrayMessages(accountId: string, messages: TrayMessageItem[]): void {
+export function pushTrayMessages(accountId: AccountId, messages: TrayMessageItem[]): void {
   pushAddonTrayMessages(buildTrayMessagesPayload(accountId, messages));
 }
 
 export interface TrayEventHandlerDeps {
   getMainWindow: () => { show: () => void; focus: () => void } | null;
   getAccountsManager: () => {
-    switchAccount: (id: string) => void;
+    switchAccount: (id: AccountId) => void;
     triggerMailAction: (
       action:
         | 'archive'
@@ -171,21 +171,21 @@ export interface TrayEventHandlerDeps {
         | 'reply'
         | 'replyAll'
         | 'forward',
-      accountId?: string,
+      accountId?: AccountId,
     ) => void | Promise<unknown>;
     performThreadAction: (
-      accountId: string,
+      accountId: AccountId,
       threadId: string,
       action: ThreadAction,
     ) => Promise<unknown>;
-    openInAccount?: (accountId: string | undefined, url: string) => void;
+    openInAccount?: (accountId: AccountId | undefined, url: string) => void;
   } | null;
   composeWithoutAccount?: () => Promise<void>;
   /**
    * Builds the main window when an entry point arrives with none, so there is a manager to
    * act through. The account is named so the view that loads is the one the action is about.
    */
-  ensureWindow?: (accountId?: string, options?: { show?: boolean }) => void;
+  ensureWindow?: (accountId?: AccountId, options?: { show?: boolean }) => void;
   /**
    * Runs a triage action across the window boundary.
    *
@@ -194,13 +194,13 @@ export interface TrayEventHandlerDeps {
    * at something, which triage does not.
    */
   routeThreadAction?: (
-    accountId: string,
+    accountId: AccountId,
     threadId: string,
     action: TriageAction,
   ) => Promise<unknown>;
-  requestImmediatePoll?: (accountId: string) => void;
+  requestImmediatePoll?: (accountId?: AccountId) => void;
   pollAllNow?: () => Promise<unknown>;
-  sendMessages?: (accountId: string) => void | Promise<void>;
+  sendMessages?: (accountId: AccountId) => void | Promise<void>;
   openSettings?: () => void;
   quitApp?: () => void;
 }
@@ -217,7 +217,7 @@ export function handleTrayEvent(
 ): boolean {
   switch (method) {
     case 'tray.compose': {
-      const accountId = params.accountId as string | undefined;
+      const accountId = parseAccountId(params.accountId);
       // Composing asks to look at something, so the window is raised — and it has to exist
       // before there is a view to compose in.
       deps.ensureWindow?.(accountId, { show: true });
@@ -237,7 +237,7 @@ export function handleTrayEvent(
     }
 
     case 'tray.showAccount': {
-      const accountId = params.accountId as string;
+      const accountId = parseAccountId(params.accountId);
       deps.ensureWindow?.(accountId, { show: true });
       const win = deps.getMainWindow();
       if (win) {
@@ -251,7 +251,7 @@ export function handleTrayEvent(
     }
 
     case 'tray.showThread': {
-      const accountId = params.accountId as string;
+      const accountId = parseAccountId(params.accountId);
       const threadId = params.threadId as string;
       deps.ensureWindow?.(accountId, { show: true });
       const accountsManager = deps.getAccountsManager();
@@ -262,7 +262,7 @@ export function handleTrayEvent(
     }
 
     case 'tray.threadAction': {
-      const accountId = params.accountId as string;
+      const accountId = parseAccountId(params.accountId);
       const threadId = params.threadId as string;
       const action = asThreadAction(params.action, TRIAGE_ACTIONS);
       // Triage, so no window is built for it: the direct write lands without one, and only a
@@ -278,7 +278,7 @@ export function handleTrayEvent(
     case 'tray.search':
       {
         const query = (params.query as string) ?? '';
-        const accountId = params.accountId as string | undefined;
+        const accountId = parseAccountId(params.accountId);
         // A search asks to look at something, so the window is raised — and it has to exist
         // to have a view to load the results into.
         deps.ensureWindow?.(accountId, { show: true });
@@ -306,7 +306,8 @@ export function handleTrayEvent(
     }
 
     case 'tray.getMessages': {
-      deps.sendMessages?.(params.accountId as string);
+      const accountId = parseAccountId(params.accountId);
+      if (accountId) deps.sendMessages?.(accountId);
       return true;
     }
 
@@ -318,7 +319,7 @@ export function handleTrayEvent(
     }
 
     case 'tray.popoverOpened': {
-      deps.requestImmediatePoll?.('');
+      deps.requestImmediatePoll?.();
       return true;
     }
 

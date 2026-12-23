@@ -1,4 +1,5 @@
 import type { BaseWindow, WebContentsView } from 'electron';
+import type { AccountId } from './account.js';
 import { viewIsAlive } from './window.js';
 
 /**
@@ -27,22 +28,22 @@ export interface RendererPoolSpec<Account, View extends WebContentsView> {
   window: () => BaseWindow;
 
   /** The account a view is being built for, or undefined when the id is not configured. */
-  accountFor: (accountId: string) => Account | undefined;
+  accountFor: (accountId: AccountId) => Account | undefined;
 
   /** The account on screen, which is the one a visible window spares from the timer. */
-  activeAccountId: () => string;
+  activeAccountId: () => AccountId | undefined;
 
   /** Builds a view for an account that has none: partition, preload, webPreferences. */
   createView: (account: Account) => View;
 
   /** Adds the view to the window, if it is not there already. */
-  attach: (accountId: string, view: View) => void;
+  attach: (accountId: AccountId, view: View) => void;
 
   /** Takes the view off the window, if it is there. */
-  detach: (accountId: string, view: View) => void;
+  detach: (accountId: AccountId, view: View) => void;
 
   /** Releases what the app holds per view: injected CSS, DOM reports, a banner. */
-  onRelease: (accountId: string, view: View) => void;
+  onRelease: (accountId: AccountId, view: View) => void;
 
   /** The URL to remember for a view being released, or undefined to remember none. */
   rememberUrl: (url: string) => string | undefined;
@@ -92,13 +93,13 @@ export interface WakeForActionOptions<View> {
  * looking, and what the app must let go of alongside a view. Those arrive through the spec.
  */
 export class RendererPool<Account, View extends WebContentsView> {
-  private readonly views = new Map<string, View>();
+  private readonly views = new Map<AccountId, View>();
   /** Accounts whose view has a page behind it, so showing one again costs no reload. */
-  private readonly loadedAccounts = new Set<string>();
+  private readonly loadedAccounts = new Set<AccountId>();
   /** Pending teardowns, keyed by account. Armed on deactivation, cleared on reactivation. */
-  private readonly suspendTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly suspendTimers = new Map<AccountId, ReturnType<typeof setTimeout>>();
   /** Where each suspended account was last looking, so resuming restores it. */
-  private readonly suspendedUrls = new Map<string, string>();
+  private readonly suspendedUrls = new Map<AccountId, string>();
   /** Whether the main window is on screen. Hidden until the window's own `show`. */
   private windowVisible = false;
   private suspendDelayMinutes: number;
@@ -120,17 +121,17 @@ export class RendererPool<Account, View extends WebContentsView> {
    * The map read rather than a guard: a caller that needs a usable view asks `viewIsAlive`,
    * and one that wants a view built for an account that has none goes through `attachOnly`.
    */
-  public view(accountId: string): View | undefined {
+  public view(accountId: AccountId): View | undefined {
     return this.views.get(accountId);
   }
 
   /** Every view, in the order its account was first opened. */
-  public entries(): IterableIterator<[string, View]> {
+  public entries(): IterableIterator<[AccountId, View]> {
     return this.views.entries();
   }
 
   /** Whether an account currently has a live renderer. */
-  public isAccountLoaded(accountId: string): boolean {
+  public isAccountLoaded(accountId: AccountId): boolean {
     return viewIsAlive(this.views.get(accountId));
   }
 
@@ -146,14 +147,14 @@ export class RendererPool<Account, View extends WebContentsView> {
    * Undefined once its view has a page behind it, so switching back to a live account costs
    * no load.
    */
-  public firstLoadUrl(accountId: string, fallback: string): string | undefined {
+  public firstLoadUrl(accountId: AccountId, fallback: string): string | undefined {
     if (this.loadedAccounts.has(accountId)) return undefined;
     this.loadedAccounts.add(accountId);
     return this.takeSuspendedUrl(accountId) ?? fallback;
   }
 
   /** Drops what was remembered for an account, so its next view starts at the app's own page. */
-  public forgetSuspendedUrl(accountId: string): void {
+  public forgetSuspendedUrl(accountId: AccountId): void {
     this.suspendedUrls.delete(accountId);
   }
 
@@ -167,7 +168,7 @@ export class RendererPool<Account, View extends WebContentsView> {
    * off first and start ageing towards suspension. Returns undefined for an account that is
    * not configured.
    */
-  public attachOnly(accountId: string): View | undefined {
+  public attachOnly(accountId: AccountId): View | undefined {
     this.cancelSuspend(accountId);
     const view = this.ensureView(accountId);
 
@@ -190,7 +191,7 @@ export class RendererPool<Account, View extends WebContentsView> {
    * no page to return to. Passing `options.rememberUrl: true` preserves the route
    * the view was looking at, so `firstLoadUrl` can return it when rebuilding.
    */
-  public removeView(accountId: string, options?: { rememberUrl?: boolean }): void {
+  public removeView(accountId: AccountId, options?: { rememberUrl?: boolean }): void {
     this.cancelSuspend(accountId);
     const view = this.views.get(accountId);
     if (options?.rememberUrl && viewIsAlive(view)) {
@@ -217,7 +218,7 @@ export class RendererPool<Account, View extends WebContentsView> {
    * frames without restarting the application.
    */
   public rebuildView(
-    accountId: string,
+    accountId: AccountId,
     options?: {
       fallbackUrl?: string;
       onLayout?: (view: View) => void;
@@ -237,7 +238,7 @@ export class RendererPool<Account, View extends WebContentsView> {
   }
 
   /** The account's view, created on demand. Undefined for an account that is not configured. */
-  private ensureView(accountId: string): View | undefined {
+  private ensureView(accountId: AccountId): View | undefined {
     const existing = this.views.get(accountId);
     if (viewIsAlive(existing)) return existing;
 
@@ -251,7 +252,7 @@ export class RendererPool<Account, View extends WebContentsView> {
   }
 
   /** Takes an account's view off the window. */
-  private detachView(accountId: string, view: View): void {
+  private detachView(accountId: AccountId, view: View): void {
     this.spec.detach(accountId, view);
   }
 
@@ -266,13 +267,15 @@ export class RendererPool<Account, View extends WebContentsView> {
    */
   public handleWindowHidden(): void {
     this.windowVisible = false;
-    this.scheduleSuspend(this.spec.activeAccountId());
+    const accountId = this.spec.activeAccountId();
+    if (accountId) this.scheduleSuspend(accountId);
   }
 
   /** Applies the visible state: the account on screen is spared the timer again. */
   public handleWindowShown(): void {
     this.windowVisible = true;
-    this.cancelSuspend(this.spec.activeAccountId());
+    const accountId = this.spec.activeAccountId();
+    if (accountId) this.cancelSuspend(accountId);
   }
 
   /**
@@ -311,7 +314,7 @@ export class RendererPool<Account, View extends WebContentsView> {
    * time. Reactivating the account before the timer fires cancels it, so only accounts left
    * alone for the configured number of minutes are released.
    */
-  private scheduleSuspend(accountId: string): void {
+  private scheduleSuspend(accountId: AccountId): void {
     if (!this.views.has(accountId)) return;
     if (this.suspendDelayMinutes === SUSPEND_NEVER) return;
 
@@ -330,7 +333,7 @@ export class RendererPool<Account, View extends WebContentsView> {
     this.suspendTimers.set(accountId, timer);
   }
 
-  private cancelSuspend(accountId: string): void {
+  private cancelSuspend(accountId: AccountId): void {
     const timer = this.suspendTimers.get(accountId);
     if (timer) {
       clearTimeout(timer);
@@ -346,7 +349,7 @@ export class RendererPool<Account, View extends WebContentsView> {
    * about:blank all measured at 0MB reclaimed, because the renderer process keeps its pages.
    * Closing the webContents releases the lot.
    */
-  private suspendAccount(accountId: string, force = false): void {
+  private suspendAccount(accountId: AccountId, force = false): void {
     // Guard against a timer firing just after a switch back to this account. Teardown passes
     // force, since on quit even the visible account must go.
     if (!force && accountId === this.spec.activeAccountId() && this.windowVisible) return;
@@ -369,7 +372,7 @@ export class RendererPool<Account, View extends WebContentsView> {
   }
 
   /** What was remembered for an account, consumed: the next view it builds starts there. */
-  private takeSuspendedUrl(accountId: string): string | undefined {
+  private takeSuspendedUrl(accountId: AccountId): string | undefined {
     const url = this.suspendedUrls.get(accountId);
     this.suspendedUrls.delete(accountId);
     return url;
@@ -396,7 +399,7 @@ export class RendererPool<Account, View extends WebContentsView> {
    * the action cannot run.
    */
   public async wakeForAction(
-    accountId: string,
+    accountId: AccountId,
     options: WakeForActionOptions<View>,
   ): Promise<{ view: View; release: () => void } | undefined> {
     const wasLoaded = this.isAccountLoaded(accountId);
@@ -454,7 +457,7 @@ export class RendererPool<Account, View extends WebContentsView> {
    * hidden the account on screen is suspended like any other, so a view woken then has to
    * return to the timer rather than stay alive because it happens to be the active one.
    */
-  private releaseWokenView(accountId: string, wasLoaded: boolean): void {
+  private releaseWokenView(accountId: AccountId, wasLoaded: boolean): void {
     if (wasLoaded) return;
     if (accountId === this.spec.activeAccountId() && this.windowVisible) return;
     this.scheduleSuspend(accountId);

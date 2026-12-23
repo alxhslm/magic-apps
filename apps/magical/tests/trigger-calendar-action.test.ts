@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi, type Mock } from 'vitest';
 import type { BaseWindow } from 'electron';
 import vm from 'node:vm';
@@ -227,7 +228,7 @@ describe('triggerCalendarAction', () => {
     manager.suspendAllAccounts();
 
     const url = 'https://calendar.google.com/calendar/r/eventedit/abc';
-    manager.openInAccount('account_personal', url);
+    manager.openInAccount('account_personal' as AccountId, url);
 
     await vi.waitFor(() => {
       const woken = manager.getActiveView();

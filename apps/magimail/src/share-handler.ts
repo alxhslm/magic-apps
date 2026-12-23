@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { app, BaseWindow, BrowserWindow } from 'electron';
@@ -60,7 +61,7 @@ async function composeShare(
 
   // The account the pop-out composes from, resolved once here: a switch the manager deferred
   // leaves the active account pointing somewhere else, so it cannot be re-read later.
-  let composeAccountId: string | undefined;
+  let composeAccountId: AccountId | undefined;
   if (target) {
     composeAccountId = target.id;
     if (target.id !== accountsManager.getActiveAccountId()) {

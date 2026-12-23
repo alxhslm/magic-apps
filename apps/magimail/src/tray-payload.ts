@@ -1,10 +1,10 @@
-import type { AccountConfig } from '@magic-apps/core';
+import type { AccountConfig, AccountId } from '@magic-apps/core';
 import type { MenuBarUnreadDisplay } from './settings-store.js';
 import { uiString } from './strings.js';
 
 export interface TrayUpdatePayload {
   accounts: {
-    id: string;
+    id: AccountId;
     name: string;
     color: string;
     unreadCount: number;
@@ -70,9 +70,9 @@ export interface TrayMessageItem {
  * The `tray.messages` payload for one account's recent thread list.
  */
 export function buildTrayMessagesPayload(
-  accountId: string,
+  accountId: AccountId,
   messages: TrayMessageItem[],
-): { accountId: string; messages: unknown[] } {
+): { accountId: AccountId; messages: unknown[] } {
   return {
     accountId,
     messages: messages.map((m) => ({

@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -269,7 +270,7 @@ describe('AtomFeedPoller', () => {
       text: async () => xml,
     });
 
-    const poller = new AtomFeedPoller('acc1', 'persist:acc1', 60, (res) => {
+    const poller = new AtomFeedPoller('acc1' as AccountId, 'persist:acc1', 60, (res) => {
       pollResults.push(res);
     });
 
@@ -312,7 +313,7 @@ describe('AtomFeedPoller', () => {
 
     queueRootFeeds(initialXml, secondXml);
 
-    const poller = new AtomFeedPoller('acc2', 'persist:acc2', 60, (res) => {
+    const poller = new AtomFeedPoller('acc2' as AccountId, 'persist:acc2', 60, (res) => {
       pollResults.push(res);
     });
 
@@ -354,9 +355,14 @@ describe('AtomFeedPoller', () => {
 
     queueRootFeeds(beforeXml, afterXml);
 
-    const poller = new AtomFeedPoller('acc-archive', 'persist:acc-archive', 60, (res) => {
-      pollResults.push(res);
-    });
+    const poller = new AtomFeedPoller(
+      'acc-archive' as AccountId,
+      'persist:acc-archive',
+      60,
+      (res) => {
+        pollResults.push(res);
+      },
+    );
 
     await poller.pollNow();
     await poller.pollNow();
@@ -383,14 +389,14 @@ describe('AtomFeedPoller', () => {
 </feed>`;
     queueRootFeeds(xml);
 
-    const poller = new AtomFeedPoller('acc-clear', 'persist:acc-clear', 60, () => {});
+    const poller = new AtomFeedPoller('acc-clear' as AccountId, 'persist:acc-clear', 60, () => {});
     await poller.pollNow();
     poller.stop();
 
     const stateFile = path.join(userData, 'atom-state', 'acc-clear.json');
     expect(fs.existsSync(stateFile)).toBe(true);
 
-    clearPollerState('acc-clear');
+    clearPollerState('acc-clear' as AccountId);
     expect(fs.existsSync(stateFile)).toBe(false);
   });
 
@@ -405,7 +411,12 @@ describe('AtomFeedPoller', () => {
 </feed>`;
     queueRootFeeds(xml);
 
-    const poller = new AtomFeedPoller('acc-forget', 'persist:acc-forget', 60, () => {});
+    const poller = new AtomFeedPoller(
+      'acc-forget' as AccountId,
+      'persist:acc-forget',
+      60,
+      () => {},
+    );
     await poller.pollNow();
 
     const stateFile = path.join(userData, 'atom-state', 'acc-forget.json');
@@ -429,11 +440,11 @@ describe('AtomFeedPoller', () => {
     fs.writeFileSync(f2, JSON.stringify({ seenIds: ['2'] }));
     fs.writeFileSync(f3, JSON.stringify({ seenIds: ['3'] }));
 
-    AtomFeedPoller.forget('acc-static-1');
+    AtomFeedPoller.forget('acc-static-1' as AccountId);
     expect(fs.existsSync(f1)).toBe(false);
     expect(fs.existsSync(f2)).toBe(true);
 
-    AtomFeedPoller.sweepOrphaned(['acc-static-3']);
+    AtomFeedPoller.sweepOrphaned(['acc-static-3' as AccountId]);
     expect(fs.existsSync(f2)).toBe(false);
     expect(fs.existsSync(f3)).toBe(true);
   });
@@ -445,7 +456,7 @@ describe('AtomFeedPoller', () => {
       text: async () => 'Unauthorized',
     });
 
-    const poller = new AtomFeedPoller('acc4', 'persist:acc4', 60, (res) => {
+    const poller = new AtomFeedPoller('acc4' as AccountId, 'persist:acc4', 60, (res) => {
       pollResults.push(res);
     });
 
@@ -463,9 +474,14 @@ describe('AtomFeedPoller', () => {
       text: async () => 'Forbidden',
     });
 
-    const poller = new AtomFeedPoller('acc-restricted', 'persist:acc-restricted', 60, (res) => {
-      pollResults.push(res);
-    });
+    const poller = new AtomFeedPoller(
+      'acc-restricted' as AccountId,
+      'persist:acc-restricted',
+      60,
+      (res) => {
+        pollResults.push(res);
+      },
+    );
 
     await expect(poller.pollNow()).resolves.toBeUndefined();
     expect(pollResults[0].status).toBe('restricted');
@@ -481,9 +497,14 @@ describe('AtomFeedPoller', () => {
         '<!DOCTYPE html><html><body><h1>Access denied</h1><p>This service is blocked by your administrator.</p></body></html>',
     });
 
-    const poller = new AtomFeedPoller('acc-policy-html', 'persist:acc-policy-html', 60, (res) => {
-      pollResults.push(res);
-    });
+    const poller = new AtomFeedPoller(
+      'acc-policy-html' as AccountId,
+      'persist:acc-policy-html',
+      60,
+      (res) => {
+        pollResults.push(res);
+      },
+    );
 
     await poller.pollNow();
     expect(pollResults[0].status).toBe('restricted');
@@ -507,9 +528,14 @@ describe('AtomFeedPoller', () => {
         text: async () => loginHtml,
       });
 
-    const poller = new AtomFeedPoller('acc-auth-test', 'persist:acc-auth-test', 60, (res) => {
-      pollResults.push(res);
-    });
+    const poller = new AtomFeedPoller(
+      'acc-auth-test' as AccountId,
+      'persist:acc-auth-test',
+      60,
+      (res) => {
+        pollResults.push(res);
+      },
+    );
 
     // 1. Initial successful poll sets unread = 5
     await poller.pollNow();
@@ -541,9 +567,14 @@ describe('AtomFeedPoller', () => {
         text: async () => 'Unauthorized',
       });
 
-    const poller = new AtomFeedPoller('acc-401-retain', 'persist:acc-401-retain', 60, (res) => {
-      pollResults.push(res);
-    });
+    const poller = new AtomFeedPoller(
+      'acc-401-retain' as AccountId,
+      'persist:acc-401-retain',
+      60,
+      (res) => {
+        pollResults.push(res);
+      },
+    );
 
     await poller.pollNow();
     expect(pollResults[0].rawFullCount).toBe(3);
@@ -571,9 +602,14 @@ describe('AtomFeedPoller', () => {
         text: async () => recoveredXml,
       });
 
-    const poller = new AtomFeedPoller('acc-recovery', 'persist:acc-recovery', 60, (res) => {
-      pollResults.push(res);
-    });
+    const poller = new AtomFeedPoller(
+      'acc-recovery' as AccountId,
+      'persist:acc-recovery',
+      60,
+      (res) => {
+        pollResults.push(res);
+      },
+    );
 
     // 1. Initial poll fails auth
     await poller.pollNow();
@@ -598,9 +634,14 @@ describe('AtomFeedPoller', () => {
       })
       .mockRejectedValueOnce(new TypeError('fetch failed'));
 
-    const poller = new AtomFeedPoller('acc-net-err', 'persist:acc-net-err', 60, (res) => {
-      pollResults.push(res);
-    });
+    const poller = new AtomFeedPoller(
+      'acc-net-err' as AccountId,
+      'persist:acc-net-err',
+      60,
+      (res) => {
+        pollResults.push(res);
+      },
+    );
 
     await poller.pollNow();
     expect(pollResults[0].rawFullCount).toBe(4);
@@ -619,7 +660,7 @@ describe('AtomFeedPoller', () => {
       text: async () => `<feed><fullcount>0</fullcount></feed>`,
     });
 
-    const poller = new AtomFeedPoller('acc5', 'persist:acc5', 60, 180, () => {});
+    const poller = new AtomFeedPoller('acc5' as AccountId, 'persist:acc5', 60, 180, () => {});
     poller.start();
 
     // On AC power: the configured 60s, unmodified.
@@ -665,7 +706,7 @@ describe('AtomFeedPoller', () => {
     });
 
     const poller = new AtomFeedPoller(
-      'acc_destroy_test',
+      'acc_destroy_test' as AccountId,
       'persist:acc_destroy_test',
       60,
       180,
@@ -695,7 +736,7 @@ describe('Mailbox change hints', () => {
       text: async () => `<feed><fullcount>3</fullcount></feed>`,
     });
 
-    const poller = new AtomFeedPoller('hint1', 'persist:hint1', 60, 180, () => {});
+    const poller = new AtomFeedPoller('hint1' as AccountId, 'persist:hint1', 60, 180, () => {});
     await poller.pollNow();
     const baseline = mockFetch.mock.calls.length;
 
@@ -717,7 +758,7 @@ describe('Mailbox change hints', () => {
       text: async () => `<feed><fullcount>0</fullcount></feed>`,
     });
 
-    const poller = new AtomFeedPoller('hint2', 'persist:hint2', 60, 180, () => {});
+    const poller = new AtomFeedPoller('hint2' as AccountId, 'persist:hint2', 60, 180, () => {});
     await poller.pollNow();
     const baseline = mockFetch.mock.calls.length;
 
@@ -741,7 +782,7 @@ describe('Mailbox change hints', () => {
       text: async () => `<feed><fullcount>0</fullcount></feed>`,
     });
 
-    const poller = new AtomFeedPoller('hint4', 'persist:hint4', 60, 180, () => {});
+    const poller = new AtomFeedPoller('hint4' as AccountId, 'persist:hint4', 60, 180, () => {});
     await poller.pollNow();
     const baseline = mockFetch.mock.calls.length;
 
@@ -769,7 +810,7 @@ describe('Mailbox change hints', () => {
       text: async () => `<feed><fullcount>0</fullcount></feed>`,
     });
 
-    const poller = new AtomFeedPoller('hint3', 'persist:hint3', 60, 180, () => {});
+    const poller = new AtomFeedPoller('hint3' as AccountId, 'persist:hint3', 60, 180, () => {});
     await poller.pollNow();
     poller.stop();
     const baseline = mockFetch.mock.calls.length;
@@ -813,7 +854,7 @@ describe('Category filtering', () => {
       text: async () => rootXml(10),
     });
 
-    const poller = new AtomFeedPoller('cat1', 'persist:cat1', 60, (res) => {
+    const poller = new AtomFeedPoller('cat1' as AccountId, 'persist:cat1', 60, (res) => {
       pollResults.push(res);
     });
     // No settings configured — default is empty {} (all categories included)
@@ -841,7 +882,7 @@ describe('Category filtering', () => {
         text: async () => rootXml(3),
       });
 
-    const poller = new AtomFeedPoller('cat2', 'persist:cat2', 60, (res) => {
+    const poller = new AtomFeedPoller('cat2' as AccountId, 'persist:cat2', 60, (res) => {
       pollResults.push(res);
     });
     poller.updateNotificationSettings({ forums: 'off' });
@@ -870,7 +911,7 @@ describe('Category filtering', () => {
         text: async () => 'Unauthorized',
       });
 
-    const poller = new AtomFeedPoller('cat3', 'persist:cat3', 60, (res) => {
+    const poller = new AtomFeedPoller('cat3' as AccountId, 'persist:cat3', 60, (res) => {
       pollResults.push(res);
     });
     poller.updateNotificationSettings({ forums: 'off' });
@@ -898,7 +939,7 @@ describe('Category filtering', () => {
         text: async () => rootXml(5),
       });
 
-    const poller = new AtomFeedPoller('cat4', 'persist:cat4', 60, (res) => {
+    const poller = new AtomFeedPoller('cat4' as AccountId, 'persist:cat4', 60, (res) => {
       pollResults.push(res);
     });
     poller.updateNotificationSettings({ forums: 'off' });
@@ -918,7 +959,7 @@ describe('Category filtering', () => {
       .mockResolvedValueOnce({ ok: true, status: 200, text: async () => rootXml(3) }) // forums sub-feed
       .mockResolvedValueOnce({ ok: true, status: 200, text: async () => rootXml(4) }); // promotions sub-feed
 
-    const poller = new AtomFeedPoller('cat5', 'persist:cat5', 60, (res) => {
+    const poller = new AtomFeedPoller('cat5' as AccountId, 'persist:cat5', 60, (res) => {
       pollResults.push(res);
     });
     poller.updateNotificationSettings({ forums: 'off', promotions: 'off' });
@@ -960,7 +1001,7 @@ describe('Category filtering', () => {
 </feed>`,
       });
 
-    const poller = new AtomFeedPoller('cat_clamp', 'persist:cat_clamp', 60, (res) => {
+    const poller = new AtomFeedPoller('cat_clamp' as AccountId, 'persist:cat_clamp', 60, (res) => {
       pollResults.push(res);
     });
     poller.updateNotificationSettings({ promotions: 'off' });
@@ -978,7 +1019,7 @@ describe('Category filtering', () => {
     // Only 'off' should be subtracted — badge/silent/loud all count toward the badge
     mockFetch.mockResolvedValueOnce({ ok: true, status: 200, text: async () => rootXml(10) });
 
-    const poller = new AtomFeedPoller('cat6', 'persist:cat6', 60, (res) => {
+    const poller = new AtomFeedPoller('cat6' as AccountId, 'persist:cat6', 60, (res) => {
       pollResults.push(res);
     });
     poller.updateNotificationSettings({
@@ -1001,7 +1042,7 @@ describe('Category filtering', () => {
     // An unknown key (e.g. a typo) should not trigger a sub-feed fetch
     mockFetch.mockResolvedValueOnce({ ok: true, status: 200, text: async () => rootXml(5) });
 
-    const poller = new AtomFeedPoller('cat7', 'persist:cat7', 60, (res) => {
+    const poller = new AtomFeedPoller('cat7' as AccountId, 'persist:cat7', 60, (res) => {
       pollResults.push(res);
     });
     poller.updateNotificationSettings({ unknownCategory: 'off' } as Record<string, string>);
@@ -1022,7 +1063,7 @@ describe('Category filtering', () => {
       .mockResolvedValueOnce({ ok: true, status: 200, text: async () => rootXml(10) })
       .mockResolvedValueOnce({ ok: true, status: 200, text: async () => rootXml(3) });
 
-    const poller = new AtomFeedPoller('cat8', 'persist:cat8', 60, (res) => {
+    const poller = new AtomFeedPoller('cat8' as AccountId, 'persist:cat8', 60, (res) => {
       pollResults.push(res);
     });
 
@@ -1123,7 +1164,7 @@ describe('Category tagging', () => {
       .mockResolvedValueOnce(ok(feedXml(0, [])))
       .mockResolvedValueOnce(ok(feedXml(0, [])));
 
-    const poller = new AtomFeedPoller('cattag1', 'persist:cattag1', 60, (res) => {
+    const poller = new AtomFeedPoller('cattag1' as AccountId, 'persist:cattag1', 60, (res) => {
       pollResults.push(res);
     });
     await poller.pollNow();
@@ -1149,9 +1190,14 @@ describe('Category tagging', () => {
       return ok(feedXml(0, []));
     });
 
-    const poller = new AtomFeedPoller('cattag_recat', 'persist:cattag_recat', 60, (res) => {
-      pollResults.push(res);
-    });
+    const poller = new AtomFeedPoller(
+      'cattag_recat' as AccountId,
+      'persist:cattag_recat',
+      60,
+      (res) => {
+        pollResults.push(res);
+      },
+    );
     poller.updateNotificationSettings({ promotions: 'off' });
 
     // Poll 1: msg1 is classified as promotions.
@@ -1180,7 +1226,7 @@ describe('Category tagging', () => {
       .mockResolvedValueOnce(ok(feedXml(0, [])))
       .mockResolvedValueOnce(ok(feedXml(0, [])));
 
-    const poller = new AtomFeedPoller('cattag2', 'persist:cattag2', 60, (res) => {
+    const poller = new AtomFeedPoller('cattag2' as AccountId, 'persist:cattag2', 60, (res) => {
       pollResults.push(res);
     });
     await poller.pollNow();
@@ -1200,7 +1246,7 @@ describe('Category tagging', () => {
       .mockResolvedValueOnce(ok(feedXml(0, [])))
       .mockResolvedValueOnce(ok(feedXml(1, ['msg1'])));
 
-    const poller = new AtomFeedPoller('cattag3', 'persist:cattag3', 60, (res) => {
+    const poller = new AtomFeedPoller('cattag3' as AccountId, 'persist:cattag3', 60, (res) => {
       pollResults.push(res);
     });
     await poller.pollNow();
@@ -1231,7 +1277,7 @@ describe('Category tagging', () => {
       .mockResolvedValueOnce(ok(feedXml(0, [])))
       .mockResolvedValueOnce(ok(feedXml(0, [])));
 
-    const poller = new AtomFeedPoller('cattag4', 'persist:cattag4', 60, (res) => {
+    const poller = new AtomFeedPoller('cattag4' as AccountId, 'persist:cattag4', 60, (res) => {
       pollResults.push(res);
     });
     await poller.pollNow();
@@ -1256,7 +1302,7 @@ describe('Category tagging', () => {
       .mockResolvedValueOnce(ok(feedXml(0, [])))
       .mockResolvedValueOnce(ok(feedXml(0, [])));
 
-    const poller = new AtomFeedPoller('cattag5', 'persist:cattag5', 60, (res) => {
+    const poller = new AtomFeedPoller('cattag5' as AccountId, 'persist:cattag5', 60, (res) => {
       pollResults.push(res);
     });
     await poller.pollNow();
@@ -1286,7 +1332,7 @@ describe('Category tagging', () => {
       .mockResolvedValueOnce(ok(feedXml(0, [])))
       .mockResolvedValueOnce(ok(feedXml(0, [])));
 
-    const poller = new AtomFeedPoller('cattag6', 'persist:cattag6', 60, (res) => {
+    const poller = new AtomFeedPoller('cattag6' as AccountId, 'persist:cattag6', 60, (res) => {
       pollResults.push(res);
     });
 
@@ -1308,7 +1354,7 @@ describe('Category tagging', () => {
     queueRootFeeds(feedXml(1, ['msg1']));
 
     let fetchesWhenReported = 0;
-    const poller = new AtomFeedPoller('cattag8', 'persist:cattag8', 60, (res) => {
+    const poller = new AtomFeedPoller('cattag8' as AccountId, 'persist:cattag8', 60, (res) => {
       fetchesWhenReported = mockFetch.mock.calls.length;
       pollResults.push(res);
     });
@@ -1338,7 +1384,7 @@ describe('Category tagging', () => {
       return feedResponse(EMPTY_FEED);
     });
 
-    const poller = new AtomFeedPoller('cattag9', 'persist:cattag9', 60, (res) => {
+    const poller = new AtomFeedPoller('cattag9' as AccountId, 'persist:cattag9', 60, (res) => {
       pollResults.push(res);
     });
 
@@ -1375,7 +1421,7 @@ describe('Category tagging', () => {
       .mockResolvedValueOnce(ok(feedXml(1, ['msg1'])))
       .mockResolvedValueOnce(ok(feedXml(0, [])));
 
-    const poller = new AtomFeedPoller('cattag7', 'persist:cattag7', 60, (res) => {
+    const poller = new AtomFeedPoller('cattag7' as AccountId, 'persist:cattag7', 60, (res) => {
       pollResults.push(res);
     });
 
@@ -1500,7 +1546,9 @@ describe('Notifications follow arrival, counts follow unread', () => {
       ]),
     );
 
-    const poller = new AtomFeedPoller('wm1', 'persist:wm1', 60, (res) => pollResults.push(res));
+    const poller = new AtomFeedPoller('wm1' as AccountId, 'persist:wm1', 60, (res) =>
+      pollResults.push(res),
+    );
     await poller.pollNow();
     await poller.pollNow();
 
@@ -1524,7 +1572,9 @@ describe('Notifications follow arrival, counts follow unread', () => {
       ]),
     );
 
-    const poller = new AtomFeedPoller('wm2', 'persist:wm2', 60, (res) => pollResults.push(res));
+    const poller = new AtomFeedPoller('wm2' as AccountId, 'persist:wm2', 60, (res) =>
+      pollResults.push(res),
+    );
     await poller.pollNow();
     await poller.pollNow();
 
@@ -1549,7 +1599,9 @@ describe('Notifications follow arrival, counts follow unread', () => {
       ]),
     );
 
-    const poller = new AtomFeedPoller('wm3', 'persist:wm3', 60, (res) => pollResults.push(res));
+    const poller = new AtomFeedPoller('wm3' as AccountId, 'persist:wm3', 60, (res) =>
+      pollResults.push(res),
+    );
     await poller.pollNow();
     await poller.pollNow();
     await poller.pollNow();
@@ -1616,7 +1668,7 @@ describe('Reading a message then marking it unread', () => {
       ]),
     );
 
-    const poller = new AtomFeedPoller('unread1', 'persist:unread1', 60, (res) =>
+    const poller = new AtomFeedPoller('unread1' as AccountId, 'persist:unread1', 60, (res) =>
       pollResults.push(res),
     );
     await poller.pollNow();
@@ -1643,7 +1695,7 @@ describe('Reading a message then marking it unread', () => {
       ]),
     );
 
-    const poller = new AtomFeedPoller('unread2', 'persist:unread2', 60, (res) =>
+    const poller = new AtomFeedPoller('unread2' as AccountId, 'persist:unread2', 60, (res) =>
       pollResults.push(res),
     );
     await poller.pollNow();
@@ -1698,7 +1750,9 @@ describe('New arrivals badge count', () => {
       ]),
     );
 
-    const poller = new AtomFeedPoller('arr1', 'persist:arr1', 60, (res) => pollResults.push(res));
+    const poller = new AtomFeedPoller('arr1' as AccountId, 'persist:arr1', 60, (res) =>
+      pollResults.push(res),
+    );
     await poller.pollNow();
 
     expect(pollResults[0].rawFullCount).toBe(300);
@@ -1717,7 +1771,9 @@ describe('New arrivals badge count', () => {
       datedFeed(1, [['old', at(-3600_000)]]),
     );
 
-    const poller = new AtomFeedPoller('arr2', 'persist:arr2', 60, (res) => pollResults.push(res));
+    const poller = new AtomFeedPoller('arr2' as AccountId, 'persist:arr2', 60, (res) =>
+      pollResults.push(res),
+    );
     await poller.pollNow();
     await poller.pollNow();
     await poller.pollNow();
@@ -1738,7 +1794,9 @@ describe('New arrivals badge count', () => {
       ]),
     );
 
-    const poller = new AtomFeedPoller('arr3', 'persist:arr3', 60, (res) => pollResults.push(res));
+    const poller = new AtomFeedPoller('arr3' as AccountId, 'persist:arr3', 60, (res) =>
+      pollResults.push(res),
+    );
     await poller.pollNow();
     await poller.pollNow();
 
@@ -1757,7 +1815,9 @@ describe('New arrivals badge count', () => {
       ]),
     );
 
-    const first = new AtomFeedPoller('arr4', 'persist:arr4', 60, (res) => pollResults.push(res));
+    const first = new AtomFeedPoller('arr4' as AccountId, 'persist:arr4', 60, (res) =>
+      pollResults.push(res),
+    );
     await first.pollNow();
     await first.pollNow();
     first.stop();
@@ -1771,7 +1831,7 @@ describe('New arrivals badge count', () => {
         ['old', at(-3600_000)],
       ]),
     );
-    const restarted = new AtomFeedPoller('arr4', 'persist:arr4', 60, (res) =>
+    const restarted = new AtomFeedPoller('arr4' as AccountId, 'persist:arr4', 60, (res) =>
       pollResults.push(res),
     );
     await restarted.pollNow();
@@ -1804,7 +1864,9 @@ describe('New arrivals badge count', () => {
       ]),
     );
 
-    const poller = new AtomFeedPoller('inc1', 'persist:inc1', 60, (res) => pollResults.push(res));
+    const poller = new AtomFeedPoller('inc1' as AccountId, 'persist:inc1', 60, (res) =>
+      pollResults.push(res),
+    );
     await poller.pollNow();
 
     expect(pollResults[0].arrivalsIncomplete).toBe(true);
@@ -1819,7 +1881,9 @@ describe('New arrivals badge count', () => {
       ]),
     );
 
-    const poller = new AtomFeedPoller('inc2', 'persist:inc2', 60, (res) => pollResults.push(res));
+    const poller = new AtomFeedPoller('inc2' as AccountId, 'persist:inc2', 60, (res) =>
+      pollResults.push(res),
+    );
     await poller.pollNow();
 
     expect(pollResults[0].arrivalsIncomplete).toBe(false);
@@ -1842,8 +1906,11 @@ describe('New arrivals badge count', () => {
 </feed>`;
     queueRootFeeds(xmlWithEmptyId);
 
-    const poller = new AtomFeedPoller('inc_unresolvable', 'persist:inc_unresolvable', 60, (res) =>
-      pollResults.push(res),
+    const poller = new AtomFeedPoller(
+      'inc_unresolvable' as AccountId,
+      'persist:inc_unresolvable',
+      60,
+      (res) => pollResults.push(res),
     );
     await poller.pollNow();
 
@@ -1860,7 +1927,9 @@ describe('New arrivals badge count', () => {
       ]),
     );
 
-    const first = new AtomFeedPoller('arr7', 'persist:arr7', 60, (res) => pollResults.push(res));
+    const first = new AtomFeedPoller('arr7' as AccountId, 'persist:arr7', 60, (res) =>
+      pollResults.push(res),
+    );
     await first.pollNow();
     await first.pollNow();
     first.stop();
@@ -1868,7 +1937,7 @@ describe('New arrivals badge count', () => {
 
     // A fresh poller for the same account knows the count from disk alone —
     // no fetch has happened yet.
-    const restarted = new AtomFeedPoller('arr7', 'persist:arr7', 60, (res) =>
+    const restarted = new AtomFeedPoller('arr7' as AccountId, 'persist:arr7', 60, (res) =>
       pollResults.push(res),
     );
     expect(restarted.getArrivalCount()).toBe(1);
@@ -1885,7 +1954,9 @@ describe('New arrivals badge count', () => {
       ]),
     );
 
-    const first = new AtomFeedPoller('arr8', 'persist:arr8', 60, (res) => pollResults.push(res));
+    const first = new AtomFeedPoller('arr8' as AccountId, 'persist:arr8', 60, (res) =>
+      pollResults.push(res),
+    );
     await first.pollNow();
     await first.pollNow();
     first.stop();
@@ -1894,7 +1965,7 @@ describe('New arrivals badge count', () => {
     // The keychain answers with a different key, so the state on disk yields
     // nothing. The badge starts from zero and the next poll rebuilds it.
     packagedBuild(Buffer.alloc(32, 9));
-    const restarted = new AtomFeedPoller('arr8', 'persist:arr8', 60, (res) =>
+    const restarted = new AtomFeedPoller('arr8' as AccountId, 'persist:arr8', 60, (res) =>
       pollResults.push(res),
     );
     expect(restarted.getArrivalCount()).toBe(0);
@@ -1912,7 +1983,9 @@ describe('New arrivals badge count', () => {
       datedFeed(40, [['old', at(-3600_000)]]),
     );
 
-    const poller = new AtomFeedPoller('arr6', 'persist:arr6', 60, (res) => pollResults.push(res));
+    const poller = new AtomFeedPoller('arr6' as AccountId, 'persist:arr6', 60, (res) =>
+      pollResults.push(res),
+    );
     await poller.pollNow();
     await poller.pollNow();
     await poller.pollNow();
@@ -1946,7 +2019,9 @@ describe('New arrivals badge count', () => {
       );
     });
 
-    const poller = new AtomFeedPoller('arr5', 'persist:arr5', 60, (res) => pollResults.push(res));
+    const poller = new AtomFeedPoller('arr5' as AccountId, 'persist:arr5', 60, (res) =>
+      pollResults.push(res),
+    );
     poller.updateNotificationSettings({ promotions: 'off' });
     await poller.pollNow();
     await poller.pollNow();
@@ -1970,7 +2045,7 @@ describe('New arrivals badge count', () => {
       ]),
     );
 
-    const poller = new AtomFeedPoller('fallback1', 'persist:fallback1', 60, () => {});
+    const poller = new AtomFeedPoller('fallback1' as AccountId, 'persist:fallback1', 60, () => {});
     expect(poller.getLatestEntries()).toEqual([]);
 
     await poller.pollNow();

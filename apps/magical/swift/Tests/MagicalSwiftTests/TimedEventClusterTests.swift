@@ -21,7 +21,7 @@ struct TimedEventClusterTests {
             "endTime": endTime.timeIntervalSince1970 * 1000,
             "isAllDay": false,
             "colorHex": "#039BE5",
-        ])
+        ])!
     }
 
     @Test("Sequential events form separate single-event clusters")

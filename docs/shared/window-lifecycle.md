@@ -46,7 +46,7 @@ The pool owns the views, their timers, the remembered URL and the window's visib
 | :---------------- | :------------------------------------------------------------------------- |
 | `window`          | The window whose `contentView` the views attach to.                        |
 | `accountFor`      | The account an id names, or undefined when it is not configured.           |
-| `activeAccountId` | The account on screen, which a visible window spares from the timer.       |
+| `activeAccountId` | The account on screen, or undefined when none is configured.               |
 | `createView`      | A view for an account that has none: partition, preload, `webPreferences`. |
 | `attach`          | Adds the view to the window, if it is not there already.                   |
 | `detach`          | Takes the view off the window, if it is there.                             |
@@ -68,7 +68,7 @@ The app-specific parts arrive through `AccountChromeSpec`, as with the pool:
 | `window`                 | The window whose destruction makes detaching a view meaningless.             |
 | `accounts`               | The app's account list, and how a learned address is saved back to it.       |
 | `settings`               | The settings holding `lastActiveAccountId`.                                  |
-| `activeAccountId`        | The account on screen, whose failed load a reconnect retries.                |
+| `activeAccountId`        | The account on screen, or undefined when none is configured.                 |
 | `viewFor`                | The view for an account, or undefined when it has none.                      |
 | `appName`, `serviceName` | The names the offline page uses for what cannot reach what.                  |
 | `isDark`                 | Whether the app is painting dark, for the offline page's colours.            |
@@ -78,7 +78,7 @@ The app-specific parts arrive through `AccountChromeSpec`, as with the pool:
 | `onEmailCaptured`        | Called after a learned address is saved, so the app refreshes its own views. |
 | `log`                    | The app's logger, so the chrome's lines keep that app's scope.               |
 
-The chrome depends on two interfaces in `packages/core/src/stores.ts` rather than on store modules: `SettingsStore`, which reads settings and writes `lastActiveAccountId`, and `AccountStore`, which lists the app's accounts and saves them back. The interfaces declare only the members the chrome uses; each app keeps its own settings schema, account record, storage paths and migration rules. The account file is the one both apps already share, `accounts.json` in the App Group container.
+The chrome depends on two interfaces in `packages/core/src/stores.ts` rather than on store modules: `SettingsStore`, which reads settings and writes `lastActiveAccountId`, and `AccountStore`, whose accounts carry a branded `AccountId` and are saved back through the app. The interfaces declare only the members the chrome uses; each app keeps its own settings schema, account record, storage paths and migration rules. The account file is the one both apps already share, `accounts.json` in the App Group container.
 
 Two rules the chrome settles for both apps. Each subframe's injection is started independently and its rejection swallowed, because a frame can navigate away between the event and the call and the walk must still reach its siblings. A reconnect reloads only the active account's failed URL, logs the redacted URL, and logs a reload that fails; the remembered URL is cleared when the page navigates to something that loaded, with a `data:` navigation left alone because that is the offline page itself, and when the reconnect reload starts.
 

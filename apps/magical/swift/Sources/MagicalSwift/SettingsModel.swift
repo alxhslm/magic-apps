@@ -148,7 +148,7 @@ public final class SettingsModel: ObservableObject {
             self.defaultBrowser = defaultBrowser
         }
         if let calendars = params["calendars"] as? [[String: Any]] {
-            self.calendars = calendars.map { TrayCalendarItem(from: $0) }
+            self.calendars = calendars.compactMap { TrayCalendarItem(from: $0) }
         }
         if let version = params["appVersion"] as? String {
             appVersion = version
@@ -167,7 +167,7 @@ public final class SettingsModel: ObservableObject {
     @Published public var calendars: [TrayCalendarItem] = []
 
     public var accountsList: [TrayAccount] {
-        accounts.map { TrayAccount(from: $0) }
+        accounts.compactMap { TrayAccount(from: $0) }
     }
 
     public var availableCalendars: [TrayCalendarItem] {

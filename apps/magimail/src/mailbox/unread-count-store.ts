@@ -1,6 +1,12 @@
 import { app } from 'electron';
 import path from 'node:path';
-import { type AccountConfig, readSecretFile, writeSecretFile } from '@magic-apps/core';
+import {
+  parseAccountId,
+  readSecretFile,
+  writeSecretFile,
+  type AccountConfig,
+  type AccountId,
+} from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
 
 const log = createLogger('UnreadCounts');
@@ -44,7 +50,7 @@ export function loadUnreadCounts(): Record<string, StoredUnreadCounts> {
   }
 }
 
-export function saveUnreadCounts(accountId: string, counts: StoredUnreadCounts): void {
+export function saveUnreadCounts(accountId: AccountId, counts: StoredUnreadCounts): void {
   try {
     const all = loadUnreadCounts();
     all[accountId] = counts;
@@ -59,7 +65,7 @@ export function saveUnreadCounts(accountId: string, counts: StoredUnreadCounts):
 /**
  * Forgets the stored unread counts for an account that has been removed.
  */
-export function forgetStoredUnreadCounts(accountId: string): void {
+export function forgetStoredUnreadCounts(accountId: AccountId): void {
   try {
     const all = loadUnreadCounts();
     if (accountId in all) {
@@ -77,13 +83,14 @@ export const deleteStoredUnreadCounts = forgetStoredUnreadCounts;
 /**
  * Sweeps unconfigured accounts from unread-counts.json.
  */
-export function sweepOrphanedUnreadCounts(activeAccountIds: readonly string[]): void {
+export function sweepOrphanedUnreadCounts(activeAccountIds: readonly AccountId[]): void {
   const stored = loadUnreadCounts();
   const live = new Set(activeAccountIds);
   let changed = false;
   const cleaned: Record<string, StoredUnreadCounts> = {};
   for (const [id, counts] of Object.entries(stored)) {
-    if (live.has(id)) {
+    const accountId = parseAccountId(id);
+    if (accountId && live.has(accountId)) {
       cleaned[id] = counts;
     } else {
       changed = true;

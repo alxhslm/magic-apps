@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -26,14 +27,14 @@ const GROUP_DIR = `${TEST_ROOT}/Library/Group Containers/TEAM1234.group.com.alex
 
 const ACCOUNTS = [
   {
-    id: 'account_personal',
+    id: 'account_personal' as AccountId,
     name: 'Personal',
     partition: 'persist:magimail_personal',
     color: '#a855f7',
     unreadCount: 0,
   },
   {
-    id: 'account_work',
+    id: 'account_work' as AccountId,
     name: 'Work',
     partition: 'persist:magimail_work',
     color: '#3b82f6',
@@ -87,7 +88,7 @@ describe('loadAccounts', () => {
 
   it('keeps an entry missing only its display fields, so its session is not orphaned', () => {
     vi.mocked(appGroupContainerPath).mockReturnValue(null);
-    writeAccounts(LEGACY_DIR, [{ id: 'acc', partition: 'persist:magimail_acc' }]);
+    writeAccounts(LEGACY_DIR, [{ id: 'acc' as AccountId, partition: 'persist:magimail_acc' }]);
 
     const accounts = loadAccounts();
     expect(accounts.map((a) => a.id)).toEqual(['acc']);

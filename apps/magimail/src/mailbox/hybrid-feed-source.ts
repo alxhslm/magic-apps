@@ -1,5 +1,5 @@
 import type { WebContentsView } from 'electron';
-import { viewIsAlive } from '@magic-apps/core';
+import { viewIsAlive, type AccountId } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
 import {
   AtomFeedPoller,
@@ -49,8 +49,8 @@ const CACHE_HINT_MAX_ROWS = 400;
 const log = createLogger('HybridFeedSource');
 
 export interface HybridFeedSourceOptions {
-  getView?: (accountId: string) => WebContentsView | undefined;
-  getAccountContext?: (accountId: string) => { partition: string } | undefined;
+  getView?: (accountId: AccountId) => WebContentsView | undefined;
+  getAccountContext?: (accountId: AccountId) => { partition: string } | undefined;
   partition?: string;
   notificationSettings?: Record<string, string>;
   /** Configured mains-power poll interval, in seconds. */
@@ -61,22 +61,22 @@ export interface HybridFeedSourceOptions {
   threadActionDriver?: ThreadActionDriver;
   /** Wakes the account's view for the DOM fallback. */
   wake?: (
-    accountId: string,
+    accountId: AccountId,
     options?: { initialUrl?: string },
   ) => Promise<{ view: WebContentsView; release: () => void } | undefined>;
   /** A press the view refused, to retry once the editor is free. */
-  onActionHeld?: (accountId: string, threadId: string, action: TriageAction) => void;
+  onActionHeld?: (accountId: AccountId, threadId: string, action: TriageAction) => void;
   /** Reports whether the account has a usable offline cache. */
-  onCacheStatus?: (accountId: string, hasCache: boolean) => void;
+  onCacheStatus?: (accountId: AccountId, hasCache: boolean) => void;
   /** Reports cache-derived category counts for the missing-category UI. */
   onCacheCategoryCounts?: (
-    accountId: string,
+    accountId: AccountId,
     counts: Map<NotificationCategory, number>,
     timestamp?: number,
   ) => void;
   fetchImpl?: (partition: string, url: string, init: RequestInit) => Promise<Response>;
   pollerFactory?: (
-    accountId: string,
+    accountId: AccountId,
     partition: string,
     callback: AtomPollCallback,
   ) => AtomFeedPoller;
@@ -88,7 +88,7 @@ export interface HybridFeedSourceOptions {
  * direct sync mutations, and universal sync nudges.
  */
 export class HybridFeedSource implements MailboxSource {
-  public readonly accountId: string;
+  public readonly accountId: AccountId;
   private readonly options: HybridFeedSourceOptions;
   private readonly ledger: UnreadLedger;
   private readonly poller: AtomFeedPoller;
@@ -102,7 +102,7 @@ export class HybridFeedSource implements MailboxSource {
   /** Ledger revision number at the time of the last emitted change event. */
   private lastEmittedRevision: number | null = null;
 
-  constructor(accountId: string, options: HybridFeedSourceOptions = {}) {
+  constructor(accountId: AccountId, options: HybridFeedSourceOptions = {}) {
     this.accountId = accountId;
     this.options = options;
     this.notificationSettings = options.notificationSettings ?? {};
@@ -530,7 +530,7 @@ export class HybridFeedSource implements MailboxSource {
  * Forgets and clears all persisted mailbox state (unread counts and seen-id atom state)
  * for an account that has been removed.
  */
-export function forgetMailboxAccount(accountId: string): void {
+export function forgetMailboxAccount(accountId: AccountId): void {
   AtomFeedPoller.forget(accountId);
   UnreadCountStore.forget(accountId);
 }
@@ -539,7 +539,7 @@ export function forgetMailboxAccount(accountId: string): void {
  * Sweeps all persisted mailbox state on disk (atom-state files and unread-counts) on startup,
  * deleting records for accounts that are no longer configured.
  */
-export function sweepOrphanedMailboxState(activeAccountIds: readonly string[]): void {
+export function sweepOrphanedMailboxState(activeAccountIds: readonly AccountId[]): void {
   AtomFeedPoller.sweepOrphaned(activeAccountIds);
   UnreadCountStore.sweepOrphaned(activeAccountIds);
 }

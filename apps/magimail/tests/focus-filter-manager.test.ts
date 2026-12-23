@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   getActiveFocusFilter,
@@ -19,13 +20,13 @@ describe('FocusFilterManager', () => {
 
   it('starts with no active focus filter', () => {
     expect(getActiveFocusFilter()).toBeNull();
-    expect(isAccountMutedByFocus('account_work')).toBe(false);
-    expect(isAccountDisabledByFocus('account_work')).toBe(false);
+    expect(isAccountMutedByFocus('account_work' as AccountId)).toBe(false);
+    expect(isAccountDisabledByFocus('account_work' as AccountId)).toBe(false);
   });
 
   it('sets and activates a focus filter', () => {
     const filter: FocusFilterState = {
-      activeAccountIds: ['account_work'],
+      activeAccountIds: ['account_work' as AccountId],
       disableExcludedAccounts: true,
     };
     setFocusFilter(filter);
@@ -37,32 +38,32 @@ describe('FocusFilterManager', () => {
       isFilterActive: true,
     });
 
-    expect(isAccountMutedByFocus('account_work')).toBe(false);
-    expect(isAccountMutedByFocus('account_personal')).toBe(true);
+    expect(isAccountMutedByFocus('account_work' as AccountId)).toBe(false);
+    expect(isAccountMutedByFocus('account_personal' as AccountId)).toBe(true);
 
-    expect(isAccountDisabledByFocus('account_work')).toBe(false);
-    expect(isAccountDisabledByFocus('account_personal')).toBe(true);
+    expect(isAccountDisabledByFocus('account_work' as AccountId)).toBe(false);
+    expect(isAccountDisabledByFocus('account_personal' as AccountId)).toBe(true);
   });
 
   it('mutes and excludes, but does not disable, when disableExcludedAccounts is false', () => {
     setFocusFilter({
-      activeAccountIds: ['account_work'],
+      activeAccountIds: ['account_work' as AccountId],
       disableExcludedAccounts: false,
     });
 
-    expect(isAccountMutedByFocus('account_work')).toBe(false);
-    expect(isAccountMutedByFocus('account_personal')).toBe(true);
+    expect(isAccountMutedByFocus('account_work' as AccountId)).toBe(false);
+    expect(isAccountMutedByFocus('account_personal' as AccountId)).toBe(true);
 
     // Excluded -- so silenced and dropped from the glanceable surfaces -- but
     // still fully reachable in the switcher.
-    expect(isAccountExcludedByFocus('account_personal')).toBe(true);
-    expect(isAccountDisabledByFocus('account_work')).toBe(false);
-    expect(isAccountDisabledByFocus('account_personal')).toBe(false);
+    expect(isAccountExcludedByFocus('account_personal' as AccountId)).toBe(true);
+    expect(isAccountDisabledByFocus('account_work' as AccountId)).toBe(false);
+    expect(isAccountDisabledByFocus('account_personal' as AccountId)).toBe(false);
   });
 
   it('clears focus filter when passed null or empty accounts array', () => {
     setFocusFilter({
-      activeAccountIds: ['account_work'],
+      activeAccountIds: ['account_work' as AccountId],
       disableExcludedAccounts: true,
     });
     expect(getActiveFocusFilter()).not.toBeNull();
@@ -72,8 +73,8 @@ describe('FocusFilterManager', () => {
       disableExcludedAccounts: false,
     });
     expect(getActiveFocusFilter()).toBeNull();
-    expect(isAccountMutedByFocus('account_personal')).toBe(false);
-    expect(isAccountDisabledByFocus('account_personal')).toBe(false);
+    expect(isAccountMutedByFocus('account_personal' as AccountId)).toBe(false);
+    expect(isAccountDisabledByFocus('account_personal' as AccountId)).toBe(false);
   });
 
   it('notifies subscribers on filter changes', () => {
@@ -82,7 +83,10 @@ describe('FocusFilterManager', () => {
       events.push(filter);
     });
 
-    setFocusFilter({ activeAccountIds: ['acc1', 'acc2'], disableExcludedAccounts: true });
+    setFocusFilter({
+      activeAccountIds: ['acc1' as AccountId, 'acc2' as AccountId],
+      disableExcludedAccounts: true,
+    });
     setFocusFilter(null);
 
     expect(events.length).toBe(2);
@@ -90,7 +94,7 @@ describe('FocusFilterManager', () => {
     expect(events[1]).toBeNull();
 
     unsubscribe();
-    setFocusFilter({ activeAccountIds: ['acc3'], disableExcludedAccounts: false });
+    setFocusFilter({ activeAccountIds: ['acc3' as AccountId], disableExcludedAccounts: false });
     expect(events.length).toBe(2);
   });
 });
@@ -99,20 +103,20 @@ describe('focusFilterFromFile', () => {
   it('reads the two keys the extension writes', () => {
     expect(
       focusFilterFromFile({ activeAccountIds: ['acc_work'], disableExcludedAccounts: true }, [
-        'acc_work',
+        'acc_work' as AccountId,
       ]),
     ).toEqual({ activeAccountIds: ['acc_work'], disableExcludedAccounts: true });
   });
 
   it('treats a missing file as no filter', () => {
-    expect(focusFilterFromFile(null, ['acc_work'])).toBeNull();
+    expect(focusFilterFromFile(null, ['acc_work' as AccountId])).toBeNull();
   });
 
   it('drops an account that has gone', () => {
     expect(
       focusFilterFromFile(
         { activeAccountIds: ['acc_work', 'acc_gone'], disableExcludedAccounts: false },
-        ['acc_work'],
+        ['acc_work' as AccountId],
       ),
     ).toEqual({ activeAccountIds: ['acc_work'], disableExcludedAccounts: false });
   });
@@ -122,7 +126,7 @@ describe('focusFilterFromFile', () => {
     // rather than locking the user out with no explanation.
     expect(
       focusFilterFromFile({ activeAccountIds: ['acc_gone'], disableExcludedAccounts: true }, [
-        'acc_work',
+        'acc_work' as AccountId,
       ]),
     ).toBeNull();
   });
@@ -136,7 +140,7 @@ describe('focusFilterFromFile', () => {
   it('ignores an account id that is not a string', () => {
     expect(
       focusFilterFromFile({ activeAccountIds: ['acc_work', 7], disableExcludedAccounts: false }, [
-        'acc_work',
+        'acc_work' as AccountId,
       ]),
     ).toEqual({ activeAccountIds: ['acc_work'], disableExcludedAccounts: false });
   });

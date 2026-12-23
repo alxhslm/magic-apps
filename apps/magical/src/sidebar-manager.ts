@@ -1,4 +1,5 @@
 import { BaseWindow } from 'electron';
+import { parseAccountId, type AccountId } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
 import { loadAddon } from './native-addon.js';
 import { type CalendarRef, type MagicalSettings } from './settings-store.js';
@@ -329,9 +330,9 @@ export class SidebarManager {
    */
   private resolveFirstWeekday(): number | undefined {
     if (this.activeFirstWeekday !== undefined) return this.activeFirstWeekday;
+    const active = this.getAccountsManager?.()?.getActiveAccountId?.();
     const accountId =
-      this.getAccountsManager?.()?.getActiveAccountId?.() ??
-      this.settingsStore.loadSettings().lastActiveAccountId;
+      active ?? parseAccountId(this.settingsStore.loadSettings().lastActiveAccountId);
     if (!accountId) return undefined;
     // A settings file written before this key existed has no entry for anyone, and the
     // caller reads undefined as "this account has never reported one".
@@ -340,9 +341,9 @@ export class SidebarManager {
 
   /** Writes a reported weekday back to settings, so the next first frame already knows it. */
   private rememberFirstWeekday(firstWeekday: number): void {
+    const active = this.getAccountsManager?.()?.getActiveAccountId?.();
     const accountId =
-      this.getAccountsManager?.()?.getActiveAccountId?.() ??
-      this.settingsStore.loadSettings().lastActiveAccountId;
+      active ?? parseAccountId(this.settingsStore.loadSettings().lastActiveAccountId);
     if (!accountId) return;
     const stored = this.settingsStore.loadSettings().firstWeekdayByAccount ?? {};
     if (stored[accountId] === firstWeekday) return;
@@ -432,16 +433,16 @@ export class SidebarManager {
         // where there is one, and the account's own browser profile otherwise. The view sends the
         // account with the URL, since it knows which event the Join belongs to.
         const [accountId, url] = splitJoinValue(value);
-        if (url && /^https?:\/\//i.test(url)) {
-          void this.getCalendarService?.()?.joinCall(url, accountId ?? '');
+        if (accountId && url && /^https?:\/\//i.test(url)) {
+          void this.getCalendarService?.()?.joinCall(url, accountId);
         }
         break;
       }
 
       case 'sidebarOpenUrl': {
         const [accountId, url] = splitJoinValue(value);
-        if (url && /^https?:\/\//i.test(url)) {
-          void this.getCalendarService?.()?.openExternalLink(url, accountId ?? '');
+        if (accountId && url && /^https?:\/\//i.test(url)) {
+          void this.getCalendarService?.()?.openExternalLink(url, accountId);
         }
         break;
       }
@@ -449,10 +450,12 @@ export class SidebarManager {
       case 'sidebarDeleteEvent': {
         const colonIdx = value.indexOf(':');
         if (colonIdx > 0) {
-          const accountId = value.slice(0, colonIdx);
+          const accountId = parseAccountId(value.slice(0, colonIdx));
           const eventId = value.slice(colonIdx + 1);
-          log.info(`Deleting event ${eventId} from ${accountId}`);
-          void this.getCalendarService?.()?.deleteEvent(accountId, eventId);
+          if (accountId) {
+            log.info(`Deleting event ${eventId} from ${accountId}`);
+            void this.getCalendarService?.()?.deleteEvent(accountId, eventId);
+          }
         }
         break;
       }
@@ -460,11 +463,13 @@ export class SidebarManager {
       case 'sidebarCompleteTask': {
         const parts = value.split(':');
         if (parts.length >= 3) {
-          const accountId = parts[0];
+          const accountId = parseAccountId(parts[0]);
           const eventId = parts[1];
           const completed = parts[2] === 'true';
-          log.info(`Marking task ${eventId} on ${accountId} ${completed ? 'complete' : 'open'}`);
-          void this.getCalendarService?.()?.setTaskCompleted(accountId, eventId, completed);
+          if (accountId) {
+            log.info(`Marking task ${eventId} on ${accountId} ${completed ? 'complete' : 'open'}`);
+            void this.getCalendarService?.()?.setTaskCompleted(accountId, eventId, completed);
+          }
         }
         break;
       }
@@ -472,11 +477,11 @@ export class SidebarManager {
       case 'sidebarRsvp': {
         const parts = value.split(':');
         if (parts.length >= 3) {
-          const accountId = parts[0];
+          const accountId = parseAccountId(parts[0]);
           const eventId = parts[1];
           const raw = parts[2].toLowerCase();
           const responseStr = raw === 'yes' || raw === 'no' || raw === 'maybe' ? raw : null;
-          if (responseStr) {
+          if (accountId && responseStr) {
             const service = this.getCalendarService?.();
             if (service) {
               log.info(`Answering ${responseStr} to ${eventId} on ${accountId}`);
@@ -497,18 +502,18 @@ export class SidebarManager {
         try {
           const raw = JSON.parse(value);
           const hidden: CalendarRef[] = Array.isArray(raw)
-            ? raw
-                .filter(
-                  (entry): entry is CalendarRef =>
-                    typeof entry === 'object' &&
-                    entry !== null &&
-                    typeof (entry as CalendarRef).accountId === 'string' &&
-                    typeof (entry as CalendarRef).calendarId === 'string',
-                )
-                .map((ref) => ({
-                  accountId: ref.accountId,
-                  calendarId: canonicaliseCalendarId(ref.calendarId),
-                }))
+            ? raw.flatMap((entry) => {
+                if (typeof entry !== 'object' || entry === null) return [];
+                const candidate = entry as Record<string, unknown>;
+                const accountId = parseAccountId(candidate.accountId);
+                if (!accountId || typeof candidate.calendarId !== 'string') return [];
+                return [
+                  {
+                    accountId,
+                    calendarId: canonicaliseCalendarId(candidate.calendarId),
+                  },
+                ];
+              })
             : [];
           this.settingsStore.saveSetting('hiddenCalendars', hidden);
           const revision = (this.settingsStore.loadSettings().hiddenCalendarsRevision ?? 0) + 1;
@@ -737,9 +742,9 @@ export class SidebarManager {
 }
 
 /** `accountId|url`, as the sidebar sends it. */
-function splitJoinValue(value: string | undefined): [string | undefined, string | undefined] {
+function splitJoinValue(value: string | undefined): [AccountId | undefined, string | undefined] {
   if (!value) return [undefined, undefined];
   const separator = value.indexOf('|');
   if (separator === -1) return [undefined, value];
-  return [value.slice(0, separator), value.slice(separator + 1)];
+  return [parseAccountId(value.slice(0, separator)), value.slice(separator + 1)];
 }

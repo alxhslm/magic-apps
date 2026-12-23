@@ -1,11 +1,12 @@
 import * as fs from 'node:fs';
 import type { BaseWindow } from 'electron';
+import type { AccountId } from './account.js';
 import { TOOLBAR_HEIGHT } from './constants.js';
 import type { LogSink } from './types.js';
 import type { UiTemplateReader, UiTranslator } from './ui-strings.js';
 
 export interface ToolbarAccount {
-  id: string;
+  id: AccountId;
   name: string;
   color: string;
   partition?: string;
@@ -232,7 +233,7 @@ export class NativeToolbarManager<TAddon extends NativeToolbarAddon = NativeTool
     this.addon?.updateLabels?.(JSON.stringify({ labels }));
   }
 
-  public updateAccounts(accounts: ToolbarAccount[], activeAccountId: string): void {
+  public updateAccounts(accounts: ToolbarAccount[], activeAccountId: AccountId | undefined): void {
     this.addon?.updateAccounts(
       JSON.stringify({
         accounts: accounts.map((a) => ({

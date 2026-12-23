@@ -6,6 +6,8 @@ import {
   PollCadence,
   readSecretFile,
   writeSecretFile,
+  parseAccountId,
+  type AccountId,
 } from '@magic-apps/core';
 import { GMAIL_ATOM_FEED_URL } from './constants.js';
 import { createLogger } from '@magic-apps/core/logger';
@@ -76,7 +78,7 @@ function isPolicyBlockPage(text: string): boolean {
 }
 
 export interface AtomPollResult {
-  accountId: string;
+  accountId: AccountId;
   categoryCounts?: Map<NotificationCategory, number>;
   newMessages: AtomMessage[];
   /**
@@ -261,7 +263,7 @@ function getStateDir(): string {
   return dir;
 }
 
-function loadState(accountId: string): PollerState {
+function loadState(accountId: AccountId): PollerState {
   try {
     return (
       readSecretFile<PollerState>(path.join(getStateDir(), `${accountId}.json`)) ?? { seenIds: [] }
@@ -274,7 +276,7 @@ function loadState(accountId: string): PollerState {
   return { seenIds: [] };
 }
 
-function saveState(accountId: string, state: PollerState): void {
+function saveState(accountId: AccountId, state: PollerState): void {
   try {
     writeSecretFile(path.join(getStateDir(), `${accountId}.json`), state);
   } catch {
@@ -288,7 +290,7 @@ function saveState(accountId: string, state: PollerState): void {
  * The file is named after the account and nothing else reads it once its poller is
  * stopped, so leaving it writes a record for an account nobody has for ever.
  */
-export function clearPollerState(accountId: string): void {
+export function clearPollerState(accountId: AccountId): void {
   try {
     fs.rmSync(path.join(getStateDir(), `${accountId}.json`), { force: true });
   } catch {
@@ -305,7 +307,7 @@ export function clearPollerState(accountId: string): void {
  * interrupted removal leaves orphaned files behind. This sweeps `atom-state/` on startup,
  * deleting any state file whose account id is unconfigured.
  */
-export function pruneOrphanAtomState(accountIds: readonly string[]): void {
+export function pruneOrphanAtomState(accountIds: readonly AccountId[]): void {
   const keep = new Set(accountIds);
   let dir: string;
   try {
@@ -321,11 +323,11 @@ export function pruneOrphanAtomState(accountIds: readonly string[]): void {
   }
   for (const entry of entries) {
     if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
-    const accountId = entry.name.slice(0, -'.json'.length);
-    if (keep.has(accountId)) continue;
+    const accountId = parseAccountId(entry.name.slice(0, -'.json'.length));
+    if (accountId && keep.has(accountId)) continue;
     try {
       fs.rmSync(path.join(dir, entry.name), { force: true });
-      log.info(`Pruned orphaned atom-state for removed account: ${accountId}`);
+      log.info(`Pruned orphaned atom-state for removed account: ${accountId ?? entry.name}`);
     } catch (err) {
       log.warn(`Could not prune atom-state ${entry.name}:`, err);
     }
@@ -413,7 +415,7 @@ const FAST_AC_INTERVAL_MS = 5000;
 const FAST_BATTERY_INTERVAL_MS = 8000;
 
 export class AtomFeedPoller {
-  private accountId: string;
+  private accountId: AccountId;
   private partition: string;
   private cadence: PollCadence;
   private onPoll: AtomPollCallback;
@@ -445,7 +447,7 @@ export class AtomFeedPoller {
   private lastFullCount: number | null = null;
 
   constructor(
-    accountId: string,
+    accountId: AccountId,
     partition: string,
     acIntervalSeconds: number,
     batteryIntervalSecondsOrOnPoll: number | AtomPollCallback,
@@ -507,14 +509,14 @@ export class AtomFeedPoller {
   /**
    * Deletes persisted atom state for an account without needing an active poller instance.
    */
-  public static forget(accountId: string): void {
+  public static forget(accountId: AccountId): void {
     clearPollerState(accountId);
   }
 
   /**
    * Sweeps atom-state/ directory on startup, unlinking state files for accounts that are no longer configured.
    */
-  public static sweepOrphaned(accountIds: readonly string[]): void {
+  public static sweepOrphaned(accountIds: readonly AccountId[]): void {
     pruneOrphanAtomState(accountIds);
   }
 

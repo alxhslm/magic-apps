@@ -17,6 +17,7 @@ import {
   calculateAggregateBadge,
   calculateAggregateUnread,
   findAccountByIdOrEmail,
+  parseAccountId,
   configureSecretFiles,
   createMainWindowOptions,
   DEFAULT_CLEAN_USER_AGENT,
@@ -34,6 +35,7 @@ import {
   type WindowActionTarget,
   viewIsAlive,
   WindowRebuilder,
+  type AccountId,
 } from '@magic-apps/core';
 import { IPC_CHANNELS } from './constants.js';
 import {
@@ -262,8 +264,8 @@ let pendingInitialThread: { threadId: string; url: string } | undefined;
  * the offline flag, and a restart re-learns it on the first poll. It is not `needsAuth`,
  * because no credential the user can enter lifts an administrator's block.
  */
-const restrictedAccounts = new Set<string>();
-const lastLoggedPollApplied = new Map<string, number | undefined>();
+const restrictedAccounts = new Set<AccountId>();
+const lastLoggedPollApplied = new Map<AccountId, number | undefined>();
 
 /** Magimail's window handles, for the shared action policy. */
 const windowActionTarget: WindowActionTarget<AccountsManager> = {
@@ -285,10 +287,10 @@ const windowActionTarget: WindowActionTarget<AccountsManager> = {
  * account, and an account that has never answered contributes nothing rather
  * than blanking the snapshot.
  */
-const lastWidgetMessages = new Map<string, TrayMessageItem[]>();
+const lastWidgetMessages = new Map<AccountId, TrayMessageItem[]>();
 
 async function refreshWidgetCache(accounts: AccountConfig[], totalUnread: number): Promise<void> {
-  const messagesByAccount = new Map<string, TrayMessageItem[]>();
+  const messagesByAccount = new Map<AccountId, TrayMessageItem[]>();
   for (const account of accounts) {
     const source = accountsManager?.getMailboxSource(account.id);
     const messages = source ? await source.getRecentMessages(5) : null;
@@ -433,7 +435,7 @@ function handlePollResult(result: MailboxPollEvent): void {
 /**
  * Push one account's recent threads to the popover.
  */
-async function sendTrayMessages(accountId: string): Promise<void> {
+async function sendTrayMessages(accountId: AccountId): Promise<void> {
   const source = accountsManager?.getMailboxSource(accountId);
   if (!source) return;
   const messages = await source.getRecentMessages(RECENT_TRAY_MESSAGES);
@@ -649,7 +651,7 @@ function syncQuickComposeShortcut(): void {
  */
 function threadTriageFromLink(
   url: string,
-): { accountId: string; threadId: string; action: TriageAction } | undefined {
+): { accountId: AccountId; threadId: string; action: TriageAction } | undefined {
   try {
     const parsed = new URL(url);
     if (parsed.protocol !== 'magimail:' || parsed.hostname !== 'thread') return undefined;
@@ -658,7 +660,8 @@ function threadTriageFromLink(
     if (!action || action === 'open') return undefined;
 
     const threadId = parsed.pathname.replace(/^\//, '');
-    const accountId = parsed.searchParams.get('account') || accountsManager?.getActiveAccountId();
+    const accountId =
+      parseAccountId(parsed.searchParams.get('account')) ?? accountsManager?.getActiveAccountId();
     if (!threadId || !accountId) return undefined;
 
     return { accountId, threadId, action };
@@ -728,11 +731,11 @@ async function handleCalendarSourceNavigation({
   parentWindow,
 }: {
   targetUrl: string;
-  targetAccountId?: string;
+  targetAccountId?: AccountId;
   accountsManager: AccountsManager;
   parentWindow: BaseWindow | null;
 }): Promise<void> {
-  let accountId: string | undefined;
+  let accountId: AccountId | undefined;
   if (targetAccountId) {
     const acc = findAccountByIdOrEmail(accountsManager.getAccounts(), targetAccountId);
     if (!acc) {
@@ -756,6 +759,7 @@ async function handleCalendarSourceNavigation({
       accountId = accountsManager.getActiveAccountId();
     }
   }
+  if (!accountId) return;
   void accountsManager.resolveCalendarEventSource(accountId, targetUrl);
 }
 
@@ -826,7 +830,7 @@ export async function dispatchProtocolUrl(
     log.error('Failed to parse protocol URL:', redactUrl(url), err);
     return;
   }
-  const targetAccountId = parsed.searchParams.get('account') || undefined;
+  const targetAccountId = parseAccountId(parsed.searchParams.get('account'));
   const popoutParam = parsed.searchParams.get('popout');
   const threadPopout = parsed.hostname === 'thread' ? parsePopout(popoutParam, false) : undefined;
   const composePopout = parsed.hostname === 'compose' ? parsePopout(popoutParam, false) : undefined;
@@ -914,7 +918,7 @@ export async function dispatchProtocolUrl(
       // anything else is an action this build does not offer, and is logged as such.
       const action = asThreadAction(parsed.searchParams.get('action') ?? 'open');
       if (threadId && action) {
-        let accountId: string | undefined;
+        let accountId: AccountId | undefined;
         if (targetAccountId) {
           const acc = findAccountByIdOrEmail(activeManager.getAccounts(), targetAccountId);
           if (!acc) {
@@ -938,6 +942,7 @@ export async function dispatchProtocolUrl(
             accountId = activeManager.getActiveAccountId();
           }
         }
+        if (!accountId) return;
         if (threadPopout?.value) {
           void activeManager.openThreadPopout(accountId, threadId).then((opened: boolean) => {
             if (!opened) reportLinkFailure(url, threadId, win);
@@ -1001,7 +1006,7 @@ function getPreloadPath(): string {
  * Routes directly to the account's MailboxSource triageThread method.
  */
 async function routeThreadAction(
-  accountId: string,
+  accountId: AccountId,
   threadId: string,
   action: TriageAction,
 ): Promise<ThreadActionOutcome> {
@@ -1018,7 +1023,7 @@ async function routeThreadAction(
 }
 
 function createMainWindow(
-  initialAccountId?: string,
+  initialAccountId?: AccountId,
   {
     show = true,
     bounds,
@@ -1178,9 +1183,11 @@ function createMainWindow(
   // Handle actions from the native SwiftUI toolbar
   onNativeToolbarAction((action, value) => {
     switch (action) {
-      case 'switchAccount':
-        accountsManager?.switchAccount(value);
+      case 'switchAccount': {
+        const accountId = parseAccountId(value);
+        if (accountId) accountsManager?.switchAccount(accountId);
         break;
+      }
       case 'newMessage':
         void composeFromMainWindow({ popout: true });
         break;
@@ -1508,23 +1515,34 @@ if (!hasLock) {
           refreshWidgetCache(accounts, total);
         }
       } else if (method === 'account.remove') {
-        accountsManager?.removeAccount(params.accountId as string);
+        const accountId = parseAccountId(params.accountId);
+        if (accountId) accountsManager?.removeAccount(accountId);
         const accounts = accountsManager?.getAccounts() || [];
         const total = accounts.reduce((sum, a) => sum + a.unreadCount, 0);
         updateTrayData(accounts, total);
         refreshWidgetCache(accounts, total);
       } else if (method === 'account.reorder') {
-        accountsManager?.reorderAccounts(params.accountIds as string[]);
+        if (Array.isArray(params.accountIds)) {
+          const accountIds = params.accountIds
+            .map((id) => parseAccountId(id))
+            .filter((id): id is AccountId => id !== undefined);
+          if (accountIds.length === params.accountIds.length) {
+            accountsManager?.reorderAccounts(accountIds);
+          }
+        }
         const accounts = accountsManager?.getAccounts() || [];
         const total = accounts.reduce((sum, a) => sum + a.unreadCount, 0);
         updateTrayData(accounts, total);
         refreshWidgetCache(accounts, total);
       } else if (method === 'account.update') {
-        accountsManager?.updateAccountConfig(params.accountId as string, {
-          name: params.name as string | undefined,
-          color: params.color as string | undefined,
-          browserProfile: params.browserProfile as string | undefined,
-        });
+        const accountId = parseAccountId(params.accountId);
+        if (accountId) {
+          accountsManager?.updateAccountConfig(accountId, {
+            name: params.name as string | undefined,
+            color: params.color as string | undefined,
+            browserProfile: params.browserProfile as string | undefined,
+          });
+        }
         const accounts = accountsManager?.getAccounts() || [];
         const total = accounts.reduce((sum, a) => sum + a.unreadCount, 0);
         updateTrayData(accounts, total);
@@ -1532,10 +1550,10 @@ if (!hasLock) {
       } else if (method === 'account.resetSession') {
         // Settings → Accounts on the account selected in its list, which is not
         // necessarily the one on screen, so the id travels with the event.
-        const accountId = params.accountId as string | undefined;
+        const accountId = parseAccountId(params.accountId);
         if (accountId) void accountsManager?.resetSession(accountId);
       } else if (method === 'account.signIn') {
-        const accountId = params.accountId as string | undefined;
+        const accountId = parseAccountId(params.accountId);
         if (accountId) {
           // Settings → Accounts on a row whose session has expired. The Settings window
           // outlives the main one, so the window holding the account being signed into may be
@@ -1595,8 +1613,9 @@ if (!hasLock) {
       });
     });
 
-    ipcMain.on(IPC_CHANNELS.SWITCH_ACCOUNT, (_event, accountId: string) => {
-      accountsManager?.switchAccount(accountId);
+    ipcMain.on(IPC_CHANNELS.SWITCH_ACCOUNT, (_event, accountId: unknown) => {
+      const parsed = parseAccountId(accountId);
+      if (parsed) accountsManager?.switchAccount(parsed);
     });
 
     ipcMain.on(IPC_CHANNELS.ACTION_NEW_MESSAGE, () => {
@@ -1672,8 +1691,9 @@ if (!hasLock) {
       return newAcc;
     });
 
-    ipcMain.handle(IPC_CHANNELS.ACCOUNTS_REMOVE, (_event, accountId: string) => {
-      const res = accountsManager?.removeAccount(accountId);
+    ipcMain.handle(IPC_CHANNELS.ACCOUNTS_REMOVE, (_event, accountId: unknown) => {
+      const parsed = parseAccountId(accountId);
+      const res = parsed ? accountsManager?.removeAccount(parsed) : false;
       const accounts = accountsManager?.getAccounts() || [];
       const total = accounts.reduce((sum, a) => sum + a.unreadCount, 0);
       updateTrayData(accounts, total);
@@ -1683,8 +1703,9 @@ if (!hasLock) {
 
     ipcMain.handle(
       IPC_CHANNELS.ACCOUNTS_UPDATE_CONFIG,
-      (_event, accountId: string, updates: { name?: string; color?: string }) => {
-        const res = accountsManager?.updateAccountConfig(accountId, updates);
+      (_event, accountId: unknown, updates: { name?: string; color?: string }) => {
+        const parsed = parseAccountId(accountId);
+        const res = parsed ? accountsManager?.updateAccountConfig(parsed, updates) : undefined;
         const accounts = accountsManager?.getAccounts() || [];
         const total = accounts.reduce((sum, a) => sum + a.unreadCount, 0);
         updateTrayData(accounts, total);

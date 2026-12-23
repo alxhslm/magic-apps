@@ -12,7 +12,7 @@ import Testing
         "eventType": TrayEventKind.focusTime,
         "calendarIds": ["user@example.com"],
     ]
-    let event = TrayEvent(from: dict)
+    let event = TrayEvent(from: dict)!
 
     #expect(event.eventType == 7)
     #expect(event.isTask == false)
@@ -30,7 +30,7 @@ import Testing
         "isCompleted": false,
         "calendarIds": ["tasks@tasks.google.com"],
     ]
-    let openTask = TrayEvent(from: openDict)
+    let openTask = TrayEvent(from: openDict)!
 
     #expect(openTask.eventType == 9)
     #expect(openTask.isTask == true)
@@ -46,7 +46,7 @@ import Testing
         "isCompleted": true,
         "calendarIds": ["tasks@tasks.google.com"],
     ]
-    let completedTask = TrayEvent(from: completedDict)
+    let completedTask = TrayEvent(from: completedDict)!
 
     #expect(completedTask.eventType == 9)
     #expect(completedTask.isTask == true)
@@ -63,7 +63,7 @@ import Testing
         "eventType": 0,
         "calendarIds": ["user@example.com"],
     ]
-    let event = TrayEvent(from: dict)
+    let event = TrayEvent(from: dict)!
 
     #expect(event.eventType == 0)
     #expect(event.isTask == false)
@@ -80,19 +80,19 @@ import Testing
         "calendarIds": ["user@example.com"],
     ]
 
-    let missing = TrayEvent(from: base)
+    let missing = TrayEvent(from: base)!
     #expect(missing.trimmedLocation == nil)
     #expect(missing.locationMapsUrl == nil)
 
     var emptyDict = base
     emptyDict["location"] = ""
-    let empty = TrayEvent(from: emptyDict)
+    let empty = TrayEvent(from: emptyDict)!
     #expect(empty.trimmedLocation == nil)
     #expect(empty.locationMapsUrl == nil)
 
     var whitespaceDict = base
     whitespaceDict["location"] = "   \n\t  "
-    let whitespace = TrayEvent(from: whitespaceDict)
+    let whitespace = TrayEvent(from: whitespaceDict)!
     #expect(whitespace.trimmedLocation == nil)
     #expect(whitespace.locationMapsUrl == nil)
 }
@@ -106,7 +106,7 @@ import Testing
         "endTime": 1_789_030_800_000.0,
         "calendarIds": ["user@example.com"],
         "location": "  1600 Amphitheatre Parkway, Mountain View & Co  ",
-    ])
+    ])!
 
     #expect(event.trimmedLocation == "1600 Amphitheatre Parkway, Mountain View & Co")
     let url = event.locationMapsUrl
@@ -130,7 +130,7 @@ import Testing
         "endTime": 1_789_030_800_000.0,
         "calendarIds": ["user@example.com"],
         "location": " https://maps.app.goo.gl/abcdef123 ",
-    ])
+    ])!
     #expect(httpsEvent.locationMapsUrl == URL(string: "https://maps.app.goo.gl/abcdef123"))
 
     let httpEvent = TrayEvent(from: [
@@ -141,7 +141,7 @@ import Testing
         "endTime": 1_789_030_800_000.0,
         "calendarIds": ["user@example.com"],
         "location": "http://example.com/office",
-    ])
+    ])!
     #expect(httpEvent.locationMapsUrl == URL(string: "http://example.com/office"))
 
     let roomWithColon = TrayEvent(from: [
@@ -152,7 +152,7 @@ import Testing
         "endTime": 1_789_030_800_000.0,
         "calendarIds": ["user@example.com"],
         "location": "BuildingA:Room4",
-    ])
+    ])!
     #expect(roomWithColon.locationMapsUrl?.host == "www.google.com")
 
     let uppercaseScheme = TrayEvent(from: [
@@ -163,7 +163,7 @@ import Testing
         "endTime": 1_789_030_800_000.0,
         "calendarIds": ["user@example.com"],
         "location": "HTTPS://maps.example.com/place",
-    ])
+    ])!
     #expect(uppercaseScheme.locationMapsUrl == URL(string: "https://maps.example.com/place"))
 
     let hostlessPath = TrayEvent(from: [
@@ -174,6 +174,6 @@ import Testing
         "endTime": 1_789_030_800_000.0,
         "calendarIds": ["user@example.com"],
         "location": "http:///path",
-    ])
+    ])!
     #expect(hostlessPath.locationMapsUrl?.host == "www.google.com")
 }

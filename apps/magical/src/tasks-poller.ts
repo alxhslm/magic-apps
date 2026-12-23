@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
 import { postTasksSync, readSapisidCookie, tasksReadBody, tasksSyncHeaders } from './tasks-rpc.js';
 import {
@@ -58,7 +59,7 @@ function retryAfterFrom(response: Response): number | null {
 
 export interface TasksPollerOptions {
   id: string;
-  accountId: string;
+  accountId: AccountId;
   partition: string;
   accountIndex?: number;
   gaiaId?: string;
@@ -80,7 +81,7 @@ export interface TasksPollerOptions {
 
 export class TasksPoller {
   public readonly id: string;
-  public readonly accountId: string;
+  public readonly accountId: AccountId;
   private readonly partition: string;
   private readonly accountIndex: number;
   private gaiaId?: string;

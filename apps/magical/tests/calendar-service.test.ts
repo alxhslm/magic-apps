@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -29,7 +30,12 @@ vi.mock('electron', async () => {
 // The service resolves a call or link's account through the injected `getAccounts`,
 // so the suite passes this known array and never reads the real accounts file.
 const accounts: CalendarAccount[] = [
-  { id: 'account_work', name: 'Work', partition: 'persist:magical_work', color: '#3b82f6' },
+  {
+    id: 'account_work' as AccountId,
+    name: 'Work',
+    partition: 'persist:magical_work',
+    color: '#3b82f6',
+  },
 ];
 
 // The settings the service reads, mutated by individual tests. Passed to the service
@@ -121,7 +127,7 @@ function makeService() {
 
 async function seedEvents(
   service: InstanceType<typeof CalendarService>,
-  accountId: string,
+  accountId: AccountId,
   events: NormalizedCalendarEvent[],
 ): Promise<void> {
   pollerEvents.set(`google:${accountId}`, events);
@@ -176,7 +182,7 @@ describe('joinCall', () => {
 
   it('hands the call to the shared opener with the account the id names', async () => {
     const url = 'https://zoom.us/j/1234567890';
-    await makeService().joinCall(url, 'account_work');
+    await makeService().joinCall(url, 'account_work' as AccountId);
     expect(openExternalUrl).toHaveBeenCalledWith(url, accounts[0]);
   });
 
@@ -186,7 +192,7 @@ describe('joinCall', () => {
     const { dialog } = await import('electron');
     const url = 'https://meet.google.com/abc-defg-hij';
 
-    await makeService().joinCall(url, 'account_gone');
+    await makeService().joinCall(url, 'account_gone' as AccountId);
 
     expect(openExternalUrl).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(dialog.showMessageBox).toHaveBeenCalled());
@@ -197,7 +203,7 @@ describe('joinCall', () => {
   it('refuses a join that arrived with no account at all', async () => {
     const { dialog } = await import('electron');
 
-    await makeService().joinCall('https://meet.google.com/abc-defg-hij', '');
+    await makeService().joinCall('https://meet.google.com/abc-defg-hij', '' as AccountId);
 
     expect(openExternalUrl).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(dialog.showMessageBox).toHaveBeenCalled());
@@ -205,14 +211,17 @@ describe('joinCall', () => {
 
   it('opens external links through the shared opener too', async () => {
     const url = 'https://docs.google.com/document/d/123';
-    await makeService().openExternalLink(url, 'account_work');
+    await makeService().openExternalLink(url, 'account_work' as AccountId);
     expect(openExternalUrl).toHaveBeenCalledWith(url, accounts[0]);
   });
 
   it('refuses an external link whose account names nobody rather than using the current profile', async () => {
     const { dialog } = await import('electron');
 
-    await makeService().openExternalLink('https://maps.google.com/?q=here', 'account_gone');
+    await makeService().openExternalLink(
+      'https://maps.google.com/?q=here',
+      'account_gone' as AccountId,
+    );
 
     expect(openExternalUrl).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(dialog.showMessageBox).toHaveBeenCalled());
@@ -222,7 +231,7 @@ describe('joinCall', () => {
 });
 
 describe('openDeepLink', () => {
-  const account = { id: 'acct', name: 'Work', partition: 'p', color: '#000' };
+  const account = { id: 'acct' as AccountId, name: 'Work', partition: 'p', color: '#000' };
   const link = 'magical://event?account=acct&eid=ABC&at=2026-09-15T09%3A00%3A00.000Z';
 
   function serviceWithReveal(outcome: 'revealed' | 'popped' | 'routed' | 'failed') {
@@ -434,7 +443,7 @@ describe('openDeepLink', () => {
 
   it('resolves the account by its email address in deep links', async () => {
     const accountWithEmail = {
-      id: 'acct_123',
+      id: 'acct_123' as AccountId,
       name: 'Work',
       partition: 'p',
       color: '#000',
@@ -485,8 +494,13 @@ describe('openDeepLink', () => {
   });
 
   it('falls back to activeAccountId when the link omits an account', async () => {
-    const acc1 = { id: 'acc_personal', name: 'Personal', partition: 'p1', color: '#000' };
-    const acc2 = { id: 'acc_work', name: 'Work', partition: 'p2', color: '#fff' };
+    const acc1 = {
+      id: 'acc_personal' as AccountId,
+      name: 'Personal',
+      partition: 'p1',
+      color: '#000',
+    };
+    const acc2 = { id: 'acc_work' as AccountId, name: 'Work', partition: 'p2', color: '#fff' };
     const reveal = vi.fn(() => Promise.resolve('revealed' as const));
     const service = new CalendarService(
       loadSettings,
@@ -496,7 +510,7 @@ describe('openDeepLink', () => {
       async () => 'ok' as const,
       reveal,
     );
-    service.setActiveAccount('acc_work');
+    service.setActiveAccount('acc_work' as AccountId);
 
     service.openDeepLink('magical://event?eid=ABC&at=2026-09-15T09%3A00%3A00.000Z');
     await vi.waitFor(() => expect(reveal).toHaveBeenCalled());
@@ -506,7 +520,7 @@ describe('openDeepLink', () => {
 
 describe('event reads', () => {
   it('returns snapshots and targeted lookups without exposing the cache', async () => {
-    const account = { id: 'a', name: 'Work', partition: 'pa', color: '#000' };
+    const account = { id: 'a' as AccountId, name: 'Work', partition: 'pa', color: '#000' };
     const service = new CalendarService(
       loadSettings,
       openExternalUrl,
@@ -529,23 +543,23 @@ describe('event reads', () => {
       myResponseStatus: 1,
       reminders: [],
     };
-    await seedEvents(service, 'a', [event]);
+    await seedEvents(service, 'a' as AccountId, [event]);
 
     expect(
       service
         .getEvents()
-        .get('a')
+        .get('a' as AccountId)
         ?.map((e) => e.id),
     ).toEqual(['e1']);
-    expect(service.getEventsFor('a').map((e) => e.id)).toEqual(['e1']);
-    expect(service.findEvent('a', 'e1')?.id).toBe('e1');
-    expect(service.findEventByEid('a', 'ABC')?.id).toBe('e1');
+    expect(service.getEventsFor('a' as AccountId).map((e) => e.id)).toEqual(['e1']);
+    expect(service.findEvent('a' as AccountId, 'e1')?.id).toBe('e1');
+    expect(service.findEventByEid('a' as AccountId, 'ABC')?.id).toBe('e1');
 
-    const snapshot = service.getEvents() as Map<string, NormalizedCalendarEvent[]>;
-    snapshot.set('a', []);
-    const events = service.getEventsFor('a') as NormalizedCalendarEvent[];
+    const snapshot = service.getEvents() as Map<AccountId, NormalizedCalendarEvent[]>;
+    snapshot.set('a' as AccountId, []);
+    const events = service.getEventsFor('a' as AccountId) as NormalizedCalendarEvent[];
     events.push(event);
-    expect(service.getEventsFor('a')).toHaveLength(1);
+    expect(service.getEventsFor('a' as AccountId)).toHaveLength(1);
     service.stop();
   });
 });
@@ -553,7 +567,7 @@ describe('event reads', () => {
 describe('deleteEvent', () => {
   it('returns false when the event is not found in cached events', async () => {
     const service = makeService();
-    const result = await service.deleteEvent('acc1', 'unknown-event');
+    const result = await service.deleteEvent('acc1' as AccountId, 'unknown-event');
     expect(result).toBe(false);
   });
 
@@ -564,7 +578,7 @@ describe('deleteEvent', () => {
       openExternalUrl,
       () => [
         {
-          id: 'acc1',
+          id: 'acc1' as AccountId,
           name: 'Personal',
           partition: 'persist:test',
           color: '#000',
@@ -594,12 +608,12 @@ describe('deleteEvent', () => {
       reminders: [],
     };
 
-    await seedEvents(service, 'acc1', [testEvent]);
+    await seedEvents(service, 'acc1' as AccountId, [testEvent]);
 
-    const result = await service.deleteEvent('acc1', 'event-123');
+    const result = await service.deleteEvent('acc1' as AccountId, 'event-123');
     expect(result).toBe(true);
     expect(performDelete).toHaveBeenCalledWith('acc1', 'ABC123xyz', testEvent.startTime, false);
-    expect(service.getEvents().get('acc1')).toEqual([]);
+    expect(service.getEvents().get('acc1' as AccountId)).toEqual([]);
   });
 
   it('shows the day, not the edit form, when a background delete fails', async () => {
@@ -610,7 +624,7 @@ describe('deleteEvent', () => {
       openExternalUrl,
       () => [
         {
-          id: 'acc1',
+          id: 'acc1' as AccountId,
           name: 'Personal',
           partition: 'persist:test',
           color: '#000',
@@ -642,9 +656,9 @@ describe('deleteEvent', () => {
       reminders: [],
     };
 
-    await seedEvents(service, 'acc1', [testEvent]);
+    await seedEvents(service, 'acc1' as AccountId, [testEvent]);
 
-    const result = await service.deleteEvent('acc1', 'event-123');
+    const result = await service.deleteEvent('acc1' as AccountId, 'event-123');
     expect(result).toBe(false);
     expect(performDelete).toHaveBeenCalled();
     // Landing someone in an editor because a delete did not go through is worse than
@@ -660,7 +674,7 @@ describe('deleteEvent', () => {
       openExternalUrl,
       () => [
         {
-          id: 'acc1',
+          id: 'acc1' as AccountId,
           name: 'Personal',
           partition: 'persist:test',
           color: '#000',
@@ -689,9 +703,9 @@ describe('deleteEvent', () => {
       myResponseStatus: 'notInvited',
       reminders: [],
     };
-    await seedEvents(service, 'acc1', [task]);
+    await seedEvents(service, 'acc1' as AccountId, [task]);
 
-    await service.deleteEvent('acc1', 'task-1');
+    await service.deleteEvent('acc1' as AccountId, 'task-1');
 
     expect(performDelete).toHaveBeenCalledWith('acc1', 'TASKEID', task.startTime, true);
   });
@@ -703,7 +717,7 @@ describe('deleteEvent', () => {
       openExternalUrl,
       () => [
         {
-          id: 'acc1',
+          id: 'acc1' as AccountId,
           name: 'Personal',
           partition: 'persist:test',
           color: '#000',
@@ -728,9 +742,9 @@ describe('deleteEvent', () => {
       myResponseStatus: 'notInvited',
       webUrl: 'https://www.google.com/calendar/event?eid=FOCUSEID',
     };
-    await seedEvents(service, 'acc1', [focusTime as NormalizedCalendarEvent]);
+    await seedEvents(service, 'acc1' as AccountId, [focusTime as NormalizedCalendarEvent]);
 
-    await service.deleteEvent('acc1', 'focus-1');
+    await service.deleteEvent('acc1' as AccountId, 'focus-1');
 
     expect(performDelete).toHaveBeenCalledWith('acc1', 'FOCUSEID', focusTime.startTime, false);
   });
@@ -761,7 +775,7 @@ describe('setTaskCompleted', () => {
       openExternalUrl,
       () => [
         {
-          id: 'acc1',
+          id: 'acc1' as AccountId,
           name: 'Personal',
           partition: 'persist:test',
           color: '#000',
@@ -777,23 +791,23 @@ describe('setTaskCompleted', () => {
       undefined,
       performComplete,
     );
-    await seedEvents(service, 'acc1', [task]);
+    await seedEvents(service, 'acc1' as AccountId, [task]);
     return { service, performComplete, navigatedUrl: () => navigatedUrl };
   }
 
   it('drives the view with the task\u2019s own eid', async () => {
     const { service, performComplete } = await serviceWith('ok');
 
-    expect(await service.setTaskCompleted('acc1', 'task-1', true)).toBe(true);
+    expect(await service.setTaskCompleted('acc1' as AccountId, 'task-1', true)).toBe(true);
     expect(performComplete).toHaveBeenCalledWith('acc1', 'TASKEID', task.startTime, true);
   });
 
   it('marks the task completed in the cache', async () => {
     const { service } = await serviceWith('ok');
 
-    await service.setTaskCompleted('acc1', 'task-1', true);
+    await service.setTaskCompleted('acc1' as AccountId, 'task-1', true);
 
-    const cached = service.getEvents().get('acc1');
+    const cached = service.getEvents().get('acc1' as AccountId);
     expect(cached).toHaveLength(1);
     expect(cached?.[0].isCompleted).toBe(true);
     expect(cached?.[0].completedAt).toBeInstanceOf(Date);
@@ -802,10 +816,10 @@ describe('setTaskCompleted', () => {
   it('marks the task open again in the cache', async () => {
     const { service, performComplete } = await serviceWith('ok');
 
-    await service.setTaskCompleted('acc1', 'task-1', false);
+    await service.setTaskCompleted('acc1' as AccountId, 'task-1', false);
 
     expect(performComplete).toHaveBeenCalledWith('acc1', 'TASKEID', task.startTime, false);
-    const cached = service.getEvents().get('acc1');
+    const cached = service.getEvents().get('acc1' as AccountId);
     expect(cached?.[0].isCompleted).toBe(false);
     expect(cached?.[0].completedAt).toBeNull();
   });
@@ -813,7 +827,7 @@ describe('setTaskCompleted', () => {
   it('opens the task when completing it in the background fails', async () => {
     const { service, navigatedUrl } = await serviceWith('failed');
 
-    expect(await service.setTaskCompleted('acc1', 'task-1', true)).toBe(false);
+    expect(await service.setTaskCompleted('acc1' as AccountId, 'task-1', true)).toBe(false);
     expect(navigatedUrl()).toContain('/r/day/');
   });
 });
@@ -843,8 +857,8 @@ describe('RSVP-pending dock badge', () => {
 
   it('stops counting invitations for an account that has been removed', async () => {
     const accounts = [
-      { id: 'a', name: 'Work', partition: 'pa', color: '#000' },
-      { id: 'b', name: 'Personal', partition: 'pb', color: '#111' },
+      { id: 'a' as AccountId, name: 'Work', partition: 'pa', color: '#000' },
+      { id: 'b' as AccountId, name: 'Personal', partition: 'pb', color: '#111' },
     ];
     pollerEvents.set('google:a', [invite('a1'), invite('a2')]);
     pollerEvents.set('google:b', [invite('b1')]);
@@ -871,8 +885,8 @@ describe('RSVP-pending dock badge', () => {
 });
 
 describe('forgetting a removed account', () => {
-  const account = { id: 'a', name: 'Work', partition: 'pa', color: '#000' };
-  const other = { id: 'b', name: 'Personal', partition: 'pb', color: '#111' };
+  const account = { id: 'a' as AccountId, name: 'Work', partition: 'pa', color: '#000' };
+  const other = { id: 'b' as AccountId, name: 'Personal', partition: 'pb', color: '#111' };
 
   /** An event as `event-cache.json` holds it: dates are epoch milliseconds on disk. */
   const persisted = (id: string, startTime: Date) => ({
@@ -916,12 +930,12 @@ describe('forgetting a removed account', () => {
       () => {},
       async () => 'ok' as const,
     );
-    expect(service.getEvents().get('a')).toHaveLength(1);
+    expect(service.getEvents().get('a' as AccountId)).toHaveLength(1);
 
-    service.forgetAccount('a');
+    service.forgetAccount('a' as AccountId);
 
-    expect(service.getEvents().has('a')).toBe(false);
-    expect(service.getEvents().get('b')).toHaveLength(1);
+    expect(service.getEvents().has('a' as AccountId)).toBe(false);
+    expect(service.getEvents().get('b' as AccountId)).toHaveLength(1);
 
     const alerts = readSecretFile<{ notified: string[]; activeArrivals: string[] }>(alertsFile);
     expect(alerts?.notified).toEqual(['google:b|invite|b1', 'tasks:b|task2']);
@@ -931,8 +945,8 @@ describe('forgetting a removed account', () => {
     expect(Object.keys(events?.events ?? {})).toEqual(['b']);
 
     // service.forget is an alias for forgetAccount matching the suite's lifecycle contract
-    service.forget('b');
-    expect(service.getEvents().has('b')).toBe(false);
+    service.forget('b' as AccountId);
+    expect(service.getEvents().has('b' as AccountId)).toBe(false);
 
     service.stop();
   });
@@ -969,8 +983,8 @@ describe('forgetting a removed account', () => {
     );
 
     // Cached events in memory must not include the orphaned account immediately on load.
-    expect(service.getEvents().has('orphaned')).toBe(false);
-    expect(service.getEvents().get('a')).toHaveLength(1);
+    expect(service.getEvents().has('orphaned' as AccountId)).toBe(false);
+    expect(service.getEvents().get('a' as AccountId)).toHaveLength(1);
 
     // Files on disk must have been pruned of the unconfigured account.
     const events = readSecretFile<{ events: Record<string, unknown[]> }>(eventsFile);
@@ -985,8 +999,8 @@ describe('forgetting a removed account', () => {
 });
 
 describe('the invitations dropdown', () => {
-  const account = { id: 'a', name: 'Work', partition: 'pa', color: '#000' };
-  const other = { id: 'b', name: 'Personal', partition: 'pb', color: '#111' };
+  const account = { id: 'a' as AccountId, name: 'Work', partition: 'pa', color: '#000' };
+  const other = { id: 'b' as AccountId, name: 'Personal', partition: 'pb', color: '#111' };
 
   const invite = (overrides: Partial<NormalizedCalendarEvent> = {}): NormalizedCalendarEvent => ({
     id: 'evt',
@@ -1076,7 +1090,7 @@ describe('the invitations dropdown', () => {
     const { service } = await serviceWithInvites([account, other]);
     expect(listed()[0].key).toContain('google:a');
 
-    service.setActiveAccount('b');
+    service.setActiveAccount('b' as AccountId);
     expect(listed()).toHaveLength(1);
     expect(listed()[0].key).toContain('google:b');
     expect(updateDockBadge).toHaveBeenLastCalledWith(2);
@@ -1116,7 +1130,7 @@ describe('the invitations dropdown', () => {
     it('drops the invitation as the answer lands, rather than at the next poll', async () => {
       const { service, performRsvp } = await serviceWithInvites([account]);
 
-      await service.answerRsvp('a', 'a-evt', 'yes');
+      await service.answerRsvp('a' as AccountId, 'a-evt', 'yes');
 
       // The chip is addressed by the occurrence's eid, which for this event is the one its
       // web URL carries. The popover sends an event id, which names nothing Google can click.
@@ -1137,7 +1151,7 @@ describe('the invitations dropdown', () => {
 
       vi.useFakeTimers();
       try {
-        await service.answerRsvp('a', 'a-evt', 'no');
+        await service.answerRsvp('a' as AccountId, 'a-evt', 'no');
 
         // Held, not dropped and not silently turned into opening the event.
         expect(updateDockBadge).toHaveBeenLastCalledWith(1);
@@ -1161,7 +1175,7 @@ describe('the invitations dropdown', () => {
       const { service, performRsvp, reveal } = await serviceWithInvites([account]);
       performRsvp.mockResolvedValue('failed');
 
-      await service.answerRsvp('a', 'a-evt', 'maybe');
+      await service.answerRsvp('a' as AccountId, 'a-evt', 'maybe');
 
       await vi.waitFor(() => expect(reveal).toHaveBeenCalled());
       expect(reveal.mock.lastCall?.[1]).toBe('ABC');
@@ -1187,7 +1201,7 @@ describe('the invitations dropdown', () => {
       ]);
       await service.ensureRange(new Date('2029-06-01T00:00:00Z'), new Date('2029-06-30T23:59:59Z'));
 
-      await service.answerRsvp('a', 'a-unseen', 'yes');
+      await service.answerRsvp('a' as AccountId, 'a-unseen', 'yes');
 
       expect(performRsvp.mock.lastCall?.[1]).toBe('XYZ');
       // The tracked invitation is untouched; only the one that was answered would have
@@ -1298,7 +1312,7 @@ describe('formatInviteWhen', () => {
 });
 
 describe('what the Dock badge counts', () => {
-  const account = { id: 'a', name: 'Work', partition: 'pa', color: '#000' };
+  const account = { id: 'a' as AccountId, name: 'Work', partition: 'pa', color: '#000' };
 
   const invite = (id: string): NormalizedCalendarEvent => ({
     id,
@@ -1333,7 +1347,7 @@ describe('what the Dock badge counts', () => {
       () => {},
       performRsvp,
     );
-    service.setActiveAccount('a');
+    service.setActiveAccount('a' as AccountId);
     service.syncPollers();
     service.pollNow();
     await vi.waitFor(() => expect(updateToolbarInvites.mock.lastCall?.[0]).toHaveLength(2));
@@ -1479,8 +1493,8 @@ describe('what the Dock badge counts', () => {
 
 describe('what each account owes a reply on', () => {
   const accounts = [
-    { id: 'a', name: 'Work', partition: 'pa', color: '#000' },
-    { id: 'b', name: 'Personal', partition: 'pb', color: '#111' },
+    { id: 'a' as AccountId, name: 'Work', partition: 'pa', color: '#000' },
+    { id: 'b' as AccountId, name: 'Personal', partition: 'pb', color: '#111' },
   ];
 
   const invite = (id: string): NormalizedCalendarEvent => ({
@@ -1507,7 +1521,7 @@ describe('what each account owes a reply on', () => {
       () => {},
       async () => 'ok' as const,
     );
-    service.setActiveAccount('a');
+    service.setActiveAccount('a' as AccountId);
     service.syncPollers();
     service.pollNow();
     await vi.waitFor(() => expect(updateDockBadge).toHaveBeenCalledWith(3));
@@ -1543,7 +1557,7 @@ describe('what each account owes a reply on', () => {
     // This is why the count comes from here rather than from the events the tray was
     // pushed: the cache still holds both, and still says `needsAction` on both, until a
     // poll returns.
-    expect(service.getEvents().get('a')).toHaveLength(2);
+    expect(service.getEvents().get('a' as AccountId)).toHaveLength(2);
 
     service.stop();
   });
@@ -1555,14 +1569,14 @@ describe('what each account owes a reply on', () => {
     service.syncPollers();
 
     expect(service.pendingByAccount().has('b')).toBe(false);
-    accounts.push({ id: 'b', name: 'Personal', partition: 'pb', color: '#111' });
+    accounts.push({ id: 'b' as AccountId, name: 'Personal', partition: 'pb', color: '#111' });
 
     service.stop();
   });
 });
 
 describe('the polled window', () => {
-  const account = { id: 'a', name: 'Work', partition: 'pa', color: '#000' };
+  const account = { id: 'a' as AccountId, name: 'Work', partition: 'pa', color: '#000' };
 
   /** Enough microtask turns for a poll to finish; nothing on that path waits on a timer. */
   async function flush(): Promise<void> {
@@ -1647,7 +1661,7 @@ describe('the polled window', () => {
     expect(
       magical
         .getEvents()
-        .get('a')
+        .get('a' as AccountId)
         ?.map((e) => e.id),
     ).toEqual(['june']);
 
@@ -1661,7 +1675,7 @@ describe('the polled window', () => {
     expect(
       magical
         .getEvents()
-        .get('a')
+        .get('a' as AccountId)
         ?.map((e) => e.id),
     ).toEqual(['june']);
   });
@@ -1831,7 +1845,7 @@ describe('the polled window', () => {
       await flush();
 
       expect(polledRanges).toHaveLength(1);
-      expect(magical.getEvents().get('a')).toBeDefined();
+      expect(magical.getEvents().get('a' as AccountId)).toBeDefined();
       magical.stop();
     } finally {
       settings.meetingAlertsEnabled = true;
@@ -1884,7 +1898,7 @@ describe('the polled window', () => {
     const magical = service();
     magical.pollNow();
     await flush();
-    expect(magical.getEvents().get('a')).toHaveLength(1);
+    expect(magical.getEvents().get('a' as AccountId)).toHaveLength(1);
 
     // Forty days on it sits before the window start, so the poll no longer returns it.
     pollerEvents.set('google:a', []);
@@ -1896,7 +1910,7 @@ describe('the polled window', () => {
     expect(
       magical
         .getEvents()
-        .get('a')
+        .get('a' as AccountId)
         ?.map((e) => e.id),
     ).toEqual(['old']);
   });
@@ -1907,7 +1921,7 @@ describe('the polled window', () => {
     const magical = service();
     magical.pollNow();
     await flush();
-    expect(magical.getEvents().get('a')).toHaveLength(1);
+    expect(magical.getEvents().get('a' as AccountId)).toHaveLength(1);
 
     // The retention clock runs from the last fetch that covered the day, not
     // from the event: ninety-one days on, no poll has re-read it, so it goes.
@@ -1917,7 +1931,7 @@ describe('the polled window', () => {
     await flush();
     magical.stop();
 
-    expect(magical.getEvents().get('a')).toHaveLength(0);
+    expect(magical.getEvents().get('a' as AccountId)).toHaveLength(0);
   });
 
   it('drops an event the poll no longer returns from inside the range it read', async () => {
@@ -1926,14 +1940,14 @@ describe('the polled window', () => {
     const magical = service();
     magical.pollNow();
     await flush();
-    expect(magical.getEvents().get('a')).toHaveLength(1);
+    expect(magical.getEvents().get('a' as AccountId)).toHaveLength(1);
 
     pollerEvents.set('google:a', []);
     magical.pollNow();
     await flush();
     magical.stop();
 
-    expect(magical.getEvents().get('a')).toHaveLength(0);
+    expect(magical.getEvents().get('a' as AccountId)).toHaveLength(0);
   });
 
   it('reads nothing for a range the baseline window already covers', async () => {
@@ -2047,7 +2061,7 @@ describe('the polled window', () => {
 
     const eventIds = magical
       .getEvents()
-      .get('a')
+      .get('a' as AccountId)
       ?.map((e) => e.id);
     expect(eventIds).toContain('ev-march');
     expect(eventIds).toContain('ev-april');
@@ -2096,7 +2110,7 @@ describe('the polled window', () => {
 
 describe('calendar alert configuration', () => {
   const account = {
-    id: 'a',
+    id: 'a' as AccountId,
     name: 'Work',
     partition: 'pa',
     color: '#000',
@@ -2153,7 +2167,7 @@ describe('calendar alert configuration', () => {
     await flush();
 
     // Cache should hold both events for agenda/views
-    expect(magical.getEvents().get('a')).toHaveLength(2);
+    expect(magical.getEvents().get('a' as AccountId)).toHaveLength(2);
 
     // Alert scheduler should have received only the enabled calendar's event
     expect(scheduleSpy).toHaveBeenCalled();
@@ -2206,10 +2220,15 @@ describe('calendar alert configuration', () => {
     // account, so a mute keyed on the id alone silenced the calendar everywhere.
     const upcoming = new Date(Date.now() + 10 * 60_000);
     const holidays = 'en-gb.uk#holiday@group.v.calendar.google.com';
-    const work = { ...account, id: 'a', email: 'user@work.com', calendarIds: [holidays] };
+    const work = {
+      ...account,
+      id: 'a' as AccountId,
+      email: 'user@work.com',
+      calendarIds: [holidays],
+    };
     const personal = {
       ...account,
-      id: 'b',
+      id: 'b' as AccountId,
       partition: 'pb',
       email: 'user@example.com',
       calendarIds: [holidays],
@@ -2217,7 +2236,7 @@ describe('calendar alert configuration', () => {
 
     pollerEvents.set('google:a', [makeEvent('dst_work', [holidays], upcoming)]);
     pollerEvents.set('google:b', [makeEvent('dst_personal', [holidays], upcoming)]);
-    settings.disabledAlertCalendarIds = [calendarAlertKey('a', holidays)];
+    settings.disabledAlertCalendarIds = [calendarAlertKey('a' as AccountId, holidays)];
 
     const { AlertScheduler } = await import('../src/alert-scheduler.js');
     const scheduleSpy = vi.spyOn(AlertScheduler.prototype, 'schedule');
@@ -2353,8 +2372,8 @@ describe('calendar alert configuration', () => {
 });
 
 describe('a poll that fails', () => {
-  const account = { id: 'a', name: 'Work', partition: 'pa', color: '#000' };
-  const other = { id: 'b', name: 'Personal', partition: 'pb', color: '#111' };
+  const account = { id: 'a' as AccountId, name: 'Work', partition: 'pa', color: '#000' };
+  const other = { id: 'b' as AccountId, name: 'Personal', partition: 'pb', color: '#111' };
 
   const invite = (id: string): NormalizedCalendarEvent => ({
     id,
@@ -2439,14 +2458,14 @@ describe('a poll that fails', () => {
     pollerEvents.set('google:a', [invite('a1')]);
     const { service } = serviceFor([account]);
     service.pollNow();
-    await vi.waitFor(() => expect(service.getEvents().get('a')).toHaveLength(1));
+    await vi.waitFor(() => expect(service.getEvents().get('a' as AccountId)).toHaveLength(1));
 
     pollerFailures.set('google:a', () => new FakeNetworkError('ERR_NAME_NOT_RESOLVED'));
     service.pollNow();
     await vi.waitFor(() => expect(updateDockBadge).toHaveBeenCalled());
     // An agenda that empties the moment the wifi drops is worse than one that admits it
     // is behind.
-    expect(service.getEvents().get('a')).toHaveLength(1);
+    expect(service.getEvents().get('a' as AccountId)).toHaveLength(1);
 
     service.stop();
   });
@@ -2460,7 +2479,7 @@ describe('a poll that fails', () => {
 
     await vi.waitFor(() => expect(onHealth).toHaveBeenCalledWith('a', 'offline', null));
     expect(onHealth).toHaveBeenCalledWith('b', 'ok', expect.any(Date));
-    expect(service.getEvents().get('b')).toHaveLength(1);
+    expect(service.getEvents().get('b' as AccountId)).toHaveLength(1);
 
     service.stop();
   });
@@ -2481,7 +2500,7 @@ describe('a poll that fails', () => {
 });
 
 describe('the event cache across a restart', () => {
-  const account = { id: 'a', name: 'Work', partition: 'pa', color: '#000' };
+  const account = { id: 'a' as AccountId, name: 'Work', partition: 'pa', color: '#000' };
   const DAY = 86_400_000;
 
   const event = (id: string, startsInDays: number): NormalizedCalendarEvent => ({
@@ -2537,7 +2556,7 @@ describe('the event cache across a restart', () => {
     );
     // Seeded before any poll has answered: an agenda that is empty until the network
     // returns is the silent failure, not a fix for it.
-    expect(next.getEvents().get('a')).toHaveLength(2);
+    expect(next.getEvents().get('a' as AccountId)).toHaveLength(2);
     next.stop();
   });
 
@@ -2556,7 +2575,7 @@ describe('the event cache across a restart', () => {
     next.syncPollers();
     next.pollNow();
     await vi.waitFor(() => expect(updateDockBadge).toHaveBeenCalled());
-    expect(next.getEvents().get('a')).toHaveLength(1);
+    expect(next.getEvents().get('a' as AccountId)).toHaveLength(1);
     next.stop();
   });
 
@@ -2570,13 +2589,13 @@ describe('the event cache across a restart', () => {
     const replacement = new CalendarService(
       loadSettings,
       openExternalUrl,
-      () => [{ id: 'b', name: 'Replacement', partition: 'pb', color: '#000' }],
+      () => [{ id: 'b' as AccountId, name: 'Replacement', partition: 'pb', color: '#000' }],
       () => {},
       async () => 'ok' as const,
     );
     replacement.syncPollers();
 
-    expect(replacement.getEvents().has('a')).toBe(false);
+    expect(replacement.getEvents().has('a' as AccountId)).toBe(false);
     replacement.stop();
     const written = JSON.parse(fs.readFileSync(cacheFile(), 'utf8'));
     expect(written.events.a).toBeUndefined();
@@ -2606,7 +2625,7 @@ describe('the event cache across a restart', () => {
       () => {},
       async () => 'ok' as const,
     );
-    const revived = next.getEvents().get('a')?.[0];
+    const revived = next.getEvents().get('a' as AccountId)?.[0];
     // An event whose startTime came back a string alerts at NaN, which is worse than
     // not alerting: the timer never fires and nothing says why.
     expect(revived?.startTime).toBeInstanceOf(Date);
@@ -2629,7 +2648,7 @@ describe('the event cache across a restart', () => {
       () => {},
       async () => 'ok' as const,
     );
-    const ids = (next.getEvents().get('a') ?? []).map((e) => e.id);
+    const ids = (next.getEvents().get('a' as AccountId) ?? []).map((e) => e.id);
     expect(ids).toEqual(['good']);
     next.stop();
   });
@@ -2706,7 +2725,7 @@ describe('the event cache across a restart', () => {
         () => {},
         async () => 'ok' as const,
       );
-      expect(next.getEvents().get('a')).toHaveLength(2);
+      expect(next.getEvents().get('a' as AccountId)).toHaveLength(2);
       next.stop();
     });
 
@@ -2728,7 +2747,7 @@ describe('the event cache across a restart', () => {
 
       next.syncPollers();
       next.pollNow();
-      await vi.waitFor(() => expect(next.getEvents().get('a')).toHaveLength(1));
+      await vi.waitFor(() => expect(next.getEvents().get('a' as AccountId)).toHaveLength(1));
       next.stop();
 
       const reopened = new CalendarService(
@@ -2738,7 +2757,7 @@ describe('the event cache across a restart', () => {
         () => {},
         async () => 'ok' as const,
       );
-      expect(reopened.getEvents().get('a')).toHaveLength(1);
+      expect(reopened.getEvents().get('a' as AccountId)).toHaveLength(1);
       reopened.stop();
     });
 
@@ -2770,7 +2789,7 @@ describe('the event cache across a restart', () => {
 });
 
 describe('requestImmediatePoll', () => {
-  const account = { id: 'a', name: 'Personal', partition: 'pa', color: '#000' };
+  const account = { id: 'a' as AccountId, name: 'Personal', partition: 'pa', color: '#000' };
 
   beforeEach(() => {
     pollerEvents.clear();
@@ -2846,7 +2865,7 @@ describe('requestImmediatePoll', () => {
 });
 
 describe('an occurrence expanded from a series schedule', () => {
-  const account = { id: 'acct', name: 'Work', partition: 'p', color: '#000' };
+  const account = { id: 'acct' as AccountId, name: 'Work', partition: 'p', color: '#000' };
   const series = 'series1';
   const eidOf = (eventId: string) =>
     Buffer.from(`${eventId} me@work.com`, 'utf8').toString('base64url');

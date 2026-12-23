@@ -2,7 +2,13 @@ import * as path from 'node:path';
 
 import { app } from 'electron';
 
-import { isDemoMode, readFocusFilterFile, watchFocusFilterNotification } from '@magic-apps/core';
+import {
+  isDemoMode,
+  parseAccountId,
+  readFocusFilterFile,
+  watchFocusFilterNotification,
+  type AccountId,
+} from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
 
 import type { CalendarAccount } from './accounts.js';
@@ -95,22 +101,29 @@ function focusFilterPaths(): (string | null)[] {
  */
 export function focusFilterFromFile(
   json: Record<string, unknown> | null,
-  liveAccountIds: readonly string[],
+  liveAccountIds: readonly AccountId[],
 ): FocusFilterState | null {
-  const accounts = strings(json?.activeAccounts);
-  const calendars = strings(json?.activeCalendars);
-  const live = new Set(liveAccountIds);
+  const rawAccounts = strings(json?.activeAccounts);
+  const accounts = rawAccounts
+    .map((id) => parseAccountId(id))
+    .filter((id): id is AccountId => id !== undefined);
+  const calendars = strings(json?.activeCalendars).filter((entry) => {
+    const separator = entry.indexOf('|');
+    return separator < 0 || parseAccountId(entry.slice(0, separator)) !== undefined;
+  });
+  const live = new Set<AccountId>(liveAccountIds);
 
   const keptAccounts = live.size > 0 ? accounts.filter((id) => live.has(id)) : accounts;
   const keptCalendars =
     live.size > 0
       ? calendars.filter((entry) => {
           const separator = entry.indexOf('|');
-          return separator < 0 || live.has(entry.slice(0, separator));
+          return separator < 0 || live.has(parseAccountId(entry.slice(0, separator))!);
         })
       : calendars;
 
-  const dropped = accounts.length - keptAccounts.length + (calendars.length - keptCalendars.length);
+  const dropped =
+    rawAccounts.length - keptAccounts.length + (calendars.length - keptCalendars.length);
   if (dropped > 0) log.info(`Dropped ${dropped} filter entries naming removed accounts`);
 
   return keptAccounts.length + keptCalendars.length > 0
@@ -140,7 +153,7 @@ function sameFilter(a: FocusFilterState | null, b: FocusFilterState | null): boo
  * A filter matching the one already held is not applied again, so a re-read from an account
  * change cannot notify listeners that will ask for another re-read.
  */
-export function reloadFocusFilter(liveAccountIds: readonly string[]): void {
+export function reloadFocusFilter(liveAccountIds: readonly AccountId[]): void {
   const next = focusFilterFromFile(readFocusFilterFile(focusFilterPaths()), liveAccountIds);
   if (sameFilter(next, getActiveFocusFilter())) return;
   setFocusFilter(next);
@@ -156,7 +169,7 @@ export function reloadFocusFilter(liveAccountIds: readonly string[]): void {
  * Called once at launch. `getLiveAccountIds` is a callback because the account list is not
  * final when this runs and changes afterwards.
  */
-export function startFocusFilterWatcher(getLiveAccountIds: () => readonly string[]): void {
+export function startFocusFilterWatcher(getLiveAccountIds: () => readonly AccountId[]): void {
   const source = focusNotificationSource() ?? {};
   watchFocusFilterNotification(source, FOCUS_NOTIFICATION, () => {
     reloadFocusFilter(getLiveAccountIds());
@@ -238,7 +251,7 @@ export function clearFocusFilterListeners(): void {
  */
 export function isCalendarSilencedByFocus(
   calendarId: string,
-  accountId: string,
+  accountId: AccountId,
   account?: CalendarAccount,
 ): boolean {
   if (!currentFilter) return false;
@@ -269,12 +282,12 @@ export function isCalendarSilencedByFocus(
  * Empty when no filter is active, so the caller can treat that as nothing silenced.
  */
 export function getSilencedCalendars(
-  calendars: { id: string; accountId: string }[],
+  calendars: { id: string; accountId: AccountId }[],
   accounts?: CalendarAccount[],
-): { accountId: string; calendarId: string }[] {
+): { accountId: AccountId; calendarId: string }[] {
   if (!currentFilter) return [];
   const accountMap = new Map((accounts ?? []).map((a) => [a.id, a]));
-  const silenced: { accountId: string; calendarId: string }[] = [];
+  const silenced: { accountId: AccountId; calendarId: string }[] = [];
   for (const cal of calendars) {
     if (isCalendarSilencedByFocus(cal.id, cal.accountId, accountMap.get(cal.accountId))) {
       silenced.push({ accountId: cal.accountId, calendarId: cal.id });
@@ -331,7 +344,7 @@ export function isAccountSilencedByFocus(account: CalendarAccount): boolean {
  */
 export function isAccountDisabledByFocus(
   account: CalendarAccount,
-  activeAccountId?: string,
+  activeAccountId?: AccountId,
 ): boolean {
   if (!currentFilter?.preventAccess) return false;
   if (account.id === activeAccountId) return false;

@@ -6,7 +6,12 @@
  * link targets. See `docs/shared/deep-links.md`.
  */
 
-import { googleSchemeDeepLink, type DeepLinkFailureKeys } from '@magic-apps/core';
+import {
+  googleSchemeDeepLink,
+  parseAccountId,
+  type AccountId,
+  type DeepLinkFailureKeys,
+} from '@magic-apps/core';
 import { createLogger, redactUrl } from '@magic-apps/core/logger';
 
 const log = createLogger('ProtocolLinks');
@@ -112,11 +117,11 @@ export function parsePopout(
  * optional `account`. A link without one, or one that is not `magimail:`,
  * leaves the choice to the caller — a `mailto:` names no account at all.
  */
-export function accountIdFromLink(rawUrl: string): string | undefined {
+export function accountIdFromLink(rawUrl: string): AccountId | undefined {
   try {
     const url = new URL(rawUrl);
     if (url.protocol !== `${MAGIMAIL_PROTOCOL}:`) return undefined;
-    return url.searchParams.get('account') || undefined;
+    return parseAccountId(url.searchParams.get('account'));
   } catch {
     return undefined;
   }

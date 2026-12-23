@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import type { CalendarAccount } from './accounts.js';
 import type { SourceHealth } from './calendar-poller.js';
 import type { EventsByAccount } from './calendar-cache.js';
@@ -24,7 +25,7 @@ export const TRAY_WINDOW_DAYS_AHEAD = 60;
 
 export interface SerializedTrayEvent {
   id: string;
-  accountId: string;
+  accountId: AccountId;
   /**
    * Every calendar of the account's that holds this event, canonicalised.
    *
@@ -53,7 +54,7 @@ export interface SerializedTrayEvent {
 }
 
 export interface SerializedTrayAccount {
-  id: string;
+  id: AccountId;
   name: string;
   color: string;
   email: string;
@@ -65,14 +66,14 @@ export interface SerializedTrayPayload {
   accounts: SerializedTrayAccount[];
   calendars: SerializedTrayCalendar[];
   events: SerializedTrayEvent[];
-  activeAccountId?: string;
+  activeAccountId?: AccountId;
   isCalendarCollapsed: boolean;
   isOffline: boolean;
   isRestricted: boolean;
   lastSyncedAt?: number;
   menuBarDisplayMode: MagicalSettings['menuBarDisplayMode'];
   showMenuBarAccountColor: boolean;
-  hiddenCalendars: { accountId: string; calendarId: string }[];
+  hiddenCalendars: { accountId: AccountId; calendarId: string }[];
   hiddenCalendarsRevision: number;
   showCompletedTasks: boolean;
   /**
@@ -84,7 +85,7 @@ export interface SerializedTrayPayload {
    * toggle leaves it as.
    */
   isFocusActive?: boolean;
-  silencedCalendars?: { accountId: string; calendarId: string }[];
+  silencedCalendars?: { accountId: AccountId; calendarId: string }[];
 }
 
 export interface BuildTrayPayloadInput {
@@ -96,7 +97,7 @@ export interface BuildTrayPayloadInput {
   visibleRangeEndMs: number | null;
   now: number;
   pendingByAccount: Map<string, number>;
-  getActiveAccountId: () => string | undefined;
+  getActiveAccountId: () => AccountId | undefined;
   settings: Pick<
     MagicalSettings,
     | 'isCalendarCollapsed'

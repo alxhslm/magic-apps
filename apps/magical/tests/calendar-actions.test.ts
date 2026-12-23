@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi } from 'vitest';
 import type { WebContentsView } from 'electron';
 import {
@@ -26,7 +27,7 @@ describe('FallbackCalendarActionDriver', () => {
     const fallbackDriver = new FallbackCalendarActionDriver(syncDriver, domDriver);
     const outcome = await fallbackDriver.performRsvp(
       fakeView,
-      'acc-1',
+      'acc-1' as AccountId,
       'eid-123',
       'yes',
       startTime,
@@ -50,7 +51,13 @@ describe('FallbackCalendarActionDriver', () => {
     };
 
     const fallbackDriver = new FallbackCalendarActionDriver(syncDriver, domDriver);
-    const outcome = await fallbackDriver.performRsvp(fakeView, 'acc-1', 'eid-123', 'no', startTime);
+    const outcome = await fallbackDriver.performRsvp(
+      fakeView,
+      'acc-1' as AccountId,
+      'eid-123',
+      'no',
+      startTime,
+    );
 
     expect(outcome).toBe('ok');
     expect(syncDriver.performRsvp).toHaveBeenCalledTimes(1);
@@ -72,7 +79,7 @@ describe('FallbackCalendarActionDriver', () => {
     const fallbackDriver = new FallbackCalendarActionDriver(syncDriver, domDriver);
     const outcome = await fallbackDriver.performRsvp(
       fakeView,
-      'acc-1',
+      'acc-1' as AccountId,
       'eid-123',
       'maybe',
       startTime,
@@ -98,7 +105,7 @@ describe('FallbackCalendarActionDriver', () => {
     const fallbackDriver = new FallbackCalendarActionDriver(syncDriver, domDriver);
     const outcome = await fallbackDriver.performRsvp(
       fakeView,
-      'acc-1',
+      'acc-1' as AccountId,
       'eid-123',
       'yes',
       startTime,
@@ -123,7 +130,7 @@ describe('FallbackCalendarActionDriver', () => {
     const fallbackDriver = new FallbackCalendarActionDriver(syncDriver, domDriver);
     const outcome = await fallbackDriver.deleteEvent(
       fakeView,
-      'acc-1',
+      'acc-1' as AccountId,
       'eid-123',
       startTime,
       false,
@@ -149,7 +156,7 @@ describe('FallbackCalendarActionDriver', () => {
     const fallbackDriver = new FallbackCalendarActionDriver(syncDriver, domDriver);
     const outcome = await fallbackDriver.setTaskCompleted(
       fakeView,
-      'acc-1',
+      'acc-1' as AccountId,
       'task-123',
       startTime,
       true,
@@ -175,7 +182,7 @@ describe('DomCalendarActionDriver', () => {
 
   const host = (overrides: Partial<DomActionHost> = {}): DomActionHost => ({
     hasAccount: () => true,
-    activeAccountId: () => 'acc-1',
+    activeAccountId: () => 'acc-1' as AccountId,
     viewMode: () => 'calendar',
     viewFor: () => undefined,
     withActionLock: (_accountId, _label, run) => run(),
@@ -195,7 +202,7 @@ describe('DomCalendarActionDriver', () => {
       host({ withActionLock: withActionLock as unknown as DomActionHost['withActionLock'] }),
     );
 
-    await driver.performRsvp(undefined, 'acc-1', 'eid-1', 'yes', startTime);
+    await driver.performRsvp(undefined, 'acc-1' as AccountId, 'eid-1', 'yes', startTime);
 
     expect(withActionLock).toHaveBeenCalledWith('acc-1', 'rsvp:yes', expect.any(Function));
   });
@@ -206,15 +213,15 @@ describe('DomCalendarActionDriver', () => {
     const { DomCalendarActionDriver } = await import('../src/calendar-actions/dom-driver.js');
     const driver = new DomCalendarActionDriver(host({ withAccountOnScreen }));
 
-    await driver.performRsvp(undefined, 'acc-1', 'eid-1', 'yes', startTime);
-    await driver.deleteEvent(undefined, 'acc-1', 'eid-1', startTime);
-    await driver.setTaskCompleted(undefined, 'acc-1', 'eid-1', startTime, true);
+    await driver.performRsvp(undefined, 'acc-1' as AccountId, 'eid-1', 'yes', startTime);
+    await driver.deleteEvent(undefined, 'acc-1' as AccountId, 'eid-1', startTime);
+    await driver.setTaskCompleted(undefined, 'acc-1' as AccountId, 'eid-1', startTime, true);
     expect(withAccountOnScreen).toHaveBeenCalledTimes(3);
     expect(withAccountOnScreen).toHaveBeenCalledWith('acc-1');
     expect(release).toHaveBeenCalledTimes(3);
 
     withAccountOnScreen.mockClear();
-    await driver.revealEvent(undefined, 'acc-1', 'eid-1', startTime);
+    await driver.revealEvent(undefined, 'acc-1' as AccountId, 'eid-1', startTime);
     expect(withAccountOnScreen).not.toHaveBeenCalled();
   });
 
@@ -223,7 +230,9 @@ describe('DomCalendarActionDriver', () => {
     const { DomCalendarActionDriver } = await import('../src/calendar-actions/dom-driver.js');
     const driver = new DomCalendarActionDriver(host({ hasAccount: () => false, wake }));
 
-    expect(await driver.deleteEvent(undefined, 'acc-1', 'eid-1', startTime, true)).toBe('failed');
+    expect(
+      await driver.deleteEvent(undefined, 'acc-1' as AccountId, 'eid-1', startTime, true),
+    ).toBe('failed');
     expect(wake).not.toHaveBeenCalled();
   });
 
@@ -231,11 +240,17 @@ describe('DomCalendarActionDriver', () => {
     const { DomCalendarActionDriver } = await import('../src/calendar-actions/dom-driver.js');
     const driver = new DomCalendarActionDriver(host({ wake: async () => undefined }));
 
-    expect(await driver.performRsvp(undefined, 'acc-1', 'eid-1', 'no', startTime)).toBe('failed');
-    expect(await driver.deleteEvent(undefined, 'acc-1', 'eid-1', startTime)).toBe('failed');
-    expect(await driver.setTaskCompleted(undefined, 'acc-1', 'eid-1', startTime, true)).toBe(
+    expect(
+      await driver.performRsvp(undefined, 'acc-1' as AccountId, 'eid-1', 'no', startTime),
+    ).toBe('failed');
+    expect(await driver.deleteEvent(undefined, 'acc-1' as AccountId, 'eid-1', startTime)).toBe(
       'failed',
     );
-    expect(await driver.revealEvent(undefined, 'acc-1', 'eid-1', startTime)).toBe('failed');
+    expect(
+      await driver.setTaskCompleted(undefined, 'acc-1' as AccountId, 'eid-1', startTime, true),
+    ).toBe('failed');
+    expect(await driver.revealEvent(undefined, 'acc-1' as AccountId, 'eid-1', startTime)).toBe(
+      'failed',
+    );
   });
 });

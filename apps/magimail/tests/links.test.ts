@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { openExternalUrl, setLinksSettingsStore } from '../src/links.js';
 
@@ -24,7 +25,7 @@ setLinksSettingsStore({
 
 describe('magimail openExternalUrl', () => {
   const account = {
-    id: 'a1',
+    id: 'a1' as AccountId,
     name: 'Personal',
     partition: 'persist:a1',
     color: '#111111',

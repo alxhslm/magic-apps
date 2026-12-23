@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 /**
  * Lazy creation and suspension of account WebContentsViews in Magical.
  *
@@ -43,8 +44,8 @@ vi.mock('electron', async () => {
   return electron;
 });
 
-const ACCOUNT_A = 'account_a';
-const ACCOUNT_B = 'account_b';
+const ACCOUNT_A = 'account_a' as AccountId;
+const ACCOUNT_B = 'account_b' as AccountId;
 
 function seedTwoAccounts(): CalendarAccount[] {
   return makeFakeAccounts([
