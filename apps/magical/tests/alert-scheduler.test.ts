@@ -3,6 +3,7 @@ import {
   AlertScheduler,
   alertKey,
   isAlertable,
+  type DeliveredAlert,
   type ScheduledAlert,
 } from '../src/alert-scheduler.js';
 import { RESPONSE_DECLINED, type NormalizedCalendarEvent } from '../src/calendar-decoder.js';
@@ -506,5 +507,270 @@ describe('AlertScheduler', () => {
     // The banner may still be on screen; re-arming it would ring for an account that
     // is no longer signed in.
     expect(scheduler.snooze(key, 5)).toBe(false);
+  });
+});
+
+describe('withdrawing a delivered banner', () => {
+  /** Collects the two things a banner's life is observed through. */
+  function trackingScheduler(opts: Partial<ConstructorParameters<typeof AlertScheduler>[0]> = {}) {
+    const withdrawn: string[] = [];
+    const delivered: DeliveredAlert[] = [];
+    const { scheduler, fired } = makeScheduler({
+      onWithdraw: (key) => withdrawn.push(key),
+      onDelivered: (list) => {
+        delivered.length = 0;
+        delivered.push(...list);
+      },
+      ...opts,
+    });
+    return { scheduler, fired, withdrawn, delivered };
+  }
+
+  /** A record as the previous run's `alert-state.json` holds it. */
+  const record = (overrides: Partial<DeliveredAlert> = {}): DeliveredAlert => ({
+    key: alertKey(event(), 5, 'src'),
+    sourceId: 'src',
+    eventId: 'evt',
+    startTime: T0 + 10 * 60_000,
+    endTime: T0 + 40 * 60_000,
+    ...overrides,
+  });
+
+  /** Schedules the meeting and lets its banner post. */
+  function deliver(scheduler: AlertScheduler, meeting = event()): string {
+    scheduler.schedule('src', [meeting]);
+    const key = scheduler.pending()[0].key;
+    vi.advanceTimersByTime(5 * 60_000);
+    return key;
+  }
+
+  it('takes the banner back when the meeting ends', () => {
+    const { scheduler, fired, withdrawn } = trackingScheduler();
+    const key = deliver(scheduler);
+    expect(fired).toHaveLength(1);
+    expect(withdrawn).toEqual([]);
+
+    // The meeting ends at T0+40m, half an hour after its banner was posted.
+    vi.advanceTimersByTime(35 * 60_000 - 1);
+    expect(withdrawn).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(withdrawn).toEqual([key]);
+  });
+
+  it('takes the banner back when the meeting is deleted', () => {
+    const { scheduler, withdrawn } = trackingScheduler();
+    const key = deliver(scheduler);
+
+    // Cancelled in Google, so the next poll does not carry it.
+    scheduler.schedule('src', []);
+    expect(withdrawn).toEqual([key]);
+    expect(scheduler.deliveredAlerts()).toEqual([]);
+  });
+
+  it('takes the banner back when the meeting is declined', () => {
+    const { scheduler, withdrawn } = trackingScheduler();
+    const key = deliver(scheduler);
+
+    scheduler.schedule('src', [event({ myResponseStatus: RESPONSE_DECLINED })]);
+    expect(withdrawn).toEqual([key]);
+  });
+
+  it('takes the banner back when the meeting is moved to another time', () => {
+    const { scheduler, withdrawn } = trackingScheduler();
+    const key = deliver(scheduler);
+
+    // Rescheduled by another device. The moved meeting carries an alert key of its own, so
+    // the banner can only be matched to it by the meeting it names.
+    scheduler.schedule('src', [
+      event({ startTime: new Date(T0 + 4 * 60 * 60_000), endTime: new Date(T0 + 5 * 60 * 60_000) }),
+    ]);
+    expect(withdrawn).toEqual([key]);
+  });
+
+  it('leaves the banner alone while the meeting is still on the calendar', () => {
+    const { scheduler, fired, withdrawn } = trackingScheduler();
+    deliver(scheduler);
+
+    scheduler.schedule('src', [event()]);
+    expect(withdrawn).toEqual([]);
+    expect(scheduler.deliveredAlerts()).toHaveLength(1);
+    // Nothing about the banner changed, so nothing about it is rung or dropped a second time.
+    expect(fired).toHaveLength(1);
+  });
+
+  it('keeps the banner when only the lead time changed underneath it', () => {
+    const { scheduler, withdrawn, delivered } = trackingScheduler();
+    deliver(scheduler);
+
+    scheduler.setLeadMinutes(10);
+    scheduler.schedule('src', [event()]);
+
+    // The delivered record is matched by the meeting, not by the key it was posted under, so
+    // a new lead time cannot mistake a banner on screen for a stale one.
+    expect(withdrawn).toEqual([]);
+    expect(delivered).toHaveLength(1);
+  });
+
+  it('takes the banner back when the user presses a button on it', () => {
+    const { scheduler, withdrawn } = trackingScheduler();
+    const key = deliver(scheduler);
+
+    expect(scheduler.withdrawDelivered(key)).toBe(true);
+    expect(withdrawn).toEqual([key]);
+    // A second press has nothing left to take back.
+    expect(scheduler.withdrawDelivered(key)).toBe(false);
+    expect(withdrawn).toEqual([key]);
+  });
+
+  it('takes the snoozed banner back on the press, then posts a fresh one at the snoozed moment', () => {
+    const { scheduler, fired, withdrawn } = trackingScheduler();
+    const key = deliver(scheduler);
+    expect(fired).toHaveLength(1);
+
+    scheduler.withdrawDelivered(key);
+    expect(scheduler.snooze(key, 5)).toBe(true);
+    expect(withdrawn).toEqual([key]);
+
+    // The fresh banner lands on the snoozed moment, under the same key, and is withdrawn at
+    // the end of the meeting like the first one.
+    vi.advanceTimersByTime(5 * 60_000);
+    expect(fired).toHaveLength(2);
+    expect(fired[1].key).toBe(key);
+    expect(withdrawn).toEqual([key]);
+
+    vi.advanceTimersByTime(30 * 60_000);
+    expect(withdrawn).toEqual([key, key]);
+  });
+
+  it('does not post a snoozed banner for a meeting that has already ended', () => {
+    const { scheduler, fired, withdrawn } = trackingScheduler();
+    const key = deliver(
+      scheduler,
+      event({ startTime: new Date(T0 + 10 * 60_000), endTime: new Date(T0 + 20 * 60_000) }),
+    );
+    expect(fired).toHaveLength(1);
+
+    // Snoozed past the end of the meeting: a banner for it would be a false alarm, and one
+    // taken back in the same instant is a flash of it.
+    expect(scheduler.snooze(key, 20)).toBe(true);
+    vi.advanceTimersByTime(20 * 60_000);
+
+    // One banner, taken back at the end of the meeting; the snoozed moment passes silently.
+    expect(fired).toHaveLength(1);
+    expect(withdrawn).toEqual([key]);
+  });
+
+  it('reports the delivered banner so it can be persisted', () => {
+    const { scheduler, delivered } = trackingScheduler();
+    const key = deliver(scheduler);
+
+    expect(delivered).toEqual([
+      {
+        key,
+        sourceId: 'src',
+        eventId: 'evt',
+        startTime: T0 + 10 * 60_000,
+        endTime: T0 + 40 * 60_000,
+      },
+    ]);
+  });
+
+  it('takes back a banner from a previous run that outlived its meeting', () => {
+    // The app was closed through the end of the meeting, or through an answer given in
+    // Google; this run's first look at the wall clock is all it has.
+    const previous = record({
+      startTime: T0 - 3 * 3_600_000,
+      endTime: T0 - 2 * 3_600_000,
+    });
+    const { scheduler, withdrawn } = trackingScheduler({ alreadyDelivered: [previous] });
+
+    scheduler.reconcile();
+
+    expect(withdrawn).toEqual([previous.key]);
+    expect(scheduler.deliveredAlerts()).toEqual([]);
+  });
+
+  it('arms a banner from a previous run for the end of its meeting', () => {
+    const previous = record();
+    const { scheduler, withdrawn } = trackingScheduler({ alreadyDelivered: [previous] });
+
+    scheduler.reconcile();
+    expect(withdrawn).toEqual([]);
+
+    // No poll is needed: launching into an outage still takes the banner back on time.
+    vi.advanceTimersByTime(40 * 60_000);
+    expect(withdrawn).toEqual([previous.key]);
+  });
+
+  it('takes the banner back on resume after a sleep that carried the clock past the end', () => {
+    const { scheduler, withdrawn } = trackingScheduler();
+    const key = deliver(scheduler);
+
+    // The machine slept through the end of the meeting, so the timer is an hour behind.
+    vi.setSystemTime(T0 + 60 * 60_000);
+    scheduler.reconcile();
+
+    expect(withdrawn).toEqual([key]);
+  });
+
+  it('takes the banner back when its end timer fires behind the wall clock', () => {
+    const { scheduler, withdrawn } = trackingScheduler();
+    const key = deliver(scheduler);
+
+    // An overdue timer can run before the resume handler does, so it judges itself against
+    // the clock rather than trusting the delay it was armed with.
+    vi.setSystemTime(T0 + 60 * 60_000);
+    vi.advanceTimersByTime(10 * 60_000);
+
+    expect(withdrawn).toEqual([key]);
+  });
+
+  it('keeps the banner when the clock moves backwards under it', () => {
+    const { scheduler, withdrawn } = trackingScheduler();
+    const key = deliver(scheduler);
+
+    vi.setSystemTime(T0 + 60_000);
+    scheduler.reconcile();
+    // The end timer comes due by elapsed time while the wall clock still has half an hour of
+    // meeting left, so it waits for the moment again rather than taking the banner back early.
+    vi.advanceTimersByTime(10 * 60_000);
+    expect(withdrawn).toEqual([]);
+
+    vi.setSystemTime(T0 + 40 * 60_000);
+    scheduler.reconcile();
+    expect(withdrawn).toEqual([key]);
+  });
+
+  it('takes the banner back when its account is removed', () => {
+    const { scheduler, withdrawn } = trackingScheduler();
+    scheduler.schedule('google:a', [event({ id: 'a1' })]);
+    const key = scheduler.pending()[0].key;
+    vi.advanceTimersByTime(5 * 60_000);
+
+    scheduler.forget('google:a');
+
+    // A banner naming an account that is gone is one whose buttons act as nobody.
+    expect(withdrawn).toEqual([key]);
+    expect(scheduler.deliveredAlerts()).toEqual([]);
+  });
+
+  it('keeps the delivered records bounded', () => {
+    const { scheduler, fired } = trackingScheduler();
+    const meetings = Array.from({ length: 70 }, (_, i) =>
+      event({
+        id: `e${i}`,
+        startTime: new Date(T0 + 10 * 60_000 + i * 1000),
+        endTime: new Date(T0 + 30 * 60_000 + i * 1000),
+      }),
+    );
+    scheduler.schedule('src', meetings);
+    vi.advanceTimersByTime(5 * 60_000 + 70_000);
+    expect(fired).toHaveLength(70);
+
+    const held = scheduler.deliveredAlerts();
+    expect(held).toHaveLength(64);
+    // The six nearest their end went, since they had the least left to withdraw.
+    expect(held.map((d) => d.eventId)).not.toContain('e0');
+    expect(held.map((d) => d.eventId)).toContain('e69');
   });
 });
