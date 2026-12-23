@@ -64,11 +64,6 @@ export interface FocusFilterState {
 
 export type FocusFilterChangeCallback = (filter: FocusFilterState | null) => void;
 
-/** The string entries of a JSON array, ignoring anything that is not one. */
-function strings(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [];
-}
-
 /**
  * Where the extension may have written the filter, most specific first.
  *
@@ -103,27 +98,49 @@ export function focusFilterFromFile(
   json: Record<string, unknown> | null,
   liveAccountIds: readonly AccountId[],
 ): FocusFilterState | null {
-  const rawAccounts = strings(json?.activeAccounts);
-  const accounts = rawAccounts
-    .map((id) => parseAccountId(id))
-    .filter((id): id is AccountId => id !== undefined);
-  const calendars = strings(json?.activeCalendars).filter((entry) => {
-    const separator = entry.indexOf('|');
-    return separator < 0 || parseAccountId(entry.slice(0, separator)) !== undefined;
-  });
-  const live = new Set<AccountId>(liveAccountIds);
+  const rawAccountValues = Array.isArray(json?.activeAccounts) ? json.activeAccounts : [];
+  const accounts: AccountId[] = [];
+  let invalidAccounts = 0;
+  for (const value of rawAccountValues) {
+    const id = parseAccountId(value);
+    if (id) accounts.push(id);
+    else invalidAccounts += 1;
+  }
 
+  const rawCalendarValues = Array.isArray(json?.activeCalendars) ? json.activeCalendars : [];
+  const calendars: string[] = [];
+  let invalidCalendars = 0;
+  for (const value of rawCalendarValues) {
+    if (typeof value !== 'string') {
+      invalidCalendars += 1;
+      continue;
+    }
+    const separator = value.indexOf('|');
+    if (separator >= 0 && !parseAccountId(value.slice(0, separator))) {
+      invalidCalendars += 1;
+      continue;
+    }
+    calendars.push(value);
+  }
+  if (invalidAccounts > 0 || invalidCalendars > 0) {
+    log.warn(
+      `Dropped ${invalidAccounts} filter account entry/entries and ${invalidCalendars} calendar entry/entries with no valid account id`,
+    );
+  }
+
+  const live = new Set<AccountId>(liveAccountIds);
   const keptAccounts = live.size > 0 ? accounts.filter((id) => live.has(id)) : accounts;
   const keptCalendars =
     live.size > 0
       ? calendars.filter((entry) => {
           const separator = entry.indexOf('|');
-          return separator < 0 || live.has(parseAccountId(entry.slice(0, separator))!);
+          if (separator < 0) return true;
+          const id = parseAccountId(entry.slice(0, separator));
+          return id !== undefined && live.has(id);
         })
       : calendars;
 
-  const dropped =
-    rawAccounts.length - keptAccounts.length + (calendars.length - keptCalendars.length);
+  const dropped = accounts.length - keptAccounts.length + (calendars.length - keptCalendars.length);
   if (dropped > 0) log.info(`Dropped ${dropped} filter entries naming removed accounts`);
 
   return keptAccounts.length + keptCalendars.length > 0

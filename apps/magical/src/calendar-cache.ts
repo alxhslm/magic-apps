@@ -427,10 +427,19 @@ export class CalendarCache {
     for (const accountId of [...this.loadedDays.keys()]) {
       if (!live.has(accountId)) this.loadedDays.delete(accountId);
     }
+    let invalidCompletions = 0;
     for (const key of [...this.recentCompletions.keys()]) {
       const rawId = key.slice(0, key.indexOf(':'));
       const accountId = parseAccountId(rawId);
-      if (!accountId || !live.has(accountId)) this.recentCompletions.delete(key);
+      if (!accountId) {
+        invalidCompletions += 1;
+        this.recentCompletions.delete(key);
+      } else if (!live.has(accountId)) {
+        this.recentCompletions.delete(key);
+      }
+    }
+    if (invalidCompletions > 0) {
+      log.warn(`Dropped ${invalidCompletions} cached completion key(s) with no valid account id`);
     }
     return dropped;
   }
@@ -516,9 +525,15 @@ export class CalendarCache {
       const parsed = readSecretFile<Partial<PersistedEventCache>>(this.cachePath()) ?? {};
       const live = new Set(this.getAccounts().map((a) => a.id));
       let total = 0;
+      let invalid = 0;
       for (const [rawId, events] of Object.entries(parsed.events ?? {})) {
         const accountId = parseAccountId(rawId);
-        if (!accountId || !live.has(accountId)) {
+        if (!accountId) {
+          invalid += 1;
+          pruned = true;
+          continue;
+        }
+        if (!live.has(accountId)) {
           pruned = true;
           continue;
         }
@@ -531,6 +546,9 @@ export class CalendarCache {
         total += revived.length;
       }
       if (total > 0) log.info(`Seeded ${total} event(s) from the last good read`);
+      if (invalid > 0) {
+        log.warn(`Dropped ${invalid} cached account event list(s) with no valid account id`);
+      }
       if (pruned) {
         log.info('Pruned unconfigured accounts from startup event cache');
       }

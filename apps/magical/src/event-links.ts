@@ -366,6 +366,15 @@ function isHttpUrl(rawUrl: string): boolean {
   }
 }
 
+/** Parses an optional account query parameter, logging a present but invalid value. */
+function linkAccountId(url: URL, purpose: string): AccountId | undefined {
+  const raw = url.searchParams.get('account');
+  if (raw === null) return undefined;
+  const accountId = parseAccountId(raw);
+  if (!accountId) log.warn(`Ignoring an invalid account id on a ${purpose} link`);
+  return accountId;
+}
+
 /** Parses a feed subscription link (`webcal://`, `ical://`, or `magical://subscribe?url=...`). */
 export function parseSubscriptionLink(rawUrl: string): SubscriptionLinkTarget | null {
   try {
@@ -379,7 +388,7 @@ export function parseSubscriptionLink(rawUrl: string): SubscriptionLinkTarget | 
       if (kind === 'subscribe' || kind === 'webcal') {
         const rawFeedUrl = url.searchParams.get('url');
         if (!rawFeedUrl) return null;
-        const accountId = parseAccountId(url.searchParams.get('account'));
+        const accountId = linkAccountId(url, 'feed subscription');
         const feedUrl = normalizeFeedUrl(rawFeedUrl);
         return isHttpUrl(feedUrl) ? { feedUrl, accountId } : null;
       }
@@ -404,7 +413,7 @@ export function parseImportLink(rawUrl: string): ImportLinkTarget | null {
     if (kind === 'import' || kind === 'ics') {
       const filePath = url.searchParams.get('file') || url.searchParams.get('path');
       if (!filePath) return null;
-      const accountId = parseAccountId(url.searchParams.get('account'));
+      const accountId = linkAccountId(url, 'calendar import');
       return { filePath, accountId };
     }
     return null;
@@ -425,7 +434,7 @@ export function parseEventLink(rawUrl: string): EventLinkTarget | null {
 
   // `magical://event?...` parses with "event" as the host, not the pathname.
   const kind = url.hostname || url.pathname.replace(/^\/+/, '');
-  const accountId = parseAccountId(url.searchParams.get('account'));
+  const accountId = linkAccountId(url, kind || 'calendar');
 
   // An unknown action is refused rather than treated as "open it": a link asking for something this
   // build cannot do should do nothing, not something else.
@@ -471,7 +480,7 @@ export function accountIdFromLink(rawUrl: string): AccountId | undefined {
   try {
     const url = new URL(rawUrl);
     if (url.protocol !== `${MAGICAL_PROTOCOL}:`) return undefined;
-    return parseAccountId(url.searchParams.get('account'));
+    return linkAccountId(url, 'calendar launch');
   } catch {
     return undefined;
   }

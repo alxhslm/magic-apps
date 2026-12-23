@@ -136,7 +136,12 @@ open class ToolbarManagerBase: NSObject, NSToolbarDelegate {
         else { return }
 
         if let accounts = parsed["accounts"] as? [[String: Any]] {
-            model.accounts = accounts.compactMap { ToolbarAccount(from: $0) }
+            let parsedAccounts = accounts.compactMap { ToolbarAccount(from: $0) }
+            let dropped = accounts.count - parsedAccounts.count
+            if dropped > 0 {
+                AppLog.warn("Toolbar", "Dropped \(dropped) account row(s) with no account id")
+            }
+            model.accounts = parsedAccounts
         }
         if let activeId = parsed["activeAccountId"] as? String, !activeId.isEmpty {
             model.activeAccountId = activeId

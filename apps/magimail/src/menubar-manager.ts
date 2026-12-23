@@ -19,6 +19,23 @@ import {
 
 const log = createLogger('MenuBar');
 
+/** Parses an account id from a tray payload and warns when a required one is unusable. */
+function trayAccountId(
+  params: Record<string, unknown>,
+  method: string,
+  required = true,
+): AccountId | undefined {
+  const raw = params.accountId;
+  const accountId = parseAccountId(raw);
+  if (accountId) return accountId;
+  if (required || (raw !== undefined && raw !== null)) {
+    log.warn(
+      `Dropping ${method}: ${raw === undefined || raw === null ? 'no account id' : 'invalid account id'}`,
+    );
+  }
+  return undefined;
+}
+
 /** Reads the settings, injected so the manager never reaches for the file itself. */
 export interface MenuBarSettings {
   loadSettings: () => Pick<AppSettings, 'menuBarUnreadDisplay'>;
@@ -216,8 +233,18 @@ export function handleTrayEvent(
   deps: TrayEventHandlerDeps,
 ): boolean {
   switch (method) {
+    case 'tray.openApp': {
+      deps.ensureWindow?.(undefined, { show: true });
+      const win = deps.getMainWindow();
+      if (win) {
+        win.show();
+        win.focus();
+      }
+      return true;
+    }
+
     case 'tray.compose': {
-      const accountId = parseAccountId(params.accountId);
+      const accountId = trayAccountId(params, 'tray.compose', false);
       // Composing asks to look at something, so the window is raised — and it has to exist
       // before there is a view to compose in.
       deps.ensureWindow?.(accountId, { show: true });
@@ -237,7 +264,8 @@ export function handleTrayEvent(
     }
 
     case 'tray.showAccount': {
-      const accountId = parseAccountId(params.accountId);
+      const accountId = trayAccountId(params, 'tray.showAccount');
+      if (!accountId) return true;
       deps.ensureWindow?.(accountId, { show: true });
       const win = deps.getMainWindow();
       if (win) {
@@ -251,18 +279,19 @@ export function handleTrayEvent(
     }
 
     case 'tray.showThread': {
-      const accountId = parseAccountId(params.accountId);
+      const accountId = trayAccountId(params, 'tray.showThread');
       const threadId = params.threadId as string;
+      if (!accountId) return true;
       deps.ensureWindow?.(accountId, { show: true });
       const accountsManager = deps.getAccountsManager();
-      if (accountId && threadId && accountsManager) {
+      if (threadId && accountsManager) {
         void accountsManager.performThreadAction(accountId, threadId, 'open');
       }
       return true;
     }
 
     case 'tray.threadAction': {
-      const accountId = parseAccountId(params.accountId);
+      const accountId = trayAccountId(params, 'tray.threadAction');
       const threadId = params.threadId as string;
       const action = asThreadAction(params.action, TRIAGE_ACTIONS);
       // Triage, so no window is built for it: the direct write lands without one, and only a
@@ -278,7 +307,7 @@ export function handleTrayEvent(
     case 'tray.search':
       {
         const query = (params.query as string) ?? '';
-        const accountId = parseAccountId(params.accountId);
+        const accountId = trayAccountId(params, 'tray.search', false);
         // A search asks to look at something, so the window is raised — and it has to exist
         // to have a view to load the results into.
         deps.ensureWindow?.(accountId, { show: true });
@@ -306,7 +335,7 @@ export function handleTrayEvent(
     }
 
     case 'tray.getMessages': {
-      const accountId = parseAccountId(params.accountId);
+      const accountId = trayAccountId(params, 'tray.getMessages');
       if (accountId) deps.sendMessages?.(accountId);
       return true;
     }

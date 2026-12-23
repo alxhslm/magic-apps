@@ -77,14 +77,21 @@ export function focusFilterFromFile(
   liveAccountIds: readonly AccountId[],
 ): FocusFilterState | null {
   const raw = Array.isArray(json?.activeAccountIds) ? (json.activeAccountIds as unknown[]) : [];
-  const named = raw
-    .map((id) => parseAccountId(id))
-    .filter((id): id is AccountId => id !== undefined);
+  const named: AccountId[] = [];
+  let invalid = 0;
+  for (const value of raw) {
+    const id = parseAccountId(value);
+    if (id) named.push(id);
+    else invalid += 1;
+  }
+  if (invalid > 0) {
+    log.warn(`Dropped ${invalid} filter account entry/entries with no valid account id`);
+  }
 
   const live = new Set<AccountId>(liveAccountIds);
   const kept = live.size > 0 ? named.filter((id) => live.has(id)) : named;
-  if (kept.length !== raw.length) {
-    log.info(`Dropped filter entries for ${raw.length - kept.length} removed account(s)`);
+  if (kept.length !== named.length) {
+    log.info(`Dropped filter entries for ${named.length - kept.length} removed account(s)`);
   }
 
   return kept.length > 0

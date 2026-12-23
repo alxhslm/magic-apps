@@ -468,6 +468,10 @@ public final class TrayModel: ObservableObject {
         isRefreshing = false
         if let rawAccounts = params["accounts"] as? [[String: Any]] {
             let parsed = rawAccounts.compactMap { TrayAccount(from: $0) }
+            let dropped = rawAccounts.count - parsed.count
+            if dropped > 0 {
+                AppLog.warn("Tray", "Dropped \(dropped) account row(s) with no account id")
+            }
             if parsed != accounts {
                 accounts = parsed
             }
@@ -476,6 +480,10 @@ public final class TrayModel: ObservableObject {
             // A calendar names the account it belongs to, so one without an account is dropped
             // rather than drawn against nobody.
             let parsed = rawCalendars.compactMap { TrayCalendarItem(from: $0) }
+            let dropped = rawCalendars.count - parsed.count
+            if dropped > 0 {
+                AppLog.warn("Tray", "Dropped \(dropped) calendar row(s) with no account or calendar id")
+            }
             if parsed != explicitCalendars {
                 explicitCalendars = parsed
             }
@@ -504,6 +512,10 @@ public final class TrayModel: ObservableObject {
                           let calendarId = entry["calendarId"] as? String else { return nil }
                     return CalendarRef(accountId: accountId, calendarId: calendarId)
                 })
+                let dropped = hidden.count - parsed.count
+                if dropped > 0 {
+                    AppLog.warn("Tray", "Dropped \(dropped) hidden calendar row(s) with no account or calendar id")
+                }
                 if parsed != disabledCalendars {
                     disabledCalendars = parsed
                 }
@@ -526,6 +538,10 @@ public final class TrayModel: ObservableObject {
                       let calendarId = entry["calendarId"] as? String else { return nil }
                 return CalendarRef(accountId: accountId, calendarId: calendarId)
             })
+            let dropped = silenced.count - parsed.count
+            if dropped > 0 {
+                AppLog.warn("Tray", "Dropped \(dropped) Focus-silenced calendar row(s) with no account or calendar id")
+            }
             if parsed != silencedByFocus {
                 silencedByFocus = parsed
             }
@@ -534,8 +550,12 @@ public final class TrayModel: ObservableObject {
             // Validate timestamps are within the plausible calendar century span (1900–2100)
             let minDate = Date(timeIntervalSince1970: -2_208_988_800) // 1900-01-01
             let maxDate = Date(timeIntervalSince1970: 4_102_444_800) // 2100-01-01
-            let parsed = rawEvents
-                .compactMap { TrayEvent(from: $0) }
+            let withAccount = rawEvents.compactMap { TrayEvent(from: $0) }
+            let dropped = rawEvents.count - withAccount.count
+            if dropped > 0 {
+                AppLog.warn("Tray", "Dropped \(dropped) event row(s) with no account id")
+            }
+            let parsed = withAccount
                 .filter { $0.startTime >= minDate && $0.startTime <= maxDate }
                 .sorted { $0.startTime < $1.startTime }
             if parsed != events {

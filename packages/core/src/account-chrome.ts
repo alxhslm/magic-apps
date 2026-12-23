@@ -100,11 +100,11 @@ export class AccountChrome<T extends { id: AccountId; email?: string }> {
     }
 
     const rememberedRaw = this.spec.settings.loadSettings().lastActiveAccountId;
-    const rememberedId = parseAccountId(rememberedRaw);
-    if (rememberedId) {
-      const remembered = accounts.find((a) => a.id === rememberedId);
+    if (rememberedRaw) {
+      const rememberedId = parseAccountId(rememberedRaw);
+      const remembered = rememberedId ? accounts.find((a) => a.id === rememberedId) : undefined;
       if (remembered) return { id: remembered.id, source: 'last active' };
-      this.log.warn(`Last active account ${rememberedRaw} is not configured; clearing it`);
+      this.log.warn('Last active account is not configured or valid; clearing it');
       this.spec.settings.saveSetting('lastActiveAccountId', '');
     }
 

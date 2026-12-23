@@ -913,7 +913,10 @@ describe('MenuBarManager', () => {
     manager.handleEvent('tray.rsvp', { eventId: 'event_99', response: 'yes' });
 
     expect(mockCalendarService.answerRsvp).not.toHaveBeenCalled();
-    expect(mockLog.warn).toHaveBeenCalledWith(expect.stringContaining('account=none'));
+    expect(mockLog.warn).toHaveBeenCalledWith(
+      expect.stringContaining('Dropping tray.rsvp: no account id'),
+    );
+    expect(mockLog.warn.mock.calls.flat().join(' ')).not.toContain('event_99');
   });
 
   it('says so when there is no calendar service to answer through', () => {

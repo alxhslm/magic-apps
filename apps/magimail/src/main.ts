@@ -115,6 +115,24 @@ installCrashHandlers({
 });
 const log = createLogger('Main');
 
+/** Parses an account id from a UI or link boundary and warns without including payload values. */
+function parseAccountOrLog(value: unknown, context: string): AccountId | undefined {
+  const accountId = parseAccountId(value);
+  if (!accountId) log.warn(`Ignoring ${context}: no valid account id`);
+  return accountId;
+}
+
+/** Reads an optional link account parameter, returning undefined only when it was absent. */
+function linkAccountId(url: URL): AccountId | undefined {
+  const raw = url.searchParams.get('account');
+  if (raw === null) return undefined;
+  const accountId = parseAccountId(raw);
+  if (!accountId) {
+    log.warn(`Ignoring an invalid account parameter on a ${url.hostname || 'magimail'} link`);
+  }
+  return accountId;
+}
+
 /**
  * Refuse to start a packaged pre-release bundle that has outlived its 90-day
  * window, before a window or session exists. Returns true when the app
@@ -660,8 +678,10 @@ function threadTriageFromLink(
     if (!action || action === 'open') return undefined;
 
     const threadId = parsed.pathname.replace(/^\//, '');
-    const accountId =
-      parseAccountId(parsed.searchParams.get('account')) ?? accountsManager?.getActiveAccountId();
+    const rawAccount = parsed.searchParams.get('account');
+    const namedAccount = rawAccount === null ? undefined : linkAccountId(parsed);
+    if (rawAccount !== null && !namedAccount) return undefined;
+    const accountId = namedAccount ?? accountsManager?.getActiveAccountId();
     if (!threadId || !accountId) return undefined;
 
     return { accountId, threadId, action };
@@ -830,7 +850,9 @@ export async function dispatchProtocolUrl(
     log.error('Failed to parse protocol URL:', redactUrl(url), err);
     return;
   }
-  const targetAccountId = parseAccountId(parsed.searchParams.get('account'));
+  const rawAccount = parsed.searchParams.get('account');
+  const targetAccountId = linkAccountId(parsed);
+  if (rawAccount !== null && !targetAccountId) return;
   const popoutParam = parsed.searchParams.get('popout');
   const threadPopout = parsed.hostname === 'thread' ? parsePopout(popoutParam, false) : undefined;
   const composePopout = parsed.hostname === 'compose' ? parsePopout(popoutParam, false) : undefined;
@@ -1184,7 +1206,7 @@ function createMainWindow(
   onNativeToolbarAction((action, value) => {
     switch (action) {
       case 'switchAccount': {
-        const accountId = parseAccountId(value);
+        const accountId = parseAccountOrLog(value, 'toolbar switchAccount');
         if (accountId) accountsManager?.switchAccount(accountId);
         break;
       }
@@ -1515,7 +1537,7 @@ if (!hasLock) {
           refreshWidgetCache(accounts, total);
         }
       } else if (method === 'account.remove') {
-        const accountId = parseAccountId(params.accountId);
+        const accountId = parseAccountOrLog(params.accountId, 'account.remove');
         if (accountId) accountsManager?.removeAccount(accountId);
         const accounts = accountsManager?.getAccounts() || [];
         const total = accounts.reduce((sum, a) => sum + a.unreadCount, 0);
@@ -1526,7 +1548,10 @@ if (!hasLock) {
           const accountIds = params.accountIds
             .map((id) => parseAccountId(id))
             .filter((id): id is AccountId => id !== undefined);
-          if (accountIds.length === params.accountIds.length) {
+          const invalid = params.accountIds.length - accountIds.length;
+          if (invalid > 0) {
+            log.warn(`Dropping account.reorder: ${invalid} invalid account id(s)`);
+          } else {
             accountsManager?.reorderAccounts(accountIds);
           }
         }
@@ -1535,7 +1560,7 @@ if (!hasLock) {
         updateTrayData(accounts, total);
         refreshWidgetCache(accounts, total);
       } else if (method === 'account.update') {
-        const accountId = parseAccountId(params.accountId);
+        const accountId = parseAccountOrLog(params.accountId, 'account.update');
         if (accountId) {
           accountsManager?.updateAccountConfig(accountId, {
             name: params.name as string | undefined,
@@ -1550,10 +1575,10 @@ if (!hasLock) {
       } else if (method === 'account.resetSession') {
         // Settings → Accounts on the account selected in its list, which is not
         // necessarily the one on screen, so the id travels with the event.
-        const accountId = parseAccountId(params.accountId);
+        const accountId = parseAccountOrLog(params.accountId, 'account.resetSession');
         if (accountId) void accountsManager?.resetSession(accountId);
       } else if (method === 'account.signIn') {
-        const accountId = parseAccountId(params.accountId);
+        const accountId = parseAccountOrLog(params.accountId, 'account.signIn');
         if (accountId) {
           // Settings → Accounts on a row whose session has expired. The Settings window
           // outlives the main one, so the window holding the account being signed into may be
@@ -1614,7 +1639,7 @@ if (!hasLock) {
     });
 
     ipcMain.on(IPC_CHANNELS.SWITCH_ACCOUNT, (_event, accountId: unknown) => {
-      const parsed = parseAccountId(accountId);
+      const parsed = parseAccountOrLog(accountId, 'switchAccount IPC');
       if (parsed) accountsManager?.switchAccount(parsed);
     });
 
@@ -1692,7 +1717,7 @@ if (!hasLock) {
     });
 
     ipcMain.handle(IPC_CHANNELS.ACCOUNTS_REMOVE, (_event, accountId: unknown) => {
-      const parsed = parseAccountId(accountId);
+      const parsed = parseAccountOrLog(accountId, 'accounts.remove IPC');
       const res = parsed ? accountsManager?.removeAccount(parsed) : false;
       const accounts = accountsManager?.getAccounts() || [];
       const total = accounts.reduce((sum, a) => sum + a.unreadCount, 0);
@@ -1704,7 +1729,7 @@ if (!hasLock) {
     ipcMain.handle(
       IPC_CHANNELS.ACCOUNTS_UPDATE_CONFIG,
       (_event, accountId: unknown, updates: { name?: string; color?: string }) => {
-        const parsed = parseAccountId(accountId);
+        const parsed = parseAccountOrLog(accountId, 'accounts.updateConfig IPC');
         const res = parsed ? accountsManager?.updateAccountConfig(parsed, updates) : undefined;
         const accounts = accountsManager?.getAccounts() || [];
         const total = accounts.reduce((sum, a) => sum + a.unreadCount, 0);

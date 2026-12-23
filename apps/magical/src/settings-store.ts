@@ -213,16 +213,19 @@ function settingsPath(): string {
 function storedFirstWeekdays(value: unknown): Record<string, number> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
   const weekdays: Record<string, number> = {};
-  for (const [accountId, weekday] of Object.entries(value as Record<string, unknown>)) {
-    if (
-      accountId &&
-      typeof weekday === 'number' &&
-      Number.isInteger(weekday) &&
-      weekday >= 1 &&
-      weekday <= 7
-    ) {
+  let invalidAccountIds = 0;
+  for (const [rawId, weekday] of Object.entries(value as Record<string, unknown>)) {
+    const accountId = parseAccountId(rawId);
+    if (!accountId) {
+      invalidAccountIds += 1;
+      continue;
+    }
+    if (typeof weekday === 'number' && Number.isInteger(weekday) && weekday >= 1 && weekday <= 7) {
       weekdays[accountId] = weekday;
     }
+  }
+  if (invalidAccountIds > 0) {
+    log.warn(`Dropped ${invalidAccountIds} stored weekday entry/entries with no valid account id`);
   }
   return weekdays;
 }
@@ -239,12 +242,22 @@ function isStoredListItem(item: unknown): boolean {
 function storedCalendarRefs(value: unknown): CalendarRef[] {
   if (!Array.isArray(value)) return [];
   const refs: CalendarRef[] = [];
+  let invalid = 0;
   for (const item of value) {
-    if (typeof item !== 'object' || item === null) continue;
+    if (typeof item !== 'object' || item === null) {
+      invalid += 1;
+      continue;
+    }
     const entry = item as Record<string, unknown>;
     const accountId = parseAccountId(entry.accountId);
-    if (!accountId || typeof entry.calendarId !== 'string') continue;
+    if (!accountId || typeof entry.calendarId !== 'string') {
+      invalid += 1;
+      continue;
+    }
     refs.push({ accountId, calendarId: entry.calendarId });
+  }
+  if (invalid > 0) {
+    log.warn(`Dropped ${invalid} stored calendar row(s) with no valid account or calendar id`);
   }
   return refs;
 }

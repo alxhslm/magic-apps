@@ -433,7 +433,11 @@ export class SidebarManager {
         // where there is one, and the account's own browser profile otherwise. The view sends the
         // account with the URL, since it knows which event the Join belongs to.
         const [accountId, url] = splitJoinValue(value);
-        if (accountId && url && /^https?:\/\//i.test(url)) {
+        if (!accountId) {
+          log.warn('Dropping sidebarJoinCall: no valid account id');
+          break;
+        }
+        if (url && /^https?:\/\//i.test(url)) {
           void this.getCalendarService?.()?.joinCall(url, accountId);
         }
         break;
@@ -441,7 +445,11 @@ export class SidebarManager {
 
       case 'sidebarOpenUrl': {
         const [accountId, url] = splitJoinValue(value);
-        if (accountId && url && /^https?:\/\//i.test(url)) {
+        if (!accountId) {
+          log.warn('Dropping sidebarOpenUrl: no valid account id');
+          break;
+        }
+        if (url && /^https?:\/\//i.test(url)) {
           void this.getCalendarService?.()?.openExternalLink(url, accountId);
         }
         break;
@@ -452,7 +460,11 @@ export class SidebarManager {
         if (colonIdx > 0) {
           const accountId = parseAccountId(value.slice(0, colonIdx));
           const eventId = value.slice(colonIdx + 1);
-          if (accountId) {
+          if (!accountId) {
+            log.warn('Dropping sidebarDeleteEvent: no valid account id');
+            break;
+          }
+          if (eventId) {
             log.info(`Deleting event ${eventId} from ${accountId}`);
             void this.getCalendarService?.()?.deleteEvent(accountId, eventId);
           }
@@ -466,7 +478,11 @@ export class SidebarManager {
           const accountId = parseAccountId(parts[0]);
           const eventId = parts[1];
           const completed = parts[2] === 'true';
-          if (accountId) {
+          if (!accountId) {
+            log.warn('Dropping sidebarCompleteTask: no valid account id');
+            break;
+          }
+          if (eventId) {
             log.info(`Marking task ${eventId} on ${accountId} ${completed ? 'complete' : 'open'}`);
             void this.getCalendarService?.()?.setTaskCompleted(accountId, eventId, completed);
           }
@@ -481,7 +497,11 @@ export class SidebarManager {
           const eventId = parts[1];
           const raw = parts[2].toLowerCase();
           const responseStr = raw === 'yes' || raw === 'no' || raw === 'maybe' ? raw : null;
-          if (accountId && responseStr) {
+          if (!accountId) {
+            log.warn('Dropping sidebarRsvp: no valid account id');
+            break;
+          }
+          if (eventId && responseStr) {
             const service = this.getCalendarService?.();
             if (service) {
               log.info(`Answering ${responseStr} to ${eventId} on ${accountId}`);
@@ -501,12 +521,19 @@ export class SidebarManager {
       case 'sidebarFilterChanged': {
         try {
           const raw = JSON.parse(value);
+          let invalidHidden = 0;
           const hidden: CalendarRef[] = Array.isArray(raw)
             ? raw.flatMap((entry) => {
-                if (typeof entry !== 'object' || entry === null) return [];
+                if (typeof entry !== 'object' || entry === null) {
+                  invalidHidden += 1;
+                  return [];
+                }
                 const candidate = entry as Record<string, unknown>;
                 const accountId = parseAccountId(candidate.accountId);
-                if (!accountId || typeof candidate.calendarId !== 'string') return [];
+                if (!accountId || typeof candidate.calendarId !== 'string') {
+                  invalidHidden += 1;
+                  return [];
+                }
                 return [
                   {
                     accountId,
@@ -515,6 +542,11 @@ export class SidebarManager {
                 ];
               })
             : [];
+          if (invalidHidden > 0) {
+            log.warn(
+              `Dropped ${invalidHidden} sidebar hidden calendar row(s) with no valid account or calendar id`,
+            );
+          }
           this.settingsStore.saveSetting('hiddenCalendars', hidden);
           const revision = (this.settingsStore.loadSettings().hiddenCalendarsRevision ?? 0) + 1;
           this.settingsStore.saveSetting('hiddenCalendarsRevision', revision);

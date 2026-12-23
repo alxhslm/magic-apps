@@ -197,6 +197,24 @@ installCrashHandlers({
 });
 const log = createLogger('Main');
 
+/** Parses an account id from a UI or link boundary and warns without including payload values. */
+function parseAccountOrLog(value: unknown, context: string): AccountId | undefined {
+  const accountId = parseAccountId(value);
+  if (!accountId) log.warn(`Ignoring ${context}: no valid account id`);
+  return accountId;
+}
+
+/** Reads the optional account parameter of an incoming link, warning only when it is present and invalid. */
+function linkAccountId(url: URL): AccountId | undefined {
+  const raw = url.searchParams.get('account');
+  if (raw === null) return undefined;
+  const accountId = parseAccountId(raw);
+  if (!accountId) {
+    log.warn(`Ignoring an invalid account parameter on a ${url.hostname || 'magical'} link`);
+  }
+  return accountId;
+}
+
 /**
  * Refuse to start a packaged pre-release bundle that has outlived its 90-day
  * window, before a window or session exists. Returns true when the app
@@ -902,7 +920,7 @@ function handleSettingsEvent(method: string, params: Record<string, unknown>): v
     case 'account.resetSession': {
       // Settings → Accounts on the account selected in its list, which is not
       // necessarily the one on screen, so the id travels with the event.
-      const accountId = parseAccountId(params.accountId);
+      const accountId = parseAccountOrLog(params.accountId, 'account.resetSession');
       if (accountId) void manager.resetSession(accountId);
       break;
     }
@@ -915,13 +933,13 @@ function handleSettingsEvent(method: string, params: Record<string, unknown>): v
       // No confirmation here: the settings window's own list is where removing
       // a row is the obvious, reversible-looking gesture, and it is the
       // surface the user went to in order to manage accounts.
-      const accountId = parseAccountId(params.accountId);
+      const accountId = parseAccountOrLog(params.accountId, 'account.remove');
       if (accountId) manager.removeAccount(accountId);
       break;
     }
 
     case 'account.update': {
-      const accountId = parseAccountId(params.accountId);
+      const accountId = parseAccountOrLog(params.accountId, 'account.update');
       if (accountId) {
         manager.updateAccount(accountId, {
           name: params.name as string | undefined,
@@ -936,7 +954,7 @@ function handleSettingsEvent(method: string, params: Record<string, unknown>): v
     // builds its view and lands on Google's sign-in page, which is the only place the
     // user can actually fix it.
     case 'account.signIn': {
-      const accountId = parseAccountId(params.accountId);
+      const accountId = parseAccountOrLog(params.accountId, 'account.signIn');
       if (!accountId) break;
       if (mainWindow) {
         if (mainWindow.isMinimized()) mainWindow.restore();
@@ -954,7 +972,10 @@ function handleSettingsEvent(method: string, params: Record<string, unknown>): v
         const accountIds = params.accountIds
           .map((id) => parseAccountId(id))
           .filter((id): id is AccountId => id !== undefined);
-        if (accountIds.length === params.accountIds.length) {
+        const invalid = params.accountIds.length - accountIds.length;
+        if (invalid > 0) {
+          log.warn(`Dropping account.reorder: ${invalid} invalid account id(s)`);
+        } else {
           manager.reorderAccounts(accountIds);
         }
       }
@@ -1024,13 +1045,13 @@ export async function routeIncomingLink(url: string, parsed: URL): Promise<boole
 
   if (parsed.hostname === 'search') {
     const query = parsed.searchParams.get('q') || parsed.searchParams.get('query') || '';
-    const targetAccountId = parseAccountId(parsed.searchParams.get('account'));
+    const targetAccountId = linkAccountId(parsed);
     handleSearch(query, targetAccountId);
     return true;
   }
 
   if (parsed.hostname === 'join') {
-    const accountId = parseAccountId(parsed.searchParams.get('account'));
+    const accountId = linkAccountId(parsed);
     const eventId = parsed.searchParams.get('event') || '';
     if (!eventId || !accountId) {
       log.warn('Dropping a magical://join link without an account or event');
@@ -1048,29 +1069,23 @@ export async function routeIncomingLink(url: string, parsed: URL): Promise<boole
     if (popoutParam !== null && !parsePopout(popoutParam, true).recognised) {
       log.warn(`Ignoring unknown popout value on ${parsed.hostname}: ${popoutParam}`);
     }
-    void handleNewEvent(
-      parseAccountId(parsed.searchParams.get('account')),
-      true,
-      templateUrl ?? undefined,
-      title,
-      popout,
-    );
+    void handleNewEvent(linkAccountId(parsed), true, templateUrl ?? undefined, title, popout);
     return true;
   }
 
   if (parsed.hostname === 'tasks') {
-    handleTasks(parseAccountId(parsed.searchParams.get('account')));
+    handleTasks(linkAccountId(parsed));
     return true;
   }
 
   if (parsed.hostname === 'open') {
-    handleOpen(parseAccountId(parsed.searchParams.get('account')));
+    handleOpen(linkAccountId(parsed));
     return true;
   }
 
   if (parsed.hostname === 'navigate') {
     const targetUrl = parsed.searchParams.get('url');
-    const targetAccountId = parseAccountId(parsed.searchParams.get('account'));
+    const targetAccountId = linkAccountId(parsed);
     if (targetUrl && isAllowedCalendarNavigationUrl(targetUrl)) {
       handleNavigate(targetUrl, targetAccountId);
       return true;
@@ -1653,7 +1668,7 @@ function handleToolbarAction(action: string, value: string): void {
 
   switch (action) {
     case 'switchAccount': {
-      const accountId = parseAccountId(value);
+      const accountId = parseAccountOrLog(value, 'toolbar switchAccount');
       if (accountId) manager.switchAccount(accountId);
       pushToolbarAccounts();
       applyMenu();

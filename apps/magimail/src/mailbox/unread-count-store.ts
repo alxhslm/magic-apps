@@ -87,14 +87,21 @@ export function sweepOrphanedUnreadCounts(activeAccountIds: readonly AccountId[]
   const stored = loadUnreadCounts();
   const live = new Set(activeAccountIds);
   let changed = false;
+  let invalid = 0;
   const cleaned: Record<string, StoredUnreadCounts> = {};
   for (const [id, counts] of Object.entries(stored)) {
     const accountId = parseAccountId(id);
-    if (accountId && live.has(accountId)) {
+    if (!accountId) {
+      invalid += 1;
+      changed = true;
+    } else if (live.has(accountId)) {
       cleaned[id] = counts;
     } else {
       changed = true;
     }
+  }
+  if (invalid > 0) {
+    log.warn(`Dropped ${invalid} unread-count row(s) with no valid account id`);
   }
   if (changed) {
     try {

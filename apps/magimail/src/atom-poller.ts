@@ -321,16 +321,21 @@ export function pruneOrphanAtomState(accountIds: readonly AccountId[]): void {
   } catch {
     return; // No atom-state directory yet: a fresh install.
   }
+  let invalid = 0;
   for (const entry of entries) {
     if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
     const accountId = parseAccountId(entry.name.slice(0, -'.json'.length));
     if (accountId && keep.has(accountId)) continue;
     try {
       fs.rmSync(path.join(dir, entry.name), { force: true });
-      log.info(`Pruned orphaned atom-state for removed account: ${accountId ?? entry.name}`);
+      if (accountId) log.info(`Pruned orphaned atom-state for removed account: ${accountId}`);
+      else invalid += 1;
     } catch (err) {
-      log.warn(`Could not prune atom-state ${entry.name}:`, err);
+      log.warn('Could not prune an orphaned atom-state file:', err);
     }
+  }
+  if (invalid > 0) {
+    log.warn(`Pruned ${invalid} atom-state file(s) whose name was not a valid account id`);
   }
 }
 

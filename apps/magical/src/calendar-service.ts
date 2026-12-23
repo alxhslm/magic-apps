@@ -605,7 +605,10 @@ export class CalendarService {
    */
   private isSilencedByFocus(invite: PendingInvite): boolean {
     const accountId = parseAccountId(invite.sourceId.replace(/^google:/, ''));
-    if (!accountId) return false;
+    if (!accountId) {
+      log.warn('Ignoring an invitation silence check with no valid account id');
+      return false;
+    }
     const account = this.getAccounts().find((a) => a.id === accountId);
     return (
       invite.event.calendarIds.length > 0 &&
@@ -752,16 +755,19 @@ export class CalendarService {
       }
       // The persisted suppression list is keyed `google:<accountId>|…` and `tasks:<accountId>|…`;
       // entries for a gone account are never matched again and would otherwise be written back for ever.
+      let invalidKeys = 0;
       const filterKey = (key: string): boolean => {
         const sep = key.indexOf('|');
         if (sep < 0) return true;
         const source = key.slice(0, sep);
         if (source.startsWith('google:')) {
           const id = parseAccountId(source.slice('google:'.length));
+          if (!id) invalidKeys += 1;
           return id !== undefined && live.has(id);
         }
         if (source.startsWith('tasks:')) {
           const id = parseAccountId(source.slice('tasks:'.length));
+          if (!id) invalidKeys += 1;
           return id !== undefined && live.has(id);
         }
         return true;
@@ -772,6 +778,11 @@ export class CalendarService {
         dropped = true;
       }
       const arrivals = this.arrivals.filter(filterKey);
+      if (invalidKeys > 0) {
+        log.warn(
+          `Dropped ${invalidKeys} persisted notification entry/entries with no valid account id`,
+        );
+      }
       if (arrivals.length !== this.arrivals.length) {
         this.arrivals = arrivals;
         dropped = true;
@@ -1249,7 +1260,10 @@ export class CalendarService {
 
   private onAlertFired(alert: ScheduledAlert): void {
     const accountId = parseAccountId(alert.sourceId.replace(/^google:/, ''));
-    if (!accountId) return;
+    if (!accountId) {
+      log.warn('Dropping an alert with no valid account id');
+      return;
+    }
     dispatchAlert(alert, accountId, this.staleForMs(accountId));
   }
 
@@ -1330,7 +1344,10 @@ export class CalendarService {
       const invite = this.invites.pending().find((p) => p.key === key);
       if (!invite) return;
       const accountId = parseAccountId(invite.sourceId.replace(/^google:/, ''));
-      if (!accountId) return;
+      if (!accountId) {
+        log.warn('Dropping an invitation action with no valid account id');
+        return;
+      }
       this.openDeepLink(buildEventLink(invite.event, accountId));
       return;
     }
@@ -1420,13 +1437,13 @@ export class CalendarService {
     const eid = eventEid(invite.event);
     const accountId = parseAccountId(invite.sourceId.replace(/^google:/, ''));
     if (!accountId) {
-      log.warn(`Cannot drive RSVP for key ${key}: no resolvable account`);
+      log.warn('Cannot drive RSVP: no resolvable account');
       return;
     }
     if (!eid) {
       // Without an eid there is no way to address the chip, so fall back to showing the
       // user the event rather than pretending the answer was sent.
-      log.warn(`Cannot drive RSVP for key ${key}: no resolvable eid; opening event link`);
+      log.warn('Cannot drive RSVP: no resolvable event id; opening event link');
       this.openDeepLink(buildEventLink(invite.event, accountId));
       return;
     }
@@ -1783,16 +1800,19 @@ export class CalendarService {
     try {
       const parsed = readSecretFile<Partial<PersistedState>>(this.statePath()) ?? {};
       const live = new Set(this.getAccounts().map((a) => a.id));
+      let invalidKeys = 0;
       const filterKey = (key: string): boolean => {
         const sep = key.indexOf('|');
         if (sep < 0) return true;
         const source = key.slice(0, sep);
         if (source.startsWith('google:')) {
           const id = parseAccountId(source.slice('google:'.length));
+          if (!id) invalidKeys += 1;
           return id !== undefined && live.has(id);
         }
         if (source.startsWith('tasks:')) {
           const id = parseAccountId(source.slice('tasks:'.length));
+          if (!id) invalidKeys += 1;
           return id !== undefined && live.has(id);
         }
         return true;
@@ -1801,6 +1821,11 @@ export class CalendarService {
       const rawArrivals = Array.isArray(parsed.activeArrivals) ? parsed.activeArrivals : [];
       const notified = rawNotified.filter(filterKey);
       const activeArrivals = rawArrivals.filter(filterKey);
+      if (invalidKeys > 0) {
+        log.warn(
+          `Dropped ${invalidKeys} persisted alert/arrival entry/entries with no valid account id`,
+        );
+      }
       const pruned =
         notified.length !== rawNotified.length || activeArrivals.length !== rawArrivals.length;
       if (pruned) {

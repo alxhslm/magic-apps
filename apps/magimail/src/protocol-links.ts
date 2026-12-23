@@ -121,7 +121,11 @@ export function accountIdFromLink(rawUrl: string): AccountId | undefined {
   try {
     const url = new URL(rawUrl);
     if (url.protocol !== `${MAGIMAIL_PROTOCOL}:`) return undefined;
-    return parseAccountId(url.searchParams.get('account'));
+    const raw = url.searchParams.get('account');
+    if (raw === null) return undefined;
+    const accountId = parseAccountId(raw);
+    if (!accountId) log.warn('Ignoring an invalid account id on a magimail launch link');
+    return accountId;
   } catch {
     return undefined;
   }
