@@ -10,7 +10,7 @@ import {
   showDeepLinkFailureDialog,
   PollCadence,
 } from '@magic-apps/core';
-import { prepareNotifications } from '@magic-apps/core/notifications';
+import { prepareNotifications, withdrawNotifications } from '@magic-apps/core/notifications';
 
 import { CalendarCache, type EventsByAccount, type TimeRange } from './calendar-cache.js';
 import { CalendarPoller, classifyFailure, type SourceHealth } from './calendar-poller.js';
@@ -19,7 +19,7 @@ import { EVENT_TYPE, type NormalizedCalendarEvent } from './calendar-decoder.js'
 import { expandRecurringEvents } from './calendar-recurrence.js';
 import { localDayRange } from './calendar-visible-range.js';
 import { duplicateMeetingWarning, findDuplicateMeetings } from './event-duplicates.js';
-import { AlertScheduler, type ScheduledAlert } from './alert-scheduler.js';
+import { AlertScheduler, type DeliveredAlert, type ScheduledAlert } from './alert-scheduler.js';
 import {
   dispatchAlert,
   dispatchInvite,
@@ -94,6 +94,15 @@ const STALE_AFTER_MS = 20 * 60 * 1000;
 
 /** Bounded so a long-lived install does not grow the file without limit. */
 const MAX_REMEMBERED_ALERTS = 500;
+
+/**
+ * How many invitation banners are remembered for withdrawal.
+ *
+ * A banner is tracked from the moment it is posted until its invitation stops being pending,
+ * so the set holds the invitations the user has actually been told about rather than the
+ * whole pile. The cap is what stops a corrupt or clock-driven run growing the file for ever.
+ */
+const MAX_DELIVERED_INVITES = 64;
 
 /**
  * Backoff for a poll in which every account failed.
@@ -180,6 +189,31 @@ interface PersistedState {
    * nothing distinguishes the two that arrived.
    */
   activeArrivals?: string[];
+  /**
+   * Banners delivered and possibly still on screen.
+   *
+   * Persisted because a banner outlives the process: the meeting it names can end, be
+   * declined, be moved or be deleted while the app is closed, and the next launch is the
+   * first chance to take it back.
+   */
+  deliveredAlerts?: DeliveredAlert[];
+  /** Invitation banners delivered, by the key they were posted with; see `deliveredAlerts`. */
+  deliveredInvites?: string[];
+}
+
+/** Whether a persisted record is a whole `DeliveredAlert`; a damaged one is dropped. */
+function isDeliveredAlert(value: unknown): value is DeliveredAlert {
+  if (typeof value !== 'object' || value === null) return false;
+  const record = value as Partial<DeliveredAlert>;
+  return (
+    typeof record.key === 'string' &&
+    typeof record.sourceId === 'string' &&
+    typeof record.eventId === 'string' &&
+    typeof record.startTime === 'number' &&
+    Number.isFinite(record.startTime) &&
+    typeof record.endTime === 'number' &&
+    Number.isFinite(record.endTime)
+  );
 }
 
 export class CalendarService {
@@ -189,6 +223,10 @@ export class CalendarService {
   private cadence: PollCadence;
   private notified: string[] = [];
   private arrivals: string[] = [];
+  /** Delivered alert banners still able to be taken back; the scheduler owns their expiry. */
+  private deliveredAlerts: DeliveredAlert[] = [];
+  /** Delivered invitation banners, by the key each was posted with. */
+  private deliveredInvites: string[] = [];
   private badgeMode: MagicalSettings['dockBadgeMode'] = 'allPending';
   private staleReported = new Set<string>();
   private lastPollAt = 0;
@@ -419,6 +457,8 @@ export class CalendarService {
     const persisted = this.loadState();
     this.notified = persisted.notified;
     this.arrivals = persisted.activeArrivals ?? [];
+    this.deliveredAlerts = persisted.deliveredAlerts ?? [];
+    this.deliveredInvites = persisted.deliveredInvites ?? [];
     this.cache = new CalendarCache({
       getAccounts: this.getAccounts,
       loadedTtlMs: POLL_INTERVAL_AC_MS,
@@ -439,6 +479,9 @@ export class CalendarService {
       onFire: (alert) => this.onAlertFired(alert),
       alreadyNotified: this.notified,
       onNotified: (key) => this.rememberNotified(key),
+      alreadyDelivered: this.deliveredAlerts,
+      onWithdraw: (key) => withdrawNotifications([key]),
+      onDelivered: (delivered) => this.rememberDeliveredAlerts(delivered),
     });
 
     this.cadence = new PollCadence({
@@ -455,6 +498,10 @@ export class CalendarService {
     this.setupPowerMonitor();
 
     this.syncPollers();
+    // A banner delivered before the last quit may have outlived its meeting, or had its event
+    // answered or moved, while the app was closed. Nothing is scheduled yet, so this is the
+    // re-check that takes those back; it arms the rest for the end of their meetings.
+    this.scheduler.reconcile();
     // Arm from what the last run cached, before the first poll has answered. Launching
     // into an outage otherwise means no alert fires until the network comes back, which
     // is the one thing this subsystem must not do; the already-notified set stops this
@@ -721,6 +768,9 @@ export class CalendarService {
       this.pollers.delete(id);
       this.tasksPollers.delete(id);
       this.invites.forget(poller.id);
+      this.withdrawInviteBanners(
+        this.deliveredInvites.filter((key) => key.startsWith(`${poller.id}|`)),
+      );
       this.scheduler.forget(poller.id);
       removed = true;
     }
@@ -813,6 +863,9 @@ export class CalendarService {
       (key) => !key.startsWith(googleSource) && !key.startsWith(tasksSource),
     );
 
+    // A banner for an invitation on the gone account has the problem the arrival has: no
+    // later poll will report it settled, and a press on it acts as nobody.
+    this.withdrawInviteBanners(this.deliveredInvites.filter((key) => key.startsWith(googleSource)));
     this.invites.forget(`google:${accountId}`);
     this.scheduler.forget(`google:${accountId}`);
 
@@ -1037,6 +1090,7 @@ export class CalendarService {
           // Observed regardless, so what counts as an arrival stays truthful while banners are
           // off; only the dispatch is gated.
           const arrivals = this.invites.observe(poller.id, alertableExpanded);
+          this.withdrawSettledInviteBanners(poller.id);
           if (alertsEnabled) {
             for (const invite of arrivals) {
               dispatchInvite({
@@ -1050,6 +1104,7 @@ export class CalendarService {
                 isAllDay: invite.event.isAllDay,
                 deepLink: buildEventLink(invite.event, accountId),
               });
+              this.rememberInviteBanner(invite.key);
             }
           }
           this.staleReported.delete(accountId);
@@ -1267,12 +1322,17 @@ export class CalendarService {
     conferenceUrl?: string;
     action: string;
   }): void {
+    // A press on the banner takes the banner back, so the same alert cannot be acted on twice.
+    // Snooze posts a fresh banner under the same key when it comes due. An invitation's banner
+    // goes when the answer lands instead, since an RSVP that failed has changed nothing.
     switch (action.action) {
       case 'join':
+        this.scheduler.withdrawDelivered(action.key);
         if (action.conferenceUrl) void this.joinCall(action.conferenceUrl, action.accountId);
         break;
 
       case 'snooze':
+        this.scheduler.withdrawDelivered(action.key);
         this.scheduler.snooze(action.key, 5);
         break;
 
@@ -1284,6 +1344,7 @@ export class CalendarService {
 
       case 'open':
       default:
+        this.scheduler.withdrawDelivered(action.key);
         this.openDeepLink(action.deepLink);
         break;
     }
@@ -1440,6 +1501,7 @@ export class CalendarService {
 
     log.info(`RSVP ${response} on ${accountId} succeeded; resolving pending invitation`);
     this.invites.resolve(key);
+    this.withdrawInviteBanners([key]);
     this.publishPending();
   }
 
@@ -1519,6 +1581,7 @@ export class CalendarService {
         }
       } else if (outcome === 'ok') {
         this.invites.resolve(key);
+        this.withdrawInviteBanners([key]);
         this.publishPending();
       }
     }
@@ -1768,10 +1831,7 @@ export class CalendarService {
     try {
       const parsed = readSecretFile<Partial<PersistedState>>(this.statePath()) ?? {};
       const live = new Set(this.getAccounts().map((a) => a.id));
-      const filterKey = (key: string): boolean => {
-        const sep = key.indexOf('|');
-        if (sep < 0) return true;
-        const source = key.slice(0, sep);
+      const sourceIsLive = (source: string): boolean => {
         if (source.startsWith('google:')) {
           return live.has(source.slice('google:'.length));
         }
@@ -1780,18 +1840,37 @@ export class CalendarService {
         }
         return true;
       };
+      const filterKey = (key: string): boolean => {
+        const sep = key.indexOf('|');
+        return sep < 0 || sourceIsLive(key.slice(0, sep));
+      };
       const rawNotified = Array.isArray(parsed.notified) ? parsed.notified : [];
       const rawArrivals = Array.isArray(parsed.activeArrivals) ? parsed.activeArrivals : [];
+      const rawDeliveredAlerts = Array.isArray(parsed.deliveredAlerts)
+        ? parsed.deliveredAlerts
+        : [];
+      const rawDeliveredInvites = Array.isArray(parsed.deliveredInvites)
+        ? parsed.deliveredInvites
+        : [];
       const notified = rawNotified.filter(filterKey);
       const activeArrivals = rawArrivals.filter(filterKey);
+      const deliveredAlerts = rawDeliveredAlerts.filter(
+        (entry) => isDeliveredAlert(entry) && sourceIsLive(entry.sourceId),
+      );
+      const deliveredInvites = rawDeliveredInvites.filter(filterKey);
       const pruned =
-        notified.length !== rawNotified.length || activeArrivals.length !== rawArrivals.length;
+        notified.length !== rawNotified.length ||
+        activeArrivals.length !== rawArrivals.length ||
+        deliveredAlerts.length !== rawDeliveredAlerts.length ||
+        deliveredInvites.length !== rawDeliveredInvites.length;
       if (pruned) {
-        log.info('Pruned unconfigured account alerts and arrivals from startup state');
+        log.info('Pruned unconfigured account alerts, arrivals and banners from startup state');
       }
       return {
         notified,
         activeArrivals,
+        deliveredAlerts,
+        deliveredInvites,
         pruned,
       };
     } catch (err) {
@@ -1815,12 +1894,62 @@ export class CalendarService {
     this.persistState();
   }
 
+  /** Keeps the persisted delivered alerts in step with the scheduler's own record. */
+  private rememberDeliveredAlerts(delivered: readonly DeliveredAlert[]): void {
+    this.deliveredAlerts = [...delivered];
+    this.persistState();
+  }
+
+  /**
+   * Records an invitation banner as delivered, so it can be taken back.
+   *
+   * Only the key is kept: whether the banner is still current is whether the invitation is
+   * still pending, which the watcher already answers.
+   */
+  private rememberInviteBanner(key: string): void {
+    if (this.deliveredInvites.includes(key)) return;
+    this.deliveredInvites = [...this.deliveredInvites, key].slice(-MAX_DELIVERED_INVITES);
+    this.persistState();
+  }
+
+  /**
+   * Takes back invitation banners and stops tracking them.
+   *
+   * Withdrawal is by the id each banner was posted with, so this reaches one delivered before
+   * a restart as well as one on screen now.
+   */
+  private withdrawInviteBanners(keys: readonly string[]): void {
+    if (keys.length === 0) return;
+    for (const key of keys) log.info(`Withdrawing invitation banner ${key}`);
+    withdrawNotifications(keys);
+    const gone = new Set(keys);
+    const before = this.deliveredInvites.length;
+    this.deliveredInvites = this.deliveredInvites.filter((key) => !gone.has(key));
+    if (this.deliveredInvites.length !== before) this.persistState();
+  }
+
+  /**
+   * Takes back the banners of invitations that are no longer awaiting a reply.
+   *
+   * An answer given in Google, or on a phone, never reaches this app: the next poll is the
+   * first it hears of it, and the watcher's pending pile is where that shows. A banner still
+   * offering three answers to a closed question is worse than no banner.
+   */
+  private withdrawSettledInviteBanners(sourceId: string): void {
+    const pending = new Set(this.invites.pending().map((invite) => invite.key));
+    this.withdrawInviteBanners(
+      this.deliveredInvites.filter((key) => key.startsWith(`${sourceId}|`) && !pending.has(key)),
+    );
+  }
+
   private persistState(): void {
     try {
       fs.mkdirSync(path.dirname(this.statePath()), { recursive: true });
       writeSecretFile(this.statePath(), {
         notified: this.notified,
         activeArrivals: this.arrivals,
+        deliveredAlerts: this.deliveredAlerts,
+        deliveredInvites: this.deliveredInvites,
       } satisfies PersistedState);
     } catch (err) {
       // Losing the record means a restart could repeat one banner; losing the alert
