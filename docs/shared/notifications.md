@@ -36,6 +36,14 @@ so the section is always there.
 The shared session configuration denies the web `Notification` API on every Google partition. That
 stops Gmail or Calendar posting a second banner for the same event.
 
+## Withdrawing a delivered banner
+
+`withdrawNotifications(ids)` in `packages/core/src/notifications.ts` takes back one or more delivered
+banners with `Notification.remove()`, keyed by the `id` each was posted with. Because removal is by
+identifier, it also reaches banners delivered before a restart. Each app owns what each id represents
+and when it stops being current; see [`../magical/notifications.md`](../magical/notifications.md) and
+[`../magimail/notifications.md`](../magimail/notifications.md).
+
 ## Clearing on removal
 
 **Remove All App Data and Quit…** calls `clearAllNotifications` as its first step, before anything is
