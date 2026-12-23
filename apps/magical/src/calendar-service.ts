@@ -1349,12 +1349,10 @@ export class CalendarService {
     conferenceUrl?: string;
     action: string;
   }): void {
-    // A press on the banner takes the banner back, so the same alert cannot be acted on twice.
-    // Snooze posts a fresh banner under the same key when it comes due. An invitation's banner
-    // goes when the answer lands instead, since an RSVP that failed has changed nothing.
+    // Snooze removes the old banner because a fresh one replaces it later. Open removes it
+    // because the user has already looked at the event. Join leaves it in place.
     switch (action.action) {
       case 'join':
-        this.scheduler.withdrawDelivered(action.key);
         if (action.conferenceUrl) void this.joinCall(action.conferenceUrl, action.accountId);
         break;
 

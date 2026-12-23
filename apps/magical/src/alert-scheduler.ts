@@ -242,11 +242,8 @@ export class AlertScheduler {
   }
 
   /**
-   * Takes back the banner for one alert because the user acted on it.
-   *
-   * Join, Snooze and Open all answer what the banner was asking, and a banner left up for a
-   * second press is one the user has already dealt with. Snooze posts a fresh banner under
-   * the same key at its own moment, which replaces the record this drops.
+  /**
+   * Takes back the banner for one alert because the user acted on it or a replacement is due.
    */
   public withdrawDelivered(key: string): boolean {
     if (!this.delivered.has(key)) return false;

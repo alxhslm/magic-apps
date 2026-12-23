@@ -162,11 +162,10 @@ the cached event because it knows the event and not the invitation.
 [`actions.md`'s Answering an invitation](actions.md#answering-an-invitation) owns what `deliverRsvp`
 does with the page, the three outcomes and the held retry.
 
-What belongs here is the pile. An `ok` outcome calls `invites.resolve(key)` and `publishPending()`, so
-the badge and the dropdown drop the invitation before the next poll, and the banner that asked
-for the answer is taken back with it. A reply covers one occurrence and Google leaves the rest of the series
-needing one, which the pending rule above absorbs: the series stays out of the pending set once any
-occurrence has been answered.
+When an answer succeeds, `deliverRsvp` calls `invites.resolve(key)` and `publishPending()`. That
+removes the invitation from the badge and dropdown before the next poll, and removes its banner too.
+One answer settles the whole series: Google can leave the other occurrences marked as needing a reply,
+but the pending rule above keeps the whole series out of the pending set.
 
 Answering in Google or on a phone never reaches Magical. `observe` no longer sees the invitation as
 pending at the next poll, so it leaves `outstanding`, the key is forgotten so a genuine re-invitation

@@ -3200,7 +3200,7 @@ describe('withdrawing a banner that is no longer current', () => {
     service.stop();
   });
 
-  for (const kind of ['join', 'snooze', 'open'] as const) {
+  for (const kind of ['snooze', 'open'] as const) {
     it(`takes an alert banner back when the user presses ${kind}`, () => {
       const key = seedDeliveredAlert();
       const service = new CalendarService(
@@ -3218,6 +3218,27 @@ describe('withdrawing a banner that is no longer current', () => {
       service.stop();
     });
   }
+
+  it('leaves the alert banner in place when the user presses join', () => {
+    const key = seedDeliveredAlert();
+    const service = new CalendarService(
+      loadSettings,
+      openExternalUrl,
+      () => [account],
+      () => {},
+      async () => 'ok' as const,
+    );
+
+    pressBanner(service, {
+      key,
+      kind: 'join',
+      conferenceUrl: 'https://meet.google.com/abc-defg-hij',
+    });
+
+    expect(notificationPresenter.remove).not.toHaveBeenCalled();
+    expect(readAlerts()?.deliveredAlerts).toHaveLength(1);
+    service.stop();
+  });
 
   it('takes a banner from the last run back on launch once its meeting has ended', async () => {
     // Delivered an hour before the app quit; the meeting ended while it was closed.

@@ -256,8 +256,8 @@ A delivered banner goes in four situations:
   declined, or starting at another time takes its banner back. A meeting still there at the same
   moment keeps its banner, and one whose end moved, extending or shortening it in Google, moves the
   withdrawal to the new end.
-- **The user presses Join, Snooze or Open.** Each one answers what the banner was asking, so the
-  press withdraws it through `AlertScheduler.withdrawDelivered`.
+- **The user presses Snooze or Open.** The press removes the banner through
+  `AlertScheduler.withdrawDelivered`. Join leaves the banner in place.
 - **The account is removed.** `forget()` takes the source's delivered banners back along with its
   armed timers, and `rearmCachedAlerts()` calls it for every account whose events it holds when
   alerting is turned off.
