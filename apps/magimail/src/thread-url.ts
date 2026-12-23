@@ -174,14 +174,8 @@ export const RESOLVER_THREAD_ID_PROBE = `(() => {
 })()`;
 
 /**
- * The ids an open thread carries, as source the account view can evaluate.
- *
- * Gmail resolves the legacy id a notification or deep link names and rewrites
- * the hash to its canonical form, so the URL alone stops naming the thread the
- * banner was posted for. The rendered conversation still carries the legacy
- * thread and message ids on its container, and its heading carries the
- * canonical permalink reference; reading the conversation rather than an inbox
- * row means only the open thread can match a banner.
+ * The ids an open thread carries. Gmail rewrites a legacy id to its canonical URL form,
+ * so read the conversation heading and its ancestors to recover the ids a banner used.
  */
 export const OPEN_THREAD_ID_PROBE = `(() => {
   const heading =
