@@ -95,7 +95,7 @@ export interface DeliveredAlert {
 export interface AlertSchedulerOptions {
   /** Minutes before the start to alert. */
   leadMinutes: number;
-  onFire: (alert: ScheduledAlert) => void;
+  onFire: (alert: ScheduledAlert) => boolean | void;
   /** Keys already notified in an earlier run, so a restart does not replay them. */
   alreadyNotified?: Iterable<string>;
   /** Called when a key is consumed, so the caller can persist it. */
@@ -212,7 +212,7 @@ export class AlertScheduler {
   private withdrawTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private notified: Set<string>;
   private leadMinutes: number;
-  private readonly onFire: (alert: ScheduledAlert) => void;
+  private readonly onFire: (alert: ScheduledAlert) => boolean | void;
   private readonly onNotified?: (key: string) => void;
   private readonly onWithdraw?: (key: string) => void;
   private readonly onDelivered?: (delivered: readonly DeliveredAlert[]) => void;
@@ -715,12 +715,17 @@ export class AlertScheduler {
     const firstFire = !this.notified.has(alert.key);
     this.notified.add(alert.key);
     this.rememberFired(alert);
-    // Recorded before dispatch, for the same reason as the notified key: a handler that
-    // throws must not leave a banner on screen that nothing knows how to take back.
-    this.rememberDelivered(alert);
+    // A handler that throws must not leave a banner on screen that nothing knows how to
+    // take back, so delivery defaults to true and is cleared only when the handler reports
+    // that no banner was posted.
     this.consume(alert);
     if (firstFire) this.onNotified?.(alert.key);
-    this.onFire(alert);
+    let posted = true;
+    try {
+      posted = this.onFire(alert) !== false;
+    } finally {
+      if (posted) this.rememberDelivered(alert);
+    }
   }
 
   /**

@@ -131,10 +131,14 @@ export function conferenceLabel(url: string): string {
  * `staleForMs` is how long the source has gone without a successful read, and is passed
  * only when that is long enough to matter; see `buildAlertContent`.
  */
-export function dispatchAlert(alert: ScheduledAlert, accountId: string, staleForMs?: number): void {
+export function dispatchAlert(
+  alert: ScheduledAlert,
+  accountId: string,
+  staleForMs?: number,
+): boolean {
   if (silencedByFocus(alert.event.calendarIds, accountId)) {
     log.info(`Banner suppressed for ${alert.key}; its calendar is silenced by a Focus`);
-    return;
+    return false;
   }
 
   // The title, subtitle and body are calendar content and stay out of the log; whether a
@@ -163,6 +167,7 @@ export function dispatchAlert(alert: ScheduledAlert, accountId: string, staleFor
         ]
       : [{ text: uiString('notification.action.snooze'), kind: 'snooze' }],
   );
+  return true;
 }
 
 interface AlertBanner {
@@ -262,10 +267,10 @@ export function dispatchInvite(invite: {
   startTime: Date;
   isAllDay: boolean;
   deepLink: string;
-}): void {
+}): boolean {
   if (silencedByFocus(invite.calendarIds, invite.accountId)) {
     log.info(`Banner suppressed for ${invite.key}; its calendar is silenced by a Focus`);
-    return;
+    return false;
   }
 
   postAlert(
@@ -286,6 +291,7 @@ export function dispatchInvite(invite: {
       { text: uiString('notification.action.no'), kind: 'rsvp:no' },
     ],
   );
+  return true;
 }
 
 /**

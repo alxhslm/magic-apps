@@ -149,9 +149,9 @@ alert armed now may be due after it ends; see
 
 `schedule()` only prunes within the source it is handed, so an account that stops being polled would
 keep every alert it had armed, and its meetings would still ring. `forget(sourceId)` cancels those
-timers, takes back any of its banners still on screen, and `syncPollers()` calls it as it drops the
-poller. It clears the recently-fired record too, so Snooze on a banner still on screen cannot re-arm
-an alert for an account that has gone.
+timers, takes back any of its banners, and `syncPollers()` calls it as it drops the poller. It
+clears the recently-fired record too, so a Snooze press cannot re-arm an alert for an account that
+has gone.
 
 `notified` keeps its keys. Dropping them would let a meeting that has already rung ring a second time
 if the same account were added back inside the lead window.

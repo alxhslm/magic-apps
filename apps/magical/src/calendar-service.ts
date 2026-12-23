@@ -1093,18 +1093,21 @@ export class CalendarService {
           this.withdrawSettledInviteBanners(poller.id);
           if (alertsEnabled) {
             for (const invite of arrivals) {
-              dispatchInvite({
-                key: invite.key,
-                accountId,
-                calendarIds: invite.event.calendarIds,
-                eventId: invite.event.id,
-                summary: invite.event.summary,
-                organizerEmail: invite.event.organizerEmail,
-                startTime: invite.event.startTime,
-                isAllDay: invite.event.isAllDay,
-                deepLink: buildEventLink(invite.event, accountId),
-              });
-              this.rememberInviteBanner(invite.key);
+              if (
+                dispatchInvite({
+                  key: invite.key,
+                  accountId,
+                  calendarIds: invite.event.calendarIds,
+                  eventId: invite.event.id,
+                  summary: invite.event.summary,
+                  organizerEmail: invite.event.organizerEmail,
+                  startTime: invite.event.startTime,
+                  isAllDay: invite.event.isAllDay,
+                  deepLink: buildEventLink(invite.event, accountId),
+                })
+              ) {
+                this.rememberInviteBanner(invite.key);
+              }
             }
           }
           this.staleReported.delete(accountId);
@@ -1293,9 +1296,9 @@ export class CalendarService {
     }
   }
 
-  private onAlertFired(alert: ScheduledAlert): void {
+  private onAlertFired(alert: ScheduledAlert): boolean {
     const accountId = alert.sourceId.replace(/^google:/, '');
-    dispatchAlert(alert, accountId, this.staleForMs(accountId));
+    return dispatchAlert(alert, accountId, this.staleForMs(accountId));
   }
 
   /**
@@ -1920,12 +1923,14 @@ export class CalendarService {
    */
   private withdrawInviteBanners(keys: readonly string[]): void {
     if (keys.length === 0) return;
-    for (const key of keys) log.info(`Withdrawing invitation banner ${key}`);
-    withdrawNotifications(keys);
-    const gone = new Set(keys);
-    const before = this.deliveredInvites.length;
+    const tracked = new Set(this.deliveredInvites);
+    const delivered = keys.filter((key) => tracked.has(key));
+    if (delivered.length === 0) return;
+    for (const key of delivered) log.info(`Withdrawing invitation banner ${key}`);
+    withdrawNotifications(delivered);
+    const gone = new Set(delivered);
     this.deliveredInvites = this.deliveredInvites.filter((key) => !gone.has(key));
-    if (this.deliveredInvites.length !== before) this.persistState();
+    this.persistState();
   }
 
   /**

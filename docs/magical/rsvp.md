@@ -163,8 +163,8 @@ the cached event because it knows the event and not the invitation.
 does with the page, the three outcomes and the held retry.
 
 What belongs here is the pile. An `ok` outcome calls `invites.resolve(key)` and `publishPending()`, so
-the badge and the dropdown drop the invitation before the next poll, and takes the banner that asked
-for the answer back with it. A reply covers one occurrence and Google leaves the rest of the series
+the badge and the dropdown drop the invitation before the next poll, and the banner that asked
+for the answer is taken back with it. A reply covers one occurrence and Google leaves the rest of the series
 needing one, which the pending rule above absorbs: the series stays out of the pending set once any
 occurrence has been answered.
 

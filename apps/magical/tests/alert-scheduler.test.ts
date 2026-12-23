@@ -33,7 +33,9 @@ function makeScheduler(opts: Partial<ConstructorParameters<typeof AlertScheduler
   const fired: ScheduledAlert[] = [];
   const scheduler = new AlertScheduler({
     leadMinutes: 5,
-    onFire: (a) => fired.push(a),
+    onFire: (a) => {
+      fired.push(a);
+    },
     now: () => Date.now(),
     ...opts,
   });
@@ -557,6 +559,14 @@ describe('withdrawing a delivered banner', () => {
     expect(withdrawn).toEqual([key]);
   });
 
+  it('does not record a banner the handler suppressed', () => {
+    const { scheduler, delivered } = trackingScheduler({ onFire: () => false });
+    scheduler.schedule('src', [event()]);
+    vi.advanceTimersByTime(5 * 60_000);
+
+    expect(scheduler.deliveredAlerts()).toEqual([]);
+    expect(delivered).toEqual([]);
+  });
   it('takes the banner back when the meeting is deleted', () => {
     const { scheduler, withdrawn } = trackingScheduler();
     const key = deliver(scheduler);
