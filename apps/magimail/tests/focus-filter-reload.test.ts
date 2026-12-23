@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 /**
@@ -44,9 +45,9 @@ describe('reloadFocusFilter', () => {
     const seen: unknown[] = [];
     onFocusFilterChanged((filter) => seen.push(filter));
 
-    reloadFocusFilter(['acc_work']);
-    reloadFocusFilter(['acc_work']);
-    reloadFocusFilter(['acc_work']);
+    reloadFocusFilter(['acc_work' as AccountId]);
+    reloadFocusFilter(['acc_work' as AccountId]);
+    reloadFocusFilter(['acc_work' as AccountId]);
 
     expect(seen).toHaveLength(1);
   });
@@ -56,9 +57,9 @@ describe('reloadFocusFilter', () => {
     const seen: unknown[] = [];
     onFocusFilterChanged((filter) => seen.push(filter));
 
-    reloadFocusFilter(['acc_work']);
+    reloadFocusFilter(['acc_work' as AccountId]);
     writeFilter({ activeAccountIds: ['acc_work'], disableExcludedAccounts: true });
-    reloadFocusFilter(['acc_work']);
+    reloadFocusFilter(['acc_work' as AccountId]);
 
     expect(seen).toHaveLength(2);
   });
@@ -68,11 +69,11 @@ describe('reloadFocusFilter', () => {
     const seen: unknown[] = [];
     onFocusFilterChanged((filter) => seen.push(filter));
 
-    reloadFocusFilter(['acc_work']);
+    reloadFocusFilter(['acc_work' as AccountId]);
     fileExists.mockReturnValue(false);
-    reloadFocusFilter(['acc_work']);
+    reloadFocusFilter(['acc_work' as AccountId]);
     writeFilter({ activeAccountIds: ['acc_work'], disableExcludedAccounts: false });
-    reloadFocusFilter(['acc_work']);
+    reloadFocusFilter(['acc_work' as AccountId]);
 
     expect(seen).toHaveLength(3);
     expect(seen[1]).toBeNull();
@@ -83,8 +84,8 @@ describe('reloadFocusFilter', () => {
     const seen: unknown[] = [];
     onFocusFilterChanged((filter) => seen.push(filter));
 
-    reloadFocusFilter(['acc_work']);
-    reloadFocusFilter(['acc_work']);
+    reloadFocusFilter(['acc_work' as AccountId]);
+    reloadFocusFilter(['acc_work' as AccountId]);
 
     expect(seen).toHaveLength(0);
   });

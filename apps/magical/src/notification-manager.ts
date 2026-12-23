@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
 import { postNotification } from '@magic-apps/core/notifications';
 import { uiString } from './strings.js';
@@ -20,7 +21,7 @@ export type AlertActionKind = 'open' | 'join' | 'snooze' | `rsvp:${'yes' | 'mayb
 
 export interface AlertAction {
   key: string;
-  accountId: string;
+  accountId: AccountId;
   eventId: string;
   /** `magical://` link to the event, for `open`. */
   deepLink: string;
@@ -131,7 +132,11 @@ export function conferenceLabel(url: string): string {
  * `staleForMs` is how long the source has gone without a successful read, and is passed
  * only when that is long enough to matter; see `buildAlertContent`.
  */
-export function dispatchAlert(alert: ScheduledAlert, accountId: string, staleForMs?: number): void {
+export function dispatchAlert(
+  alert: ScheduledAlert,
+  accountId: AccountId,
+  staleForMs?: number,
+): void {
   if (silencedByFocus(alert.event.calendarIds, accountId)) {
     log.info(`Banner suppressed for ${alert.key}; its calendar is silenced by a Focus`);
     return;
@@ -167,7 +172,7 @@ export function dispatchAlert(alert: ScheduledAlert, accountId: string, staleFor
 
 interface AlertBanner {
   key: string;
-  accountId: string;
+  accountId: AccountId;
   eventId: string;
   deepLink: string;
   conferenceUrl?: string;
@@ -203,7 +208,7 @@ function reportAction(banner: AlertBanner, action: AlertActionKind): void {
   });
 }
 
-function silencedByFocus(calendarIds: string[], accountId: string): boolean {
+function silencedByFocus(calendarIds: string[], accountId: AccountId): boolean {
   return (
     calendarIds.length > 0 &&
     calendarIds.every((calendarId) => isCalendarSilencedByFocus(calendarId, accountId))
@@ -254,7 +259,7 @@ export function formatInviteLine(start: Date, isAllDay: boolean, now = new Date(
  */
 export function dispatchInvite(invite: {
   key: string;
-  accountId: string;
+  accountId: AccountId;
   calendarIds: string[];
   eventId: string;
   summary: string;
@@ -296,7 +301,7 @@ export function dispatchInvite(invite: {
  */
 export function dispatchNotice(notice: {
   key: string;
-  accountId: string;
+  accountId: AccountId;
   title: string;
   subtitle?: string;
   body?: string;

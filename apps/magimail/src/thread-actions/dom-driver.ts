@@ -1,5 +1,5 @@
 import type { WebContentsView } from 'electron';
-import { DOM_DRIVE_PREAMBLE, type DomClickResult } from '@magic-apps/core';
+import { DOM_DRIVE_PREAMBLE, type DomClickResult, type AccountId } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
 import { DOM_ACTION_MAP } from '../dom-labels.js';
 import { isThreadUrl } from '../thread-url.js';
@@ -14,11 +14,11 @@ export interface DomThreadActionHost {
    * back to sleep. Undefined when the account is unknown or Gmail never became ready.
    */
   wake: (
-    accountId: string,
+    accountId: AccountId,
     options?: { initialUrl?: string },
   ) => Promise<{ view: WebContentsView; release: () => void } | undefined>;
   /** A press the view refused, to retry once the editor is free. */
-  onActionHeld?: (accountId: string, threadId: string, action: TriageAction) => void;
+  onActionHeld?: (accountId: AccountId, threadId: string, action: TriageAction) => void;
 }
 
 export class DomThreadActionDriver implements ThreadActionDriver {
@@ -32,7 +32,7 @@ export class DomThreadActionDriver implements ThreadActionDriver {
    */
   public async perform(
     _view: WebContentsView | undefined,
-    accountId: string,
+    accountId: AccountId,
     threadId: string,
     action: TriageAction,
   ): Promise<boolean> {
@@ -51,7 +51,7 @@ export class DomThreadActionDriver implements ThreadActionDriver {
 
   private async performInView(
     view: WebContentsView,
-    accountId: string,
+    accountId: AccountId,
     threadId: string,
     action: TriageAction,
   ): Promise<boolean> {

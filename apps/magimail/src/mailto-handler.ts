@@ -1,4 +1,5 @@
 import { BaseWindow } from 'electron';
+import type { AccountId } from '@magic-apps/core';
 import { parseMailtoUri } from './mailto.js';
 import { type AccountsManager } from './accounts-manager.js';
 import { chooseComposeAccount } from './account-picker.js';
@@ -11,7 +12,7 @@ export async function pickAccount(
   accountsManager: AccountsManager,
   mainWindow: BaseWindow | null | undefined,
   detail?: string,
-): Promise<string | null> {
+): Promise<AccountId | null> {
   const account = await chooseComposeAccount(accountsManager, {
     parentWindow: mainWindow,
     detail,

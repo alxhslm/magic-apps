@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createLogger, redactText } from '@magic-apps/core/logger';
@@ -45,7 +46,7 @@ export interface WidgetCache {
    * A day belongs to no account, but `magical://date` needs one, so the grid
    * uses whichever account the app is showing.
    */
-  activeAccountId?: string;
+  activeAccountId?: AccountId;
   /** Whether a macOS Focus filter is active in Magical. */
   isFocusActive?: boolean;
   /**
@@ -75,7 +76,7 @@ export interface WidgetCacheDot extends CalendarRef {
 export interface WidgetCacheEvent {
   id: string;
   /** Which account holds the event, since a calendar id alone does not name a calendar. */
-  accountId: string;
+  accountId: AccountId;
   /** Every calendar of the account's that holds it, canonicalised as the popover has it. */
   calendarIds: string[];
   title: string;
@@ -195,7 +196,7 @@ export interface WidgetCacheInput {
   accounts: SerializedTrayAccount[];
   /** The popover's filter, which an unconfigured widget follows. */
   hiddenCalendars: CalendarRef[];
-  activeAccountId?: string;
+  activeAccountId?: AccountId;
   isFocusActive?: boolean;
   silencedCalendars?: CalendarRef[];
   now?: number;

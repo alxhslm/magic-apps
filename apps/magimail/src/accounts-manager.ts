@@ -32,6 +32,7 @@ import {
   type OpenExternalUrlOptions,
   googleGmailConversationLink,
   magimailThreadLink,
+  type AccountId,
 } from '@magic-apps/core';
 import { openExternalUrl } from './links.js';
 import { GMAIL_LOGIN_URL, type DomUnreadReport, type NotificationCategory } from './constants.js';
@@ -225,7 +226,7 @@ export function asThreadAction(
  * moving at all.
  */
 interface QueuedMailAction {
-  accountId: string;
+  accountId: AccountId;
   messageId: string;
   action: Exclude<ThreadAction, 'open'>;
   queuedAt: number;
@@ -269,13 +270,13 @@ export interface AccountsSettingsStore {
 
 export class AccountsManager {
   private accounts: AccountConfig[];
-  private activeAccountId: string;
+  private activeAccountId: AccountId | undefined;
   /** The account a cold-launch link named, resolved in `initialize()`. */
-  private requestedInitialAccountId?: string;
+  private requestedInitialAccountId?: AccountId;
   /** Thread URL a cold-launch `open` link targets before the first view builds. */
   private requestedInitialThread?: { threadId: string; url: string };
-  private pendingInitialUrl?: { accountId: string; url: string };
-  private pendingInitialThread?: { accountId: string; threadId: string };
+  private pendingInitialUrl?: { accountId: AccountId; url: string };
+  private pendingInitialThread?: { accountId: AccountId; threadId: string };
   /**
    * The account a thread open is keeping on screen until its route lands.
    *
@@ -283,9 +284,9 @@ export class AccountsManager {
    * hash assignment to Gmail's own navigation. The hold defers other switches
    * instead of letting one land mid-route.
    */
-  private routeHoldAccountId: string | null = null;
+  private routeHoldAccountId: AccountId | null = null;
   /** The last switch asked for while a route held another account active. */
-  private deferredSwitchAccountId: string | null = null;
+  private deferredSwitchAccountId: AccountId | null = null;
   /** Opens run one at a time, so a second cannot take the first one's hold. */
   private openThreadQueue: Promise<void> = Promise.resolve();
   /** Active `observeThreadRenderTiming` cleanup per view, so rapid opens don't stack listeners. */
@@ -305,11 +306,14 @@ export class AccountsManager {
   /** The shared chrome around each account view. */
   private readonly chrome: AccountChrome<AccountConfig>;
   public onAccountsChanged?: () => void;
-  public onGmailSignIn?: (accountId: string) => void;
+  public onGmailSignIn?: (accountId: AccountId) => void;
   public onUnreadChanged?: (accounts: AccountConfig[], totalUnread: number) => void;
-  public onMissingCategoriesChanged?: (accountId: string, missing: NotificationCategory[]) => void;
-  public onAbsentCategoriesChanged?: (accountId: string, absent: NotificationCategory[]) => void;
-  public onAccountSwitched?: (accountId: string) => void;
+  public onMissingCategoriesChanged?: (
+    accountId: AccountId,
+    missing: NotificationCategory[],
+  ) => void;
+  public onAbsentCategoriesChanged?: (accountId: AccountId, absent: NotificationCategory[]) => void;
+  public onAccountSwitched?: (accountId: AccountId) => void;
   private categoryBannerView: WebContentsView | null = null;
   private isCategoryBannerVisible = false;
   private bannerShowTimer: ReturnType<typeof setTimeout> | null = null;
@@ -319,7 +323,7 @@ export class AccountsManager {
   private offlineCacheAvailableByAccount: Map<string, boolean> = new Map();
   private currentBannerType: 'categories' | 'offlineMail' = 'offlineMail';
   private domReports: Map<string, DomUnreadReport> = new Map();
-  private mailboxSources: Map<string, MailboxSource> = new Map();
+  private mailboxSources: Map<AccountId, MailboxSource> = new Map();
   public onPollResult?: (event: MailboxPollEvent) => void;
   /**
    * The latest count seen for each category, from the sidebar or the feed,
@@ -367,7 +371,7 @@ export class AccountsManager {
     this.preloadPath = preloadPath;
     this.settingsStore = settingsStore;
     this.accounts = accounts;
-    this.activeAccountId = accounts[0]?.id ?? '';
+    this.activeAccountId = accounts[0]?.id;
     this.themeManager = themeManager;
     this.threadActionDriver = threadActionDriver;
 
@@ -507,11 +511,11 @@ export class AccountsManager {
     this.onUnreadChanged?.(focused, total);
   }
 
-  public getMailboxSource(accountId: string): MailboxSource | undefined {
+  public getMailboxSource(accountId: AccountId): MailboxSource | undefined {
     return this.mailboxSources.get(accountId);
   }
 
-  public getMailboxSources(): Map<string, MailboxSource> {
+  public getMailboxSources(): Map<AccountId, MailboxSource> {
     return this.mailboxSources;
   }
 
@@ -580,7 +584,7 @@ export class AccountsManager {
    * Called as the poller is constructed, before it has fetched anything, so the
    * dock badge starts from the number on disk instead of from zero.
    */
-  public seedArrivalCount(accountId: string, count: number): void {
+  public seedArrivalCount(accountId: AccountId, count: number): void {
     this.arrivalsByAccount.set(accountId, count);
     const focused = this.getFocusedAccounts();
     updateDockBadge(calculateAggregateBadge(focused), this.getFocusedArrivals());
@@ -605,13 +609,13 @@ export class AccountsManager {
   }
 
   /** Whether the active Focus Filter excludes this account. */
-  public isExcludedByFocus(accountId: string): boolean {
+  public isExcludedByFocus(accountId: AccountId): boolean {
     if (!this.focusFilter || this.focusFilter.activeAccountIds.length === 0) return false;
     return !this.focusFilter.activeAccountIds.includes(accountId);
   }
 
   /** Whether this account is excluded *and* the filter disables rather than de-emphasises. */
-  public isDisabledByFocus(accountId: string): boolean {
+  public isDisabledByFocus(accountId: AccountId): boolean {
     if (!this.focusFilter?.disableExcludedAccounts) return false;
     return this.isExcludedByFocus(accountId);
   }
@@ -633,7 +637,8 @@ export class AccountsManager {
     // Only a *disabled* account forces a move. Being merely de-emphasised must
     // never yank the window out from under someone mid-read, which is what
     // switching on any exclusion used to do.
-    if (this.isDisabledByFocus(this.activeAccountId)) {
+    const activeAccountId = this.activeAccountId;
+    if (activeAccountId && this.isDisabledByFocus(activeAccountId)) {
       const reachable = this.accounts.filter((a) => !this.isDisabledByFocus(a.id));
       if (reachable.length > 0) this.switchAccount(reachable[0].id);
     }
@@ -646,7 +651,7 @@ export class AccountsManager {
     this.onAccountsChanged?.();
   }
 
-  public getActiveAccountId(): string {
+  public getActiveAccountId(): AccountId | undefined {
     return this.activeAccountId;
   }
 
@@ -655,10 +660,11 @@ export class AccountsManager {
   }
 
   public getActiveWebContentsView(): WebContentsView | undefined {
-    return this.pool.view(this.activeAccountId);
+    const accountId = this.activeAccountId;
+    return accountId ? this.pool.view(accountId) : undefined;
   }
 
-  public getWebContentsViewForAccount(accountId: string): WebContentsView | undefined {
+  public getWebContentsViewForAccount(accountId: AccountId): WebContentsView | undefined {
     return this.pool.view(accountId);
   }
 
@@ -674,7 +680,7 @@ export class AccountsManager {
    * active account.
    */
   public setInitialAccountId(
-    accountId: string | undefined,
+    accountId: AccountId | undefined,
     initialThread?: { threadId: string; url: string },
   ): void {
     this.requestedInitialAccountId = accountId;
@@ -733,6 +739,7 @@ export class AccountsManager {
     this.requestedInitialThread = undefined;
     if (
       initialThread &&
+      this.activeAccountId &&
       (initial.source === 'launch link' || (!requestedAccountId && this.accounts.length === 1))
     ) {
       this.pendingInitialUrl = { accountId: this.activeAccountId, url: initialThread.url };
@@ -741,7 +748,7 @@ export class AccountsManager {
         threadId: initialThread.threadId,
       };
     }
-    this.switchAccount(this.activeAccountId);
+    if (this.activeAccountId) this.switchAccount(this.activeAccountId);
 
     // No drag WebContentsView: the NSToolbar attached above sits over the
     // titlebar strip in the native view hierarchy and receives those mouse
@@ -767,9 +774,10 @@ export class AccountsManager {
       // caller's own switchAccount has already run, so this only has to cover
       // the case where nobody asked for anything.
       queueMicrotask(() => {
-        if (!this.pool.isWindowVisible()) return;
-        if (this.isAccountLoaded(this.activeAccountId)) return;
-        this.switchAccount(this.activeAccountId);
+        const activeAccountId = this.activeAccountId;
+        if (!this.pool.isWindowVisible() || !activeAccountId) return;
+        if (this.isAccountLoaded(activeAccountId)) return;
+        this.switchAccount(activeAccountId);
       });
     });
 
@@ -1140,11 +1148,11 @@ export class AccountsManager {
   }
 
   /** Whether an account currently has a live renderer. */
-  public isAccountLoaded(accountId: string): boolean {
+  public isAccountLoaded(accountId: AccountId): boolean {
     return this.pool.isAccountLoaded(accountId);
   }
 
-  public switchAccount(accountId: string): void {
+  public switchAccount(accountId: AccountId): void {
     const targetAccount = findAccountByIdOrEmail(this.accounts, accountId);
     if (!targetAccount) return;
     const resolvedAccountId = targetAccount.id;
@@ -1213,7 +1221,7 @@ export class AccountsManager {
    * tray's search field is the one caller; sequencing the two itself would leave a
    * search on a suspended account reading an active view that is not there.
    */
-  public openInAccount(accountId: string | undefined, url: string): void {
+  public openInAccount(accountId: AccountId | undefined, url: string): void {
     this.pendingInitialThread = undefined;
     this.pendingInitialUrl = undefined;
     if (url.includes('extsrc=cal') || url.includes('plid=')) {
@@ -1226,6 +1234,7 @@ export class AccountsManager {
       return;
     }
     const target = targetAccount ? targetAccount.id : this.activeAccountId;
+    if (!target) return;
     this.switchAccount(target);
 
     const view = this.pool.view(target);
@@ -1253,14 +1262,14 @@ export class AccountsManager {
     this.isWindowFocused = focused;
   }
 
-  public getMissingCategoriesForAccount(accountId: string): NotificationCategory[] {
+  public getMissingCategoriesForAccount(accountId: AccountId): NotificationCategory[] {
     return this.missingCategoriesByAccount.get(accountId) || [];
   }
 
   /**
    * Presses Gmail's toolbar refresh control in any open WebContentsView.
    */
-  public async pressGmailRefreshControl(accountId?: string): Promise<void> {
+  public async pressGmailRefreshControl(accountId?: AccountId): Promise<void> {
     if (accountId) {
       const view = this.getWebContentsViewForAccount(accountId);
       await pressRefreshControl(view?.webContents);
@@ -1272,7 +1281,7 @@ export class AccountsManager {
     }
   }
 
-  public getEffectiveUnreadForAccount(accountId: string): number {
+  public getEffectiveUnreadForAccount(accountId: AccountId): number {
     const source = this.mailboxSources.get(accountId);
     if (source) {
       const counts = source.getUnreadCounts();
@@ -1289,7 +1298,7 @@ export class AccountsManager {
    * the other three were last known to be.
    */
   private recordCategoryCounts(
-    accountId: string,
+    accountId: AccountId,
     counts: Map<NotificationCategory, number>,
     isFromCache = false,
   ): void {
@@ -1325,7 +1334,7 @@ export class AccountsManager {
    * and in the inbox (^i) and not trashed (^k).
    */
   public handleCacheCategoryCounts(
-    accountId: string,
+    accountId: AccountId,
     categoryCounts: Map<NotificationCategory, number>,
   ): void {
     this.recordCategoryCounts(accountId, categoryCounts, true);
@@ -1368,7 +1377,7 @@ export class AccountsManager {
     this.onUnreadChanged?.(focused, total);
   }
 
-  public handleDomUnreadUpdate(accountId: string, report: DomUnreadReport): void {
+  public handleDomUnreadUpdate(accountId: AccountId, report: DomUnreadReport): void {
     this.domReports.set(accountId, report);
 
     const absent = this.getAbsentCategoriesForAccount(accountId);
@@ -1381,7 +1390,7 @@ export class AccountsManager {
    * or absent from the local cache.
    * These categories require Atom feed sub-polling to ensure accurate unread totals.
    */
-  public getAbsentCategoriesForAccount(accountId: string): NotificationCategory[] {
+  public getAbsentCategoriesForAccount(accountId: AccountId): NotificationCategory[] {
     const settings = this.settingsStore.loadSettings();
     const notifSettings = settings.notifications || {};
     const domReport = this.domReports.get(accountId);
@@ -1402,7 +1411,7 @@ export class AccountsManager {
     return absent;
   }
 
-  public handleOfflineCacheStatus(accountId: string, hasCache: boolean): void {
+  public handleOfflineCacheStatus(accountId: AccountId, hasCache: boolean): void {
     const prev = this.offlineCacheAvailableByAccount.get(accountId);
     if (prev === hasCache) return;
     this.offlineCacheAvailableByAccount.set(accountId, hasCache);
@@ -1420,15 +1429,15 @@ export class AccountsManager {
     }
   }
 
-  public isOfflineCacheAvailable(accountId: string): boolean | undefined {
+  public isOfflineCacheAvailable(accountId: AccountId): boolean | undefined {
     return this.offlineCacheAvailableByAccount.get(accountId);
   }
 
-  public isCategoryBannerDismissed(accountId: string): boolean {
+  public isCategoryBannerDismissed(accountId: AccountId): boolean {
     return this.dismissedBannersThisSession.has(accountId);
   }
 
-  public dismissCategoryBanner(accountId: string): void {
+  public dismissCategoryBanner(accountId: AccountId): void {
     this.dismissedBannersThisSession.add(accountId);
     this.hideCategoryBanner();
   }
@@ -1445,9 +1454,15 @@ export class AccountsManager {
   }
 
   public syncCategoryBannerForActiveAccount(immediate = false): void {
-    const hasCache = this.offlineCacheAvailableByAccount.get(this.activeAccountId);
-    const missing = this.missingCategoriesByAccount.get(this.activeAccountId) || [];
-    const isDismissed = this.isCategoryBannerDismissed(this.activeAccountId);
+    const activeAccountId = this.activeAccountId;
+    if (!activeAccountId) {
+      this.clearBannerTimer();
+      this.hideCategoryBanner();
+      return;
+    }
+    const hasCache = this.offlineCacheAvailableByAccount.get(activeAccountId);
+    const missing = this.missingCategoriesByAccount.get(activeAccountId) || [];
+    const isDismissed = this.isCategoryBannerDismissed(activeAccountId);
 
     const shouldShowOffline = hasCache === false && !isDismissed;
     const shouldShowCategories = missing.length > 0 && !isDismissed;
@@ -1460,18 +1475,18 @@ export class AccountsManager {
 
     if (this.isCategoryBannerVisible) {
       if (shouldShowOffline) {
-        this.showOfflineBanner(this.activeAccountId);
+        this.showOfflineBanner(activeAccountId);
       } else {
-        this.showCategoryBanner(this.activeAccountId, missing);
+        this.showCategoryBanner(activeAccountId, missing);
       }
       return;
     }
 
     if (immediate || this.bannerSettleDelayMs <= 0) {
       if (shouldShowOffline) {
-        this.showOfflineBanner(this.activeAccountId);
+        this.showOfflineBanner(activeAccountId);
       } else {
-        this.showCategoryBanner(this.activeAccountId, missing);
+        this.showCategoryBanner(activeAccountId, missing);
       }
       return;
     }
@@ -1480,7 +1495,7 @@ export class AccountsManager {
       return;
     }
 
-    const targetAccountId = this.activeAccountId;
+    const targetAccountId = activeAccountId;
     this.bannerShowTimer = setTimeout(() => {
       this.bannerShowTimer = null;
       if (targetAccountId !== this.activeAccountId) return;
@@ -1535,7 +1550,7 @@ export class AccountsManager {
     this.updateLayout();
   }
 
-  private showCategoryBanner(accountId: string, missing: NotificationCategory[]): void {
+  private showCategoryBanner(accountId: AccountId, missing: NotificationCategory[]): void {
     this.currentBannerType = 'categories';
     const banner = this.getOrCreateCategoryBannerView();
     const titles = missing.map((c) => c.charAt(0).toUpperCase() + c.slice(1));
@@ -1580,7 +1595,8 @@ export class AccountsManager {
   }
 
   private openGmailOfflineSettings(): void {
-    const activeView = this.pool.view(this.activeAccountId);
+    const accountId = this.activeAccountId;
+    const activeView = accountId ? this.pool.view(accountId) : undefined;
     if (!viewIsAlive(activeView)) return;
     const currentUrl = activeView.webContents.getURL();
     if (currentUrl && currentUrl.includes('mail.google.com')) {
@@ -1602,7 +1618,8 @@ export class AccountsManager {
   }
 
   private openGmailLabelSettings(): void {
-    const activeView = this.pool.view(this.activeAccountId);
+    const accountId = this.activeAccountId;
+    const activeView = accountId ? this.pool.view(accountId) : undefined;
     if (!viewIsAlive(activeView)) return;
     const currentUrl = activeView.webContents.getURL();
     if (currentUrl && currentUrl.includes('mail.google.com')) {
@@ -1634,7 +1651,8 @@ export class AccountsManager {
             this.openGmailLabelSettings();
           }
         } else if (url.includes('dismiss')) {
-          this.dismissCategoryBanner(this.activeAccountId);
+          const accountId = this.activeAccountId;
+          if (accountId) this.dismissCategoryBanner(accountId);
         }
       };
       this.categoryBannerView.webContents.on('will-navigate', (event, url) => {
@@ -1812,7 +1830,7 @@ export class AccountsManager {
    * preemptive change during the read-path grace.
    */
   public handlePollMetadata(
-    accountId: string,
+    accountId: AccountId,
     categoryCounts?: Map<NotificationCategory, number>,
     newArrivalCount?: number,
     arrivalsIncomplete?: boolean,
@@ -1836,7 +1854,7 @@ export class AccountsManager {
    * `handlePollMetadata` and lets the source's ledger own the number.
    */
   public handleExternalUnreadUpdate(
-    accountId: string,
+    accountId: AccountId,
     totalUnread: number,
     categoryCounts?: Map<NotificationCategory, number>,
     newArrivalCount?: number,
@@ -1886,7 +1904,7 @@ export class AccountsManager {
     };
   }
 
-  public setAccountAuthRequired(accountId: string, needsAuth: boolean): void {
+  public setAccountAuthRequired(accountId: AccountId, needsAuth: boolean): void {
     const acc = this.accounts.find((a) => a.id === accountId);
     if (!acc || Boolean(acc.needsAuth) === needsAuth) return;
 
@@ -1905,7 +1923,7 @@ export class AccountsManager {
   }
 
   /** Resolves the account that owns a given webContents id, if any. */
-  public getAccountIdForWebContentsId(webContentsId: number): string | undefined {
+  public getAccountIdForWebContentsId(webContentsId: number): AccountId | undefined {
     for (const [accountId, view] of this.pool.entries()) {
       if (viewIsAlive(view) && view.webContents.id === webContentsId) {
         return accountId;
@@ -1927,7 +1945,8 @@ export class AccountsManager {
       });
     }
 
-    const activeView = this.pool.view(this.activeAccountId);
+    const activeAccountId = this.activeAccountId;
+    const activeView = activeAccountId ? this.pool.view(activeAccountId) : undefined;
     if (activeView) {
       activeView.setBounds({
         x: 0,
@@ -1967,7 +1986,7 @@ export class AccountsManager {
    * Closes the dead WebContents, creates a fresh replacement view,
    * updates layout, and navigates it back to the route the user was on.
    */
-  public rebuildAccountView(accountId: string): WebContentsView | undefined {
+  public rebuildAccountView(accountId: AccountId): WebContentsView | undefined {
     log.info(`Rebuilding account view for ${accountId}`);
     const view = this.pool.rebuildView(accountId, {
       fallbackUrl: GMAIL_LOGIN_URL,
@@ -1993,6 +2012,7 @@ export class AccountsManager {
 
   private async reloadActiveAccountOnResume(): Promise<void> {
     const accountId = this.activeAccountId;
+    if (!accountId) return;
     // The reload replaces the resume URL, so there is nothing to wait on.
     const woken = await this.wakeAccountForAction(accountId, false);
     if (!woken) return;
@@ -2020,7 +2040,7 @@ export class AccountsManager {
    * Named by id rather than "active" because the Settings → Accounts button acts on
    * the account selected in its list, which is not necessarily the one on screen.
    */
-  public async resetSession(accountId: string): Promise<void> {
+  public async resetSession(accountId: AccountId): Promise<void> {
     const account = this.accounts.find((a) => a.id === accountId);
     if (!account) return;
     const { session } = await import('electron');
@@ -2041,6 +2061,7 @@ export class AccountsManager {
 
   private async focusSearchInActiveAccount(): Promise<void> {
     const accountId = this.activeAccountId;
+    if (!accountId) return;
     const woken = await this.wakeAccountForAction(accountId);
     if (!woken) return;
     const { view, release } = woken;
@@ -2069,7 +2090,7 @@ export class AccountsManager {
    * the active account: falling back would act in an account the caller never named. An
    * action that named no account at all still uses the active one.
    */
-  private resolveActionAccountId(targetAccountId?: string): string | undefined {
+  private resolveActionAccountId(targetAccountId?: AccountId): AccountId | undefined {
     if (!targetAccountId) return this.activeAccountId;
     const account = findAccountByIdOrEmail(this.accounts, targetAccountId);
     if (!account) {
@@ -2089,7 +2110,7 @@ export class AccountsManager {
       | 'reply'
       | 'replyAll'
       | 'forward',
-    targetAccountId?: string,
+    targetAccountId?: AccountId,
   ): Promise<boolean> {
     const accountId = this.resolveActionAccountId(targetAccountId);
     if (!accountId) return false;
@@ -2255,7 +2276,7 @@ export class AccountsManager {
 
   /** The renderer an action needs, waking a suspended account behind it. */
   private wakeAccountForAction(
-    accountId: string,
+    accountId: AccountId,
     waitForLoad = true,
     options?: { initialUrl?: string },
   ): Promise<{ view: WebContentsView; release: () => void } | undefined> {
@@ -2287,7 +2308,7 @@ export class AccountsManager {
    * window it built for the action actually served it.
    */
   public async performThreadAction(
-    accountId: string,
+    accountId: AccountId,
     messageId: string,
     action: ThreadAction,
   ): Promise<boolean> {
@@ -2335,7 +2356,7 @@ export class AccountsManager {
    * the route the view was on. A hash route leaves history behind it, so going back does
    * not reload the document or disturb an open draft.
    */
-  public async openThreadPopout(accountId: string, threadId: string): Promise<boolean> {
+  public async openThreadPopout(accountId: AccountId, threadId: string): Promise<boolean> {
     const targetAccount = findAccountByIdOrEmail(this.accounts, accountId);
     if (!targetAccount) return false;
     const resolvedAccountId = targetAccount.id;
@@ -2425,7 +2446,7 @@ export class AccountsManager {
    * hash-routing an already-loaded view so open composes stay intact.
    */
   private async openThread(
-    accountId: string,
+    accountId: AccountId,
     messageId: string,
     startedAt: number,
   ): Promise<boolean> {
@@ -2530,7 +2551,7 @@ export class AccountsManager {
    * background tab does; the waits in `packages/core/src/dom.ts` lean on a
    * MutationObserver and a 50 ms poll, which is the part that slows down.
    */
-  private sizeForBackgroundAction(view: WebContentsView, accountId: string): () => void {
+  private sizeForBackgroundAction(view: WebContentsView, accountId: AccountId): () => void {
     // The account on screen is normally already attached and sized, so there is
     // nothing to do. It is not attached while the window is hidden, though: the
     // active account is suspended then too, and a woken one needs the same
@@ -2669,7 +2690,7 @@ export class AccountsManager {
    */
   private observeThreadRenderTiming(
     view: WebContentsView,
-    accountId: string,
+    accountId: AccountId,
     startedAt: number,
   ): void {
     const wc = view.webContents;
@@ -2722,6 +2743,7 @@ export class AccountsManager {
 
   private async toggleReadStateInActiveAccount(): Promise<void> {
     const accountId = this.activeAccountId;
+    if (!accountId) return;
     const woken = await this.wakeAccountForAction(accountId);
     if (!woken) return;
     const { view, release } = woken;
@@ -2766,7 +2788,8 @@ export class AccountsManager {
     } else if (char === 'f') {
       this.triggerMailAction('forward');
     } else {
-      const activeView = this.pool.view(this.activeAccountId);
+      const accountId = this.activeAccountId;
+      const activeView = accountId ? this.pool.view(accountId) : undefined;
       if (viewIsAlive(activeView)) {
         activeView.webContents.sendInputEvent({ type: 'char', keyCode: char });
       }
@@ -2787,7 +2810,7 @@ export class AccountsManager {
    */
   public async triggerComposePopout(
     fieldsOrParams?: ComposeFields | string,
-    accountId?: string,
+    accountId?: AccountId,
   ): Promise<import('electron').BrowserWindow | null> {
     let fields: ComposeFields | undefined;
     if (typeof fieldsOrParams === 'string') {
@@ -2876,7 +2899,7 @@ export class AccountsManager {
     return account;
   }
 
-  public removeAccount(accountId: string): boolean {
+  public removeAccount(accountId: AccountId): boolean {
     if (this.accounts.length <= 1) return false;
     const index = this.accounts.findIndex((a) => a.id === accountId);
     if (index === -1) return false;
@@ -2947,7 +2970,7 @@ export class AccountsManager {
   }
 
   public updateAccountConfig(
-    accountId: string,
+    accountId: AccountId,
     updates: { name?: string; color?: string; browserProfile?: string },
   ): boolean {
     const account = this.accounts.find((a) => a.id === accountId);
@@ -2962,7 +2985,7 @@ export class AccountsManager {
     return true;
   }
 
-  public reorderAccounts(accountIds: string[]): void {
+  public reorderAccounts(accountIds: AccountId[]): void {
     const reordered = accountIds
       .map((id) => this.accounts.find((a) => a.id === id))
       .filter((a): a is AccountConfig => a !== undefined);
@@ -2999,7 +3022,7 @@ export class AccountsManager {
    * extraneous windows or altering navigation state.
    */
   public async resolveCalendarEventSource(
-    accountId: string | undefined,
+    accountId: AccountId | undefined,
     sourceUrl: string,
   ): Promise<boolean> {
     const targetAccountId = this.resolveActionAccountId(accountId);
@@ -3398,8 +3421,9 @@ export class AccountsManager {
     }
   }
 
-  public async getThreadSubject(accountId?: string): Promise<string> {
-    const view = this.pool.view(accountId || this.activeAccountId);
+  public async getThreadSubject(accountId?: AccountId): Promise<string> {
+    const target = accountId ?? this.activeAccountId;
+    const view = target ? this.pool.view(target) : undefined;
     if (!viewIsAlive(view)) return 'Email';
 
     try {
@@ -3442,7 +3466,7 @@ export class AccountsManager {
     });
   }
 
-  public async getAuthenticPrintUrl(accountId?: string): Promise<string | null> {
+  public async getAuthenticPrintUrl(accountId?: AccountId): Promise<string | null> {
     const targetAccountId = this.resolveActionAccountId(accountId);
     if (!targetAccountId) return null;
     const view = this.pool.view(targetAccountId);
@@ -3551,7 +3575,7 @@ export class AccountsManager {
 
   public async createPrintWindow(
     printUrl: string,
-    accountId?: string,
+    accountId?: AccountId,
   ): Promise<BrowserWindow | null> {
     const targetAccountId = this.resolveActionAccountId(accountId);
     if (!targetAccountId) return null;
@@ -3646,7 +3670,7 @@ export class AccountsManager {
     }
   }
 
-  public async printUrl(url: string, accountId?: string): Promise<boolean> {
+  public async printUrl(url: string, accountId?: AccountId): Promise<boolean> {
     const printWin = await this.createPrintWindow(url, accountId);
     if (printWin) {
       if (process.env.MAGIMAIL_E2E) {

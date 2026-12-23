@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { handleShareUrl } from '../src/share-handler.js';
 import * as fs from 'node:fs';
@@ -40,7 +41,13 @@ function stageSharedFile(name: string): string {
 function mockAccountsManager(composeWin: unknown = null) {
   return {
     getAccounts: () => [
-      { id: 'p', name: 'Personal', partition: 'persist:p', color: '#000', unreadCount: 0 },
+      {
+        id: 'p' as AccountId,
+        name: 'Personal',
+        partition: 'persist:p',
+        color: '#000',
+        unreadCount: 0,
+      },
     ],
     getActiveAccountId: () => 'p',
     switchAccount: vi.fn(),

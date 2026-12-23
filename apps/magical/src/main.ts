@@ -26,8 +26,10 @@ import {
   WEBSITE_URL,
   type WindowActionTarget,
   viewIsAlive,
+  parseAccountId,
   WindowRebuilder,
   findAccountByIdOrEmail,
+  type AccountId,
 } from '@magic-apps/core';
 import { closeNativeLog, localCacheKey, setSettingsEventHandler } from './native-addon.js';
 import { AccountsManager, calendarPreloadPath } from './accounts-manager.js';
@@ -194,6 +196,24 @@ installCrashHandlers({
   describeRenderer: (id) => accounts?.getAccountIdForWebContentsId(id),
 });
 const log = createLogger('Main');
+
+/** Parses an account id from a UI or link boundary and warns without including payload values. */
+function parseAccountOrLog(value: unknown, context: string): AccountId | undefined {
+  const accountId = parseAccountId(value);
+  if (!accountId) log.warn(`Ignoring ${context}: no valid account id`);
+  return accountId;
+}
+
+/** Reads the optional account parameter of an incoming link, warning only when it is present and invalid. */
+function linkAccountId(url: URL): AccountId | undefined {
+  const raw = url.searchParams.get('account');
+  if (raw === null) return undefined;
+  const accountId = parseAccountId(raw);
+  if (!accountId) {
+    log.warn(`Ignoring an invalid account parameter on a ${url.hostname || 'magical'} link`);
+  }
+  return accountId;
+}
 
 /**
  * Refuse to start a packaged pre-release bundle that has outlived its 90-day
@@ -710,7 +730,7 @@ const directActions = new SyncCalendarActionDriver({
  * Reveal and navigate raise it themselves. An answering or deleting link does not, because it runs
  * through the drivers a banner uses.
  */
-function ensureWindowForLink(accountId?: string): void {
+function ensureWindowForLink(accountId?: AccountId): void {
   openWindowForAction(windowActionTarget, accountId, { show: false });
 }
 
@@ -722,7 +742,7 @@ function openSettingsFromMenuBar(): void {
 }
 
 /** Brings the window up, on the account the menu bar named. */
-function openAppFromMenuBar(accountId?: string): void {
+function openAppFromMenuBar(accountId?: AccountId): void {
   void openWindowForAction(windowActionTarget, accountId);
 }
 
@@ -900,7 +920,8 @@ function handleSettingsEvent(method: string, params: Record<string, unknown>): v
     case 'account.resetSession': {
       // Settings → Accounts on the account selected in its list, which is not
       // necessarily the one on screen, so the id travels with the event.
-      void manager.resetSession(String(params.accountId));
+      const accountId = parseAccountOrLog(params.accountId, 'account.resetSession');
+      if (accountId) void manager.resetSession(accountId);
       break;
     }
 
@@ -908,26 +929,32 @@ function handleSettingsEvent(method: string, params: Record<string, unknown>): v
       manager.addAccount(params.name as string, params.color as string);
       break;
 
-    case 'account.remove':
+    case 'account.remove': {
       // No confirmation here: the settings window's own list is where removing
       // a row is the obvious, reversible-looking gesture, and it is the
       // surface the user went to in order to manage accounts.
-      manager.removeAccount(String(params.accountId));
+      const accountId = parseAccountOrLog(params.accountId, 'account.remove');
+      if (accountId) manager.removeAccount(accountId);
       break;
+    }
 
-    case 'account.update':
-      manager.updateAccount(String(params.accountId), {
-        name: params.name as string | undefined,
-        color: params.color as string | undefined,
-        browserProfile: params.browserProfile as string | undefined,
-      });
+    case 'account.update': {
+      const accountId = parseAccountOrLog(params.accountId, 'account.update');
+      if (accountId) {
+        manager.updateAccount(accountId, {
+          name: params.name as string | undefined,
+          color: params.color as string | undefined,
+          browserProfile: params.browserProfile as string | undefined,
+        });
+      }
       break;
+    }
 
     // Settings → Accounts, on a row whose session has expired. Switching to the account
     // builds its view and lands on Google's sign-in page, which is the only place the
     // user can actually fix it.
     case 'account.signIn': {
-      const accountId = params.accountId as string | undefined;
+      const accountId = parseAccountOrLog(params.accountId, 'account.signIn');
       if (!accountId) break;
       if (mainWindow) {
         if (mainWindow.isMinimized()) mainWindow.restore();
@@ -940,14 +967,20 @@ function handleSettingsEvent(method: string, params: Record<string, unknown>): v
       break;
     }
 
-    case 'account.reorder':
-      if (
-        Array.isArray(params.accountIds) &&
-        params.accountIds.every((id) => typeof id === 'string')
-      ) {
-        manager.reorderAccounts(params.accountIds as string[]);
+    case 'account.reorder': {
+      if (Array.isArray(params.accountIds)) {
+        const accountIds = params.accountIds
+          .map((id) => parseAccountId(id))
+          .filter((id): id is AccountId => id !== undefined);
+        const invalid = params.accountIds.length - accountIds.length;
+        if (invalid > 0) {
+          log.warn(`Dropping account.reorder: ${invalid} invalid account id(s)`);
+        } else {
+          manager.reorderAccounts(accountIds);
+        }
       }
       break;
+    }
   }
 }
 
@@ -1012,15 +1045,18 @@ export async function routeIncomingLink(url: string, parsed: URL): Promise<boole
 
   if (parsed.hostname === 'search') {
     const query = parsed.searchParams.get('q') || parsed.searchParams.get('query') || '';
-    const targetAccountId = parsed.searchParams.get('account') || undefined;
+    const targetAccountId = linkAccountId(parsed);
     handleSearch(query, targetAccountId);
     return true;
   }
 
   if (parsed.hostname === 'join') {
-    const accountId = parsed.searchParams.get('account') || '';
+    const accountId = linkAccountId(parsed);
     const eventId = parsed.searchParams.get('event') || '';
-    if (!eventId) return false;
+    if (!eventId || !accountId) {
+      log.warn('Dropping a magical://join link without an account or event');
+      return false;
+    }
     handleJoinEvent(accountId, eventId);
     return true;
   }
@@ -1033,29 +1069,23 @@ export async function routeIncomingLink(url: string, parsed: URL): Promise<boole
     if (popoutParam !== null && !parsePopout(popoutParam, true).recognised) {
       log.warn(`Ignoring unknown popout value on ${parsed.hostname}: ${popoutParam}`);
     }
-    void handleNewEvent(
-      parsed.searchParams.get('account') || undefined,
-      true,
-      templateUrl ?? undefined,
-      title,
-      popout,
-    );
+    void handleNewEvent(linkAccountId(parsed), true, templateUrl ?? undefined, title, popout);
     return true;
   }
 
   if (parsed.hostname === 'tasks') {
-    handleTasks(parsed.searchParams.get('account') || undefined);
+    handleTasks(linkAccountId(parsed));
     return true;
   }
 
   if (parsed.hostname === 'open') {
-    handleOpen(parsed.searchParams.get('account') || undefined);
+    handleOpen(linkAccountId(parsed));
     return true;
   }
 
   if (parsed.hostname === 'navigate') {
     const targetUrl = parsed.searchParams.get('url');
-    const targetAccountId = parsed.searchParams.get('account') || undefined;
+    const targetAccountId = linkAccountId(parsed);
     if (targetUrl && isAllowedCalendarNavigationUrl(targetUrl)) {
       handleNavigate(targetUrl, targetAccountId);
       return true;
@@ -1121,7 +1151,7 @@ export async function routeIncomingLink(url: string, parsed: URL): Promise<boole
  */
 function resolveTargetAccount(
   manager: AccountsManager,
-  targetAccountId?: string,
+  targetAccountId?: AccountId,
 ): CalendarAccount | undefined {
   if (!targetAccountId) return manager.getActiveAccount();
   const account = findAccountByIdOrEmail(manager.getAccounts(), targetAccountId);
@@ -1136,7 +1166,7 @@ function resolveTargetAccount(
  * the refusal behave as they do from the tray. The widget cannot reach this path itself,
  * which is why its Join is a link into the app rather than a raw meeting URL.
  */
-function handleJoinEvent(accountId: string, eventId: string): void {
+function handleJoinEvent(accountId: AccountId, eventId: string): void {
   const event = calendarService?.findEvent(accountId, eventId);
   const url = event?.conferenceUrl;
   if (!url) {
@@ -1147,7 +1177,7 @@ function handleJoinEvent(accountId: string, eventId: string): void {
 }
 
 async function handleNewEvent(
-  targetAccountId?: string,
+  targetAccountId?: AccountId,
   external = false,
   templateUrl?: string,
   eventTitle?: string,
@@ -1223,7 +1253,7 @@ function eventTemplateUrl(link: URL): string | null {
 }
 
 /** Opens the full-screen Tasks route for an account, which is a Calendar route. */
-function handleTasks(targetAccountId?: string): void {
+function handleTasks(targetAccountId?: AccountId): void {
   if (!accounts) createWindow();
   const manager = accounts;
   if (!manager) return;
@@ -1241,7 +1271,7 @@ function handleTasks(targetAccountId?: string): void {
 }
 
 /** Focuses the main window and optionally switches to the specified account. */
-function handleOpen(targetAccountId?: string): void {
+function handleOpen(targetAccountId?: AccountId): void {
   if (!accounts) createWindow();
   const manager = accounts;
   if (!manager) return;
@@ -1264,7 +1294,7 @@ function handleOpen(targetAccountId?: string): void {
 }
 
 /** Navigates the target account's view to an arbitrary Google Calendar or Tasks URL. */
-function handleNavigate(targetUrl: string, targetAccountId?: string): void {
+function handleNavigate(targetUrl: string, targetAccountId?: AccountId): void {
   if (!accounts) createWindow();
   const manager = accounts;
   if (!manager) return;
@@ -1290,7 +1320,7 @@ function handleNavigate(targetUrl: string, targetAccountId?: string): void {
  * account the user is already looking at; `addEventAccountPicker` names events, and
  * asking for a task there would put a dialog in the middle of an instant capture.
  */
-async function handleNewTask(targetAccountId?: string): Promise<void> {
+async function handleNewTask(targetAccountId?: AccountId): Promise<void> {
   // Same reason as `handleNewEvent`: the manager comes from the window.
   if (!accounts) createWindow();
   const manager = accounts;
@@ -1398,7 +1428,7 @@ async function handleSubscribeFeedMenu(): Promise<void> {
  * the active account the way File → New Event allows: the file arrives from Finder or
  * Mail, with no account on screen to have been the one meant.
  */
-async function handleIcsFile(filePath: string, targetAccountId?: string): Promise<void> {
+async function handleIcsFile(filePath: string, targetAccountId?: AccountId): Promise<void> {
   // A double-clicked file arrives with no window; the picker and the import need one.
   if (!accounts) createWindow();
   const manager = accounts;
@@ -1441,7 +1471,7 @@ async function handleIcsFile(filePath: string, targetAccountId?: string): Promis
   if (!account) return;
 
   const outcome = await manager.importIcsFile(account.id, filePath);
-  await reportImport(outcome, account.name, summary.title);
+  await reportImport(outcome, account.id, account.name, summary.title);
 }
 
 /**
@@ -1449,7 +1479,7 @@ async function handleIcsFile(filePath: string, targetAccountId?: string): Promis
  */
 async function handleWebcalSubscription(
   rawFeedUrl: string,
-  targetAccountId?: string,
+  targetAccountId?: AccountId,
 ): Promise<void> {
   if (!accounts) createWindow();
   const manager = accounts;
@@ -1507,7 +1537,7 @@ async function handleWebcalSubscription(
  */
 async function reportWebcalSubscription(
   outcome: WebcalSubscriptionOutcome,
-  accountId: string,
+  accountId: AccountId,
   accountName: string,
   feedHost: string,
 ): Promise<void> {
@@ -1553,6 +1583,7 @@ async function reportWebcalSubscription(
  */
 async function reportImport(
   outcome: IcsImportOutcome,
+  accountId: AccountId,
   accountName: string,
   title?: string,
 ): Promise<void> {
@@ -1566,7 +1597,7 @@ async function reportImport(
           });
     dispatchNotice({
       key: `magical.import.${Date.now()}`,
-      accountId: accounts?.getActiveAccountId() ?? '',
+      accountId,
       title: uiString('dialog.ics.imported.title'),
       subtitle: accountName,
       body: what,
@@ -1593,7 +1624,7 @@ async function reportImport(
   });
 }
 
-function handleSearch(query?: string, accountId?: string): void {
+function handleSearch(query?: string, accountId?: AccountId): void {
   if (!mainWindow) {
     createWindow();
   }
@@ -1636,11 +1667,13 @@ function handleToolbarAction(action: string, value: string): void {
   if (!manager) return;
 
   switch (action) {
-    case 'switchAccount':
-      manager.switchAccount(value);
+    case 'switchAccount': {
+      const accountId = parseAccountOrLog(value, 'toolbar switchAccount');
+      if (accountId) manager.switchAccount(accountId);
       pushToolbarAccounts();
       applyMenu();
       break;
+    }
 
     case 'navPrev':
       void manager.triggerCalendarAction('navPrev');
@@ -1734,7 +1767,7 @@ function reloadCalendar(): void {
 }
 
 function createWindow(
-  initialAccountId?: string,
+  initialAccountId?: AccountId,
   options: { show?: boolean; bounds?: Rectangle } = {},
 ): void {
   log.info('Creating main window');

@@ -15,9 +15,13 @@ let package = Package(
     products: [
         .library(name: "AppNative", targets: ["AppNative"]),
     ],
+    dependencies: [
+        .package(path: "../swift-rpc"),
+    ],
     targets: [
         .target(
             name: "AppNative",
+            dependencies: [.product(name: "AppRPC", package: "swift-rpc")],
             path: "Sources/AppNative"
         ),
         .testTarget(

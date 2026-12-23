@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   clearFocusFilterListeners,
@@ -14,7 +15,7 @@ import {
 import type { CalendarAccount } from '../src/accounts.js';
 
 const work: CalendarAccount = {
-  id: 'account_work',
+  id: 'account_work' as AccountId,
   name: 'Work',
   partition: 'persist:magical_work',
   color: '#3b82f6',
@@ -27,7 +28,7 @@ const work: CalendarAccount = {
 };
 
 const personal: CalendarAccount = {
-  id: 'account_personal',
+  id: 'account_personal' as AccountId,
   name: 'Personal',
   partition: 'persist:magical_personal',
   color: '#a855f7',
@@ -59,8 +60,10 @@ describe('an allow-list', () => {
   it('silences what a filter does not name', () => {
     setFocusFilter(everythingOn(work));
 
-    expect(isCalendarSilencedByFocus('me@work.com', 'account_work', work)).toBe(false);
-    expect(isCalendarSilencedByFocus('me@example.com', 'account_personal', personal)).toBe(true);
+    expect(isCalendarSilencedByFocus('me@work.com', 'account_work' as AccountId, work)).toBe(false);
+    expect(
+      isCalendarSilencedByFocus('me@example.com', 'account_personal' as AccountId, personal),
+    ).toBe(true);
   });
 
   it('treats naming nothing as no filter rather than as silencing everything', () => {
@@ -68,7 +71,9 @@ describe('an allow-list', () => {
 
     expect(isFocusFilterActive()).toBe(false);
     expect(getActiveFocusFilter()).toBeNull();
-    expect(isCalendarSilencedByFocus('me@example.com', 'account_personal', personal)).toBe(false);
+    expect(
+      isCalendarSilencedByFocus('me@example.com', 'account_personal' as AccountId, personal),
+    ).toBe(false);
   });
 
   it('tells two accounts apart when Google gives their calendars the same id', () => {
@@ -77,20 +82,28 @@ describe('an allow-list', () => {
     setFocusFilter(everythingOn(personal));
 
     expect(
-      isCalendarSilencedByFocus('birthdays@birthdays.google.com', 'account_personal', personal),
+      isCalendarSilencedByFocus(
+        'birthdays@birthdays.google.com',
+        'account_personal' as AccountId,
+        personal,
+      ),
     ).toBe(false);
-    expect(isCalendarSilencedByFocus('birthdays@birthdays.google.com', 'account_work', work)).toBe(
-      true,
-    );
+    expect(
+      isCalendarSilencedByFocus(
+        'birthdays@birthdays.google.com',
+        'account_work' as AccountId,
+        work,
+      ),
+    ).toBe(true);
   });
 
   it('keeps a calendar added to a wholly active account audible', () => {
     setFocusFilter(everythingOn(work));
 
     // Not in `work.calendars`, so it cannot be in a filter configured before it existed.
-    expect(isCalendarSilencedByFocus('new@group.calendar.google.com', 'account_work', work)).toBe(
-      false,
-    );
+    expect(
+      isCalendarSilencedByFocus('new@group.calendar.google.com', 'account_work' as AccountId, work),
+    ).toBe(false);
   });
 
   it('silences a calendar added to an account the user has partly filtered', () => {
@@ -100,15 +113,15 @@ describe('an allow-list', () => {
       preventAccess: false,
     });
 
-    expect(isCalendarSilencedByFocus('new@group.calendar.google.com', 'account_work', work)).toBe(
-      true,
-    );
-    expect(isCalendarSilencedByFocus('me@work.com', 'account_work', work)).toBe(false);
+    expect(
+      isCalendarSilencedByFocus('new@group.calendar.google.com', 'account_work' as AccountId, work),
+    ).toBe(true);
+    expect(isCalendarSilencedByFocus('me@work.com', 'account_work' as AccountId, work)).toBe(false);
   });
 
   it('leaves an account whose calendars were never discovered alone', () => {
     const undiscovered: CalendarAccount = {
-      id: 'account_new',
+      id: 'account_new' as AccountId,
       name: 'New',
       partition: 'persist:magical_new',
       color: '#22c55e',
@@ -119,9 +132,9 @@ describe('an allow-list', () => {
       preventAccess: false,
     });
 
-    expect(isCalendarSilencedByFocus('anything@example.com', 'account_new', undiscovered)).toBe(
-      false,
-    );
+    expect(
+      isCalendarSilencedByFocus('anything@example.com', 'account_new' as AccountId, undiscovered),
+    ).toBe(false);
   });
 
   it('reconciles the primary calendar with the names Google reports it under', () => {
@@ -132,18 +145,22 @@ describe('an allow-list', () => {
     });
 
     for (const id of ['primary', 'account_work', 'me@work.com']) {
-      expect(isCalendarSilencedByFocus(id, 'account_work', work)).toBe(false);
+      expect(isCalendarSilencedByFocus(id, 'account_work' as AccountId, work)).toBe(false);
     }
     // A secondary calendar's id is unique within its account and never expands.
-    expect(isCalendarSilencedByFocus('team@group.calendar.google.com', 'account_work', work)).toBe(
-      true,
-    );
+    expect(
+      isCalendarSilencedByFocus(
+        'team@group.calendar.google.com',
+        'account_work' as AccountId,
+        work,
+      ),
+    ).toBe(true);
   });
 
   it('silences an account it knows nothing about', () => {
     setFocusFilter(everythingOn(work));
 
-    expect(isCalendarSilencedByFocus('someone@work.com', 'account_other')).toBe(true);
+    expect(isCalendarSilencedByFocus('someone@work.com', 'account_other' as AccountId)).toBe(true);
   });
 });
 
@@ -156,7 +173,7 @@ describe('what the extension writes', () => {
           activeCalendars: ['account_work|me@work.com', 42],
           preventAccess: true,
         },
-        ['account_work'],
+        ['account_work' as AccountId],
       ),
     ).toEqual({
       activeAccounts: ['account_work'],
@@ -166,12 +183,14 @@ describe('what the extension writes', () => {
   });
 
   it('treats a missing file as no filter', () => {
-    expect(focusFilterFromFile(null, ['account_work'])).toBeNull();
+    expect(focusFilterFromFile(null, ['account_work' as AccountId])).toBeNull();
   });
 
   it('treats both lists empty as no filter rather than silence everywhere', () => {
     expect(
-      focusFilterFromFile({ activeAccounts: [], activeCalendars: [] }, ['account_work']),
+      focusFilterFromFile({ activeAccounts: [], activeCalendars: [] }, [
+        'account_work' as AccountId,
+      ]),
     ).toBeNull();
   });
 
@@ -183,7 +202,7 @@ describe('what the extension writes', () => {
           activeCalendars: ['account_work|me@work.com', 'account_gone|me@gone.com'],
           preventAccess: false,
         },
-        ['account_work'],
+        ['account_work' as AccountId],
       ),
     ).toEqual({
       activeAccounts: ['account_work'],
@@ -198,7 +217,7 @@ describe('what the extension writes', () => {
     expect(
       focusFilterFromFile(
         { activeAccounts: ['account_gone'], activeCalendars: ['account_gone|me@gone.com'] },
-        ['account_work'],
+        ['account_work' as AccountId],
       ),
     ).toBeNull();
   });
@@ -219,7 +238,7 @@ describe('what the extension writes', () => {
           activeAccounts: ['account_work'],
           activeCalendars: ['account_work|me@work.com'],
         },
-        ['account_work'],
+        ['account_work' as AccountId],
       ),
     );
     setFocusFilter(focusFilterFromFile({ activeAccounts: [], activeCalendars: [] }, []));
@@ -283,10 +302,10 @@ describe('what the switcher and the Accounts menu ask', () => {
 
 describe('getSilencedCalendars', () => {
   const workCalendars = [
-    { id: 'me@work.com', accountId: 'account_work' },
-    { id: 'team@group.calendar.google.com', accountId: 'account_work' },
+    { id: 'me@work.com', accountId: 'account_work' as AccountId },
+    { id: 'team@group.calendar.google.com', accountId: 'account_work' as AccountId },
   ];
-  const personalCalendars = [{ id: 'me@example.com', accountId: 'account_personal' }];
+  const personalCalendars = [{ id: 'me@example.com', accountId: 'account_personal' as AccountId }];
   const allCalendars = [...workCalendars, ...personalCalendars];
 
   it('returns nothing when no filter is active', () => {
@@ -314,7 +333,7 @@ describe('getSilencedCalendars', () => {
 
     // 'primary' is an alias for 'me@work.com' on account_work; it must not be silenced.
     const silenced = getSilencedCalendars(
-      [{ id: 'primary', accountId: 'account_work' }, ...workCalendars.slice(1)],
+      [{ id: 'primary', accountId: 'account_work' as AccountId }, ...workCalendars.slice(1)],
       [work],
     );
     // Only the secondary calendar is silenced; primary (= me@work.com) is not.

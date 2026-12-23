@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi } from 'vitest';
 import type { BaseWindow } from 'electron';
 
@@ -126,7 +127,7 @@ describe('dispatchProtocolUrl', () => {
 
   it('opens a popped-out thread in its own window without moving the account view', async () => {
     const mockAccountsManager = {
-      getAccounts: () => [{ id: 'work', partition: 'persist:work' }],
+      getAccounts: () => [{ id: 'work' as AccountId, partition: 'persist:work' }],
       getActiveAccountId: () => 'work',
       performThreadAction: vi.fn(),
       openThreadPopout: vi.fn().mockResolvedValue(true),
@@ -144,7 +145,7 @@ describe('dispatchProtocolUrl', () => {
 
   it('says which thread failed to open, rather than dropping the link in silence', async () => {
     const mockAccountsManager = {
-      getAccounts: () => [{ id: 'work', partition: 'persist:work' }],
+      getAccounts: () => [{ id: 'work' as AccountId, partition: 'persist:work' }],
       getActiveAccountId: () => 'work',
       performThreadAction: vi.fn().mockResolvedValue(false),
     };
@@ -170,7 +171,7 @@ describe('dispatchProtocolUrl', () => {
 
   it('drops a link naming a route this build does not serve, before raising anything', async () => {
     const mockAccountsManager = {
-      getAccounts: () => [{ id: 'work', partition: 'persist:work' }],
+      getAccounts: () => [{ id: 'work' as AccountId, partition: 'persist:work' }],
       getActiveAccountId: () => 'work',
       openInAccount: vi.fn(),
     };
@@ -193,7 +194,7 @@ describe('dispatchProtocolUrl', () => {
     vi.mocked(dialog.showMessageBox).mockClear();
     warnSpy.mockClear();
     const mockAccountsManager = {
-      getAccounts: () => [{ id: 'work', partition: 'persist:work' }],
+      getAccounts: () => [{ id: 'work' as AccountId, partition: 'persist:work' }],
       getActiveAccountId: () => 'work',
       performThreadAction: vi.fn().mockResolvedValue(false),
     };
@@ -232,7 +233,7 @@ describe('dispatchProtocolUrl', () => {
 
   it('drops a thread link that names no thread, before raising anything', async () => {
     const mockAccountsManager = {
-      getAccounts: () => [{ id: 'work', partition: 'persist:work' }],
+      getAccounts: () => [{ id: 'work' as AccountId, partition: 'persist:work' }],
       getActiveAccountId: () => 'work',
       performThreadAction: vi.fn(),
     };
@@ -256,7 +257,7 @@ describe('dispatchProtocolUrl', () => {
     const { dialog } = await import('electron');
     vi.mocked(dialog.showMessageBox).mockClear();
     const mockAccountsManager = {
-      getAccounts: () => [{ id: 'work', partition: 'persist:work' }],
+      getAccounts: () => [{ id: 'work' as AccountId, partition: 'persist:work' }],
       getAccountIdForWebContentsId: () => 'work',
       getMailboxSource: () => ({ triageThread: vi.fn().mockResolvedValue(false) }),
       getActiveAccountId: () => 'work',

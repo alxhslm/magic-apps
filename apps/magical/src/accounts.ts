@@ -1,7 +1,7 @@
 import { app } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-import { isDemoMode, newAccountId } from '@magic-apps/core';
+import { isDemoMode, newAccountId, parseAccountId, type AccountId } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
 import { appGroupContainerPath } from './native-widgets.js';
 import { canonicaliseCalendarId } from './calendars.js';
@@ -29,7 +29,7 @@ export interface CalendarMeta {
 }
 
 export interface CalendarAccount {
-  id: string;
+  id: AccountId;
   name: string;
   partition: string;
   /** Dot colour in the drawer and, later, the toolbar's account switcher. */
@@ -128,9 +128,8 @@ function normaliseAccount(account: CalendarAccount): CalendarAccount {
 function accountProblem(entry: unknown): string | null {
   if (!entry || typeof entry !== 'object') return 'not an object';
   const candidate = entry as Record<string, unknown>;
-  for (const field of ['id', 'partition'] as const) {
-    if (typeof candidate[field] !== 'string' || candidate[field] === '') return `no ${field}`;
-  }
+  if (!parseAccountId(candidate.id)) return 'no id';
+  if (typeof candidate.partition !== 'string' || candidate.partition === '') return 'no partition';
   return null;
 }
 
@@ -151,10 +150,13 @@ function readAccountsFile(file: string): CalendarAccount[] | null {
         return;
       }
       const account = entry as CalendarAccount;
+      const id = parseAccountId(account.id);
+      if (!id) return;
       accounts.push(
         normaliseAccount({
           ...account,
-          name: typeof account.name === 'string' && account.name ? account.name : account.id,
+          id,
+          name: typeof account.name === 'string' && account.name ? account.name : id,
           color: typeof account.color === 'string' && account.color ? account.color : '#039be5',
         }),
       );

@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi } from 'vitest';
 import { shell } from 'electron';
 import { buildAppMenu, type AppMenuOptions } from '../src/menu.js';
@@ -25,7 +26,7 @@ function defaultOptions(overrides: Partial<AppMenuOptions> = {}): AppMenuOptions
       { id: 'acc_1', name: 'Personal' },
       { id: 'acc_2', name: 'Work' },
     ],
-    activeAccountId: 'acc_1',
+    activeAccountId: 'acc_1' as AccountId,
     onSwitchAccount: vi.fn(),
     onOpenSettings: vi.fn(),
     onReload: vi.fn(),

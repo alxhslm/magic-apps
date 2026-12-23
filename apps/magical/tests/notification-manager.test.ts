@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   buildAlertContent,
@@ -124,7 +125,7 @@ describe('formatSyncAge', () => {
 
 describe('dispatchAlert', () => {
   it('posts the alert under its key, grouped by account', () => {
-    dispatchAlert(alert({}), 'work');
+    dispatchAlert(alert({}), 'work' as AccountId);
 
     expect(postNotification).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -137,7 +138,7 @@ describe('dispatchAlert', () => {
   });
 
   it('offers Join when the meeting has a conference URL', () => {
-    dispatchAlert(alert({ conferenceUrl: 'https://meet.google.com/abc' }), 'work');
+    dispatchAlert(alert({ conferenceUrl: 'https://meet.google.com/abc' }), 'work' as AccountId);
 
     expect(postNotification).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -152,7 +153,7 @@ describe('dispatchAlert', () => {
   it('drops the banner when the Focus silences every calendar', () => {
     vi.mocked(isCalendarSilencedByFocus).mockReturnValue(true);
 
-    dispatchAlert(alert({ calendarIds: ['work', 'personal'] }), 'work');
+    dispatchAlert(alert({ calendarIds: ['work', 'personal'] }), 'work' as AccountId);
 
     expect(postNotification).not.toHaveBeenCalled();
   });
@@ -160,7 +161,7 @@ describe('dispatchAlert', () => {
   it('reports a click and an action', () => {
     const onAction = vi.fn();
     setAlertActionHandler(onAction);
-    dispatchAlert(alert({}), 'work');
+    dispatchAlert(alert({}), 'work' as AccountId);
 
     const options = vi.mocked(postNotification).mock.calls[0][0];
     options.onClick?.();
@@ -181,7 +182,7 @@ describe('dispatchInvite', () => {
   it('offers Yes, Maybe and No', () => {
     dispatchInvite({
       key: 'invite_1',
-      accountId: 'work',
+      accountId: 'work' as AccountId,
       calendarIds: ['work'],
       eventId: 'evt',
       summary: 'Review',
@@ -205,7 +206,11 @@ describe('dispatchInvite', () => {
 
 describe('dispatchNotice', () => {
   it('posts a banner with no actions', () => {
-    dispatchNotice({ key: 'notice_1', accountId: 'work', title: 'Imported to Calendar' });
+    dispatchNotice({
+      key: 'notice_1',
+      accountId: 'work' as AccountId,
+      title: 'Imported to Calendar',
+    });
 
     expect(postNotification).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'notice_1', title: 'Imported to Calendar' }),

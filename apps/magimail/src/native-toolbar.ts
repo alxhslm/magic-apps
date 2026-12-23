@@ -1,5 +1,5 @@
 import { BaseWindow } from 'electron';
-import { type ToolbarAccount, TOOLBAR_HEIGHT } from '@magic-apps/core';
+import { type AccountId, type ToolbarAccount, TOOLBAR_HEIGHT } from '@magic-apps/core';
 import {
   type ActionHandler,
   loadAddon,
@@ -30,7 +30,7 @@ export function detachNativeToolbar(): void {
 
 export function updateNativeToolbarAccounts(
   accounts: ToolbarAccount[],
-  activeAccountId: string,
+  activeAccountId: AccountId | undefined,
 ): void {
   loadedAddon()?.updateAccounts(
     JSON.stringify({

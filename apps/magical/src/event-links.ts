@@ -1,9 +1,11 @@
 import {
   findAccountByIdOrEmail,
+  parseAccountId,
   googleCalendarEventLink,
   googleSchemeDeepLink,
   shortCalendarId,
   type DeepLinkFailureKeys,
+  type AccountId,
 } from '@magic-apps/core';
 import { allDayLocalDate } from './all-day.js';
 import type { NormalizedCalendarEvent } from './calendar-decoder.js';
@@ -90,7 +92,7 @@ export function createPopoutDefault(raw: string | null): boolean {
 }
 
 export interface EventLinkTarget {
-  accountId?: string;
+  accountId?: AccountId;
   action: EventLinkAction;
   /** Google's opaque event id, base64url of `<eventId> <calendarId>`. */
   eid?: string;
@@ -158,7 +160,7 @@ export function isWellFormedEid(eid: string): boolean {
 
 /** An account, and the calendars it owns, as an `eid` names them. */
 type EidAccount = {
-  id: string;
+  id: AccountId;
   email?: string;
   calendarIds?: string[];
   calendars?: { id: string }[];
@@ -207,7 +209,7 @@ function accountsHoldingCalendar<T extends EidAccount>(field: string, accounts: 
 export function accountForEid<T extends EidAccount>(
   eid: string,
   accounts: T[],
-  activeAccountId?: string,
+  activeAccountId?: AccountId,
   ctok?: string,
 ): T | undefined {
   const parts = decodeEid(eid);
@@ -331,7 +333,7 @@ export function shareableWebEventLink(eid: string): string {
  * midnight, not the UTC instant the wire sent: both readers name the day with local getters, so the
  * raw instant sends a bank holiday to the day before west of UTC.
  */
-export function buildEventLink(event: NormalizedCalendarEvent, accountId: string): string {
+export function buildEventLink(event: NormalizedCalendarEvent, accountId: AccountId): string {
   const start = event.isAllDay ? allDayLocalDate(event.startTime) : event.startTime;
   const at = encodeURIComponent(start.toISOString());
   const account = encodeURIComponent(accountId);
@@ -352,7 +354,7 @@ export function normalizeFeedUrl(rawUrl: string): string {
 
 export interface SubscriptionLinkTarget {
   feedUrl: string;
-  accountId?: string;
+  accountId?: AccountId;
 }
 
 function isHttpUrl(rawUrl: string): boolean {
@@ -362,6 +364,15 @@ function isHttpUrl(rawUrl: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** Parses an optional account query parameter, logging a present but invalid value. */
+function linkAccountId(url: URL, purpose: string): AccountId | undefined {
+  const raw = url.searchParams.get('account');
+  if (raw === null) return undefined;
+  const accountId = parseAccountId(raw);
+  if (!accountId) log.warn(`Ignoring an invalid account id on a ${purpose} link`);
+  return accountId;
 }
 
 /** Parses a feed subscription link (`webcal://`, `ical://`, or `magical://subscribe?url=...`). */
@@ -377,7 +388,7 @@ export function parseSubscriptionLink(rawUrl: string): SubscriptionLinkTarget | 
       if (kind === 'subscribe' || kind === 'webcal') {
         const rawFeedUrl = url.searchParams.get('url');
         if (!rawFeedUrl) return null;
-        const accountId = url.searchParams.get('account') || undefined;
+        const accountId = linkAccountId(url, 'feed subscription');
         const feedUrl = normalizeFeedUrl(rawFeedUrl);
         return isHttpUrl(feedUrl) ? { feedUrl, accountId } : null;
       }
@@ -390,7 +401,7 @@ export function parseSubscriptionLink(rawUrl: string): SubscriptionLinkTarget | 
 
 export interface ImportLinkTarget {
   filePath: string;
-  accountId?: string;
+  accountId?: AccountId;
 }
 
 /** Parses an .ics file import deep link (`magical://import?file=...`). */
@@ -402,7 +413,7 @@ export function parseImportLink(rawUrl: string): ImportLinkTarget | null {
     if (kind === 'import' || kind === 'ics') {
       const filePath = url.searchParams.get('file') || url.searchParams.get('path');
       if (!filePath) return null;
-      const accountId = url.searchParams.get('account') || undefined;
+      const accountId = linkAccountId(url, 'calendar import');
       return { filePath, accountId };
     }
     return null;
@@ -423,7 +434,7 @@ export function parseEventLink(rawUrl: string): EventLinkTarget | null {
 
   // `magical://event?...` parses with "event" as the host, not the pathname.
   const kind = url.hostname || url.pathname.replace(/^\/+/, '');
-  const accountId = url.searchParams.get('account') || undefined;
+  const accountId = linkAccountId(url, kind || 'calendar');
 
   // An unknown action is refused rather than treated as "open it": a link asking for something this
   // build cannot do should do nothing, not something else.
@@ -465,11 +476,11 @@ export function parseEventLink(rawUrl: string): EventLinkTarget | null {
  * The account a `magical://` launch link names, if any. Read before `AccountsManager` exists, so a
  * cold launch builds its first view for the account the link targets.
  */
-export function accountIdFromLink(rawUrl: string): string | undefined {
+export function accountIdFromLink(rawUrl: string): AccountId | undefined {
   try {
     const url = new URL(rawUrl);
     if (url.protocol !== `${MAGICAL_PROTOCOL}:`) return undefined;
-    return url.searchParams.get('account') || undefined;
+    return linkAccountId(url, 'calendar launch');
   } catch {
     return undefined;
   }

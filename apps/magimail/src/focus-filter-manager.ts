@@ -2,7 +2,13 @@ import * as path from 'node:path';
 
 import { app } from 'electron';
 
-import { isDemoMode, readFocusFilterFile, watchFocusFilterNotification } from '@magic-apps/core';
+import {
+  isDemoMode,
+  parseAccountId,
+  readFocusFilterFile,
+  watchFocusFilterNotification,
+  type AccountId,
+} from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
 
 import { focusNotificationSource } from './native-addon.js';
@@ -20,7 +26,7 @@ const log = createLogger('FocusFilter');
 const FOCUS_NOTIFICATION = 'com.alexhaslam.magimail.focusFilterChanged';
 
 export interface FocusFilterState {
-  activeAccountIds: string[];
+  activeAccountIds: AccountId[];
   /**
    * Whether excluded accounts are made unreachable as well as silenced.
    *
@@ -68,13 +74,21 @@ function focusFilterPaths(): (string | null)[] {
  */
 export function focusFilterFromFile(
   json: Record<string, unknown> | null,
-  liveAccountIds: readonly string[],
+  liveAccountIds: readonly AccountId[],
 ): FocusFilterState | null {
-  const named = Array.isArray(json?.activeAccountIds)
-    ? (json.activeAccountIds as unknown[]).filter((id): id is string => typeof id === 'string')
-    : [];
+  const raw = Array.isArray(json?.activeAccountIds) ? (json.activeAccountIds as unknown[]) : [];
+  const named: AccountId[] = [];
+  let invalid = 0;
+  for (const value of raw) {
+    const id = parseAccountId(value);
+    if (id) named.push(id);
+    else invalid += 1;
+  }
+  if (invalid > 0) {
+    log.warn(`Dropped ${invalid} filter account entry/entries with no valid account id`);
+  }
 
-  const live = new Set(liveAccountIds);
+  const live = new Set<AccountId>(liveAccountIds);
   const kept = live.size > 0 ? named.filter((id) => live.has(id)) : named;
   if (kept.length !== named.length) {
     log.info(`Dropped filter entries for ${named.length - kept.length} removed account(s)`);
@@ -103,7 +117,7 @@ function sameFilter(a: FocusFilterState | null, b: FocusFilterState | null): boo
  * arrives back here through `onAccountsChanged`; without this guard the two would call each other
  * until the stack ran out.
  */
-export function reloadFocusFilter(liveAccountIds: readonly string[]): void {
+export function reloadFocusFilter(liveAccountIds: readonly AccountId[]): void {
   const next = focusFilterFromFile(readFocusFilterFile(focusFilterPaths()), liveAccountIds);
   if (sameFilter(next, getActiveFocusFilter())) return;
   setFocusFilter(next);
@@ -119,7 +133,7 @@ export function reloadFocusFilter(liveAccountIds: readonly string[]): void {
  * Called once at launch. `getLiveAccountIds` is a callback because the account list is not
  * final when this runs and changes afterwards.
  */
-export function startFocusFilterWatcher(getLiveAccountIds: () => readonly string[]): void {
+export function startFocusFilterWatcher(getLiveAccountIds: () => readonly AccountId[]): void {
   const source = focusNotificationSource() ?? {};
   watchFocusFilterNotification(source, FOCUS_NOTIFICATION, () => {
     reloadFocusFilter(getLiveAccountIds());
@@ -185,7 +199,7 @@ export function clearFocusFilterListeners(): void {
 /**
  * Check whether an account's notifications are muted by the active Focus Filter.
  */
-export function isAccountMutedByFocus(accountId: string): boolean {
+export function isAccountMutedByFocus(accountId: AccountId): boolean {
   if (!currentFilter || currentFilter.activeAccountIds.length === 0) {
     return false;
   }
@@ -199,7 +213,7 @@ export function isAccountMutedByFocus(accountId: string): boolean {
  * bar, widgets, dock badge). They are still listed in the switcher and the
  * Accounts menu, de-emphasised.
  */
-export function isAccountExcludedByFocus(accountId: string): boolean {
+export function isAccountExcludedByFocus(accountId: AccountId): boolean {
   return isAccountMutedByFocus(accountId);
 }
 
@@ -207,7 +221,7 @@ export function isAccountExcludedByFocus(accountId: string): boolean {
  * Whether an account is excluded *and* the filter was asked to disable rather
  * than merely de-emphasise, making it unselectable.
  */
-export function isAccountDisabledByFocus(accountId: string): boolean {
+export function isAccountDisabledByFocus(accountId: AccountId): boolean {
   if (!currentFilter?.disableExcludedAccounts) return false;
   return isAccountExcludedByFocus(accountId);
 }

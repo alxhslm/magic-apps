@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { session } from 'electron';
 import type { WebContentsView } from 'electron';
 import { createLogger } from '@magic-apps/core/logger';
@@ -56,7 +57,7 @@ export interface SyncDriverAccountContext {
 }
 
 export interface SyncCalendarActionDriverOptions {
-  getAccountContext: (accountId: string) => SyncDriverAccountContext | undefined;
+  getAccountContext: (accountId: AccountId) => SyncDriverAccountContext | undefined;
   /** Test seams: a Tasks write without a live partition. */
   tasksFetchImpl?: (url: string, init: RequestInit) => Promise<Response>;
   getTasksSapisidImpl?: () => Promise<string | null>;
@@ -94,7 +95,7 @@ export class SyncCalendarActionDriver implements CalendarActionDriver {
 
   public async performRsvp(
     _view: WebContentsView | undefined,
-    accountId: string,
+    accountId: AccountId,
     eid: string,
     response: RsvpResponse,
     startTime: Date,
@@ -142,7 +143,7 @@ export class SyncCalendarActionDriver implements CalendarActionDriver {
 
   public async deleteEvent(
     _view: WebContentsView | undefined,
-    accountId: string,
+    accountId: AccountId,
     eid: string,
     _startTime: Date,
     isTask = false,
@@ -181,7 +182,7 @@ export class SyncCalendarActionDriver implements CalendarActionDriver {
    */
   public async setTaskCompleted(
     _view: WebContentsView | undefined,
-    accountId: string,
+    accountId: AccountId,
     eid: string,
     _startTime: Date,
     completed: boolean,
@@ -197,7 +198,7 @@ export class SyncCalendarActionDriver implements CalendarActionDriver {
    * rather than passed through.
    */
   private async writeTask(
-    accountId: string,
+    accountId: AccountId,
     eid: string,
     mutation: TaskMutation,
   ): Promise<CalendarActionOutcome> {

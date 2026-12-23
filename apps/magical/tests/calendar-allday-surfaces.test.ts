@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -115,7 +116,7 @@ function timedOn(year: number, month: number, day: number, hour: number): Normal
 describe('the day link an all-day event carries', () => {
   it('resolves to the date the event is on, not the machine day before it', () => {
     const event = allDayWithEid('2026-09-18');
-    const target = parseEventLink(buildEventLink(event, 'acc_1'));
+    const target = parseEventLink(buildEventLink(event, 'acc_1' as AccountId));
 
     expect(target).not.toBeNull();
     expect(resolveToCalendarUrl(target!)).toBe(
@@ -125,7 +126,7 @@ describe('the day link an all-day event carries', () => {
 
   it('carries the New Year boundary as 1 January rather than 31 December', () => {
     const event = allDayWithEid('2027-01-01');
-    const target = parseEventLink(buildEventLink(event, 'acc_1'));
+    const target = parseEventLink(buildEventLink(event, 'acc_1' as AccountId));
 
     expect(target).not.toBeNull();
     expect(resolveToCalendarUrl(target!)).toBe(
@@ -134,7 +135,7 @@ describe('the day link an all-day event carries', () => {
   });
 
   it('resolves a date-only link, the form a banner falls back to', () => {
-    const target = parseEventLink(buildEventLink(allDayOn('2026-09-18'), 'acc_1'));
+    const target = parseEventLink(buildEventLink(allDayOn('2026-09-18'), 'acc_1' as AccountId));
 
     expect(target).not.toBeNull();
     expect(resolveToCalendarUrl(target!)).toBe(
@@ -143,7 +144,7 @@ describe('the day link an all-day event carries', () => {
   });
 
   it("leaves a timed event on the machine's day", () => {
-    const target = parseEventLink(buildEventLink(timedOn(2026, 9, 18, 14), 'acc_1'));
+    const target = parseEventLink(buildEventLink(timedOn(2026, 9, 18, 14), 'acc_1' as AccountId));
 
     expect(target).not.toBeNull();
     expect(resolveToCalendarUrl(target!)).toBe(
@@ -155,7 +156,7 @@ describe('the day link an all-day event carries', () => {
 /** The invitation a banner posts for one event, read back as the surface would receive it. */
 const INVITE = {
   key: 'invite_1',
-  accountId: 'acc_1',
+  accountId: 'acc_1' as AccountId,
   calendarIds: ['holidays@group.v.calendar.google.com'],
   eventId: 'allday_2026-09-18',
   summary: 'Bank holiday',
@@ -211,15 +212,15 @@ function surviveSweep(loadedInstants: Date[], events: NormalizedCalendarEvent[])
     cachePath: () => path.join(stateDir, 'event-cache.json'),
   });
   for (const instant of loadedInstants) {
-    cache.markRangeLoaded('a', { start: instant, end: instant });
+    cache.markRangeLoaded('a' as AccountId, { start: instant, end: instant });
   }
   cache.foldIntoCache(
-    'a',
+    'a' as AccountId,
     { start: new Date('2000-01-01T00:00:00Z'), end: new Date('2100-01-01T00:00:00Z') },
     events,
   );
   cache.pruneEventCache();
-  return cache.eventsFor('a').map((event) => event.id);
+  return cache.eventsFor('a' as AccountId).map((event) => event.id);
 }
 
 describe('the ledger coverage an all-day event is judged against', () => {

@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi } from 'vitest';
 import {
   CalendarPoller,
@@ -65,8 +66,8 @@ function makePoller(
   handler: (url: string, init: RequestInit) => Promise<Response>,
 ) {
   return new CalendarPoller({
-    id: 'google:acc',
-    accountId: 'acc',
+    id: 'google:acc' as AccountId,
+    accountId: 'acc' as AccountId,
     partition: 'persist:magical_acc',
     calendarIds,
     fetchImpl: handler,

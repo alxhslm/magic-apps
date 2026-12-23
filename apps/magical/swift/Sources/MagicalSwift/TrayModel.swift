@@ -13,8 +13,9 @@ public struct TrayAccount: Identifiable, Equatable {
     public let email: String
     public let needsAuth: Bool
 
-    public init(from dict: [String: Any]) {
-        id = dict["id"] as? String ?? ""
+    public init?(from dict: [String: Any]) {
+        guard let id = dict["id"] as? String, !id.isEmpty else { return nil }
+        self.id = id
         name = dict["name"] as? String ?? String(localized: "Unknown")
         color = dict["color"] as? String ?? "#039be5"
         unreadCount = dict["unreadCount"] as? Int ?? (dict["pendingRsvpCount"] as? Int ?? 0)
@@ -77,9 +78,12 @@ public struct TrayCalendarItem: Identifiable, Equatable {
         self.colorHex = colorHex
     }
 
-    public init(from dict: [String: Any]) {
-        id = dict["id"] as? String ?? ""
-        accountId = dict["accountId"] as? String ?? ""
+    public init?(from dict: [String: Any]) {
+        guard let id = dict["id"] as? String, !id.isEmpty,
+              let accountId = dict["accountId"] as? String, !accountId.isEmpty
+        else { return nil }
+        self.id = id
+        self.accountId = accountId
         name = dict["name"] as? String ?? String(localized: "Calendar")
         colorHex = dict["colorHex"] as? String ?? "#039be5"
     }
@@ -133,9 +137,10 @@ public struct TrayEvent: Identifiable, Equatable {
     public let webUrl: String?
     public let isCompleted: Bool
 
-    public init(from dict: [String: Any]) {
+    public init?(from dict: [String: Any]) {
+        guard let accountId = dict["accountId"] as? String, !accountId.isEmpty else { return nil }
+        self.accountId = accountId
         id = dict["id"] as? String ?? UUID().uuidString
-        accountId = dict["accountId"] as? String ?? ""
         calendarIds = dict["calendarIds"] as? [String] ?? []
         calendarName = dict["calendarName"] as? String
         summary = dict["summary"] as? String ?? String(localized: "Untitled Event")
@@ -462,7 +467,11 @@ public final class TrayModel: ObservableObject {
     public func update(from params: [String: Any]) {
         isRefreshing = false
         if let rawAccounts = params["accounts"] as? [[String: Any]] {
-            let parsed = rawAccounts.map { TrayAccount(from: $0) }
+            let parsed = rawAccounts.compactMap { TrayAccount(from: $0) }
+            let dropped = rawAccounts.count - parsed.count
+            if dropped > 0 {
+                AppLog.warn("Tray", "Dropped \(dropped) account row(s) with no account id")
+            }
             if parsed != accounts {
                 accounts = parsed
             }
@@ -470,7 +479,11 @@ public final class TrayModel: ObservableObject {
         if let rawCalendars = params["calendars"] as? [[String: Any]] {
             // A calendar names the account it belongs to, so one without an account is dropped
             // rather than drawn against nobody.
-            let parsed = rawCalendars.map { TrayCalendarItem(from: $0) }.filter { !$0.accountId.isEmpty }
+            let parsed = rawCalendars.compactMap { TrayCalendarItem(from: $0) }
+            let dropped = rawCalendars.count - parsed.count
+            if dropped > 0 {
+                AppLog.warn("Tray", "Dropped \(dropped) calendar row(s) with no account or calendar id")
+            }
             if parsed != explicitCalendars {
                 explicitCalendars = parsed
             }
@@ -495,10 +508,14 @@ public final class TrayModel: ObservableObject {
                     lastAppliedFilterRevision = revision
                 }
                 let parsed: Set<CalendarRef> = Set(hidden.compactMap { entry in
-                    guard let accountId = entry["accountId"] as? String,
+                    guard let accountId = entry["accountId"] as? String, !accountId.isEmpty,
                           let calendarId = entry["calendarId"] as? String else { return nil }
                     return CalendarRef(accountId: accountId, calendarId: calendarId)
                 })
+                let dropped = hidden.count - parsed.count
+                if dropped > 0 {
+                    AppLog.warn("Tray", "Dropped \(dropped) hidden calendar row(s) with no account or calendar id")
+                }
                 if parsed != disabledCalendars {
                     disabledCalendars = parsed
                 }
@@ -517,10 +534,14 @@ public final class TrayModel: ObservableObject {
         }
         if let silenced = params["silencedCalendars"] as? [[String: Any]] {
             let parsed: Set<CalendarRef> = Set(silenced.compactMap { entry in
-                guard let accountId = entry["accountId"] as? String,
+                guard let accountId = entry["accountId"] as? String, !accountId.isEmpty,
                       let calendarId = entry["calendarId"] as? String else { return nil }
                 return CalendarRef(accountId: accountId, calendarId: calendarId)
             })
+            let dropped = silenced.count - parsed.count
+            if dropped > 0 {
+                AppLog.warn("Tray", "Dropped \(dropped) Focus-silenced calendar row(s) with no account or calendar id")
+            }
             if parsed != silencedByFocus {
                 silencedByFocus = parsed
             }
@@ -529,9 +550,12 @@ public final class TrayModel: ObservableObject {
             // Validate timestamps are within the plausible calendar century span (1900–2100)
             let minDate = Date(timeIntervalSince1970: -2_208_988_800) // 1900-01-01
             let maxDate = Date(timeIntervalSince1970: 4_102_444_800) // 2100-01-01
-            let parsed = rawEvents
-                .map { TrayEvent(from: $0) }
-                .filter { !$0.accountId.isEmpty }
+            let withAccount = rawEvents.compactMap { TrayEvent(from: $0) }
+            let dropped = rawEvents.count - withAccount.count
+            if dropped > 0 {
+                AppLog.warn("Tray", "Dropped \(dropped) event row(s) with no account id")
+            }
+            let parsed = withAccount
                 .filter { $0.startTime >= minDate && $0.startTime <= maxDate }
                 .sorted { $0.startTime < $1.startTime }
             if parsed != events {

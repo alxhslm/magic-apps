@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import type { NotificationCategory, AtomMessage } from '../atom-poller.js';
 import type { TrayMessageItem } from '../tray-payload.js';
 import type { TriageAction } from '../thread-actions/types.js';
@@ -10,7 +11,7 @@ export type MailboxPollStatus = 'ok' | 'auth_required' | 'restricted' | 'network
  * A poll result in mailbox terms, so callers above the source do not import Atom.
  */
 export interface MailboxPollEvent {
-  accountId: string;
+  accountId: AccountId;
   status: MailboxPollStatus;
   categoryCounts?: Map<NotificationCategory, number>;
   newMessages: AtomMessage[];
@@ -93,7 +94,7 @@ export interface TriagedRecord {
  * Event fired when an account's mailbox state (unread counts or message list) changes.
  */
 export interface MailboxChangeEvent {
-  accountId: string;
+  accountId: AccountId;
   unread: UnreadBreakdown;
   recentMessages: TrayMessageItem[];
   delta: {
@@ -113,7 +114,7 @@ export interface VerificationCodeItem {
   from: string;
   messageId: string;
   threadId: string;
-  accountId: string;
+  accountId: AccountId;
   receivedAt: number;
 }
 
@@ -121,7 +122,7 @@ export interface VerificationCodeItem {
  * Clean contract between AccountsManager/main.ts and a mailbox provider.
  */
 export interface MailboxSource {
-  readonly accountId: string;
+  readonly accountId: AccountId;
 
   /**
    * Returns the current unread count breakdown. Synchronous and 0ms.

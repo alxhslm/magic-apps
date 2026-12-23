@@ -1,11 +1,11 @@
 import { app, Menu, shell, type MenuItemConstructorOptions } from 'electron';
-import { GITHUB_REPOSITORY_URL, MAGICAL_HELP_URL } from '@magic-apps/core';
+import { GITHUB_REPOSITORY_URL, MAGICAL_HELP_URL, type AccountId } from '@magic-apps/core';
 import { CALENDAR_HELP_URL } from './constants.js';
 import { uiString } from './strings.js';
 
 export interface AppMenuOptions {
   accounts: { id: string; name: string; disabledByFocus?: boolean }[];
-  activeAccountId: string;
+  activeAccountId: AccountId | undefined;
   onSwitchAccount: (index: number) => void;
   onOpenSettings: () => void;
   onReload: () => void;

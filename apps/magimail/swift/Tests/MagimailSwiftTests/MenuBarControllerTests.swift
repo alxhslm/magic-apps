@@ -143,8 +143,7 @@ struct MenuBarControllerTests {
 
         popoverView.onOpenApp()
         let openAppEvent = try #require(getLastEvent())
-        #expect(openAppEvent.method == "tray.showAccount")
-        #expect(openAppEvent.params?.dict?["accountId"] as? String == "")
+        #expect(openAppEvent.method == "tray.openApp")
 
         popoverView.onShowAccount("acc_work")
         let showAccountEvent = try #require(getLastEvent())

@@ -1,6 +1,6 @@
 import type { WebContentsView, WebFrameMain } from 'electron';
 import { CALENDAR_APP_URL, CALENDAR_BASE_URL } from '../constants.js';
-import { DOM_DRIVE_PREAMBLE, viewIsAlive } from '@magic-apps/core';
+import { DOM_DRIVE_PREAMBLE, viewIsAlive, type AccountId } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
 import { decodeEid } from '../event-links.js';
 import { domAction, domSelector } from '../dom-labels.js';
@@ -30,25 +30,25 @@ const log = createLogger('Accounts');
  */
 export interface DomActionHost {
   /** Whether the account is still signed in. */
-  hasAccount(accountId: string): boolean;
+  hasAccount(accountId: AccountId): boolean;
 
   /** The account on screen, which an action with no explicit target applies to. */
-  activeAccountId(): string;
+  activeAccountId(): AccountId | undefined;
 
   /** The mode an account was last seen in, for an action on a suspended view. */
-  viewMode(accountId: string): ViewMode;
+  viewMode(accountId: AccountId): ViewMode;
 
   /** The account's view if it is awake. */
-  viewFor(accountId: string): WebContentsView | undefined;
+  viewFor(accountId: AccountId): WebContentsView | undefined;
 
   /** Serialises actions per account. */
-  withActionLock<T>(accountId: string, label: string, run: () => Promise<T>): Promise<T>;
+  withActionLock<T>(accountId: AccountId, label: string, run: () => Promise<T>): Promise<T>;
 
   /**
    * Puts the account on screen for an action that opens the event panel, and returns the
    * undo. Returns a no-op when it cannot.
    */
-  withAccountOnScreen(accountId: string): Promise<() => void>;
+  withAccountOnScreen(accountId: AccountId): Promise<() => void>;
 
   /**
    * The account's view, woken for an action, and the release that puts it back.
@@ -57,7 +57,7 @@ export interface DomActionHost {
    * does not have to finish first.
    */
   wake(
-    accountId: string,
+    accountId: AccountId,
     waitForLoad?: boolean,
     destinationDate?: Date,
   ): Promise<{ view: WebContentsView; release: () => void } | undefined>;
@@ -66,10 +66,10 @@ export interface DomActionHost {
   waitForPage(view: WebContentsView, timeoutMs?: number): Promise<boolean>;
 
   /** Opens an event's editor in a window of its own, and says whether it opened. */
-  openEditorWindow(accountId: string, eid: string): boolean;
+  openEditorWindow(accountId: AccountId, eid: string): boolean;
 
   /** Follows a navigation and reports whether the view arrived. */
-  onNavigated?(accountId: string, url: string): void;
+  onNavigated?(accountId: AccountId, url: string): void;
 }
 
 /**
@@ -208,7 +208,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
 
   public async performRsvp(
     _view: WebContentsView | undefined,
-    accountId: string,
+    accountId: AccountId,
     eid: string,
     response: RsvpResponse,
     startTime: Date,
@@ -309,7 +309,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
    */
   public async revealEvent(
     _view: WebContentsView | undefined,
-    accountId: string,
+    accountId: AccountId,
     eid: string,
     at: Date,
   ): Promise<RevealOutcome> {
@@ -412,7 +412,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
    */
   private async revealByEidUrl(
     view: WebContentsView,
-    accountId: string,
+    accountId: AccountId,
     eid: string,
     currentPath: string | null,
     mode: 'year' | 'schedule',
@@ -535,7 +535,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
    */
   public async deleteEvent(
     _view: WebContentsView | undefined,
-    accountId: string,
+    accountId: AccountId,
     eid: string,
     startTime: Date,
     isTask = false,
@@ -618,7 +618,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
    */
   public async setTaskCompleted(
     _view: WebContentsView | undefined,
-    accountId: string,
+    accountId: AccountId,
     eid: string,
     startTime: Date,
     completed: boolean,
@@ -1155,7 +1155,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
    * grid would otherwise time out against a page that never draws one, so the view is
    * routed back to the calendar root and only then awaited.
    */
-  private async waitForCalendarGrid(view: WebContentsView, accountId: string): Promise<boolean> {
+  private async waitForCalendarGrid(view: WebContentsView, accountId: AccountId): Promise<boolean> {
     if (!(await this.host.waitForPage(view))) return false;
     if (!(await this.leaveTasksIfNeeded(view, accountId))) return false;
     return this.waitForCalendar(view);
@@ -1172,7 +1172,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
    * A task being written is not flushed first: Tasks persists an uncommitted draft as it
    * is typed, measured on a live account, so leaving the mode does not lose it.
    */
-  private async leaveTasksIfNeeded(view: WebContentsView, accountId: string): Promise<boolean> {
+  private async leaveTasksIfNeeded(view: WebContentsView, accountId: AccountId): Promise<boolean> {
     // Read the route from the view's own URL rather than the page: it is ground truth even
     // when the navigation observer has not fired yet, and it costs no round trip into a
     // document this is about to replace.
@@ -1362,9 +1362,10 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
 
   public async triggerCalendarAction(
     action: 'createEvent' | 'createTask' | 'navPrev' | 'navToday' | 'navNext' | 'search',
-    targetAccountId?: string,
+    targetAccountId?: AccountId,
   ): Promise<boolean> {
     const accountId = targetAccountId || this.host.activeAccountId();
+    if (!accountId) return false;
     log.info(`Triggering calendar action ${action} on ${accountId}`);
     const woken = await this.host.wake(accountId);
     if (!woken) {
@@ -1571,8 +1572,9 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
    * Neither path moves the view, which is what separates this from `createEvent`, whose
    * control exists only on the grid and so has to leave Tasks before it looks for it.
    */
-  public async triggerNewTask(targetAccountId?: string): Promise<boolean> {
+  public async triggerNewTask(targetAccountId?: AccountId): Promise<boolean> {
     const accountId = targetAccountId || this.host.activeAccountId();
+    if (!accountId) return false;
     const existing = this.host.viewFor(accountId);
     const mode = viewIsAlive(existing)
       ? viewModeForPath(pathnameOf(existing!.webContents.getURL()))

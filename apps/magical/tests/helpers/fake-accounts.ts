@@ -1,9 +1,10 @@
+import type { AccountId } from '@magic-apps/core';
 import type { CalendarAccount } from '../../src/accounts.js';
 
 /** The accounts a test starts from, unless it passes its own list. */
 export const FAKE_ACCOUNTS: CalendarAccount[] = [
   {
-    id: 'account_personal',
+    id: 'account_personal' as AccountId,
     name: 'Personal',
     partition: 'persist:magical_personal',
     color: '#a855f7',

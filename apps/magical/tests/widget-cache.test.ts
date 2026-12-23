@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -22,7 +23,7 @@ const NOW = new Date(2026, 8, 20, 12, 0, 0).getTime();
 function event(overrides: Partial<SerializedTrayEvent> = {}): SerializedTrayEvent {
   return {
     id: 'e1',
-    accountId: 'a1',
+    accountId: 'a1' as AccountId,
     calendarIds: ['work'],
     summary: 'Standup',
     startTime: NOW + 60 * 60 * 1000,
@@ -37,7 +38,7 @@ function event(overrides: Partial<SerializedTrayEvent> = {}): SerializedTrayEven
 
 function account(overrides: Partial<SerializedTrayAccount> = {}): SerializedTrayAccount {
   return {
-    id: 'a1',
+    id: 'a1' as AccountId,
     name: 'Work',
     color: '#039be5',
     email: 'me@work.com',
@@ -135,7 +136,7 @@ describe('buildWidgetCache', () => {
   });
 
   it('falls back to the day when the event has no link of its own', () => {
-    const snapshot = cache([event({ accountId: 'work-account' })]);
+    const snapshot = cache([event({ accountId: 'work-account' as AccountId })]);
 
     const target = parseEventLink(snapshot.events[0].openUrl!);
     expect(target?.eid).toBeUndefined();
@@ -144,17 +145,17 @@ describe('buildWidgetCache', () => {
   });
 
   it('carries the account a day cell in the grid opens', () => {
-    expect(cache([event()], { activeAccountId: 'account_personal' }).activeAccountId).toBe(
-      'account_personal',
-    );
+    expect(
+      cache([event()], { activeAccountId: 'account_personal' as AccountId }).activeAccountId,
+    ).toBe('account_personal');
     expect(cache([event()]).activeAccountId).toBeUndefined();
   });
 
   it('carries every event, because each widget filters for itself', () => {
     // The choice of calendars lives in a widget's own configuration, which only the
     // extension can read; filtering here would decide for it.
-    const snapshot = cache([event({ accountId: 'a1', calendarIds: ['recruiting'] })], {
-      hiddenCalendars: [{ accountId: 'a1', calendarId: 'recruiting' }],
+    const snapshot = cache([event({ accountId: 'a1' as AccountId, calendarIds: ['recruiting'] })], {
+      hiddenCalendars: [{ accountId: 'a1' as AccountId, calendarId: 'recruiting' }],
     });
 
     expect(snapshot.events.map((e) => e.id)).toEqual(['e1']);
@@ -165,12 +166,12 @@ describe('buildWidgetCache', () => {
   it('offers each calendar to the picker under the account holding it', () => {
     const snapshot = cache([event()], {
       calendars: [
-        { id: 'work', accountId: 'a1', name: 'Alex', colorHex: '#039be5' },
-        { id: 'birthdays', accountId: 'a2', name: 'Birthdays', colorHex: '#0b8043' },
+        { id: 'work', accountId: 'a1' as AccountId, name: 'Alex', colorHex: '#039be5' },
+        { id: 'birthdays', accountId: 'a2' as AccountId, name: 'Birthdays', colorHex: '#0b8043' },
       ],
       accounts: [
-        account({ id: 'a1', name: 'Work', email: 'me@work.com' }),
-        account({ id: 'a2', name: 'Home', email: '' }),
+        account({ id: 'a1' as AccountId, name: 'Work', email: 'me@work.com' }),
+        account({ id: 'a2' as AccountId, name: 'Home', email: '' }),
       ],
     });
 
@@ -322,7 +323,7 @@ describe('writeWidgetCache', () => {
       writeWidgetCache(
         cache([event()], {
           isFocusActive: true,
-          silencedCalendars: [{ accountId: 'a1', calendarId: 'work' }],
+          silencedCalendars: [{ accountId: 'a1' as AccountId, calendarId: 'work' }],
         }),
         resolve,
       ),
@@ -334,7 +335,7 @@ describe('writeWidgetCache', () => {
     writeWidgetCache(
       cache([event()], {
         isFocusActive: true,
-        silencedCalendars: [{ accountId: 'a1', calendarId: 'work' }],
+        silencedCalendars: [{ accountId: 'a1' as AccountId, calendarId: 'work' }],
       }),
       resolve,
     );
@@ -343,7 +344,7 @@ describe('writeWidgetCache', () => {
       writeWidgetCache(
         cache([event()], {
           isFocusActive: true,
-          silencedCalendars: [{ accountId: 'a1', calendarId: 'recruiting' }],
+          silencedCalendars: [{ accountId: 'a1' as AccountId, calendarId: 'recruiting' }],
         }),
         resolve,
       ),
@@ -355,7 +356,7 @@ describe('buildWidgetCache — Focus fields', () => {
   it('carries isFocusActive and silencedCalendars into the snapshot', () => {
     const snapshot = cache([event()], {
       isFocusActive: true,
-      silencedCalendars: [{ accountId: 'a1', calendarId: 'work' }],
+      silencedCalendars: [{ accountId: 'a1' as AccountId, calendarId: 'work' }],
     });
 
     expect(snapshot.isFocusActive).toBe(true);

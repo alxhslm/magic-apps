@@ -3,12 +3,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createLogger, redactUrl } from '@magic-apps/core/logger';
 import {
+  parseAccountId,
   readSecretFile,
   writeSecretFile,
   findAccountByIdOrEmail,
   deepLinkFailureReport,
   showDeepLinkFailureDialog,
   PollCadence,
+  type AccountId,
 } from '@magic-apps/core';
 import { prepareNotifications } from '@magic-apps/core/notifications';
 
@@ -153,7 +155,7 @@ export function formatInviteWhen(event: NormalizedCalendarEvent, now = new Date(
  */
 interface HeldAction {
   key: string;
-  accountId: string;
+  accountId: AccountId;
   eid: string;
   startTime: Date;
   intent: RsvpResponse | 'delete' | 'complete';
@@ -183,14 +185,14 @@ interface PersistedState {
 }
 
 export class CalendarService {
-  private pollers = new Map<string, CalendarPoller>();
-  private tasksPollers = new Map<string, TasksPoller>();
+  private pollers = new Map<AccountId, CalendarPoller>();
+  private tasksPollers = new Map<AccountId, TasksPoller>();
   private scheduler: AlertScheduler;
   private cadence: PollCadence;
   private notified: string[] = [];
   private arrivals: string[] = [];
   private badgeMode: MagicalSettings['dockBadgeMode'] = 'allPending';
-  private staleReported = new Set<string>();
+  private staleReported = new Set<AccountId>();
   private lastPollAt = 0;
   /** When this process started, as the fallback age for a source that has never read. */
   private readonly startedAt = Date.now();
@@ -198,7 +200,7 @@ export class CalendarService {
   /** Logged only when it changes, since it is the same on most polls. */
   private lastPendingInvites = -1;
   private lastUnreadInvites = -1;
-  private activeAccountId = '';
+  private activeAccountId: AccountId | undefined;
   private invites: InviteWatcher;
   /** Actions pressed while the user was editing, waiting for the editor to close. */
   private heldActions = new Map<string, HeldAction & { queuedAt: number }>();
@@ -218,15 +220,15 @@ export class CalendarService {
     return this.cache.snapshot();
   }
 
-  public getEventsFor(accountId: string): readonly NormalizedCalendarEvent[] {
+  public getEventsFor(accountId: AccountId): readonly NormalizedCalendarEvent[] {
     return [...this.cache.eventsFor(accountId)];
   }
 
-  public findEvent(accountId: string, eventId: string): NormalizedCalendarEvent | undefined {
+  public findEvent(accountId: AccountId, eventId: string): NormalizedCalendarEvent | undefined {
     return this.cache.findEvent(accountId, eventId);
   }
 
-  public findEventByEid(accountId: string, eid: string): NormalizedCalendarEvent | undefined {
+  public findEventByEid(accountId: AccountId, eid: string): NormalizedCalendarEvent | undefined {
     const linkedId = decodeEid(eid)?.eventId;
     return this.cache
       .eventsFor(accountId)
@@ -245,7 +247,7 @@ export class CalendarService {
    * to drop, which is the only difference.
    */
   public async answerRsvp(
-    accountId: string,
+    accountId: AccountId,
     eventId: string,
     response: RsvpResponse,
   ): Promise<void> {
@@ -259,7 +261,7 @@ export class CalendarService {
     await this.deliverRsvp({ event, sourceId, key: inviteKey(event, sourceId) }, response);
   }
 
-  public async deleteEvent(accountId: string, eventId: string): Promise<boolean> {
+  public async deleteEvent(accountId: AccountId, eventId: string): Promise<boolean> {
     const event = this.findEvent(accountId, eventId);
     if (!event) return false;
 
@@ -319,7 +321,7 @@ export class CalendarService {
    * corrects the optimistic write below, on the next sync that names the task.
    */
   public async setTaskCompleted(
-    accountId: string,
+    accountId: AccountId,
     eventId: string,
     completed: boolean,
   ): Promise<boolean> {
@@ -379,37 +381,37 @@ export class CalendarService {
     /** The shared link opener, injected so a test can observe where a call or link goes. */
     private openExternalUrl: (url: string, account?: CalendarAccount) => Promise<void>,
     private getAccounts: () => CalendarAccount[],
-    private navigateAccount: (accountId: string, url: string) => void,
+    private navigateAccount: (accountId: AccountId, url: string) => void,
     private performRsvp: (
-      accountId: string,
+      accountId: AccountId,
       eid: string,
       response: RsvpResponse,
       startTime: Date,
       timing?: RsvpTiming,
     ) => Promise<RsvpOutcome>,
     /** Optional so a test can build a service without a live view to drive. */
-    private revealEvent?: (accountId: string, eid: string, at: Date) => Promise<RevealOutcome>,
+    private revealEvent?: (accountId: AccountId, eid: string, at: Date) => Promise<RevealOutcome>,
     private onHealthChanged?: (
-      accountId: string,
+      accountId: AccountId,
       health: SourceHealth,
       lastSuccessfulReadAt: Date | null,
     ) => void,
     private performDelete?: (
-      accountId: string,
+      accountId: AccountId,
       eid: string,
       startTime: Date,
       isTask: boolean,
     ) => Promise<'ok' | 'busy' | 'failed'>,
     private performComplete?: (
-      accountId: string,
+      accountId: AccountId,
       eid: string,
       startTime: Date,
       completed: boolean,
     ) => Promise<'ok' | 'busy' | 'failed'>,
     /** Ensures a window for a link before its account is looked up. Optional for tests. */
-    private ensureWindowForLink?: (accountId?: string) => void,
+    private ensureWindowForLink?: (accountId?: AccountId) => void,
     /** Opens one event's editor in a window. Optional for tests. */
-    private editEventInWindow?: (accountId: string, eid: string) => boolean,
+    private editEventInWindow?: (accountId: AccountId, eid: string) => boolean,
     /**
      * The window a failure dialog attaches to, so it is a sheet rather than a floating box.
      * Optional because a link or a join can arrive before the window exists, and a test has none.
@@ -602,7 +604,11 @@ export class CalendarService {
    * popover hides a calendar by the set pushed to it in `tray.update`.
    */
   private isSilencedByFocus(invite: PendingInvite): boolean {
-    const accountId = invite.sourceId.replace(/^google:/, '');
+    const accountId = parseAccountId(invite.sourceId.replace(/^google:/, ''));
+    if (!accountId) {
+      log.warn('Ignoring an invitation silence check with no valid account id');
+      return false;
+    }
     const account = this.getAccounts().find((a) => a.id === accountId);
     return (
       invite.event.calendarIds.length > 0 &&
@@ -749,12 +755,21 @@ export class CalendarService {
       }
       // The persisted suppression list is keyed `google:<accountId>|…` and `tasks:<accountId>|…`;
       // entries for a gone account are never matched again and would otherwise be written back for ever.
+      let invalidKeys = 0;
       const filterKey = (key: string): boolean => {
         const sep = key.indexOf('|');
         if (sep < 0) return true;
         const source = key.slice(0, sep);
-        if (source.startsWith('google:')) return live.has(source.slice('google:'.length));
-        if (source.startsWith('tasks:')) return live.has(source.slice('tasks:'.length));
+        if (source.startsWith('google:')) {
+          const id = parseAccountId(source.slice('google:'.length));
+          if (!id) invalidKeys += 1;
+          return id !== undefined && live.has(id);
+        }
+        if (source.startsWith('tasks:')) {
+          const id = parseAccountId(source.slice('tasks:'.length));
+          if (!id) invalidKeys += 1;
+          return id !== undefined && live.has(id);
+        }
         return true;
       };
       const notified = this.notified.filter(filterKey);
@@ -763,6 +778,11 @@ export class CalendarService {
         dropped = true;
       }
       const arrivals = this.arrivals.filter(filterKey);
+      if (invalidKeys > 0) {
+        log.warn(
+          `Dropped ${invalidKeys} persisted notification entry/entries with no valid account id`,
+        );
+      }
       if (arrivals.length !== this.arrivals.length) {
         this.arrivals = arrivals;
         dropped = true;
@@ -795,7 +815,7 @@ export class CalendarService {
    * Nothing is written back for the account: the partition and its cookies are the
    * accounts manager's to clear, and the pollers are `syncPollers`'.
    */
-  public forgetAccount(accountId: string): void {
+  public forgetAccount(accountId: AccountId): void {
     this.cache.forgetAccount(accountId);
     this.staleReported.delete(accountId);
     for (const [key, item] of [...this.heldActions]) {
@@ -826,7 +846,7 @@ export class CalendarService {
    * Forgets an account that has been signed out or removed.
    * Alias for `forgetAccount` to match the suite's subsystem forget contract.
    */
-  public forget(accountId: string): void {
+  public forget(accountId: AccountId): void {
     this.forgetAccount(accountId);
   }
 
@@ -927,7 +947,7 @@ export class CalendarService {
   }
 
   private async fetchMissingRanges(
-    missing: Map<string, { start: Date; end: Date }[]>,
+    missing: Map<AccountId, { start: Date; end: Date }[]>,
   ): Promise<void> {
     for (const [accountId, ranges] of missing) {
       const poller = this.pollers.get(accountId);
@@ -975,12 +995,12 @@ export class CalendarService {
   }
 
   /** The range pieces each account still has to read beyond the baseline. */
-  private missingRangesFor(start: Date, end: Date): Map<string, TimeRange[]> {
+  private missingRangesFor(start: Date, end: Date): Map<AccountId, TimeRange[]> {
     return this.cache.missingRangesFor(this.pollers.keys(), this.beyondBaseline(start, end));
   }
 
   /** Warns once per meeting when the merged agenda names it twice, without title or id. */
-  private reportDuplicateMeetings(accountId: string, events: NormalizedCalendarEvent[]): void {
+  private reportDuplicateMeetings(accountId: AccountId, events: NormalizedCalendarEvent[]): void {
     for (const { key, events: group } of findDuplicateMeetings(events)) {
       const reportKey = `${accountId}\u0000${key}`;
       if (this.reportedDuplicates.has(reportKey)) continue;
@@ -1130,7 +1150,7 @@ export class CalendarService {
    * Called whenever the active account changes, which is also when the toolbar redraws
    * its account switcher.
    */
-  public setActiveAccount(accountId: string): void {
+  public setActiveAccount(accountId: AccountId | undefined): void {
     if (accountId === this.activeAccountId) return;
     this.activeAccountId = accountId;
     this.publishPending();
@@ -1200,7 +1220,7 @@ export class CalendarService {
    * Invariant 7 of the poller spec: silence is not an acceptable failure state for the
    * component alerts are built on.
    */
-  private reportUnhealthy(accountId: string, poller: CalendarPoller, err: unknown): void {
+  private reportUnhealthy(accountId: AccountId, poller: CalendarPoller, err: unknown): void {
     const health = classifyFailure(err);
     if (!this.staleReported.has(accountId)) {
       this.staleReported.add(accountId);
@@ -1216,7 +1236,7 @@ export class CalendarService {
    * `offline` cannot say how old the agenda behind it is, and one given only a timestamp
    * cannot say whether the gap is a dead network or an expired session.
    */
-  private reportHealth(accountId: string, health: SourceHealth, poller: CalendarPoller): void {
+  private reportHealth(accountId: AccountId, health: SourceHealth, poller: CalendarPoller): void {
     this.onHealthChanged?.(accountId, health, poller.lastSuccessfulReadAt);
   }
 
@@ -1239,7 +1259,11 @@ export class CalendarService {
   }
 
   private onAlertFired(alert: ScheduledAlert): void {
-    const accountId = alert.sourceId.replace(/^google:/, '');
+    const accountId = parseAccountId(alert.sourceId.replace(/^google:/, ''));
+    if (!accountId) {
+      log.warn('Dropping an alert with no valid account id');
+      return;
+    }
     dispatchAlert(alert, accountId, this.staleForMs(accountId));
   }
 
@@ -1251,7 +1275,7 @@ export class CalendarService {
    * the epoch, so the first alert after a cold start offline does not claim the calendar
    * was last synced in 1970.
    */
-  private staleForMs(accountId: string): number | undefined {
+  private staleForMs(accountId: AccountId): number | undefined {
     const poller = this.pollers.get(accountId);
     if (!poller) return undefined;
     const since = poller.lastSuccessfulReadAt?.getTime() ?? this.startedAt;
@@ -1261,7 +1285,7 @@ export class CalendarService {
 
   private onAlertAction(action: {
     key: string;
-    accountId: string;
+    accountId: AccountId;
     eventId: string;
     deepLink: string;
     conferenceUrl?: string;
@@ -1319,7 +1343,11 @@ export class CalendarService {
     if (action === 'invite:open') {
       const invite = this.invites.pending().find((p) => p.key === key);
       if (!invite) return;
-      const accountId = invite.sourceId.replace(/^google:/, '');
+      const accountId = parseAccountId(invite.sourceId.replace(/^google:/, ''));
+      if (!accountId) {
+        log.warn('Dropping an invitation action with no valid account id');
+        return;
+      }
       this.openDeepLink(buildEventLink(invite.event, accountId));
       return;
     }
@@ -1344,7 +1372,7 @@ export class CalendarService {
    * link still works, without a second copy of the bookkeeping.
    */
   private async actOnLinkedEvent(
-    accountId: string,
+    accountId: AccountId,
     eid: string,
     action: Exclude<EventLinkAction, 'reveal' | 'edit'>,
     at: Date | undefined,
@@ -1407,11 +1435,15 @@ export class CalendarService {
   private async deliverRsvp(invite: PendingInvite, response: RsvpResponse): Promise<void> {
     const { key } = invite;
     const eid = eventEid(invite.event);
-    const accountId = invite.sourceId.replace(/^google:/, '');
+    const accountId = parseAccountId(invite.sourceId.replace(/^google:/, ''));
+    if (!accountId) {
+      log.warn('Cannot drive RSVP: no resolvable account');
+      return;
+    }
     if (!eid) {
       // Without an eid there is no way to address the chip, so fall back to showing the
       // user the event rather than pretending the answer was sent.
-      log.warn(`Cannot drive RSVP for key ${key}: no resolvable eid; opening event link`);
+      log.warn('Cannot drive RSVP: no resolvable event id; opening event link');
       this.openDeepLink(buildEventLink(invite.event, accountId));
       return;
     }
@@ -1542,7 +1574,7 @@ export class CalendarService {
    * user who turned the preference on is saying something different from a user who never
    * installed Zoom.
    */
-  public async joinCall(conferenceUrl: string, accountId: string): Promise<void> {
+  public async joinCall(conferenceUrl: string, accountId: AccountId): Promise<void> {
     // The account decides which Google session the call joins as, and the browser profile
     // falls back to whichever window is open, so a join without one is refused.
     const account = this.getAccounts().find((a) => a.id === accountId);
@@ -1563,7 +1595,7 @@ export class CalendarService {
    * browser and the event account's Chrome/Chromium profile. The account is required for the
    * same reason as a join: without it the browser uses whichever profile is in front.
    */
-  public async openExternalLink(url: string, accountId: string): Promise<void> {
+  public async openExternalLink(url: string, accountId: AccountId): Promise<void> {
     const account = this.getAccounts().find((a) => a.id === accountId);
     if (!account) {
       log.warn(`Cannot open a link on account ${accountId || 'none'}: no such account`);
@@ -1768,15 +1800,20 @@ export class CalendarService {
     try {
       const parsed = readSecretFile<Partial<PersistedState>>(this.statePath()) ?? {};
       const live = new Set(this.getAccounts().map((a) => a.id));
+      let invalidKeys = 0;
       const filterKey = (key: string): boolean => {
         const sep = key.indexOf('|');
         if (sep < 0) return true;
         const source = key.slice(0, sep);
         if (source.startsWith('google:')) {
-          return live.has(source.slice('google:'.length));
+          const id = parseAccountId(source.slice('google:'.length));
+          if (!id) invalidKeys += 1;
+          return id !== undefined && live.has(id);
         }
         if (source.startsWith('tasks:')) {
-          return live.has(source.slice('tasks:'.length));
+          const id = parseAccountId(source.slice('tasks:'.length));
+          if (!id) invalidKeys += 1;
+          return id !== undefined && live.has(id);
         }
         return true;
       };
@@ -1784,6 +1821,11 @@ export class CalendarService {
       const rawArrivals = Array.isArray(parsed.activeArrivals) ? parsed.activeArrivals : [];
       const notified = rawNotified.filter(filterKey);
       const activeArrivals = rawArrivals.filter(filterKey);
+      if (invalidKeys > 0) {
+        log.warn(
+          `Dropped ${invalidKeys} persisted alert/arrival entry/entries with no valid account id`,
+        );
+      }
       const pruned =
         notified.length !== rawNotified.length || activeArrivals.length !== rawArrivals.length;
       if (pruned) {

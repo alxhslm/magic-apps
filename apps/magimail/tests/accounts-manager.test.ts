@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi, beforeEach, afterAll, type Mock } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -225,7 +226,7 @@ describe('AccountsManager', () => {
     fs.writeFileSync(orphanFile, JSON.stringify({ seenIds: ['2'] }));
     fs.writeFileSync(nonJsonFile, 'ignored');
 
-    sweepOrphanedMailboxState(['acc-configured']);
+    sweepOrphanedMailboxState(['acc-configured' as AccountId]);
 
     expect(fs.existsSync(keepFile)).toBe(true);
     expect(fs.existsSync(orphanFile)).toBe(false);
@@ -235,7 +236,7 @@ describe('AccountsManager', () => {
   it('prunes unconfigured accounts from unread-counts.json on removal and startup', () => {
     const added = accountsManager.addAccount('Work', '#ef4444');
     saveUnreadCounts(added.id, { total: 10, badge: 3 });
-    saveUnreadCounts('orphaned_acc_123', { total: 5, badge: 1 });
+    saveUnreadCounts('orphaned_acc_123' as AccountId, { total: 5, badge: 1 });
 
     expect(loadUnreadCounts()[added.id]).toEqual({ total: 10, badge: 3 });
     expect(loadUnreadCounts()['orphaned_acc_123']).toEqual({ total: 5, badge: 1 });
@@ -249,13 +250,13 @@ describe('AccountsManager', () => {
     expect(loadUnreadCounts()['orphaned_acc_123']).toBeUndefined();
 
     // Direct store operations
-    saveUnreadCounts('test_store_1', { total: 3, badge: 1 });
-    saveUnreadCounts('test_store_2', { total: 8, badge: 2 });
-    UnreadCountStore.forget('test_store_1');
+    saveUnreadCounts('test_store_1' as AccountId, { total: 3, badge: 1 });
+    saveUnreadCounts('test_store_2' as AccountId, { total: 8, badge: 2 });
+    UnreadCountStore.forget('test_store_1' as AccountId);
     expect(loadUnreadCounts()['test_store_1']).toBeUndefined();
     expect(loadUnreadCounts()['test_store_2']).toBeDefined();
 
-    UnreadCountStore.sweepOrphaned(['other_acc']);
+    UnreadCountStore.sweepOrphaned(['other_acc' as AccountId]);
     expect(loadUnreadCounts()['test_store_2']).toBeUndefined();
   });
 
@@ -285,7 +286,7 @@ describe('AccountsManager', () => {
   it('drops a removed account from the Focus Filter it was named by', () => {
     const added = accountsManager.addAccount('Work', '#ef4444');
     accountsManager.setFocusFilter({
-      activeAccountIds: ['account_personal', added.id],
+      activeAccountIds: ['account_personal' as AccountId, added.id],
       disableExcludedAccounts: false,
       isFilterActive: true,
     });
@@ -314,7 +315,7 @@ describe('AccountsManager', () => {
   it('updates unread count from an Atom poll result', () => {
     // The Atom poller is the only source of unread counts; there is no
     // renderer/title-driven path.
-    accountsManager.handleExternalUnreadUpdate('account_personal', 5);
+    accountsManager.handleExternalUnreadUpdate('account_personal' as AccountId, 5);
     expect(accountsManager.getAccounts()[0].unreadCount).toBe(5);
   });
 
@@ -327,7 +328,7 @@ describe('AccountsManager', () => {
     accountsManager.onUnreadChanged = onUnreadChanged;
 
     // The sidebar's Inbox row is the inbox-scoped count; categories are the cache's.
-    accountsManager.handleDomUnreadUpdate('account_personal', {
+    accountsManager.handleDomUnreadUpdate('account_personal' as AccountId, {
       timestamp: Date.now(),
       counts: { inbox: 3 },
       presentCategories: ['inbox'],
@@ -342,11 +343,11 @@ describe('AccountsManager', () => {
       ['forums', 0],
     ]);
 
-    accountsManager.handleCacheCategoryCounts('account_personal', cached);
+    accountsManager.handleCacheCategoryCounts('account_personal' as AccountId, cached);
     expect(accountsManager.getAccounts()[0].unreadCount).toBe(5);
     expect(onUnreadChanged).toHaveBeenCalledTimes(1);
 
-    accountsManager.handleCacheCategoryCounts('account_personal', new Map(cached));
+    accountsManager.handleCacheCategoryCounts('account_personal' as AccountId, new Map(cached));
     expect(onUnreadChanged).toHaveBeenCalledTimes(1);
   });
 
@@ -442,7 +443,9 @@ describe('AccountsManager', () => {
     (wc.getTitle as unknown as Mock).mockImplementation(() => (routed ? 'A Thread' : 'Inbox'));
 
     vi.useFakeTimers();
-    await runWithClock(accountsManager.performThreadAction('account_personal', 'msg_123', 'open'));
+    await runWithClock(
+      accountsManager.performThreadAction('account_personal' as AccountId, 'msg_123', 'open'),
+    );
     vi.useRealTimers();
 
     // Loading the view itself still goes through loadURL; navigating to the
@@ -492,7 +495,11 @@ describe('AccountsManager', () => {
     });
     (wc.getTitle as unknown as Mock).mockImplementation(() => (routed ? 'A Thread' : 'Inbox'));
 
-    const opening = accountsManager.performThreadAction('account_personal', 'msg_123', 'open');
+    const opening = accountsManager.performThreadAction(
+      'account_personal' as AccountId,
+      'msg_123',
+      'open',
+    );
     await vi.waitFor(() => expect(resolveGmailReady).toBeTypeOf('function'));
 
     const beforeReady = run.mock.calls.map(([s]) => String(s));
@@ -512,7 +519,7 @@ describe('AccountsManager', () => {
       makeFakeSettingsStore(),
       makeFakeAccounts(),
     );
-    coldManager.setInitialAccountId('account_personal', {
+    coldManager.setInitialAccountId('account_personal' as AccountId, {
       threadId: 'msg_cold_1',
       url: 'https://mail.google.com/mail/u/0/#inbox/msg_cold_1',
     });
@@ -521,7 +528,11 @@ describe('AccountsManager', () => {
     const wc = coldManager.getActiveWebContentsView()!.webContents;
     expect(wc.loadURL).toHaveBeenCalledWith('https://mail.google.com/mail/u/0/#inbox/msg_cold_1');
 
-    const opened = await coldManager.performThreadAction('account_personal', 'msg_cold_1', 'open');
+    const opened = await coldManager.performThreadAction(
+      'account_personal' as AccountId,
+      'msg_cold_1',
+      'open',
+    );
     expect(opened).toBe(true);
     expect(wc.loadURL).toHaveBeenCalledTimes(1);
     const scripts = (wc.executeJavaScript as unknown as Mock).mock.calls.map(([s]) => String(s));
@@ -538,7 +549,7 @@ describe('AccountsManager', () => {
       makeFakeSettingsStore(),
       makeFakeAccounts(),
     );
-    coldManager.setInitialAccountId('account_personal', {
+    coldManager.setInitialAccountId('account_personal' as AccountId, {
       threadId: 'msg_cold_1',
       url: 'https://mail.google.com/mail/u/0/#inbox/msg_cold_1',
     });
@@ -548,12 +559,12 @@ describe('AccountsManager', () => {
     (wc.executeJavaScript as unknown as Mock).mockResolvedValue(true);
 
     // Opening a different thread clears the pending cold-launch marker.
-    await coldManager.performThreadAction('account_personal', 'msg_other_2', 'open');
+    await coldManager.performThreadAction('account_personal' as AccountId, 'msg_other_2', 'open');
     (wc.executeJavaScript as unknown as Mock).mockClear();
     logInfo.mockClear();
 
     // A later open for msg_cold_1 must route normally rather than claiming (cold launch).
-    await coldManager.performThreadAction('account_personal', 'msg_cold_1', 'open');
+    await coldManager.performThreadAction('account_personal' as AccountId, 'msg_cold_1', 'open');
     const scripts = (wc.executeJavaScript as unknown as Mock).mock.calls.map(([s]) => String(s));
     expect(scripts.some((s) => s.includes('location.hash ='))).toBe(true);
     expect(logInfo).not.toHaveBeenCalledWith(expect.stringContaining('(cold launch)'));
@@ -566,7 +577,7 @@ describe('AccountsManager', () => {
       makeFakeSettingsStore(),
       makeFakeAccounts(),
     );
-    coldManager.setInitialAccountId('account_deleted', {
+    coldManager.setInitialAccountId('account_deleted' as AccountId, {
       threadId: 'msg_cold_1',
       url: 'https://mail.google.com/mail/u/0/#inbox/msg_cold_1',
     });
@@ -613,7 +624,7 @@ describe('AccountsManager', () => {
     run.mockResolvedValue(true);
 
     const opened = await accountsManager.performThreadAction(
-      'account_personal',
+      'account_personal' as AccountId,
       'msg_bg_load',
       'open',
     );
@@ -641,7 +652,11 @@ describe('AccountsManager', () => {
     });
     (wc.getURL as unknown as Mock).mockReturnValue('https://mail.google.com/mail/u/0/?pli=1');
 
-    await accountsManager.performThreadAction('account_personal', 'msg_no_hash', 'open');
+    await accountsManager.performThreadAction(
+      'account_personal' as AccountId,
+      'msg_no_hash',
+      'open',
+    );
     expect(gmailReadyScript).toContain('location.hash.length > 1');
   });
 
@@ -672,7 +687,11 @@ describe('AccountsManager', () => {
     );
     (wc.getTitle as unknown as Mock).mockImplementation(() => (routed ? 'A Thread' : 'Inbox'));
 
-    const opening = accountsManager.performThreadAction('account_personal', 'msg_123', 'open');
+    const opening = accountsManager.performThreadAction(
+      'account_personal' as AccountId,
+      'msg_123',
+      'open',
+    );
     await vi.waitFor(() => expect(releaseRoute).toBeTypeOf('function'));
 
     accountsManager.switchAccount(work.id);
@@ -686,7 +705,7 @@ describe('AccountsManager', () => {
   });
 
   it('delegates triage actions directly to the mailbox source without DOM routing', async () => {
-    const source = accountsManager.getMailboxSource('account_personal');
+    const source = accountsManager.getMailboxSource('account_personal' as AccountId);
     expect(source).toBeDefined();
     const triageSpy = vi.spyOn(source!, 'triageThread').mockResolvedValue(true);
 
@@ -695,7 +714,7 @@ describe('AccountsManager', () => {
     run.mockClear();
 
     const result = await accountsManager.performThreadAction(
-      'account_personal',
+      'account_personal' as AccountId,
       'msg_123',
       'archive',
     );
@@ -731,7 +750,7 @@ describe('AccountsManager', () => {
 
       vi.useFakeTimers();
       await runWithClock(
-        accountsManager.performThreadAction('account_personal', 'msg_123', action),
+        accountsManager.performThreadAction('account_personal' as AccountId, 'msg_123', action),
       );
       vi.useRealTimers();
 
@@ -745,25 +764,31 @@ describe('AccountsManager', () => {
     routed = false;
     show.mockClear();
     vi.useFakeTimers();
-    await runWithClock(accountsManager.performThreadAction('account_personal', 'msg_123', 'open'));
+    await runWithClock(
+      accountsManager.performThreadAction('account_personal' as AccountId, 'msg_123', 'open'),
+    );
     vi.useRealTimers();
     expect(show).toHaveBeenCalled();
   });
 
   it('delegates markUnread and markRead directly to mailbox source', async () => {
-    const source = accountsManager.getMailboxSource('account_personal');
+    const source = accountsManager.getMailboxSource('account_personal' as AccountId);
     expect(source).toBeDefined();
     const triageSpy = vi.spyOn(source!, 'triageThread').mockResolvedValue(true);
 
     let result = await accountsManager.performThreadAction(
-      'account_personal',
+      'account_personal' as AccountId,
       'msg_123',
       'markUnread',
     );
     expect(result).toBe(true);
     expect(triageSpy).toHaveBeenCalledWith('msg_123', 'markUnread');
 
-    result = await accountsManager.performThreadAction('account_personal', 'msg_123', 'markRead');
+    result = await accountsManager.performThreadAction(
+      'account_personal' as AccountId,
+      'msg_123',
+      'markRead',
+    );
     expect(result).toBe(true);
     expect(triageSpy).toHaveBeenCalledWith('msg_123', 'markRead');
   });
@@ -829,13 +854,21 @@ describe('AccountsManager', () => {
       'https://mail.google.com/mail/u/0/#inbox/msg_already_there',
     );
 
-    await accountsManager.performThreadAction('account_personal', 'msg_already_there', 'open');
+    await accountsManager.performThreadAction(
+      'account_personal' as AccountId,
+      'msg_already_there',
+      'open',
+    );
     const openScripts = run.mock.calls.map(([s]) => String(s));
     // Opening may scan toolbar reply controls on switchAccount, but must not route the thread
     expect(openScripts.some((s) => s.includes('location.hash ='))).toBe(false);
 
     run.mockClear();
-    await accountsManager.performThreadAction('account_personal', 'msg_already_there', 'markRead');
+    await accountsManager.performThreadAction(
+      'account_personal' as AccountId,
+      'msg_already_there',
+      'markRead',
+    );
     // A successful action may press the refresh control; it must not route the thread.
     const triageScripts = run.mock.calls.map(([s]) => String(s));
     expect(triageScripts.some((s) => s.includes('location.hash ='))).toBe(false);
@@ -859,7 +892,7 @@ describe('AccountsManager', () => {
 
     vi.useFakeTimers();
     await runWithClock(
-      accountsManager.performThreadAction('account_personal', 'msg_456', 'archive'),
+      accountsManager.performThreadAction('account_personal' as AccountId, 'msg_456', 'archive'),
     );
     vi.useRealTimers();
 
@@ -1160,17 +1193,17 @@ describe('AccountsManager', () => {
     expect(accountsManager.getAccounts()[0].needsAuth).toBeFalsy();
 
     // Set auth required to true
-    accountsManager.setAccountAuthRequired('account_personal', true);
+    accountsManager.setAccountAuthRequired('account_personal' as AccountId, true);
     expect(accountsManager.getAccounts()[0].needsAuth).toBe(true);
     expect(onChanged).toHaveBeenCalledTimes(1);
     expect(onUnreadChanged).toHaveBeenCalledTimes(1);
 
     // Setting same state does not trigger redundant notifications
-    accountsManager.setAccountAuthRequired('account_personal', true);
+    accountsManager.setAccountAuthRequired('account_personal' as AccountId, true);
     expect(onChanged).toHaveBeenCalledTimes(1);
 
     // Clear auth required
-    accountsManager.setAccountAuthRequired('account_personal', false);
+    accountsManager.setAccountAuthRequired('account_personal' as AccountId, false);
     expect(accountsManager.getAccounts()[0].needsAuth).toBe(false);
     expect(onChanged).toHaveBeenCalledTimes(2);
   });
@@ -1260,26 +1293,26 @@ describe('the verdict performThreadAction reports', () => {
   it('reports triage that landed', async () => {
     const { manager, perform } = withDriver(true);
 
-    await expect(manager.performThreadAction('account_personal', 'msg_1', 'archive')).resolves.toBe(
-      true,
-    );
+    await expect(
+      manager.performThreadAction('account_personal' as AccountId, 'msg_1', 'archive'),
+    ).resolves.toBe(true);
     expect(perform).toHaveBeenCalledWith(undefined, 'account_personal', 'msg_1', 'archive');
   });
 
   it('reports triage that did not', async () => {
     const { manager } = withDriver(false);
 
-    await expect(manager.performThreadAction('account_personal', 'msg_1', 'archive')).resolves.toBe(
-      false,
-    );
+    await expect(
+      manager.performThreadAction('account_personal' as AccountId, 'msg_1', 'archive'),
+    ).resolves.toBe(false);
   });
 
   it('reports an unknown account as not landed', async () => {
     const { manager, perform } = withDriver(true);
 
-    await expect(manager.performThreadAction('no_such_account', 'msg_1', 'archive')).resolves.toBe(
-      false,
-    );
+    await expect(
+      manager.performThreadAction('no_such_account' as AccountId, 'msg_1', 'archive'),
+    ).resolves.toBe(false);
     expect(perform).not.toHaveBeenCalled();
   });
 });
@@ -1330,7 +1363,9 @@ describe('action diagnostics', () => {
     // The suspended active account is rebuilt and pointed back at where it was,
     // rather than the toggle being dropped for want of a view.
     await vi.waitFor(() => {
-      const wokenWc = manager.getWebContentsViewForAccount('account_personal')!.webContents;
+      const wokenWc = manager.getWebContentsViewForAccount(
+        'account_personal' as AccountId,
+      )!.webContents;
       expect(wokenWc.loadURL).toHaveBeenCalledWith('https://mail.google.com/mail/u/0/#inbox');
       expect(wokenWc.executeJavaScript).toHaveBeenCalledWith(
         expect.stringMatching(/act=\\?"2\\?"/),
@@ -1350,7 +1385,9 @@ describe('action diagnostics', () => {
     manager.focusSearchInActiveView();
 
     await vi.waitFor(() => {
-      const wokenWc = manager.getWebContentsViewForAccount('account_personal')!.webContents;
+      const wokenWc = manager.getWebContentsViewForAccount(
+        'account_personal' as AccountId,
+      )!.webContents;
       expect(wokenWc.loadURL).toHaveBeenCalledWith('https://mail.google.com/mail/u/0/#inbox');
       expect(wokenWc.executeJavaScript).toHaveBeenCalledWith(
         expect.stringMatching(/input\[name=\\?"q\\?"\]/),
@@ -1368,7 +1405,9 @@ describe('action diagnostics', () => {
     };
 
     const pending = manager.triggerComposePopout();
-    const wokenWc = manager.getWebContentsViewForAccount('account_personal')!.webContents;
+    const wokenWc = manager.getWebContentsViewForAccount(
+      'account_personal' as AccountId,
+    )!.webContents;
 
     await vi.waitFor(() => {
       expect(
@@ -1441,7 +1480,9 @@ describe('action diagnostics', () => {
     // 18 of 27 resume wakes in the logs reloaded nothing because the active
     // account had no renderer; the wake is what makes the reload land.
     await vi.waitFor(() => {
-      const wokenWc = manager.getWebContentsViewForAccount('account_personal')!.webContents;
+      const wokenWc = manager.getWebContentsViewForAccount(
+        'account_personal' as AccountId,
+      )!.webContents;
       expect(wokenWc.loadURL).toHaveBeenCalledWith('https://mail.google.com/mail/u/0/#inbox');
       expect(wokenWc.reload).toHaveBeenCalled();
     });
@@ -1472,7 +1513,9 @@ describe('action diagnostics', () => {
     // The search field may name no account, and the one it runs in may be suspended
     // with the window hidden. One call has to switch it awake and then navigate it.
     await vi.waitFor(() => {
-      const wokenWc = manager.getWebContentsViewForAccount('account_personal')!.webContents;
+      const wokenWc = manager.getWebContentsViewForAccount(
+        'account_personal' as AccountId,
+      )!.webContents;
       expect(wokenWc.loadURL).toHaveBeenCalledWith(
         'https://mail.google.com/mail/u/0/#search/invoice',
       );
@@ -1485,14 +1528,14 @@ describe('action diagnostics', () => {
 
     expect(manager.getActiveAccountId()).toBe('account_personal');
 
-    manager.switchAccount('WORK@CORP.COM');
+    manager.switchAccount('WORK@CORP.COM' as AccountId);
     expect(manager.getActiveAccountId()).toBe(work.id);
 
     const wc = manager.getActiveWebContentsView()!.webContents;
     const load = wc.loadURL as unknown as Mock;
     load.mockClear();
 
-    manager.openInAccount('work@corp.com', 'https://mail.google.com/mail/u/0/#sent');
+    manager.openInAccount('work@corp.com' as AccountId, 'https://mail.google.com/mail/u/0/#sent');
     await vi.waitFor(() => {
       expect(load).toHaveBeenCalledWith('https://mail.google.com/mail/u/0/#sent');
     });
@@ -1511,13 +1554,13 @@ describe('action diagnostics', () => {
       (wc.getURL as unknown as Mock).mockReturnValue('https://mail.google.com/mail/u/0/#inbox');
       run.mockResolvedValue(true);
       manager.suspendAllAccounts();
-      expect(manager.isAccountLoaded('account_personal')).toBe(false);
+      expect(manager.isAccountLoaded('account_personal' as AccountId)).toBe(false);
 
-      await manager.triggerMailAction('archive', 'account_personal');
-      expect(manager.isAccountLoaded('account_personal')).toBe(true);
+      await manager.triggerMailAction('archive', 'account_personal' as AccountId);
+      expect(manager.isAccountLoaded('account_personal' as AccountId)).toBe(true);
 
       vi.advanceTimersByTime(60 * 1000);
-      expect(manager.isAccountLoaded('account_personal')).toBe(false);
+      expect(manager.isAccountLoaded('account_personal' as AccountId)).toBe(false);
     } finally {
       vi.useRealTimers();
     }
@@ -1582,11 +1625,15 @@ describe('holding triage while the view is busy', () => {
 
   it('executes background triage immediately via mailbox source without being blocked by open compose editor', async () => {
     const run = view();
-    const source = manager.getMailboxSource('account_personal');
+    const source = manager.getMailboxSource('account_personal' as AccountId);
     expect(source).toBeDefined();
     const triageSpy = vi.spyOn(source!, 'triageThread').mockResolvedValue(true);
 
-    const result = await manager.performThreadAction('account_personal', 'msg_1', 'archive');
+    const result = await manager.performThreadAction(
+      'account_personal' as AccountId,
+      'msg_1',
+      'archive',
+    );
     expect(result).toBe(true);
     expect(triageSpy).toHaveBeenCalledWith('msg_1', 'archive');
     // Background triage does not attempt to route the view
@@ -1597,7 +1644,7 @@ describe('holding triage while the view is busy', () => {
     const run = view();
     vi.useFakeTimers();
 
-    await manager.performThreadAction('account_personal', 'msg_1', 'open');
+    await manager.performThreadAction('account_personal' as AccountId, 'msg_1', 'open');
     const refused = routeAttempts(run);
 
     run.mockImplementation(() => Promise.resolve(false));
@@ -1801,7 +1848,7 @@ describe('calendar event source resolution', () => {
     it('opens thread immediately when URL contains direct thread ID', async () => {
       const perform = vi.spyOn(manager, 'performThreadAction').mockResolvedValue(true);
       await manager.resolveCalendarEventSource(
-        'account_personal',
+        'account_personal' as AccountId,
         'https://mail.google.com/mail/u/0/#inbox/18fa24b91ac051',
       );
       expect(perform).toHaveBeenCalledWith('account_personal', '18fa24b91ac051', 'open');
@@ -1810,7 +1857,7 @@ describe('calendar event source resolution', () => {
     it('intercepts extsrc=cal in openInAccount and triggers resolution', async () => {
       const resolveSpy = vi.spyOn(manager, 'resolveCalendarEventSource').mockResolvedValue(true);
       manager.openInAccount(
-        'account_personal',
+        'account_personal' as AccountId,
         'https://mail.google.com/mail?extsrc=cal&plid=ACUX6DNwTK67PHrtKuZt6DrTTz3oL-Ztw6XYr8A',
       );
       expect(resolveSpy).toHaveBeenCalledWith(
@@ -1825,7 +1872,7 @@ describe('calendar event source resolution', () => {
       const scripts: string[] = [];
 
       const resolvePromise = manager.resolveCalendarEventSource(
-        'account_personal',
+        'account_personal' as AccountId,
         'https://mail.google.com/mail?extsrc=cal&plid=ACUX6DNwTK67PHrtKuZt6DrTTz3oL-Ztw6XYr8A',
       );
       const resolverWin = (

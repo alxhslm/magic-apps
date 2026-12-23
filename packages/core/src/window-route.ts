@@ -1,4 +1,5 @@
 import type { BaseWindow } from 'electron';
+import type { AccountId } from './account.js';
 
 /**
  * Which path runs an action when the main window may be closed.
@@ -37,7 +38,7 @@ export interface WindowActionTarget<Manager> {
   getWindow: () => BaseWindow | null;
 
   /** Builds the window and stores it in whatever handle the app keeps it in. */
-  createWindow: (accountId: string | undefined, options: { show: boolean }) => void;
+  createWindow: (accountId: AccountId | undefined, options: { show: boolean }) => void;
 
   /** Brings the app forward, so the window it raises lands on top. */
   focusApp: () => void;
@@ -56,7 +57,7 @@ export interface WindowActionTarget<Manager> {
  */
 export function openWindowForAction<Manager>(
   target: WindowActionTarget<Manager>,
-  accountId?: string,
+  accountId?: AccountId,
   options: { show?: boolean } = {},
 ): Manager | null {
   const win = target.getWindow();

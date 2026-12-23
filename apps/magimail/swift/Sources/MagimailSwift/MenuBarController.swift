@@ -151,7 +151,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
                 // the next.
             },
             onOpenApp: { [weak self] in
-                self?.transport?.sendEvent(method: "tray.showAccount", params: ["accountId": ""])
+                self?.transport?.sendEvent(method: "tray.openApp")
                 self?.dismissPopover()
             },
             onSearch: { [weak self] query, accountId in

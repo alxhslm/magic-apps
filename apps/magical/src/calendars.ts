@@ -1,10 +1,11 @@
+import type { AccountId } from '@magic-apps/core';
 import type { CalendarAccount } from './accounts.js';
 import type { EventsByAccount } from './calendar-cache.js';
 import { uiString } from './strings.js';
 
 export interface SerializedTrayCalendar {
   id: string;
-  accountId: string;
+  accountId: AccountId;
   name: string;
   colorHex: string;
 }
@@ -159,7 +160,7 @@ export function canonicaliseCalendarId(calId: string): string {
  * A calendar id alone does not identify a calendar: Google gives Birthdays, Tasks,
  * and locale holiday feeds the same id in every account.
  */
-export function hiddenKey(accountId: string, calendarId: string): string {
+export function hiddenKey(accountId: AccountId, calendarId: string): string {
   return `${accountId}\u0000${canonicaliseCalendarId(calendarId)}`;
 }
 
@@ -283,7 +284,7 @@ export function resolveCanonicalCalendarId(
  * silence another's. A bare calendar id is the older shape and still matches in every
  * account, so a mute saved before this change keeps working.
  */
-export function calendarAlertKey(accountId: string, calendarId: string): string {
+export function calendarAlertKey(accountId: AccountId, calendarId: string): string {
   return `${accountId}|${calendarId}`;
 }
 

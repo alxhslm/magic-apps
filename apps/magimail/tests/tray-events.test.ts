@@ -57,6 +57,22 @@ describe('tray events ask for what they need', () => {
     expect(ensureWindow).toHaveBeenLastCalledWith('acc', { show: true });
   });
 
+  it('drops a thread action or message request that names no account', () => {
+    const sendMessages = vi.fn();
+    const withMessages: TrayEventHandlerDeps = { ...deps, sendMessages };
+
+    handleTrayEvent(
+      'tray.threadAction',
+      { accountId: '', threadId: 'thread', action: 'archive' },
+      withMessages,
+    );
+    expect(routeThreadAction).not.toHaveBeenCalled();
+    expect(ensureWindow).not.toHaveBeenCalled();
+
+    handleTrayEvent('tray.getMessages', { accountId: '  ' }, withMessages);
+    expect(sendMessages).not.toHaveBeenCalled();
+  });
+
   it('does nothing when the deps predate the hook', () => {
     // Both hooks are optional, so a caller that has not been taught about them still gets the
     // old behaviour rather than a throw.

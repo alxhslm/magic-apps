@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import * as fs from 'node:fs';
@@ -38,9 +39,11 @@ afterEach(() => {
   resetWidgetCacheContent();
 });
 
-function account(overrides: Partial<WidgetCache['accounts'][number]> = {}) {
+function account(
+  overrides: Partial<WidgetCache['accounts'][number]> = {},
+): WidgetCache['accounts'][number] {
   return {
-    id: 'a1',
+    id: 'a1' as AccountId,
     name: 'Work',
     color: '#039be5',
     email: 'me@work.com',
@@ -49,11 +52,13 @@ function account(overrides: Partial<WidgetCache['accounts'][number]> = {}) {
   };
 }
 
-function message(overrides: Partial<WidgetCache['messages'][number]> = {}) {
+function message(
+  overrides: Partial<WidgetCache['messages'][number]> = {},
+): WidgetCache['messages'][number] {
   return {
     id: 'm1',
     threadId: 't1',
-    accountId: 'a1',
+    accountId: 'a1' as AccountId,
     sender: 'Ada',
     subject: 'Standup notes',
     snippet: 'Here are the notes',
@@ -67,7 +72,7 @@ function message(overrides: Partial<WidgetCache['messages'][number]> = {}) {
 /** An account as `loadAccounts` hands it to `buildWidgetCache`. */
 function accountConfig(overrides: Partial<AccountConfig> = {}): AccountConfig {
   return {
-    id: 'a1',
+    id: 'a1' as AccountId,
     name: 'Work',
     partition: 'persist:magimail_work',
     color: '#039be5',
@@ -182,9 +187,9 @@ describe('buildWidgetCache', () => {
     const snapshot = buildWidgetCache(
       [accountConfig()],
       1,
-      new Map([
+      new Map<AccountId, TrayMessageItem[]>([
         [
-          'a1',
+          'a1' as AccountId,
           [
             trayMessage({ id: 'unread', modified: new Date(1_700_000_000_000), unread: true }),
             trayMessage({ id: 'read', modified: new Date(1_699_000_000_000), unread: false }),
@@ -203,7 +208,9 @@ describe('buildWidgetCache', () => {
     const snapshot = buildWidgetCache(
       [accountConfig()],
       1,
-      new Map([['a1', [trayMessage({ unread: undefined })]]]),
+      new Map<AccountId, TrayMessageItem[]>([
+        ['a1' as AccountId, [trayMessage({ unread: undefined })]],
+      ]),
     );
 
     expect(snapshot.messages[0].unread).toBe(true);

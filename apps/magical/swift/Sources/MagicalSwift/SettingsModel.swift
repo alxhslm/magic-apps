@@ -136,7 +136,12 @@ public final class SettingsModel: ObservableObject {
             updateFocusFilter(focusFilter)
         }
         if let accounts = params["accounts"] as? [[String: Any]] {
-            self.accounts = accounts
+            let valid = accounts.filter { TrayAccount(from: $0) != nil }
+            let dropped = accounts.count - valid.count
+            if dropped > 0 {
+                AppLog.warn("Settings", "Dropped \(dropped) account row(s) with no account id")
+            }
+            self.accounts = valid
         }
         if let browserProfiles = params["browserProfiles"] as? [String: [[String: String]]] {
             self.browserProfiles = browserProfiles
@@ -148,7 +153,12 @@ public final class SettingsModel: ObservableObject {
             self.defaultBrowser = defaultBrowser
         }
         if let calendars = params["calendars"] as? [[String: Any]] {
-            self.calendars = calendars.map { TrayCalendarItem(from: $0) }
+            let valid = calendars.compactMap { TrayCalendarItem(from: $0) }
+            let dropped = calendars.count - valid.count
+            if dropped > 0 {
+                AppLog.warn("Settings", "Dropped \(dropped) calendar row(s) with no account or calendar id")
+            }
+            self.calendars = valid
         }
         if let version = params["appVersion"] as? String {
             appVersion = version
@@ -167,7 +177,7 @@ public final class SettingsModel: ObservableObject {
     @Published public var calendars: [TrayCalendarItem] = []
 
     public var accountsList: [TrayAccount] {
-        accounts.map { TrayAccount(from: $0) }
+        accounts.compactMap { TrayAccount(from: $0) }
     }
 
     public var availableCalendars: [TrayCalendarItem] {

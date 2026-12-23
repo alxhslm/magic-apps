@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
 import { extractVerificationCode } from '../verification-code.js';
 import type {
@@ -799,7 +800,7 @@ export class UnreadLedger {
    * un-triaged email within maxAgeMs.
    */
   public getLatestVerificationCode(
-    accountId: string,
+    accountId: AccountId,
     maxAgeMs = 15 * 60 * 1000,
     now = Date.now(),
   ): VerificationCodeItem | null {

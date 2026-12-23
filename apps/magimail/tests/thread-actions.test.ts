@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi } from 'vitest';
 import vm from 'node:vm';
 import type { WebContentsView } from 'electron';
@@ -105,7 +106,12 @@ describe('FallbackThreadActionDriver', () => {
     const mockDom: ThreadActionDriver = { perform: vi.fn().mockResolvedValue(true) };
 
     const fallback = new FallbackThreadActionDriver(mockSync, mockDom);
-    const result = await fallback.perform(mockView, 'account_personal', THREAD_HEX, 'archive');
+    const result = await fallback.perform(
+      mockView,
+      'account_personal' as AccountId,
+      THREAD_HEX,
+      'archive',
+    );
 
     expect(result).toBe(true);
     expect(mockSync.perform).toHaveBeenCalledWith(
@@ -122,7 +128,12 @@ describe('FallbackThreadActionDriver', () => {
     const mockDom: ThreadActionDriver = { perform: vi.fn().mockResolvedValue(true) };
 
     const fallback = new FallbackThreadActionDriver(mockSync, mockDom);
-    const result = await fallback.perform(mockView, 'account_personal', THREAD_HEX, 'trash');
+    const result = await fallback.perform(
+      mockView,
+      'account_personal' as AccountId,
+      THREAD_HEX,
+      'trash',
+    );
 
     expect(result).toBe(true);
     expect(mockDom.perform).toHaveBeenCalledWith(mockView, 'account_personal', THREAD_HEX, 'trash');
@@ -135,7 +146,12 @@ describe('FallbackThreadActionDriver', () => {
     const mockDom: ThreadActionDriver = { perform: vi.fn().mockResolvedValue(true) };
 
     const fallback = new FallbackThreadActionDriver(mockSync, mockDom);
-    const result = await fallback.perform(undefined, 'account_personal', THREAD_HEX, 'markRead');
+    const result = await fallback.perform(
+      undefined,
+      'account_personal' as AccountId,
+      THREAD_HEX,
+      'markRead',
+    );
 
     expect(result).toBe(true);
     expect(mockDom.perform).toHaveBeenCalledWith(
@@ -151,7 +167,12 @@ describe('FallbackThreadActionDriver', () => {
     const mockDom: ThreadActionDriver = { perform: vi.fn().mockResolvedValue(false) };
 
     const fallback = new FallbackThreadActionDriver(mockSync, mockDom);
-    const result = await fallback.perform(mockView, 'account_personal', THREAD_HEX, 'markUnread');
+    const result = await fallback.perform(
+      mockView,
+      'account_personal' as AccountId,
+      THREAD_HEX,
+      'markUnread',
+    );
     expect(result).toBe(false);
   });
 });
@@ -178,7 +199,12 @@ describe('SyncThreadActionDriver', () => {
       fetchImpl,
     });
 
-    const result = await driver.perform(undefined, 'account_personal', 'invalid', 'archive');
+    const result = await driver.perform(
+      undefined,
+      'account_personal' as AccountId,
+      'invalid',
+      'archive',
+    );
     expect(result).toBe(false);
     expect(fetchImpl).not.toHaveBeenCalled();
   });
@@ -190,7 +216,12 @@ describe('SyncThreadActionDriver', () => {
       fetchImpl,
     });
 
-    const result = await driver.perform(undefined, 'account_personal', THREAD_HEX, 'archive');
+    const result = await driver.perform(
+      undefined,
+      'account_personal' as AccountId,
+      THREAD_HEX,
+      'archive',
+    );
     expect(result).toBe(false);
     expect(fetchImpl).not.toHaveBeenCalled();
   });
@@ -209,7 +240,12 @@ describe('SyncThreadActionDriver', () => {
       capturedAt: Date.now(),
     });
 
-    const ok = await driver.perform(undefined, 'account_personal', THREAD_HEX, 'archive');
+    const ok = await driver.perform(
+      undefined,
+      'account_personal' as AccountId,
+      THREAD_HEX,
+      'archive',
+    );
     expect(ok).toBe(false);
     expect(fetchImpl).not.toHaveBeenCalled();
 
@@ -223,7 +259,12 @@ describe('SyncThreadActionDriver', () => {
       fetchImpl,
     });
 
-    const result = await driver.perform(undefined, 'account_personal', THREAD_HEX, 'archive');
+    const result = await driver.perform(
+      undefined,
+      'account_personal' as AccountId,
+      THREAD_HEX,
+      'archive',
+    );
     expect(result).toBe(false);
     expect(fetchImpl).not.toHaveBeenCalled();
   });
@@ -246,7 +287,12 @@ describe('SyncThreadActionDriver', () => {
       capturedAt: Date.now(),
     });
 
-    const ok = await driver.perform(undefined, 'account_personal', THREAD_HEX, 'archive');
+    const ok = await driver.perform(
+      undefined,
+      'account_personal' as AccountId,
+      THREAD_HEX,
+      'archive',
+    );
     expect(ok).toBe(true);
 
     const [partition, url, init] = fetchImpl.mock.calls[0];
@@ -282,7 +328,12 @@ describe('SyncThreadActionDriver', () => {
       capturedAt: Date.now(),
     });
 
-    const ok = await driver.perform(undefined, 'account_personal', THREAD_HEX, 'markRead');
+    const ok = await driver.perform(
+      undefined,
+      'account_personal' as AccountId,
+      THREAD_HEX,
+      'markRead',
+    );
     expect(ok).toBe(true);
     expect(fetchImpl.mock.calls[0][1]).toBe(syncEndpoint('2'));
 
@@ -302,7 +353,12 @@ describe('SyncThreadActionDriver', () => {
       capturedAt: Date.now(),
     });
 
-    const ok = await driver.perform(undefined, 'account_personal', THREAD_HEX, 'archive');
+    const ok = await driver.perform(
+      undefined,
+      'account_personal' as AccountId,
+      THREAD_HEX,
+      'archive',
+    );
     expect(ok).toBe(false);
 
     setGmailSyncStateForTest(PARTITION, undefined);
@@ -369,7 +425,7 @@ describe('DomThreadActionDriver', () => {
       wake: async () => undefined,
     });
     await expect(
-      driver.perform(undefined, 'account_personal', THREAD_HEX, 'archive'),
+      driver.perform(undefined, 'account_personal' as AccountId, THREAD_HEX, 'archive'),
     ).resolves.toBe(false);
   });
 
@@ -380,7 +436,12 @@ describe('DomThreadActionDriver', () => {
       wake: async () => ({ view, release }),
     });
 
-    const ok = await driver.perform(undefined, 'account_personal', THREAD_HEX, 'archive');
+    const ok = await driver.perform(
+      undefined,
+      'account_personal' as AccountId,
+      THREAD_HEX,
+      'archive',
+    );
 
     expect(ok).toBe(true);
     expect(release).toHaveBeenCalledTimes(1);
@@ -399,10 +460,14 @@ describe('DomThreadActionDriver', () => {
       wake: async () => ({ view, release: vi.fn() }),
     });
 
-    expect(await driver.perform(undefined, 'account_personal', THREAD_HEX, 'markRead')).toBe(true);
+    expect(
+      await driver.perform(undefined, 'account_personal' as AccountId, THREAD_HEX, 'markRead'),
+    ).toBe(true);
     expect(scripts).toHaveLength(0);
 
-    expect(await driver.perform(undefined, 'account_personal', THREAD_HEX, 'trash')).toBe(true);
+    expect(
+      await driver.perform(undefined, 'account_personal' as AccountId, THREAD_HEX, 'trash'),
+    ).toBe(true);
     expect(scripts.some((s) => s.includes("label: 'thread-route'"))).toBe(false);
     expect(scripts.some((s) => s.includes("label: 'thread-control'"))).toBe(true);
     expect(scripts.some((s) => s.includes('delete window.__magimailPrevHash'))).toBe(false);
@@ -417,7 +482,12 @@ describe('DomThreadActionDriver', () => {
       onActionHeld,
     });
 
-    const ok = await driver.perform(undefined, 'account_personal', THREAD_HEX, 'archive');
+    const ok = await driver.perform(
+      undefined,
+      'account_personal' as AccountId,
+      THREAD_HEX,
+      'archive',
+    );
 
     expect(ok).toBe(false);
     expect(onActionHeld).toHaveBeenCalledWith('account_personal', THREAD_HEX, 'archive');
@@ -454,7 +524,12 @@ describe('DomThreadActionDriver', () => {
       onActionHeld,
     });
 
-    const ok = await driver.perform(undefined, 'account_personal', THREAD_HEX, 'archive');
+    const ok = await driver.perform(
+      undefined,
+      'account_personal' as AccountId,
+      THREAD_HEX,
+      'archive',
+    );
 
     expect(ok).toBe(false);
     expect(onActionHeld).toHaveBeenCalledWith('account_personal', THREAD_HEX, 'archive');
@@ -484,7 +559,7 @@ describe('DomThreadActionDriver', () => {
     const driver = new DomThreadActionDriver({
       wake: async () => ({ view, release: vi.fn() }),
     });
-    await driver.perform(undefined, 'account_personal', THREAD_HEX, 'markRead');
+    await driver.perform(undefined, 'account_personal' as AccountId, THREAD_HEX, 'markRead');
 
     expect(capturedDomScript).not.toBe('');
 
@@ -560,7 +635,12 @@ describe('DomThreadActionDriver', () => {
     const wake = vi.fn(async () => ({ view, release: vi.fn() }));
     const driver = new DomThreadActionDriver({ wake });
 
-    const ok = await driver.perform(undefined, 'account_personal', THREAD_HEX, 'markRead');
+    const ok = await driver.perform(
+      undefined,
+      'account_personal' as AccountId,
+      THREAD_HEX,
+      'markRead',
+    );
     expect(ok).toBe(true);
     expect(wake).toHaveBeenCalledWith('account_personal', {
       initialUrl: `https://mail.google.com/mail/u/0/#inbox/${THREAD_HEX}`,

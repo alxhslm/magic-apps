@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect } from 'vitest';
 import type { CalendarAccount } from '../src/accounts.js';
 import type { NormalizedCalendarEvent } from '../src/calendar-decoder.js';
@@ -28,7 +29,7 @@ describe('calendars', () => {
   describe('pollableCalendarIds', () => {
     const cal = (id: string) => ({ id, name: id, color: '#000' });
     const account = (over: Partial<CalendarAccount> = {}): CalendarAccount => ({
-      id: 'acc_1',
+      id: 'acc_1' as AccountId,
       name: 'Work',
       partition: 'persist:work',
       color: '#3b82f6',
@@ -131,7 +132,7 @@ describe('calendars', () => {
 
   describe('resolveCanonicalCalendarId', () => {
     const account: CalendarAccount = {
-      id: 'acc_1',
+      id: 'acc_1' as AccountId,
       name: 'Work',
       partition: 'persist:work',
       color: '#3b82f6',
@@ -159,7 +160,7 @@ describe('calendars', () => {
   describe('buildSerializedCalendars', () => {
     it('uses discovered metadata when present', () => {
       const account: CalendarAccount = {
-        id: 'acc_1',
+        id: 'acc_1' as AccountId,
         name: 'Work',
         partition: 'persist:work',
         color: '#3b82f6',
@@ -193,7 +194,7 @@ describe('calendars', () => {
 
     it('falls back to accounts and secondary calendar ids when metadata is not yet synchronized', () => {
       const account: CalendarAccount = {
-        id: 'acc_1',
+        id: 'acc_1' as AccountId,
         name: 'Personal',
         partition: 'persist:personal',
         color: '#a855f7',
@@ -215,7 +216,7 @@ describe('calendars', () => {
 
     it('enriches calendar names from events when metadata is absent', () => {
       const account: CalendarAccount = {
-        id: 'acc_1',
+        id: 'acc_1' as AccountId,
         name: 'Personal',
         partition: 'persist:personal',
         color: '#a855f7',
@@ -223,9 +224,9 @@ describe('calendars', () => {
         calendarIds: ['alice@example.com', 'cal_extra'],
       };
 
-      const eventsMap = new Map<string, NormalizedCalendarEvent[]>([
+      const eventsMap = new Map<AccountId, NormalizedCalendarEvent[]>([
         [
-          'acc_1',
+          'acc_1' as AccountId,
           [
             {
               id: 'evt_1',
@@ -252,7 +253,7 @@ describe('calendars', () => {
       // A flat map let the last account processed name and paint both accounts' events.
       const shared = 'birthdays@birthdays.google.com';
       const personal: CalendarAccount = {
-        id: 'acc_personal',
+        id: 'acc_personal' as AccountId,
         name: 'Personal',
         partition: 'persist:personal',
         color: '#a855f7',
@@ -260,7 +261,7 @@ describe('calendars', () => {
         calendars: [{ id: shared, name: 'Birthdays', color: '#828BC2' }],
       };
       const work: CalendarAccount = {
-        id: 'acc_work',
+        id: 'acc_work' as AccountId,
         name: 'Work',
         partition: 'persist:work',
         color: '#3b82f6',
@@ -310,10 +311,10 @@ describe('calendars', () => {
 
   describe('hiddenKey', () => {
     it('creates account-scoped keys using canonicalised calendar IDs', () => {
-      expect(hiddenKey('acc_1', 'en.uk#holiday@group.v.calendar.google.com')).toBe(
+      expect(hiddenKey('acc_1' as AccountId, 'en.uk#holiday@group.v.calendar.google.com')).toBe(
         'acc_1\0en-gb.uk#holiday@group.v.calendar.google.com',
       );
-      expect(hiddenKey('acc_1', 'en-gb.uk#holiday@group.v.calendar.google.com')).toBe(
+      expect(hiddenKey('acc_1' as AccountId, 'en-gb.uk#holiday@group.v.calendar.google.com')).toBe(
         'acc_1\0en-gb.uk#holiday@group.v.calendar.google.com',
       );
     });
