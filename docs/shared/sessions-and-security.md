@@ -227,7 +227,7 @@ failing. CI runs `swift test` for both apps.
 | :------------------------------- | :------- | :------------------------------------------------------------------ |
 | `settings.json`                  | both     | every preference the user has set                                   |
 | `event-cache.json`               | Magical  | three days of meetings, tens of kilobytes of titles                 |
-| `alert-state.json`               | Magical  | which alerts have already fired                                     |
+| `alert-state.json`               | Magical  | which alerts have fired, and which banners are still on screen      |
 | `atom-state/<accountId>.json`    | Magimail | the message ids the poller has already announced                    |
 | `theme-preference.json`          | Magimail | the theme choice                                                    |
 | `default-client-preference.json` | Magimail | whether the `mailto` prompt was dismissed for good                  |

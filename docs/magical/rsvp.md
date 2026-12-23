@@ -163,13 +163,15 @@ the cached event because it knows the event and not the invitation.
 does with the page, the three outcomes and the held retry.
 
 What belongs here is the pile. An `ok` outcome calls `invites.resolve(key)` and `publishPending()`, so
-the badge and the dropdown drop the invitation before the next poll. A reply covers one occurrence
-and Google leaves the rest of the series needing one, which the pending rule above absorbs: the series
-stays out of the pending set once any occurrence has been answered.
+the badge and the dropdown drop the invitation before the next poll, and takes the banner that asked
+for the answer back with it. A reply covers one occurrence and Google leaves the rest of the series
+needing one, which the pending rule above absorbs: the series stays out of the pending set once any
+occurrence has been answered.
 
 Answering in Google or on a phone never reaches Magical. `observe` no longer sees the invitation as
-pending at the next poll, so it leaves `outstanding`, and the key is forgotten so a genuine
-re-invitation is announced again.
+pending at the next poll, so it leaves `outstanding`, the key is forgotten so a genuine re-invitation
+is announced again, and the banner it arrived with is taken back; see
+[`notifications.md`'s Withdrawing a banner](notifications.md#withdrawing-a-banner).
 
 The watcher has three removal paths, and they differ in what they leave behind:
 
