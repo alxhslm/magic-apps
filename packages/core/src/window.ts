@@ -4,6 +4,7 @@ import type {
   Rectangle,
   WebContentsView,
 } from 'electron';
+import type { AccountId } from './account.js';
 
 /**
  * Whether a view is still usable: present, with a WebContents that has not been destroyed.
@@ -72,13 +73,13 @@ export interface WindowRebuildOptions<Manager> {
   manager: () => Manager | null;
 
   /** The account the replacement opens on. */
-  accountId: (manager: Manager) => string;
+  accountId: (manager: Manager) => AccountId | undefined;
 
   /** True once the app is quitting: a window being torn down is not rebuilt. */
   quitting: () => boolean;
 
   /** Builds the replacement at the bounds the old window had. */
-  build: (accountId: string, bounds: Rectangle) => void;
+  build: (accountId: AccountId | undefined, bounds: Rectangle) => void;
 
   log: { info: (message: string) => void };
 }

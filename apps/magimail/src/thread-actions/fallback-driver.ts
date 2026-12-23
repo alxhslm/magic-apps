@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import type { WebContentsView } from 'electron';
 import { createLogger } from '@magic-apps/core/logger';
 import type { ThreadActionDriver, TriageAction } from './types.js';
@@ -18,7 +19,7 @@ export class FallbackThreadActionDriver implements ThreadActionDriver {
 
   public async perform(
     view: WebContentsView | undefined,
-    accountId: string,
+    accountId: AccountId,
     threadId: string,
     action: TriageAction,
   ): Promise<boolean> {

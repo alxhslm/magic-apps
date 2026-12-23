@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,8 +21,8 @@ const fixtureContent = fs.readFileSync(fixturePath, 'utf8');
 describe('tasks-poller', () => {
   it('returns empty tasks map if gaiaId is not provided', async () => {
     const poller = new TasksPoller({
-      id: 'acc1:tasks',
-      accountId: 'acc1',
+      id: 'acc1:tasks' as AccountId,
+      accountId: 'acc1' as AccountId,
       partition: 'persist:test',
     });
 
@@ -31,8 +32,8 @@ describe('tasks-poller', () => {
 
   it('throws TasksSessionExpiredError when SAPISID cookie is missing', async () => {
     const poller = new TasksPoller({
-      id: 'acc1:tasks',
-      accountId: 'acc1',
+      id: 'acc1:tasks' as AccountId,
+      accountId: 'acc1' as AccountId,
       partition: 'persist:test',
       gaiaId: '100000000000000000001',
       getSapisidImpl: async () => null,
@@ -54,8 +55,8 @@ describe('tasks-poller', () => {
     });
 
     const poller = new TasksPoller({
-      id: 'acc1:tasks',
-      accountId: 'acc1',
+      id: 'acc1:tasks' as AccountId,
+      accountId: 'acc1' as AccountId,
       partition: 'persist:test',
       gaiaId: '100000000000000000001',
       accountIndex: 0,
@@ -87,8 +88,8 @@ describe('tasks-poller', () => {
     });
 
     const poller = new TasksPoller({
-      id: 'acc1:tasks',
-      accountId: 'acc1',
+      id: 'acc1:tasks' as AccountId,
+      accountId: 'acc1' as AccountId,
       partition: 'persist:test',
       gaiaId: '100000000000000000001',
       getSapisidImpl: async () => 'test_sapisid',
@@ -102,8 +103,8 @@ describe('tasks-poller', () => {
 
   it('reports and adopts an API key learned after construction', () => {
     const poller = new TasksPoller({
-      id: 'acc1:tasks',
-      accountId: 'acc1',
+      id: 'acc1:tasks' as AccountId,
+      accountId: 'acc1' as AccountId,
       partition: 'persist:test',
     });
 
@@ -116,8 +117,8 @@ describe('tasks-poller', () => {
     const fetchImpl = vi.fn().mockResolvedValue(new Response('Unauthorized', { status: 401 }));
 
     const poller = new TasksPoller({
-      id: 'acc1:tasks',
-      accountId: 'acc1',
+      id: 'acc1:tasks' as AccountId,
+      accountId: 'acc1' as AccountId,
       partition: 'persist:test',
       gaiaId: '100000000000000000001',
       getSapisidImpl: async () => 'test_sapisid',
@@ -131,8 +132,8 @@ describe('tasks-poller', () => {
     const fetchImpl = vi.fn().mockRejectedValue(new Error('Connection reset'));
 
     const poller = new TasksPoller({
-      id: 'acc1:tasks',
-      accountId: 'acc1',
+      id: 'acc1:tasks' as AccountId,
+      accountId: 'acc1' as AccountId,
       partition: 'persist:test',
       gaiaId: '100000000000000000001',
       getSapisidImpl: async () => 'test_sapisid',
@@ -146,8 +147,8 @@ describe('tasks-poller', () => {
     const fetchImpl = vi.fn().mockResolvedValue(new Response('Forbidden', { status: 403 }));
 
     const poller = new TasksPoller({
-      id: 'acc1:tasks',
-      accountId: 'acc1',
+      id: 'acc1:tasks' as AccountId,
+      accountId: 'acc1' as AccountId,
       partition: 'persist:test',
       gaiaId: '100000000000000000001',
       getSapisidImpl: async () => 'test_sapisid',
@@ -166,8 +167,8 @@ describe('tasks-poller', () => {
       const fetchImpl = vi.fn().mockResolvedValue(new Response('Forbidden', { status: 403 }));
 
       const poller = new TasksPoller({
-        id: 'acc1:tasks',
-        accountId: 'acc1',
+        id: 'acc1:tasks' as AccountId,
+        accountId: 'acc1' as AccountId,
         partition: 'persist:test',
         gaiaId: '100000000000000000001',
         getSapisidImpl: async () => 'test_sapisid',
@@ -198,8 +199,8 @@ describe('tasks-poller', () => {
       .mockResolvedValue(new Response(fixtureContent, { status: 200 }));
 
     const poller = new TasksPoller({
-      id: 'acc1:tasks',
-      accountId: 'acc1',
+      id: 'acc1:tasks' as AccountId,
+      accountId: 'acc1' as AccountId,
       partition: 'persist:test',
       gaiaId: '100000000000000000001',
       getSapisidImpl: async () => 'test_sapisid',
@@ -227,8 +228,8 @@ describe('tasks-poller', () => {
         .mockResolvedValue(new Response('Too many requests', { status: 429 }));
 
       const poller = new TasksPoller({
-        id: 'acc1:tasks',
-        accountId: 'acc1',
+        id: 'acc1:tasks' as AccountId,
+        accountId: 'acc1' as AccountId,
         partition: 'persist:test',
         gaiaId: '100000000000000000001',
         getSapisidImpl: async () => 'test_sapisid',
@@ -264,8 +265,8 @@ describe('tasks-poller', () => {
       );
 
       const poller = new TasksPoller({
-        id: 'acc1:tasks',
-        accountId: 'acc1',
+        id: 'acc1:tasks' as AccountId,
+        accountId: 'acc1' as AccountId,
         partition: 'persist:test',
         gaiaId: '100000000000000000001',
         getSapisidImpl: async () => 'test_sapisid',
@@ -292,8 +293,8 @@ describe('tasks-poller', () => {
         .mockResolvedValue(new Response(fixtureContent, { status: 200 }));
 
       const poller = new TasksPoller({
-        id: 'acc1:tasks',
-        accountId: 'acc1',
+        id: 'acc1:tasks' as AccountId,
+        accountId: 'acc1' as AccountId,
         partition: 'persist:test',
         gaiaId: '100000000000000000001',
         getSapisidImpl: async () => 'test_sapisid',
@@ -316,8 +317,8 @@ describe('tasks-poller', () => {
     const fetchImpl = vi.fn().mockResolvedValue(new Response('Server error', { status: 500 }));
 
     const poller = new TasksPoller({
-      id: 'acc1:tasks',
-      accountId: 'acc1',
+      id: 'acc1:tasks' as AccountId,
+      accountId: 'acc1' as AccountId,
       partition: 'persist:test',
       gaiaId: '100000000000000000001',
       getSapisidImpl: async () => 'test_sapisid',

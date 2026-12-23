@@ -20,6 +20,7 @@ import {
   viewIsAlive,
   findAccountByIdOrEmail,
   type SettingsStore,
+  type AccountId,
 } from '@magic-apps/core';
 import { createLogger, redactUrl } from '@magic-apps/core/logger';
 import {
@@ -141,7 +142,7 @@ function pruneOrphanPartitions(partitions: readonly string[]): void {
 export class AccountsManager {
   /** The accounts the manager owns, seeded from the constructor argument. */
   private accounts: CalendarAccount[];
-  private activeAccountId: string;
+  private activeAccountId: AccountId | undefined;
   private readonly pool: RendererPool<CalendarAccount, WebContentsView>;
   /** The shared chrome around each account view. */
   private readonly chrome: AccountChrome<CalendarAccount>;
@@ -185,7 +186,7 @@ export class AccountsManager {
   /** Fired whenever the list, its order or an account's fields change, so the
    *  menu and the settings window can be rebuilt from one place. */
   public onAccountsChanged?: () => void;
-  public onAccountSwitched?: (accountId: string) => void;
+  public onAccountSwitched?: (accountId: AccountId) => void;
   /**
    * Fired as an account is removed, before its record is dropped.
    *
@@ -193,7 +194,7 @@ export class AccountsManager {
    * service sweeps what is no longer configured, and a purge asked for afterwards has
    * nothing left to tell it which account went.
    */
-  public onAccountRemoving?: (accountId: string) => void;
+  public onAccountRemoving?: (accountId: AccountId) => void;
   /**
    * Fired when the account on screen crosses between Calendar and Tasks, so a native
    * surface can reconfigure itself without polling the view. Never fired for a background
@@ -224,7 +225,7 @@ export class AccountsManager {
     cardTop: number,
   ) => void;
   /** Fired when an account's web view posts a successful calendar or tasks sync mutation. */
-  public onSyncMutation?: (accountId: string) => void;
+  public onSyncMutation?: (accountId: AccountId) => void;
   /**
    * Fired when the event on screen changes, and with nothing when it goes away.
    *
@@ -232,13 +233,13 @@ export class AccountsManager {
    * surface reading this has to resolve it, because the panel's id names the occurrence
    * and the cached event it belongs to carries the series' own.
    */
-  public onEventSelectionChanged?: (eid: string | undefined, accountId: string) => void;
+  public onEventSelectionChanged?: (eid: string | undefined, accountId: AccountId) => void;
   /**
    * The events an account has cached, for resolving a panel's id to its occurrence.
    *
    * Injected because the cache belongs to `CalendarService`, which owns the pollers.
    */
-  public eventsForAccount?: (accountId: string) => NormalizedCalendarEvent[];
+  public eventsForAccount?: (accountId: AccountId) => NormalizedCalendarEvent[];
 
   /** RSVP, delete and task completion: the sync API first, the page as fallback. */
   private readonly actions: CalendarActionDriver;
@@ -251,7 +252,7 @@ export class AccountsManager {
     private preloadPath: string,
     /** The accounts to start from, injected so the manager never reads the accounts file itself. */
     accounts: CalendarAccount[],
-    options: { initialAccountId?: string } = {},
+    options: { initialAccountId?: AccountId } = {},
   ) {
     this.accounts = accounts;
 
@@ -378,18 +379,19 @@ export class AccountsManager {
     this.mainWindow.on('show', () => {
       this.pool.handleWindowShown();
       queueMicrotask(() => {
-        if (!this.pool.isWindowVisible()) return;
-        if (this.isAccountLoaded(this.activeAccountId)) return;
-        this.switchAccount(this.activeAccountId);
+        const accountId = this.activeAccountId;
+        if (!this.pool.isWindowVisible() || !accountId) return;
+        if (this.isAccountLoaded(accountId)) return;
+        this.switchAccount(accountId);
       });
     });
-    this.switchAccount(this.activeAccountId);
+    if (this.activeAccountId) this.switchAccount(this.activeAccountId);
   }
 
   // MARK: - Reading
 
   /** Resolves the account that owns a given webContents id, if any. */
-  public getAccountIdForWebContentsId(webContentsId: number): string | undefined {
+  public getAccountIdForWebContentsId(webContentsId: number): AccountId | undefined {
     for (const [accountId, view] of this.pool.entries()) {
       if (viewIsAlive(view) && view.webContents.id === webContentsId) {
         return accountId;
@@ -402,7 +404,7 @@ export class AccountsManager {
     return [...this.accounts];
   }
 
-  public getActiveAccountId(): string {
+  public getActiveAccountId(): AccountId | undefined {
     return this.activeAccountId;
   }
 
@@ -411,7 +413,8 @@ export class AccountsManager {
   }
 
   public getActiveView(): WebContentsView | undefined {
-    return this.pool.view(this.activeAccountId);
+    const accountId = this.activeAccountId;
+    return accountId ? this.pool.view(accountId) : undefined;
   }
 
   public goBack(): boolean {
@@ -449,13 +452,14 @@ export class AccountsManager {
    * grid, and answering `calendar` for it is what leaves an action that needs the grid
    * to run rather than route a view that is nowhere yet.
    */
-  public getViewMode(accountId: string): ViewMode {
+  public getViewMode(accountId: AccountId): ViewMode {
     return this.viewModes.get(accountId) ?? 'calendar';
   }
 
   /** The mode of the account on screen, which is the one a native surface follows. */
   public getActiveViewMode(): ViewMode {
-    return this.getViewMode(this.activeAccountId);
+    const accountId = this.activeAccountId;
+    return accountId ? this.getViewMode(accountId) : 'calendar';
   }
 
   /**
@@ -465,12 +469,12 @@ export class AccountsManager {
    */
   public async triggerCalendarAction(
     action: 'createEvent' | 'createTask' | 'navPrev' | 'navToday' | 'navNext' | 'search',
-    targetAccountId?: string,
+    targetAccountId?: AccountId,
   ): Promise<boolean> {
     return this.dom.triggerCalendarAction(action, targetAccountId);
   }
 
-  public async triggerNewTask(targetAccountId?: string): Promise<boolean> {
+  public async triggerNewTask(targetAccountId?: AccountId): Promise<boolean> {
     return this.dom.triggerNewTask(targetAccountId);
   }
 
@@ -635,7 +639,7 @@ export class AccountsManager {
   }
 
   /** Whether an account currently has a live renderer. */
-  public isAccountLoaded(accountId: string): boolean {
+  public isAccountLoaded(accountId: AccountId): boolean {
     return this.pool.isAccountLoaded(accountId);
   }
 
@@ -706,7 +710,8 @@ export class AccountsManager {
    * driver's.
    */
   public leaveTasksRouteIfActive(): void {
-    const view = this.pool.view(this.activeAccountId);
+    const accountId = this.activeAccountId;
+    const view = accountId ? this.pool.view(accountId) : undefined;
     if (!viewIsAlive(view)) return;
 
     void this.dom
@@ -837,7 +842,7 @@ export class AccountsManager {
    * or previous-path restoration.
    */
   private async withAccountActionLock<T>(
-    accountId: string,
+    accountId: AccountId,
     actionName: string,
     actionFn: () => Promise<T>,
   ): Promise<T> {
@@ -873,7 +878,7 @@ export class AccountsManager {
    * focus first. The sync API is the normal path, so this is rare. A failure is logged and
    * leaves the action to fail on the page it has.
    */
-  private async withAccountOnScreen(accountId: string): Promise<() => void> {
+  private async withAccountOnScreen(accountId: AccountId): Promise<() => void> {
     try {
       return await this.bringOnScreenForPanelAction(accountId);
     } catch (err) {
@@ -882,7 +887,7 @@ export class AccountsManager {
     }
   }
 
-  private async bringOnScreenForPanelAction(accountId: string): Promise<() => void> {
+  private async bringOnScreenForPanelAction(accountId: AccountId): Promise<() => void> {
     const previous = this.onScreenActionQueue;
     let releaseQueue: () => void = () => {};
     const current = new Promise<void>((resolve) => {
@@ -913,7 +918,9 @@ export class AccountsManager {
       try {
         // Leave the user where they are if they switched during the action.
         const userMovedOn = switched && this.activeAccountId !== accountId;
-        if (!wasActive && switched && !userMovedOn) this.switchAccount(previousAccountId);
+        if (!wasActive && switched && !userMovedOn && previousAccountId) {
+          this.switchAccount(previousAccountId);
+        }
         if (!windowWasVisible && !userMovedOn && this.pool.isWindowVisible()) {
           this.mainWindow.hide();
         }
@@ -939,7 +946,7 @@ export class AccountsManager {
    * calendar is never drawn over another, even while the page above it is still
    * transparent before its first paint.
    */
-  private attachForBackgroundAction(view: WebContentsView, accountId: string): () => void {
+  private attachForBackgroundAction(view: WebContentsView, accountId: AccountId): () => void {
     // A view that is already attached is left where it is: that is the account on
     // screen, normally. It is not attached while the window is hidden, though — the
     // active account is suspended then too — so a detached view is attached below
@@ -986,7 +993,7 @@ export class AccountsManager {
 
   /** The renderer an action needs, waking a suspended account behind it. */
   private wakeAccountForAction(
-    accountId: string,
+    accountId: AccountId,
     waitForLoad = true,
     destinationDate?: Date,
   ): Promise<{ view: WebContentsView; release: () => void } | undefined> {
@@ -1000,7 +1007,7 @@ export class AccountsManager {
     });
   }
 
-  private resolveResumeUrl(accountId: string, url: string, destinationDate?: Date): string {
+  private resolveResumeUrl(accountId: AccountId, url: string, destinationDate?: Date): string {
     if (!destinationDate || !url.startsWith(`${CALENDAR_BASE_URL}/calendar/`)) return url;
     const targetPath = calendarDatePath(
       pathnameOf(url),
@@ -1047,7 +1054,7 @@ export class AccountsManager {
    * Answers an invitation using CalendarActionDriver (sync API first, DOM fallback).
    */
   public async performRsvp(
-    accountId: string,
+    accountId: AccountId,
     eid: string,
     response: RsvpResponse,
     startTime: Date,
@@ -1073,7 +1080,7 @@ export class AccountsManager {
    * panel's own edit control, rather than the reveal path a link takes. The account
    * decides the session and the index, as it does for every other request here.
    */
-  public editEventInWindow(accountId: string, eid?: string): boolean {
+  public editEventInWindow(accountId: AccountId, eid?: string): boolean {
     const account = this.accounts.find((a) => a.id === accountId);
     if (!account) {
       log.warn(`No account ${accountId} to pop an event out of`);
@@ -1103,7 +1110,7 @@ export class AccountsManager {
    * A prefilled create carries its fields in Google's add-to-calendar URL, so it loads that
    * page rather than the blank editor. No id means no dedupe, as with two blank creates.
    */
-  public openNewEventInWindow(accountId: string, templateUrl?: string): boolean {
+  public openNewEventInWindow(accountId: AccountId, templateUrl?: string): boolean {
     const account = this.accounts.find((a) => a.id === accountId);
     if (!account) {
       log.warn(`No account ${accountId} to pop a new event out of`);
@@ -1126,7 +1133,7 @@ export class AccountsManager {
    *
    * What a banner does when the user clicks its body.
    */
-  public async revealEvent(accountId: string, eid: string, at: Date): Promise<RevealOutcome> {
+  public async revealEvent(accountId: AccountId, eid: string, at: Date): Promise<RevealOutcome> {
     return this.dom.revealEvent(this.pool.view(accountId), accountId, eid, at);
   }
 
@@ -1134,7 +1141,7 @@ export class AccountsManager {
    * Deletes an event using CalendarActionDriver (sync API first, DOM fallback).
    */
   public async deleteEvent(
-    accountId: string,
+    accountId: AccountId,
     eid: string,
     startTime: Date,
     isTask = false,
@@ -1147,7 +1154,7 @@ export class AccountsManager {
    * Ticks a task off in Google Tasks, or ticks it back open, using CalendarActionDriver.
    */
   public async setTaskCompleted(
-    accountId: string,
+    accountId: AccountId,
     eid: string,
     startTime: Date,
     completed: boolean,
@@ -1164,7 +1171,7 @@ export class AccountsManager {
    * the default a surface starts on. Only the account on screen is announced: the mode a
    * background account is in changes nothing the user can see.
    */
-  private updateViewMode(accountId: string, url: string): void {
+  private updateViewMode(accountId: AccountId, url: string): void {
     const routeInfo = parseCalendarRoute(url);
     if (routeInfo) {
       if (isChipTimeframe(routeInfo.timeframe)) {
@@ -1187,12 +1194,12 @@ export class AccountsManager {
   }
 
   /** Records the event a detail panel has open. */
-  private setPanelEid(accountId: string, eid: string | undefined): void {
+  private setPanelEid(accountId: AccountId, eid: string | undefined): void {
     this.setSelectedEid(accountId, eid, this.panelEids);
   }
 
   /** Records the event a full-screen editor's route names. */
-  private setEditorEid(accountId: string, eid: string | undefined): void {
+  private setEditorEid(accountId: AccountId, eid: string | undefined): void {
     this.setSelectedEid(accountId, eid, this.editorEids);
   }
 
@@ -1204,7 +1211,7 @@ export class AccountsManager {
    * a panel closing while the editor is open changes that store and not the view.
    */
   private setSelectedEid(
-    accountId: string,
+    accountId: AccountId,
     eid: string | undefined,
     store: Map<string, string>,
   ): void {
@@ -1218,7 +1225,7 @@ export class AccountsManager {
   }
 
   /** The editor's event for an account, falling back to a panel's. */
-  private eventFor(accountId: string): string | undefined {
+  private eventFor(accountId: AccountId): string | undefined {
     return this.editorEids.get(accountId) ?? this.panelEids.get(accountId);
   }
 
@@ -1234,8 +1241,10 @@ export class AccountsManager {
    * cannot see.
    */
   public getSelectedEventId(): string | undefined {
-    if (this.getViewMode(this.activeAccountId) === 'tasks') return undefined;
-    return this.eventFor(this.activeAccountId);
+    const accountId = this.activeAccountId;
+    if (!accountId) return undefined;
+    if (this.getViewMode(accountId) === 'tasks') return undefined;
+    return this.eventFor(accountId);
   }
 
   /**
@@ -1324,7 +1333,8 @@ export class AccountsManager {
    * `CalendarService`, and this manager has no reference to it.
    */
   private eventsForActiveAccount(): NormalizedCalendarEvent[] {
-    return this.eventsForAccount?.(this.activeAccountId) ?? [];
+    const accountId = this.activeAccountId;
+    return (accountId ? this.eventsForAccount?.(accountId) : undefined) ?? [];
   }
 
   /** Puts the event on screen's link on the clipboard. Does nothing when nothing is in view. */
@@ -1375,9 +1385,10 @@ export class AccountsManager {
    * A navigation rather than a new window: the event opens where the user already reads
    * their calendar.
    */
-  public openInAccount(accountId: string | undefined, url: string): void {
+  public openInAccount(accountId: AccountId | undefined, url: string): void {
     const targetAccount = findAccountByIdOrEmail(this.accounts, accountId);
     const target = targetAccount ? targetAccount.id : this.activeAccountId;
+    if (!target) return;
     this.switchAccount(target);
 
     const view = this.pool.view(target);
@@ -1402,7 +1413,7 @@ export class AccountsManager {
     saveSetting('lastActiveAccountId', this.activeAccountId);
   }
 
-  public switchAccount(accountId: string, destinationDate?: Date): void {
+  public switchAccount(accountId: AccountId, destinationDate?: Date): void {
     const targetAccount = findAccountByIdOrEmail(this.accounts, accountId);
     if (!targetAccount) return;
     const resolvedAccountId = targetAccount.id;
@@ -1474,7 +1485,7 @@ export class AccountsManager {
     return account;
   }
 
-  public removeAccount(accountId: string): boolean {
+  public removeAccount(accountId: AccountId): boolean {
     // The last account cannot go — there would be nothing to show.
     if (this.accounts.length <= 1) return false;
     const index = this.accounts.findIndex((a) => a.id === accountId);
@@ -1512,8 +1523,8 @@ export class AccountsManager {
 
     if (this.activeAccountId === accountId) {
       this.switchAccount(this.accounts[Math.min(index, this.accounts.length - 1)].id);
-      saveSetting('lastActiveAccountId', this.activeAccountId);
-    } else if (loadSettings().lastActiveAccountId === accountId) {
+      if (this.activeAccountId) saveSetting('lastActiveAccountId', this.activeAccountId);
+    } else if (loadSettings().lastActiveAccountId === accountId && this.activeAccountId) {
       saveSetting('lastActiveAccountId', this.activeAccountId);
     }
     this.onAccountsChanged?.();
@@ -1741,7 +1752,7 @@ export class AccountsManager {
    * sidebar that has not painted yet rather than an account with no calendars, which is
    * what `syncCalendarMetadataAfterPaint` waits on.
    */
-  public async syncCalendarMetadata(accountId: string): Promise<boolean> {
+  public async syncCalendarMetadata(accountId: AccountId): Promise<boolean> {
     if (this.mainWindow.isDestroyed?.()) return false;
     const account = this.accounts.find((a) => a.id === accountId);
     const view = this.pool.view(accountId);
@@ -1801,7 +1812,7 @@ export class AccountsManager {
    * we look at once and then back off, which reaches further than the fixed wait did while
    * spending far less of it.
    */
-  private async syncCalendarMetadataAfterPaint(accountId: string): Promise<void> {
+  private async syncCalendarMetadataAfterPaint(accountId: AccountId): Promise<void> {
     if (this.metadataSyncsInFlight.has(accountId)) return;
     this.metadataSyncsInFlight.add(accountId);
     try {
@@ -1826,10 +1837,10 @@ export class AccountsManager {
   }
 
   /** Fired when an account's calendar set grows, so a running poller can pick it up. */
-  public onCalendarIdsChanged?: (accountId: string, calendarIds: string[]) => void;
+  public onCalendarIdsChanged?: (accountId: AccountId, calendarIds: string[]) => void;
 
   public updateAccount(
-    accountId: string,
+    accountId: AccountId,
     fields: { name?: string; color?: string; browserProfile?: string },
   ): void {
     const account = this.accounts.find((a) => a.id === accountId);
@@ -1844,7 +1855,7 @@ export class AccountsManager {
     this.onAccountsChanged?.();
   }
 
-  public reorderAccounts(accountIds: string[]): void {
+  public reorderAccounts(accountIds: AccountId[]): void {
     const reordered = accountIds
       .map((id) => this.accounts.find((a) => a.id === id))
       .filter((a): a is CalendarAccount => a !== undefined);
@@ -1855,7 +1866,7 @@ export class AccountsManager {
   }
 
   /** Clears one partition's cookies and storage without touching the others. */
-  public async resetSession(accountId: string): Promise<void> {
+  public async resetSession(accountId: AccountId): Promise<void> {
     const account = this.accounts.find((a) => a.id === accountId);
     if (!account) return;
 
@@ -1888,7 +1899,7 @@ export class AccountsManager {
    * Closes the dead WebContents, creates a fresh replacement view,
    * updates layout, and navigates it back to the route the user was on.
    */
-  public rebuildAccountView(accountId: string): WebContentsView | undefined {
+  public rebuildAccountView(accountId: AccountId): WebContentsView | undefined {
     log.info(`Rebuilding account view for ${accountId}`);
     const view = this.pool.rebuildView(accountId, {
       fallbackUrl: CALENDAR_LOGIN_URL,
@@ -1914,7 +1925,7 @@ export class AccountsManager {
    * in the account's own view with the file already in its input. A changed page then
    * costs the user a click rather than the feature.
    */
-  public async importIcsFile(accountId: string, filePath: string): Promise<IcsImportOutcome> {
+  public async importIcsFile(accountId: AccountId, filePath: string): Promise<IcsImportOutcome> {
     const account = this.accounts.find((a) => a.id === accountId);
     if (!account)
       return { kind: 'unconfirmed', reason: uiString('dialog.ics.reason.accountMissing') };
@@ -1950,7 +1961,7 @@ export class AccountsManager {
    * Subscribes an account to a webcal / iCal feed using Google's "From URL" pane.
    */
   public async subscribeWebcal(
-    accountId: string,
+    accountId: AccountId,
     feedUrl: string,
   ): Promise<WebcalSubscriptionOutcome> {
     const account = this.accounts.find((a) => a.id === accountId);
@@ -1987,7 +1998,7 @@ export class AccountsManager {
   /**
    * Shows the From URL pane in the account's own view, optionally with a feed URL already entered.
    */
-  async revealWebcalPane(accountId: string, feedUrl = ''): Promise<void> {
+  async revealWebcalPane(accountId: AccountId, feedUrl = ''): Promise<void> {
     this.switchAccount(accountId);
     const view = this.pool.view(accountId);
     if (!viewIsAlive(view)) return;
@@ -2006,7 +2017,7 @@ export class AccountsManager {
    * The fallback, and deliberately a full navigation: the user is being handed a page to
    * finish by hand, so it has to be the page they are looking at.
    */
-  private async revealImportPane(accountId: string, filePath: string): Promise<void> {
+  private async revealImportPane(accountId: AccountId, filePath: string): Promise<void> {
     this.switchAccount(accountId);
     const view = this.pool.view(accountId);
     if (!viewIsAlive(view)) return;

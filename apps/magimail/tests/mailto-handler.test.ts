@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { handleMailtoUrl, pickAccount } from '../src/mailto-handler.js';
 import { setAccountPickerSettingsStore } from '../src/account-picker.js';
@@ -29,13 +30,17 @@ describe('handleMailtoUrl', () => {
   });
 
   it('ignores non-mailto urls', async () => {
-    const mgr = mockAccountsManager([{ id: 'p', name: 'Personal', partition: 'persist:p' }]);
+    const mgr = mockAccountsManager([
+      { id: 'p' as AccountId, name: 'Personal', partition: 'persist:p' },
+    ]);
     await handleMailtoUrl({ url: 'https://example.com', accountsManager: mgr });
     expect(mgr.triggerComposePopout).not.toHaveBeenCalled();
   });
 
   it('calls triggerComposePopout with params for single account', async () => {
-    const mgr = mockAccountsManager([{ id: 'p', name: 'Personal', partition: 'persist:p' }]);
+    const mgr = mockAccountsManager([
+      { id: 'p' as AccountId, name: 'Personal', partition: 'persist:p' },
+    ]);
     await handleMailtoUrl({
       url: 'mailto:test@example.com?subject=Hello&body=Hi',
       accountsManager: mgr,
@@ -53,8 +58,8 @@ describe('handleMailtoUrl', () => {
 
   it('shows account picker with multiple accounts', async () => {
     const accounts = [
-      { id: 'p', name: 'Personal', partition: 'persist:p' },
-      { id: 'w', name: 'Work', partition: 'persist:w' },
+      { id: 'p' as AccountId, name: 'Personal', partition: 'persist:p' },
+      { id: 'w' as AccountId, name: 'Work', partition: 'persist:w' },
     ];
     const mgr = mockAccountsManager(accounts);
     const win = { isDestroyed: () => false } as unknown as BaseWindow;
@@ -82,8 +87,8 @@ describe('handleMailtoUrl', () => {
 
   it('names the picked account, so a deferred switch cannot redirect the pop-out', async () => {
     const accounts = [
-      { id: 'p', name: 'Personal', partition: 'persist:p' },
-      { id: 'w', name: 'Work', partition: 'persist:w' },
+      { id: 'p' as AccountId, name: 'Personal', partition: 'persist:p' },
+      { id: 'w' as AccountId, name: 'Work', partition: 'persist:w' },
     ];
     const mgr = mockAccountsManager(accounts);
     // A thread open is holding the active account, so `switchAccount` defers: the active
@@ -103,8 +108,8 @@ describe('handleMailtoUrl', () => {
 
   it('cancels if account picker is dismissed', async () => {
     const accounts = [
-      { id: 'p', name: 'Personal', partition: 'persist:p' },
-      { id: 'w', name: 'Work', partition: 'persist:w' },
+      { id: 'p' as AccountId, name: 'Personal', partition: 'persist:p' },
+      { id: 'w' as AccountId, name: 'Work', partition: 'persist:w' },
     ];
     const mgr = mockAccountsManager(accounts);
     const win = { isDestroyed: () => false } as unknown as BaseWindow;
@@ -130,7 +135,9 @@ describe('pickAccount', () => {
   });
 
   it('returns the account it picked, not just that it picked one', async () => {
-    const mgr = mockAccountsManager([{ id: 'p', name: 'Personal', partition: 'persist:p' }]);
+    const mgr = mockAccountsManager([
+      { id: 'p' as AccountId, name: 'Personal', partition: 'persist:p' },
+    ]);
     const result = await pickAccount(mgr, null);
     expect(result).toBe('p');
     expect(dialog.showMessageBox).not.toHaveBeenCalled();
@@ -138,8 +145,8 @@ describe('pickAccount', () => {
 
   it('asks parentless rather than guessing when there is no window', async () => {
     const accounts = [
-      { id: 'p', name: 'Personal', partition: 'persist:p' },
-      { id: 'w', name: 'Work', partition: 'persist:w' },
+      { id: 'p' as AccountId, name: 'Personal', partition: 'persist:p' },
+      { id: 'w' as AccountId, name: 'Work', partition: 'persist:w' },
     ];
     const mgr = mockAccountsManager(accounts);
     vi.mocked(dialog.showMessageBox).mockResolvedValueOnce({
@@ -155,8 +162,8 @@ describe('pickAccount', () => {
 
   it('returns null when the picker is cancelled', async () => {
     const accounts = [
-      { id: 'p', name: 'Personal', partition: 'persist:p' },
-      { id: 'w', name: 'Work', partition: 'persist:w' },
+      { id: 'p' as AccountId, name: 'Personal', partition: 'persist:p' },
+      { id: 'w' as AccountId, name: 'Work', partition: 'persist:w' },
     ];
     const mgr = mockAccountsManager(accounts);
     vi.mocked(dialog.showMessageBox).mockResolvedValueOnce({

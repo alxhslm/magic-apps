@@ -161,7 +161,12 @@ public final class SettingsModel: ObservableObject {
             updateFocusFilter(focusFilter)
         }
         if let accounts = params["accounts"] as? [[String: Any]] {
-            self.accounts = accounts
+            let valid = accounts.filter { TrayAccount(from: $0) != nil }
+            let dropped = accounts.count - valid.count
+            if dropped > 0 {
+                AppLog.warn("Settings", "Dropped \(dropped) account row(s) with no account id")
+            }
+            self.accounts = valid
         }
         if let browserProfiles = params["browserProfiles"] as? [String: [[String: String]]] {
             self.browserProfiles = browserProfiles

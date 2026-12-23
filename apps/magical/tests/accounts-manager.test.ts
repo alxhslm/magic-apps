@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 /**
  * Account-list and action behaviour of Magical's AccountsManager.
  *
@@ -53,8 +54,8 @@ vi.mock('electron', async () => {
   return electron;
 });
 
-const ACCOUNT_A = 'account_a';
-const ACCOUNT_B = 'account_b';
+const ACCOUNT_A = 'account_a' as AccountId;
+const ACCOUNT_B = 'account_b' as AccountId;
 
 /** The two accounts the manager is built against, injected so it never reads the file. */
 const twoAccounts = (): CalendarAccount[] =>
@@ -330,7 +331,7 @@ describe('AccountsManager in Magical', () => {
       expect(manager.getAccounts().map((a) => a.id)).toEqual([ACCOUNT_A, ACCOUNT_B]);
       expect(changed).not.toHaveBeenCalled();
 
-      manager.reorderAccounts(['unknown_1', 'unknown_2']);
+      manager.reorderAccounts(['unknown_1' as AccountId, 'unknown_2' as AccountId]);
       expect(manager.getAccounts().map((a) => a.id)).toEqual([ACCOUNT_A, ACCOUNT_B]);
       expect(changed).not.toHaveBeenCalled();
     });
@@ -411,7 +412,7 @@ describe('AccountsManager in Magical', () => {
     it('falls back to the first account when the link names one that is gone', () => {
       constructedViews.length = 0;
       const linked = new AccountsManager(new BaseWindow(), '/preload.js', twoAccounts(), {
-        initialAccountId: 'account_removed',
+        initialAccountId: 'account_removed' as AccountId,
       });
 
       expect(linked.getActiveAccountId()).toBe(ACCOUNT_A);

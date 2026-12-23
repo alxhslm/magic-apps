@@ -1,6 +1,12 @@
 import { app } from 'electron';
 import { createLogger } from '@magic-apps/core/logger';
-import { getDefaultBrowser, readSecretFile, writeSecretFile } from '@magic-apps/core';
+import {
+  getDefaultBrowser,
+  parseAccountId,
+  readSecretFile,
+  writeSecretFile,
+  type AccountId,
+} from '@magic-apps/core';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -9,7 +15,7 @@ const log = createLogger('Settings');
 /** One calendar on one account, which is what it takes to name a calendar; `TrayModel.swift`
  *  models the same pair as `CalendarRef`. */
 export interface CalendarRef {
-  accountId: string;
+  accountId: AccountId;
   calendarId: string;
 }
 
@@ -207,16 +213,19 @@ function settingsPath(): string {
 function storedFirstWeekdays(value: unknown): Record<string, number> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
   const weekdays: Record<string, number> = {};
-  for (const [accountId, weekday] of Object.entries(value as Record<string, unknown>)) {
-    if (
-      accountId &&
-      typeof weekday === 'number' &&
-      Number.isInteger(weekday) &&
-      weekday >= 1 &&
-      weekday <= 7
-    ) {
+  let invalidAccountIds = 0;
+  for (const [rawId, weekday] of Object.entries(value as Record<string, unknown>)) {
+    const accountId = parseAccountId(rawId);
+    if (!accountId) {
+      invalidAccountIds += 1;
+      continue;
+    }
+    if (typeof weekday === 'number' && Number.isInteger(weekday) && weekday >= 1 && weekday <= 7) {
       weekdays[accountId] = weekday;
     }
+  }
+  if (invalidAccountIds > 0) {
+    log.warn(`Dropped ${invalidAccountIds} stored weekday entry/entries with no valid account id`);
   }
   return weekdays;
 }
@@ -226,7 +235,31 @@ function isStoredListItem(item: unknown): boolean {
   if (typeof item === 'string') return true;
   if (typeof item !== 'object' || item === null) return false;
   const entry = item as Partial<CalendarRef>;
-  return typeof entry.accountId === 'string' && typeof entry.calendarId === 'string';
+  return parseAccountId(entry.accountId) !== undefined && typeof entry.calendarId === 'string';
+}
+
+/** A stored calendar list, keeping only entries naming a real account id. */
+function storedCalendarRefs(value: unknown): CalendarRef[] {
+  if (!Array.isArray(value)) return [];
+  const refs: CalendarRef[] = [];
+  let invalid = 0;
+  for (const item of value) {
+    if (typeof item !== 'object' || item === null) {
+      invalid += 1;
+      continue;
+    }
+    const entry = item as Record<string, unknown>;
+    const accountId = parseAccountId(entry.accountId);
+    if (!accountId || typeof entry.calendarId !== 'string') {
+      invalid += 1;
+      continue;
+    }
+    refs.push({ accountId, calendarId: entry.calendarId });
+  }
+  if (invalid > 0) {
+    log.warn(`Dropped ${invalid} stored calendar row(s) with no valid account or calendar id`);
+  }
+  return refs;
 }
 
 export function mergeSettings(stored: unknown): MagicalSettings {
@@ -246,6 +279,10 @@ export function mergeSettings(stored: unknown): MagicalSettings {
       // null through and every reader would then have to defend itself. Bad entries are
       // dropped one at a time rather than losing the whole map.
       (merged as Record<string, unknown>)[key] = storedFirstWeekdays(value);
+      continue;
+    }
+    if (key === 'hiddenCalendars') {
+      (merged as Record<string, unknown>)[key] = storedCalendarRefs(value);
       continue;
     }
     if (Array.isArray(fallback)) {

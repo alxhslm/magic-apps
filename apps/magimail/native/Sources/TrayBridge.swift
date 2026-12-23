@@ -45,9 +45,12 @@ public func trayMessages(_ json: UnsafePointer<CChar>) {
     DispatchQueue.main.async {
         MainActor.assumeIsolated {
             guard let params = decodeEventParams(text),
-                  let accountId = params["accountId"] as? String,
                   let messages = params["messages"] as? [[String: Any]]
             else { return }
+            guard let accountId = params["accountId"] as? String, !accountId.isEmpty else {
+                AppLog.warn("Tray", "Dropped \(messages.count) message row(s) with no account id")
+                return
+            }
             MenuBarController.shared.updateMessages(accountId: accountId, messages: messages)
         }
     }

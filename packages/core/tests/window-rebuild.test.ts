@@ -1,18 +1,19 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { BaseWindow, Rectangle } from 'electron';
+import type { AccountId } from '../src/account.js';
 import { WindowRebuilder } from '../src/window.js';
 
 const BOUNDS: Rectangle = { x: 100, y: 60, width: 1280, height: 820 };
 
 interface Harness {
-  rebuilder: WindowRebuilder<{ getActiveAccountId: () => string }>;
+  rebuilder: WindowRebuilder<{ getActiveAccountId: () => AccountId }>;
   build: ReturnType<typeof vi.fn>;
   log: { info: ReturnType<typeof vi.fn> };
   /** Fires the window's `closed`, which is what a real close does. */
   closeWindow: () => void;
   window: { close: ReturnType<typeof vi.fn> };
   setWindow: (value: BaseWindow | null) => void;
-  setManager: (value: { getActiveAccountId: () => string } | null) => void;
+  setManager: (value: { getActiveAccountId: () => AccountId } | null) => void;
   setQuitting: (value: boolean) => void;
 }
 
@@ -30,7 +31,7 @@ function setup(options: { quitting?: boolean; withWindow?: boolean; withManager?
     getBounds: () => BOUNDS,
   } as unknown as BaseWindow;
 
-  const manager = { getActiveAccountId: () => 'account_one' };
+  const manager = { getActiveAccountId: () => 'account_one' as AccountId };
   let currentWindow: BaseWindow | null = options.withWindow === false ? null : window;
   let currentManager = options.withManager === false ? null : manager;
 

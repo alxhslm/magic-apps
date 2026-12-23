@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -40,7 +41,7 @@ function writeAccounts(dir: string, accounts: unknown[]): void {
 
 const SEED_ACCOUNTS: CalendarAccount[] = [
   {
-    id: 'account_personal',
+    id: 'account_personal' as AccountId,
     name: 'Personal',
     partition: 'persist:magical_personal',
     color: ACCOUNT_COLORS[0],
@@ -72,7 +73,7 @@ describe('accounts', () => {
 
   it('wraps the colour list rather than running out', () => {
     const filler = Array.from({ length: ACCOUNT_COLORS.length }, (_, i) => ({
-      id: `a${i}`,
+      id: `a${i}` as AccountId,
       name: `a${i}`,
       partition: `persist:magical_a${i}`,
       color: ACCOUNT_COLORS[i],
@@ -84,7 +85,9 @@ describe('accounts', () => {
     const second = createAccount('b', withOne);
     expect(second.color).not.toBe(withOne[0].color);
     expect(
-      nextAccountColor([{ id: 'x', name: 'x', partition: 'p', color: ACCOUNT_COLORS[0] }]),
+      nextAccountColor([
+        { id: 'x' as AccountId, name: 'x', partition: 'p', color: ACCOUNT_COLORS[0] },
+      ]),
     ).toBe(ACCOUNT_COLORS[1]);
     expect((ACCOUNT_COLORS as readonly string[]).includes(second.color)).toBe(true);
   });
@@ -113,7 +116,7 @@ describe('loadAccounts', () => {
 
   it('reads and normalises the accounts file when it exists', () => {
     writeAccounts(LEGACY_DIR, [
-      { id: 'acc', name: 'Work', partition: 'persist:magical_acc', color: '#3b82f6' },
+      { id: 'acc' as AccountId, name: 'Work', partition: 'persist:magical_acc', color: '#3b82f6' },
     ]);
 
     const accounts = loadAccounts();
@@ -134,7 +137,7 @@ describe('loadAccounts', () => {
   });
 
   it('keeps an entry missing only its display fields, so its session is not orphaned', () => {
-    writeAccounts(LEGACY_DIR, [{ id: 'acc', partition: 'persist:magical_acc' }]);
+    writeAccounts(LEGACY_DIR, [{ id: 'acc' as AccountId, partition: 'persist:magical_acc' }]);
 
     const accounts = loadAccounts();
     expect(accounts.map((a) => a.id)).toEqual(['acc']);
@@ -144,7 +147,7 @@ describe('loadAccounts', () => {
   it('drops an entry that has no account id instead of keeping a nameless account', () => {
     writeAccounts(LEGACY_DIR, [
       { name: 'Work', partition: 'persist:magical_work', color: '#3b82f6' },
-      { id: 'acc', name: 'Home', partition: 'persist:magical_home', color: '#3b82f6' },
+      { id: 'acc' as AccountId, name: 'Home', partition: 'persist:magical_home', color: '#3b82f6' },
     ]);
 
     const accounts = loadAccounts();
@@ -154,17 +157,32 @@ describe('loadAccounts', () => {
   it('prefers the App Group file over the legacy one when both exist', () => {
     vi.mocked(appGroupContainerPath).mockReturnValue(GROUP_DIR);
     writeAccounts(GROUP_DIR, [
-      { id: 'group', name: 'Group', partition: 'persist:magical_group', color: '#3b82f6' },
+      {
+        id: 'group' as AccountId,
+        name: 'Group',
+        partition: 'persist:magical_group',
+        color: '#3b82f6',
+      },
     ]);
     writeAccounts(LEGACY_DIR, [
-      { id: 'legacy', name: 'Legacy', partition: 'persist:magical_legacy', color: '#3b82f6' },
+      {
+        id: 'legacy' as AccountId,
+        name: 'Legacy',
+        partition: 'persist:magical_legacy',
+        color: '#3b82f6',
+      },
     ]);
 
     expect(loadAccounts()[0].id).toBe('group');
   });
   it('round-trips accounts through saveAccounts and loadAccounts', () => {
     saveAccounts([
-      { id: 'saved', name: 'Saved', partition: 'persist:magical_saved', color: '#a855f7' },
+      {
+        id: 'saved' as AccountId,
+        name: 'Saved',
+        partition: 'persist:magical_saved',
+        color: '#a855f7',
+      },
     ]);
 
     const accounts = loadAccounts();
@@ -177,7 +195,12 @@ describe('loadAccounts', () => {
     // The group container exists on a real install; loadAccounts writes into it.
     fs.mkdirSync(GROUP_DIR, { recursive: true });
     writeAccounts(LEGACY_DIR, [
-      { id: 'legacy', name: 'Legacy', partition: 'persist:magical_legacy', color: '#3b82f6' },
+      {
+        id: 'legacy' as AccountId,
+        name: 'Legacy',
+        partition: 'persist:magical_legacy',
+        color: '#3b82f6',
+      },
     ]);
 
     const accounts = loadAccounts();

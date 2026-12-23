@@ -6,7 +6,7 @@
 
 import type { BaseWindow, WebContents, WebContentsView, WebFrameMain } from 'electron';
 import { ACCOUNT_EMAIL_SCRIPT, readAccountEmail } from './account-email.js';
-import { findAccountByIdOrEmail } from './account.js';
+import { findAccountByIdOrEmail, parseAccountId, type AccountId } from './account.js';
 import { redactUrl } from './logger.js';
 import { offlinePageDataUrl } from './offline-page.js';
 import type { AccountStore, SettingsStore } from './stores.js';
@@ -21,7 +21,7 @@ export interface AccountChromeLogger {
 }
 
 /** What the chrome needs from the app that owns the window and stores. */
-export interface AccountChromeSpec<T extends { id: string; email?: string }> {
+export interface AccountChromeSpec<T extends { id: AccountId; email?: string }> {
   /** The window whose destruction makes detaching a view meaningless. */
   window: () => BaseWindow;
 
@@ -32,10 +32,10 @@ export interface AccountChromeSpec<T extends { id: string; email?: string }> {
   settings: SettingsStore;
 
   /** The account on screen, whose failed load a reconnect retries. */
-  activeAccountId: () => string;
+  activeAccountId: () => AccountId | undefined;
 
   /** The view for an account, or undefined when it has none. */
-  viewFor: (accountId: string) => WebContentsView | undefined;
+  viewFor: (accountId: AccountId) => WebContentsView | undefined;
 
   /** The app's name on the offline page. */
   appName: string;
@@ -62,11 +62,11 @@ export interface AccountChromeSpec<T extends { id: string; email?: string }> {
   log?: AccountChromeLogger;
 }
 
-export class AccountChrome<T extends { id: string; email?: string }> {
+export class AccountChrome<T extends { id: AccountId; email?: string }> {
   /** What each account's view was loading when the network failed, reloaded on reconnect. */
-  private readonly failedOfflineUrls = new Map<string, string>();
+  private readonly failedOfflineUrls = new Map<AccountId, string>();
   /** Accounts whose address has been asked of the page, so a reload does not ask again. */
-  private readonly emailCaptured = new Set<string>();
+  private readonly emailCaptured = new Set<AccountId>();
   private readonly log: AccountChromeLogger;
 
   constructor(private readonly spec: AccountChromeSpec<T>) {
@@ -86,7 +86,10 @@ export class AccountChrome<T extends { id: string; email?: string }> {
   // MARK: - Launch account
 
   /** The first view's account: a launch link, else the last active account, else the first. */
-  resolveInitialAccountId(requestedFromLink?: string): { id: string; source: string } {
+  resolveInitialAccountId(requestedFromLink?: string): {
+    id: AccountId | undefined;
+    source: string;
+  } {
     const accounts = this.spec.accounts.list();
     if (requestedFromLink) {
       const linked = findAccountByIdOrEmail(accounts, requestedFromLink);
@@ -96,21 +99,22 @@ export class AccountChrome<T extends { id: string; email?: string }> {
       );
     }
 
-    const rememberedId = this.spec.settings.loadSettings().lastActiveAccountId;
-    if (rememberedId) {
-      const remembered = accounts.find((a) => a.id === rememberedId);
+    const rememberedRaw = this.spec.settings.loadSettings().lastActiveAccountId;
+    if (rememberedRaw) {
+      const rememberedId = parseAccountId(rememberedRaw);
+      const remembered = rememberedId ? accounts.find((a) => a.id === rememberedId) : undefined;
       if (remembered) return { id: remembered.id, source: 'last active' };
-      this.log.warn(`Last active account ${rememberedId} is not configured; clearing it`);
+      this.log.warn('Last active account is not configured or valid; clearing it');
       this.spec.settings.saveSetting('lastActiveAccountId', '');
     }
 
-    return { id: accounts[0]?.id ?? '', source: 'first account' };
+    return { id: accounts[0]?.id, source: 'first account' };
   }
 
   // MARK: - Offline surface
 
   /** Remembers the failed URL and shows the app's offline page for it. */
-  handleLoadFailure(accountId: string, view: WebContentsView, retryUrl: string): void {
+  handleLoadFailure(accountId: AccountId, view: WebContentsView, retryUrl: string): void {
     this.failedOfflineUrls.set(accountId, retryUrl);
     view.webContents
       .loadURL(
@@ -128,7 +132,7 @@ export class AccountChrome<T extends { id: string; email?: string }> {
   }
 
   /** Forgets a failed URL after a navigation that loaded; a `data:` navigation is the offline page itself. */
-  clearFailedUrl(accountId: string, url: string): void {
+  clearFailedUrl(accountId: AccountId, url: string): void {
     if (url.startsWith('data:')) return;
     this.failedOfflineUrls.delete(accountId);
   }
@@ -140,6 +144,7 @@ export class AccountChrome<T extends { id: string; email?: string }> {
   handleNetworkStatusChange(isOnline: boolean): void {
     if (!isOnline) return;
     const accountId = this.spec.activeAccountId();
+    if (!accountId) return;
     const failedUrl = this.failedOfflineUrls.get(accountId);
     if (!failedUrl) return;
 
@@ -173,7 +178,7 @@ export class AccountChrome<T extends { id: string; email?: string }> {
   // MARK: - Account email
 
   /** Learns and saves the signed-in address, which tells the link router which Chromium profile is the same person. */
-  captureAccountEmail(accountId: string, contents: WebContents): void {
+  captureAccountEmail(accountId: AccountId, contents: WebContents): void {
     const account = this.spec.accounts.list().find((a) => a.id === accountId);
     if (!account || account.email) return;
     if (!contents.getURL().startsWith(this.spec.signedInUrlPrefix)) return;
@@ -204,7 +209,7 @@ export class AccountChrome<T extends { id: string; email?: string }> {
   // MARK: - Removal
 
   /** Drops everything the chrome remembers about a removed account. */
-  forgetAccount(accountId: string): void {
+  forgetAccount(accountId: AccountId): void {
     this.failedOfflineUrls.delete(accountId);
     this.emailCaptured.delete(accountId);
   }

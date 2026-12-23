@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi } from 'vitest';
 
 /**
@@ -34,9 +35,14 @@ vi.mock('../src/accounts.js', async (importOriginal) => {
   return {
     ...actual,
     loadAccounts: () => [
-      { id: 'account_work', name: 'Work', partition: 'persist:magical_work', color: '#3b82f6' },
       {
-        id: 'account_personal',
+        id: 'account_work' as AccountId,
+        name: 'Work',
+        partition: 'persist:magical_work',
+        color: '#3b82f6',
+      },
+      {
+        id: 'account_personal' as AccountId,
         name: 'Personal',
         partition: 'persist:magical_personal',
         color: '#a855f7',

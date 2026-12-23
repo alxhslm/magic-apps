@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { dialog, globalShortcut, app } from 'electron';
 import { chooseComposeAccount } from '../src/account-picker.js';
@@ -35,8 +36,8 @@ vi.mock('../src/compose-fields.js', () => ({
 }));
 
 const ACCOUNTS = [
-  { id: 'p', name: 'Personal', partition: 'persist:p', color: '#000', unreadCount: 0 },
-  { id: 'w', name: 'Work', partition: 'persist:w', color: '#111', unreadCount: 0 },
+  { id: 'p' as AccountId, name: 'Personal', partition: 'persist:p', color: '#000', unreadCount: 0 },
+  { id: 'w' as AccountId, name: 'Work', partition: 'persist:w', color: '#111', unreadCount: 0 },
 ];
 
 function mockAccountsManager(accounts = ACCOUNTS, activeId = 'p') {

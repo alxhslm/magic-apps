@@ -32,7 +32,7 @@ struct AllDayDisplayTests {
         let from = try instant(start)
         let to = try instant(end)
 
-        return TrayEvent(from: [
+        return requireTrayEvent([
             "id": id,
             "accountId": "acc_1",
             "summary": "Bank holiday",
@@ -63,7 +63,7 @@ struct AllDayDisplayTests {
     private func timedEvent(id: String, on day: Date, hour: Int) -> TrayEvent {
         let start = day.addingTimeInterval(Double(hour) * 3600)
 
-        return TrayEvent(from: [
+        return requireTrayEvent([
             "id": id,
             "accountId": "acc_1",
             "summary": "Standup",

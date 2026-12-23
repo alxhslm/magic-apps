@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { BaseWindow } from 'electron';
 import { SidebarManager } from '../src/sidebar-manager.js';
@@ -108,7 +109,9 @@ describe('SidebarManager', () => {
       ...mockAccountsManager,
       getAccounts: () => [],
     } as unknown as AccountsManager;
-    const fallback = [{ id: 'fb', name: 'Fallback', partition: 'persist:fb', color: '#000000' }];
+    const fallback: CalendarAccount[] = [
+      { id: 'fb' as AccountId, name: 'Fallback', partition: 'persist:fb', color: '#000000' },
+    ];
     const manager = new SidebarManager(
       () => mockMainWindow,
       () => emptyManager,
@@ -243,13 +246,13 @@ describe('SidebarManager', () => {
       () =>
         ({
           ensureRange,
-          getEvents: () => new Map([['acc_personal', [julyEvent]]]),
+          getEvents: () => new Map([['acc_personal' as AccountId, [julyEvent]]]),
         }) as unknown as CalendarService,
     );
     manager.attach(mockMainWindow);
     manager.updateAccounts([
       {
-        id: 'acc_personal',
+        id: 'acc_personal' as AccountId,
         name: 'Personal',
         email: 'person@example.com',
         color: '#4285f4',
@@ -304,13 +307,13 @@ describe('SidebarManager', () => {
       () =>
         ({
           ensureRange: vi.fn().mockResolvedValue(undefined),
-          getEvents: () => new Map([['acc_personal', [farAhead]]]),
+          getEvents: () => new Map([['acc_personal' as AccountId, [farAhead]]]),
         }) as unknown as CalendarService,
     );
     manager.attach(mockMainWindow);
     manager.updateAccounts([
       {
-        id: 'acc_personal',
+        id: 'acc_personal' as AccountId,
         name: 'Personal',
         email: 'person@example.com',
         color: '#4285f4',
@@ -341,7 +344,7 @@ describe('SidebarManager', () => {
     );
     manager.updateAccounts([
       {
-        id: 'acc_personal',
+        id: 'acc_personal' as AccountId,
         name: 'Personal',
         email: 'person@example.com',
         color: '#4285f4',
@@ -373,7 +376,7 @@ describe('SidebarManager', () => {
     );
     manager.updateAccounts([
       {
-        id: 'acc_personal',
+        id: 'acc_personal' as AccountId,
         name: 'Personal',
         email: 'person@example.com',
         color: '#4285f4',
@@ -400,7 +403,7 @@ describe('SidebarManager', () => {
     manager.attach(mockMainWindow);
     manager.updateAccounts([
       {
-        id: 'acc_personal',
+        id: 'acc_personal' as AccountId,
         name: 'Personal',
         email: 'person@example.com',
         color: '#4285f4',
@@ -433,7 +436,7 @@ describe('SidebarManager', () => {
     manager.attach(mockMainWindow);
     manager.updateAccounts([
       {
-        id: 'acc_personal',
+        id: 'acc_personal' as AccountId,
         name: 'Personal',
         email: 'person@example.com',
         color: '#4285f4',
@@ -507,8 +510,8 @@ describe('SidebarManager', () => {
     manager.setTimeframe('week', '2026-11-04', 1);
 
     // The new account's own Start of the week, which can differ from the one on screen.
-    vi.mocked(mockAccountsManager.getActiveAccountId).mockReturnValue('acc_work');
-    manager.updateAccounts([{ id: 'acc_work' } as CalendarAccount]);
+    vi.mocked(mockAccountsManager.getActiveAccountId).mockReturnValue('acc_work' as AccountId);
+    manager.updateAccounts([{ id: 'acc_work' as AccountId } as CalendarAccount]);
 
     expect(sidebarSetViewMode).toHaveBeenLastCalledWith('week', '2026-11-04', 7);
   });
@@ -526,7 +529,7 @@ describe('SidebarManager', () => {
 
       const accounts: CalendarAccount[] = [
         {
-          id: 'acc_personal',
+          id: 'acc_personal' as AccountId,
           name: 'Personal',
           email: 'person@example.com',
           color: '#4285f4',
@@ -535,9 +538,9 @@ describe('SidebarManager', () => {
         },
       ];
 
-      const events = new Map<string, NormalizedCalendarEvent[]>([
+      const events = new Map<AccountId, NormalizedCalendarEvent[]>([
         [
-          'acc_personal',
+          'acc_personal' as AccountId,
           [
             {
               id: 'evt_1',
@@ -596,9 +599,9 @@ describe('SidebarManager', () => {
     expect(mockAccountsManager.navigateToDate).not.toHaveBeenCalled();
 
     // 2. Open event delegates to calendarService.openDeepLink
-    const events = new Map<string, NormalizedCalendarEvent[]>([
+    const events = new Map<AccountId, NormalizedCalendarEvent[]>([
       [
-        'acc_personal',
+        'acc_personal' as AccountId,
         [
           {
             id: 'evt_special',
@@ -692,7 +695,7 @@ describe('SidebarManager', () => {
     );
 
     const account: CalendarAccount = {
-      id: 'acc_1',
+      id: 'acc_1' as AccountId,
       name: 'Personal',
       partition: 'persist:magical_acc_1',
       color: '#0096ff', // Account color (Blue)
@@ -737,7 +740,7 @@ describe('SidebarManager', () => {
     };
 
     manager.updateAccounts([account]);
-    manager.updateEvents(new Map([['acc_1', [event1, event2]]]));
+    manager.updateEvents(new Map([['acc_1' as AccountId, [event1, event2]]]));
 
     expect(sidebarUpdateData).toHaveBeenCalled();
     const payload = JSON.parse(sidebarUpdateData.mock.calls.at(-1)![0]) as SerializedTrayPayload;
@@ -766,7 +769,7 @@ describe('SidebarManager', () => {
 
     manager.updateAccounts([
       {
-        id: 'acc_1',
+        id: 'acc_1' as AccountId,
         name: 'Personal',
         partition: 'persist:magical_acc_1',
         color: '#0096ff',
@@ -775,7 +778,7 @@ describe('SidebarManager', () => {
     manager.updateEvents(
       new Map([
         [
-          'acc_removed',
+          'acc_removed' as AccountId,
           [
             {
               id: 'evt_orphan',
@@ -817,7 +820,7 @@ describe('SidebarManager', () => {
 
     manager.updateAccounts([
       {
-        id: 'acc_personal',
+        id: 'acc_personal' as AccountId,
         name: 'Personal',
         email: 'person@example.com',
         color: '#4285f4',
@@ -880,7 +883,7 @@ describe('SidebarManager', () => {
     );
     manager.updateAccounts([
       {
-        id: 'acc_personal',
+        id: 'acc_personal' as AccountId,
         name: 'Personal',
         email: 'person@example.com',
         color: '#4285f4',

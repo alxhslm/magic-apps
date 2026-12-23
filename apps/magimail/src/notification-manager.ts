@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { clipboard } from 'electron';
@@ -13,7 +14,7 @@ import { isAccountMutedByFocus } from './focus-filter-manager.js';
 const log = createLogger('Notifications');
 
 export interface NotificationAction {
-  accountId: string;
+  accountId: AccountId;
   messageId: string;
   action?: 'archive' | 'trash' | 'markRead' | 'open' | 'copyCode';
   code?: string;
@@ -53,7 +54,7 @@ const CATEGORY_ICONS = new Map<string, string | null>();
 /**
  * Process new messages from a poll result and post native banners.
  */
-export function dispatchNotifications(accountId: string, newMessages: AtomMessage[]): void {
+export function dispatchNotifications(accountId: AccountId, newMessages: AtomMessage[]): void {
   if (newMessages.length === 0) return;
 
   if (isAccountMutedByFocus(accountId)) {

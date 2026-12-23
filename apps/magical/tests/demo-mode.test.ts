@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -19,7 +20,8 @@ vi.mock('electron', async () => {
   return electron;
 });
 
-vi.mock('@magic-apps/core', () => ({
+vi.mock('@magic-apps/core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@magic-apps/core')>()),
   isDemoMode: () => state.demo,
 }));
 
@@ -82,7 +84,12 @@ describe('demo mode keeps clear of the App Group', () => {
     writeAccounts(path.join(group, 'accounts.json'), 'Real');
 
     saveAccounts([
-      { id: 'account_demo', name: 'Demo', partition: 'persist:magical_demo', color: '#3b82f6' },
+      {
+        id: 'account_demo' as AccountId,
+        name: 'Demo',
+        partition: 'persist:magical_demo',
+        color: '#3b82f6',
+      },
     ]);
 
     expect(accountName(path.join(group, 'accounts.json'))).toBe('Real');

@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import type { WebContentsView } from 'electron';
 import { createLogger } from '@magic-apps/core/logger';
 import type {
@@ -22,7 +23,7 @@ export class FallbackCalendarActionDriver implements CalendarActionDriver {
 
   public async performRsvp(
     view: WebContentsView | undefined,
-    accountId: string,
+    accountId: AccountId,
     eid: string,
     response: RsvpResponse,
     startTime: Date,
@@ -54,7 +55,7 @@ export class FallbackCalendarActionDriver implements CalendarActionDriver {
 
   public async deleteEvent(
     view: WebContentsView | undefined,
-    accountId: string,
+    accountId: AccountId,
     eid: string,
     startTime: Date,
     isTask = false,
@@ -78,7 +79,7 @@ export class FallbackCalendarActionDriver implements CalendarActionDriver {
 
   public async setTaskCompleted(
     view: WebContentsView | undefined,
-    accountId: string,
+    accountId: AccountId,
     eid: string,
     startTime: Date,
     completed: boolean,

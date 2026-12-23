@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect } from 'vitest';
 import {
   findDuplicateMeetings,
@@ -98,7 +99,7 @@ describe('finding one meeting the agenda holds twice', () => {
       }),
     ];
 
-    const line = duplicateMeetingWarning('account_x', group);
+    const line = duplicateMeetingWarning('account_x' as AccountId, group);
     expect(line).toContain('account_x');
     expect(line).toContain('2 entries');
     expect(line).toContain('2026-10-02T09:40:00.000Z');

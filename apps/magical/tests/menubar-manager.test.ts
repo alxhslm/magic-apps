@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { CalendarAccount } from '../src/accounts.js';
 import type { NormalizedCalendarEvent } from '../src/calendar-decoder.js';
@@ -161,12 +162,12 @@ describe('MenuBarManager', () => {
   it('serializes events with their calendar’s colour and pending RSVP counts', () => {
     // The count is the calendar service's, not the tray's own tally of the event cache:
     // one pile, one counter, so the popover cannot drift from the Dock badge.
-    mockCalendarService.pendingByAccount.mockReturnValue(new Map([['acc_work', 1]]));
+    mockCalendarService.pendingByAccount.mockReturnValue(new Map([['acc_work' as AccountId, 1]]));
     manager.createTray();
 
     const accounts: CalendarAccount[] = [
       {
-        id: 'acc_work',
+        id: 'acc_work' as AccountId,
         name: 'Work',
         color: '#039be5',
         partition: 'persist:magical_work',
@@ -198,7 +199,9 @@ describe('MenuBarManager', () => {
       },
     ];
 
-    const eventsMap = new Map<string, NormalizedCalendarEvent[]>([['acc_work', events]]);
+    const eventsMap = new Map<AccountId, NormalizedCalendarEvent[]>([
+      ['acc_work' as AccountId, events],
+    ]);
 
     manager.updateAccounts(accounts);
     manager.updateEvents(eventsMap);
@@ -309,7 +312,7 @@ describe('MenuBarManager', () => {
     manager.createTray();
     manager.updateAccounts([
       {
-        id: 'acc_work',
+        id: 'acc_work' as AccountId,
         name: 'Work',
         color: '#3b82f6',
         partition: 'persist:magical_work',
@@ -321,7 +324,7 @@ describe('MenuBarManager', () => {
     manager.updateEvents(
       new Map([
         [
-          'acc_work',
+          'acc_work' as AccountId,
           [
             {
               id: 'their_standup',
@@ -351,7 +354,7 @@ describe('MenuBarManager', () => {
     manager.createTray();
     manager.updateAccounts([
       {
-        id: 'acc_work',
+        id: 'acc_work' as AccountId,
         name: 'Work',
         color: '#3b82f6',
         partition: 'persist:magical_work',
@@ -362,7 +365,7 @@ describe('MenuBarManager', () => {
     manager.updateEvents(
       new Map([
         [
-          'acc_work',
+          'acc_work' as AccountId,
           [
             {
               id: 'unknown_cal_event',
@@ -389,11 +392,11 @@ describe('MenuBarManager', () => {
     // The service drops an invitation the moment it is answered from a banner; the cache
     // keeps `needsAction` until the next poll. Counting the cache here is how the popover
     // and the Dock badge came to disagree.
-    mockCalendarService.pendingByAccount.mockReturnValue(new Map([['acc_work', 0]]));
+    mockCalendarService.pendingByAccount.mockReturnValue(new Map([['acc_work' as AccountId, 0]]));
     manager.createTray();
     manager.updateAccounts([
       {
-        id: 'acc_work',
+        id: 'acc_work' as AccountId,
         name: 'Work',
         color: '#039be5',
         partition: 'persist:magical_work',
@@ -405,7 +408,7 @@ describe('MenuBarManager', () => {
     manager.updateEvents(
       new Map([
         [
-          'acc_work',
+          'acc_work' as AccountId,
           [
             {
               id: 'stale_invite',
@@ -455,7 +458,7 @@ describe('MenuBarManager', () => {
     manager.createTray();
     manager.updateAccounts([
       {
-        id: 'acc_work',
+        id: 'acc_work' as AccountId,
         name: 'Work',
         color: '#039be5',
         partition: 'persist:work',
@@ -465,7 +468,7 @@ describe('MenuBarManager', () => {
     manager.updateEvents(
       new Map([
         [
-          'acc_work',
+          'acc_work' as AccountId,
           [
             {
               id: 'july',
@@ -546,19 +549,13 @@ describe('MenuBarManager', () => {
     expect(mockShellOpenExternal).not.toHaveBeenCalled();
   });
 
-  it('passes an empty account on to the service rather than opening the call itself', () => {
-    // The tray sends the key as an empty string when the event has no account. The service
-    // refuses it and raises the dialog, because it is the only layer that can do both; this
-    // handler falling back to the browser on its own is what the defect was.
+  it('drops a call join that names no account rather than opening the browser itself', () => {
     manager.handleEvent('tray.joinCall', {
       url: 'https://meet.google.com/abc-defg-hij',
       accountId: '',
     });
 
-    expect(mockCalendarService.joinCall).toHaveBeenCalledWith(
-      'https://meet.google.com/abc-defg-hij',
-      '',
-    );
+    expect(mockCalendarService.joinCall).not.toHaveBeenCalled();
     expect(mockShellOpenExternal).not.toHaveBeenCalled();
   });
 
@@ -587,7 +584,7 @@ describe('MenuBarManager', () => {
     manager.createTray();
     manager.updateAccounts([
       {
-        id: 'acc_work',
+        id: 'acc_work' as AccountId,
         name: 'Work',
         color: '#039be5',
         partition: 'persist:magical_work',
@@ -608,7 +605,7 @@ describe('MenuBarManager', () => {
     manager.updateEvents(
       new Map([
         [
-          'acc_work',
+          'acc_work' as AccountId,
           [
             good,
             { ...good, id: 'nan', startTime: new Date('nonsense'), endTime: new Date('nonsense') },
@@ -747,7 +744,7 @@ describe('MenuBarManager', () => {
       manager.createTray();
       manager.updateAccounts([
         {
-          id: 'acc_work',
+          id: 'acc_work' as AccountId,
           name: 'Work',
           color: '#3b82f6',
           partition: 'persist:magical_work',
@@ -758,7 +755,7 @@ describe('MenuBarManager', () => {
           ],
         },
         {
-          id: 'acc_personal',
+          id: 'acc_personal' as AccountId,
           name: 'Personal',
           color: '#22c55e',
           partition: 'persist:magical_personal',
@@ -823,8 +820,8 @@ describe('MenuBarManager', () => {
 
       manager.updateEvents(
         new Map([
-          ['acc_work', [dst('WORK_EID')]],
-          ['acc_personal', [dst('PERSONAL_EID')]],
+          ['acc_work' as AccountId, [dst('WORK_EID')]],
+          ['acc_personal' as AccountId, [dst('PERSONAL_EID')]],
         ]),
       );
 
@@ -851,7 +848,7 @@ describe('MenuBarManager', () => {
     manager.createTray();
     manager.updateAccounts([
       {
-        id: 'acc_work',
+        id: 'acc_work' as AccountId,
         name: 'Work',
         color: '#3b82f6',
         partition: 'persist:work',
@@ -861,7 +858,7 @@ describe('MenuBarManager', () => {
     manager.updateEvents(
       new Map([
         [
-          'acc_gone',
+          'acc_gone' as AccountId,
           [
             {
               id: 'dst',
@@ -916,7 +913,10 @@ describe('MenuBarManager', () => {
     manager.handleEvent('tray.rsvp', { eventId: 'event_99', response: 'yes' });
 
     expect(mockCalendarService.answerRsvp).not.toHaveBeenCalled();
-    expect(mockLog.warn).toHaveBeenCalledWith(expect.stringContaining('account=none'));
+    expect(mockLog.warn).toHaveBeenCalledWith(
+      expect.stringContaining('Dropping tray.rsvp: no account id'),
+    );
+    expect(mockLog.warn.mock.calls.flat().join(' ')).not.toContain('event_99');
   });
 
   it('says so when there is no calendar service to answer through', () => {
@@ -1004,7 +1004,7 @@ describe('MenuBarManager', () => {
       eventType: 0,
       reminders: 'unknown',
     };
-    manager.updateEvents(new Map([['acc_work', [testEvent]]]));
+    manager.updateEvents(new Map([['acc_work' as AccountId, [testEvent]]]));
     mockCalendarService.findEvent.mockReturnValue(testEvent);
 
     manager.handleEvent('tray.focusEvent', {
@@ -1029,7 +1029,7 @@ describe('MenuBarManager', () => {
       isAllDay: false,
       myResponseStatus: 1,
     } as NormalizedCalendarEvent;
-    manager.updateEvents(new Map([['acc_work', [noEidEvent]]]));
+    manager.updateEvents(new Map([['acc_work' as AccountId, [noEidEvent]]]));
     mockCalendarService.findEvent.mockReturnValue(noEidEvent);
 
     manager.handleEvent('tray.focusEvent', { accountId: 'acc_work', eventId: 'event_no_eid' });
@@ -1060,7 +1060,7 @@ describe('MenuBarManager', () => {
       manager.createTray();
       manager.updateAccounts([
         {
-          id: 'acc_work',
+          id: 'acc_work' as AccountId,
           name: 'Work',
           color: '#3b82f6',
           partition: 'persist:magical_work',
@@ -1074,7 +1074,7 @@ describe('MenuBarManager', () => {
       manager.updateEvents(
         new Map([
           [
-            'acc_work',
+            'acc_work' as AccountId,
             [
               {
                 id: 'team_sync',
@@ -1144,7 +1144,7 @@ describe('MenuBarManager', () => {
 
   describe('health', () => {
     const account = (id: string): CalendarAccount => ({
-      id,
+      id: id as AccountId,
       name: id,
       color: '#039be5',
       partition: `persist:magical_${id}`,
@@ -1165,21 +1165,21 @@ describe('MenuBarManager', () => {
     });
 
     it('calls the popover offline only when no account can reach the network', () => {
-      manager.setAccountHealth('acc_work', 'offline');
+      manager.setAccountHealth('acc_work' as AccountId, 'offline');
       expect(lastUpdate().isOffline).toBe(false);
 
-      manager.setAccountHealth('acc_home', 'offline');
+      manager.setAccountHealth('acc_home' as AccountId, 'offline');
       expect(lastUpdate().isOffline).toBe(true);
 
       // One account reading again is enough: its agenda is live, so a band across the
       // whole popover saying the network is gone would be false for what is on screen.
-      manager.setAccountHealth('acc_work', 'ok');
+      manager.setAccountHealth('acc_work' as AccountId, 'ok');
       expect(lastUpdate().isOffline).toBe(false);
     });
 
     it('surfaces a tenant policy refusal as restricted, not offline or sign-in', () => {
-      manager.setAccountHealth('acc_work', 'restricted');
-      manager.setAccountHealth('acc_home', 'ok');
+      manager.setAccountHealth('acc_work' as AccountId, 'restricted');
+      manager.setAccountHealth('acc_home' as AccountId, 'ok');
 
       expect(lastUpdate().isRestricted).toBe(true);
       expect(lastUpdate().isOffline).toBe(false);
@@ -1188,8 +1188,8 @@ describe('MenuBarManager', () => {
     });
 
     it('does not call a moved wire format offline', () => {
-      manager.setAccountHealth('acc_work', 'unreadable');
-      manager.setAccountHealth('acc_home', 'unreadable');
+      manager.setAccountHealth('acc_work' as AccountId, 'unreadable');
+      manager.setAccountHealth('acc_home' as AccountId, 'unreadable');
 
       // Google answered, so the network is fine and the app is what is broken. Telling
       // the user to check their connection sends them after the wrong problem.
@@ -1197,16 +1197,16 @@ describe('MenuBarManager', () => {
     });
 
     it('treats a signed-out account as needing auth rather than as offline', () => {
-      manager.setAccountHealth('acc_work', 'signed-out');
-      manager.setAccountHealth('acc_home', 'signed-out');
+      manager.setAccountHealth('acc_work' as AccountId, 'signed-out');
+      manager.setAccountHealth('acc_home' as AccountId, 'signed-out');
 
       expect(lastUpdate().isOffline).toBe(false);
       expect(lastUpdate().accounts.map((a) => a.needsAuth)).toEqual([true, true]);
     });
 
     it('marks only the account whose session expired', () => {
-      manager.setAccountHealth('acc_work', 'signed-out');
-      manager.setAccountHealth('acc_home', 'ok');
+      manager.setAccountHealth('acc_work' as AccountId, 'signed-out');
+      manager.setAccountHealth('acc_home' as AccountId, 'ok');
 
       expect(lastUpdate().accounts).toEqual([
         expect.objectContaining({ id: 'acc_work', needsAuth: true }),
@@ -1222,8 +1222,8 @@ describe('MenuBarManager', () => {
       const older = new Date('2026-03-01T09:00:00Z');
       const newer = new Date('2026-03-01T09:30:00Z');
 
-      manager.setAccountHealth('acc_work', 'stale', older);
-      manager.setAccountHealth('acc_home', 'stale', newer);
+      manager.setAccountHealth('acc_work' as AccountId, 'stale', older);
+      manager.setAccountHealth('acc_home' as AccountId, 'stale', newer);
 
       // The worst case, not an average nothing actually experienced.
       expect(lastUpdate().lastSyncedAt).toBe(older.getTime());
@@ -1232,18 +1232,18 @@ describe('MenuBarManager', () => {
     it('leaves an account that is reading normally out of the age', () => {
       const stalled = new Date('2026-03-01T09:00:00Z');
 
-      manager.setAccountHealth('acc_home', 'ok', new Date('2026-03-01T11:00:00Z'));
-      manager.setAccountHealth('acc_work', 'stale', stalled);
+      manager.setAccountHealth('acc_home' as AccountId, 'ok', new Date('2026-03-01T11:00:00Z'));
+      manager.setAccountHealth('acc_work' as AccountId, 'stale', stalled);
 
       expect(lastUpdate().lastSyncedAt).toBe(stalled.getTime());
     });
 
     it('withdraws the age once everything is reading again', () => {
-      manager.setAccountHealth('acc_work', 'stale', new Date('2026-03-01T09:00:00Z'));
+      manager.setAccountHealth('acc_work' as AccountId, 'stale', new Date('2026-03-01T09:00:00Z'));
       expect(lastUpdate().lastSyncedAt).toBeDefined();
 
-      manager.setAccountHealth('acc_work', 'ok', new Date('2026-03-01T11:00:00Z'));
-      manager.setAccountHealth('acc_home', 'ok', new Date('2026-03-01T11:00:00Z'));
+      manager.setAccountHealth('acc_work' as AccountId, 'ok', new Date('2026-03-01T11:00:00Z'));
+      manager.setAccountHealth('acc_home' as AccountId, 'ok', new Date('2026-03-01T11:00:00Z'));
 
       // Absent rather than stale: "last synced two hours ago" left over a live agenda is
       // the same class of lie the banner exists to prevent.
@@ -1251,8 +1251,8 @@ describe('MenuBarManager', () => {
     });
 
     it('forgets a removed account rather than staying offline for it', () => {
-      manager.setAccountHealth('acc_work', 'offline');
-      manager.setAccountHealth('acc_home', 'offline');
+      manager.setAccountHealth('acc_work' as AccountId, 'offline');
+      manager.setAccountHealth('acc_home' as AccountId, 'offline');
       expect(lastUpdate().isOffline).toBe(true);
 
       // Removed, then added back: the account has read nothing since, so its old failure
@@ -1264,9 +1264,9 @@ describe('MenuBarManager', () => {
     });
 
     it('pushes nothing when an account reports the same health twice', () => {
-      manager.setAccountHealth('acc_work', 'ok');
+      manager.setAccountHealth('acc_work' as AccountId, 'ok');
       const before = mockPushTray.mock.calls.length;
-      manager.setAccountHealth('acc_work', 'ok');
+      manager.setAccountHealth('acc_work' as AccountId, 'ok');
 
       expect(mockPushTray.mock.calls.length).toBe(before);
     });
@@ -1319,14 +1319,14 @@ describe('MenuBarManager', () => {
       manager.createTray();
       manager.updateAccounts([
         {
-          id: 'acc_work',
+          id: 'acc_work' as AccountId,
           name: 'Work',
           color: '#039be5',
           partition: 'persist:work',
           email: 'work@example.com',
         },
       ]);
-      manager.updateEvents(new Map([['acc_work', [taskEvent]]]));
+      manager.updateEvents(new Map([['acc_work' as AccountId, [taskEvent]]]));
 
       expect(mockPushTray).toHaveBeenLastCalledWith(
         expect.objectContaining({
@@ -1353,14 +1353,14 @@ describe('MenuBarManager', () => {
       manager.createTray();
       manager.updateAccounts([
         {
-          id: 'acc_work',
+          id: 'acc_work' as AccountId,
           name: 'Work',
           color: '#039be5',
           partition: 'persist:work',
           email: 'work@example.com',
         },
       ]);
-      manager.updateEvents(new Map([['acc_work', [taskEvent]]]));
+      manager.updateEvents(new Map([['acc_work' as AccountId, [taskEvent]]]));
 
       expect(mockBuildWidgetCache).toHaveBeenLastCalledWith(
         expect.objectContaining({
@@ -1382,14 +1382,14 @@ describe('MenuBarManager', () => {
       manager.createTray();
       manager.updateAccounts([
         {
-          id: 'acc_work',
+          id: 'acc_work' as AccountId,
           name: 'Work',
           color: '#039be5',
           partition: 'persist:work',
           email: 'work@example.com',
         },
       ]);
-      manager.updateEvents(new Map([['acc_work', [taskEvent]]]));
+      manager.updateEvents(new Map([['acc_work' as AccountId, [taskEvent]]]));
 
       expect(mockBuildWidgetCache).toHaveBeenLastCalledWith(
         expect.objectContaining({
@@ -1420,7 +1420,7 @@ describe('MenuBarManager', () => {
       manager.createTray();
       manager.updateAccounts([
         {
-          id: 'acc_work',
+          id: 'acc_work' as AccountId,
           name: 'Work',
           color: '#039be5',
           partition: 'persist:work',
@@ -1477,7 +1477,7 @@ describe('MenuBarManager', () => {
       };
 
       manager.updateEvents(
-        new Map([['acc_work', [nearEvent, distantPastEvent, distantFutureEvent]]]),
+        new Map([['acc_work' as AccountId, [nearEvent, distantPastEvent, distantFutureEvent]]]),
       );
 
       const last = mockPushTray.mock.calls.at(-1)?.[0] as SerializedTrayPayload;
@@ -1491,7 +1491,7 @@ describe('MenuBarManager', () => {
       manager.createTray();
       manager.updateAccounts([
         {
-          id: 'acc_work',
+          id: 'acc_work' as AccountId,
           name: 'Work',
           color: '#039be5',
           partition: 'persist:work',
@@ -1515,7 +1515,7 @@ describe('MenuBarManager', () => {
         webUrl: '',
       };
 
-      manager.updateEvents(new Map([['acc_work', [distantEvent]]]));
+      manager.updateEvents(new Map([['acc_work' as AccountId, [distantEvent]]]));
       let last = mockPushTray.mock.calls.at(-1)?.[0] as SerializedTrayPayload;
       expect(last.events).toHaveLength(0);
 

@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   createTray,
@@ -26,7 +27,13 @@ const mockSettings = { loadSettings: mockLoadSettings };
 const noop = () => {};
 
 const accounts: AccountConfig[] = [
-  { id: 'work', name: 'Work', color: '#3b82f6', unreadCount: 2, partition: 'persist:work' },
+  {
+    id: 'work' as AccountId,
+    name: 'Work',
+    color: '#3b82f6',
+    unreadCount: 2,
+    partition: 'persist:work',
+  },
 ] as unknown as AccountConfig[];
 
 const sampleCode: VerificationCodeItem = {
@@ -36,7 +43,7 @@ const sampleCode: VerificationCodeItem = {
   from: 'support@github.com',
   messageId: 'msg-1',
   threadId: 'th-1',
-  accountId: 'work',
+  accountId: 'work' as AccountId,
   receivedAt: 1700000000000,
 };
 
@@ -73,7 +80,13 @@ describe('Tray update and verification code deduplication', () => {
       updateTrayData(accounts, 2);
 
       const updatedAccounts: AccountConfig[] = [
-        { id: 'work', name: 'Work', color: '#3b82f6', unreadCount: 3, partition: 'persist:work' },
+        {
+          id: 'work' as AccountId,
+          name: 'Work',
+          color: '#3b82f6',
+          unreadCount: 3,
+          partition: 'persist:work',
+        },
       ] as unknown as AccountConfig[];
 
       updateTrayData(updatedAccounts, 3);

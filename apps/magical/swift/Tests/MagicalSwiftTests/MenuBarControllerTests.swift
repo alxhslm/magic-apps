@@ -20,7 +20,7 @@ struct MenuBarControllerTests {
     }
 
     private func makeSampleEvent(id: String = "evt_1", accountId: String = "acc_1") -> TrayEvent {
-        TrayEvent(from: [
+        requireTrayEvent([
             "id": id,
             "accountId": accountId,
             "summary": "Meeting",
@@ -228,7 +228,7 @@ struct MenuBarControllerTests {
         let now = Date(timeIntervalSince1970: 1_790_244_000) // 10:00:00 UTC
 
         let model = TrayModel.shared
-        let eventA = TrayEvent(from: [
+        let eventA = requireTrayEvent([
             "id": "meeting_a",
             "accountId": "acc_1",
             "summary": "Meeting A",
@@ -236,7 +236,7 @@ struct MenuBarControllerTests {
             "endTime": now.addingTimeInterval(30 * 60).timeIntervalSince1970 * 1000,
             "conferenceUrl": "https://meet.google.com/abc-defg-hij",
         ])
-        let eventB = TrayEvent(from: [
+        let eventB = requireTrayEvent([
             "id": "meeting_b",
             "accountId": "acc_1",
             "summary": "Meeting B",

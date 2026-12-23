@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect } from 'vitest';
 import {
   buildDeleteChange,
@@ -100,12 +101,12 @@ describe('extractToken', () => {
 describe('--force-dom-actions', () => {
   const eid = Buffer.from('evt-1 me@m', 'utf8').toString('base64url');
   const driver = new SyncCalendarActionDriver({
-    getAccountContext: () => ({ id: 'a', partition: 'persist:test' }),
+    getAccountContext: () => ({ id: 'a' as AccountId, partition: 'persist:test' }),
     forceDom: true,
   });
 
   it('declines an RSVP that has everything a direct write needs', async () => {
-    const outcome = await driver.performRsvp(undefined, 'a', eid, 'yes', new Date(), {
+    const outcome = await driver.performRsvp(undefined, 'a' as AccountId, eid, 'yes', new Date(), {
       endTime: new Date(),
       timezone: 'Europe/London',
     });
@@ -113,41 +114,47 @@ describe('--force-dom-actions', () => {
   });
 
   it('declines deletes and task writes before reading any captured state', async () => {
-    expect(await driver.deleteEvent(undefined, 'a', eid, new Date())).toBe('failed');
-    expect(await driver.setTaskCompleted(undefined, 'a', eid, new Date(), true)).toBe('failed');
-  });
-});
-
-describe('task actions go through Google Tasks, not the calendar change', () => {
-  const noGaia = new SyncCalendarActionDriver({
-    getAccountContext: () => ({ id: 'a', partition: 'p' }),
-  });
-
-  it('declines a task delete rather than building a calendar change', async () => {
-    // A calendar change naming a task id is accepted and does nothing, so the task path
-    // must not fall through to it.
-    expect(await noGaia.deleteEvent(undefined, 'a', 'eid', new Date(), true)).toBe('failed');
-  });
-
-  it('declines a task completion it cannot sign a Tasks write with', async () => {
-    expect(await noGaia.setTaskCompleted(undefined, 'a', 'eid', new Date(), true)).toBe('failed');
-  });
-
-  it('declines a task write whose eid does not decode, without reading', async () => {
-    const driver = new SyncCalendarActionDriver({
-      getAccountContext: () => ({ id: 'a', partition: 'p', gaiaId: '111' }),
-      tasksFetchImpl: async () => {
-        throw new Error('the Tasks read must not be reached');
-      },
-    });
-    expect(await driver.setTaskCompleted(undefined, 'a', 'not-an-eid', new Date(), true)).toBe(
+    expect(await driver.deleteEvent(undefined, 'a' as AccountId, eid, new Date())).toBe('failed');
+    expect(await driver.setTaskCompleted(undefined, 'a' as AccountId, eid, new Date(), true)).toBe(
       'failed',
     );
   });
 });
 
+describe('task actions go through Google Tasks, not the calendar change', () => {
+  const noGaia = new SyncCalendarActionDriver({
+    getAccountContext: () => ({ id: 'a' as AccountId, partition: 'p' }),
+  });
+
+  it('declines a task delete rather than building a calendar change', async () => {
+    // A calendar change naming a task id is accepted and does nothing, so the task path
+    // must not fall through to it.
+    expect(await noGaia.deleteEvent(undefined, 'a' as AccountId, 'eid', new Date(), true)).toBe(
+      'failed',
+    );
+  });
+
+  it('declines a task completion it cannot sign a Tasks write with', async () => {
+    expect(
+      await noGaia.setTaskCompleted(undefined, 'a' as AccountId, 'eid', new Date(), true),
+    ).toBe('failed');
+  });
+
+  it('declines a task write whose eid does not decode, without reading', async () => {
+    const driver = new SyncCalendarActionDriver({
+      getAccountContext: () => ({ id: 'a' as AccountId, partition: 'p', gaiaId: '111' }),
+      tasksFetchImpl: async () => {
+        throw new Error('the Tasks read must not be reached');
+      },
+    });
+    expect(
+      await driver.setTaskCompleted(undefined, 'a' as AccountId, 'not-an-eid', new Date(), true),
+    ).toBe('failed');
+  });
+});
+
 describe('resolveCalendarId', () => {
-  const account = { id: 'a', partition: 'p', email: 'me@example.com' };
+  const account = { id: 'a' as AccountId, partition: 'p', email: 'me@example.com' };
 
   it("replaces the primary calendar's short eid form with the account address", () => {
     expect(resolveCalendarId('me@m', account)).toBe('me@example.com');
@@ -160,7 +167,7 @@ describe('resolveCalendarId', () => {
   });
 
   it('keeps the short form when the account has no address to replace it with', () => {
-    expect(resolveCalendarId('me@m', { id: 'a', partition: 'p' })).toBe('me@m');
+    expect(resolveCalendarId('me@m', { id: 'a' as AccountId, partition: 'p' })).toBe('me@m');
   });
 });
 

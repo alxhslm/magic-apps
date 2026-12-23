@@ -12,8 +12,9 @@ public struct ToolbarAccount: Identifiable {
     /// Whether this account is unauthenticated / requires sign-in.
     public let needsAuth: Bool
 
-    public init(from dict: [String: Any]) {
-        id = dict["id"] as? String ?? ""
+    public init?(from dict: [String: Any]) {
+        guard let id = dict["id"] as? String, !id.isEmpty else { return nil }
+        self.id = id
         name = dict["name"] as? String ?? ""
         color = dict["color"] as? String ?? "#a855f7"
         unreadCount = dict["unreadCount"] as? Int ?? 0

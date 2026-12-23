@@ -1,3 +1,4 @@
+import type { AccountId } from '../src/account.js';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { BaseWindow, WebContentsView } from 'electron';
 import { RendererPool, SUSPEND_NEVER } from '../src/renderer-pool.js';
@@ -14,11 +15,11 @@ import { RendererPool, SUSPEND_NEVER } from '../src/renderer-pool.js';
 /** The default `inactiveAccountSuspendMinutes`, in milliseconds. */
 const DEFAULT_SUSPEND_DELAY_MS = 5 * 60 * 1000;
 
-const ACCOUNT_A = 'account_a';
-const ACCOUNT_B = 'account_b';
+const ACCOUNT_A = 'account_a' as AccountId;
+const ACCOUNT_B = 'account_b' as AccountId;
 
 interface FakeAccount {
-  id: string;
+  id: AccountId;
 }
 
 const ACCOUNTS: FakeAccount[] = [{ id: ACCOUNT_A }, { id: ACCOUNT_B }];
@@ -52,7 +53,7 @@ let children: unknown[] = [];
 let activeId = ACCOUNT_A;
 let pool: RendererPool<FakeAccount, WebContentsView>;
 
-function viewOf(accountId: string): FakeView {
+function viewOf(accountId: AccountId): FakeView {
   return created.filter((view) => view.name === accountId).at(-1)!;
 }
 
@@ -89,7 +90,7 @@ function makePool(
 }
 
 /** Puts an account on screen, as an app's switch does: the pool is told who is active as well. */
-function show(accountId: string): WebContentsView | undefined {
+function show(accountId: AccountId): WebContentsView | undefined {
   activeId = accountId;
   return pool.attachOnly(accountId);
 }
@@ -123,7 +124,7 @@ describe('RendererPool', () => {
     });
 
     it('builds no view for an account that is not configured', () => {
-      expect(pool.attachOnly('account_removed')).toBeUndefined();
+      expect(pool.attachOnly('account_removed' as AccountId)).toBeUndefined();
       expect(created).toHaveLength(0);
     });
 
@@ -393,7 +394,7 @@ describe('RendererPool', () => {
 
   describe('waking an account for a background action', () => {
     /** Attaches the view for the action and returns the undo, as an app's own attach does. */
-    function wake(accountId: string, waitForLoad?: (view: WebContentsView) => Promise<boolean>) {
+    function wake(accountId: AccountId, waitForLoad?: (view: WebContentsView) => Promise<boolean>) {
       return pool.wakeForAction(accountId, {
         loginUrl: 'https://example.test/signin',
         attachForAction: (view) => {
@@ -527,7 +528,7 @@ describe('RendererPool', () => {
     });
 
     it('has no view to hand over for an account that is not configured', async () => {
-      expect(await wake('account_removed')).toBeUndefined();
+      expect(await wake('account_removed' as AccountId)).toBeUndefined();
     });
   });
 
@@ -555,7 +556,7 @@ describe('RendererPool', () => {
     });
 
     it('returns undefined when rebuilding an unknown account', () => {
-      expect(pool.rebuildView('account_removed')).toBeUndefined();
+      expect(pool.rebuildView('account_removed' as AccountId)).toBeUndefined();
     });
   });
 });

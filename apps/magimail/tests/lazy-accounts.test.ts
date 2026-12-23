@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 /**
  * Lazy creation and suspension of account WebContentsViews.
  *
@@ -53,8 +54,8 @@ vi.mock('electron', async () => {
   return electron;
 });
 
-const ACCOUNT_A = 'account_a';
-const ACCOUNT_B = 'account_b';
+const ACCOUNT_A = 'account_a' as AccountId;
+const ACCOUNT_B = 'account_b' as AccountId;
 
 /** The two accounts every lazy-view scenario starts from. */
 const TWO_ACCOUNTS = [
@@ -417,7 +418,7 @@ describe('lazy account views', () => {
         makeFakeSettingsStore(),
         TWO_ACCOUNTS,
       );
-      linked.setInitialAccountId('account_removed');
+      linked.setInitialAccountId('account_removed' as AccountId);
       linked.initialize();
 
       expect(linked.getActiveAccountId()).toBe(ACCOUNT_A);

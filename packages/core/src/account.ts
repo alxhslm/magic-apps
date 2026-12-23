@@ -1,9 +1,16 @@
 /**
- * Multi-account configuration and aggregation utilities
+ * An account id that is known to be present.
+ *
+ * The brand cannot be written by hand: `newAccountId()` mints one for a new account, and
+ * `parseAccountId()` is the only way to turn an id arriving from disk, a link or the native
+ * addon into one. A function taking `AccountId` therefore never has to defend against an
+ * empty string or an unresolved lookup.
  */
+declare const accountIdBrand: unique symbol;
+export type AccountId = string & { readonly [accountIdBrand]: true };
 
 export interface AccountConfig {
-  id: string;
+  id: AccountId;
   name: string;
   partition: string;
   color: string; // Hex color for dot badge (e.g. #3b82f6)
@@ -33,8 +40,20 @@ export interface AccountConfig {
  *
  * Accounts already on disk keep the id they were saved with.
  */
-export function newAccountId(): string {
-  return `account_${globalThis.crypto.randomUUID()}`;
+export function newAccountId(): AccountId {
+  return `account_${globalThis.crypto.randomUUID()}` as AccountId;
+}
+
+/**
+ * Parses an account id at a boundary, or undefined when there is none.
+ *
+ * Trims so a link or a stored id with accidental whitespace still resolves; an empty or
+ * whitespace-only value names no account.
+ */
+export function parseAccountId(value: unknown): AccountId | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return trimmed ? (trimmed as AccountId) : undefined;
 }
 
 /**
@@ -81,7 +100,7 @@ export function calculateAggregateBadge(accounts: AccountConfig[]): number {
  */
 export function updateAccountUnread(
   accounts: AccountConfig[],
-  accountId: string,
+  accountId: AccountId,
   unreadCount: number,
   badgeUnreadCount: number = unreadCount,
 ): AccountConfig[] {
@@ -101,7 +120,7 @@ export function updateAccountUnread(
  */
 export function updateAccountAuth(
   accounts: AccountConfig[],
-  accountId: string,
+  accountId: AccountId,
   needsAuth: boolean,
 ): AccountConfig[] {
   return accounts.map((acc) => (acc.id === accountId ? { ...acc, needsAuth } : acc));

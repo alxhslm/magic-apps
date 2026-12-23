@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { WindowStub } from './native-stubs.js';
 
@@ -13,7 +14,7 @@ setComposeSettingsStore({
 
 const accounts = [
   {
-    id: 'a1',
+    id: 'a1' as AccountId,
     name: 'One',
     color: '#000',
     partition: 'persist:one',

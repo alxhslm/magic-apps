@@ -11,7 +11,7 @@ struct TimedEventClusterTests {
         durationMinutes: Int
     ) -> TrayEvent {
         let endTime = startTime.addingTimeInterval(TimeInterval(durationMinutes * 60))
-        return TrayEvent(from: [
+        return requireTrayEvent([
             "id": id,
             "accountId": "acc_1",
             "calendarIds": [calendarId],

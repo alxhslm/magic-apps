@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import type { NormalizedCalendarEvent } from './calendar-decoder.js';
 
 /**
@@ -37,7 +38,7 @@ export interface DuplicateMeeting {
  * and `main.log` is the file a bug report attaches, so neither belongs here.
  */
 export function duplicateMeetingWarning(
-  accountId: string,
+  accountId: AccountId,
   group: NormalizedCalendarEvent[],
 ): string {
   return `duplicate meeting on ${accountId}: ${group.length} entries at ${group[0].startTime.toISOString()}`;

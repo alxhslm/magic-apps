@@ -1,3 +1,4 @@
+import type { AccountId } from '../src/account.js';
 import { describe, it, expect, vi } from 'vitest';
 import type { BaseWindow, WebContents, WebContentsView, WebFrameMain } from 'electron';
 import { AccountChrome } from '../src/account-chrome.js';
@@ -5,11 +6,11 @@ import type { UiTranslator } from '../src/ui-strings.js';
 
 /** The shared account-chrome rules, against stand-in views and stores. */
 
-const ACCOUNT_A = 'account_a';
-const ACCOUNT_B = 'account_b';
+const ACCOUNT_A = 'account_a' as AccountId;
+const ACCOUNT_B = 'account_b' as AccountId;
 
 interface FakeAccount {
-  id: string;
+  id: AccountId;
   email?: string;
 }
 
@@ -73,7 +74,7 @@ function makeChrome(
     lastActiveAccountId?: string;
     isDark?: boolean;
     windowDestroyed?: boolean;
-    activeAccountId?: string;
+    activeAccountId?: AccountId;
   } = {},
 ) {
   const accounts = options.accounts ?? [{ id: ACCOUNT_A }, { id: ACCOUNT_B }];
@@ -83,7 +84,7 @@ function makeChrome(
   const injected: Frame[] = [];
   const failedInjections = new Set<string>();
   const views = new Map<string, FakeView>();
-  let activeAccountId = options.activeAccountId ?? ACCOUNT_A;
+  let activeAccountId: AccountId = options.activeAccountId ?? ACCOUNT_A;
   let windowDestroyed = options.windowDestroyed ?? false;
   let emailCaptured = 0;
 
@@ -129,7 +130,7 @@ function makeChrome(
     injected,
     failedInjections,
     views,
-    setActiveAccountId: (id: string) => {
+    setActiveAccountId: (id: AccountId) => {
       activeAccountId = id;
     },
     destroyWindow: () => {

@@ -1,3 +1,4 @@
+import AppRPC
 import Foundation
 import SwiftUI
 
@@ -225,7 +226,12 @@ public final class TrayModel: ObservableObject {
     public func update(from params: [String: Any]) {
         isRefreshing = false
         if let rawAccounts = params["accounts"] as? [[String: Any]] {
-            accounts = rawAccounts.map { TrayAccount(from: $0) }
+            let parsed = rawAccounts.compactMap { TrayAccount(from: $0) }
+            let dropped = rawAccounts.count - parsed.count
+            if dropped > 0 {
+                AppLog.warn("Tray", "Dropped \(dropped) account row(s) with no account id")
+            }
+            accounts = parsed
             // An account that has gone takes its cached threads with it. The threads are
             // held here rather than pushed again, so nothing else would ever drop them.
             let live = Set(accounts.map(\.id))
@@ -266,12 +272,18 @@ public final class TrayModel: ObservableObject {
     }
 
     public func updateVerificationCode(from dict: [String: Any]?) {
-        guard let dict,
-              let code = dict["code"] as? String, !code.isEmpty,
+        guard let dict else {
+            currentVerificationCode = nil
+            return
+        }
+        guard let code = dict["code"] as? String, !code.isEmpty,
               let messageId = dict["messageId"] as? String,
               let threadId = dict["threadId"] as? String,
-              let accountId = dict["accountId"] as? String
+              let accountId = dict["accountId"] as? String, !accountId.isEmpty
         else {
+            if let code = dict["code"] as? String, !code.isEmpty {
+                AppLog.warn("Tray", "Dropped verification code with no account id")
+            }
             currentVerificationCode = nil
             return
         }
@@ -334,8 +346,9 @@ public struct TrayAccount: Identifiable {
     public let email: String
     public let needsAuth: Bool
 
-    init(from dict: [String: Any]) {
-        id = dict["id"] as? String ?? ""
+    init?(from dict: [String: Any]) {
+        guard let id = dict["id"] as? String, !id.isEmpty else { return nil }
+        self.id = id
         name = dict["name"] as? String ?? String(localized: "Unknown")
         color = dict["color"] as? String ?? "#3b82f6"
         unreadCount = dict["unreadCount"] as? Int ?? 0

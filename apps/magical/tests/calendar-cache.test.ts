@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -16,7 +17,7 @@ const { CalendarCache } = await import('../src/calendar-cache.js');
 
 const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'magical-cache-test-'));
 const cacheFile = path.join(stateDir, 'event-cache.json');
-const account = { id: 'a', name: 'Personal', partition: 'pa', color: '#000' };
+const account = { id: 'a' as AccountId, name: 'Personal', partition: 'pa', color: '#000' };
 const WIDE_RANGE = {
   start: new Date('2000-01-01T00:00:00Z'),
   end: new Date('2100-01-01T00:00:00Z'),
@@ -59,10 +60,12 @@ describe('calendar cache and ledger', () => {
       end: new Date('2026-06-01T11:00:00Z'),
     };
 
-    expect(cache.missingRangesFor(['a'], [range]).get('a')).toEqual([range]);
+    expect(cache.missingRangesFor(['a' as AccountId], [range]).get('a' as AccountId)).toEqual([
+      range,
+    ]);
 
-    cache.markRangeLoaded('a', range);
-    expect(cache.missingRangesFor(['a'], [range]).size).toBe(0);
+    cache.markRangeLoaded('a' as AccountId, range);
+    expect(cache.missingRangesFor(['a' as AccountId], [range]).size).toBe(0);
   });
 
   it('subtracts only the part of a day that was read', () => {
@@ -76,8 +79,8 @@ describe('calendar cache and ledger', () => {
       end: new Date('2026-06-01T13:00:00Z'),
     };
 
-    cache.markRangeLoaded('a', first);
-    const gaps = cache.missingRangesFor(['a'], [later]).get('a');
+    cache.markRangeLoaded('a' as AccountId, first);
+    const gaps = cache.missingRangesFor(['a' as AccountId], [later]).get('a' as AccountId);
 
     expect(gaps).toHaveLength(1);
     expect(gaps![0].start.getTime()).toBe(new Date('2026-06-01T11:00:00Z').getTime() + 1);
@@ -90,12 +93,14 @@ describe('calendar cache and ledger', () => {
       start: new Date('2026-06-01T09:00:00Z'),
       end: new Date('2026-06-01T11:00:00Z'),
     };
-    cache.markRangeLoaded('a', range);
+    cache.markRangeLoaded('a' as AccountId, range);
 
     const now = Date.now();
     const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(now + 6 * 60 * 1000);
     try {
-      expect(cache.missingRangesFor(['a'], [range]).get('a')).toEqual([range]);
+      expect(cache.missingRangesFor(['a' as AccountId], [range]).get('a' as AccountId)).toEqual([
+        range,
+      ]);
     } finally {
       nowSpy.mockRestore();
     }
@@ -110,24 +115,24 @@ describe('calendar cache and ledger', () => {
     const kept = event('kept', new Date('2026-07-05T09:00:00Z'));
     const cancelled = event('cancelled', new Date('2026-06-10T09:00:00Z'));
 
-    cache.foldIntoCache('a', range, [kept, cancelled]);
-    cache.foldIntoCache('a', range, []);
+    cache.foldIntoCache('a' as AccountId, range, [kept, cancelled]);
+    cache.foldIntoCache('a' as AccountId, range, []);
 
-    expect(cache.eventsFor('a').map((e) => e.id)).toEqual(['kept']);
+    expect(cache.eventsFor('a' as AccountId).map((e) => e.id)).toEqual(['kept']);
   });
 
   it('drops a day and its events once the retention window has passed', () => {
     const cache = makeCache();
     const start = new Date('2026-06-01T09:00:00Z');
     const range = { start, end: new Date('2026-06-01T11:00:00Z') };
-    cache.markRangeLoaded('a', range);
-    cache.foldIntoCache('a', range, [event('e1', start)]);
+    cache.markRangeLoaded('a' as AccountId, range);
+    cache.foldIntoCache('a' as AccountId, range, [event('e1', start)]);
 
     const now = Date.now();
     const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(now + 91 * 86_400_000);
     try {
       // A newer fetch keeps the account's ledger non-empty, as a live poll does.
-      cache.markRangeLoaded('a', {
+      cache.markRangeLoaded('a' as AccountId, {
         start: new Date('2026-09-01T09:00:00Z'),
         end: new Date('2026-09-01T11:00:00Z'),
       });
@@ -136,29 +141,31 @@ describe('calendar cache and ledger', () => {
       nowSpy.mockRestore();
     }
 
-    expect(cache.eventsFor('a')).toHaveLength(0);
+    expect(cache.eventsFor('a' as AccountId)).toHaveLength(0);
   });
 
   it('forgets one account without touching another', () => {
     const cache = makeCache(cacheFile, [
       account,
-      { id: 'b', name: 'Work', partition: 'pb', color: '#000' },
+      { id: 'b' as AccountId, name: 'Work', partition: 'pb', color: '#000' },
     ]);
     const range = {
       start: new Date('2026-06-01T09:00:00Z'),
       end: new Date('2026-06-01T11:00:00Z'),
     };
-    cache.foldIntoCache('a', range, [event('a1', range.start)]);
-    cache.foldIntoCache('b', range, [event('b1', range.start)]);
-    cache.markRangeLoaded('a', range);
-    cache.markRangeLoaded('b', range);
+    cache.foldIntoCache('a' as AccountId, range, [event('a1', range.start)]);
+    cache.foldIntoCache('b' as AccountId, range, [event('b1', range.start)]);
+    cache.markRangeLoaded('a' as AccountId, range);
+    cache.markRangeLoaded('b' as AccountId, range);
 
-    cache.forgetAccount('a');
+    cache.forgetAccount('a' as AccountId);
 
-    expect(cache.eventsFor('a')).toEqual([]);
-    expect(cache.eventsFor('b').map((e) => e.id)).toEqual(['b1']);
-    expect(cache.missingRangesFor(['a'], [range]).get('a')).toEqual([range]);
-    expect(cache.missingRangesFor(['b'], [range]).size).toBe(0);
+    expect(cache.eventsFor('a' as AccountId)).toEqual([]);
+    expect(cache.eventsFor('b' as AccountId).map((e) => e.id)).toEqual(['b1']);
+    expect(cache.missingRangesFor(['a' as AccountId], [range]).get('a' as AccountId)).toEqual([
+      range,
+    ]);
+    expect(cache.missingRangesFor(['b' as AccountId], [range]).size).toBe(0);
   });
 });
 
@@ -186,10 +193,10 @@ describe('task completion sync', () => {
     };
 
     const cache = makeCache();
-    cache.foldIntoCache('a', WIDE_RANGE, [task]);
+    cache.foldIntoCache('a' as AccountId, WIDE_RANGE, [task]);
     cache.persistEventCache();
 
-    const revived = makeCache().eventsFor('a');
+    const revived = makeCache().eventsFor('a' as AccountId);
     expect(revived).toHaveLength(1);
     expect(revived[0].isCompleted).toBe(true);
     expect(revived[0].completedAt?.toISOString()).toBe(completedAt.toISOString());
@@ -233,7 +240,7 @@ describe('task completion sync', () => {
       }),
     };
 
-    await cache.syncTasksCompletion('a', taskEvents, WIDE_RANGE, tasksPoller);
+    await cache.syncTasksCompletion('a' as AccountId, taskEvents, WIDE_RANGE, tasksPoller);
 
     expect(taskEvents[0].isCompleted).toBe(true);
     expect(taskEvents[0].completedAt?.toISOString()).toBe('2026-09-17T10:15:00.000Z');
@@ -258,7 +265,7 @@ describe('task completion sync', () => {
       isCompleted: true,
       completedAt: new Date('2026-09-17T10:15:00Z'),
     };
-    cache.foldIntoCache('a', WIDE_RANGE, [cached]);
+    cache.foldIntoCache('a' as AccountId, WIDE_RANGE, [cached]);
 
     const freshFetched: NormalizedCalendarEvent[] = [
       {
@@ -279,7 +286,7 @@ describe('task completion sync', () => {
     ];
     const tasksPoller = { fetchTasks: vi.fn().mockRejectedValue(new Error('Network error')) };
 
-    await cache.syncTasksCompletion('a', freshFetched, WIDE_RANGE, tasksPoller);
+    await cache.syncTasksCompletion('a' as AccountId, freshFetched, WIDE_RANGE, tasksPoller);
 
     expect(freshFetched[0].isCompleted).toBe(true);
     expect(freshFetched[0].completedAt?.toISOString()).toBe('2026-09-17T10:15:00.000Z');
@@ -304,7 +311,7 @@ describe('task completion sync', () => {
       isCompleted: true,
       completedAt: new Date('2026-09-17T10:15:00Z'),
     };
-    cache.foldIntoCache('a', WIDE_RANGE, [cached]);
+    cache.foldIntoCache('a' as AccountId, WIDE_RANGE, [cached]);
 
     const freshFetched: NormalizedCalendarEvent[] = [
       {
@@ -344,7 +351,7 @@ describe('task completion sync', () => {
       }),
     };
 
-    await cache.syncTasksCompletion('a', freshFetched, WIDE_RANGE, tasksPoller);
+    await cache.syncTasksCompletion('a' as AccountId, freshFetched, WIDE_RANGE, tasksPoller);
 
     expect(freshFetched[0].isCompleted).toBe(false);
     expect(freshFetched[0].completedAt).toBeNull();
@@ -367,9 +374,9 @@ describe('task completion sync', () => {
       attendees: [],
       reminders: 'unknown',
     };
-    cache.foldIntoCache('a', WIDE_RANGE, [task]);
-    const cached = cache.findEvent('a', 'cal-event-1')!;
-    cache.applyLocalCompletion('a', cached, true);
+    cache.foldIntoCache('a' as AccountId, WIDE_RANGE, [task]);
+    const cached = cache.findEvent('a' as AccountId, 'cal-event-1')!;
+    cache.applyLocalCompletion('a' as AccountId, cached, true);
 
     // Google Tasks has not recorded the click yet, and the poll that follows it answers
     // in well under a second.
@@ -379,7 +386,7 @@ describe('task completion sync', () => {
         .mockResolvedValue({ tasks: new Map(), tasksById: new Map(), occurrences: [] }),
     };
 
-    await cache.syncTasksCompletion('a', [cached], WIDE_RANGE, tasksPoller);
+    await cache.syncTasksCompletion('a' as AccountId, [cached], WIDE_RANGE, tasksPoller);
 
     expect(cached.isCompleted).toBe(true);
   });
@@ -401,9 +408,9 @@ describe('task completion sync', () => {
       attendees: [],
       reminders: 'unknown',
     };
-    cache.foldIntoCache('a', WIDE_RANGE, [task]);
-    const cached = cache.findEvent('a', 'cal-event-1')!;
-    cache.applyLocalCompletion('a', cached, true);
+    cache.foldIntoCache('a' as AccountId, WIDE_RANGE, [task]);
+    const cached = cache.findEvent('a' as AccountId, 'cal-event-1')!;
+    cache.applyLocalCompletion('a' as AccountId, cached, true);
 
     const now = Date.now();
     const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(now + 31 * 1000);
@@ -427,7 +434,7 @@ describe('task completion sync', () => {
         }),
       };
 
-      await cache.syncTasksCompletion('a', [cached], WIDE_RANGE, tasksPoller);
+      await cache.syncTasksCompletion('a' as AccountId, [cached], WIDE_RANGE, tasksPoller);
     } finally {
       nowSpy.mockRestore();
     }
@@ -454,7 +461,7 @@ describe('task completion sync', () => {
       isCompleted: true,
       completedAt: new Date('2026-09-17T10:15:00Z'),
     };
-    cache.foldIntoCache('a', WIDE_RANGE, [cached]);
+    cache.foldIntoCache('a' as AccountId, WIDE_RANGE, [cached]);
 
     const freshFetched: NormalizedCalendarEvent[] = [
       {
@@ -509,7 +516,7 @@ describe('task completion sync', () => {
       }),
     };
 
-    await cache.syncTasksCompletion('a', freshFetched, WIDE_RANGE, tasksPoller);
+    await cache.syncTasksCompletion('a' as AccountId, freshFetched, WIDE_RANGE, tasksPoller);
 
     expect(freshFetched[0].isCompleted).toBe(false);
     expect(freshFetched[0].completedAt).toBeNull();
@@ -537,7 +544,7 @@ describe('task completion sync', () => {
     };
 
     const fetched: NormalizedCalendarEvent[] = [];
-    await cache.syncTasksCompletion('a', fetched, WIDE_RANGE, tasksPoller);
+    await cache.syncTasksCompletion('a' as AccountId, fetched, WIDE_RANGE, tasksPoller);
 
     expect(fetched).toHaveLength(1);
     expect(fetched[0].summary).toBe('Weekly review');
@@ -550,7 +557,7 @@ describe('task completion sync', () => {
     // The grid names an occurrence's chip by its Tasks id, which is what lets a link
     // reach it and the complete control be driven on it.
     expect(fetched[0].chipEid).toBe('tasks_occurrence-1');
-    expect(buildEventLink(fetched[0], 'a')).toContain('eid=tasks_occurrence-1');
+    expect(buildEventLink(fetched[0], 'a' as AccountId)).toContain('eid=tasks_occurrence-1');
   });
 
   it('draws the tasks Google draws nowhere, finished one included, and never duplicates a bound one', async () => {
@@ -614,7 +621,7 @@ describe('task completion sync', () => {
     };
 
     const fetched: NormalizedCalendarEvent[] = [];
-    await cache.syncTasksCompletion('a', fetched, WIDE_RANGE, tasksPoller);
+    await cache.syncTasksCompletion('a' as AccountId, fetched, WIDE_RANGE, tasksPoller);
 
     // The bound task is already drawn from the range feed under the event it is drawn as,
     // so it is skipped here: drawing it again would list it twice. Both of the tasks
@@ -636,7 +643,7 @@ describe('task completion sync', () => {
     // The grid draws it under the Tasks id, which the link and task write resolve through.
     expect(open.chipEid).toBe('tasks_tid-date-only');
     expect(extractEid(open)).toBe('tasks_tid-date-only');
-    expect(buildEventLink(open, 'a')).toContain('eid=tasks_tid-date-only');
+    expect(buildEventLink(open, 'a' as AccountId)).toContain('eid=tasks_tid-date-only');
 
     // Ticked off, and still a row: the tick has to have something to undo it from.
     expect(finished.chipEid).toBe('tasks_tid-finished');
@@ -666,7 +673,7 @@ describe('task completion sync', () => {
     };
 
     const fetched: NormalizedCalendarEvent[] = [];
-    await cache.syncTasksCompletion('a', fetched, WIDE_RANGE, tasksPoller);
+    await cache.syncTasksCompletion('a' as AccountId, fetched, WIDE_RANGE, tasksPoller);
 
     // A due time is the moment, not some minutes before it, and the global lead would
     // make it the latter.
@@ -697,7 +704,7 @@ describe('task completion sync', () => {
 
     const fetched: NormalizedCalendarEvent[] = [];
     await cache.syncTasksCompletion(
-      'a',
+      'a' as AccountId,
       fetched,
       {
         start: new Date('2026-09-01T00:00:00Z'),
@@ -728,8 +735,8 @@ describe('task completion sync', () => {
       attendees: [],
       reminders: 'unknown',
     };
-    cache.foldIntoCache('a', WIDE_RANGE, [task]);
-    const cached = cache.findEvent('a', 'cal-event-1')!;
+    cache.foldIntoCache('a' as AccountId, WIDE_RANGE, [task]);
+    const cached = cache.findEvent('a' as AccountId, 'cal-event-1')!;
 
     // Tasks holds a record for an open task as much as a finished one, so an answer
     // naming none of them is a decode that failed rather than an empty account.
@@ -739,7 +746,7 @@ describe('task completion sync', () => {
         .mockResolvedValue({ tasks: new Map(), tasksById: new Map(), occurrences: [] }),
     };
 
-    await cache.syncTasksCompletion('a', [cached], WIDE_RANGE, tasksPoller);
+    await cache.syncTasksCompletion('a' as AccountId, [cached], WIDE_RANGE, tasksPoller);
 
     expect(cached.isCompleted).toBe(true);
   });

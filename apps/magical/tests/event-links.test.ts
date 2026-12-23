@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi } from 'vitest';
 
 const { warnSpy } = vi.hoisted(() => ({ warnSpy: vi.fn() }));
@@ -76,7 +77,7 @@ describe('decodeEid', () => {
 
 describe('buildEventLink', () => {
   it('builds a precise link when an eid is available', () => {
-    const target = parseEventLink(buildEventLink(event(), 'acct'));
+    const target = parseEventLink(buildEventLink(event(), 'acct' as AccountId));
     expect(target).toEqual({
       accountId: 'acct',
       action: 'reveal',
@@ -109,14 +110,17 @@ describe('buildEventLink', () => {
   });
 
   it('falls back to a date link so a banner never carries a dead link', () => {
-    const target = parseEventLink(buildEventLink(event({ webUrl: '' }), 'acct'));
+    const target = parseEventLink(buildEventLink(event({ webUrl: '' }), 'acct' as AccountId));
     expect(target?.accountId).toBe('acct');
     expect(target?.date?.toISOString()).toBe('2026-09-15T09:00:00.000Z');
   });
 
   it('survives account ids needing encoding, and a base64url eid', () => {
     // Real eids are base64url: `-` and `_`, padding stripped.
-    const link = buildEventLink(event({ webUrl: 'https://x/?eid=aG-lsbG8_d29y' }), 'work acct&1');
+    const link = buildEventLink(
+      event({ webUrl: 'https://x/?eid=aG-lsbG8_d29y' }),
+      'work acct&1' as AccountId,
+    );
     expect(parseEventLink(link)).toEqual({
       accountId: 'work acct&1',
       action: 'reveal',
@@ -152,7 +156,7 @@ describe('buildEventLink for an occurrence expanded from a series', () => {
       webUrl: webUrlWith(eidOf('series_20261120T113000Z')),
     });
 
-    const target = parseEventLink(buildEventLink(expanded, 'acct'));
+    const target = parseEventLink(buildEventLink(expanded, 'acct' as AccountId));
 
     expect(decodeEid(target?.eid ?? '')).toEqual({
       eventId: 'series_20261030T103000Z',
@@ -171,7 +175,7 @@ describe('buildEventLink for an occurrence expanded from a series', () => {
       webUrl: webUrlWith(eidOf('holidays_20261225')),
     });
 
-    const target = parseEventLink(buildEventLink(expanded, 'acct'));
+    const target = parseEventLink(buildEventLink(expanded, 'acct' as AccountId));
 
     expect(decodeEid(target?.eid ?? '')?.eventId).toBe('holidays_20260918');
   });
@@ -184,7 +188,7 @@ describe('buildEventLink for an occurrence expanded from a series', () => {
       webUrl: webUrlWith(eidOf('series_20261120T113000Z')),
     });
 
-    expect(parseEventLink(buildEventLink(materialised, 'acct'))?.eid).toBe(
+    expect(parseEventLink(buildEventLink(materialised, 'acct' as AccountId))?.eid).toBe(
       eidOf('series_20261120T113000Z'),
     );
   });
@@ -199,7 +203,9 @@ describe('buildEventLink for an occurrence expanded from a series', () => {
       chipEid: 'tasks_occurrence-1',
     });
 
-    expect(parseEventLink(buildEventLink(task, 'acct'))?.eid).toBe('tasks_occurrence-1');
+    expect(parseEventLink(buildEventLink(task, 'acct' as AccountId))?.eid).toBe(
+      'tasks_occurrence-1',
+    );
   });
 });
 
@@ -228,7 +234,7 @@ describe('resolveToCalendarUrl', () => {
     // link that failed to open the event must not leave the user in an editor.
     expect(
       resolveToCalendarUrl({
-        accountId: 'a',
+        accountId: 'a' as AccountId,
         action: 'reveal',
         eid: 'ABC',
         date: new Date(2026, 8, 15),
@@ -238,13 +244,20 @@ describe('resolveToCalendarUrl', () => {
 
   it('opens the day when there is no eid', () => {
     expect(
-      resolveToCalendarUrl({ accountId: 'a', action: 'reveal', date: new Date(2026, 8, 15) }),
+      resolveToCalendarUrl({
+        accountId: 'a' as AccountId,
+        action: 'reveal',
+        date: new Date(2026, 8, 15),
+      }),
     ).toBe('https://calendar.google.com/calendar/u/0/r/day/2026/9/15');
   });
 
   it('respects the account index', () => {
     expect(
-      resolveToCalendarUrl({ accountId: 'a', action: 'reveal', date: new Date(2026, 8, 15) }, 2),
+      resolveToCalendarUrl(
+        { accountId: 'a' as AccountId, action: 'reveal', date: new Date(2026, 8, 15) },
+        2,
+      ),
     ).toContain('/calendar/u/2/r/');
   });
 
@@ -253,7 +266,7 @@ describe('resolveToCalendarUrl', () => {
     // the path is the same shape with a different timeframe.
     const date = new Date(2026, 10, 5);
     const at = (view: 'day' | 'week' | 'month') =>
-      resolveToCalendarUrl({ accountId: 'a', action: 'reveal', date, view });
+      resolveToCalendarUrl({ accountId: 'a' as AccountId, action: 'reveal', date, view });
 
     expect(at('day')).toBe('https://calendar.google.com/calendar/u/0/r/day/2026/11/5');
     expect(at('week')).toBe('https://calendar.google.com/calendar/u/0/r/week/2026/11/5');
@@ -264,12 +277,12 @@ describe('resolveToCalendarUrl', () => {
     // Year is a year and agenda a month; neither takes a day, so appending one is a route
     // Google does not serve.
     const date = new Date(2026, 10, 5);
-    expect(resolveToCalendarUrl({ accountId: 'a', action: 'reveal', date, view: 'year' })).toBe(
-      'https://calendar.google.com/calendar/u/0/r/year/2026',
-    );
-    expect(resolveToCalendarUrl({ accountId: 'a', action: 'reveal', date, view: 'agenda' })).toBe(
-      'https://calendar.google.com/calendar/u/0/r/agenda/2026/11',
-    );
+    expect(
+      resolveToCalendarUrl({ accountId: 'a' as AccountId, action: 'reveal', date, view: 'year' }),
+    ).toBe('https://calendar.google.com/calendar/u/0/r/year/2026');
+    expect(
+      resolveToCalendarUrl({ accountId: 'a' as AccountId, action: 'reveal', date, view: 'agenda' }),
+    ).toBe('https://calendar.google.com/calendar/u/0/r/agenda/2026/11');
   });
 
   it('reads a view off the link, and ignores one it does not serve', () => {
@@ -594,7 +607,7 @@ describe('isIncomingLinkArg', () => {
 describe('accountForEid', () => {
   const accounts = [
     {
-      id: 'work',
+      id: 'work' as AccountId,
       email: 'alex@example.com',
       calendarIds: ['alex@example.com', 'en.uk#holiday@group.v.calendar.google.com'],
       calendars: [
@@ -604,7 +617,7 @@ describe('accountForEid', () => {
       ],
     },
     {
-      id: 'personal',
+      id: 'personal' as AccountId,
       email: 'example.person@gmail.com',
       calendarIds: ['example.person@gmail.com', 'en.uk#holiday@group.v.calendar.google.com'],
       calendars: [
@@ -634,13 +647,19 @@ describe('accountForEid', () => {
   it('uses the account on screen when a shared calendar is in more than one', () => {
     // The same calendar in two accounts is one calendar, so either can open the event and
     // the one on screen is the least surprising.
-    expect(accountForEid(eidFor('en.uk#holiday@v'), accounts, 'personal')?.id).toBe('personal');
-    expect(accountForEid(eidFor('en.uk#holiday@v'), accounts, 'work')?.id).toBe('work');
+    expect(accountForEid(eidFor('en.uk#holiday@v'), accounts, 'personal' as AccountId)?.id).toBe(
+      'personal',
+    );
+    expect(accountForEid(eidFor('en.uk#holiday@v'), accounts, 'work' as AccountId)?.id).toBe(
+      'work',
+    );
   });
 
   it('asks when a shared calendar is in no account that is on screen', () => {
     expect(accountForEid(eidFor('en.uk#holiday@v'), accounts)).toBe(undefined);
-    expect(accountForEid(eidFor('en.uk#holiday@v'), accounts, 'third')).toBe(undefined);
+    expect(accountForEid(eidFor('en.uk#holiday@v'), accounts, 'third' as AccountId)).toBe(
+      undefined,
+    );
   });
 
   it('lets a ctok choose between the accounts that hold the calendar', () => {
@@ -648,20 +667,26 @@ describe('accountForEid', () => {
       accountForEid(
         eidFor('en.uk#holiday@v'),
         accounts,
-        'work',
+        'work' as AccountId,
         ctokFor('example.person@gmail.com'),
       )?.id,
     ).toBe('personal');
     expect(
-      accountForEid(eidFor('en.uk#holiday@v'), accounts, 'personal', ctokFor('alex@example.com'))
-        ?.id,
+      accountForEid(
+        eidFor('en.uk#holiday@v'),
+        accounts,
+        'personal' as AccountId,
+        ctokFor('alex@example.com'),
+      )?.id,
     ).toBe('work');
   });
 
   it('accepts a ctok that still carries its padding', () => {
     const padded = Buffer.from('alex@example.com', 'utf8').toString('base64');
     expect(padded.endsWith('=')).toBe(true);
-    expect(accountForEid(eidFor('en.uk#holiday@v'), accounts, 'personal', padded)?.id).toBe('work');
+    expect(
+      accountForEid(eidFor('en.uk#holiday@v'), accounts, 'personal' as AccountId, padded)?.id,
+    ).toBe('work');
   });
 
   it('ignores a ctok naming an account that cannot open the event', () => {
@@ -680,13 +705,13 @@ describe('accountForEid', () => {
       accountForEid(
         eidFor('en.uk#holiday@v'),
         accounts,
-        'personal',
+        'personal' as AccountId,
         ctokFor('nobody@elsewhere.com'),
       )?.id,
     ).toBe('personal');
-    expect(accountForEid(eidFor('en.uk#holiday@v'), accounts, 'personal', 'not-a-ctok')?.id).toBe(
-      'personal',
-    );
+    expect(
+      accountForEid(eidFor('en.uk#holiday@v'), accounts, 'personal' as AccountId, 'not-a-ctok')?.id,
+    ).toBe('personal');
   });
 
   it('falls back to the local part when the field names no compacted calendar', () => {
@@ -696,8 +721,8 @@ describe('accountForEid', () => {
 
   it('does not answer on a local part that two accounts share', () => {
     const sameName = [
-      { id: 'work', email: 'alex@example.com' },
-      { id: 'personal', email: 'alex@personal.example' },
+      { id: 'work' as AccountId, email: 'alex@example.com' },
+      { id: 'personal' as AccountId, email: 'alex@personal.example' },
     ];
     expect(accountForEid(eidFor('alex@m'), sameName)).toBe(undefined);
   });

@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import type { WebContentsView } from 'electron';
 
 export type CalendarActionOutcome = 'ok' | 'busy' | 'failed';
@@ -17,7 +18,7 @@ export interface RsvpTiming {
 
 export interface RsvpActionParams {
   type: 'rsvp';
-  accountId: string;
+  accountId: AccountId;
   eid: string;
   response: RsvpResponse;
   startTime: Date;
@@ -25,7 +26,7 @@ export interface RsvpActionParams {
 
 export interface DeleteEventActionParams {
   type: 'delete';
-  accountId: string;
+  accountId: AccountId;
   eid: string;
   startTime: Date;
   isTask?: boolean;
@@ -33,7 +34,7 @@ export interface DeleteEventActionParams {
 
 export interface CompleteTaskActionParams {
   type: 'completeTask';
-  accountId: string;
+  accountId: AccountId;
   eid: string;
   startTime: Date;
   completed: boolean;
@@ -45,7 +46,7 @@ export type CalendarActionParams =
 export interface CalendarActionDriver {
   performRsvp(
     view: WebContentsView | undefined,
-    accountId: string,
+    accountId: AccountId,
     eid: string,
     response: RsvpResponse,
     startTime: Date,
@@ -54,7 +55,7 @@ export interface CalendarActionDriver {
 
   deleteEvent(
     view: WebContentsView | undefined,
-    accountId: string,
+    accountId: AccountId,
     eid: string,
     startTime: Date,
     isTask?: boolean,
@@ -62,7 +63,7 @@ export interface CalendarActionDriver {
 
   setTaskCompleted(
     view: WebContentsView | undefined,
-    accountId: string,
+    accountId: AccountId,
     eid: string,
     startTime: Date,
     completed: boolean,

@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { UnreadLedger, ATOM_READ_PATH_GRACE_MS } from '../src/mailbox/unread-ledger.js';
 import type {
@@ -950,7 +951,7 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
       getLatestEntries: vi.fn().mockReturnValue([]),
     };
 
-    const source = new HybridFeedSource('acc-1', {
+    const source = new HybridFeedSource('acc-1' as AccountId, {
       getView: () => mockView,
       getAccountContext: () => ({ partition: 'persist:acc-1' }),
       pollerFactory: (_accountId, _partition, cb) => {
@@ -961,7 +962,7 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
 
     // 1. Initial baseline poll (count 5)
     pollCallback({
-      accountId: 'acc-1',
+      accountId: 'acc-1' as AccountId,
       newMessages: [],
       newArrivalCount: 5,
       arrivalsIncomplete: false,
@@ -972,7 +973,7 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
 
     // 2. Feed poll detects delta: count changed from 5 to 6
     pollCallback({
-      accountId: 'acc-1',
+      accountId: 'acc-1' as AccountId,
       newMessages: [
         {
           id: 'new-msg',
@@ -1028,7 +1029,7 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
       ]),
     };
 
-    const source = new HybridFeedSource('acc-triage', {
+    const source = new HybridFeedSource('acc-triage' as AccountId, {
       partition: 'persist:acc-triage',
       fetchImpl,
       threadActionDriver: { perform: async () => true },
@@ -1039,7 +1040,7 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
     });
 
     pollCallback({
-      accountId: 'acc-triage',
+      accountId: 'acc-triage' as AccountId,
       newMessages: [],
       newArrivalCount: 1,
       arrivalsIncomplete: false,
@@ -1086,7 +1087,7 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
       ]),
     };
 
-    const source = new HybridFeedSource('acc-refresh', {
+    const source = new HybridFeedSource('acc-refresh' as AccountId, {
       partition: 'persist:acc-refresh',
       threadActionDriver: { perform: async () => true },
       pollerFactory: (_accId, _part, cb) => {
@@ -1096,7 +1097,7 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
     });
 
     pollCallback({
-      accountId: 'acc-refresh',
+      accountId: 'acc-refresh' as AccountId,
       newMessages: [],
       newArrivalCount: 1,
       arrivalsIncomplete: false,
@@ -1131,7 +1132,7 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
       // A refresh asks Atom again, and Atom returns the pre-action state.
       pollNow: vi.fn(async () => {
         pollCallback({
-          accountId: 'acc-stale-refresh',
+          accountId: 'acc-stale-refresh' as AccountId,
           newMessages: [],
           newArrivalCount: 1,
           arrivalsIncomplete: false,
@@ -1146,7 +1147,7 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
       getLatestEntries: vi.fn().mockReturnValue([staleEntry]),
     };
 
-    const source = new HybridFeedSource('acc-stale-refresh', {
+    const source = new HybridFeedSource('acc-stale-refresh' as AccountId, {
       partition: 'persist:acc-stale-refresh',
       threadActionDriver: { perform: async () => true },
       pollerFactory: (_accId, _part, cb) => {
@@ -1156,7 +1157,7 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
     });
 
     pollCallback({
-      accountId: 'acc-stale-refresh',
+      accountId: 'acc-stale-refresh' as AccountId,
       newMessages: [],
       newArrivalCount: 1,
       arrivalsIncomplete: false,
@@ -1197,7 +1198,7 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
       getLatestEntries: vi.fn().mockReturnValue([entry]),
     };
 
-    const source = new HybridFeedSource('acc-rollback', {
+    const source = new HybridFeedSource('acc-rollback' as AccountId, {
       partition: 'persist:acc-rollback',
       threadActionDriver: { perform: async () => false },
       pollerFactory: (_accId, _part, cb) => {
@@ -1207,7 +1208,7 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
     });
 
     pollCallback({
-      accountId: 'acc-rollback',
+      accountId: 'acc-rollback' as AccountId,
       newMessages: [],
       newArrivalCount: 1,
       arrivalsIncomplete: false,
@@ -1243,7 +1244,7 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
       getLatestEntries: vi.fn().mockReturnValue([]),
     };
 
-    const source = new HybridFeedSource('acc-torn-down', {
+    const source = new HybridFeedSource('acc-torn-down' as AccountId, {
       partition: 'persist:acc-torn-down',
       getView: () => ({ webContents: undefined }) as unknown as WebContentsView,
       pollerFactory: () => mockPoller as unknown as AtomFeedPoller,
@@ -1265,7 +1266,7 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
       getLatestEntries: vi.fn().mockReturnValue([]),
     };
 
-    const source = new HybridFeedSource('acc-driver', {
+    const source = new HybridFeedSource('acc-driver' as AccountId, {
       partition: 'persist:acc-driver',
       threadActionDriver: { perform },
       pollerFactory: () => mockPoller as unknown as AtomFeedPoller,
@@ -1306,7 +1307,7 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
       ]),
     };
 
-    const source = new HybridFeedSource('acc-triage-log', {
+    const source = new HybridFeedSource('acc-triage-log' as AccountId, {
       partition: 'persist:acc-triage-log',
       threadActionDriver: { perform: async () => false },
       pollerFactory: (_accountId, _partition, cb) => {
@@ -1315,7 +1316,7 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
       },
     });
     pollCallback({
-      accountId: 'acc-triage-log',
+      accountId: 'acc-triage-log' as AccountId,
       newMessages: [],
       newArrivalCount: 1,
       arrivalsIncomplete: false,
@@ -1346,7 +1347,7 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
       getLatestEntries: vi.fn().mockReturnValue([]),
     };
 
-    const source = new HybridFeedSource('acc-fallback', {
+    const source = new HybridFeedSource('acc-fallback' as AccountId, {
       partition: 'persist:acc-fallback',
       wake,
       fetchImpl: vi.fn(async () => new Response('[]', { status: 200 })),
@@ -1402,7 +1403,7 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
       ]),
     };
 
-    const source = new HybridFeedSource('acc-cache-emit', {
+    const source = new HybridFeedSource('acc-cache-emit' as AccountId, {
       getView: () => mockView,
       pollerFactory: (_accId, _part, cb) => {
         pollCallback = cb;
@@ -1416,7 +1417,7 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
 
     // 1. Initial poll establishes 1 unread message
     pollCallback({
-      accountId: 'acc-cache-emit',
+      accountId: 'acc-cache-emit' as AccountId,
       newMessages: [],
       newArrivalCount: 1,
       arrivalsIncomplete: false,
@@ -1463,7 +1464,7 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
       getLatestEntries: vi.fn().mockReturnValue([]),
     };
 
-    const source = new HybridFeedSource('acc-zero-poll', {
+    const source = new HybridFeedSource('acc-zero-poll' as AccountId, {
       pollerFactory: (_accId, _part, cb) => {
         pollCallback = cb;
         return mockPoller as unknown as AtomFeedPoller;
@@ -1476,7 +1477,7 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
 
     // Initial poll with 0 unread
     pollCallback({
-      accountId: 'acc-zero-poll',
+      accountId: 'acc-zero-poll' as AccountId,
       newMessages: [],
       newArrivalCount: 0,
       arrivalsIncomplete: false,
@@ -1503,11 +1504,11 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
   });
 
   function createHarness(
-    accountId: string,
+    accountId: AccountId,
     options: {
       threadDriverPerform?: (
         view: WebContentsView | undefined,
-        accountId: string,
+        accountId: AccountId,
         threadId: string,
         action: TriageAction,
       ) => Promise<boolean>;
@@ -1710,7 +1711,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
 
   describe('Scenario 1: Local triage with edge server / cache lag (anti-bounce)', () => {
     it('Primary: local markRead and archive reflect immediately and resist lagging cache and Atom edge responses', async () => {
-      const h = createHarness('acc-p1-local');
+      const h = createHarness('acc-p1-local' as AccountId);
       const p1 = primaryMsg();
 
       // 1. Initial poll establishes 1 unread message in Primary
@@ -1764,7 +1765,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
     });
 
     it('Primary: local archive reflects immediately and suppresses resurrection under lagging cache and Atom edge responses', async () => {
-      const h = createHarness('acc-p1-archive');
+      const h = createHarness('acc-p1-archive' as AccountId);
       const p1 = primaryMsg();
 
       h.setPollerState([p1], 1);
@@ -1795,7 +1796,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
     });
 
     it('Primary: local markUnread reflects immediately and resists lagging cache and Atom edge responses', async () => {
-      const h = createHarness('acc-p1-unread');
+      const h = createHarness('acc-p1-unread' as AccountId);
 
       // Starts read (0 unread)
       h.setPollerState([], 0);
@@ -1829,7 +1830,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
     });
 
     it('Promotions: local markRead reflects immediately and resists lagging cache and Atom edge responses', async () => {
-      const h = createHarness('acc-pr1-local');
+      const h = createHarness('acc-pr1-local' as AccountId);
       const pr1 = promoMsg();
 
       // 1. Initial poll establishes 1 unread message in Promotions
@@ -1878,7 +1879,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
     });
 
     it('Promotions: local archive reflects immediately and resists lagging cache and Atom edge responses', async () => {
-      const h = createHarness('acc-pr1-archive');
+      const h = createHarness('acc-pr1-archive' as AccountId);
       const pr1 = promoMsg();
 
       h.setPollerState([pr1], 1);
@@ -1909,7 +1910,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
     });
 
     it('Promotions: local markUnread reflects immediately and resists lagging cache and Atom edge responses', async () => {
-      const h = createHarness('acc-pr1-unread');
+      const h = createHarness('acc-pr1-unread' as AccountId);
 
       h.setPollerState([], 0);
       h.setCache([cacheRow('pr-1', 'th-pr-1', 'promotions', false)]);
@@ -1941,7 +1942,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
     });
 
     it('Combined Primary & Promotions: interleaved local triage preserves category counts and anti-bounce protection', async () => {
-      const h = createHarness('acc-both-local');
+      const h = createHarness('acc-both-local' as AccountId);
       const p1 = primaryMsg();
       const pr1 = promoMsg();
 
@@ -1998,7 +1999,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
 
   describe('Scenario 2: Remote read state changes via cache read (clean move & anti-oscillation)', () => {
     it('Primary: remote markRead discovered via getRecentMessages emits single change event and does not oscillate under lagging Atom responses', async () => {
-      const h = createHarness('acc-p1-remote');
+      const h = createHarness('acc-p1-remote' as AccountId);
       const p1 = primaryMsg();
 
       // 1. Initial poll establishes 1 unread message in Primary, and initial cache read records baseline
@@ -2047,7 +2048,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
     });
 
     it('Promotions: remote markRead discovered via getRecentMessages emits single change event and does not oscillate under lagging Atom responses', async () => {
-      const h = createHarness('acc-pr1-remote');
+      const h = createHarness('acc-pr1-remote' as AccountId);
       const pr1 = promoMsg();
 
       // 1. Initial poll establishes 1 unread message in Promotions, and initial cache baseline is established
@@ -2094,7 +2095,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
     });
 
     it('Primary & Promotions: remote read changes discovered via refresh() update breakdown cleanly without flapping', async () => {
-      const h = createHarness('acc-refresh-remote');
+      const h = createHarness('acc-refresh-remote' as AccountId);
       const p1 = primaryMsg();
       const pr1 = promoMsg();
 
@@ -2153,7 +2154,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
     });
 
     it('Remote markUnread flip in Primary and Promotions discovered via getRecentMessages moves count and resists lagging Atom omission', async () => {
-      const h = createHarness('acc-remote-unread');
+      const h = createHarness('acc-remote-unread' as AccountId);
 
       // Both start read (total = 0)
       h.setPollerState([], 0);
@@ -2219,7 +2220,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
     });
 
     it('Concurrent multi-category remote read/unread flips accurately update breakdown and total in single event', async () => {
-      const h = createHarness('acc-multi-flip');
+      const h = createHarness('acc-multi-flip' as AccountId);
       const p1 = primaryMsg('p-1', 'th-p-1');
       const pr1 = promoMsg('pr-1', 'th-pr-1');
 
@@ -2288,7 +2289,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
 
   describe('Scenario 3: Ledger State Revision & Zero-Sum Mutations', () => {
     it('advances revision and emits change event when one message is marked read and another arrives (zero-sum total)', async () => {
-      const h = createHarness('acc-zero-sum');
+      const h = createHarness('acc-zero-sum' as AccountId);
       const msgA: AtomMessage = {
         id: 'msg-a',
         threadId: 'th-a',
@@ -2335,7 +2336,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
     });
 
     it('advances revision and emits change event when category changes with total unchanged', async () => {
-      const h = createHarness('acc-cat-shift');
+      const h = createHarness('acc-cat-shift' as AccountId);
       const now = Date.now();
       h.setCache([
         {
@@ -2381,7 +2382,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
     });
 
     it('advances revision and emits change event when message snippet or subject updates in cache', async () => {
-      const h = createHarness('acc-enrich');
+      const h = createHarness('acc-enrich' as AccountId);
       const now = Date.now();
       h.setCache([
         {
@@ -2422,7 +2423,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
     });
 
     it('does not advance revision or emit spurious event when identical data is reread', async () => {
-      const h = createHarness('acc-idempotent');
+      const h = createHarness('acc-idempotent' as AccountId);
       const now = Date.now();
       h.setCache([
         {
@@ -2464,7 +2465,9 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
           social: 'badge',
           forums: 'badge',
         };
-        const h = createHarness(`acc-zero-${category}-on`, { notificationSettings: settings });
+        const h = createHarness(`acc-zero-${category}-on` as AccountId, {
+          notificationSettings: settings,
+        });
         const now = Date.now();
         const msgA = createCategoryAtomMsg(
           `msg-${category}-a`,
@@ -2518,7 +2521,9 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
           forums: 'badge',
           [category]: 'off',
         };
-        const h = createHarness(`acc-zero-${category}-off`, { notificationSettings: settings });
+        const h = createHarness(`acc-zero-${category}-off` as AccountId, {
+          notificationSettings: settings,
+        });
         const now = Date.now();
         const msgA = createCategoryAtomMsg(
           `msg-sil-${category}-a`,
@@ -2567,7 +2572,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
         social: 'off',
         forums: 'badge',
       };
-      const h = createHarness('acc-cross-p-to-s', { notificationSettings: settings });
+      const h = createHarness('acc-cross-p-to-s' as AccountId, { notificationSettings: settings });
       const now = Date.now();
       const p1 = createCategoryAtomMsg(
         'p1',
@@ -2619,7 +2624,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
         social: 'off',
         forums: 'badge',
       };
-      const h = createHarness('acc-cross-s-to-p', { notificationSettings: settings });
+      const h = createHarness('acc-cross-s-to-p' as AccountId, { notificationSettings: settings });
       const now = Date.now();
       const s1 = createCategoryAtomMsg(
         's1',
@@ -2668,7 +2673,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
         social: 'badge',
         forums: 'badge',
       };
-      const h = createHarness('acc-cross-u-to-f', { notificationSettings: settings });
+      const h = createHarness('acc-cross-u-to-f' as AccountId, { notificationSettings: settings });
       const now = Date.now();
       const u1 = createCategoryAtomMsg(
         'u1',
@@ -2715,7 +2720,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
         social: 'off',
         forums: 'badge',
       };
-      const h = createHarness('acc-multi-churn', { notificationSettings: settings });
+      const h = createHarness('acc-multi-churn' as AccountId, { notificationSettings: settings });
       const now = Date.now();
       const p1 = createCategoryAtomMsg(
         'p1',
@@ -2768,7 +2773,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
 
   describe('Scenario 5: Backlog Window Turnover (>20 emails)', () => {
     it('advances revision, preserves ceiling, keeps arrivalsIncomplete true when item is read in cache and new unread shifts in', async () => {
-      const h = createHarness('acc-backlog-turnover');
+      const h = createHarness('acc-backlog-turnover' as AccountId);
       const now = Date.now();
 
       // Create 20 atom entries for a backlog of 45 items
@@ -2903,7 +2908,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
 
   describe('Scenario 6: In-Flight & Rollback Triage Under Revision Tracking', () => {
     it('advances revision and emits immediately on local triage; when driver succeeds, accepts without redundant bounce', async () => {
-      const h = createHarness('acc-triage-success', {
+      const h = createHarness('acc-triage-success' as AccountId, {
         threadDriverPerform: async () => true,
       });
       const now = Date.now();
@@ -2944,7 +2949,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
     });
 
     it('advances revision on local triage, and when driver fails, advances revision again and emits restored state', async () => {
-      const h = createHarness('acc-triage-rollback', {
+      const h = createHarness('acc-triage-rollback' as AccountId, {
         threadDriverPerform: async () => false,
       });
       const now = Date.now();
@@ -2988,7 +2993,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
     });
 
     it('rolls back local markUnread when driver fails: advances revision twice and restores read state', async () => {
-      const h = createHarness('acc-mark-unread-fail', {
+      const h = createHarness('acc-mark-unread-fail' as AccountId, {
         threadDriverPerform: async () => false,
       });
       const now = Date.now();
@@ -3021,7 +3026,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
 
   describe('Scenario 7: Stress & Rapid Interleaving under Edge-Server Lag', () => {
     it('maintains zero count flapping and zero duplicate events under rapid alternating cache reads and stale Atom polls', async () => {
-      const h = createHarness('acc-stress-lag');
+      const h = createHarness('acc-stress-lag' as AccountId);
       const t0 = 10_000;
       const m1 = createCategoryAtomMsg('m1', 'primary', 'Subject 1', 'th-1', new Date(t0));
       const m2 = createCategoryAtomMsg('m2', 'primary', 'Subject 2', 'th-2', new Date(t0));
@@ -3097,7 +3102,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
 
   describe('Scenario 8: OTP Verification Code Lifecycle under Revision Tracking', () => {
     it('tracks OTP lifecycle: arrival increments revision, updates to newer code, and clears on triage', async () => {
-      const h = createHarness('acc-otp-lifecycle');
+      const h = createHarness('acc-otp-lifecycle' as AccountId);
       const now = Date.now();
 
       // 1. Initial state: mailbox empty
@@ -3323,7 +3328,7 @@ describe('every category tab', () => {
         now,
       );
 
-      const result = ledger.getLatestVerificationCode('acc-1', 15 * 60 * 1000, now);
+      const result = ledger.getLatestVerificationCode('acc-1' as AccountId, 15 * 60 * 1000, now);
       expect(result).toEqual({
         code: '849201',
         service: 'GitHub',
@@ -3357,11 +3362,15 @@ describe('every category tab', () => {
       );
 
       // Still returns code while in inbox (even when read)
-      expect(ledger.getLatestVerificationCode('acc-1', 15 * 60 * 1000, now)).not.toBeNull();
+      expect(
+        ledger.getLatestVerificationCode('acc-1' as AccountId, 15 * 60 * 1000, now),
+      ).not.toBeNull();
 
       // Triage thread (archive)
       ledger.recordLocalTriage('msg-otp-1', 'th-otp-1', 'archive');
-      expect(ledger.getLatestVerificationCode('acc-1', 15 * 60 * 1000, now)).toBeNull();
+      expect(
+        ledger.getLatestVerificationCode('acc-1' as AccountId, 15 * 60 * 1000, now),
+      ).toBeNull();
     });
 
     it('does not return verification code older than maxAgeMs', () => {
@@ -3385,7 +3394,9 @@ describe('every category tab', () => {
       );
 
       // 15 min limit
-      expect(ledger.getLatestVerificationCode('acc-1', 15 * 60 * 1000, now)).toBeNull();
+      expect(
+        ledger.getLatestVerificationCode('acc-1' as AccountId, 15 * 60 * 1000, now),
+      ).toBeNull();
     });
   });
 });
@@ -3415,7 +3426,7 @@ describe('Delivered banner withdrawal from mailbox changes', () => {
   });
 
   function makeSource(
-    accountId: string,
+    accountId: AccountId,
     perform: (
       view: WebContentsView | undefined,
       accountId: string,
@@ -3506,7 +3517,7 @@ describe('Delivered banner withdrawal from mailbox changes', () => {
   });
 
   it('withdraws banners for ids an Atom reconcile dropped', () => {
-    const h = makeSource('acc-atom-drop');
+    const h = makeSource('acc-atom-drop' as AccountId);
     h.poll([atomMessage('m1', 't1')], 1);
     expect(deliveredBanners.withdrawDeliveredBannersForThread).not.toHaveBeenCalled();
 
@@ -3526,7 +3537,7 @@ describe('Delivered banner withdrawal from mailbox changes', () => {
   });
 
   it('does not call a truncated feed complete when reconciling stale banners', () => {
-    const h = makeSource('acc-atom-truncated');
+    const h = makeSource('acc-atom-truncated' as AccountId);
     h.poll([], 25, true);
 
     expect(deliveredBanners.reconcileDeliveredBannersWithFeed).toHaveBeenCalledWith(
@@ -3538,7 +3549,7 @@ describe('Delivered banner withdrawal from mailbox changes', () => {
   });
 
   it('withdraws on cache reconciliation from a mailbox change hint', async () => {
-    const h = makeSource('acc-cache-hint');
+    const h = makeSource('acc-cache-hint' as AccountId);
     h.poll([atomMessage('m1', 't1')], 1);
     h.setCache([cacheRow('m1', 't1', false)]);
 
@@ -3557,7 +3568,7 @@ describe('Delivered banner withdrawal from mailbox changes', () => {
   });
 
   it('withdraws the thread’s banners only after a triage succeeds', async () => {
-    const ok = makeSource('acc-triage-ok', async () => true);
+    const ok = makeSource('acc-triage-ok' as AccountId, async () => true);
     await ok.source.triageThread('th-1', 'archive');
     expect(deliveredBanners.withdrawDeliveredBannersForThread).toHaveBeenCalledWith(
       'acc-triage-ok',
@@ -3567,13 +3578,13 @@ describe('Delivered banner withdrawal from mailbox changes', () => {
     ok.source.destroy();
 
     for (const spy of Object.values(deliveredBanners)) spy.mockClear();
-    const failed = makeSource('acc-triage-fail', async () => false);
+    const failed = makeSource('acc-triage-fail' as AccountId, async () => false);
     await failed.source.triageThread('th-fail', 'trash');
     expect(deliveredBanners.withdrawDeliveredBannersForThread).not.toHaveBeenCalled();
     failed.source.destroy();
 
     for (const spy of Object.values(deliveredBanners)) spy.mockClear();
-    const unread = makeSource('acc-triage-unread', async () => true);
+    const unread = makeSource('acc-triage-unread' as AccountId, async () => true);
     await unread.source.triageThread('th-unread', 'markUnread');
     expect(deliveredBanners.withdrawDeliveredBannersForThread).not.toHaveBeenCalled();
     unread.source.destroy();

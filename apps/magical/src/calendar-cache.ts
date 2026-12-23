@@ -2,7 +2,7 @@ import { app } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createLogger } from '@magic-apps/core/logger';
-import { readSecretFile, writeSecretFile } from '@magic-apps/core';
+import { parseAccountId, readSecretFile, writeSecretFile, type AccountId } from '@magic-apps/core';
 import { collapseWorkingLocations } from './working-locations.js';
 import {
   EVENT_TYPE,
@@ -71,7 +71,7 @@ export interface TimeRange {
   end: Date;
 }
 
-export type EventsByAccount = ReadonlyMap<string, readonly NormalizedCalendarEvent[]>;
+export type EventsByAccount = ReadonlyMap<AccountId, readonly NormalizedCalendarEvent[]>;
 
 /** The occurrences of recurring tasks that fall in a range, as events to draw. */
 function occurrencesInRange(
@@ -168,9 +168,9 @@ export interface CalendarCacheOptions {
 
 /** Owns each account's event cache, loaded-day ledger and task completion settle. */
 export class CalendarCache {
-  private cachedEvents = new Map<string, NormalizedCalendarEvent[]>();
+  private cachedEvents = new Map<AccountId, NormalizedCalendarEvent[]>();
   /** Loaded days per account, as epoch-day to coverage and last-read time. */
-  private loadedDays = new Map<string, Map<number, LoadedDay>>();
+  private loadedDays = new Map<AccountId, Map<number, LoadedDay>>();
   /** Local completions to protect from a stale sync, keyed `<accountId>:<eventId>`. */
   private recentCompletions = new Map<string, number>();
   private readonly getAccounts: () => CalendarAccount[];
@@ -188,21 +188,21 @@ export class CalendarCache {
 
   /** A fresh map and arrays; event objects are shared and read-only by convention. */
   public snapshot(): EventsByAccount {
-    const snapshot = new Map<string, readonly NormalizedCalendarEvent[]>();
+    const snapshot = new Map<AccountId, readonly NormalizedCalendarEvent[]>();
     for (const [accountId, events] of this.cachedEvents) snapshot.set(accountId, [...events]);
     return snapshot;
   }
 
-  public eventsFor(accountId: string): readonly NormalizedCalendarEvent[] {
+  public eventsFor(accountId: AccountId): readonly NormalizedCalendarEvent[] {
     return this.cachedEvents.get(accountId) ?? [];
   }
 
-  public findEvent(accountId: string, eventId: string): NormalizedCalendarEvent | undefined {
+  public findEvent(accountId: AccountId, eventId: string): NormalizedCalendarEvent | undefined {
     return this.cachedEvents.get(accountId)?.find((e) => e.id === eventId);
   }
 
   /** Takes one event out of the cache, as an optimistic delete does. */
-  public removeEvent(accountId: string, eventId: string): void {
+  public removeEvent(accountId: AccountId, eventId: string): void {
     const calendarEvents = this.cachedEvents.get(accountId) ?? [];
     this.cachedEvents.set(
       accountId,
@@ -212,7 +212,7 @@ export class CalendarCache {
 
   /** Holds a local completion until the next sync that answers. */
   public applyLocalCompletion(
-    accountId: string,
+    accountId: AccountId,
     event: NormalizedCalendarEvent,
     completed: boolean,
   ): void {
@@ -226,10 +226,10 @@ export class CalendarCache {
    * Per account because a read is authoritative only over the range it covered.
    */
   public missingRangesFor(
-    accountIds: Iterable<string>,
+    accountIds: Iterable<AccountId>,
     beyond: TimeRange[],
-  ): Map<string, TimeRange[]> {
-    const missing = new Map<string, TimeRange[]>();
+  ): Map<AccountId, TimeRange[]> {
+    const missing = new Map<AccountId, TimeRange[]>();
     if (beyond.length === 0) return missing;
     for (const accountId of accountIds) {
       const gaps = beyond.flatMap((piece) => this.subtractLoadedDays(accountId, piece));
@@ -239,7 +239,7 @@ export class CalendarCache {
   }
 
   /** Cuts the days an account has already loaded out of one range, returning the gaps. */
-  private subtractLoadedDays(accountId: string, range: TimeRange): TimeRange[] {
+  private subtractLoadedDays(accountId: AccountId, range: TimeRange): TimeRange[] {
     const days = this.loadedDays.get(accountId);
     // No ledger means nothing has been read this launch, so all of it is missing.
     if (!days || days.size === 0) return [range];
@@ -271,7 +271,7 @@ export class CalendarCache {
    * everything outside it is kept.
    */
   public foldIntoCache(
-    accountId: string,
+    accountId: AccountId,
     range: TimeRange,
     fetched: NormalizedCalendarEvent[],
   ): NormalizedCalendarEvent[] {
@@ -294,7 +294,7 @@ export class CalendarCache {
    * events to `events`, which the caller folds into the cache.
    */
   public async syncTasksCompletion(
-    accountId: string,
+    accountId: AccountId,
     events: NormalizedCalendarEvent[],
     range: TimeRange,
     tasksPoller: Pick<TasksPoller, 'fetchTasks'> | undefined,
@@ -369,7 +369,7 @@ export class CalendarCache {
   }
 
   /** Records that a fetched range's calendar days are loaded, as of now. */
-  public markRangeLoaded(accountId: string, range: TimeRange): void {
+  public markRangeLoaded(accountId: AccountId, range: TimeRange): void {
     let days = this.loadedDays.get(accountId);
     if (!days) {
       days = new Map();
@@ -404,7 +404,7 @@ export class CalendarCache {
   /**
    * Drops everything held for an account, as removing an account does.
    */
-  public forgetAccount(accountId: string): void {
+  public forgetAccount(accountId: AccountId): void {
     this.cachedEvents.delete(accountId);
     this.loadedDays.delete(accountId);
     for (const key of [...this.recentCompletions.keys()]) {
@@ -416,7 +416,7 @@ export class CalendarCache {
    * Drops accounts not in `live`, returning whether any cached events or loaded days went.
    * Recent completions are swept but not counted because they are not persisted.
    */
-  public retainAccounts(live: ReadonlySet<string>): boolean {
+  public retainAccounts(live: ReadonlySet<AccountId>): boolean {
     let dropped = false;
     for (const accountId of [...this.cachedEvents.keys()]) {
       if (live.has(accountId)) continue;
@@ -427,15 +427,25 @@ export class CalendarCache {
     for (const accountId of [...this.loadedDays.keys()]) {
       if (!live.has(accountId)) this.loadedDays.delete(accountId);
     }
+    let invalidCompletions = 0;
     for (const key of [...this.recentCompletions.keys()]) {
-      const accountId = key.slice(0, key.indexOf(':'));
-      if (!live.has(accountId)) this.recentCompletions.delete(key);
+      const rawId = key.slice(0, key.indexOf(':'));
+      const accountId = parseAccountId(rawId);
+      if (!accountId) {
+        invalidCompletions += 1;
+        this.recentCompletions.delete(key);
+      } else if (!live.has(accountId)) {
+        this.recentCompletions.delete(key);
+      }
+    }
+    if (invalidCompletions > 0) {
+      log.warn(`Dropped ${invalidCompletions} cached completion key(s) with no valid account id`);
     }
     return dropped;
   }
 
   /** Whether a loaded day covers this event; judged on its instants, not its UTC date. */
-  private isCoveredByLoadedDay(accountId: string, event: NormalizedCalendarEvent): boolean {
+  private isCoveredByLoadedDay(accountId: AccountId, event: NormalizedCalendarEvent): boolean {
     const days = this.loadedDays.get(accountId);
     // An account never read has nothing to judge against, so its cache is left alone.
     if (!days || days.size === 0) return true;
@@ -506,16 +516,23 @@ export class CalendarCache {
 
   /** Loads the last good read, so an outage does not start from nothing. */
   private loadEventCache(): {
-    cache: Map<string, NormalizedCalendarEvent[]>;
+    cache: Map<AccountId, NormalizedCalendarEvent[]>;
     pruned: boolean;
   } {
-    const cache = new Map<string, NormalizedCalendarEvent[]>();
+    const cache = new Map<AccountId, NormalizedCalendarEvent[]>();
     let pruned = false;
     try {
       const parsed = readSecretFile<Partial<PersistedEventCache>>(this.cachePath()) ?? {};
       const live = new Set(this.getAccounts().map((a) => a.id));
       let total = 0;
-      for (const [accountId, events] of Object.entries(parsed.events ?? {})) {
+      let invalid = 0;
+      for (const [rawId, events] of Object.entries(parsed.events ?? {})) {
+        const accountId = parseAccountId(rawId);
+        if (!accountId) {
+          invalid += 1;
+          pruned = true;
+          continue;
+        }
         if (!live.has(accountId)) {
           pruned = true;
           continue;
@@ -529,6 +546,9 @@ export class CalendarCache {
         total += revived.length;
       }
       if (total > 0) log.info(`Seeded ${total} event(s) from the last good read`);
+      if (invalid > 0) {
+        log.warn(`Dropped ${invalid} cached account event list(s) with no valid account id`);
+      }
       if (pruned) {
         log.info('Pruned unconfigured accounts from startup event cache');
       }

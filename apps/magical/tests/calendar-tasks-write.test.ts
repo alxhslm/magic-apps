@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -284,7 +285,7 @@ describe('writeTaskMutation', () => {
 
 describe('SyncCalendarActionDriver task writes', () => {
   const account = {
-    id: 'a',
+    id: 'a' as AccountId,
     partition: 'persist:test',
     accountIndex: 0,
     gaiaId: GAIA,
@@ -310,7 +311,7 @@ describe('SyncCalendarActionDriver task writes', () => {
     const fetchImpl = readThen(200);
     const outcome = await driverWith(fetchImpl).setTaskCompleted(
       undefined,
-      'a',
+      'a' as AccountId,
       eid,
       new Date(),
       true,
@@ -327,7 +328,7 @@ describe('SyncCalendarActionDriver task writes', () => {
     const fetchImpl = readThen(200);
     const outcome = await driverWith(fetchImpl).setTaskCompleted(
       undefined,
-      'a',
+      'a' as AccountId,
       eid,
       new Date(),
       false,
@@ -337,7 +338,13 @@ describe('SyncCalendarActionDriver task writes', () => {
 
   it('deletes a task through the same write when the event is a task', async () => {
     const fetchImpl = readThen(200);
-    const outcome = await driverWith(fetchImpl).deleteEvent(undefined, 'a', eid, new Date(), true);
+    const outcome = await driverWith(fetchImpl).deleteEvent(
+      undefined,
+      'a' as AccountId,
+      eid,
+      new Date(),
+      true,
+    );
     expect(outcome).toBe('ok');
     expect(fetchImpl.mock.calls[1][1].body).toContain(TASK_ID);
   });
@@ -347,7 +354,7 @@ describe('SyncCalendarActionDriver task writes', () => {
 
     const outcome = await driverWith(fetchImpl).setTaskCompleted(
       undefined,
-      'a',
+      'a' as AccountId,
       `tasks_${DATE_ONLY_TASK_ID}`,
       new Date(),
       true,
@@ -365,7 +372,7 @@ describe('SyncCalendarActionDriver task writes', () => {
 
     const outcome = await driverWith(fetchImpl).deleteEvent(
       undefined,
-      'a',
+      'a' as AccountId,
       `tasks_${DATE_ONLY_TASK_ID}`,
       new Date(),
       true,
@@ -381,26 +388,38 @@ describe('SyncCalendarActionDriver task writes', () => {
   it('declines a task write for an account it does not know', async () => {
     const fetchImpl = readThen(200);
     const driver = driverWith(fetchImpl);
-    expect(await driver.setTaskCompleted(undefined, 'other', eid, new Date(), true)).toBe('failed');
-    expect(await driver.deleteEvent(undefined, 'other', eid, new Date(), true)).toBe('failed');
+    expect(
+      await driver.setTaskCompleted(undefined, 'other' as AccountId, eid, new Date(), true),
+    ).toBe('failed');
+    expect(await driver.deleteEvent(undefined, 'other' as AccountId, eid, new Date(), true)).toBe(
+      'failed',
+    );
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it('declines when the account has no Gaia ID to sign with', async () => {
     const fetchImpl = readThen(200);
     const driver = new SyncCalendarActionDriver({
-      getAccountContext: () => ({ id: 'a', partition: 'p' }),
+      getAccountContext: () => ({ id: 'a' as AccountId, partition: 'p' }),
       tasksFetchImpl: fetchImpl,
       getTasksSapisidImpl: async () => 'sapisid_cookie',
     });
-    expect(await driver.setTaskCompleted(undefined, 'a', eid, new Date(), true)).toBe('failed');
+    expect(await driver.setTaskCompleted(undefined, 'a' as AccountId, eid, new Date(), true)).toBe(
+      'failed',
+    );
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it('declines an eid it cannot decode', async () => {
     const fetchImpl = readThen(200);
     expect(
-      await driverWith(fetchImpl).setTaskCompleted(undefined, 'a', 'not-an-eid', new Date(), true),
+      await driverWith(fetchImpl).setTaskCompleted(
+        undefined,
+        'a' as AccountId,
+        'not-an-eid',
+        new Date(),
+        true,
+      ),
     ).toBe('failed');
     expect(fetchImpl).not.toHaveBeenCalled();
   });

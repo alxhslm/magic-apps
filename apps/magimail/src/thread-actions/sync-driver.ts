@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import type { WebContents, WebContentsView } from 'electron';
 import { session } from 'electron';
 import { createLogger } from '@magic-apps/core/logger';
@@ -308,14 +309,14 @@ function delay(ms: number): Promise<void> {
 }
 export interface SyncThreadActionDriverOptions {
   /** The account's partition, where its captured `/sync/` headers live. */
-  getAccountContext: (accountId: string) => { partition: string } | undefined;
+  getAccountContext: (accountId: AccountId) => { partition: string } | undefined;
   /**
    * The account's live view, if it has one. Never builds one.
    *
    * A direct write changes the server without telling Gmail's client, so an open list
    * is pressed to re-render.
    */
-  existingView?: (accountId: string) => WebContentsView | undefined;
+  existingView?: (accountId: AccountId) => WebContentsView | undefined;
   /** Test seam: a main-process fetch without a live partition. */
   fetchImpl?: (partition: string, url: string, init: RequestInit) => Promise<Response>;
   /**
@@ -342,7 +343,7 @@ export class SyncThreadActionDriver implements ThreadActionDriver {
 
   public async perform(
     _view: WebContentsView | undefined,
-    accountId: string,
+    accountId: AccountId,
     threadId: string,
     action: TriageAction,
   ): Promise<boolean> {
@@ -420,7 +421,7 @@ export class SyncThreadActionDriver implements ThreadActionDriver {
   }
 
   /** Refreshes the account's open view, if it has one. No view means nothing is stale. */
-  private async pressRefresh(accountId: string, action: TriageAction): Promise<void> {
+  private async pressRefresh(accountId: AccountId, action: TriageAction): Promise<void> {
     const view = this.options.existingView?.(accountId);
     if (!view || view.webContents.isDestroyed()) return;
 
