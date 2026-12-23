@@ -150,6 +150,23 @@ describe('dispatchNotifications', () => {
     ]);
   });
 
+  it('records each banner as it posts, so a later throw cannot orphan an earlier one', () => {
+    vi.mocked(postNotification)
+      .mockImplementationOnce(() => undefined)
+      .mockImplementationOnce(() => {
+        throw new Error('post failed');
+      });
+
+    expect(() =>
+      dispatchNotifications('account_work', [message('msg_partial_1'), message('msg_partial_2')]),
+    ).toThrow('post failed');
+
+    expect(trackDeliveredBanners).toHaveBeenCalledTimes(1);
+    expect(trackDeliveredBanners).toHaveBeenCalledWith('account_work', [
+      expect.objectContaining({ id: 'msg_partial_1' }),
+    ]);
+  });
+
   it('does not record a banner a category level or a muted Focus held back', () => {
     dispatchNotifications('account_work', [
       message('msg_held', { category: 'promotions' }),

@@ -72,7 +72,6 @@ export function dispatchNotifications(accountId: string, newMessages: AtomMessag
   log.info(`Posting ${newMessages.length} banner(s) for ${accountId}`);
 
   let suppressedByLevel = 0;
-  const delivered: AtomMessage[] = [];
   for (const msg of newMessages) {
     if (dispatchedIds.has(msg.id)) continue;
     dispatchedIds.add(msg.id);
@@ -134,12 +133,11 @@ export function dispatchNotifications(accountId: string, newMessages: AtomMessag
         });
       },
     });
-    delivered.push(msg);
+    // Recorded as each banner posts, so a later failure cannot leave an earlier one
+    // untracked. A category level that held the banner back, or a Focus that muted the
+    // account, never produced one to withdraw.
+    trackDeliveredBanners(accountId, [msg]);
   }
-
-  // Recorded after posting, not before: a category level that held the banner
-  // back, or a Focus that muted the account, never produced one to withdraw.
-  if (delivered.length > 0) trackDeliveredBanners(accountId, delivered);
 
   if (suppressedByLevel > 0) {
     log.info(

@@ -195,8 +195,8 @@ export function trackDeliveredBanners(
 /**
  * Takes back every delivered banner for the named message or thread.
  *
- * Callers pass every id they have for the affected thread — message id, legacy
- * thread id, canonical id — because a banner is recorded under the feed's ids
+ * Callers pass every id they have for the affected thread (message id, legacy
+ * thread id, canonical id), because a banner is recorded under the feed's ids
  * while Gmail's page may know the thread by another spelling. Returns the
  * notification ids that were withdrawn.
  */
@@ -216,7 +216,7 @@ export function withdrawDeliveredBannersForThread(
  * Retires banners a complete feed no longer lists.
  *
  * The feed carries unread mail only, so absence from a complete feed means the
- * thread was read, archived or deleted — including while the app was closed. A
+ * thread was read, archived or deleted, including while the app was closed. A
  * truncated feed cannot prove absence, because the thread may sit beyond its
  * window, so nothing is withdrawn from one by absence.
  */
@@ -248,8 +248,8 @@ export function reconcileDeliveredBannersWithFeed(
 /**
  * Retires banners a cache read shows as read.
  *
- * A missing row proves nothing — the cache returns the newest slice of the
- * inbox and hides archived mail — so only an explicit `unread: false` counts.
+ * A missing row proves nothing: the cache returns the newest slice of the
+ * inbox and hides archived mail, so only an explicit `unread: false` counts.
  */
 export function reconcileDeliveredBannersWithCache(
   accountId: string,

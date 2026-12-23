@@ -588,8 +588,8 @@ export class HybridFeedSource implements MailboxSource {
 }
 
 /**
- * Forgets and clears all persisted mailbox state (unread counts and seen-id atom state)
- * for an account that has been removed.
+ * Forgets and clears all persisted mailbox state (unread counts, seen-id atom state and
+ * delivered banners) for an account that has been removed.
  */
 export function forgetMailboxAccount(accountId: string): void {
   AtomFeedPoller.forget(accountId);
@@ -598,8 +598,8 @@ export function forgetMailboxAccount(accountId: string): void {
 }
 
 /**
- * Sweeps all persisted mailbox state on disk (atom-state files and unread-counts) on startup,
- * deleting records for accounts that are no longer configured.
+ * Sweeps all persisted mailbox state on disk (atom-state files, unread-counts and
+ * delivered-banner files) on startup, deleting records for accounts that are no longer configured.
  */
 export function sweepOrphanedMailboxState(activeAccountIds: readonly string[]): void {
   AtomFeedPoller.sweepOrphaned(activeAccountIds);
