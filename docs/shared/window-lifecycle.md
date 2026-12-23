@@ -42,16 +42,16 @@ A blank window with a page that paints is the other case, and no repair in the a
 
 The pool owns the views, their timers, the remembered URL and the window's visibility. It touches no DOM and imports Electron for types only, so it lives in `packages/core`. A `RendererPoolSpec` supplies the eight things it cannot read:
 
-| Spec member       | What the app supplies                                                      |
-| :---------------- | :------------------------------------------------------------------------- |
-| `window`          | The window whose `contentView` the views attach to.                        |
-| `accountFor`      | The account an id names, or undefined when it is not configured.           |
-| `activeAccountId` | The account on screen, or undefined when none is configured.               |
-| `createView`      | A view for an account that has none: partition, preload, `webPreferences`. |
-| `attach`          | Adds the view to the window, if it is not there already.                   |
-| `detach`          | Takes the view off the window, if it is there.                             |
-| `onRelease`       | Releases what the app holds per view.                                      |
-| `rememberUrl`     | The URL to remember for a released view, or undefined to remember none.    |
+| Spec member       | What the app supplies                                                           |
+| :---------------- | :------------------------------------------------------------------------------ |
+| `window`          | The window whose `contentView` the views attach to.                             |
+| `accountFor`      | The account an id names, or undefined when it is not configured.                |
+| `activeAccountId` | The account on screen, or undefined; a visible window spares it from the timer. |
+| `createView`      | A view for an account that has none: partition, preload, `webPreferences`.      |
+| `attach`          | Adds the view to the window, if it is not there already.                        |
+| `detach`          | Takes the view off the window, if it is there.                                  |
+| `onRelease`       | Releases what the app holds per view.                                           |
+| `rememberUrl`     | The URL to remember for a released view, or undefined to remember none.         |
 
 `rememberUrl` is the app's own policy. Magimail remembers a `https://mail.google.com` URL whole, query included. Magical drops the query from a Calendar URL, because its offline cache matches the exact URL and the date and view mode live in the path, and keeps an `accounts.google.com` URL whole, because the query names the service and where to continue to.
 
@@ -68,7 +68,7 @@ The app-specific parts arrive through `AccountChromeSpec`, as with the pool:
 | `window`                 | The window whose destruction makes detaching a view meaningless.             |
 | `accounts`               | The app's account list, and how a learned address is saved back to it.       |
 | `settings`               | The settings holding `lastActiveAccountId`.                                  |
-| `activeAccountId`        | The account on screen, or undefined when none is configured.                 |
+| `activeAccountId`        | The account on screen, or undefined; its failed load a reconnect retries.    |
 | `viewFor`                | The view for an account, or undefined when it has none.                      |
 | `appName`, `serviceName` | The names the offline page uses for what cannot reach what.                  |
 | `isDark`                 | Whether the app is painting dark, for the offline page's colours.            |

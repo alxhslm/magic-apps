@@ -371,7 +371,7 @@ export class AccountsManager {
     this.preloadPath = preloadPath;
     this.settingsStore = settingsStore;
     this.accounts = accounts;
-    this.activeAccountId = accounts[0]?.id ?? '';
+    this.activeAccountId = accounts[0]?.id;
     this.themeManager = themeManager;
     this.threadActionDriver = threadActionDriver;
 

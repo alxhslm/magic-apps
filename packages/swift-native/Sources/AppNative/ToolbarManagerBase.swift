@@ -138,8 +138,10 @@ open class ToolbarManagerBase: NSObject, NSToolbarDelegate {
         if let accounts = parsed["accounts"] as? [[String: Any]] {
             model.accounts = accounts.compactMap { ToolbarAccount(from: $0) }
         }
-        if let activeId = parsed["activeAccountId"] as? String {
+        if let activeId = parsed["activeAccountId"] as? String, !activeId.isEmpty {
             model.activeAccountId = activeId
+        } else {
+            model.activeAccountId = ""
         }
 
         // Refresh the accounts toolbar item

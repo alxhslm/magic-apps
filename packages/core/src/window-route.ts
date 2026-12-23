@@ -28,6 +28,7 @@ export async function routeAcrossWindow<Outcome extends string>(
 
   const outcome = await route.direct();
   if (outcome !== 'failed') return outcome;
+
   return route.openWindow();
 }
 
