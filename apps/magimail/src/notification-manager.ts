@@ -134,9 +134,8 @@ export function dispatchNotifications(accountId: AccountId, newMessages: AtomMes
         });
       },
     });
-    // Recorded as each banner posts, so a later failure cannot leave an earlier one
-    // untracked. A category level that held the banner back, or a Focus that muted the
-    // account, never produced one to withdraw.
+    // Recorded as each banner posts, so an earlier one stays tracked if a later post
+    // fails. A banner held back by its category level or a Focus was never posted.
     trackDeliveredBanners(accountId, [msg]);
   }
 

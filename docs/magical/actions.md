@@ -79,8 +79,8 @@ one, its `conferenceUrl`.
   reveal.
 
 When `snooze` or `open` is pressed, the banner is removed and the action runs. When `join` is
-pressed, the banner stays. An invitation's banner is removed only when its answer succeeds. Which
-banners are removed and when is [`notifications.md`'s Withdrawing a banner](notifications.md#withdrawing-a-banner).
+pressed, the banner stays. An invitation's banner is removed only when its answer succeeds. See
+[`notifications.md`'s Withdrawing a banner](notifications.md#withdrawing-a-banner) for the full list.
 
 The categories and the actions on them are in [`notifications.md`](notifications.md).
 

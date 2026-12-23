@@ -112,8 +112,8 @@ outlive its own dispatch or there is nothing left to re-arm. `recentlyFired` kee
 
 The key stays in `notified`, so the next poll never re-arms the already-passed original `fireAt`;
 the re-fire lands on its own timer armed for `now + minutes`. That alert is marked `snoozed`, which
-lets the fire path ring it through the already-notified guard. The press itself takes the banner that
-carried it back, so the snoozed moment posts one fresh banner under the same key; see
+lets the fire path ring it through the already-notified guard. The press itself removes the banner
+that carried it, so the snoozed moment posts one fresh banner under the same key. See
 [Withdrawing a banner](#withdrawing-a-banner).
 
 ### Never alerted
@@ -149,7 +149,7 @@ alert armed now may be due after it ends; see
 
 `schedule()` only prunes within the source it is handed, so an account that stops being polled would
 keep every alert it had armed, and its meetings would still ring. `forget(sourceId)` cancels those
-timers, takes back any of its banners, and `syncPollers()` calls it as it drops the poller. It
+timers and removes any of its banners, and `syncPollers()` calls it as it drops the poller. It
 clears the recently-fired record too, so a Snooze press cannot re-arm an alert for an account that
 has gone.
 
@@ -185,9 +185,9 @@ non-zero while one of those alerts carries the re-check timer.
 arrived, which is the set the banner posts for. What makes an invitation pending, how a recurring
 series counts as one and which occurrence dates it are
 [`rsvp.md`'s Outstanding invitations](rsvp.md#outstanding-invitations); the watcher applies that rule
-and the banner announces what the rule newly admits. An invitation banner is taken back once the
-invitation stops being pending, whether Magical was the one that answered it or the next poll found it
-answered elsewhere; see [Withdrawing a banner](#withdrawing-a-banner).
+and the banner announces what the rule newly admits. An invitation banner is removed once the
+invitation stops being pending, whether Magical answered it or the next poll found it answered
+elsewhere. See [Withdrawing a banner](#withdrawing-a-banner).
 
 ### Seeding
 
@@ -230,68 +230,67 @@ A press travels back with the alert's `key`, `accountId`, `eventId`, `deepLink` 
 
 ## Withdrawing a banner
 
-macOS leaves a delivered banner in Notification Center until it is dismissed, so a banner announcing
-a meeting that has ended, moved or been declined sits there as a false alarm about something the user
-can no longer act on. Magical takes such a banner back with `withdrawNotifications`, by the id it was
-posted with, which is the alert or invitation key; see
+macOS leaves a delivered banner in Notification Center until it is dismissed. A banner announcing a
+meeting that has ended, moved or been declined therefore stays there as a false alarm about something
+the user can no longer act on. Magical removes it with `withdrawNotifications`, using the id it was
+posted with, which is the alert or invitation key. See
 [`../shared/notifications.md`](../shared/notifications.md#withdrawing-a-delivered-banner).
 
 ### A meeting alert
 
 `AlertScheduler` records a `DeliveredAlert` for each banner it delivers: its key, its source, the
 event id, and the start and end the banner was posted for. The record names the meeting rather than
-carrying the `ScheduledAlert`, because `alertKey` holds both the lead time and the start time: after a
-change to the lead setting the same meeting arrives under another key, and after a reschedule it
-arrives under one that matches no delivered banner, so neither can be recognised by key alone.
+carrying the `ScheduledAlert`, because `alertKey` includes the lead time and the start time. A
+change to the lead setting or a reschedule gives the meeting a new key, so a delivered banner cannot
+be matched by key alone.
 
-A delivered banner goes in four situations:
+A delivered banner is withdrawn in four situations:
 
 - **The meeting ends.** One expiry timer is armed for the event's end, capped at `MAX_TIMER_MS` and
-  re-checked against the wall clock the way an alert timer is. `reconcile()` re-checks every delivered
-  banner, which covers resume from sleep and an offset change, and `start()` calls it, so a banner
-  delivered before the last quit is taken back at launch if its meeting ended while the app was
-  closed.
+  re-checked against the wall clock like an alert timer. `reconcile()` re-checks every delivered
+  banner on resume from sleep, on an offset change and at launch, so a banner delivered before the
+  last quit is removed at launch if its meeting ended while the app was closed.
 - **The poll finds the meeting gone, declined or moved.** `schedule()` matches each delivered banner
-  against the events it is given by event id and start time. A meeting absent from the window, muted,
-  declined, or starting at another time takes its banner back. A meeting still there at the same
-  moment keeps its banner, and one whose end moved, extending or shortening it in Google, moves the
-  withdrawal to the new end.
+  against the events it is given by event id and start time. A meeting absent from the window,
+  muted, declined or starting at another time has its banner removed. A meeting still there at the
+  same moment keeps its banner. A meeting that was extended or shortened in Google moves the
+  withdrawal to its new end.
 - **The user presses Snooze or Open.** The press removes the banner through
   `AlertScheduler.withdrawDelivered`. Join leaves the banner in place.
-- **The account is removed.** `forget()` takes the source's delivered banners back along with its
+- **The account is removed.** `forget()` removes the source's delivered banners along with its
   armed timers, and `rearmCachedAlerts()` calls it for every account whose events it holds when
   alerting is turned off.
 
 A snoozed alert posts a fresh banner under the same key at the snoozed moment, and that banner is
 withdrawn at the end of its meeting like any other. A snooze that comes due after the meeting has
-ended posts nothing: the fire path drops an alert whose meeting is over, since a banner taken back in
-the same instant is a flash of exactly the false alarm the late tolerance exists to prevent.
+ended posts nothing: the fire path drops an alert whose meeting is over, because posting a banner
+only to remove it in the same instant is the false alarm the late tolerance exists to prevent.
 
 ### An invitation banner
 
-Two things take an invitation banner back. An answer given in Magical lands in `deliverRsvp`, which
-withdraws the banner the moment the answer lands; a held answer does the same when it lands after the
-editor closes, and an answer that failed leaves the banner up because the invitation is still awaiting
-a reply. An answer given in Google or on a phone never reaches Magical, so the next poll is the first
-it hears of it: `InviteWatcher` has dropped the invitation from its pending pile by then, and
-`withdrawSettledInviteBanners` compares the delivered invitation banners against that pile after every
-poll. An invitation whose meeting has finished leaves the pile the same way, and an account that is
-removed takes its invitation banners with it.
+Two things remove an invitation banner. An answer given in Magical lands in `deliverRsvp`, which
+withdraws the banner as the answer lands. A held answer does the same when it lands after the editor
+closes, and an answer that failed leaves the banner up because the invitation is still awaiting a
+reply. An answer given in Google or on a phone never reaches Magical, so the next poll is the first
+Magical hears of it. `InviteWatcher` has dropped the invitation from its pending pile by then, and
+`withdrawSettledInviteBanners` compares the delivered invitation banners against that pile after
+every poll. An invitation whose meeting has finished leaves the pile the same way, and removing an
+account removes its invitation banners too.
 
 ### What survives a restart
 
 `alert-state.json` holds `deliveredAlerts` and `deliveredInvites` beside the notified keys and the
-active arrivals, sealed like the rest of the file. Both are needed because the events behind a banner
-change while the app is closed: a meeting can end, be answered, be moved or be deleted, and the next
-launch is the first chance to take the banner back. Withdrawal is by notification id, so it reaches a
-banner delivered before the restart.
+active arrivals, sealed like the rest of the file. Both are needed because the events behind a
+banner change while the app is closed: a meeting can end, be answered, be moved or be deleted, and
+the next launch is the first chance to remove the banner. Withdrawal is by notification id, so it
+reaches a banner delivered before the restart.
 
 Both lists are bounded. `MAX_DELIVERED_ALERTS` (64) and `MAX_DELIVERED_INVITES` (64) cap what is
-written. In use they hold only what is still on screen: an alert record goes when its banner is taken
-back, and an invitation's goes when the invitation stops being pending. When the cap is reached the
-alert record nearest its end is dropped and its banner is left to macOS; only a run that has posted
-far more banners at once than macOS ever shows can reach it, and a stale banner is a smaller failure
-than one taken back while it is being read.
+written. In use they hold only what is still on screen: an alert record goes when its banner is
+removed, and an invitation's goes when the invitation stops being pending. When the cap is reached
+the alert record closest to its end is dropped and its banner is left to macOS. Only a run that has
+posted far more banners at once than macOS ever shows can reach the cap, and a stale banner is a
+smaller failure than one removed while it is being read.
 
 ## Times in banner text
 

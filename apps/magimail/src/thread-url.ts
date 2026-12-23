@@ -180,8 +180,8 @@ export const RESOLVER_THREAD_ID_PROBE = `(() => {
  * the hash to its canonical form, so the URL alone stops naming the thread the
  * banner was posted for. The rendered conversation still carries the legacy
  * thread and message ids on its container, and its heading carries the
- * canonical permalink reference, so reading all of them lets a banner be matched
- * whichever form the route used without mistaking an inbox row for the thread.
+ * canonical permalink reference; reading the conversation rather than an inbox
+ * row means only the open thread can match a banner.
  */
 export const OPEN_THREAD_ID_PROBE = `(() => {
   const heading =

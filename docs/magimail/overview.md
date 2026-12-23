@@ -156,9 +156,9 @@ the Dock badge stop leaning on an id nothing can reach. `focus-filter.json` is l
 Intents extension owns that file, and an account id it names that no longer exists is ignored there.
 The removal immediately resets `lastActiveAccountId` in `settings.json` when the removed account was
 active, and purges its stored unread count from `unread-counts.json`, its seen-id state from
-`atom-state/`, and its delivered-banner ledger from `delivered-banners/`. The partition directory itself
-stays until the next launch's `pruneOrphanPartitions` sweep, rather than the removal, because Chromium
-may still hold the files open. Startup also sweeps `atom-state/`, `unread-counts.json` and
+`atom-state/`, and its delivered-banner record from `delivered-banners/`. The partition directory
+itself stays until the next launch's `pruneOrphanPartitions` sweep, rather than the removal, because
+Chromium may still hold the files open. Startup also sweeps `atom-state/`, `unread-counts.json` and
 `delivered-banners/` via `sweepOrphanedMailboxState`, and resets `lastActiveAccountId` if it
 points to an unconfigured ID, deleting any state left behind by an interrupted removal or a crash.
 A launch with no accounts opens Settings on the Accounts tab, since there is no inbox to draw and

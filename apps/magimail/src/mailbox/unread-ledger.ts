@@ -480,8 +480,8 @@ export class UnreadLedger {
     cacheAsOf?: number,
   ): { enriched: string[]; removed: string[]; moved: number; changed: boolean } {
     const enriched: string[] = [];
-    // Rows the cache proved are no longer unread, in the same currency as the
-    // Atom reconcile's `removed`: the ids callers withdraw delivered banners for.
+    // Rows the cache proved are no longer unread, in the same form as the Atom
+    // reconcile's `removed`: the ids callers withdraw delivered banners for.
     const removed: string[] = [];
     const snapshotKeys = new Set<string>();
     let oldestSnapshotTs: number | undefined;

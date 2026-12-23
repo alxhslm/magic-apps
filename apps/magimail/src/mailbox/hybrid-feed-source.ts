@@ -249,8 +249,8 @@ export class HybridFeedSource implements MailboxSource {
     const success = await this.threadDriver.perform(undefined, this.accountId, threadId, action);
     if (success) {
       this.ledger.acceptLocalTriage(threadId, threadId, Date.now());
-      // Leaving an unread thread unread is not a reason to take its banner back;
-      // the other actions each mean the thread no longer needs attention.
+      // Leaving an unread thread unread is not a reason to remove its banner; the
+      // other actions each mean the thread no longer needs attention.
       if (action !== 'markUnread') {
         withdrawDeliveredBannersForThread(this.accountId, [threadId], `triage ${action}`);
       }
@@ -521,8 +521,8 @@ export class HybridFeedSource implements MailboxSource {
         result.sourceAsOf,
       );
 
-      // The delta is the mailbox source's account of what stopped being unread;
-      // the complete feed also covers banners that went stale while the app was
+      // The delta is the mailbox source's record of what stopped being unread.
+      // The complete feed also covers banners that went stale while the app was
       // closed and have no ledger row in this launch to leave.
       if (delta.removed.length > 0) {
         withdrawDeliveredBannersForThread(this.accountId, delta.removed, 'feed reconcile');

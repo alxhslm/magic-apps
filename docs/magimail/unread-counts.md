@@ -81,9 +81,9 @@ list. If the feed is truncated, it cannot prove a thread is gone, so the cache m
 unread thread from outside the window.
 
 A cache read also drops read rows the snapshot no longer lists. It leaves unread rows and rows with
-a pending action alone: a missing unread thread is not proof that it was read. A row the cache moves
-from unread to read is reported in the change event's `removedMessageIds`, the same currency an Atom
-reconcile reports its dropped ids in, so delivered banners can be withdrawn for either source.
+a pending action alone: a missing unread thread is not proof that it was read. When the cache moves a
+row from unread to read it reports the id in the change event's `removedMessageIds`, as an Atom
+reconcile does for its dropped ids, so a delivered banner can be withdrawn for either source.
 
 ## Two counts
 
@@ -118,7 +118,7 @@ includes; the toolbar switcher shows every account's own total, which is the unf
 The mailbox source keeps the counts between launches in `unread-counts.json`, encrypted, so a launch
 draws the tray from the last known number rather than from zero. See
 [`sessions-and-security.md`](../shared/sessions-and-security.md#which-files-are-sealed).
-Account removal purges its record from `unread-counts.json` and its delivered-banner ledger via
+Account removal purges its entry in `unread-counts.json` and its delivered-banner record via
 `forgetMailboxAccount()`, and startup sweeps any orphaned state via `sweepOrphanedMailboxState()`.
 
 ## Categories

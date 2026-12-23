@@ -79,35 +79,34 @@ Reopening after a long absence announces everything that arrived meanwhile, in o
 
 ## Withdrawing a delivered banner
 
-A banner is taken back by the event that made it stop being current.
-`notification-manager.ts` records every banner it posts in a bounded per-account
-list, sealed as `delivered-banners/<accountId>.json`; that is what lets a banner delivered
-before a relaunch still be withdrawn after one. Each entry keeps the feed entry's message id
-and the thread id banner actions address.
+Magimail removes a delivered banner when the thread it announced is opened, triaged or no longer
+unread. `notification-manager.ts` records every banner it posts in a bounded per-account list,
+sealed as `delivered-banners/<accountId>.json`. That record is what lets a banner delivered before a
+relaunch still be withdrawn after one. Each entry keeps the feed entry's message id and the thread id
+banner actions address.
 
-Withdrawal matches every spelling the same thread can carry: the message id, the thread id
-banner actions open (`toGmailUrlId(msg.id)`), a hex/decimal conversion of either, a
-`thread-f:` permalink reference, and the canonical `FMfcgz…` id the page rewrites the hash
-to. An opened thread is read for the legacy thread and message ids on the rendered
-conversation as well as the URL, because after Gmail canonicalises the route the id we asked
-for no longer appears in the address. Every banner whose message id or thread id matches the
-affected thread goes.
+Withdrawal matches every form Gmail uses for a thread: the message id, the thread id banner actions
+open (`toGmailUrlId(msg.id)`), a hex or decimal form of either, a `thread-f:` permalink reference,
+and the canonical `FMfcgz…` id the page rewrites the hash to. Opening a thread also reads the legacy
+thread and message ids from the rendered conversation, not only the URL, because Gmail rewrites the
+address to its canonical form and the id it was opened with no longer appears there. Every banner
+whose message id or thread id matches the affected thread is removed.
 
 A banner is withdrawn when:
 
 - its thread is opened, from a banner click, a popover row, a deep link, or a click inside
   Gmail. A successful open and a navigation that lands on a thread route both clear its
   banners.
-- triage succeeds: archive, delete or mark read. Mark unread is not one of these, and a
-  triage the driver could not land leaves the banner in place. Copy Code writes the code to
-  the clipboard and deliberately leaves the banner, because the mail is still unread.
+- triage succeeds: archive, delete or mark read. Mark unread does not remove the banner, and a
+  triage that failed leaves it in place. Copy Code writes the code to the clipboard and leaves
+  the banner, because the mail is still unread.
 - a poll or cache read shows a previously unread thread is no longer unread. The mailbox
   source reports those ids in `MailboxChangeEvent.delta.removedMessageIds` for both sources;
   the cache reconcile fills that delta from rows it moved from unread to read.
 - the first reconciliation after a launch shows a persisted banner is already stale. A
   complete feed omits a banner whose thread was read while the app was closed; a cache row
   carrying `unread: false` does the same. A truncated feed cannot prove absence, because the
-  thread may merely sit beyond its entry window, so it withdraws nothing by omission.
+  thread may sit beyond its entry window, so it withdraws nothing on that basis.
 
 The record is capped at 500 entries per account and is removed with the account, along with
 its banners. The sealed-file table is in

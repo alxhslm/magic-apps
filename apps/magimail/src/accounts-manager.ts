@@ -114,7 +114,7 @@ export const CATEGORY_BANNER_HEIGHT = 34;
  *
  * A hash change lands before Gmail has drawn the thread, and moving between two
  * threads can keep the same document title, so neither `did-navigate-in-page`
- * nor `page-title-updated` alone is guaranteed to catch the rendered ids.
+ * nor `page-title-updated` alone catches the rendered ids.
  */
 const OPEN_THREAD_BANNER_SETTLE_MS = 400;
 
@@ -2632,7 +2632,7 @@ export class AccountsManager {
   }
 
   /**
-   * Takes back delivered banners for the thread a view has opened.
+   * Removes delivered banners for the thread a view has opened.
    *
    * Gmail resolves a legacy id and rewrites the hash to its canonical form, so
    * the id an open asked for can stop appearing in the address. The rendered
@@ -2654,8 +2654,8 @@ export class AccountsManager {
           const urlId = this.extractThreadIdFromUrl(url);
           if (urlId) identifiers.push(urlId);
           // A page still loading has not drawn the conversation yet; the next
-          // navigation or title event asks once it has, rather than holding the
-          // open here for the load to finish.
+          // navigation or title event asks once it has, rather than waiting for
+          // the load.
           if (!wc.isLoading()) {
             try {
               const observed = await wc.executeJavaScript(OPEN_THREAD_ID_PROBE);

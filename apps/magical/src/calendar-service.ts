@@ -101,8 +101,8 @@ const MAX_REMEMBERED_ALERTS = 500;
  * How many invitation banners are remembered for withdrawal.
  *
  * A banner is tracked from the moment it is posted until its invitation stops being pending,
- * so the set holds the invitations the user has actually been told about rather than the
- * whole pile. The cap is what stops a corrupt or clock-driven run growing the file for ever.
+ * so the set holds what the user has been told about. The cap stops a corrupt or
+ * clock-driven run growing the file without bound.
  */
 const MAX_DELIVERED_INVITES = 64;
 
@@ -194,9 +194,9 @@ interface PersistedState {
   /**
    * Banners delivered and possibly still on screen.
    *
-   * Persisted because a banner outlives the process: the meeting it names can end, be
-   * declined, be moved or be deleted while the app is closed, and the next launch is the
-   * first chance to take it back.
+   * Persisted because a banner outlives the process: its meeting can end, be answered, be
+   * moved or be deleted while the app is closed, and the next launch is the first chance to
+   * remove it.
    */
   deliveredAlerts?: DeliveredAlert[];
   /** Invitation banners delivered, by the key they were posted with; see `deliveredAlerts`. */
@@ -225,7 +225,7 @@ export class CalendarService {
   private cadence: PollCadence;
   private notified: string[] = [];
   private arrivals: string[] = [];
-  /** Delivered alert banners still able to be taken back; the scheduler owns their expiry. */
+  /** Delivered alert banners still able to be withdrawn; the scheduler owns their expiry. */
   private deliveredAlerts: DeliveredAlert[] = [];
   /** Delivered invitation banners, by the key each was posted with. */
   private deliveredInvites: string[] = [];
@@ -500,9 +500,8 @@ export class CalendarService {
     this.setupPowerMonitor();
 
     this.syncPollers();
-    // A banner delivered before the last quit may have outlived its meeting, or had its event
-    // answered or moved, while the app was closed. Nothing is scheduled yet, so this is the
-    // re-check that takes those back; it arms the rest for the end of their meetings.
+    // A banner delivered before the last quit may have outlived its meeting while the app was
+    // closed. Nothing is scheduled yet, so this re-check removes it and arms the rest.
     this.scheduler.reconcile();
     // Arm from what the last run cached, before the first poll has answered. Launching
     // into an outage otherwise means no alert fires until the network comes back, which
@@ -884,7 +883,7 @@ export class CalendarService {
     );
 
     // A banner for an invitation on the gone account has the problem the arrival has: no
-    // later poll will report it settled, and a press on it acts as nobody.
+    // later poll reports it settled, and a press on it has no account to act as.
     this.withdrawInviteBanners(this.deliveredInvites.filter((key) => key.startsWith(googleSource)));
     this.invites.forget(`google:${accountId}`);
     this.scheduler.forget(`google:${accountId}`);
@@ -1944,7 +1943,7 @@ export class CalendarService {
   }
 
   /**
-   * Records an invitation banner as delivered, so it can be taken back.
+   * Records an invitation banner as delivered, so it can be withdrawn.
    *
    * Only the key is kept: whether the banner is still current is whether the invitation is
    * still pending, which the watcher already answers.
@@ -1956,10 +1955,10 @@ export class CalendarService {
   }
 
   /**
-   * Takes back invitation banners and stops tracking them.
+   * Removes invitation banners and stops tracking them.
    *
-   * Withdrawal is by the id each banner was posted with, so this reaches one delivered before
-   * a restart as well as one on screen now.
+   * Withdrawal is by the id each banner was posted with, so this reaches one delivered
+   * before a restart as well as one on screen now.
    */
   private withdrawInviteBanners(keys: readonly string[]): void {
     if (keys.length === 0) return;
@@ -1974,11 +1973,10 @@ export class CalendarService {
   }
 
   /**
-   * Takes back the banners of invitations that are no longer awaiting a reply.
+   * Removes the banners of invitations that are no longer awaiting a reply.
    *
-   * An answer given in Google, or on a phone, never reaches this app: the next poll is the
-   * first it hears of it, and the watcher's pending pile is where that shows. A banner still
-   * offering three answers to a closed question is worse than no banner.
+   * An answer given in Google or on a phone never reaches this app, so the next poll is the
+   * first it hears of it, and the watcher's pending pile is where that shows.
    */
   private withdrawSettledInviteBanners(sourceId: string): void {
     const pending = new Set(this.invites.pending().map((invite) => invite.key));
