@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterAll, type Mock } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, afterAll, type Mock } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { BaseWindow, session, shell } from 'electron';
@@ -28,6 +28,16 @@ const TEST_USER_DATA = vi.hoisted(() => `/tmp/magimail-accounts-test-${process.p
 // Capture log lines so the action-diagnostic tests can assert them.
 const logInfo = vi.hoisted(() => vi.fn());
 const logWarn = vi.hoisted(() => vi.fn());
+const deliveredBanners = vi.hoisted(() => ({
+  bannerNotificationId: (messageId: string) => `magimail.${messageId}`,
+  trackDeliveredBanners: vi.fn(),
+  withdrawDeliveredBannersForThread: vi.fn(() => []),
+  reconcileDeliveredBannersWithCache: vi.fn(() => []),
+  reconcileDeliveredBannersWithFeed: vi.fn(() => []),
+  forgetDeliveredBanners: vi.fn(),
+  sweepOrphanedDeliveredBanners: vi.fn(),
+}));
+vi.mock('../src/delivered-banners.js', () => deliveredBanners);
 const hasApplicationForUrl = vi.hoisted(() => vi.fn((_url: string) => true));
 /** Set by a scenario that has something to say about the view built next. */
 const viewHooks = vi.hoisted(() => ({
@@ -1861,5 +1871,127 @@ describe('calendar event source resolution', () => {
       );
       expect(scripts.some((s) => s.includes("label: 'cal-source'"))).toBe(true);
     });
+  });
+});
+
+describe('withdrawing delivered banners when a thread opens', () => {
+  let manager: AccountsManager;
+
+  beforeEach(() => {
+    for (const spy of Object.values(deliveredBanners)) {
+      if (typeof spy === 'function' && 'mockClear' in spy) spy.mockClear();
+    }
+    manager = new AccountsManager(
+      new BaseWindow(),
+      '/path/to/preload.js',
+      makeFakeSettingsStore(),
+      makeFakeAccounts(),
+    );
+    manager.initialize();
+  });
+
+  afterEach(() => {
+    manager.suspendAllAccounts();
+  });
+
+  function activeWebContents() {
+    const view = manager.getActiveWebContentsView();
+    expect(view).toBeDefined();
+    return view!.webContents;
+  }
+
+  it('withdraws the thread’s banner when an open succeeds', async () => {
+    const wc = activeWebContents();
+    const run = wc.executeJavaScript as unknown as Mock;
+    run.mockImplementation((script: string) => {
+      const body = String(script);
+      if (body.includes('location.hash =')) return Promise.resolve('');
+      if (body.includes('data-thread-perm-id')) return Promise.resolve([]);
+      return Promise.resolve(false);
+    });
+
+    const opened = await manager.performThreadAction('account_personal', 'th-open', 'open');
+
+    expect(opened).toBe(true);
+    expect(deliveredBanners.withdrawDeliveredBannersForThread).toHaveBeenCalledWith(
+      'account_personal',
+      expect.arrayContaining(['th-open']),
+      'open',
+    );
+  });
+
+  it('matches the thread by the legacy ids Gmail renders after canonicalising the URL', async () => {
+    const wc = activeWebContents();
+    const run = wc.executeJavaScript as unknown as Mock;
+    let routed = false;
+    (wc.getURL as unknown as Mock).mockImplementation(() =>
+      routed
+        ? 'https://mail.google.com/mail/u/0/#inbox/FMfcgzGxTcanonical00000000000001'
+        : 'https://mail.google.com/mail/u/0/#inbox',
+    );
+    run.mockImplementation((script: string) => {
+      const body = String(script);
+      if (body.includes('location.hash =')) {
+        routed = true;
+        return Promise.resolve('');
+      }
+      if (body.includes('data-thread-perm-id')) {
+        return Promise.resolve([
+          'thread-f:1873497444986126337',
+          '1a00000000000001',
+          'FMfcgzGxTcanonical00000000000001',
+        ]);
+      }
+      return Promise.resolve(false);
+    });
+
+    const opened = await manager.performThreadAction(
+      'account_personal',
+      'FMfcgzGxTcanonical00000000000001',
+      'open',
+    );
+
+    expect(opened).toBe(true);
+    expect(deliveredBanners.withdrawDeliveredBannersForThread).toHaveBeenCalledWith(
+      'account_personal',
+      expect.arrayContaining(['FMfcgzGxTcanonical00000000000001', '1a00000000000001']),
+      'open',
+    );
+  });
+
+  it('withdraws when Gmail navigates to a thread inside the window', async () => {
+    const wc = activeWebContents();
+    const url = 'https://mail.google.com/mail/u/0/#inbox/FMfcgzGxTnavigated000000000001';
+    (wc.getURL as unknown as Mock).mockReturnValue(url);
+    (wc.executeJavaScript as unknown as Mock).mockImplementation((script: string) =>
+      String(script).includes('data-thread-perm-id')
+        ? Promise.resolve(['FMfcgzGxTnavigated000000000001', '1a00000000000006'])
+        : Promise.resolve(false),
+    );
+
+    (wc as unknown as ViewStub['webContents'])._trigger('did-navigate-in-page', {}, url);
+
+    await vi.waitFor(() =>
+      expect(deliveredBanners.withdrawDeliveredBannersForThread).toHaveBeenCalledWith(
+        'account_personal',
+        expect.arrayContaining(['FMfcgzGxTnavigated000000000001', '1a00000000000006']),
+        'window navigation',
+      ),
+    );
+  });
+
+  it('forgets the account’s delivered banners when the account is removed', () => {
+    const added = manager.addAccount('Work', '#ef4444');
+    deliveredBanners.forgetDeliveredBanners.mockClear();
+
+    manager.removeAccount(added.id);
+
+    expect(deliveredBanners.forgetDeliveredBanners).toHaveBeenCalledWith(added.id);
+  });
+
+  it('sweeps orphaned delivered banners on startup', () => {
+    expect(deliveredBanners.sweepOrphanedDeliveredBanners).toHaveBeenCalledWith([
+      'account_personal',
+    ]);
   });
 });

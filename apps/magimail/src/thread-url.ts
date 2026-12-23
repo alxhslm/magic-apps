@@ -172,3 +172,41 @@ export const RESOLVER_THREAD_ID_PROBE = `(() => {
 
   return null;
 })()`;
+
+/**
+ * The ids an open thread carries, as source the account view can evaluate.
+ *
+ * Gmail resolves the legacy id a notification or deep link names and rewrites
+ * the hash to its canonical form, so the URL alone stops naming the thread the
+ * banner was posted for. The rendered conversation still carries the legacy
+ * thread and message ids on its container, and its heading carries the
+ * canonical permalink reference, so reading all of them lets a banner be matched
+ * whichever form the route used without mistaking an inbox row for the thread.
+ */
+export const OPEN_THREAD_ID_PROBE = `(() => {
+  const heading =
+    document.querySelector('h2[data-thread-perm-id]') ||
+    Array.from(document.querySelectorAll('[data-legacy-thread-id], [data-legacy-message-id]')).find(
+      (el) => el.querySelector('h2'),
+    );
+  if (!heading) return [];
+
+  const ids = new Set();
+  const add = (value) => {
+    if (typeof value === 'string' && value.trim()) ids.add(value.trim());
+  };
+  const attributes = [
+    'data-thread-perm-id',
+    'data-legacy-thread-id',
+    'data-legacy-message-id',
+    'data-thread-id',
+    'data-message-id',
+  ];
+  for (const attribute of attributes) add(heading.getAttribute(attribute));
+  let el = heading.parentElement;
+  while (el && el !== document.documentElement) {
+    for (const attribute of attributes) add(el.getAttribute && el.getAttribute(attribute));
+    el = el.parentElement;
+  }
+  return [...ids];
+})()`;

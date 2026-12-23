@@ -100,7 +100,9 @@ A banner carries three actions from Electron's `Notification`: Archive, Mark Rea
 is not marked destructive, because Electron exposes no destructive option. Tapping the banner itself
 opens the thread. The banner callback carries the account and message id, and main routes it through
 the account's `MailboxSource`; for the tap that means building the window, because opening asks to look
-at the message.
+at the message. A successful triage or open takes the thread's delivered banners back; Copy Code and a
+triage the driver could not land leave the banner in place — see
+[`notifications.md`](notifications.md#withdrawing-a-delivered-banner).
 
 ### A menu bar popover row
 

@@ -26,6 +26,13 @@ import type {
 } from './types.js';
 import { UnreadLedger } from './unread-ledger.js';
 import { UnreadCountStore, saveUnreadCounts } from './unread-count-store.js';
+import {
+  forgetDeliveredBanners,
+  reconcileDeliveredBannersWithCache,
+  reconcileDeliveredBannersWithFeed,
+  sweepOrphanedDeliveredBanners,
+  withdrawDeliveredBannersForThread,
+} from '../delivered-banners.js';
 
 /** How many times a hint re-reads the cache, and how far apart. */
 /** How long to wait before storing changed counts. */
@@ -167,12 +174,27 @@ export class HybridFeedSource implements MailboxSource {
         const snapshot = await readCachedInboxData(view.webContents, limit);
         if (snapshot) {
           this.reportCache(snapshot);
-          this.ledger.reconcileWithCache(snapshot.messages, Date.now(), snapshot.asOf);
+          const reconciled = this.ledger.reconcileWithCache(
+            snapshot.messages,
+            Date.now(),
+            snapshot.asOf,
+          );
+          if (reconciled.removed.length > 0) {
+            withdrawDeliveredBannersForThread(
+              this.accountId,
+              reconciled.removed,
+              'cache reconcile',
+            );
+          }
+          reconcileDeliveredBannersWithCache(this.accountId, snapshot.messages);
+          this.emitIfStateChanged({ removedMessageIds: reconciled.removed });
+        } else {
+          this.emitIfStateChanged();
         }
       } catch (err) {
         log.warn(`Failed to read cached inbox data for ${this.accountId}:`, err);
+        this.emitIfStateChanged();
       }
-      this.emitIfStateChanged();
     }
 
     const items = this.ledger.getRecentMessages(limit);
@@ -227,6 +249,11 @@ export class HybridFeedSource implements MailboxSource {
     const success = await this.threadDriver.perform(undefined, this.accountId, threadId, action);
     if (success) {
       this.ledger.acceptLocalTriage(threadId, threadId, Date.now());
+      // Leaving an unread thread unread is not a reason to take its banner back;
+      // the other actions each mean the thread no longer needs attention.
+      if (action !== 'markUnread') {
+        withdrawDeliveredBannersForThread(this.accountId, [threadId], `triage ${action}`);
+      }
       await this.dispatchUniversalSyncNudge();
       return true;
     }
@@ -256,12 +283,27 @@ export class HybridFeedSource implements MailboxSource {
         const snapshot = await readCachedInboxData(view.webContents, CACHE_HINT_MAX_ROWS);
         if (snapshot?.messages) {
           this.reportCache(snapshot);
-          this.ledger.reconcileWithCache(snapshot.messages, Date.now(), snapshot.asOf);
+          const reconciled = this.ledger.reconcileWithCache(
+            snapshot.messages,
+            Date.now(),
+            snapshot.asOf,
+          );
+          if (reconciled.removed.length > 0) {
+            withdrawDeliveredBannersForThread(
+              this.accountId,
+              reconciled.removed,
+              'cache reconcile',
+            );
+          }
+          reconcileDeliveredBannersWithCache(this.accountId, snapshot.messages);
+          this.emitIfStateChanged({ removedMessageIds: reconciled.removed });
+        } else {
+          this.emitIfStateChanged();
         }
       } catch (err) {
         log.warn(`Cache refresh failed for ${this.accountId}:`, err);
+        this.emitIfStateChanged();
       }
-      this.emitIfStateChanged();
     }
   }
 
@@ -300,6 +342,7 @@ export class HybridFeedSource implements MailboxSource {
     this.poller.forget();
     this.destroy();
     UnreadCountStore.forget(this.accountId);
+    forgetDeliveredBanners(this.accountId);
   }
 
   public getArrivalCount(): number {
@@ -340,6 +383,7 @@ export class HybridFeedSource implements MailboxSource {
           if (!viewIsAlive(view)) return;
         }
         let moved = 0;
+        let removed: string[] = [];
         try {
           const snapshot = await readCachedInboxData(view.webContents, CACHE_HINT_MAX_ROWS);
           if (snapshot?.messages) {
@@ -350,11 +394,16 @@ export class HybridFeedSource implements MailboxSource {
               snapshot.asOf,
             );
             moved = res.moved;
+            removed = res.removed;
+            if (removed.length > 0) {
+              withdrawDeliveredBannersForThread(this.accountId, removed, 'cache reconcile');
+            }
+            reconcileDeliveredBannersWithCache(this.accountId, snapshot.messages);
           }
         } catch {
           // Ignore cache failure; the poll already requested covers it.
         }
-        this.emitIfStateChanged();
+        this.emitIfStateChanged({ removedMessageIds: removed });
         if (moved > 0) return;
       }
     } finally {
@@ -472,6 +521,18 @@ export class HybridFeedSource implements MailboxSource {
         result.sourceAsOf,
       );
 
+      // The delta is the mailbox source's account of what stopped being unread;
+      // the complete feed also covers banners that went stale while the app was
+      // closed and have no ledger row in this launch to leave.
+      if (delta.removed.length > 0) {
+        withdrawDeliveredBannersForThread(this.accountId, delta.removed, 'feed reconcile');
+      }
+      reconcileDeliveredBannersWithFeed(
+        this.accountId,
+        entries,
+        rawFullCount !== null && !result.arrivalsIncomplete,
+      );
+
       const breakdown = this.ledger.getBreakdown();
       const needsInitialEmit = this.lastEmittedRevision === null && breakdown.hasState;
       const revisionChanged =
@@ -533,6 +594,7 @@ export class HybridFeedSource implements MailboxSource {
 export function forgetMailboxAccount(accountId: string): void {
   AtomFeedPoller.forget(accountId);
   UnreadCountStore.forget(accountId);
+  forgetDeliveredBanners(accountId);
 }
 
 /**
@@ -542,4 +604,5 @@ export function forgetMailboxAccount(accountId: string): void {
 export function sweepOrphanedMailboxState(activeAccountIds: readonly string[]): void {
   AtomFeedPoller.sweepOrphaned(activeAccountIds);
   UnreadCountStore.sweepOrphaned(activeAccountIds);
+  sweepOrphanedDeliveredBanners(activeAccountIds);
 }

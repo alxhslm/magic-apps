@@ -223,15 +223,16 @@ failing. CI runs `swift test` for both apps.
 
 ### Which files are sealed
 
-| File                             | App      | What it holds                                                       |
-| :------------------------------- | :------- | :------------------------------------------------------------------ |
-| `settings.json`                  | both     | every preference the user has set                                   |
-| `event-cache.json`               | Magical  | three days of meetings, tens of kilobytes of titles                 |
-| `alert-state.json`               | Magical  | which alerts have fired, and which banners are still on screen      |
-| `atom-state/<accountId>.json`    | Magimail | the message ids the poller has already announced                    |
-| `theme-preference.json`          | Magimail | the theme choice                                                    |
-| `default-client-preference.json` | Magimail | whether the `mailto` prompt was dismissed for good                  |
-| `unread-counts.json`             | Magimail | the last known unread counts, so a launch starts at the real number |
+| File                                 | App      | What it holds                                                       |
+| :----------------------------------- | :------- | :------------------------------------------------------------------ |
+| `settings.json`                      | both     | every preference the user has set                                   |
+| `event-cache.json`                   | Magical  | three days of meetings, tens of kilobytes of titles                 |
+| `alert-state.json`                   | Magical  | which alerts have fired, and which banners are still on screen      |
+| `atom-state/<accountId>.json`        | Magimail | the message ids the poller has already announced                    |
+| `delivered-banners/<accountId>.json` | Magimail | delivered banners still to withdraw                                 |
+| `theme-preference.json`              | Magimail | the theme choice                                                    |
+| `default-client-preference.json`     | Magimail | whether the `mailto` prompt was dismissed for good                  |
+| `unread-counts.json`                 | Magimail | the last known unread counts, so a launch starts at the real number |
 
 `widget-cache.json`, `accounts.json` and `focus-filter.json` are plaintext; [Local cache
 files](#local-cache-files) says why. The unread counts are sealed in their own file rather than kept

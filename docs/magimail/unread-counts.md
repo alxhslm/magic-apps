@@ -81,7 +81,9 @@ list. If the feed is truncated, it cannot prove a thread is gone, so the cache m
 unread thread from outside the window.
 
 A cache read also drops read rows the snapshot no longer lists. It leaves unread rows and rows with
-a pending action alone: a missing unread thread is not proof that it was read.
+a pending action alone: a missing unread thread is not proof that it was read. A row the cache moves
+from unread to read is reported in the change event's `removedMessageIds`, the same currency an Atom
+reconcile reports its dropped ids in, so delivered banners can be withdrawn for either source.
 
 ## Two counts
 

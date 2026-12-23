@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { clipboard } from 'electron';
 import { postNotification } from '@magic-apps/core/notifications';
+import { bannerNotificationId, trackDeliveredBanners } from './delivered-banners.js';
 import type { AppSettings } from './settings-store.js';
 import { type AtomMessage } from './atom-poller.js';
 import { createLogger } from '@magic-apps/core/logger';
@@ -71,6 +72,7 @@ export function dispatchNotifications(accountId: string, newMessages: AtomMessag
   log.info(`Posting ${newMessages.length} banner(s) for ${accountId}`);
 
   let suppressedByLevel = 0;
+  const delivered: AtomMessage[] = [];
   for (const msg of newMessages) {
     if (dispatchedIds.has(msg.id)) continue;
     dispatchedIds.add(msg.id);
@@ -108,7 +110,7 @@ export function dispatchNotifications(accountId: string, newMessages: AtomMessag
 
     const icon = categoryIcon(category);
     postNotification({
-      id: `magimail.${msg.id}`,
+      id: bannerNotificationId(msg.id),
       title: parseSenderName(msg.from),
       ...(msg.snippet
         ? { subtitle: msg.subject || uiString('notification.noSubject'), body: msg.snippet }
@@ -132,7 +134,12 @@ export function dispatchNotifications(accountId: string, newMessages: AtomMessag
         });
       },
     });
+    delivered.push(msg);
   }
+
+  // Recorded after posting, not before: a category level that held the banner
+  // back, or a Focus that muted the account, never produced one to withdraw.
+  if (delivered.length > 0) trackDeliveredBanners(accountId, delivered);
 
   if (suppressedByLevel > 0) {
     log.info(

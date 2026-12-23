@@ -73,12 +73,14 @@ import { type ComposeFields, populateComposeFields } from './compose-fields.js';
 import { DOM_ACTION_MAP, domAction } from './dom-labels.js';
 import { createShareTempDir, removeShareTempDir, writeIntoShareTempDir } from './share-staging.js';
 import {
+  OPEN_THREAD_ID_PROBE,
   RESOLVER_THREAD_ID_PROBE,
   THREAD_ID_PRELUDE,
   extractThreadIdFromUrl,
   isThreadReference,
   isThreadUrl,
 } from './thread-url.js';
+import { withdrawDeliveredBannersForThread } from './delivered-banners.js';
 import { observeGmailSyncState } from './gmail-sync-state.js';
 import { type FocusFilterState } from './focus-filter-manager.js';
 import { createLogger, redactUrl } from '@magic-apps/core/logger';
@@ -105,6 +107,15 @@ export { SUSPEND_NEVER };
 
 /** Height of the native category notification banner placed beneath the toolbar. */
 export const CATEGORY_BANNER_HEIGHT = 34;
+
+/**
+ * How long a thread navigation is given to render before its ids are read again.
+ *
+ * A hash change lands before Gmail has drawn the thread, and moving between two
+ * threads can keep the same document title, so neither `did-navigate-in-page`
+ * nor `page-title-updated` alone is guaranteed to catch the rendered ids.
+ */
+const OPEN_THREAD_BANNER_SETTLE_MS = 400;
 
 /**
  * Toolbar items that only make sense with a message open.
@@ -319,6 +330,7 @@ export class AccountsManager {
   private offlineCacheAvailableByAccount: Map<string, boolean> = new Map();
   private currentBannerType: 'categories' | 'offlineMail' = 'offlineMail';
   private domReports: Map<string, DomUnreadReport> = new Map();
+  private openThreadBannerTimers: Map<string, ReturnType<typeof setTimeout>> = new Map();
   private mailboxSources: Map<string, MailboxSource> = new Map();
   public onPollResult?: (event: MailboxPollEvent) => void;
   /**
@@ -1039,6 +1051,7 @@ export class AccountsManager {
         this.updateToolbarActionState();
         this.onHistoryChanged?.();
       }
+      this.onViewThreadNavigation(account.id, view, url);
     });
 
     view.webContents.on('did-stop-loading', () => {
@@ -1046,6 +1059,7 @@ export class AccountsManager {
         this.syncCategoryBannerForActiveAccount();
       }
       this.chrome.captureAccountEmail(account.id, view.webContents);
+      this.onViewThreadNavigation(account.id, view);
     });
 
     view.webContents.on('did-navigate-in-page', (_event, url) => {
@@ -1053,6 +1067,11 @@ export class AccountsManager {
         this.updateToolbarActionState(url);
         this.onHistoryChanged?.();
       }
+      this.onViewThreadNavigation(account.id, view, url);
+    });
+
+    view.webContents.on('page-title-updated', () => {
+      this.onViewThreadNavigation(account.id, view);
     });
 
     // Handle offline / network load failures on main frame
@@ -1135,6 +1154,8 @@ export class AccountsManager {
       this.mailActionTimer = null;
     }
     this.mailActionQueue.clear();
+    for (const timer of this.openThreadBannerTimers.values()) clearTimeout(timer);
+    this.openThreadBannerTimers.clear();
 
     this.pool.suspendAllAccounts();
   }
@@ -2391,6 +2412,9 @@ export class AccountsManager {
         .catch(() => false);
 
       const created = clicked ? await popupCreated : false;
+      if (created) {
+        await this.withdrawOpenThreadBanners(resolvedAccountId, view, threadId);
+      }
       if (!alreadyShowing) {
         await this.restoreThreadRoute(wc, previousUrl);
       }
@@ -2454,6 +2478,7 @@ export class AccountsManager {
             `Opened thread on ${accountId} in ${Date.now() - startedAt} ms (woken directly)`,
           );
           this.observeThreadRenderTiming(woken.view, accountId, startedAt);
+          await this.withdrawOpenThreadBanners(accountId, woken.view, messageId);
           return true;
         } finally {
           woken.release();
@@ -2467,6 +2492,7 @@ export class AccountsManager {
       if (matchedInitialThread) {
         log.info(`Opened thread on ${accountId} in ${Date.now() - startedAt} ms (cold launch)`);
         this.observeThreadRenderTiming(view, accountId, startedAt);
+        await this.withdrawOpenThreadBanners(accountId, view, messageId);
         return true;
       }
 
@@ -2474,6 +2500,7 @@ export class AccountsManager {
         log.info(
           `Opened thread on ${accountId} in ${Date.now() - startedAt} ms (already on screen)`,
         );
+        await this.withdrawOpenThreadBanners(accountId, view, messageId);
         return true;
       }
 
@@ -2495,6 +2522,7 @@ export class AccountsManager {
       }
       log.info(`Opened thread on ${accountId} in ${Date.now() - startedAt} ms`);
       this.observeThreadRenderTiming(view, accountId, startedAt);
+      await this.withdrawOpenThreadBanners(accountId, view, messageId);
       return true;
     } finally {
       this.releaseRouteHold();
@@ -2580,6 +2608,77 @@ export class AccountsManager {
       }
       view.setBounds({ x: 0, y: 0, width: 0, height: 0 });
     };
+  }
+
+  /**
+   * Takes back delivered banners for the thread a view has opened.
+   *
+   * Gmail resolves a legacy id and rewrites the hash to its canonical form, so
+   * the id an open asked for can stop appearing in the address. The rendered
+   * thread still carries the legacy ids on its container and the canonical
+   * reference on its heading, so those are read too.
+   */
+  private async withdrawOpenThreadBanners(
+    accountId: string,
+    view: WebContentsView | undefined,
+    requestedId?: string,
+  ): Promise<void> {
+    const identifiers: string[] = [];
+    if (requestedId) identifiers.push(requestedId);
+    if (viewIsAlive(view)) {
+      const wc = view.webContents;
+      if (!wc.isDestroyed()) {
+        const url = wc.getURL();
+        if (this.isThreadUrl(url)) {
+          const urlId = this.extractThreadIdFromUrl(url);
+          if (urlId) identifiers.push(urlId);
+          // A page still loading has not drawn the conversation yet; the next
+          // navigation or title event asks once it has, rather than holding the
+          // open here for the load to finish.
+          if (!wc.isLoading()) {
+            try {
+              const observed = await wc.executeJavaScript(OPEN_THREAD_ID_PROBE);
+              if (Array.isArray(observed)) {
+                for (const value of observed) {
+                  if (typeof value === 'string' && value.trim()) identifiers.push(value);
+                }
+              }
+            } catch {
+              // A page mid-navigation cannot be asked; the next event asks again.
+            }
+          }
+        } else if (!requestedId) {
+          return;
+        }
+      }
+    }
+    if (identifiers.length === 0) return;
+    withdrawDeliveredBannersForThread(
+      accountId,
+      identifiers,
+      requestedId ? 'open' : 'window navigation',
+    );
+  }
+
+  /**
+   * Reacts to a view landing on a thread, so opening one clears its banners.
+   *
+   * The immediate read catches a URL that already names the thread; the settled
+   * read catches Gmail's rewrite and render, which land after the hash change.
+   */
+  private onViewThreadNavigation(accountId: string, view: WebContentsView, url?: string): void {
+    const currentUrl = url ?? view.webContents.getURL();
+    if (!this.isThreadUrl(currentUrl)) return;
+    void this.withdrawOpenThreadBanners(accountId, view).catch(() => {});
+    const existing = this.openThreadBannerTimers.get(accountId);
+    if (existing) clearTimeout(existing);
+    const timer = setTimeout(() => {
+      this.openThreadBannerTimers.delete(accountId);
+      if (!viewIsAlive(view)) return;
+      void this.withdrawOpenThreadBanners(accountId, view).catch(() => {});
+    }, OPEN_THREAD_BANNER_SETTLE_MS);
+    timer.unref?.();
+    this.openThreadBannerTimers.set(accountId, timer);
   }
 
   /**
@@ -2887,6 +2986,11 @@ export class AccountsManager {
     }
     if (this.pendingInitialUrl?.accountId === accountId) {
       this.pendingInitialUrl = undefined;
+    }
+    const bannerTimer = this.openThreadBannerTimers.get(accountId);
+    if (bannerTimer) {
+      clearTimeout(bannerTimer);
+      this.openThreadBannerTimers.delete(accountId);
     }
     const source = this.mailboxSources.get(accountId);
     if (source) {
