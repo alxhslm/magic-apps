@@ -162,14 +162,15 @@ the cached event because it knows the event and not the invitation.
 [`actions.md`'s Answering an invitation](actions.md#answering-an-invitation) owns what `deliverRsvp`
 does with the page, the three outcomes and the held retry.
 
-What belongs here is the pile. An `ok` outcome calls `invites.resolve(key)` and `publishPending()`, so
-the badge and the dropdown drop the invitation before the next poll. A reply covers one occurrence
-and Google leaves the rest of the series needing one, which the pending rule above absorbs: the series
-stays out of the pending set once any occurrence has been answered.
+When an answer succeeds, `deliverRsvp` calls `invites.resolve(key)` and `publishPending()`. That
+removes the invitation from the badge and the dropdown before the next poll, and removes its banner
+too. Answering one occurrence settles the whole series: Google can leave the other occurrences marked
+as needing a reply, but the pending rule above treats the series as one invitation.
 
-Answering in Google or on a phone never reaches Magical. `observe` no longer sees the invitation as
-pending at the next poll, so it leaves `outstanding`, and the key is forgotten so a genuine
-re-invitation is announced again.
+Answering in Google or on a phone never reaches Magical. At the next poll `observe` no longer sees
+the invitation as pending, so it leaves `outstanding`, and `withdrawSettledInviteBanners` removes the
+banner it arrived with. The key is forgotten too, so a genuine re-invitation is announced again. See
+[`notifications.md`'s Withdrawing a banner](notifications.md#withdrawing-a-banner).
 
 The watcher has three removal paths, and they differ in what they leave behind:
 

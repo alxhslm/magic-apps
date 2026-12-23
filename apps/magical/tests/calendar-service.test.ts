@@ -104,6 +104,12 @@ const { toNativeMeetingUrl, truncateTitle, formatInviteWhen, CalendarService } =
 // Imported the same way, so the service and these tests share one configuration.
 const { configureSecretFiles, readSecretFile, resetSecretFiles } = await import('@magic-apps/core');
 
+// The banner presenter the shared notification layer withdraws through, so a test can see
+// which banners the app has taken back.
+const notificationPresenter = (await import('electron')).Notification as unknown as {
+  remove: ReturnType<typeof vi.fn>;
+};
+
 // Each test starts with no persisted state. The service writes fired alerts and seen
 // invitations to disk, and a test that inherits them is testing the previous test.
 beforeEach(() => {
@@ -3012,6 +3018,266 @@ describe('an occurrence expanded from a series schedule', () => {
     // view instead and leaves the invitation outstanding.
     await vi.waitFor(() => expect(updateDockBadge).toHaveBeenLastCalledWith(0));
 
+    service.stop();
+  });
+});
+
+describe('withdrawing a banner that is no longer current', () => {
+  const account = { id: 'a' as AccountId, name: 'Work', partition: 'pa', color: '#000' };
+  const alertsFile = () => path.join(stateDir, 'alert-state.json');
+
+  const invite = (overrides: Partial<NormalizedCalendarEvent> = {}): NormalizedCalendarEvent => ({
+    id: 'evt',
+    calendarIds: ['me@work.com'],
+    summary: 'Design review',
+    webUrl: 'https://www.google.com/calendar/event?eid=ABC',
+    created: null,
+    updated: null,
+    startTime: inHours(24),
+    endTime: inHours(25),
+    isAllDay: false,
+    myResponseStatus: RESPONSE_NEEDS_ACTION,
+    attendees: [],
+    eventType: 0,
+    reminders: 'unknown',
+    ...overrides,
+  });
+
+  const pendingInviteKey = 'google:a|invite|evt';
+
+  function readAlerts(): {
+    deliveredAlerts?: unknown[];
+    deliveredInvites?: string[];
+  } | null {
+    return readSecretFile(alertsFile());
+  }
+
+  /**
+   * Polls once to seed the source and once more with the invitation, which is what makes it
+   * an arrival and so posts its banner.
+   */
+  async function serviceWithInvitationBanner(
+    performRsvp: (
+      accountId: string,
+      eid: string,
+      response: 'yes' | 'no' | 'maybe',
+    ) => Promise<'ok' | 'busy' | 'failed'> = async () => 'ok' as const,
+  ) {
+    const service = new CalendarService(
+      loadSettings,
+      openExternalUrl,
+      () => [account],
+      () => {},
+      performRsvp,
+    );
+    service.syncPollers();
+    pollerEvents.set('google:a', []);
+    service.pollNow();
+    await vi.waitFor(() => expect(updateDockBadge).toHaveBeenLastCalledWith(0));
+
+    pollerEvents.set('google:a', [invite()]);
+    service.pollNow();
+    // Its banner is posted, and remembered so it can be taken back later.
+    await vi.waitFor(() => expect(readAlerts()?.deliveredInvites).toEqual([pendingInviteKey]));
+    return service;
+  }
+
+  /** Reports a press on a banner the way `notification-manager.ts` does. */
+  function pressBanner(
+    service: InstanceType<typeof CalendarService>,
+    action: { key: string; kind: string; conferenceUrl?: string },
+  ): void {
+    (
+      service as unknown as {
+        onAlertAction: (action: {
+          key: string;
+          accountId: string;
+          eventId: string;
+          deepLink: string;
+          conferenceUrl?: string;
+          action: string;
+        }) => void;
+      }
+    ).onAlertAction({
+      key: action.key,
+      accountId: 'a',
+      eventId: 'evt',
+      deepLink: 'magical://event?account=a&at=2026-09-15T09:00:00.000Z',
+      ...(action.conferenceUrl ? { conferenceUrl: action.conferenceUrl } : {}),
+      action: action.kind,
+    });
+  }
+
+  /** A delivered alert from the last run, as `alert-state.json` holds it. */
+  function seedDeliveredAlert(endTime = Date.now() + 30 * 60_000): string {
+    const startTime = endTime - 30 * 60_000;
+    const key = `google:a|evt@${startTime}|5`;
+    fs.writeFileSync(
+      alertsFile(),
+      JSON.stringify({
+        notified: [key],
+        activeArrivals: [],
+        deliveredAlerts: [{ key, sourceId: 'google:a', eventId: 'evt', startTime, endTime }],
+        deliveredInvites: [],
+      }),
+    );
+    return key;
+  }
+
+  beforeEach(() => {
+    pollerEvents.clear();
+    updateDockBadge.mockClear();
+    updateToolbarInvites.mockClear();
+    notificationPresenter.remove.mockClear();
+  });
+
+  it('takes an invitation banner back when the answer lands', async () => {
+    const service = await serviceWithInvitationBanner();
+
+    service.handleInviteAction('invite:yes', pendingInviteKey);
+
+    await vi.waitFor(() =>
+      expect(notificationPresenter.remove).toHaveBeenCalledWith([pendingInviteKey]),
+    );
+    expect(readAlerts()?.deliveredInvites).toEqual([]);
+    service.stop();
+  });
+
+  it('takes the banner back when a held answer lands later', async () => {
+    const performRsvp = vi.fn(async (): Promise<'ok' | 'busy' | 'failed'> => 'busy' as const);
+    const service = await serviceWithInvitationBanner(performRsvp);
+
+    vi.useFakeTimers();
+    try {
+      await service.answerRsvp('a' as AccountId, 'evt', 'no');
+      // Held while the user edits, so nothing has been answered and the banner still stands.
+      expect(notificationPresenter.remove).not.toHaveBeenCalled();
+
+      performRsvp.mockResolvedValue('ok');
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(notificationPresenter.remove).toHaveBeenCalledWith([pendingInviteKey]);
+    } finally {
+      vi.useRealTimers();
+    }
+    service.stop();
+  });
+
+  it('takes the banner back when the invitation is answered in Google', async () => {
+    const service = await serviceWithInvitationBanner();
+
+    // Answered on a phone: the next poll simply finds it accepted.
+    pollerEvents.set('google:a', [invite({ myResponseStatus: 3 })]);
+    service.pollNow();
+
+    await vi.waitFor(() =>
+      expect(notificationPresenter.remove).toHaveBeenCalledWith([pendingInviteKey]),
+    );
+    expect(readAlerts()?.deliveredInvites).toEqual([]);
+    service.stop();
+  });
+
+  it('takes the banner back when the invitation is removed from Google', async () => {
+    const service = await serviceWithInvitationBanner();
+
+    pollerEvents.set('google:a', []);
+    service.pollNow();
+
+    await vi.waitFor(() =>
+      expect(notificationPresenter.remove).toHaveBeenCalledWith([pendingInviteKey]),
+    );
+    service.stop();
+  });
+
+  it('leaves an invitation banner alone while the invitation is still pending', async () => {
+    const service = await serviceWithInvitationBanner();
+
+    pollerEvents.set('google:a', [invite()]);
+    service.pollNow();
+    await vi.waitFor(() => expect(service.pendingByAccount().get('a')).toBe(1));
+
+    expect(notificationPresenter.remove).not.toHaveBeenCalled();
+    expect(readAlerts()?.deliveredInvites).toEqual([pendingInviteKey]);
+    service.stop();
+  });
+
+  for (const kind of ['snooze', 'open'] as const) {
+    it(`takes an alert banner back when the user presses ${kind}`, () => {
+      const key = seedDeliveredAlert();
+      const service = new CalendarService(
+        loadSettings,
+        openExternalUrl,
+        () => [account],
+        () => {},
+        async () => 'ok' as const,
+      );
+
+      pressBanner(service, { key, kind, conferenceUrl: 'https://meet.google.com/abc-defg-hij' });
+
+      expect(notificationPresenter.remove).toHaveBeenCalledWith([key]);
+      expect(readAlerts()?.deliveredAlerts).toEqual([]);
+      service.stop();
+    });
+  }
+
+  it('leaves the alert banner in place when the user presses join', () => {
+    const key = seedDeliveredAlert();
+    const service = new CalendarService(
+      loadSettings,
+      openExternalUrl,
+      () => [account],
+      () => {},
+      async () => 'ok' as const,
+    );
+
+    pressBanner(service, {
+      key,
+      kind: 'join',
+      conferenceUrl: 'https://meet.google.com/abc-defg-hij',
+    });
+
+    expect(notificationPresenter.remove).not.toHaveBeenCalled();
+    expect(readAlerts()?.deliveredAlerts).toHaveLength(1);
+    service.stop();
+  });
+
+  it('takes a banner from the last run back on launch once its meeting has ended', async () => {
+    // Delivered an hour before the app quit; the meeting ended while it was closed.
+    const key = seedDeliveredAlert(Date.now() - 60 * 60_000);
+    pollerEvents.set('google:a', []);
+    const service = new CalendarService(
+      loadSettings,
+      openExternalUrl,
+      () => [account],
+      () => {},
+      async () => 'ok' as const,
+    );
+
+    service.start();
+
+    expect(notificationPresenter.remove).toHaveBeenCalledWith([key]);
+    expect(readAlerts()?.deliveredAlerts).toEqual([]);
+    await vi.waitFor(() => expect(updateDockBadge).toHaveBeenLastCalledWith(0));
+    service.stop();
+  });
+
+  it('keeps a banner from the last run whose meeting is still to come', async () => {
+    const key = seedDeliveredAlert();
+    pollerEvents.set('google:a', []);
+    const service = new CalendarService(
+      loadSettings,
+      openExternalUrl,
+      () => [account],
+      () => {},
+      async () => 'ok' as const,
+    );
+
+    service.start();
+
+    // Withdrawn at the end of its meeting rather than at launch, so it is still tracked.
+    expect(notificationPresenter.remove).not.toHaveBeenCalled();
+    expect(readAlerts()?.deliveredAlerts).toHaveLength(1);
+    expect(key).toMatch(/\|5$/);
+    await vi.waitFor(() => expect(updateDockBadge).toHaveBeenLastCalledWith(0));
     service.stop();
   });
 });

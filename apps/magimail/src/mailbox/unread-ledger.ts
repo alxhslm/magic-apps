@@ -478,8 +478,11 @@ export class UnreadLedger {
     snapshotMessages: TrayMessageItem[],
     now: number = Date.now(),
     cacheAsOf?: number,
-  ): { enriched: string[]; moved: number; changed: boolean } {
+  ): { enriched: string[]; removed: string[]; moved: number; changed: boolean } {
     const enriched: string[] = [];
+    // Rows the cache proved are no longer unread, in the same form as the Atom
+    // reconcile's `removed`: the ids callers withdraw delivered banners for.
+    const removed: string[] = [];
     const snapshotKeys = new Set<string>();
     let oldestSnapshotTs: number | undefined;
     // A read that moved a row and did not move the badge is the shape of every
@@ -551,7 +554,10 @@ export class UnreadLedger {
       }
       if (feedSaysNotUnread) {
         if (found) {
-          if (found.item.unread) log.info(`Complete feed marked read id=${found.item.id}`);
+          if (found.item.unread) {
+            log.info(`Complete feed marked read id=${found.item.id}`);
+            removed.push(found.item.id);
+          }
           this.enrichFromCache(found.item, msg);
           found.item.unread = false;
           found.item.sourceAsOf = this.atomAsOf;
@@ -601,6 +607,7 @@ export class UnreadLedger {
         if (!wasUnread && nowUnread) {
           log.info(`Cache set unread id=${msg.id} asOf=${sourceAsOf ?? 'none'}`);
         }
+        if (wasUnread && !nowUnread) removed.push(found.item.id);
         found.item.unread = nowUnread;
         // A row that moved was written by Gmail since the last read, so the moment
         // we saw it is when its state was observed. `items_sync_state` lags that
@@ -679,7 +686,7 @@ export class UnreadLedger {
     this.pruneAbsentFromCache(snapshotKeys, oldestSnapshotTs);
     this.pruneRecent();
     const changed = this.checkAndBumpRevision();
-    return { enriched, moved: rowsMoved, changed };
+    return { enriched, removed, moved: rowsMoved, changed };
   }
 
   /**

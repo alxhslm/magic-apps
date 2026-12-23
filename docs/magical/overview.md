@@ -308,9 +308,10 @@ Three actions take data back, and each sits where the scope it clears is visible
   its cookies and storage. The account and the app's settings stay.
 - **Remove Account…** beside it drops the selected account's record, clears the stored data and cache
   of its Chromium session, and purges what the calendar service held for it: its events leave the
-  in-memory cache and `event-cache.json`, and its suppression keys leave `alert-state.json` (covering
-  both `google:` and `tasks:` keys), so no meeting or fired alert survives a filter row that no longer
-  exists. Removing an active account immediately resets `lastActiveAccountId` in `settings.json`.
+  in-memory cache and `event-cache.json`, and its suppression keys and delivered-banner records leave
+  `alert-state.json` (covering both `google:` and `tasks:` keys), so no meeting, fired alert or banner
+  survives a filter row that no longer exists. Removing an active account immediately resets
+  `lastActiveAccountId` in `settings.json`.
   Other accounts and the global settings stay. The partition directory itself stays until the next
   launch's `pruneOrphanPartitions` sweep, rather than the removal, because Chromium may still hold the
   files open. Startup sweeps unconfigured account IDs in `settings.json` (`lastActiveAccountId`,

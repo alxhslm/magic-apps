@@ -172,3 +172,35 @@ export const RESOLVER_THREAD_ID_PROBE = `(() => {
 
   return null;
 })()`;
+
+/**
+ * The ids an open thread carries. Gmail rewrites a legacy id to its canonical URL form,
+ * so read the conversation heading and its ancestors to recover the ids a banner used.
+ */
+export const OPEN_THREAD_ID_PROBE = `(() => {
+  const heading =
+    document.querySelector('h2[data-thread-perm-id]') ||
+    Array.from(document.querySelectorAll('[data-legacy-thread-id], [data-legacy-message-id]')).find(
+      (el) => el.querySelector('h2'),
+    );
+  if (!heading) return [];
+
+  const ids = new Set();
+  const add = (value) => {
+    if (typeof value === 'string' && value.trim()) ids.add(value.trim());
+  };
+  const attributes = [
+    'data-thread-perm-id',
+    'data-legacy-thread-id',
+    'data-legacy-message-id',
+    'data-thread-id',
+    'data-message-id',
+  ];
+  for (const attribute of attributes) add(heading.getAttribute(attribute));
+  let el = heading.parentElement;
+  while (el && el !== document.documentElement) {
+    for (const attribute of attributes) add(el.getAttribute && el.getAttribute(attribute));
+    el = el.parentElement;
+  }
+  return [...ids];
+})()`;

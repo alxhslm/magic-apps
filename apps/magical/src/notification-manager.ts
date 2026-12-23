@@ -136,10 +136,10 @@ export function dispatchAlert(
   alert: ScheduledAlert,
   accountId: AccountId,
   staleForMs?: number,
-): void {
+): boolean {
   if (silencedByFocus(alert.event.calendarIds, accountId)) {
     log.info(`Banner suppressed for ${alert.key}; its calendar is silenced by a Focus`);
-    return;
+    return false;
   }
 
   // The title, subtitle and body are calendar content and stay out of the log; whether a
@@ -168,6 +168,7 @@ export function dispatchAlert(
         ]
       : [{ text: uiString('notification.action.snooze'), kind: 'snooze' }],
   );
+  return true;
 }
 
 interface AlertBanner {
@@ -267,10 +268,10 @@ export function dispatchInvite(invite: {
   startTime: Date;
   isAllDay: boolean;
   deepLink: string;
-}): void {
+}): boolean {
   if (silencedByFocus(invite.calendarIds, invite.accountId)) {
     log.info(`Banner suppressed for ${invite.key}; its calendar is silenced by a Focus`);
-    return;
+    return false;
   }
 
   postAlert(
@@ -291,6 +292,7 @@ export function dispatchInvite(invite: {
       { text: uiString('notification.action.no'), kind: 'rsvp:no' },
     ],
   );
+  return true;
 }
 
 /**

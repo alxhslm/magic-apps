@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { clipboard } from 'electron';
 import { postNotification } from '@magic-apps/core/notifications';
+import { bannerNotificationId, trackDeliveredBanners } from './delivered-banners.js';
 import type { AppSettings } from './settings-store.js';
 import { type AtomMessage } from './atom-poller.js';
 import { createLogger } from '@magic-apps/core/logger';
@@ -109,7 +110,7 @@ export function dispatchNotifications(accountId: AccountId, newMessages: AtomMes
 
     const icon = categoryIcon(category);
     postNotification({
-      id: `magimail.${msg.id}`,
+      id: bannerNotificationId(msg.id),
       title: parseSenderName(msg.from),
       ...(msg.snippet
         ? { subtitle: msg.subject || uiString('notification.noSubject'), body: msg.snippet }
@@ -133,6 +134,9 @@ export function dispatchNotifications(accountId: AccountId, newMessages: AtomMes
         });
       },
     });
+    // Recorded as each banner posts, so an earlier one stays tracked if a later post
+    // fails. A banner held back by its category level or a Focus was never posted.
+    trackDeliveredBanners(accountId, [msg]);
   }
 
   if (suppressedByLevel > 0) {

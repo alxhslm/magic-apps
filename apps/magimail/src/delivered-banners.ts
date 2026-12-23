@@ -1,0 +1,289 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import * as electron from 'electron';
+import { readSecretFile, writeSecretFile } from '@magic-apps/core';
+import { createLogger } from '@magic-apps/core/logger';
+import { withdrawNotifications } from '@magic-apps/core/notifications';
+import { toGmailUrlId } from './atom-poller.js';
+import type { TrayMessageItem } from './tray-payload.js';
+
+const log = createLogger('DeliveredBanners');
+
+/** How many delivered banners one account keeps. */
+export const MAX_DELIVERED_BANNERS = 500;
+
+/**
+ * One delivered banner. `messageId` is the Atom entry id and notification suffix;
+ * `threadId` is what actions and links address.
+ */
+export interface DeliveredBanner {
+  messageId: string;
+  threadId: string;
+}
+
+interface DeliveredBannerState {
+  banners: DeliveredBanner[];
+}
+
+/** The notification id a banner for this Atom entry is posted under. */
+export function bannerNotificationId(messageId: string): string {
+  return `magimail.${messageId}`;
+}
+
+function getApp(): typeof electron.app | undefined {
+  try {
+    if ('app' in electron) {
+      return (electron as unknown as { app?: typeof electron.app }).app;
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+function stateDir(): string {
+  const electronApp = getApp();
+  const userData =
+    typeof electronApp?.getPath === 'function'
+      ? electronApp.getPath('userData')
+      : '/tmp/magimail-delivered-banners';
+  const dir = path.join(userData, 'delivered-banners');
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+function statePath(accountId: string): string {
+  return path.join(stateDir(), `${accountId}.json`);
+}
+
+function parseBanner(raw: unknown): DeliveredBanner | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const candidate = raw as { messageId?: unknown; threadId?: unknown };
+  if (typeof candidate.messageId !== 'string' || typeof candidate.threadId !== 'string') {
+    return null;
+  }
+  const messageId = candidate.messageId.trim();
+  const threadId = candidate.threadId.trim();
+  return messageId && threadId ? { messageId, threadId } : null;
+}
+
+function loadBanners(accountId: string): DeliveredBanner[] {
+  try {
+    const state = readSecretFile<DeliveredBannerState>(statePath(accountId));
+    if (!state || !Array.isArray(state.banners)) return [];
+    return state.banners
+      .map(parseBanner)
+      .filter((banner): banner is DeliveredBanner => banner !== null)
+      .slice(-MAX_DELIVERED_BANNERS);
+  } catch (err) {
+    // A file that will not open is discarded. A replacement rebuilds it from the
+    // banners this launch posts; a banner it cannot name stays on screen.
+    log.warn(`Discarding delivered banner state for ${accountId}:`, err);
+    return [];
+  }
+}
+
+function saveBanners(accountId: string, banners: DeliveredBanner[]): void {
+  try {
+    writeSecretFile(statePath(accountId), { banners: banners.slice(-MAX_DELIVERED_BANNERS) });
+  } catch (err) {
+    log.warn(`Could not store delivered banner state for ${accountId}:`, err);
+  }
+}
+
+/**
+ * Expands an identifier into every form Gmail may use for it: decimal and hex ids,
+ * and `thread-f:`/`msg-f:` references.
+ */
+function expandIdentifiers(identifiers: Iterable<string>): Set<string> {
+  const expanded = new Set<string>();
+  const add = (value: string | null | undefined): void => {
+    if (!value) return;
+    const trimmed = value.trim();
+    if (!trimmed) return;
+    expanded.add(trimmed);
+    if (/^[0-9a-f]+$/i.test(trimmed)) expanded.add(trimmed.toLowerCase());
+    const urlId = toGmailUrlId(trimmed);
+    if (urlId) {
+      expanded.add(urlId);
+      if (/^[0-9a-f]+$/i.test(urlId)) expanded.add(urlId.toLowerCase());
+    }
+  };
+
+  for (const raw of identifiers) {
+    add(raw);
+    if (!raw) continue;
+    const reference = raw.trim().match(/^(?:thread|msg)-[fa]:(.+)$/i);
+    if (reference) {
+      const refId = reference[1].replace(/^r-/i, '');
+      add(refId);
+      add(toGmailUrlId(refId));
+    }
+  }
+  return expanded;
+}
+
+function bannerIdentifiers(banner: DeliveredBanner): Set<string> {
+  return expandIdentifiers([banner.messageId, banner.threadId]);
+}
+
+function matchesAny(banner: DeliveredBanner, wanted: ReadonlySet<string>): boolean {
+  for (const id of bannerIdentifiers(banner)) {
+    if (wanted.has(id)) return true;
+  }
+  return false;
+}
+
+function withdrawMatched(
+  accountId: string,
+  banners: DeliveredBanner[],
+  wanted: ReadonlySet<string>,
+  reason: string,
+): { withdrawn: string[]; kept: DeliveredBanner[] } {
+  const kept: DeliveredBanner[] = [];
+  const matched: DeliveredBanner[] = [];
+  for (const banner of banners) {
+    if (matchesAny(banner, wanted)) matched.push(banner);
+    else kept.push(banner);
+  }
+  if (matched.length === 0) return { withdrawn: [], kept };
+
+  const notificationIds = matched.map((banner) => bannerNotificationId(banner.messageId));
+  withdrawNotifications(notificationIds);
+  saveBanners(accountId, kept);
+  log.info(`Withdrew ${notificationIds.length} banner(s) for ${accountId}: ${reason}`);
+  return { withdrawn: notificationIds, kept };
+}
+
+/** Records banners that were actually posted, so they can be removed later. */
+export function trackDeliveredBanners(
+  accountId: string,
+  messages: readonly { id: string; threadId?: string }[],
+): void {
+  const additions: DeliveredBanner[] = [];
+  for (const message of messages) {
+    const messageId = message.id.trim();
+    if (!messageId) continue;
+    const threadId = (message.threadId || toGmailUrlId(messageId) || messageId).trim();
+    additions.push({ messageId, threadId });
+  }
+  if (additions.length === 0) return;
+
+  const banners = loadBanners(accountId);
+  for (const addition of additions) {
+    const existing = banners.find((banner) => banner.messageId === addition.messageId);
+    if (existing) existing.threadId = addition.threadId;
+    else banners.push(addition);
+  }
+  saveBanners(accountId, banners);
+}
+
+/**
+ * Removes delivered banners matching any form of the affected thread's id and returns
+ * the notification ids removed.
+ */
+export function withdrawDeliveredBannersForThread(
+  accountId: string,
+  identifiers: readonly string[],
+  reason = 'thread current',
+): string[] {
+  const wanted = expandIdentifiers(identifiers);
+  if (wanted.size === 0) return [];
+  const banners = loadBanners(accountId);
+  if (banners.length === 0) return [];
+  return withdrawMatched(accountId, banners, wanted, reason).withdrawn;
+}
+
+/**
+ * Removes banners a complete feed no longer lists. A truncated feed cannot prove
+ * absence, so it removes nothing.
+ */
+export function reconcileDeliveredBannersWithFeed(
+  accountId: string,
+  entries: readonly { id?: string; threadId?: string }[],
+  complete: boolean,
+): string[] {
+  if (!complete) return [];
+  const feedIds = expandIdentifiers(
+    entries.flatMap((entry) => [entry.id ?? '', entry.threadId ?? '']),
+  );
+  const banners = loadBanners(accountId);
+  if (banners.length === 0) return [];
+
+  const stale = banners.filter((banner) => !matchesAny(banner, feedIds));
+  if (stale.length === 0) return [];
+  const staleKeys = new Set(stale.map((banner) => banner.messageId));
+  const notificationIds = stale.map((banner) => bannerNotificationId(banner.messageId));
+  withdrawNotifications(notificationIds);
+  saveBanners(
+    accountId,
+    banners.filter((banner) => !staleKeys.has(banner.messageId)),
+  );
+  log.info(`Withdrew ${notificationIds.length} stale banner(s) for ${accountId}: feed`);
+  return notificationIds;
+}
+
+/**
+ * Removes banners a cache read marks read. Only an explicit `unread: false` counts,
+ * because a missing row proves nothing.
+ */
+export function reconcileDeliveredBannersWithCache(
+  accountId: string,
+  messages: readonly Pick<TrayMessageItem, 'id' | 'threadId' | 'unread'>[],
+): string[] {
+  const readIdentifiers: string[] = [];
+  for (const message of messages) {
+    if (message.unread !== false) continue;
+    if (message.id) readIdentifiers.push(message.id);
+    if (message.threadId) readIdentifiers.push(message.threadId);
+  }
+  if (readIdentifiers.length === 0) return [];
+  return withdrawDeliveredBannersForThread(accountId, readIdentifiers, 'cache read');
+}
+
+/** Removes every banner belonging to one account and forgets its record. */
+export function forgetDeliveredBanners(accountId: string): void {
+  const banners = loadBanners(accountId);
+  if (banners.length > 0) {
+    const notificationIds = banners.map((banner) => bannerNotificationId(banner.messageId));
+    withdrawNotifications(notificationIds);
+    log.info(`Withdrew ${notificationIds.length} banner(s) for removed account ${accountId}`);
+  }
+  try {
+    fs.rmSync(statePath(accountId), { force: true });
+  } catch (err) {
+    log.warn(`Could not remove delivered banner state for ${accountId}:`, err);
+  }
+}
+
+/** Deletes delivered-banner files for accounts that are no longer configured. */
+export function sweepOrphanedDeliveredBanners(activeAccountIds: readonly string[]): void {
+  const keep = new Set(activeAccountIds);
+  let dir: string;
+  try {
+    dir = stateDir();
+  } catch {
+    return;
+  }
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return; // No delivered-banners directory yet: a fresh install.
+  }
+  for (const entry of entries) {
+    if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
+    const accountId = entry.name.slice(0, -'.json'.length);
+    if (keep.has(accountId)) continue;
+    try {
+      const banners = loadBanners(accountId);
+      if (banners.length > 0) {
+        withdrawNotifications(banners.map((banner) => bannerNotificationId(banner.messageId)));
+      }
+      fs.rmSync(path.join(dir, entry.name), { force: true });
+      log.info(`Pruned orphaned delivered banners for removed account: ${accountId}`);
+    } catch (err) {
+      log.warn(`Could not prune delivered banners ${entry.name}:`, err);
+    }
+  }
+}

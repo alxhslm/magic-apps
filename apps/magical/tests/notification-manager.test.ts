@@ -125,8 +125,7 @@ describe('formatSyncAge', () => {
 
 describe('dispatchAlert', () => {
   it('posts the alert under its key, grouped by account', () => {
-    dispatchAlert(alert({}), 'work' as AccountId);
-
+    expect(dispatchAlert(alert({}), 'work' as AccountId)).toBe(true);
     expect(postNotification).toHaveBeenCalledWith(
       expect.objectContaining({
         id: 'k',
@@ -153,8 +152,9 @@ describe('dispatchAlert', () => {
   it('drops the banner when the Focus silences every calendar', () => {
     vi.mocked(isCalendarSilencedByFocus).mockReturnValue(true);
 
-    dispatchAlert(alert({ calendarIds: ['work', 'personal'] }), 'work' as AccountId);
-
+    expect(dispatchAlert(alert({ calendarIds: ['work', 'personal'] }), 'work' as AccountId)).toBe(
+      false,
+    );
     expect(postNotification).not.toHaveBeenCalled();
   });
 
@@ -180,16 +180,18 @@ describe('dispatchAlert', () => {
 
 describe('dispatchInvite', () => {
   it('offers Yes, Maybe and No', () => {
-    dispatchInvite({
-      key: 'invite_1',
-      accountId: 'work' as AccountId,
-      calendarIds: ['work'],
-      eventId: 'evt',
-      summary: 'Review',
-      startTime: new Date('2026-09-15T09:00:00Z'),
-      isAllDay: false,
-      deepLink: 'magical://event?account=work&eid=evt',
-    });
+    expect(
+      dispatchInvite({
+        key: 'invite_1',
+        accountId: 'work' as AccountId,
+        calendarIds: ['work'],
+        eventId: 'evt',
+        summary: 'Review',
+        startTime: new Date('2026-09-15T09:00:00Z'),
+        isAllDay: false,
+        deepLink: 'magical://event?account=work&eid=evt',
+      }),
+    ).toBe(true);
 
     expect(postNotification).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -201,6 +203,23 @@ describe('dispatchInvite', () => {
         ],
       }),
     );
+  });
+
+  it('reports that the Focus suppressed the banner', () => {
+    vi.mocked(isCalendarSilencedByFocus).mockReturnValue(true);
+
+    expect(
+      dispatchInvite({
+        key: 'invite_2',
+        accountId: 'work' as AccountId,
+        calendarIds: ['work'],
+        eventId: 'evt',
+        summary: 'Review',
+        startTime: new Date('2026-09-15T09:00:00Z'),
+        isAllDay: false,
+        deepLink: 'magical://event?account=work&eid=evt',
+      }),
+    ).toBe(false);
   });
 });
 

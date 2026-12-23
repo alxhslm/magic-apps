@@ -67,6 +67,14 @@ export function postNotification(options: PostNotificationOptions): void {
   notification.show();
 }
 
+/** Removes one or more delivered banners by their notification ids. */
+export function withdrawNotifications(ids: string | readonly string[]): void {
+  const list = typeof ids === 'string' ? [ids] : [...ids];
+  if (list.length === 0) return;
+  Notification.remove(list);
+  for (const id of list) live.delete(id);
+}
+
 /** Takes back every banner this app has delivered. */
 export function clearAllNotifications(): void {
   Notification.removeAll();

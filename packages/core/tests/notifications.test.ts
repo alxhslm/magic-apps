@@ -1,12 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const { FakeNotification, instances, removeAll, isSupported } = vi.hoisted(() => {
+const { FakeNotification, instances, removeAll, remove, isSupported } = vi.hoisted(() => {
   const instances: FakeNotification[] = [];
   const removeAll = vi.fn();
+  const remove = vi.fn();
   const isSupported = vi.fn(() => true);
 
   class FakeNotification {
     static removeAll = removeAll;
+    static remove = remove;
     static isSupported = isSupported;
 
     public readonly options: Record<string, unknown>;
@@ -32,7 +34,7 @@ const { FakeNotification, instances, removeAll, isSupported } = vi.hoisted(() =>
     }
   }
 
-  return { FakeNotification, instances, removeAll, isSupported };
+  return { FakeNotification, instances, removeAll, remove, isSupported };
 });
 
 vi.mock('electron', async () => {
@@ -44,11 +46,13 @@ import {
   clearAllNotifications,
   postNotification,
   prepareNotifications,
+  withdrawNotifications,
 } from '../src/notifications.js';
 
 beforeEach(() => {
   instances.length = 0;
   removeAll.mockClear();
+  remove.mockClear();
   isSupported.mockClear();
 });
 
@@ -130,6 +134,26 @@ describe('postNotification', () => {
     instances[0].emit('action', { actionIndex: 4 });
 
     expect(onAction).not.toHaveBeenCalled();
+  });
+});
+
+describe('withdrawNotifications', () => {
+  it('removes one delivered banner by its id', () => {
+    withdrawNotifications('alert-1');
+
+    expect(remove).toHaveBeenCalledWith(['alert-1']);
+  });
+
+  it('removes several banners in one call', () => {
+    withdrawNotifications(['alert-1', 'alert-2']);
+
+    expect(remove).toHaveBeenCalledWith(['alert-1', 'alert-2']);
+  });
+
+  it('does nothing for an empty list', () => {
+    withdrawNotifications([]);
+
+    expect(remove).not.toHaveBeenCalled();
   });
 });
 

@@ -1,6 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import vm from 'node:vm';
-import { RESOLVER_THREAD_ID_PROBE, THREAD_ID_PRELUDE } from '../src/thread-url.js';
+import {
+  OPEN_THREAD_ID_PROBE,
+  RESOLVER_THREAD_ID_PROBE,
+  THREAD_ID_PRELUDE,
+} from '../src/thread-url.js';
 
 /**
  * The resolver's page-side walk, run against a fake card.
@@ -65,5 +69,81 @@ describe('RESOLVER_THREAD_ID_PROBE', () => {
   it('returns null for a card with nothing to read', () => {
     expect(runProbe(fakeCard({ attributes: [{ 'data-thread-id': 'p2' }] }))).toBeNull();
     expect(runProbe(fakeCard({}))).toBeNull();
+  });
+});
+
+/** A rendered thread: its heading plus the legacy ids its container carries. */
+function fakeThreadPage(options: {
+  heading?: Record<string, string>;
+  container?: Record<string, string>;
+  rows?: Array<{ attributes: Record<string, string>; hasHeading?: boolean }>;
+}) {
+  const documentElement = {
+    getAttribute: () => null,
+    parentElement: null,
+    querySelector: () => null,
+  };
+  const container = {
+    getAttribute: (name: string) => options.container?.[name] ?? null,
+    parentElement: documentElement,
+    querySelector: (selector: string) => (selector === 'h2' && options.heading ? heading : null),
+  };
+  const heading = {
+    getAttribute: (name: string) => options.heading?.[name] ?? null,
+    parentElement: options.container ? container : documentElement,
+    querySelector: () => null,
+  };
+  const rows = (options.rows ?? []).map((row) => ({
+    getAttribute: (name: string) => row.attributes[name] ?? null,
+    parentElement: documentElement,
+    querySelector: (selector: string) => (selector === 'h2' && row.hasHeading ? heading : null),
+  }));
+  const document = {
+    documentElement,
+    querySelector: (selector: string) =>
+      selector === 'h2[data-thread-perm-id]' && options.heading ? heading : null,
+    querySelectorAll: () => rows,
+  };
+  return { document };
+}
+
+function runOpenProbe(page: ReturnType<typeof fakeThreadPage>): string[] {
+  const context: Record<string, unknown> = { document: page.document };
+  vm.createContext(context);
+  return vm.runInContext(OPEN_THREAD_ID_PROBE, context) as string[];
+}
+
+describe('OPEN_THREAD_ID_PROBE', () => {
+  it('reads the heading permalink and the legacy ids on its ancestors', () => {
+    const page = fakeThreadPage({
+      heading: { 'data-thread-perm-id': 'thread-f:1873497444986126337' },
+      container: {
+        'data-legacy-thread-id': '1a00000000000001',
+        'data-legacy-message-id': '1a00000000000002',
+      },
+    });
+
+    expect(runOpenProbe(page)).toEqual([
+      'thread-f:1873497444986126337',
+      '1a00000000000001',
+      '1a00000000000002',
+    ]);
+  });
+
+  it('falls back to a legacy container that holds the heading', () => {
+    const page = fakeThreadPage({
+      container: { 'data-legacy-thread-id': '1a00000000000001' },
+      rows: [{ attributes: { 'data-legacy-thread-id': '1a00000000000001' }, hasHeading: true }],
+    });
+
+    expect(runOpenProbe(page)).toEqual(['1a00000000000001']);
+  });
+
+  it('ignores inbox rows, which carry legacy ids but no thread heading', () => {
+    const page = fakeThreadPage({
+      rows: [{ attributes: { 'data-legacy-thread-id': '1a00000000000001' } }],
+    });
+
+    expect(runOpenProbe(page)).toEqual([]);
   });
 });

@@ -17,11 +17,21 @@ import type { TriageAction } from '../src/thread-actions/types.js';
 import * as syncDriverModule from '../src/thread-actions/sync-driver.js';
 
 const { logInfo, logWarn } = vi.hoisted(() => ({ logInfo: vi.fn(), logWarn: vi.fn() }));
+const deliveredBanners = vi.hoisted(() => ({
+  withdrawDeliveredBannersForThread: vi.fn(() => []),
+  reconcileDeliveredBannersWithCache: vi.fn(() => []),
+  reconcileDeliveredBannersWithFeed: vi.fn(() => []),
+  forgetDeliveredBanners: vi.fn(),
+  sweepOrphanedDeliveredBanners: vi.fn(),
+  trackDeliveredBanners: vi.fn(),
+}));
 
 vi.mock('@magic-apps/core/logger', async () => {
   const { makeLoggerStub } = await import('./native-stubs.js');
   return makeLoggerStub({ logger: { info: logInfo, warn: logWarn } });
 });
+
+vi.mock('../src/delivered-banners.js', () => deliveredBanners);
 
 describe('UnreadLedger State Machine', () => {
   let ledger: UnreadLedger;
@@ -1427,6 +1437,17 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
 
     // HybridFeedSource must manage its own change event when getRecentMessages moves count
     expect(changes.at(-1)?.unread.total).toBe(0);
+    // The row that stopped being unread is reported so its delivered banner can go.
+    expect(changes.at(-1)?.delta.removedMessageIds).toContain('m1');
+    expect(deliveredBanners.withdrawDeliveredBannersForThread).toHaveBeenCalledWith(
+      'acc-cache-emit',
+      ['m1'],
+      'cache reconcile',
+    );
+    expect(deliveredBanners.reconcileDeliveredBannersWithCache).toHaveBeenCalledWith(
+      'acc-cache-emit',
+      expect.any(Array),
+    );
 
     source.destroy();
   });
@@ -3377,5 +3398,195 @@ describe('every category tab', () => {
         ledger.getLatestVerificationCode('acc-1' as AccountId, 15 * 60 * 1000, now),
       ).toBeNull();
     });
+  });
+});
+
+describe('Delivered banner withdrawal from mailbox changes', () => {
+  const atomMessage = (id: string, threadId: string): AtomMessage => ({
+    id,
+    threadId,
+    from: 'Sender <sender@example.com>',
+    subject: `Subject ${id}`,
+    snippet: 'Snippet',
+    link: '',
+    issued: new Date(1000).toISOString(),
+    modified: new Date(1000).toISOString(),
+    category: 'primary',
+  });
+
+  const cacheRow = (id: string, threadId: string, unread: boolean): TrayMessageItem => ({
+    id,
+    threadId,
+    from: 'Sender <sender@example.com>',
+    subject: `Subject ${id}`,
+    snippet: 'Snippet',
+    category: 'primary',
+    unread,
+    modified: new Date(1000),
+  });
+
+  function makeSource(
+    accountId: AccountId,
+    perform: (
+      view: WebContentsView | undefined,
+      accountId: string,
+      threadId: string,
+      action: TriageAction,
+    ) => Promise<boolean> = async () => true,
+  ) {
+    let pollCallback: AtomPollCallback = () => {};
+    let entries: AtomMessage[] = [];
+    let fullCount = 0;
+    let cacheMessages: TrayMessageItem[] = [];
+    const mockView = {
+      webContents: {
+        isDestroyed: () => false,
+        isLoading: () => false,
+        executeJavaScript: vi.fn(async () => ({
+          messages: cacheMessages,
+          categoryCounts: {},
+          stats: { scanned: cacheMessages.length, inbox: cacheMessages.length },
+        })),
+      },
+    } as unknown as WebContentsView;
+    const mockPoller = {
+      pollNow: vi.fn(async () => {
+        pollCallback({
+          accountId,
+          newMessages: entries,
+          newArrivalCount: fullCount,
+          rawFullCount: fullCount,
+          arrivalsIncomplete: fullCount > 20,
+          status: 'ok',
+        });
+      }),
+      stop: vi.fn(),
+      destroy: vi.fn(),
+      updateNotificationSettings: vi.fn(),
+      setFocusAndMissingCategories: vi.fn(),
+      requestImmediatePoll: vi.fn(),
+      getLatestEntries: vi.fn(() => entries),
+      getLastFullCount: vi.fn(() => fullCount),
+    };
+    const source = new HybridFeedSource(accountId, {
+      partition: `persist:${accountId}`,
+      getView: () => mockView,
+      threadActionDriver: { perform },
+      pollerFactory: (_accId, _part, cb) => {
+        pollCallback = cb;
+        return mockPoller as unknown as AtomFeedPoller;
+      },
+    });
+    return {
+      source,
+      poll: (
+        nextEntries: AtomMessage[],
+        nextFullCount: number,
+        arrivalsIncomplete = nextFullCount > 20,
+      ) => {
+        entries = nextEntries;
+        fullCount = nextFullCount;
+        pollCallback({
+          accountId,
+          newMessages: entries,
+          newArrivalCount: fullCount,
+          rawFullCount: fullCount,
+          arrivalsIncomplete,
+          status: 'ok',
+        });
+      },
+      setCache: (messages: TrayMessageItem[]) => {
+        cacheMessages = messages;
+      },
+    };
+  }
+
+  beforeEach(() => {
+    for (const spy of Object.values(deliveredBanners)) spy.mockClear();
+  });
+
+  it('reports a cache row that moved unread to read as removed', () => {
+    const ledger = new UnreadLedger();
+    ledger.reconcileWithAtom([atomMessage('m1', 't1')], 1, 20000);
+    ledger.reconcileWithCache([cacheRow('m1', 't1', true)], 30000, 30000);
+
+    const result = ledger.reconcileWithCache([cacheRow('m1', 't1', false)], 40000, 40000);
+
+    expect(result.removed).toEqual(['m1']);
+    expect(ledger.getBreakdown().total).toBe(0);
+  });
+
+  it('withdraws banners for ids an Atom reconcile dropped', () => {
+    const h = makeSource('acc-atom-drop' as AccountId);
+    h.poll([atomMessage('m1', 't1')], 1);
+    expect(deliveredBanners.withdrawDeliveredBannersForThread).not.toHaveBeenCalled();
+
+    h.poll([], 0);
+
+    expect(deliveredBanners.withdrawDeliveredBannersForThread).toHaveBeenCalledWith(
+      'acc-atom-drop',
+      ['m1'],
+      'feed reconcile',
+    );
+    expect(deliveredBanners.reconcileDeliveredBannersWithFeed).toHaveBeenCalledWith(
+      'acc-atom-drop',
+      [],
+      true,
+    );
+    h.source.destroy();
+  });
+
+  it('does not call a truncated feed complete when reconciling stale banners', () => {
+    const h = makeSource('acc-atom-truncated' as AccountId);
+    h.poll([], 25, true);
+
+    expect(deliveredBanners.reconcileDeliveredBannersWithFeed).toHaveBeenCalledWith(
+      'acc-atom-truncated',
+      [],
+      false,
+    );
+    h.source.destroy();
+  });
+
+  it('withdraws on cache reconciliation from a mailbox change hint', async () => {
+    const h = makeSource('acc-cache-hint' as AccountId);
+    h.poll([atomMessage('m1', 't1')], 1);
+    h.setCache([cacheRow('m1', 't1', false)]);
+
+    await h.source.handleMailboxChangeHint();
+
+    expect(deliveredBanners.withdrawDeliveredBannersForThread).toHaveBeenCalledWith(
+      'acc-cache-hint',
+      ['m1'],
+      'cache reconcile',
+    );
+    expect(deliveredBanners.reconcileDeliveredBannersWithCache).toHaveBeenCalledWith(
+      'acc-cache-hint',
+      [expect.objectContaining({ id: 'm1', unread: false })],
+    );
+    h.source.destroy();
+  });
+
+  it('withdraws the thread’s banners only after a triage succeeds', async () => {
+    const ok = makeSource('acc-triage-ok' as AccountId, async () => true);
+    await ok.source.triageThread('th-1', 'archive');
+    expect(deliveredBanners.withdrawDeliveredBannersForThread).toHaveBeenCalledWith(
+      'acc-triage-ok',
+      ['th-1'],
+      'triage archive',
+    );
+    ok.source.destroy();
+
+    for (const spy of Object.values(deliveredBanners)) spy.mockClear();
+    const failed = makeSource('acc-triage-fail' as AccountId, async () => false);
+    await failed.source.triageThread('th-fail', 'trash');
+    expect(deliveredBanners.withdrawDeliveredBannersForThread).not.toHaveBeenCalled();
+    failed.source.destroy();
+
+    for (const spy of Object.values(deliveredBanners)) spy.mockClear();
+    const unread = makeSource('acc-triage-unread' as AccountId, async () => true);
+    await unread.source.triageThread('th-unread', 'markUnread');
+    expect(deliveredBanners.withdrawDeliveredBannersForThread).not.toHaveBeenCalled();
+    unread.source.destroy();
   });
 });

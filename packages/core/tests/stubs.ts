@@ -596,7 +596,7 @@ export function makeElectronStub(overrides: ElectronStubOverrides = {}): Electro
         this.on = vi.fn();
         this.once = vi.fn();
       },
-      { isSupported: vi.fn(() => true) },
+      { isSupported: vi.fn(() => true), remove: vi.fn() },
     ),
     ...moduleOverrides,
   };

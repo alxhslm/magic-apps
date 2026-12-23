@@ -78,6 +78,10 @@ one, its `conferenceUrl`.
 - `open`, and anything unrecognised, calls `openDeepLink` with the event's `deepLink`, which is a
   reveal.
 
+When `snooze` or `open` is pressed, the banner is removed and the action runs. When `join` is
+pressed, the banner stays. An invitation's banner is removed only when its answer succeeds. See
+[`notifications.md`'s Withdrawing a banner](notifications.md#withdrawing-a-banner) for the full list.
+
 The categories and the actions on them are in [`notifications.md`](notifications.md).
 
 ### `magical://` links
