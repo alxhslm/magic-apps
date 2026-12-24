@@ -5,6 +5,7 @@ an app page records what is true only of that app and links here for the concept
 
 | Document                                                     | Covers                                                                                    |
 | :----------------------------------------------------------- | :---------------------------------------------------------------------------------------- |
+| [`principles.md`](principles.md)                             | The principles which inform the app architecture                                          |
 | [`process-model-and-ipc.md`](process-model-and-ipc.md)       | The processes both apps run and the channels between them                                 |
 | [`window-lifecycle.md`](window-lifecycle.md)                 | The main window, the account renderers it hosts and the window-action policy              |
 | [`polling.md`](polling.md)                                   | The poll cadence both apps share: timer, power source, backoff, suspension, hint debounce |
