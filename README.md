@@ -58,8 +58,8 @@ Both apps are held to the same rules, from how they sign in to what they refuse 
   system of ours, no telemetry and no relay in the middle.
 - **Your own Google sign-in.** Each account is a real Google session in its own partition, not a token
   we hold: no scope is requested and there is nothing to revoke.
-- **Every account isolated.** Every account stays sandboxed with its own session and accent colour,
-  so switching accounts is instant and there is no signing in and out.
+- **Every account isolated.** Every account stays sandboxed with its own session and accent colour.
+  Switch instantly without browser tabs or signing in and out.
 - **The real Gmail and Calendar.** Google's own page is the client, so new features arrive the day
   Google ships them, and nothing of ours is added to it beyond dark mode and hiding clutter.
 - **Native wherever Google doesn't draw.** Every surface the app owns is AppKit or SwiftUI, so controls
