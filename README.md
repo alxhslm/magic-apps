@@ -50,26 +50,16 @@ Download the signed and notarised `.dmg` disk images:
 - **Magimail**: [Download Magimail.dmg](https://updates.macmagic.app/magimail/Magimail.dmg) or view [GitHub Releases](https://github.com/alxhslm/magic-apps/releases)
 - **Magical**: [Download Magical.dmg](https://updates.macmagic.app/magical/Magical.dmg) or view [GitHub Releases](https://github.com/alxhslm/magic-apps/releases)
 
-## 🧩 Built on the same principles
+## 🧩 One architecture, built for the Mac
 
-Both apps are held to the same rules, from how they sign in to what they refuse to add.
+Both apps share the same foundations.
 
-- **No servers.** Your mail and calendar move between your Mac and Google, and nowhere else. No account
-  system of ours, no telemetry and no relay in the middle.
-- **Your own Google sign-in.** Each account is a real Google session in its own partition, not a token
-  we hold: no scope is requested and there is nothing to revoke.
-- **Every account isolated.** Every account stays sandboxed with its own session and accent colour.
-  Switch instantly without browser tabs or signing in and out.
-- **The real Gmail and Calendar.** Google's own page is the client, so new features arrive the day
-  Google ships them, and nothing of ours is added to it beyond dark mode and hiding clutter.
-- **Native wherever Google doesn't draw.** Every surface the app owns is AppKit or SwiftUI, so controls
-  track each macOS release instead of ageing with a mockup of the last one.
-- **Part of the system.** Menu bar popovers, actionable notifications, widgets, Focus filters and the
-  Share Sheet, plus deep links to other apps and default handler for mail and calendar links.
-- **Encrypted, with anonymous logs.** Local data is sealed under a key in your login keychain, and the
-  few files the extensions read hold only what a widget needs. Logs carry counts, never mail.
-- **Mail and calendar, nothing else.** Magimail is a mail client and Magical is a calendar client. No
-  contacts, no third-party services, no second product bolted onto the first.
+- **Isolated account sessions.** Every account runs in its own sandboxed session with its own accent
+  colour, so switching accounts is instant and there is no signing in and out.
+- **Native system integration.** Translucent sidebars blend with your desktop, and the menu bar
+  popover, desktop widgets, Focus filters and customisable toolbars are real AppKit controls.
+- **Direct and private.** Data, sync and notifications move straight between your Mac and Google
+  with no intermediate servers. Both apps are open source, so you can read the code that does it.
 
 ## 🐛 Bugs and feature requests
 
