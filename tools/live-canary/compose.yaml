@@ -1,0 +1,35 @@
+---
+# The browser the live canary drives over CDP: a persistent Chromium holding one burner
+# account's signed-in session. `docs/developer-guidelines/live-canary.md` is the procedure.
+#
+# Chromium 156 only listens for remote debugging on loopback, so the published CDP port
+# reaches a relay inside the container, not Chromium itself. The relay is started from
+# /custom-cont-init.d before the desktop session launches Chromium. The image tag is pinned
+# to that Chromium build; check the relay still matches when updating it.
+name: live-canary
+
+services:
+  chromium:
+    image: lscr.io/linuxserver/chromium:version-3444baf2
+    environment:
+      - PUID=${PUID:-1000}
+      - PGID=${PGID:-1000}
+      - TZ=Etc/UTC
+      - 'CHROME_CLI=--remote-debugging-port=9222 https://calendar.google.com/'
+    volumes:
+      # The signed-in profile. Treat this volume as a secret: it holds the burner account's
+      # session cookies.
+      - chromium-config:/config
+      - ./cdp-relay-init.sh:/custom-cont-init.d/10-cdp-relay:ro
+      - ./cdp-relay.py:/usr/local/bin/cdp-relay.py:ro
+    ports:
+      # Host loopback only: CDP answers on 127.0.0.1:9222 and the relay listens on 9223.
+      - '127.0.0.1:9222:9223'
+      # The Selkies web VNC UI, for signing the burner account in. It gives whoever reaches
+      # it a root terminal, so it is loopback too; reach it through an SSH tunnel.
+      - '127.0.0.1:3001:3001'
+    shm_size: '1gb'
+    restart: unless-stopped
+
+volumes:
+  chromium-config:
