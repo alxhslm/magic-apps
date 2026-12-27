@@ -12,6 +12,11 @@ The fetch and the checks live in `tools/wire-canary-core.mjs`, so another driver
 checks without the app: give it a CDP endpoint of its own, or a `fetch` that reaches the endpoint
 with a signed-in account's cookies.
 
+On a headless Linux box the checks run without the app at all: `node tools/live-canary/harness.mjs`
+drives a persistent Chromium container holding a burner account's session. Start the container, sign
+in once over its web VNC and re-authenticate there when the run reports `auth-expired` as described
+in [`live-canary.md`](../../../docs/developer-guidelines/live-canary.md).
+
 Static unit test fixtures verify decoder logic against saved snapshots, but only a live run against
 current feeds confirms that the application's decoder remains completely up to date.
 
