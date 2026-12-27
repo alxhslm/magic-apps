@@ -16,7 +16,9 @@ menu bar, toolbar switcher, popover and widgets all read the source.
 
 ### Feed
 
-The feed is Gmail's unread endpoint, fetched with `ses.fetch` on the account's partition. It carries
+The feed is Gmail's unread endpoint, fetched with `ses.fetch` on the account's partition. The poller
+takes a fetch of its own in place of the partition's session, which is how a driver outside the app
+reads the same feed through the same parser and classification. It carries
 `<fullcount>`, the whole unread total, and `<entry>` blocks, the newest unread threads. The feed
 lists only unread mail, so an id leaving it was read, archived or deleted; the feed cannot say
 which.
