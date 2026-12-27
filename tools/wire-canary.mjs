@@ -64,9 +64,17 @@ try {
 }
 
 runWireCanary({
-  transport: createCdpTransport({ port, targetMatch }),
+  transport: createCdpTransport({
+    port,
+    targetMatch,
+    unreachableHelp: [
+      '  Launch Magical in demo mode with debug port:',
+      '    nohup /Applications/Magical.app/Contents/MacOS/Magical --demo --debug-port=9223 >/tmp/magical-demo.log 2>&1 &',
+    ],
+  }),
   decoder,
   rangeDays,
+  authHelp: '  Log into your test account in the Magical demo window first.',
   log: (...args) => console.log(...args),
   logError: (...args) => console.error(...args),
 })

@@ -256,6 +256,12 @@ export async function sendCdp(ws, method, params = {}) {
  * `endpoint` is any CDP base URL — an Electron app on the same machine, or a browser reached over
  * a forwarded port — and defaults to `http://127.0.0.1:<port>`. `targetMatch` narrows the page to
  * the one whose title names the account when more than one is awake.
+ *
+ * `rewriteWebSocketUrl` maps the page's `webSocketDebuggerUrl` before the socket opens. A browser
+ * reports that URL in the host terms of the request it answered, which across a published port or
+ * a container is not necessarily where the driver reached it, so the driver that knows where it
+ * reached the browser can re-point it. `unreachableHelp` is the lines printed under the failure to
+ * connect; the driver supplies its own because only it knows what it was pointed at.
  */
 export function createCdpTransport({
   port = DEFAULT_CDP_PORT,
@@ -263,6 +269,8 @@ export function createCdpTransport({
   targetMatch = '',
   calendarIds,
   accountIndex,
+  rewriteWebSocketUrl = (url) => url,
+  unreachableHelp = [],
 } = {}) {
   const base = endpoint || `http://127.0.0.1:${port}`;
   const host = new URL(base).host;
@@ -279,10 +287,7 @@ export function createCdpTransport({
       targets = await res.json();
     } catch {
       logError(`✗ Cannot connect to CDP on ${host}`);
-      logError('  Launch Magical in demo mode with debug port:');
-      logError(
-        '    nohup /Applications/Magical.app/Contents/MacOS/Magical --demo --debug-port=9223 >/tmp/magical-demo.log 2>&1 &',
-      );
+      for (const line of unreachableHelp) logError(line);
       return { ok: false, status: 0, transportError: 'cdp-unreachable' };
     }
 
@@ -300,7 +305,7 @@ export function createCdpTransport({
 
     log(`✓ Attached to page target: "${candidate.title}"`);
 
-    const ws = new globalThis.WebSocket(candidate.webSocketDebuggerUrl);
+    const ws = new globalThis.WebSocket(rewriteWebSocketUrl(candidate.webSocketDebuggerUrl));
     await new Promise((resolve, reject) => {
       ws.onopen = resolve;
       ws.onerror = reject;
@@ -532,7 +537,9 @@ function reportResults(checks, log) {
  * wire-format verdict.
  *
  * `decoder` is the module `loadCalendarDecoder` returns; `transport` is one of the two above, or
- * any function of the same shape.
+ * any function of the same shape. `authHelp` is the line printed under an `auth-expired` verdict,
+ * which the driver words for wherever its account is signed in; a driver that prints its own
+ * summary of the outcome leaves it out.
  */
 export async function runWireCanary({
   transport,
@@ -540,6 +547,7 @@ export async function runWireCanary({
   rangeDays = DEFAULT_RANGE_DAYS,
   log = noop,
   logError = noop,
+  authHelp = '',
 }) {
   const {
     IDX,
@@ -560,7 +568,7 @@ export async function runWireCanary({
     (fetchResult.text && fetchResult.text.includes('ServiceLogin'))
   ) {
     logError('\n✗ [AUTH EXPIRED] Session expired or unauthenticated (HTTP 401).');
-    logError('  Log into your test account in the Magical demo window first.');
+    if (authHelp) logError(authHelp);
     return { exitCode: 2, checks: [], reason: 'auth-expired' };
   }
 
@@ -607,7 +615,7 @@ export async function runWireCanary({
   // Check for Google unauthenticated error envelope: [["er", null, "401"]]
   if (isUnauthenticatedResponse(parsed)) {
     logError('\n✗ [AUTH EXPIRED] Google returned unauthenticated error envelope ("er").');
-    logError('  Please log into your test account in the Magical demo window.');
+    if (authHelp) logError(authHelp);
     return { exitCode: 2, checks, reason: 'auth-expired' };
   }
 

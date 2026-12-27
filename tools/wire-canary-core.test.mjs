@@ -251,6 +251,34 @@ describe('a CDP transport', () => {
     expect(output.lines.join('\n')).toContain('Cannot connect to CDP on 127.0.0.1:9333');
   });
 
+  it('prints the help its driver supplied when the endpoint does not answer', async () => {
+    vi.stubGlobal('fetch', async () => {
+      throw new Error('ECONNREFUSED');
+    });
+    const output = collector();
+
+    await createCdpTransport({
+      port: '9333',
+      unreachableHelp: ['  Start the canary container:'],
+    })({ ...output });
+
+    expect(output.lines).toContain('  Start the canary container:');
+    expect(output.lines.join('\n')).not.toContain('Magical');
+  });
+
+  it('opens the socket on the URL its driver maps the reported one to', async () => {
+    vi.stubGlobal('fetch', async () => ({ json: async () => [calendarTarget] }));
+    vi.stubGlobal('WebSocket', FakeSocket);
+    const output = collector();
+
+    const result = await createCdpTransport({
+      rewriteWebSocketUrl: (url) => url.replace('127.0.0.1:9223', '127.0.0.1:9999'),
+    })({ ...output });
+
+    expect(result.ok).toBe(true);
+    expect(FakeSocket.last.url).toBe('ws://127.0.0.1:9999/devtools/page/1');
+  });
+
   it('reaches any CDP endpoint it is given, not only a local port', async () => {
     const requested = [];
     vi.stubGlobal('fetch', async (url) => {
@@ -352,6 +380,16 @@ describe('evaluating an answer', () => {
     expect(result.exitCode).toBe(2);
     expect(result.reason).toBe('auth-expired');
     expect(result.output).toContain('[AUTH EXPIRED]');
+  });
+
+  it('prints the sign-in help its driver supplied under an expired session', async () => {
+    const result = await runOn(
+      { ok: true, status: 200, text: wire([['er', null, '401']]) },
+      { authHelp: "  Sign in again over the container's web VNC." },
+    );
+
+    expect(result.reason).toBe('auth-expired');
+    expect(result.output).toContain("Sign in again over the container's web VNC.");
   });
 
   it('reads a sign-in page served with 200 as an expired session', async () => {
