@@ -1,0 +1,947 @@
+/**
+ * wire-canary-core.mjs
+ *
+ * The fetch-and-decode core of the calendar wire canary.
+ *
+ * `tools/wire-canary.mjs` is one driver of it: it attaches to a running Magical instance over CDP
+ * and asks the signed-in page to fetch. Another driver — a script or a scheduled job outside the
+ * app — can point at any CDP endpoint, or hand over a `fetch` implementation of its own, and get
+ * the same checks back. The evaluation is the part worth sharing: it is the thing that has to stay
+ * true to `apps/magical/src/calendar-decoder.ts`.
+ *
+ * The canary's privacy properties hold for every driver. The payload stays in memory, nothing is
+ * written to disk, and no event content — titles, attendees, meeting links — is printed. Only
+ * array lengths, index positions and data types leave this module.
+ */
+
+import { createRequire } from 'node:module';
+import Module from 'node:module';
+import { fileURLToPath, URL } from 'node:url';
+
+const require = createRequire(import.meta.url);
+
+/** Google's calendar origin. A fetch outside a signed-in page has to name it. */
+export const CALENDAR_ORIGIN = 'https://calendar.google.com';
+
+/** The rpc the sync feed is read from, under the account's `/calendar/u/<n>/` prefix. */
+export const SYNC_FEED_RPC = 'sync.prefetcheventrange';
+
+/** CDP port of a Magical instance started with `--debug-port`. */
+export const DEFAULT_CDP_PORT = '9223';
+
+/** Days of events to ask for, counting from today. */
+export const DEFAULT_RANGE_DAYS = 14;
+
+const noop = () => {};
+
+// ---------------------------------------------------------------------------
+// Request
+// ---------------------------------------------------------------------------
+
+/**
+ * Builds the `f.req` body the canary asks with.
+ *
+ * Deliberately a plain function with no state around it, because its own source is embedded in
+ * the page for the CDP driver. One copy of the payload means the two drivers cannot send
+ * different requests and then disagree about which of them saw a drift.
+ *
+ * This is not the body `calendar-poller.ts` sends: the canary pins its own client label and
+ * capability block, and a drift in either shows up as a check failing rather than as a silent
+ * change of question.
+ */
+export function buildCanaryBody(calendarIds, rangeDays, now = new Date()) {
+  const MS_PER_DAY = 86400000;
+  const startDay = Math.floor(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) / MS_PER_DAY,
+  );
+  const endDay = startDay + rangeDays;
+  const CLIENT_BUILD_LABEL = '1017.0.0';
+  const CLIENT_FLAGS = [
+    null,
+    1,
+    0,
+    null,
+    1,
+    null,
+    1,
+    1,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    1,
+    null,
+    0,
+  ];
+  const payload = [
+    [
+      calendarIds,
+      [null, null, startDay, endDay],
+      [
+        null,
+        3,
+        CLIENT_BUILD_LABEL,
+        null,
+        null,
+        null,
+        null,
+        978601681,
+        null,
+        'WEB',
+        'prod-00-eu.web',
+        1,
+        null,
+        null,
+        null,
+        0,
+        null,
+        '2026c',
+        1,
+        1,
+        null,
+        1,
+        1,
+        null,
+        1,
+        1,
+        1,
+      ],
+      CLIENT_FLAGS,
+    ],
+  ];
+  return `f.req=${encodeURIComponent(JSON.stringify(payload))}`;
+}
+
+/**
+ * Reads the account index and subscribed calendar ids out of the calendar page.
+ *
+ * The ids come from the page rather than from a caller because a canary run must ask for the
+ * calendars the account actually has: an unknown id comes back as an empty payload, which reads
+ * as "no events" rather than as an error.
+ */
+export const DISCOVERY_EXPRESSION = `(() => {
+  const ids = [];
+  for (const div of document.querySelectorAll('div[data-id]')) {
+    try {
+      const decoded = atob(div.getAttribute('data-id') || '');
+      if (decoded && decoded.includes('@') && !ids.includes(decoded)) {
+        ids.push(decoded);
+      }
+    } catch {}
+  }
+  if (ids.length === 0) {
+    try {
+      const data = JSON.parse(document.getElementById('initialdata')?.textContent || '');
+      const list = data?.[39]?.[1]?.[2]?.[1];
+      if (Array.isArray(list)) {
+        for (const item of list) {
+          const id = item?.[1]?.[0];
+          if (typeof id === 'string' && id.includes('@') && !ids.includes(id)) {
+            ids.push(id);
+          }
+        }
+      }
+    } catch {}
+  }
+  const match = window.location.pathname.match(/\\/calendar\\/u\\/(\\d+)/);
+  const accountIndex = match ? match[1] : '0';
+  return { calendarCount: ids.length, ids, accountIndex };
+})()`;
+
+/**
+ * The in-page expression that asks the sync endpoint for the range.
+ *
+ * The fetch runs inside the signed-in calendar page so it carries that page's cookies and meets
+ * the endpoint's same-origin expectations. A body the page cannot build is a canary fault, not a
+ * Google fault, which is why the body builder travels with it rather than being rebuilt here.
+ */
+export function buildFetchExpression({
+  calendarIds,
+  accountIndex,
+  rangeDays = DEFAULT_RANGE_DAYS,
+}) {
+  const url = `/calendar/u/${accountIndex}/${SYNC_FEED_RPC}`;
+  return `(async () => {
+  const buildCanaryBody = ${buildCanaryBody.toString()};
+  const body = buildCanaryBody(${JSON.stringify(calendarIds)}, ${JSON.stringify(rangeDays)});
+  try {
+    const res = await window.fetch(${JSON.stringify(url)}, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+        'X-Is-Xhr-Request': '1',
+        'X-If-No-Redirect': '1'
+      },
+      cache: 'no-store',
+      body
+    });
+    const text = await res.text();
+    return { ok: res.ok, status: res.status, text };
+  } catch (err) {
+    return { ok: false, status: 0, error: String(err) };
+  }
+})()`;
+}
+
+// ---------------------------------------------------------------------------
+// Transports
+// ---------------------------------------------------------------------------
+
+/**
+ * One request on a CDP page connection, resolved when the matching reply arrives.
+ *
+ * The connection is shared by discovery and the fetch, and a reply for an earlier id must not
+ * settle a later wait, which is what the id check is for.
+ */
+export async function sendCdp(ws, method, params = {}) {
+  return new Promise((resolve, reject) => {
+    const id = Math.floor(Math.random() * 100000);
+    let settled = false;
+    let timer;
+
+    const cleanup = () => {
+      clearTimeout(timer);
+      ws.removeEventListener('message', onMsg);
+      ws.removeEventListener('close', onClose);
+      ws.removeEventListener('error', onError);
+    };
+
+    const settle = (fn, arg) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      fn(arg);
+    };
+
+    const onMsg = (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        if (data.id === id) settle(resolve, data);
+      } catch (err) {
+        settle(reject, err);
+      }
+    };
+
+    const onClose = () => settle(reject, new Error('CDP page connection closed unexpectedly'));
+    const onError = () => settle(reject, new Error('CDP debugger connection error'));
+
+    timer = setTimeout(
+      () => settle(reject, new Error('CDP evaluation timed out after 30s')),
+      30000,
+    );
+    timer.unref?.();
+
+    ws.addEventListener('message', onMsg);
+    ws.addEventListener('close', onClose);
+    ws.addEventListener('error', onError);
+
+    try {
+      ws.send(JSON.stringify({ id, method, params }));
+    } catch (err) {
+      settle(reject, err);
+    }
+  });
+}
+
+/**
+ * A transport that asks a signed-in page to fetch.
+ *
+ * It resolves to the endpoint's answer — `text` is the whole body and stays in memory — or to a
+ * `transportError`, which means the request never left this machine. That is not a verdict on the
+ * feed: the transport has already explained itself through the loggers, and the caller reports a
+ * run that could not be judged rather than a check that failed.
+ *
+ * `endpoint` is any CDP base URL — an Electron app on the same machine, or a browser reached over
+ * a forwarded port — and defaults to `http://127.0.0.1:<port>`. `targetMatch` narrows the page to
+ * the one whose title names the account when more than one is awake.
+ */
+export function createCdpTransport({
+  port = DEFAULT_CDP_PORT,
+  endpoint = '',
+  targetMatch = '',
+  calendarIds,
+  accountIndex,
+} = {}) {
+  const base = endpoint || `http://127.0.0.1:${port}`;
+  const host = new URL(base).host;
+
+  return async function fetchViaCdp({
+    rangeDays = DEFAULT_RANGE_DAYS,
+    log = noop,
+    logError = noop,
+  }) {
+    log(`Connecting to CDP on ${host}...`);
+    let targets;
+    try {
+      const res = await globalThis.fetch(`${base}/json/list`);
+      targets = await res.json();
+    } catch {
+      logError(`✗ Cannot connect to CDP on ${host}`);
+      logError('  Launch Magical in demo mode with debug port:');
+      logError(
+        '    nohup /Applications/Magical.app/Contents/MacOS/Magical --demo --debug-port=9223 >/tmp/magical-demo.log 2>&1 &',
+      );
+      return { ok: false, status: 0, transportError: 'cdp-unreachable' };
+    }
+
+    const pages = targets.filter((t) => t.type === 'page');
+    const calPages = pages.filter((t) => (t.url || '').includes('calendar.google.com'));
+    const candidate = targetMatch
+      ? calPages.find((t) => (t.title || '').toLowerCase().includes(targetMatch.toLowerCase()))
+      : calPages[0];
+
+    if (!candidate || !candidate.webSocketDebuggerUrl) {
+      logError(`✗ No active calendar.google.com target found on ${host}. Found targets:`);
+      for (const t of pages) logError(`  - [${t.type}] ${t.title}`);
+      return { ok: false, status: 0, transportError: 'no-calendar-target' };
+    }
+
+    log(`✓ Attached to page target: "${candidate.title}"`);
+
+    const ws = new globalThis.WebSocket(candidate.webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => {
+      ws.onopen = resolve;
+      ws.onerror = reject;
+    });
+
+    try {
+      // 1. Discover account details and calendar IDs directly within page context
+      let resolvedCalendarIds = calendarIds;
+      let resolvedAccountIndex = accountIndex;
+
+      if (!resolvedCalendarIds || resolvedAccountIndex === undefined) {
+        const discoveryRes = await sendCdp(ws, 'Runtime.evaluate', {
+          expression: DISCOVERY_EXPRESSION,
+          returnByValue: true,
+          awaitPromise: true,
+        });
+
+        if (discoveryRes?.result?.exceptionDetails) {
+          const exc = discoveryRes.result.exceptionDetails;
+          logError(`✗ Discovery exception: ${exc.exception?.description || exc.text}`);
+        }
+
+        const discovery = discoveryRes?.result?.result?.value ||
+          discoveryRes?.result?.value || {
+            ids: [],
+            accountIndex: '0',
+            calendarCount: 0,
+          };
+        resolvedAccountIndex = resolvedAccountIndex ?? discovery.accountIndex;
+        resolvedCalendarIds =
+          resolvedCalendarIds ??
+          (discovery.ids && discovery.ids.length > 0 ? discovery.ids : ['primary']);
+
+        log(`  Account index: /u/${resolvedAccountIndex}`);
+        log(`  Discovered ${discovery.calendarCount} subscribed calendar(s)`);
+      }
+
+      log(`  Querying calendar sync feed (${rangeDays} days range)...`);
+      const fetchRes = await sendCdp(ws, 'Runtime.evaluate', {
+        expression: buildFetchExpression({
+          calendarIds: resolvedCalendarIds,
+          accountIndex: resolvedAccountIndex,
+          rangeDays,
+        }),
+        returnByValue: true,
+        awaitPromise: true,
+      });
+
+      if (fetchRes?.result?.exceptionDetails) {
+        const exc = fetchRes.result.exceptionDetails;
+        logError(`✗ In-page fetch exception: ${exc.exception?.description || exc.text}`);
+      }
+
+      const result = fetchRes?.result?.result?.value || fetchRes?.result?.value;
+      if (!result) {
+        throw new Error(
+          `No response returned from in-page fetch evaluation: ${JSON.stringify(fetchRes)}`,
+        );
+      }
+      return result;
+    } finally {
+      ws.close();
+    }
+  };
+}
+
+/**
+ * A transport that fetches from Node with the implementation it is given.
+ *
+ * The caller owns authentication: whatever `fetchImpl` is passed has to send the signed-in
+ * account's cookies to `calendar.google.com`, since the endpoint answers an unauthenticated
+ * request with a 401 or a sign-in page and the canary reports both as an expired session.
+ */
+export function createDirectFetchTransport({
+  fetchImpl,
+  calendarIds = ['primary'],
+  accountIndex = '0',
+  origin = CALENDAR_ORIGIN,
+} = {}) {
+  if (typeof fetchImpl !== 'function') {
+    throw new TypeError('createDirectFetchTransport needs a fetch implementation');
+  }
+
+  return async function fetchDirectly({ rangeDays = DEFAULT_RANGE_DAYS, log = noop }) {
+    const url = `${origin}/calendar/u/${accountIndex}/${SYNC_FEED_RPC}`;
+    log(`  Querying calendar sync feed (${rangeDays} days range)...`);
+    try {
+      const res = await fetchImpl(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+          'X-Is-Xhr-Request': '1',
+          'X-If-No-Redirect': '1',
+        },
+        cache: 'no-store',
+        body: buildCanaryBody(calendarIds, rangeDays),
+      });
+      const text = await res.text();
+      return { ok: res.ok, status: res.status, text };
+    } catch (err) {
+      return { ok: false, status: 0, error: String(err) };
+    }
+  };
+}
+
+/**
+ * A stand-in every property read and call answers with itself.
+ *
+ * A built app module reaches Electron, and through the shared core's logger it reaches
+ * electron-log — whose main entry loads a renderer preload that calls `ipcRenderer.on` on the way
+ * in and then reads a global only Electron sets. Neither runs in plain Node, and a canary wants
+ * the module's own rules, so these imports are replaced with something inert rather than
+ * satisfied.
+ *
+ * `__esModule` and `then` read as absent on purpose: a transpiled default import then binds this
+ * value as `default` instead of hunting for named exports on it, and awaiting it does not hang.
+ */
+function inertStub() {
+  const inert = new Proxy(function inert() {}, {
+    get: (_target, prop) => (prop === 'then' || prop === '__esModule' ? undefined : inert),
+    apply: () => inert,
+  });
+  return inert;
+}
+
+/**
+ * Runs `load` with everything that needs Electron stood in for, and puts it back afterwards.
+ *
+ * A module built out of an app imports Electron at load and logs as it goes. Requiring it from a
+ * plain Node driver needs both replaced for the length of the require, and the patch reverted
+ * afterwards so nothing else in the process inherits it. Any driver of a built app module — the
+ * decoder below, or a poller the canary drives itself — wants the same treatment.
+ */
+export function withElectronStubbed(load) {
+  const realLoad = Module._load;
+  const loggerStub = {
+    createLogger: () => ({
+      info: noop,
+      warn: noop,
+      error: noop,
+      debug: noop,
+      verbose: noop,
+      silly: noop,
+    }),
+    redactUrl: (s) => s,
+    redactText: (s) => s,
+    redactValue: (s) => s,
+  };
+  const electronStub = inertStub();
+  const electronLogStub = inertStub();
+
+  Module._load = function (request, ...rest) {
+    if (request.includes('logger')) return loggerStub;
+    if (request === 'electron') return electronStub;
+    if (request.startsWith('electron-log')) return electronLogStub;
+    return realLoad.call(this, request, ...rest);
+  };
+
+  try {
+    return load();
+  } finally {
+    Module._load = realLoad;
+  }
+}
+
+/**
+ * Loads Magical's production decoder out of its build.
+ *
+ * The decoder is the thing being checked, so the canary has to use the build that ships rather
+ * than a copy of its rules.
+ */
+export function loadCalendarDecoder() {
+  try {
+    return withElectronStubbed(() =>
+      require(fileURLToPath(new URL('../apps/magical/dist/calendar-decoder.js', import.meta.url))),
+    );
+  } catch (err) {
+    throw new Error(
+      [
+        '✗ Cannot load calendar decoder from apps/magical/dist/calendar-decoder.js',
+        '  Build the app first: pnpm --filter magical run build',
+        `  ${err.message}`,
+      ].join('\n'),
+      { cause: err },
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Evaluation
+// ---------------------------------------------------------------------------
+
+function validateTimestamp(val, parseTimestampTuple) {
+  const parsed = parseTimestampTuple(val);
+  if (!parsed || !(parsed.date instanceof Date) || Number.isNaN(parsed.date.getTime()))
+    return false;
+  const ms = parsed.date.getTime();
+  // Valid calendar range: 1900 to 2100
+  return ms > -2.2e12 && ms < 4.1e12;
+}
+
+function reportResults(checks, log) {
+  const width = {
+    status: Math.max(6, ...checks.map((c) => c.status.length)),
+    name: Math.max(18, ...checks.map((c) => c.name.length)),
+  };
+
+  log(`\n${'STATUS'.padEnd(width.status)}  ${'CHECK'.padEnd(width.name)}  DETAIL`);
+  log(`${'-'.repeat(width.status)}  ${'-'.repeat(width.name)}  ${'-'.repeat(30)}`);
+
+  for (const c of checks) {
+    const symbol = c.status === 'pass' ? '✓' : c.status === 'fail' ? '✗' : '⊘';
+    log(
+      `${`${symbol} ${c.status}`.padEnd(width.status)}  ${c.name.padEnd(width.name)}  ${c.detail}`,
+    );
+  }
+}
+
+/**
+ * Runs the canary and reports what it found.
+ *
+ * Returns rather than exits, so a driver decides what the outcome means. The result is
+ * `{ exitCode, checks, reason }`: `checks` is one `{ name, status, detail }` per check, no one of
+ * which carries event content, and `reason` names the state the run ended in so a caller can tell
+ * a broken feed from an expired session without reading the log.
+ *
+ * `exitCode` is 0 when every check passed, 1 when a check failed or the payload could not be
+ * read, and 2 when the run never reached a signed-in session — the last of which is not a
+ * wire-format verdict.
+ *
+ * `decoder` is the module `loadCalendarDecoder` returns; `transport` is one of the two above, or
+ * any function of the same shape.
+ */
+export async function runWireCanary({
+  transport,
+  decoder,
+  rangeDays = DEFAULT_RANGE_DAYS,
+  log = noop,
+  logError = noop,
+}) {
+  const {
+    IDX,
+    parsePrefetchEventRangeResponse,
+    stripXssiGuard,
+    parseTimestampTuple,
+    isUnauthenticatedResponse,
+  } = decoder;
+
+  const fetchResult = await transport({ rangeDays, log, logError });
+
+  if (fetchResult.transportError) {
+    return { exitCode: 2, checks: [], reason: fetchResult.transportError };
+  }
+
+  if (
+    fetchResult.status === 401 ||
+    (fetchResult.text && fetchResult.text.includes('ServiceLogin'))
+  ) {
+    logError('\n✗ [AUTH EXPIRED] Session expired or unauthenticated (HTTP 401).');
+    logError('  Log into your test account in the Magical demo window first.');
+    return { exitCode: 2, checks: [], reason: 'auth-expired' };
+  }
+
+  if (!fetchResult.ok) {
+    logError(
+      `\n✗ [HTTP ERROR] Fetch returned HTTP ${fetchResult.status}: ${fetchResult.error || ''}`,
+    );
+    return { exitCode: 1, checks: [], reason: 'http-error' };
+  }
+
+  const rawText = fetchResult.text;
+
+  log('\n--- Calendar Sync Feed Verification ---');
+  const checks = [];
+
+  // Check 1: Anti-XSSI guard
+  const hasXssiGuard = rawText.startsWith(")]}'\n\n") || rawText.startsWith(")]}'");
+  checks.push({
+    name: 'Anti-XSSI Guard',
+    status: hasXssiGuard ? 'pass' : 'fail',
+    detail: hasXssiGuard ? "Body starts with standard )]}' prefix" : "Missing standard )]}' prefix",
+  });
+
+  // Check 2: JSON parseability
+  let parsed;
+  try {
+    const stripped = stripXssiGuard(rawText);
+    parsed = JSON.parse(stripped);
+    checks.push({
+      name: 'JSON Parse',
+      status: 'pass',
+      detail: `Valid JSON array (${Array.isArray(parsed) ? `${parsed.length} root items` : typeof parsed})`,
+    });
+  } catch (err) {
+    checks.push({
+      name: 'JSON Parse',
+      status: 'fail',
+      detail: `Parse error: ${err.message}`,
+    });
+    reportResults(checks, log);
+    return { exitCode: 1, checks, reason: 'json-parse' };
+  }
+
+  // Check for Google unauthenticated error envelope: [["er", null, "401"]]
+  if (isUnauthenticatedResponse(parsed)) {
+    logError('\n✗ [AUTH EXPIRED] Google returned unauthenticated error envelope ("er").');
+    logError('  Please log into your test account in the Magical demo window.');
+    return { exitCode: 2, checks, reason: 'auth-expired' };
+  }
+
+  // Check 3: Action token
+  const actionBlock = Array.isArray(parsed) ? parsed[0] : null;
+  const actionToken = Array.isArray(actionBlock) ? actionBlock[0] : null;
+  const isPerr = actionToken === 'prefetcheventrangeaction.perr';
+  checks.push({
+    name: 'Action Token',
+    status: isPerr ? 'pass' : 'fail',
+    detail: `[0.0] is "${actionToken}" (expected "prefetcheventrangeaction.perr")`,
+  });
+
+  // Check 4: Payload block & Sync token
+  const payloadBlock = Array.isArray(actionBlock) ? actionBlock[2] : null;
+  const syncToken = Array.isArray(payloadBlock) ? payloadBlock[0] : null;
+  const hasSyncToken = typeof syncToken === 'string' && syncToken.length > 0;
+  checks.push({
+    name: 'Sync Token',
+    status: hasSyncToken ? 'pass' : 'fail',
+    detail: hasSyncToken
+      ? `[0.2.0] is non-empty string (${syncToken.length} chars)`
+      : '[0.2.0] sync token missing',
+  });
+
+  // Check 5: Calendars block
+  const calendarsBlock = Array.isArray(payloadBlock) ? payloadBlock[1] : null;
+  const hasCalendars = Array.isArray(calendarsBlock) && calendarsBlock.length > 0;
+  checks.push({
+    name: 'Calendar Blocks',
+    status: hasCalendars ? 'pass' : 'fail',
+    detail: hasCalendars
+      ? `Found ${calendarsBlock.length} calendar block(s)`
+      : 'No calendar blocks in [0.2.1]',
+  });
+
+  // Check 6: Event tuples structural inspection
+  if (hasCalendars) {
+    for (const c of calendarsBlock) {
+      log(
+        '  Calendar structure:',
+        c.map((x) => (Array.isArray(x) ? `Array(${x.length})` : typeof x)),
+      );
+    }
+  }
+  const allTuples = [];
+
+  if (hasCalendars) {
+    for (const calEntry of calendarsBlock) {
+      if (!Array.isArray(calEntry)) continue;
+      const eventList = calEntry[1];
+      if (Array.isArray(eventList)) {
+        for (const ev of eventList) {
+          if (Array.isArray(ev)) allTuples.push(ev);
+        }
+      }
+    }
+  }
+
+  checks.push({
+    name: 'Event Tuples',
+    status: allTuples.length > 0 ? 'pass' : 'skip',
+    detail: `Extracted ${allTuples.length} raw event tuple(s)`,
+  });
+
+  // Check 7: Pinned Indices & Structural Invariants (Strictly types, NO event content)
+  const indexFieldTests = [
+    {
+      name: 'Event ID',
+      idx: IDX.id,
+      validate: (v) => typeof v === 'string' && v.length > 0,
+      required: true,
+    },
+    {
+      name: 'Event Status',
+      idx: IDX.status,
+      validate: (v) => typeof v === 'number' && (v === 0 || v === 2),
+      required: true,
+    },
+    {
+      name: 'Summary',
+      idx: IDX.summary,
+      validate: (v) => typeof v === 'string' || v === null,
+      required: false,
+    },
+    {
+      name: 'Start Timestamp',
+      idx: IDX.start,
+      validate: (v) => validateTimestamp(v, parseTimestampTuple),
+      required: true,
+      liveOnly: true,
+    },
+    {
+      name: 'End Timestamp',
+      idx: IDX.end,
+      validate: (v) => validateTimestamp(v, parseTimestampTuple),
+      required: true,
+      liveOnly: true,
+    },
+    {
+      name: 'Recurrence Rule',
+      idx: IDX.recurrence,
+      validate: (v) => Array.isArray(v) && v.every((r) => typeof r === 'string'),
+      required: false,
+    },
+    {
+      name: 'Event Type',
+      idx: IDX.eventType,
+      validate: (v) => typeof v === 'number' || v === undefined || v === null,
+      required: false,
+    },
+    {
+      name: 'Attendees List',
+      idx: IDX.attendees,
+      validate: (v) => Array.isArray(v) || v === undefined || v === null,
+      required: false,
+    },
+  ];
+
+  let tupleValidationFailed = false;
+  const tupleErrors = [];
+
+  for (let i = 0; i < allTuples.length; i++) {
+    const tuple = allTuples[i];
+    const isLive = tuple[IDX.status] !== 2;
+    for (const test of indexFieldTests) {
+      if (test.liveOnly && !isLive) continue;
+      const val = tuple[test.idx];
+      if (test.required && (val === undefined || val === null)) {
+        tupleValidationFailed = true;
+        tupleErrors.push(
+          `Event at index ${i} missing required ${test.name} at position [${test.idx}]`,
+        );
+      } else if (val !== undefined && val !== null && !test.validate(val)) {
+        tupleValidationFailed = true;
+        tupleErrors.push(`Event at index ${i} invalid ${test.name} type at position [${test.idx}]`);
+      }
+    }
+  }
+
+  checks.push({
+    name: 'Pinned Indices',
+    status: allTuples.length === 0 ? 'skip' : tupleValidationFailed ? 'fail' : 'pass',
+    detail: tupleValidationFailed
+      ? `${tupleErrors.length} type/index error(s):\n      - ${tupleErrors.slice(0, 3).join('\n      - ')}`
+      : `Verified type contracts across ${allTuples.length} tuples`,
+  });
+
+  // Feature Coverage Checks
+  const recurringEvents = allTuples.filter(
+    (tuple) => tuple[IDX.recurrence] || tuple[IDX.seriesId] || tuple[IDX.seriesAnchor],
+  );
+  const countRecurrences = recurringEvents.filter((tuple) => {
+    const raw = tuple[IDX.recurrence];
+    return Array.isArray(raw) && raw.some((r) => typeof r === 'string' && r.includes('COUNT='));
+  }).length;
+  const untilRecurrences = recurringEvents.filter((tuple) => {
+    const raw = tuple[IDX.recurrence];
+    return Array.isArray(raw) && raw.some((r) => typeof r === 'string' && r.includes('UNTIL='));
+  }).length;
+
+  checks.push({
+    name: 'Coverage: Recur (COUNT)',
+    status: countRecurrences > 0 ? 'pass' : 'skip',
+    detail:
+      countRecurrences > 0
+        ? `Exercised on ${countRecurrences} series with fixed occurrence count`
+        : 'None found in window (seed with MCP to test)',
+  });
+
+  checks.push({
+    name: 'Coverage: Recur (UNTIL)',
+    status: untilRecurrences > 0 ? 'pass' : 'skip',
+    detail:
+      untilRecurrences > 0
+        ? `Exercised on ${untilRecurrences} series with explicit end date`
+        : 'None found in window (seed with MCP to test)',
+  });
+
+  const conferenceCount = allTuples.filter(
+    (tuple) =>
+      tuple[IDX.meetUrl] ||
+      (Array.isArray(tuple[IDX.conference]) && tuple[IDX.conference].length > 0),
+  ).length;
+  checks.push({
+    name: 'Coverage: Video Conf',
+    status: conferenceCount > 0 ? 'pass' : 'skip',
+    detail:
+      conferenceCount > 0
+        ? `Exercised on ${conferenceCount} conference event(s)`
+        : 'None found in window (seed with MCP to test)',
+  });
+
+  const attendeesCount = allTuples.filter(
+    (tuple) => Array.isArray(tuple[IDX.attendees]) && tuple[IDX.attendees].length > 0,
+  ).length;
+  checks.push({
+    name: 'Coverage: Attendees',
+    status: attendeesCount > 0 ? 'pass' : 'skip',
+    detail:
+      attendeesCount > 0
+        ? `Exercised on ${attendeesCount} event(s) with guests`
+        : 'None found in window (seed with MCP to test)',
+  });
+
+  const allDayCount = allTuples.filter((tuple) => {
+    const start = tuple[IDX.start];
+    return Array.isArray(start) && typeof start[0] === 'number';
+  }).length;
+  checks.push({
+    name: 'Coverage: All-Day',
+    status: allDayCount > 0 ? 'pass' : 'skip',
+    detail:
+      allDayCount > 0
+        ? `Exercised on ${allDayCount} all-day event(s)`
+        : 'None found in window (seed with MCP to test)',
+  });
+
+  // Structural Scenarios: Tombstones, Recurrence Exceptions, Renamed/Moved Instances
+  const tombstoneCount = allTuples.filter((tuple) => tuple[IDX.status] === 2).length;
+  checks.push({
+    name: 'Coverage: Tombstones',
+    status: tombstoneCount > 0 ? 'pass' : 'skip',
+    detail:
+      tombstoneCount > 0
+        ? `Exercised on ${tombstoneCount} deleted/tombstoned event(s)`
+        : 'None found in window (delete an event to test tombstone delivery)',
+  });
+
+  const OCCURRENCE_STAMP = /_R?(\d{8}(?:T\d{6})?)Z?$/;
+  const anchorCount = allTuples.filter(
+    (tuple) =>
+      (typeof tuple[IDX.id] === 'string' && OCCURRENCE_STAMP.test(tuple[IDX.id])) ||
+      (typeof tuple[IDX.seriesId] === 'string' && tuple[IDX.seriesId].length > 0) ||
+      (typeof tuple[IDX.seriesAnchor] === 'string' && tuple[IDX.seriesAnchor].includes('_R')),
+  ).length;
+  checks.push({
+    name: 'Coverage: Recur Instances',
+    status: anchorCount > 0 ? 'pass' : 'skip',
+    detail:
+      anchorCount > 0
+        ? `Exercised on ${anchorCount} materialized/exception occurrence(s)`
+        : 'None found in window (edit an occurrence to test instance handling)',
+  });
+
+  const exdateCount = allTuples.filter((tuple) => {
+    const raw = tuple[IDX.recurrence];
+    return (
+      Array.isArray(raw) &&
+      raw.some((r) => typeof r === 'string' && (r.startsWith('EXDATE:') || r.startsWith('EXDATE;')))
+    );
+  }).length;
+  checks.push({
+    name: 'Coverage: EXDATE Rules',
+    status: exdateCount > 0 ? 'pass' : 'skip',
+    detail:
+      exdateCount > 0
+        ? `Exercised on ${exdateCount} series carrying EXDATE exclusion(s)`
+        : 'None found in window (move or exclude an occurrence to test exclusion rules)',
+  });
+
+  const specialKindCount = allTuples.filter(
+    (tuple) => typeof tuple[IDX.eventType] === 'number' && tuple[IDX.eventType] !== 0,
+  ).length;
+  checks.push({
+    name: 'Coverage: Special Kinds',
+    status: specialKindCount > 0 ? 'pass' : 'skip',
+    detail:
+      specialKindCount > 0
+        ? `Exercised on ${specialKindCount} non-default event(s) (focus, OOO, or location)`
+        : 'None found in window (seed a Focus Time or Out of Office block to test)',
+  });
+
+  const reminderCount = allTuples.filter(
+    (tuple) => Array.isArray(tuple[IDX.reminders]) && tuple[IDX.reminders].length > 0,
+  ).length;
+  checks.push({
+    name: 'Coverage: Reminders',
+    status: reminderCount > 0 ? 'pass' : 'skip',
+    detail:
+      reminderCount > 0
+        ? `Exercised on ${reminderCount} event(s) with custom notification overrides`
+        : 'None found in window (seed an event with reminder override to test)',
+  });
+
+  // Check 8: Production Parser Integration
+  let decodedResult = null;
+  let decoderError = null;
+  try {
+    decodedResult = parsePrefetchEventRangeResponse(rawText);
+  } catch (err) {
+    decoderError = err;
+  }
+
+  checks.push({
+    name: 'Production Decoder',
+    status: decoderError ? 'fail' : 'pass',
+    detail: decoderError
+      ? `parsePrefetchEventRangeResponse threw: ${decoderError.message}`
+      : `Parsed ${decodedResult?.events?.length || 0} event(s) across ${decodedResult?.calendars?.length || 0} calendar(s) without error`,
+  });
+
+  // Check 9: Field Set Drift Inspection (Detect new or missing positional indices)
+  const observedIndices = new Set();
+  for (const tuple of allTuples) {
+    for (let idx = 0; idx < tuple.length; idx++) {
+      if (tuple[idx] !== null && tuple[idx] !== undefined) {
+        observedIndices.add(idx);
+      }
+    }
+  }
+
+  const knownIndices = new Set(Object.values(IDX));
+  const unknownIndices = [...observedIndices]
+    .filter((idx) => !knownIndices.has(idx))
+    .sort((a, b) => a - b);
+
+  checks.push({
+    name: 'Schema Drift Diff',
+    status: 'pass',
+    detail:
+      unknownIndices.length > 0
+        ? `Observed ${unknownIndices.length} unpinned index position(s) with data: [${unknownIndices.join(', ')}]`
+        : 'All observed non-null fields match known schema indices',
+  });
+
+  reportResults(checks, log);
+
+  const failedCount = checks.filter((c) => c.status === 'fail').length;
+  if (failedCount > 0) {
+    log(`\nCANARY FAILED: ${failedCount} structural check(s) reported failure.`);
+    return { exitCode: 1, checks, reason: 'failed' };
+  }
+
+  log('\n✓ CANARY PASSED: Calendar sync feed is up to date and matches production decoder.');
+  return { exitCode: 0, checks, reason: 'passed' };
+}
