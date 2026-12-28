@@ -32,7 +32,7 @@ struct EventStatusStyleTests {
 
     @Test func cachedEventWithoutStatusReadsAsAccepted() {
         let event = CachedEvent(
-            id: "e1",
+            eventId: "e1",
             accountId: "a1",
             calendarIds: ["work"],
             title: "Design review",
