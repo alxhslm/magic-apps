@@ -52,7 +52,7 @@ The popover header includes quick controls to keep your view focused:
 - **Search Bar & Account Target**:
   - Type in the search box to find meetings by title, organiser, or location.
   - Click the **magnifier icon** in the search field to select a specific account or search across all accounts simultaneously.
-- **Gear Menu**: Contains **Show Completed Tasks**, **Refresh Calendars** (or press <kbd>R</kbd> while the popover is open), **Preferences…**, and **Quit Magical**. See [Google Tasks](/help/magical/tasks/) for the toggle.
+- **Gear Menu**: Contains **Show Completed Tasks**, **Show Declined Events**, **Refresh Calendars** (or press <kbd>R</kbd> while the popover is open), **Preferences…**, and **Quit Magical**. See [Google Tasks](/help/magical/tasks/) for the task toggle, and [Settings Reference](/help/magical/settings/) for the declined-event one.
 
 ---
 
