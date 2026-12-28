@@ -1,7 +1,6 @@
 import {
   app,
   BaseWindow,
-  BrowserWindow,
   dialog,
   ipcMain,
   Menu,
@@ -1362,8 +1361,7 @@ app.commandLine.appendSwitch('disable-blink-features', 'AutomationControlled');
 app.userAgentFallback = DEFAULT_CLEAN_USER_AGENT;
 
 // Ensure single instance
-const isE2E = process.env.MAGIMAIL_E2E === '1';
-const hasLock = isE2E || app.requestSingleInstanceLock();
+const hasLock = app.requestSingleInstanceLock();
 
 if (!hasLock) {
   log.warn('Single instance lock not acquired; quitting');
@@ -1401,12 +1399,6 @@ if (!hasLock) {
     if (initCssOverride(process.argv)) {
       watchCssOverride(() => accountsManager?.reapplyStyles());
     }
-    // E2E: a driver needs a BrowserWindow with a loaded page to connect via CDP
-    if (isE2E) {
-      const e2eWin = new BrowserWindow({ show: false, width: 1, height: 1 });
-      await e2eWin.loadURL('about:blank');
-    }
-
     const preloadPath = getPreloadPath();
 
     // 1. Initialize Managers
