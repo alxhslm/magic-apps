@@ -5,8 +5,9 @@ description: Check that Google's live responses still pass each app's parsing lo
 
 # Running the canaries
 
-The canaries hand Google's live responses to the logic the apps ship. Six checks read the calendar
-side and two read the mail side:
+The canaries hand Google's live responses to the logic the apps ship, and hand the live pages the
+stylesheets the apps inject. Seven checks read the feeds (five calendar, two mail), and two read the
+injected stylesheets:
 
 - `tools/canary/calendar-sync.mjs` reads the calendar sync feed against
   [`calendar-decoder.ts`](../../../apps/magical/src/calendar-decoder.ts).
@@ -23,6 +24,12 @@ side and two read the mail side:
   [`atom-poller.ts`](../../../apps/magimail/src/atom-poller.ts).
 - `tools/canary/gmail-categories.mjs` reads the category sub-feeds and runs the production
   classifier over them.
+- `tools/canary/magimail-css.mjs` injects
+  [`css.ts`](../../../apps/magimail/src/css.ts)'s composed sheet into the signed-in Gmail page and
+  checks the computed styles it sets, plus crops of stable regions against baselines outside the
+  repo.
+- `tools/canary/magical-css.mjs` does the same with
+  [`calendar-css.ts`](../../../apps/magical/src/calendar-css.ts) on the signed-in Calendar page.
 
 Every module runs in plain Node. Each loads its app's production module from the app's build with
 Electron stubbed and takes a transport that fetches from a signed-in page, so a driver can run the
@@ -141,6 +148,84 @@ category row skips when the inbox holds no unread mail in it, naming the sub-fee
 classification row skips when a sub-feed failed to answer, because that is also when the poller
 withholds classification.
 
+### Magimail: injected stylesheet
+
+The check loads Magimail's production composition out of `apps/magimail/dist/css.js`, with Electron
+stubbed, and injects it into the signed-in Gmail page for each pass, removing it again afterwards.
+It runs at a fixed viewport with an emulated colour scheme and switches transitions and animations
+off while the sheet is in, because the container's page is a tab that may be hidden and a hidden
+tab never advances a transition. The three passes are the light base sheet, the dark sheet, and the
+light sheet with the ad and companion-sidebar hiding on.
+
+Each row owns one rule group, so a failure names the rule that stopped matching:
+
+- **Vibrancy containers**: `html`, `body`, `#loading`, the navigation sidebar, the header and its
+  direct rows, and the companion strip, tab list and tabs have a transparent background.
+- **Apps launcher** and **Download banners**: `#gbwa` is `display: none`, and a download alert on
+  the page is hidden. The banner row skips when the page shows no alert.
+- **Local panels opaque**: each dialog, Quick settings dropdown and open companion panel present
+  keeps `#ffffff`. It skips when none is on the page, because opening one needs a click.
+- **Scrollbars**: the scrollbar is 8px wide, its track transparent and its thumb grey.
+- **Category fold**: skipped, because the preload marks the rows and the container runs no
+  preload.
+- **Dark inversion**: `html` carries the production invert chain and `color-scheme: dark`, and
+  `body` is not filtered.
+- **Counter-inverted media**: every image that is not a cleardot sprite carries the production
+  restore filter, and every cleardot sprite skips it.
+- **Monochrome icons**, **Chrome text**, **Chrome icons**, **Companion tab icons** and **Ask Gemini
+  button**: inline svgs that are monochrome keep `filter: none`; sidebar and header text is
+  `#1a1a1a`; header and navigation svgs keep `filter: none`; the built-in companion tab icons are
+  counter-inverted while the add-on glyph is not; the Ask Gemini button keeps the restore filter.
+  The Gemini row skips when the button is not in the header.
+- **Gmail lockup**: the lockup image is clipped to the icon portion and counter-inverted, its anchor
+  is `position: relative`, and the `::after` wordmark overlay is absolute with its own clip and no
+  filter.
+- **Subframe inversion** and **Subframe light resets**: the subframe sheet is injected into a live
+  Google child frame and the elements it styles keep the restore filter in dark mode and `filter:
+none` in light mode. Both rows skip when no child frame carries anything the sheet styles.
+- **Light resets**: the light sheet clears the filters, the lockup clip and overlay, and sets
+  `color-scheme: light` and `color: inherit` on the chrome text.
+- **Ad rows visible** and **Ad row hidden**: the ad rule hides no inbox row without an ad marker; a
+  row that does carry one is hidden. The second row skips when the page holds no ad row.
+- **Companion sidebar hidden**: the companion strip, its wrapper and the side-panel toggle are
+  `display: none`, the main region stays visible, and a loaded companion panel holding an iframe
+  would stay visible.
+- **Baseline crops**: the Gmail lockup under the light and dark sheets and the companion icon strip
+  under the dark sheet are compared byte for byte with the baselines.
+
+### Magical: injected stylesheet
+
+The check loads `apps/magical/dist/calendar-css.js`, injects `getCalendarCss` into the signed-in
+Calendar page at the same fixed viewport, and removes it afterwards. It runs the base sheet at 1280
+wide, the rail and switcher hiding at 1024 wide (where the date heading has to truncate), and the
+dark sheet last.
+
+- **Apps launcher** and **Download banners**: `#gbwa` is hidden, and a Chrome or Play banner is
+  hidden when the page carries one.
+- **Banner layout**: the header's rows keep their `min-width: 0` and `max-width: 100%`, the
+  branding cluster keeps `flex-grow: 0`, the middle container flexes, the nav cluster shrinks and
+  hides its overflow, the Today and date-arrow group keeps `flex-shrink: 0`, the tools cluster and
+  avatar container do not shrink, the avatar container keeps its 16px right padding, and the search
+  boxes keep `min-width: 0` and can shrink.
+- **Date heading**: at the narrow viewport the heading keeps a width and its text parts truncate
+  with an ellipsis.
+- **Companion rail hidden**: every element carrying `data-keeps-details-open` and no iframe is
+  `display: none`, and the header, main region and grids stay visible.
+- **Tasks switcher hidden**: the Calendar/Tasks switcher container is hidden while the companion
+  rail's `tablist` stays visible.
+- **Page not filtered**: neither `html` nor `body` carries a filter, so Google Calendar keeps its
+  own palette. **Opaque panels**: each dialog, menu, listbox and settings region present keeps the
+  `Canvas` colour, read off a temporary element with `background-color: Canvas`, and the row skips
+  when the page carries none.
+- **Side-panel inversion**: a companion panel holding an iframe carries the production invert
+  filter, skipped when the panel is not open or the Tasks route is selected.
+- **Transparency rules**: reported as skipped and excluded, because the container's Chromium has no
+  AppKit vibrancy for the page to show through.
+- **Event editor header** and **Full-screen Tasks subframe**: skip until the editor or the Tasks
+  embed is open.
+- **Baseline crops**: the Today and date-arrow controls are compared byte for byte with their
+  baseline.
+
 ## Privacy
 
 Every check evaluates feed data **strictly in memory**:
@@ -156,6 +241,10 @@ Every check evaluates feed data **strictly in memory**:
   one request and never prints it, writes it, or puts it in an error message. The Gaia ID and API
   key are read inside the page, so `initialdata` and the account's address never reach Node.
 - **A test account only.** Run against a dedicated test account, never a primary personal profile.
+- **No baseline in the repo.** The stylesheet checks' crops and baselines live outside the repo,
+  on the box's own path, and are never committed or printed. They hold the Gmail lockup, the
+  companion icon strip and the Today controls, never a message, timestamp, unread count or avatar.
+  The `RECORDED` note beside them carries dates and descriptions, never the account's address.
 
 ## Unit tests
 
@@ -167,6 +256,9 @@ pnpm exec vitest run tools/canary/calendar-invites.test.mjs
 pnpm exec vitest run tools/canary/calendar-tasks.test.mjs
 pnpm exec vitest run tools/canary/gmail-atom.test.mjs
 pnpm exec vitest run tools/canary/gmail-categories.test.mjs
+pnpm exec vitest run tools/canary/css-visual.test.mjs
+pnpm exec vitest run tools/canary/magimail-css.test.mjs
+pnpm exec vitest run tools/canary/magical-css.test.mjs
 pnpm exec vitest run tools/canary-box/run.test.mjs
 ```
 
@@ -177,9 +269,9 @@ pnpm exec vitest run tools/canary-box/run.test.mjs
 On a headless Linux box every check runs without the app at all. `node tools/canary-box/run.mjs`
 drives a persistent Chromium container holding a burner account's session over CDP and runs the
 checks in one pass: the calendar wire check, the poller, the recurrence expander, the invitation
-shapes and the Tasks read against the container's calendar page, then the Atom feed and the category
-sub-feeds against its mail page. Each check loads its production module from the app's build, so
-build the core and both apps first:
+shapes and the Tasks read against the container's calendar page, the Atom feed and the category
+sub-feeds against its mail page, then the two injected-stylesheet checks. Each check loads its
+production module from the app's build, so build the core and both apps first:
 
 ```bash
 pnpm --filter @magic-apps/core run build
@@ -191,18 +283,41 @@ node tools/canary-box/run.mjs
 The driver prints each check's table, then a closing line counting what every check ran and skipped,
 a line of the same counts per check, and the combined outcome. `--endpoint <url>` points at another
 CDP endpoint (default `http://127.0.0.1:9222`), `--target <match>` picks each check's page target by
-a substring of its title, and `--range <days>` sets the event range (default `14`).
+a substring of its title, `--range <days>` sets the event range (default `14`), and
+`--css-baseline-dir <path>` says where the visual baselines live (default
+`/var/lib/canary-box/css-baseline`).
+
+The stylesheet checks compare cropped regions with baselines kept outside the repo, at
+`/var/lib/canary-box/css-baseline` by default. They never write one while checking. Record or adopt
+them deliberately, after leaving unread mail and a seeded calendar in the container:
+
+```bash
+mkdir -p /var/lib/canary-box/css-baseline
+node tools/canary-box/run.mjs --record-css-baseline   # records every crop with no baseline yet
+node tools/canary-box/run.mjs --record-css-baseline --adopt-css-baseline   # replaces existing ones
+```
+
+`--record-css-baseline` refuses to replace a baseline that already exists, and `--adopt-css-baseline`
+without it is refused as an argument. Open both images before adopting: look at the baseline, look at
+the fresh render, and only then record the new one. On a difference while checking, the fresh crop is
+written beside the baseline as `<name>.now.png` so you can look at both; the baseline itself is never
+replaced. A Chromium image bump, a different viewport, or a person leaving the container in a
+different page state is a reason to re-adopt, not drift in the app.
 
 - **Exit 0** — every check passed. An unseeded burner calendar and an inbox with nothing unread both
   pass with skips, so seed the four scenarios below and leave unread mail in the burner inbox before
   reading a pass as coverage. A recurring series turns the expander's series, slot and exclusion
   rows into passes; a video meeting or an invitation turns the conference and RSVP rows into
-  passes; unread mail in a category turns that category's row into a pass.
-- **Exit 1** — a check failed, a feed answer was not the feed, or the calendar answer was not JSON.
-  Compare the reported check with the app's source named beside it.
-- **Exit 2** — no check failed, but one never reached a signed-in page: `auth-expired`,
-  `restricted`, `rate-limited`, `transport-error`, `cdp-unreachable`, `cdp-socket`,
-  `no-calendar-target` or `no-mail-target`. A failure in any check outranks a check that never ran.
+  passes; unread mail in a category turns that category's row into a pass. The stylesheet checks
+  skip a rule whose element needs a click or a preload (an open panel, an ad row, an Ask Gemini
+  button, the event editor, the category fold).
+- **Exit 1** — a check failed, a feed answer was not the feed, the calendar answer was not JSON, or
+  a stylesheet rule failed (`drift`) or a baseline was refused (`record-refused`). Compare the
+  reported check with the app's source named beside it.
+- **Exit 2** — no check failed, but one never reached a signed-in page: `auth-expired`, `restricted`,
+  `rate-limited`, `transport-error`, `cdp-unreachable`, `cdp-socket`, `no-calendar-target`,
+  `no-mail-target`, `page-not-ready` or `baseline-missing`. A missing baseline is not judged, not
+  drift and not a pass. A failure in any check outranks a check that never ran.
 
 "Run the driver" in [`canary-box.md`](../../../docs/developer-guidelines/canary-box.md) lists every
 reason and its exit code. "Start and stop", "First-time burner sign-in" and "Re-authenticating" in
@@ -409,6 +524,14 @@ After verifying the canary, clean up all seeded test events using the Google Wor
   no invitation, no conference link, no task and no unread mail in a category skips those rows, and
   the Tasks read of an account with no tasks cannot exercise the decoder beyond an empty answer.
   Seed the account before reading a pass as coverage.
+- **The stylesheet checks cannot see AppKit vibrancy or drive the page.** Magical's transparency
+  rules are excluded and reported as skipped; Magimail's are checked only as computed
+  `background-color`. Rules whose elements need a click (a dialog, an open companion panel, an ad
+  row, the Ask Gemini button, the event editor, the full-screen Tasks embed) skip until the page
+  carries them, because the checks do not click or resolve DOM action hooks. Magimail's category
+  fold skips because the preload marks its rows and the container runs no preload. Their crops are
+  a property of the box's pinned Chromium and fixed viewport, so a baseline is per box and lives
+  outside the repo.
 - **None of them signs in.** They attach to a page a person has already signed in, and report an
   expired session rather than authenticating.
 - **They cannot run on hosted GitHub Actions runners.** Every feed needs an active signed-in browser

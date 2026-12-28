@@ -1,12 +1,13 @@
 # Canary box
 
 The live canary runs on a headless Linux box against a Chromium container that holds one burner
-account's signed-in session. `tools/canary-box/run.mjs` drives that browser over CDP and runs seven
+account's signed-in session. `tools/canary-box/run.mjs` drives that browser over CDP and runs nine
 checks: the calendar wire check in `tools/canary/calendar-sync.mjs`, which is the same set the
 Magical-app driver runs; Magical's own calendar request and its recurrence expander, in
 `calendar-poller.mjs` and `calendar-recurrence.mjs`; the invitation and link shapes in
 `calendar-invites.mjs`; the Google Tasks read in `calendar-tasks.mjs`; the Gmail Atom feed check in
-`gmail-atom.mjs`; and the category sub-feeds in `gmail-categories.mjs`.
+`gmail-atom.mjs`; the category sub-feeds in `gmail-categories.mjs`; and the two injected-stylesheet
+checks in `magimail-css.mjs` and `magical-css.mjs`.
 
 ```mermaid
 flowchart LR
@@ -49,6 +50,25 @@ flowchart LR
   production `resolveMessageCategory` over the two sets. A category the inbox holds no unread mail
   in is skipped rather than passed, and the classification is skipped when a sub-feed failed to
   answer, which is also when the poller withholds it.
+- **Magimail stylesheet** loads Magimail's production composition out of
+  `apps/magimail/dist/css.js`, injects it into the live Gmail page and removes it again. It checks
+  the base integration (the hidden apps launcher, the transparent vibrancy containers, the opaque
+  local panels, the scrollbars, and the ad rule leaving genuine inbox rows alone), the dark
+  inversion and every per-element reset (`html` filter, `color-scheme`, counter-inverted images,
+  monochrome icons, chrome text colour, companion-tab icons, the lockup clip and wordmark overlay),
+  the light-mode resets, the ad and companion-sidebar hiding, and the subframe sheet inside a live
+  Gmail child frame. It also compares cropped regions of the Gmail lockup and the companion icon
+  strip with the baselines kept outside the repo. Rules whose elements depend on Magimail's own
+  preload or on a click (the category fold, an open dialog or companion panel, an ad row, an Ask
+  Gemini button) are skipped with that reason rather than passed.
+- **Magical stylesheet** does the same with `apps/magical/dist/calendar-css.js` on the live Calendar
+  page: the hidden apps launcher, the banner layout and date truncation rules, the companion-rail
+  hiding, the Tasks switcher hiding, the fact that neither `html` nor `body` is filtered, the
+  panels that stay on the `Canvas` colour, and the side-panel inversion when a panel is open. The
+  transparency rules are excluded and reported as skipped: they exist to let AppKit vibrancy show
+  through, and the container's Chromium has no vibrancy to show. One cropped region (the Today and
+  date-arrow controls) is compared with its baseline. The event editor header and the full-screen
+  Tasks subframe skip until those views are open, which needs a click the check does not make.
 
 The feeds have to be asked from the pages that own them: Google answers the Atom feed same-origin
 only, a request from the calendar page fails on CORS, and the Tasks RPC is signed over
@@ -147,15 +167,16 @@ node tools/canary-box/run.mjs
 ```
 
 The Magical build carries the entries the calendar checks drive: `calendar-decoder.js`,
-`calendar-recurrence.js`, `calendar-poller.js`, `tasks-poller.js` and `event-links.js`. Magimail's
-`atom-poller.js` carries the category addresses, the parser and the resolver the category check
-reads.
+`calendar-recurrence.js`, `calendar-poller.js`, `tasks-poller.js`, `event-links.js` and
+`calendar-css.js`. Magimail's `atom-poller.js` carries the category addresses, the parser and the
+resolver the category check reads, and its `css.js` carries the composed Gmail stylesheet.
 
 `--endpoint <url>` points at another CDP endpoint (default `http://127.0.0.1:9222`), `--target <match>`
-picks each check's page target by a substring of its title, and `--range <days>` sets the event range
-(default `14`). `--help` prints the same list. An endpoint on another host is refused unless
-`--allow-remote-endpoint` is passed, because reaching a CDP endpoint means controlling the browser
-behind it.
+picks each check's page target by a substring of its title, `--range <days>` sets the event range
+(default `14`), and `--css-baseline-dir <path>` says where the visual baselines live (default
+`/var/lib/canary-box/css-baseline`). `--help` prints the same list. An endpoint on another host is
+refused unless `--allow-remote-endpoint` is passed, because reaching a CDP endpoint means
+controlling the browser behind it.
 
 The driver prints each check's table, a closing line counting what every check ran and skipped, one
 line of the same counts per check, then the combined outcome, and exits with the combined code. A
@@ -167,6 +188,8 @@ another check failed:
 | 0    | `passed`               | Every check passed against the signed-in feeds.                                                   |
 | 1    | `failed`, `http-error` | A check failed, or a feed answer was not the feed; compare it with the app's parser.              |
 | 1    | `json-parse`           | The calendar answer was not JSON, so no check could run on it.                                    |
+| 1    | `drift`                | An injected-stylesheet rule stopped matching (or matched too much), or a baseline crop differs.   |
+| 1    | `record-refused`       | A baseline was already recorded and `--record-css-baseline` ran without `--adopt-css-baseline`.   |
 | 2    | `auth-expired`         | A request reached Google without a signed-in session. Sign in again.                              |
 | 2    | `restricted`           | Google refused the endpoints for this account, so the request says nothing about the wire format. |
 | 2    | `rate-limited`         | Google answered HTTP 429; nothing about the feed is known either way.                             |
@@ -175,6 +198,8 @@ another check failed:
 | 2    | `cdp-socket`           | A page socket never opened or stopped answering: the relay or browser is stuck.                   |
 | 2    | `no-calendar-target`   | The container's browser has no `calendar.google.com` page open.                                   |
 | 2    | `no-mail-target`       | The container's browser has no `mail.google.com` page open.                                       |
+| 2    | `page-not-ready`       | The mail or calendar page is not a loaded, signed-in view. Wait for it or sign in again.          |
+| 2    | `baseline-missing`     | A visual baseline has never been recorded on this machine; look at the page and record it.        |
 
 An unseeded burner calendar and an inbox with nothing unread both pass with skips. The envelope and
 index checks run on any signed-in session, so the run exits 0 while the `Coverage:` checks read
@@ -186,6 +211,72 @@ and RSVP rows, a task for the Tasks rows, unread mail in a category for the cate
 four scenarios the `running-the-canaries` skill names, and leave unread mail in the burner inbox,
 before reading a run as coverage.
 
+## CSS visual checks and their baselines
+
+Both apps make visual changes by injecting a stylesheet over Google's page. Nothing in the unit
+tests can say whether Google still matches a selector: a rule that stops matching does nothing, so
+the page goes back to opaque white, chrome that was hidden returns, or a panel goes translucent. The
+two stylesheet checks answer that on the same container, with the production sheet loaded out of
+the app build and injected into the live page.
+
+Each check runs at a fixed viewport (1280 by 800 at scale factor 1, and 1024 wide for Magical's
+narrow pass) with an emulated colour scheme, and switches transitions and animations off for the
+length of the pass. The page has to be in front for its layout to follow the emulated metrics, so
+a check brings its tab forward and the driver puts whichever page was in front back afterwards. The
+probe sheet, the viewport override and the emulated media are removed in a `finally`, so the
+container is left as it was found. A page that is not a loaded inbox or week view is reported as
+`page-not-ready` rather than judged.
+
+Computed styles cover the rule groups: hidden chrome, transparency, panels, dark and light resets,
+ad hiding, sidebar hiding and the subframe sheet. A crop covers what computed styles do not name: a
+PNG of a stable region, with no timestamp, unread count, avatar or ad in it.
+
+Baselines live outside the repo, at `/var/lib/canary-box/css-baseline` by default (override with
+`--css-baseline-dir`), because a crop is a property of this box's pinned Chromium and viewport, not
+of the branch. The directory holds:
+
+- `magimail-lockup-light.png` and `magimail-lockup-dark.png`: the Gmail lockup in the header under
+  the light and dark sheets.
+- `magimail-rail-dark.png`: the companion icon strip under the dark sheet.
+- `magical-today-controls.png`: the Today and date-arrow controls in the Calendar header.
+- `RECORDED`: the date and description of each crop, written when a baseline is recorded or adopted.
+
+A missing baseline is not judged: the check exits 2 with `baseline-missing`, never drift and never a
+pass. Recording is a deliberate step, separate from checking:
+
+```bash
+mkdir -p /var/lib/canary-box/css-baseline   # once on the box, owned by the user that runs the canary
+node tools/canary-box/run.mjs --record-css-baseline
+```
+
+`--record-css-baseline` records every crop that does not already have a baseline and refuses to
+replace one that does. Replacing a baseline is adopting a new rendering:
+
+```bash
+node tools/canary-box/run.mjs --record-css-baseline --adopt-css-baseline
+```
+
+Do that only after opening both images and satisfying yourself the new rendering is the one the app
+should produce; a rule that matched too much looks calm once the baseline was taken while it was
+broken. On a difference the check writes the fresh crop beside the baseline as `<name>.now.png` so
+both can be looked at, and never replaces the baseline itself. A Chromium image bump, a different
+viewport or a page state a person changed in the container (an open companion drawer, a switched
+tab) invalidates a crop and is a reason to re-adopt, not drift in the app.
+
+What the checks cannot judge on the box:
+
+- **AppKit vibrancy.** Magical's transparency rules are excluded and reported as a skip, and
+  Magimail's are only checked as computed `background-color`, because the container's Chromium has
+  no vibrancy behind the page.
+- **State that needs a click.** A dialog, Quick settings dropdown, open companion panel, ad row, Ask
+  Gemini button, event editor, full-screen Tasks embed and the side-panel inversion all skip until
+  their element is on the page. The checks do not drive clicks or resolve DOM action hooks.
+- **Magimail's preload.** The category fold hides rows the preload marks, and the container's page
+  has no Magimail preload, so that rule group is reported as a skip rather than a pass.
+- **Subframes that are cross-origin.** The Magimail subframe sheet is measured inside the live
+  Gmail child frame at `ogs.google.com`, which the app also injects into and which shares the
+  page's process. The Magical full-screen Tasks subframe is reported as a skip until Tasks is open.
+
 The driver keeps the canary's privacy properties. Every feed stays in memory, nothing is written to
 disk, and only counts, array lengths, index positions, data types and field names are printed: no
 event titles, attendees or meeting links, and no message subjects, senders, snippets or addresses.
@@ -193,6 +284,13 @@ The Atom check drives the poller's pure parser rather than a poller instance, so
 state. The driver prints no page target titles either, since Google puts the signed-in account's
 address in them; a run names a page by its URL host, and `--target` matches a title without
 printing it.
+
+The stylesheet checks keep the same properties. Their expressions read computed styles and boxes,
+and the only images are the cropped regions, which hold the Gmail lockup, the companion icon strip
+or the Today controls and nothing from the mailbox. No baseline or crop is committed to the repo or
+printed; on `--record-css-baseline` the images and the `RECORDED` note are written into the baseline
+directory on the box, and the output names their paths and sizes only. The `RECORDED` note carries
+the date and each crop's description, never the account's address.
 
 The Tasks check reads the session's `SAPISID` cookie over CDP, because the request it signs needs
 the value. It is held in a local variable for the length of one request and never printed, written
