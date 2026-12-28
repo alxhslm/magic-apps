@@ -5,17 +5,29 @@ description: Check that Google's live responses still pass each app's parsing lo
 
 # Running the canaries
 
-Two canaries hand Google's live responses to the parsers the apps ship: the calendar sync check in
-`tools/canary/calendar-sync.mjs` reads the calendar sync feed against
-[`calendar-decoder.ts`](../../../apps/magical/src/calendar-decoder.ts), and the Gmail Atom check in
-`tools/canary/gmail-atom.mjs` reads `/mail/feed/atom` against
-[`atom-poller.ts`](../../../apps/magimail/src/atom-poller.ts).
+The canaries hand Google's live responses to the logic the apps ship. Six checks read the calendar
+side and two read the mail side:
 
-Both modules run in plain Node. Each loads its app's production parser from the app's build with
-Electron stubbed and takes a transport that fetches the feed from a signed-in page, so a driver can
-run the same checks with the app not running. Static unit test fixtures verify decoder
-logic against saved snapshots, but only a live run against current feeds confirms the apps' parsers
-remain up to date.
+- `tools/canary/calendar-sync.mjs` reads the calendar sync feed against
+  [`calendar-decoder.ts`](../../../apps/magical/src/calendar-decoder.ts).
+- `tools/canary/calendar-poller.mjs` drives Magical's own `CalendarPoller` against
+  [`calendar-poller.ts`](../../../apps/magical/src/calendar-poller.ts), so the body the app sends is
+  the body Google answers.
+- `tools/canary/calendar-recurrence.mjs` drives
+  [`calendar-recurrence.ts`](../../../apps/magical/src/calendar-recurrence.ts) over the decoded live
+  payload.
+- `tools/canary/calendar-invites.mjs` reads the conference link, guest list, answer and `eid` of
+  whatever events the window holds.
+- `tools/canary/calendar-tasks.mjs` drives Magical's `TasksPoller` against the Tasks Sync RPC.
+- `tools/canary/gmail-atom.mjs` reads `/mail/feed/atom` against
+  [`atom-poller.ts`](../../../apps/magimail/src/atom-poller.ts).
+- `tools/canary/gmail-categories.mjs` reads the category sub-feeds and runs the production
+  classifier over them.
+
+Every module runs in plain Node. Each loads its app's production module from the app's build with
+Electron stubbed and takes a transport that fetches from a signed-in page, so a driver can run the
+same checks with the app not running. Static unit test fixtures verify decoder logic against saved
+snapshots, but only a live run against current feeds confirms the apps' parsers remain up to date.
 
 ## What each check verifies
 
@@ -29,7 +41,67 @@ type) and the decoder's own parse, and it prints a `Coverage:` row for each feed
 window exercised.
 
 Magical's app driver is `tools/wire-canary.mjs`; the Magical section below covers its setup, seeding
-and output. Running both checks on the canary box below runs the same checks with no app at all.
+and output. Running the checks on the canary box below runs the same wire check with no app at all.
+
+### Magical: the poller's own request
+
+The sync check sends the canary's own body. This one drives an actual `CalendarPoller` from
+`apps/magical/dist/calendar-poller.js` with a fetch that runs inside the signed-in calendar page, so
+what Google answers is the request the app sends: its own client build label, its own capability
+block, and the calendars the page names as subscribed.
+
+It reads back what the poller put in the body (how many calendars, the client label, and whether the
+occurrence-schedule flag at client flags `[6]` is still `1`), checks that the poller's own
+`secondarycalendars` answer still parses with `parseSecondaryCalendarIds`, and checks that
+`poller.events()` resolved with the production decoder rather than throwing. The poller is driven
+without the account's address, so nothing here reads it. A signed-out session, an administrator's
+block and a request that never reached Google are reported as `auth-expired`, `restricted` and
+`transport-error` rather than as a verdict on the wire format.
+
+### Magical: recurrence expansion
+
+This check hands the decoded live payload to `expandRecurringEvents` from
+`apps/magical/dist/calendar-recurrence.js`, with the same window the feed was asked for. It checks
+that the expander runs, that every event it emits has an id, two instants in order and falls inside
+the window, that a standalone event comes through unchanged, that every occurrence of a series sits
+at a slot the wire's own schedule listed or is one of the wire's materialised occurrences, and that
+an occurrence an `EXDATE` rule excludes is not emitted.
+
+A window with no recurring series in it skips the series, slot and exclusion rows and says so; the
+expander still runs over what the feed holds, so its pass-through is exercised either way. Seed a
+series with the scenarios below to turn those rows into passes.
+
+### Magical: invitations and links
+
+This check reads the shapes an invitation arrives in, from whatever events the window holds:
+
+- **Conference Links** — every `conferenceUrl`, unwrapped with `unwrapRedirectors`, is a URL on
+  `https`.
+- **Invitations** — every guest row carries an address and a response status the app knows, and the
+  account's own answer reads as one of the four statuses or `notInvited`.
+- **Event Links** — every `eid` the events' web URLs carry is well formed: an event id and a
+  calendar id in its two halves.
+
+Each of the three skips when the window carries nothing of that shape, naming what to seed, rather
+than counting an empty window as coverage.
+
+### Magical: Google Tasks
+
+This check drives `TasksPoller` from `apps/magical/dist/tasks-poller.js` with its request made inside
+the signed-in calendar page. The RPC needs a `SAPISIDHASH` signed over the session's `SAPISID`
+cookie, the account's Gaia ID and the page's public API key, and needs the request made from the
+`calendar.google.com` origin with that origin's cookies; the page's own `fetch` gives all of that.
+
+It checks the headers the poller built (a `SAPISIDHASH` authorization, the calendar `Origin`, the
+account index, a user agent and the protobuf content type), that the page carried an API key and the
+request sent it, and that Google answered the signed request and the production decoder read the
+answer. A `401` is `auth-expired`, a refusal or a rate limit keeps its own reason, and the tasks,
+bindings and recurring-occurrence rows skip when the account holds none.
+
+The cookie value is the account's session. It is read with `Storage.getCookies` over CDP into a
+local variable, handed to the one request that signs with it, and never printed, written to disk or
+put in an error message. The Gaia ID and API key are read inside the page, so `initialdata` and the
+account's address never enter the Node process.
 
 ### Magimail: Gmail Atom
 
@@ -54,9 +126,24 @@ A driver supplies a page already open on `mail.google.com`: `createAtomTransport
 over CDP from that page, and `runAtomCanary` returns `{ exitCode, checks, reason }` for the driver to
 report. `tools/canary-box/run.mjs` is that driver on the canary box.
 
+### Magimail: category sub-feeds
+
+The Atom feed carries no label per entry, so Magimail files each entry by which category sub-feed
+names it; anything in none of them is primary. This check asks the signed-in mail page for the main
+feed and for each sub-feed the poller reads — the addresses `categoryFeedUrl` in
+`apps/magimail/dist/atom-poller.js` returns for `LOOKUP_CATEGORIES` — reads them all with the
+production `parseAtomXml`, and runs `resolveMessageCategory` over the two sets.
+
+It checks that every sub-feed answered with a readable `fullcount` at least as large as its entry
+count, that every sub-feed entry resolves a message id and its Gmail URL form, and that a message a
+sub-feed lists resolves to that sub-feed's category while the rest resolve to primary. Each
+category row skips when the inbox holds no unread mail in it, naming the sub-feed path, and the
+classification row skips when a sub-feed failed to answer, because that is also when the poller
+withholds classification.
+
 ## Privacy
 
-Both checks evaluate feed data **strictly in memory**:
+Every check evaluates feed data **strictly in memory**:
 
 - **Zero disk writes and no caching.** No feed answer or parsed record is saved to disk or to a
   fixture, and the payload is discarded once it has been read.
@@ -65,25 +152,34 @@ Both checks evaluate feed data **strictly in memory**:
   lengths, index positions, data types and field names are printed.
 - **No page titles either.** Google puts the signed-in account's address in a page target's title,
   so a run names a page by its URL host, and `--target` matches a title without printing it.
+- **The session cookie stays in a variable.** The Tasks check reads `SAPISID` over CDP to sign its
+  one request and never prints it, writes it, or puts it in an error message. The Gaia ID and API
+  key are read inside the page, so `initialdata` and the account's address never reach Node.
 - **A test account only.** Run against a dedicated test account, never a primary personal profile.
 
 ## Unit tests
 
 ```bash
 pnpm exec vitest run tools/canary/calendar-sync.test.mjs
+pnpm exec vitest run tools/canary/calendar-poller.test.mjs
+pnpm exec vitest run tools/canary/calendar-recurrence.test.mjs
+pnpm exec vitest run tools/canary/calendar-invites.test.mjs
+pnpm exec vitest run tools/canary/calendar-tasks.test.mjs
 pnpm exec vitest run tools/canary/gmail-atom.test.mjs
+pnpm exec vitest run tools/canary/gmail-categories.test.mjs
 pnpm exec vitest run tools/canary-box/run.test.mjs
 ```
 
 `pnpm run test` runs them all with the rest of the suite.
 
-## Running both checks on the canary box
+## Running every check on the canary box
 
-On a headless Linux box both checks run without the app at all. `node tools/canary-box/run.mjs`
-drives a persistent Chromium container holding a burner account's session over CDP and runs both
-checks in one pass: the calendar sync check against the container's calendar page and the Gmail
-Atom check against its mail page. Each check loads its parser from the app's build, so build the
-core and both apps first:
+On a headless Linux box every check runs without the app at all. `node tools/canary-box/run.mjs`
+drives a persistent Chromium container holding a burner account's session over CDP and runs the
+checks in one pass: the calendar wire check, the poller, the recurrence expander, the invitation
+shapes and the Tasks read against the container's calendar page, then the Atom feed and the category
+sub-feeds against its mail page. Each check loads its production module from the app's build, so
+build the core and both apps first:
 
 ```bash
 pnpm --filter @magic-apps/core run build
@@ -92,18 +188,21 @@ pnpm --filter magimail run build
 node tools/canary-box/run.mjs
 ```
 
-The driver prints each check's table and one closing line covering both. `--endpoint <url>` points
-at another CDP endpoint (default `http://127.0.0.1:9222`), `--target <match>` picks each check's
-page target by a substring of its title, and `--range <days>` sets the event range (default `14`).
+The driver prints each check's table, then a closing line counting what every check ran and skipped,
+a line of the same counts per check, and the combined outcome. `--endpoint <url>` points at another
+CDP endpoint (default `http://127.0.0.1:9222`), `--target <match>` picks each check's page target by
+a substring of its title, and `--range <days>` sets the event range (default `14`).
 
-- **Exit 0** — both checks passed. An unseeded burner calendar and an inbox with nothing unread both
+- **Exit 0** — every check passed. An unseeded burner calendar and an inbox with nothing unread both
   pass with skips, so seed the four scenarios below and leave unread mail in the burner inbox before
-  reading a pass as coverage.
+  reading a pass as coverage. A recurring series turns the expander's series, slot and exclusion
+  rows into passes; a video meeting or an invitation turns the conference and RSVP rows into
+  passes; unread mail in a category turns that category's row into a pass.
 - **Exit 1** — a check failed, a feed answer was not the feed, or the calendar answer was not JSON.
-  Compare the reported check with the app's parser.
-- **Exit 2** — neither check failed, but one never reached a signed-in page: `auth-expired`,
-  `cdp-unreachable`, `cdp-socket`, `no-calendar-target` or `no-mail-target`. A failure in either
-  check outranks a check that never ran.
+  Compare the reported check with the app's source named beside it.
+- **Exit 2** — no check failed, but one never reached a signed-in page: `auth-expired`,
+  `restricted`, `rate-limited`, `transport-error`, `cdp-unreachable`, `cdp-socket`,
+  `no-calendar-target` or `no-mail-target`. A failure in any check outranks a check that never ran.
 
 "Run the driver" in [`canary-box.md`](../../../docs/developer-guidelines/canary-box.md) lists every
 reason and its exit code. "Start and stop", "First-time burner sign-in" and "Re-authenticating" in
@@ -299,14 +398,20 @@ After verifying the canary, clean up all seeded test events using the Google Wor
 
 ## What the checks cannot do
 
-- **They cannot test the app's own plumbing.** Both checks read a feed and run a parser. They do not
-  exercise the partition's session fetch, `observeSyncState` and `observeCalendarIds` in
+- **They cannot test the app's own plumbing.** The checks read feeds and drive the production
+  modules, with their requests made by the page's own `fetch` rather than by the partition's session
+  fetch. They do not exercise `observeSyncState` and `observeCalendarIds` in
   `calendar-sync-state.ts` and `calendar-identity.ts`, which watch a partition's requests through
-  `webRequest` to learn the account and its sync state, or the Atom poller's `atom-state` file and
-  scheduling. The running app and the unit tests cover those.
-- **Neither check signs in.** Both attach to a page a person has already signed in, and report an
+  `webRequest` to learn the account and its sync state, the pollers' scheduling and pause
+  bookkeeping, or the Atom poller's `atom-state` file. The running app and the unit tests cover
+  those.
+- **They cannot judge what the burner account holds nothing of.** A window with no recurring series,
+  no invitation, no conference link, no task and no unread mail in a category skips those rows, and
+  the Tasks read of an account with no tasks cannot exercise the decoder beyond an empty answer.
+  Seed the account before reading a pass as coverage.
+- **None of them signs in.** They attach to a page a person has already signed in, and report an
   expired session rather than authenticating.
-- **They cannot run on hosted GitHub Actions runners.** Both feeds need an active signed-in browser
+- **They cannot run on hosted GitHub Actions runners.** Every feed needs an active signed-in browser
   session and cannot be fetched from an unauthenticated cloud runner.
 - **They are not PR merge gates.** Google can change a feed independently of any commit, so run them
   when verifying sync health, after changing a parser, or on a schedule.
