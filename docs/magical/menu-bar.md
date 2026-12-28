@@ -225,17 +225,16 @@ applies a push only when the revision is newer than the last one it saw: an upda
 when the user clicks must not undo the click, and a permanent session latch must not ignore the other
 surface for the rest of the run. The last write wins, and both panes settle on it.
 
-The same menu's **Show Completed Tasks** toggle is part of that shared state. The menu bar payload
-already carried `showCompletedTasks`; the sidebar payload carries it too, and a toggle there reports
-`sidebarSetShowCompletedTasks`, which is persisted and pushed back to both surfaces. Without that the
-sidebar filtered completed tasks only in its own copy and the menu bar never saw the change.
+The same menu carries **Show Completed Tasks** and **Show Declined Events**, and both are part of
+that shared state. The menu bar payload already carried `showCompletedTasks`; the sidebar payload
+carries it too, and a toggle there reports `sidebarSetShowCompletedTasks`, which is persisted and
+pushed back to both surfaces. Without that the sidebar filtered completed tasks only in its own copy
+and the menu bar never saw the change. Declined events work the same way through
+`showDeclinedEvents`: the menu bar reports `tray.setShowDeclinedEvents` and the sidebar reports
+`sidebarSetShowDeclinedEvents`, and each surface filters declined events in `filteredEvents`, which
+also removes them from `nextEvent` and the title.
 
-The same shared state carries **Show Declined Events** through `showDeclinedEvents`. The menu bar
-reports `tray.setShowDeclinedEvents` and the sidebar reports `sidebarSetShowDeclinedEvents`; each
-surface filters declined events in `filteredEvents`, which also removes them from `nextEvent` and the
-title.
-
-It appears in the filter menu, beside the calendars it filters, and in the gear menu, because the
+Both toggles appear in the filter menu and in the gear menu, which carries its own copy because the
 filter menu only exists when there is more than one calendar or a task to filter. Both controls read
 the one synced setting, so changing either moves both surfaces. The settings window keeps its own row
 as the app-wide preference, and that path pushes both surfaces too.

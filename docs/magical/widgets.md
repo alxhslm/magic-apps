@@ -49,10 +49,6 @@ countdown to something filling the whole day says nothing about when to stop wha
 subject at the size the hero had, and today's all-day entries sit under it as cards, so a birthday
 still fills the tile.
 
-**The snapshot applies both visibility toggles before widgets see it.** Finished tasks are dropped
-when `showCompletedTasks` is off, and declined events when `showDeclinedEvents` is off, so neither
-reaches the hero, the agenda or the month dots.
-
 ### Agenda
 
 The day number and its weekday sit in a left gutter, and the day's events stack beside it as cards.
@@ -166,6 +162,12 @@ route understands, so they are answered in `routeIncomingLink` in `main.ts` befo
 The App Group container, its resolution and the atomic snapshot write are the shared mechanism in
 [`../shared/widgets.md`](../shared/widgets.md).
 
+**Widgets hold no filter of their own for completed tasks or declined events.** `MenuBarManager`
+applies the app-wide `showCompletedTasks` and `showDeclinedEvents` preferences when it writes the
+snapshot, so switching either off in Settings removes those events before the hero, the agenda and
+the month dots see them. The calendar picker in
+[Which calendars a widget shows](#which-calendars-a-widget-shows) is the only filter a widget owns.
+
 ## Which calendars a widget shows
 
 **A widget's calendars are chosen in Edit Widget, not in Settings.** `CalendarSelectionIntent` is a
@@ -212,6 +214,12 @@ and is not `Codable`. `WidgetCache.CodingKeys` excludes it, so it is never writt
 
 The reload must come from the Electron main process, and the snapshot-changed comparison that gates
 it, are the shared mechanism in [`../shared/widgets.md`](../shared/widgets.md).
+
+**Widgets hold no filter of their own for completed tasks or declined events.** `MenuBarManager`
+applies the app-wide `showCompletedTasks` and `showDeclinedEvents` preferences when it writes the
+snapshot, so switching either off in Settings removes those events before the hero, the agenda and
+the month dots see them. The calendar picker in
+[Which calendars a widget shows](#which-calendars-a-widget-shows) is the only filter a widget owns.
 
 ## Building and packaging
 

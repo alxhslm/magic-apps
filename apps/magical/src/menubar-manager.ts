@@ -6,6 +6,7 @@ import type { AccountsManager } from './accounts-manager.js';
 import type { SourceHealth } from './calendar-poller.js';
 import type { EventsByAccount } from './calendar-cache.js';
 import type { CalendarService } from './calendar-service.js';
+import { RESPONSE_DECLINED } from './calendar-decoder.js';
 import { buildEventLink, extractEid } from './event-links.js';
 import type { RsvpResponse } from './invite-watcher.js';
 import type { CalendarRef, MagicalSettings } from './settings-store.js';
@@ -269,7 +270,8 @@ export class MenuBarManager {
     const settings = this.settingsStore.loadSettings();
     const events = input.events.filter((event) => {
       if (!settings.showCompletedTasks && event.isCompleted) return false;
-      if (settings.showDeclinedEvents === false && event.myResponseStatus === 1) return false;
+      if (!settings.showDeclinedEvents && event.myResponseStatus === RESPONSE_DECLINED)
+        return false;
       return true;
     });
     const cache = this.widgetCache.buildWidgetCache({ ...input, events, now: Date.now() });

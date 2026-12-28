@@ -400,7 +400,7 @@ struct AppearanceTab: View {
                 Toggle("Show completed tasks", isOn: $model.showCompletedTasks)
                 Toggle("Show declined events", isOn: $model.showDeclinedEvents)
                 Text(
-                    "Applies to the menu bar popover, the companion sidebar and the widgets, not the Tasks view inside the app."
+                    "Both apply to the menu bar popover, the companion sidebar and the widgets. Completed tasks still appear in the app's Tasks view."
                 )
                 .font(.caption)
                 .foregroundStyle(.secondary)

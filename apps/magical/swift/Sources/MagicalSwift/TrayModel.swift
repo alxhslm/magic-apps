@@ -432,6 +432,7 @@ public final class TrayModel: ObservableObject {
     @Published public var showCompletedTasks: Bool = true {
         didSet { invalidateCaches() }
     }
+
     @Published public var showDeclinedEvents: Bool = true {
         didSet { invalidateCaches() }
     }
