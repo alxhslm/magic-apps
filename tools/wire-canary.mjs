@@ -27,7 +27,7 @@ function printHelp() {
 
 Options:
   --port <port>       CDP port for running Magical demo instance (default: 9223)
-  --target <match>    Filter page target title by substring (e.g. test account email)
+  --target <match>    Filter page target title by substring (e.g. a word from the title)
   --range <days>      Event range in days to fetch from live endpoint (default: 14)
   --help, -h          Show this help message`);
 }

@@ -241,6 +241,16 @@ describe('reading a driver command line', () => {
     expect(() => parseArgs(argv, flags)).toThrow(ArgumentError);
     expect(() => parseArgs(argv, flags)).toThrow(message);
   });
+
+  it('reads a switch as set without eating the argument after it', () => {
+    const switches = { ...flags, colour: { key: 'colour', takesValue: false } };
+
+    expect(parseArgs(['--colour', '--range', '7'], switches)).toEqual({
+      help: false,
+      colour: true,
+      rangeDays: 7,
+    });
+  });
 });
 
 describe('a websocket URL reported by a browser', () => {
@@ -331,7 +341,11 @@ describe('a CDP transport', () => {
   it('refuses to run against a page that is not a calendar, naming what it did find', async () => {
     vi.stubGlobal('fetch', async () => ({
       json: async () => [
-        { type: 'page', title: 'Gmail', url: 'https://mail.google.com/mail/u/0/' },
+        {
+          type: 'page',
+          title: 'Gmail burner@example.com',
+          url: 'https://mail.google.com/mail/u/0/',
+        },
         calendarTarget,
       ],
     }));
@@ -344,7 +358,75 @@ describe('a CDP transport', () => {
     expect(output.lines.join('\n')).toContain(
       '✗ No active calendar.google.com target found on port 9223',
     );
-    expect(output.lines.join('\n')).toContain('[page] Gmail');
+    expect(output.lines.join('\n')).toContain('[page] mail.google.com');
+    expect(output.lines.join('\n')).not.toContain('burner@example.com');
+  });
+
+  it('reports a socket that will not open as a CDP failure rather than a broken feed', async () => {
+    vi.stubGlobal('fetch', async () => ({ json: async () => [calendarTarget] }));
+    class RefusingSocket {
+      constructor() {
+        Promise.resolve().then(() => this.onerror?.());
+      }
+
+      close() {}
+    }
+    vi.stubGlobal('WebSocket', RefusingSocket);
+    const output = collector();
+
+    const result = await createCdpTransport({})({ ...output });
+
+    expect(result).toEqual({ ok: false, status: 0, transportError: 'cdp-socket' });
+    expect(output.lines.join('\n')).toContain('Cannot open the CDP socket on 127.0.0.1:9223');
+  });
+
+  it('gives up on a socket that never opens', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal('fetch', async () => ({ json: async () => [calendarTarget] }));
+      class SilentSocket {
+        close() {}
+      }
+      vi.stubGlobal('WebSocket', SilentSocket);
+      const output = collector();
+
+      const pending = createCdpTransport({})({ ...output });
+      await vi.advanceTimersByTimeAsync(10_000);
+      const result = await pending;
+
+      expect(result.transportError).toBe('cdp-socket');
+      expect(output.lines.join('\n')).toContain('did not open within 10s');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reports an evaluation whose page connection closes as a CDP failure', async () => {
+    vi.stubGlobal('fetch', async () => ({ json: async () => [calendarTarget] }));
+    class ClosingSocket {
+      constructor() {
+        Promise.resolve().then(() => this.onopen?.());
+      }
+
+      addEventListener(type, fn) {
+        if (type === 'close') this.onClose = fn;
+      }
+
+      removeEventListener() {}
+
+      send() {
+        Promise.resolve().then(() => this.onClose?.());
+      }
+
+      close() {}
+    }
+    vi.stubGlobal('WebSocket', ClosingSocket);
+    const output = collector();
+
+    const result = await createCdpTransport({})({ ...output });
+
+    expect(result).toEqual({ ok: false, status: 0, transportError: 'cdp-socket' });
+    expect(output.lines.join('\n')).toContain('did not complete');
   });
 
   it('discovers the account from the page and asks it for the feed', async () => {
@@ -356,7 +438,8 @@ describe('a CDP transport', () => {
 
     expect(result.ok).toBe(true);
     expect(FakeSocket.last.url).toBe(calendarTarget.webSocketDebuggerUrl);
-    expect(output.lines).toContain('✓ Attached to page target: "Test Calendar"');
+    expect(output.lines).toContain('✓ Attached to page at calendar.google.com');
+    expect(output.lines.join('\n')).not.toContain('burner@example.com');
     expect(output.lines).toContain('  Account index: /u/3');
     expect(output.lines).toContain('  Discovered 2 subscribed calendar(s)');
     expect(output.lines).toContain('  Querying calendar sync feed (7 days range)...');
