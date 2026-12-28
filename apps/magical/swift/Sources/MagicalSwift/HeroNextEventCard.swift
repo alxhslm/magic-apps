@@ -156,7 +156,20 @@ public struct HeroNextEventCard: View {
                     .padding(.vertical, 4)
             }
             .contentShape(Rectangle())
-            .background(Color.primary.opacity(isHovering ? 0.05 : 0))
+            .background {
+                EventStatusSurface(
+                    style: EventStatusStyle(
+                        state: event.responseState,
+                        calendarColor: calendarColor,
+                        borderWidth: 1,
+                        stripeSpacing: 6,
+                        highlighted: isHovering
+                    ),
+                    shape: RoundedRectangle(cornerRadius: 8)
+                )
+                .padding(.horizontal, 4)
+                .padding(.vertical, 3)
+            }
         }
         .buttonStyle(.plain)
         .onHover { isHovering = $0 }

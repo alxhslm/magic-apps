@@ -31,16 +31,17 @@ nothing, so do not reach for it.
 
 ## What it renders
 
-| File                          | Shows                                                                   |
-| :---------------------------- | :---------------------------------------------------------------------- |
-| `shot-widgets-magical.webp`   | Up next small, Agenda medium and Month large, on a desktop              |
-| `shot-popover-magical.webp`   | The Magical menu bar popover, expanded, with the day's agenda           |
-| `shot-focus-magical.webp`     | The macOS Focus Filter pane for Magical: accounts, then their calendars |
-| `shot-widgets.webp`           | All four Magimail widgets, on a desktop                                 |
-| `shot-popover.webp`           | The Magimail menu bar popover with multi-account message feeds          |
-| `shot-popover-caught-up.webp` | The same popover with nothing unread, the header carrying its tick      |
-| `shot-focus.webp`             | The macOS Focus Filter pane for Magimail: accounts                      |
-| `shot-tasks-magical.webp`     | The agenda with two tasks open and one completed, dated today           |
+| File                            | Shows                                                                                                |
+| :------------------------------ | :--------------------------------------------------------------------------------------------------- |
+| `shot-widgets-magical.webp`     | Up next small, Agenda medium and Month large, on a desktop                                           |
+| `shot-popover-magical.webp`     | The Magical menu bar popover, expanded, with the day's agenda                                        |
+| `shot-focus-magical.webp`       | The macOS Focus Filter pane for Magical: accounts, then their calendars                              |
+| `shot-widgets.webp`             | All four Magimail widgets, on a desktop                                                              |
+| `shot-popover.webp`             | The Magimail menu bar popover with multi-account message feeds                                       |
+| `shot-popover-caught-up.webp`   | The same popover with nothing unread, the header carrying its tick                                   |
+| `shot-focus.webp`               | The macOS Focus Filter pane for Magimail: accounts                                                   |
+| `shot-tasks-magical.webp`       | The agenda with two tasks open and one completed, dated today                                        |
+| `shot-event-states-magical.png` | Accepted, tentative and awaiting-reply cards in every card style; a review shot, not a website asset |
 
 The focus panes are stand-ins rather than captures. System Settings draws that pane from the app's
 `SetFocusFilterIntent`, so the content is the project's and neither the app's own views nor

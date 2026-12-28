@@ -207,8 +207,20 @@ struct EventCard: View {
             .padding(.vertical, 6)
             .padding(.leading, 13)
             .padding(.trailing, 6)
-            .background(RoundedRectangle(cornerRadius: 7).fill(Metrics.cardFill))
-            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Metrics.hairline, lineWidth: 1))
+            .background(
+                ZStack {
+                    RoundedRectangle(cornerRadius: 7).fill(Metrics.cardFill)
+                    EventStatusSurface(
+                        style: EventStatusStyle(
+                            state: event.responseState,
+                            calendarColor: event.colour,
+                            borderWidth: 1,
+                            stripeSpacing: 5
+                        ),
+                        shape: RoundedRectangle(cornerRadius: 7)
+                    )
+                }
+            )
             .overlay(alignment: .leading) { AccentBar(colour: event.colour) }
             .opacity(isCompleted ? 0.6 : 1.0)
             // The card is as tall as its two lines. Without this a column of

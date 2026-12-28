@@ -27,6 +27,7 @@ enum Fixtures {
         let colour: String
         let calendar: String
         let conference: String?
+        var responseStatus: Int = 3
     }
 
     static func day(now: Date) -> [Event] {
@@ -65,10 +66,10 @@ enum Fixtures {
             Event(id: "e2", title: "Design review",
                   start: now.addingTimeInterval(14 * 60), end: now.addingTimeInterval(74 * 60),
                   allDay: false, colour: calendarWork, calendar: "Work",
-                  conference: "https://meet.google.com/xyz-abcd-efg"),
+                  conference: "https://meet.google.com/xyz-abcd-efg", responseStatus: 0),
             Event(id: "e3", title: "Pick up the car",
                   start: at(17), end: at(17, 30), allDay: false,
-                  colour: calendarPersonal, calendar: "Personal", conference: nil),
+                  colour: calendarPersonal, calendar: "Personal", conference: nil, responseStatus: 2),
             Event(id: "e4", title: "Family dinner",
                   start: at(19), end: at(21), allDay: false,
                   colour: calendarFamily, calendar: "Family", conference: nil),

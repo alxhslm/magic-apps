@@ -221,6 +221,10 @@ public struct TrayEvent: Identifiable, Equatable {
         "\(accountId)\u{1F}\(id)"
     }
 
+    public var responseState: EventResponseState {
+        EventResponseState(myResponseStatus: myResponseStatus)
+    }
+
     public var needsRsvp: Bool {
         myResponseStatus == 0
     }

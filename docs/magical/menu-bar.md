@@ -194,7 +194,9 @@ Each card's context menu carries **Edit in New Window**, which opens the event's
 than in the account's view. It is not offered on a task. The full gesture set is in
 [`actions.md`](actions.md#editing-an-event-in-its-own-window).
 
-Each card carries the event's times, title, calendar and location. Every time and date here, in the
+Each card carries the event's times, title, calendar and location. Its fill and border show the RSVP
+state through `EventStatusStyle`: solid when accepted, diagonal stripes when tentative, and unfilled
+with a dotted outline while a reply is outstanding. Every time and date here, in the
 hero and on the now rule, follows the Mac's clock and locale through `TimeDisplay`; the rule, the
 formatters and the zone are in
 [`time-and-locale.md`](time-and-locale.md). Completed tasks follow

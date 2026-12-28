@@ -40,10 +40,10 @@ public enum EventCardStyle: Sendable {
 
 /// One event in any surface that draws it.
 ///
-/// The leading accent bar is the only thing on the card that carries the calendar's colour
-/// (`docs/shared/design.md#account-colour-language-across-surfaces`). The card's own surface
-/// and border are neutral, so a column of cards from six calendars reads as one list rather
-/// than six washes of colour.
+/// The leading accent bar carries the calendar's colour
+/// (`docs/shared/design.md#account-colour-language-across-surfaces`). The fill and border use
+/// that colour too, because the RSVP state is drawn through them: solid when accepted, striped
+/// when tentative, and unfilled with a dotted outline while a reply is outstanding.
 public struct EventCardView: View {
     public let event: TrayEvent
     public let style: EventCardStyle
@@ -151,7 +151,6 @@ public struct EventCardView: View {
             alignment: .topLeading
         )
         .background(cardSurface)
-        .overlay(cardBorder)
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
     }
 
@@ -377,7 +376,6 @@ public struct EventCardView: View {
         .padding(.trailing, 6)
         .frame(height: 20)
         .background(cardSurface)
-        .overlay(cardBorder)
     }
 
     // MARK: - Shared measurements
@@ -475,67 +473,25 @@ public struct EventCardView: View {
             // (`docs/shared/design.md#solid--opaque-boundaries`).
             RoundedRectangle(cornerRadius: cornerRadius)
                 .fill(Color(nsColor: .controlBackgroundColor).opacity(style == .grid ? 0.88 : 0.85))
-            RoundedRectangle(cornerRadius: cornerRadius)
-                .fill(surfaceTint)
+            EventStatusSurface(
+                style: EventStatusStyle(
+                    state: event.responseState,
+                    calendarColor: Color(hex: event.colorHex),
+                    borderWidth: style == .allDay ? 0.9 : 1,
+                    stripeSpacing: stripeSpacing,
+                    highlighted: isHovering
+                ),
+                shape: RoundedRectangle(cornerRadius: cornerRadius)
+            )
         }
     }
 
-    private var surfaceTint: Color {
+    private var stripeSpacing: CGFloat {
         switch style {
-        case .allDay:
-            Color(hex: event.colorHex).opacity(isHovering ? 0.22 : 0.14)
-        case .agenda:
-            Color.primary.opacity(surfaceOpacity)
-        case .compact:
-            Color.primary.opacity(isHovering ? 0.08 : 0.04)
-        case .grid:
-            Color.primary.opacity(isHovering ? 0.08 : 0.04)
+        case .agenda: 6
+        case .compact, .grid: 5
+        case .allDay: 4
         }
-    }
-
-    @ViewBuilder
-    private var cardBorder: some View {
-        if style == .allDay {
-            RoundedRectangle(cornerRadius: cornerRadius)
-                .strokeBorder(
-                    Color(hex: event.colorHex).opacity(isHovering ? 0.45 : 0.28),
-                    lineWidth: 0.5
-                )
-        } else {
-            RoundedRectangle(cornerRadius: cornerRadius)
-                .strokeBorder(Color.primary.opacity(borderOpacity), style: borderStyle)
-        }
-    }
-
-    /// An invitation nobody has answered loses its surface tint, so it reads as an outline
-    /// against the filled cards around it; the tint returns, at half strength, once the
-    /// answer is maybe.
-    private var surfaceOpacity: Double {
-        if event.needsRsvp {
-            return isHovering ? 0.04 : 0
-        }
-        if event.isTentative {
-            return isHovering ? 0.07 : 0.03
-        }
-        return isHovering ? 0.10 : 0.05
-    }
-
-    /// The border is what carries an outlined card, so it is drawn harder than on a filled one.
-    private var borderOpacity: Double {
-        if style == .compact || style == .grid {
-            return isHovering ? 0.2 : 0.1
-        }
-        if event.needsRsvp || event.isTentative {
-            return isHovering ? 0.28 : 0.18
-        }
-        return isHovering ? 0.12 : 0.06
-    }
-
-    private var borderStyle: StrokeStyle {
-        let width: CGFloat = style == .agenda ? 1 : 0.75
-        return event.isTentative
-            ? StrokeStyle(lineWidth: width, dash: [3, 2])
-            : StrokeStyle(lineWidth: width)
     }
 }
 
