@@ -26,7 +26,7 @@ The canary evaluates feed data **strictly in memory**:
 
 - **Zero disk writes**: No responses or parsed event records are saved to disk or fixtures.
 - **Zero caching**: The feed payload is evaluated in-memory and immediately discarded.
-- **No data logging**: Event titles, summaries, descriptions, attendee emails, and meeting links are never logged or printed. Only array lengths, index positions, and data types are checked.
+- **No data logging**: Event titles, summaries, descriptions, attendee emails, and meeting links are never logged or printed. Only array lengths, index positions, and data types are checked. Page target titles are not printed either: Google puts the signed-in account's address in them, so a run names a page by its URL host.
 - **Run against a test account**: Always run with Magical in `--demo` mode signed into a dedicated test account. Never point the canary at your primary personal profile.
 
 ## 1. Give it something to read
@@ -181,8 +181,8 @@ _Verification effect_: Populates non-zero `IDX.eventType` (82), asserting proper
 node tools/wire-canary.mjs
 ```
 
-`--port` overrides the default (`9223`), and `--target <string>` filters by account title if multiple
-views are open.
+`--port` overrides the default (`9223`), and `--target <string>` picks the page target by a
+substring of its title when several views are open. The title is matched and never printed.
 
 ## 4. Read it
 

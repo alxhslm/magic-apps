@@ -25,6 +25,14 @@ docker compose -f tools/canary-box/compose.yaml down
 the driver: `docker compose -f tools/canary-box/compose.yaml logs chromium` shows the relay's
 startup line a few seconds before the browser is up.
 
+The container reports `healthy` in `docker compose -f tools/canary-box/compose.yaml ps` once the
+relay answers CDP on `127.0.0.1:9223` inside it, and `unhealthy` when the relay has died, so a dead
+relay is visible before a run reports that no calendar page is open.
+
+Those logs open with a warning that the contents of `/custom-cont-init.d` are not owned by root.
+That is expected: the script is bind-mounted from the repository, so it belongs to your user
+account rather than to root, and the image runs it anyway.
+
 `stop` keeps the container and its signed-in profile, and `down` removes the container and the
 network while keeping the profile volume. `down -v` also deletes the profile, so the burner account
 has to sign in again.
@@ -34,6 +42,9 @@ has to sign in again.
 Chromium 156 accepts `--remote-debugging-port` but listens only on loopback; `--remote-debugging-address`
 was removed from Chromium, and setting it is silently ignored. A Docker port publish arrives on the
 container's bridge address instead, so the published port cannot reach Chromium directly.
+
+`compose.yaml` pins an image tag for that Chromium build, so a relay that stops answering after an
+image bump is the first thing to check.
 
 `tools/canary-box/cdp-relay.py` listens on `0.0.0.0:9223` inside the container and forwards each
 connection to `127.0.0.1:9222`. Compose mounts it and starts it from `/custom-cont-init.d` before the
@@ -45,9 +56,21 @@ into the `webSocketDebuggerUrl` of `/json/list`; the driver still rewrites that 
 endpoint it listed from, so a browser reached under any other name or port opens its socket where the
 list came from.
 
+## What the container gives away
+
+Both published ports are as sensitive as the session in the container. The image streams a whole
+desktop, including a terminal with passwordless root inside the container, and the CDP port controls
+the same browser, so each is published on the box's loopback and reached through an SSH tunnel. The
+burner account is the only account that signs in there.
+
+The container is the boundary. The image's Chromium wrapper sends Chromium's own output to
+`/dev/null` and runs it with `--no-sandbox`, so anything the browser complains about is missing from
+`docker compose logs`, and Chromium is not sandboxed inside the container either. Treat the
+container, not the browser, as the thing that holds the session.
+
 ## First-time burner sign-in
 
-The web VNC is bound to the box's loopback, so reach it through an SSH tunnel:
+Reach the web VNC through an SSH tunnel:
 
 ```bash
 ssh -L 3001:127.0.0.1:3001 <user>@<box>
@@ -57,10 +80,6 @@ Open `https://127.0.0.1:3001`, accept the self-signed certificate, and sign in w
 account at `https://calendar.google.com/` in the container's Chromium. Wait for the calendar grid to
 appear and leave that tab open. Signing in happens only here, in a person's browser at the VNC; the
 driver neither signs in nor opens the calendar page itself.
-
-The image streams a whole desktop, including a terminal with passwordless root inside the container.
-That is why the web VNC is published on loopback only and reached through the tunnel, and it is why
-the burner account is the only account that ever signs in there.
 
 > [!WARNING]
 > The `canary-box_chromium-config` volume holds the burner account's session cookies, so treat it as
@@ -83,23 +102,34 @@ node tools/canary-box/run.mjs
 
 `--endpoint <url>` points at another CDP endpoint (default `http://127.0.0.1:9222`), `--target <match>`
 picks the page target by a substring of its title, and `--range <days>` sets the event range (default
-`14`). `--help` prints the same list.
+`14`). `--help` prints the same list. An endpoint on another host is refused unless
+`--allow-remote-endpoint` is passed, because reaching a CDP endpoint means controlling the browser
+behind it.
 
 The driver prints the core's check table and one closing outcome line, then exits with the core's
 code:
 
-| Exit | Reason                 | What it means                                                                 |
-| :--- | :--------------------- | :---------------------------------------------------------------------------- |
-| 0    | `passed`               | Every check passed against the signed-in feed.                                |
-| 1    | `failed`, `http-error` | A check failed, or the answer was not a feed; compare it with the decoder.    |
-| 1    | `json-parse`           | The answer was not JSON, so no check could run on it.                         |
-| 2    | `auth-expired`         | The request reached Google without a signed-in session. Sign in again.        |
-| 2    | `cdp-unreachable`      | Nothing answered CDP; the container is stopped or Chromium is still starting. |
-| 2    | `no-calendar-target`   | The container's browser has no `calendar.google.com` page open.               |
+| Exit | Reason                 | What it means                                                                   |
+| :--- | :--------------------- | :------------------------------------------------------------------------------ |
+| 0    | `passed`               | Every check passed against the signed-in feed.                                  |
+| 1    | `failed`, `http-error` | A check failed, or the answer was not a feed; compare it with the decoder.      |
+| 1    | `json-parse`           | The answer was not JSON, so no check could run on it.                           |
+| 2    | `auth-expired`         | The request reached Google without a signed-in session. Sign in again.          |
+| 2    | `cdp-unreachable`      | Nothing answered CDP; the container is stopped or Chromium is still starting.   |
+| 2    | `cdp-socket`           | A page socket never opened or stopped answering: the relay or browser is stuck. |
+| 2    | `no-calendar-target`   | The container's browser has no `calendar.google.com` page open.                 |
+
+An unseeded burner calendar passes with skips. The envelope and index checks run on any signed-in
+session, so the run exits 0 while the `Coverage:` checks read `skip`, and the closing line says how
+many were skipped. A pass on a calendar with nothing seeded in it says the feed still decodes, not
+that its features were exercised; seed the four scenarios the wire canary skill names before
+reading a run as coverage.
 
 The driver keeps the canary's privacy properties. The feed stays in memory, nothing is written to
 disk, and only array lengths, index positions and data types are printed: no event titles, attendees
-or meeting links.
+or meeting links. It prints no page target titles either, since Google puts the signed-in account's
+address in them; a run names a page by its URL host, and `--target` matches a title without printing
+it.
 
 ## Re-authenticating
 
