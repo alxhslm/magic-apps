@@ -73,17 +73,18 @@ Both checks evaluate feed data **strictly in memory**:
 ```bash
 pnpm exec vitest run tools/canary/calendar-sync.test.mjs
 pnpm exec vitest run tools/canary/gmail-atom.test.mjs
+pnpm exec vitest run tools/canary-box/run.test.mjs
 ```
 
-`pnpm run test` runs both with the rest of the suite.
+`pnpm run test` runs them all with the rest of the suite.
 
 ## Running both checks on the canary box
 
 On a headless Linux box both checks run without the app at all. `node tools/canary-box/run.mjs`
 drives a persistent Chromium container holding a burner account's session over CDP and runs both
 checks in one pass: the calendar sync check against the container's calendar page and the Gmail
-Atom check against its mail page. Each check loads its parser from the app's build, so build both
-apps first:
+Atom check against its mail page. Each check loads its parser from the app's build, so build the
+core and both apps first:
 
 ```bash
 pnpm --filter @magic-apps/core run build
