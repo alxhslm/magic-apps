@@ -161,19 +161,27 @@ public struct EventCardView: View {
 
             Text(event.summary)
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(event.isCompleted ? .secondary : .primary)
+                .foregroundStyle(event.isCompleted || event.isDeclined ? .secondary : .primary)
+                .strikethrough(event.isDeclined)
                 .lineLimit(1)
 
-            // The outline says a reply is outstanding; this says it again in a shape, for
-            // anyone who cannot tell the two surfaces apart.
-            if event.needsRsvp {
+            // The fill and outline carry the state; the words repeat it so the card does not
+            // depend on the pattern alone.
+            switch event.responseState {
+            case .needsReply:
                 Text("Reply needed")
                     .font(.system(size: 9.5, weight: .medium))
                     .foregroundStyle(.secondary)
-            } else if event.isTentative {
+            case .tentative:
                 Text("Tentative")
                     .font(.system(size: 9.5, weight: .medium))
                     .foregroundStyle(.tertiary)
+            case .declined:
+                Text("Declined")
+                    .font(.system(size: 9.5, weight: .medium))
+                    .foregroundStyle(.tertiary)
+            case .accepted:
+                EmptyView()
             }
 
             Spacer(minLength: 4)
@@ -262,7 +270,8 @@ public struct EventCardView: View {
     private var title: some View {
         Text(event.summary)
             .font(.system(size: titleSize, weight: .semibold))
-            .foregroundStyle(event.isCompleted ? .secondary : .primary)
+            .foregroundStyle(event.isCompleted || event.isDeclined ? .secondary : .primary)
+            .strikethrough(event.isDeclined)
             .lineLimit(titleLineLimit)
             .fixedSize(horizontal: false, vertical: style == .compact)
     }
@@ -329,7 +338,8 @@ public struct EventCardView: View {
 
             Text(event.summary)
                 .font(.system(size: 10.5, weight: .semibold))
-                .foregroundStyle(event.isCompleted ? .secondary : .primary)
+                .foregroundStyle(event.isCompleted || event.isDeclined ? .secondary : .primary)
+                .strikethrough(event.isDeclined)
                 .lineLimit(1)
 
             Spacer(minLength: 4)

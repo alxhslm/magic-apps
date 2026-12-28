@@ -129,6 +129,8 @@ that colour appears everywhere the account does:
 - Menu bar status popover account selector and message/event row pills.
 - WidgetKit agenda cards and month density dots.
 
+Magical's event cards also use the calendar's colour for the RSVP surface: solid fill when accepted, diagonal stripes when tentative, no fill with a dotted outline when a reply is needed, and a faint solid fill with a struck-through title when declined. The accent bar stays on the leading edge. The fill has to carry the colour because the states must be distinguishable at a glance in every card style, which a neutral card with only a coloured bar cannot do.
+
 In Magimail the colour follows the user's primary calendar in Google Calendar, through
 `group.com.magicappsuite/accounts.json`; the macOS colour picker overrides it. The menu bar and dock
 surfaces that carry it, and their rules, are in [`menu-bar.md`](menu-bar.md) and

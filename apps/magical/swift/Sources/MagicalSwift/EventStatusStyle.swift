@@ -8,10 +8,12 @@ public enum EventResponseState: Equatable, Sendable {
     case accepted
     case tentative
     case needsReply
+    case declined
 
     public init(myResponseStatus: Int) {
         switch myResponseStatus {
         case 0: self = .needsReply
+        case 1: self = .declined
         case 2: self = .tentative
         default: self = .accepted
         }
@@ -19,18 +21,16 @@ public enum EventResponseState: Equatable, Sendable {
 }
 
 /// The fill a status paints behind a card.
-public enum EventStatusFill {
+public enum EventStatusFill: Equatable {
     case none
     case solid(Color)
     case striped(base: Color, stripe: Color, spacing: CGFloat)
 }
 
-/// The one place the three RSVP states choose their fill and border.
+/// The one place an RSVP state chooses its fill and border.
 ///
-/// Google Calendar and Apple Calendar make the states categorical through the fill: solid
-/// when accepted, striped when tentative, and unfilled with a dotted outline while a reply
-/// is outstanding. Every card style uses this so the pattern never changes with density.
-public struct EventStatusStyle {
+/// Every card style uses this so the pattern never changes with density.
+public struct EventStatusStyle: Equatable {
     public let fill: EventStatusFill
     public let border: Color
     public let borderStyle: StrokeStyle
@@ -59,6 +59,10 @@ public struct EventStatusStyle {
             fill = .none
             border = calendarColor.opacity(highlighted ? 0.9 : 0.75)
             borderStyle = StrokeStyle(lineWidth: borderWidth, dash: [2, 2])
+        case .declined:
+            fill = .solid(calendarColor.opacity(highlighted ? 0.12 : 0.06))
+            border = calendarColor.opacity(highlighted ? 0.35 : 0.22)
+            borderStyle = StrokeStyle(lineWidth: borderWidth)
         }
     }
 }

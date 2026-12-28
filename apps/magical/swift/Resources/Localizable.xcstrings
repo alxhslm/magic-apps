@@ -112,9 +112,6 @@
     "Assembles application and extension logs along with system environment info into a redacted archive for troubleshooting.": {
       "extractionState": "manual"
     },
-    "Awaiting your reply": {
-      "extractionState": "manual"
-    },
     "Birthday": {
       "extractionState": "manual"
     },
@@ -172,6 +169,9 @@
       "extractionState": "manual"
     },
     "Delete Event": {
+      "extractionState": "manual"
+    },
+    "Declined": {
       "extractionState": "manual"
     },
     "Delete Task": {

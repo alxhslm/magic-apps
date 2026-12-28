@@ -70,7 +70,6 @@ struct WidgetHeader: View {
 }
 
 enum Metrics {
-    static let hairline = Color.primary.opacity(0.08)
     static let cardFill = Color.primary.opacity(0.06)
     static let accent = Color.accentColor
 }
@@ -162,14 +161,19 @@ struct CountdownPill: View {
 
 /// One event.
 ///
-/// The leading bar is the only thing on the card drawn in the calendar's
-/// colour. Tinting the border and the fill as well turned a column of cards
-/// from six calendars into six washes of colour, and left the bar meant to be
-/// read from as the quietest of the three.
-struct EventCard: View {
-    let event: CachedEvent
-    var showsService = false
-    var titleSize: CGFloat = 12.5
+/// The leading bar and the status fill both use the calendar's colour. The fill
+/// and border carry the RSVP state through `EventStatusStyle`, so accepted,
+/// tentative, reply-needed and declined cards stay distinct.
+public struct EventCard: View {
+    public let event: CachedEvent
+    public var showsService: Bool
+    public var titleSize: CGFloat
+
+    public init(event: CachedEvent, showsService: Bool = false, titleSize: CGFloat = 12.5) {
+        self.event = event
+        self.showsService = showsService
+        self.titleSize = titleSize
+    }
 
     private var isCompleted: Bool {
         event.isCompleted == true
@@ -180,7 +184,7 @@ struct EventCard: View {
         return "\(event.timeRange) · \(service)"
     }
 
-    var body: some View {
+    public var body: some View {
         Link(destination: event.destination ?? WidgetLink.openApp) {
             HStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 1) {
@@ -194,7 +198,8 @@ struct EventCard: View {
                         }
                         Text(event.title)
                             .font(.system(size: titleSize, weight: .semibold))
-                            .foregroundStyle(isCompleted ? .secondary : .primary)
+                            .foregroundStyle(isCompleted || event.isDeclined ? .secondary : .primary)
+                            .strikethrough(event.isDeclined)
                             .lineLimit(1)
                     }
                     Text(meta)

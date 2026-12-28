@@ -239,6 +239,10 @@ public struct TrayEvent: Identifiable, Equatable {
         myResponseStatus == 2
     }
 
+    public var isDeclined: Bool {
+        responseState == .declined
+    }
+
     /// The calendar day this entry is filed under, as local midnight.
     ///
     /// The agenda, the mini month and the density dots all read this through `dateKey`, so an

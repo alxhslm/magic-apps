@@ -344,6 +344,10 @@ public struct CachedEvent: Codable, Identifiable {
         EventResponseState(myResponseStatus: myResponseStatus ?? -1)
     }
 
+    var isDeclined: Bool {
+        responseState == .declined
+    }
+
     func isRunning(at now: Date) -> Bool {
         startDate <= now && endDate > now
     }
