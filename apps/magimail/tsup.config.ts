@@ -8,7 +8,16 @@ const BUILD_TIMESTAMP = Number(process.env.MAGIC_BUILD_TIMESTAMP) || Date.now();
 
 export default defineConfig({
   define: { __BUILD_TIMESTAMP__: JSON.stringify(BUILD_TIMESTAMP) },
-  entry: ['src/main.ts', 'src/preload.ts', 'src/css.ts', 'src/extensions-popup-preload.ts'],
+  // `atom-poller` is an entry of its own so a driver in `tools/` can require the production
+  // poller without pulling in electron. It takes a fetch of its own in place of the partition's
+  // session, so a driver can supply the signed-in page's transport.
+  entry: [
+    'src/main.ts',
+    'src/preload.ts',
+    'src/css.ts',
+    'src/extensions-popup-preload.ts',
+    'src/atom-poller.ts',
+  ],
   format: ['cjs'],
   clean: true,
   external: ['electron'],
