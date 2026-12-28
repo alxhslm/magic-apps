@@ -1401,7 +1401,7 @@ if (!hasLock) {
     if (initCssOverride(process.argv)) {
       watchCssOverride(() => accountsManager?.reapplyStyles());
     }
-    // E2E: Playwright needs a BrowserWindow with a loaded page to connect via CDP
+    // E2E: a driver needs a BrowserWindow with a loaded page to connect via CDP
     if (isE2E) {
       const e2eWin = new BrowserWindow({ show: false, width: 1, height: 1 });
       await e2eWin.loadURL('about:blank');
