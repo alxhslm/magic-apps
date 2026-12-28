@@ -35,5 +35,5 @@ is pure, and it lives in
 A packaged build whose stamp is more than 90 days old gets a modal alert naming the compile date and
 a link to `https://macmagic.app`, then quits.
 
-A development run (`pnpm run dev`, `pnpm run start`, the E2E suite) is not a packaged build, and its
+A development run (`pnpm run dev`, `pnpm run start`) is not a packaged build, and its
 timestamp is rebuilt on every change.
