@@ -30,11 +30,6 @@ public protocol AccountListModel: ObservableObject {
 
 /// Accounts are edited in place: click a row's swatch to recolour it, its name
 /// to rename it, drag to reorder, and right-click or press Delete to remove.
-///
-/// This replaces a separate compose row of preset swatches, a name field and an
-/// Add button, which meant a colour could only be set at creation and only from
-/// eight fixed choices. `account.update` already existed in the main process for
-/// exactly this and was never wired up.
 public struct AccountsTab<Model: AccountListModel>: View {
     @ObservedObject private var model: Model
 
@@ -54,7 +49,8 @@ public struct AccountsTab<Model: AccountListModel>: View {
                 ForEach(accountIds, id: \.self) { id in
                     AccountRow(
                         name: value(of: id, "name") ?? "",
-                        color: value(of: id, "color") ?? "#a855f7",
+                        // Main sends a colour; an unreadable payload draws grey via HexColor.
+                        color: value(of: id, "color") ?? "",
                         needsAuth: boolValue(of: id, "needsAuth"),
                         linksMenu: AnyView(profileMenu(for: id)),
                         onCommit: { name, color in update(id: id, name: name, color: color) },

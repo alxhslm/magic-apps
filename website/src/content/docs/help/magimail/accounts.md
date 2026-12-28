@@ -7,7 +7,7 @@ Magimail lets you run multiple Google accounts side by side without browser tab 
 
 ## Adding Accounts
 
-With no accounts configured, click **Add Account** in the toolbar's accounts slot. To add additional accounts:
+With no accounts configured, click **Add Account** in the toolbar. To add another account:
 
 1. Open **Preferences** with <kbd>⌘,</kbd>, or choose **Magimail → Preferences…** from the menu.
 2. Select the **Accounts** tab.

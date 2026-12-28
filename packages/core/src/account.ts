@@ -11,7 +11,7 @@ export type AccountId = string & { readonly [accountIdBrand]: true };
 
 /**
  * Starting colours for new accounts, taken in turn so two do not arrive the
- * same. Only a starting point — any colour can be changed afterwards.
+ * same. Only a starting point; any colour can be changed afterwards.
  */
 export const ACCOUNT_COLORS = [
   '#a855f7',

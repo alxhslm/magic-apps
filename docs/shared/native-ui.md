@@ -78,8 +78,9 @@ it, so `String(localized:bundle:)` would return the key. The app already authors
 resolves these strings for its menus and dialogs, so the label the toolbar renders is the same string
 the rest of the app would render.
 
-The strings `AppNative` itself reads — the Search field's placeholder, the account switcher's
-tooltips and the “Sign in required” description — are supplied the same way; an app asserts they
+The strings `AppNative` itself reads — the Search field's placeholder, the Add Account button
+title, the account switcher's tooltips and the “Sign in required” description — are supplied the
+same way; an app asserts they
 exist through `SHARED_TOOLBAR_LABEL_KEYS` and `SHARED_TOOLBAR_TEMPLATE_KEYS`. A label the app did not
 send renders as an empty string rather than an English fallback, so a gap is visible rather than
 silently merged.
@@ -179,6 +180,8 @@ Both apps build on `AppNative` (`packages/swift-native`):
 
 - **`AccountSegmentedControl`**: a real AppKit `NSSegmentedControl`, so the segmented chrome is
   whatever the running OS draws.
+- **`AddAccountButton`**: a labelled AppKit `NSButton` shown in the accounts slot while there are
+  no accounts.
 - **`ToolbarManagerBase`**: manages the window lifecycle, re-attaches the toolbar when the window is
   re-created, persists palette customisation, and installs the mouse navigation and title bar
   double-click monitors.

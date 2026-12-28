@@ -18,7 +18,7 @@ import {
 } from '../src/mailbox/unread-count-store.js';
 import { makeFakeSettingsStore } from './helpers/fake-settings-store.js';
 import { makeFakeAccounts } from './helpers/fake-accounts.js';
-import type { NotificationCategory } from '../src/constants.js';
+import { GMAIL_LOGIN_URL, type NotificationCategory } from '../src/constants.js';
 import type { ThreadActionDriver } from '../src/thread-actions/index.js';
 import type { ViewStub } from './native-stubs.js';
 
@@ -166,6 +166,9 @@ describe('AccountsManager', () => {
     const added = fresh.addAccount('Work');
 
     expect(fresh.getActiveAccountId()).toBe(added.id);
+    const view = fresh.getActiveWebContentsView();
+    expect(view).toBeDefined();
+    expect(view!.webContents.loadURL).toHaveBeenCalledWith(GMAIL_LOGIN_URL);
   });
 
   it('flushes every account partition, not a fixed pair', () => {

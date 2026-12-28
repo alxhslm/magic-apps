@@ -7,7 +7,7 @@ Magical lets you connect personal, work and client Google Calendar accounts into
 
 ## Adding Accounts
 
-With no accounts configured, click **Add Account** in the toolbar's accounts slot. To add an account:
+With no accounts configured, click **Add Account** in the toolbar. To add another account:
 
 1. Open **Settings** (<kbd>⌘,</kbd>), which the [Settings Reference](/help/magical/settings/) describes.
 2. Go to the **Accounts** tab.
