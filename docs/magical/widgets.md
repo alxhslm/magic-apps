@@ -215,12 +215,6 @@ and is not `Codable`. `WidgetCache.CodingKeys` excludes it, so it is never writt
 The reload must come from the Electron main process, and the snapshot-changed comparison that gates
 it, are the shared mechanism in [`../shared/widgets.md`](../shared/widgets.md).
 
-**Widgets hold no filter of their own for completed tasks or declined events.** `MenuBarManager`
-applies the app-wide `showCompletedTasks` and `showDeclinedEvents` preferences when it writes the
-snapshot, so switching either off in Settings removes those events before the hero, the agenda and
-the month dots see them. The calendar picker in
-[Which calendars a widget shows](#which-calendars-a-widget-shows) is the only filter a widget owns.
-
 ## Building and packaging
 
 ```bash

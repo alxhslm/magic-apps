@@ -153,8 +153,8 @@ public struct TrayPopoverView: View {
 
             // Settings gear menu matching Magimail
             Menu {
-                // Also in the filter menu, which only appears with more than one calendar
-                // or a task; this copy is always reachable. Both read the same setting.
+                // Show Completed Tasks is also in the filter menu, which only appears with
+                // more than one calendar or a task; this copy is always reachable.
                 Toggle("Show Completed Tasks", isOn: Binding(
                     get: { model.showCompletedTasks },
                     set: { model.setShowCompletedTasks($0) }

@@ -21,9 +21,9 @@ public struct SidebarSettingsMenuView: View {
 
     public var body: some View {
         Menu {
-            // Also in `CalendarFilterMenuView`, but that menu only appears when there is
-            // more than one calendar or a task to filter, so this copy is the guaranteed
-            // way in. Both read the same synced setting.
+            // Show Completed Tasks is also in `CalendarFilterMenuView`, but that menu only
+            // appears when there is more than one calendar or a task to filter, so this copy
+            // is the guaranteed way in.
             Toggle("Show Completed Tasks", isOn: Binding(
                 get: { model.showCompletedTasks },
                 set: { model.setShowCompletedTasks($0) }
