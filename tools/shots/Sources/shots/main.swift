@@ -298,7 +298,7 @@ let magicalWidgetCache = MagicalSwift.WidgetCache(
     updatedAt: now.timeIntervalSince1970 * 1000,
     events: fixtures.map { event in
         MagicalSwift.CachedEvent(
-            id: event.id,
+            eventId: event.id,
             accountId: "personal",
             calendarIds: [event.calendar],
             title: event.title,
@@ -492,7 +492,7 @@ func fixtureEvent(status: Int) -> MagicalSwift.TrayEvent {
 func fixtureCachedEvent(status: Int) -> MagicalSwift.CachedEvent {
     let start = now.addingTimeInterval(15 * 60)
     return MagicalSwift.CachedEvent(
-        id: "state-\(status)",
+        eventId: "state-\(status)",
         accountId: "work",
         calendarIds: ["Work"],
         title: "Design review",

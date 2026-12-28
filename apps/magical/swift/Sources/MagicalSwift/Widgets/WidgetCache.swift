@@ -271,6 +271,7 @@ public struct CachedEvent: Codable, Identifiable {
         case isAllDay
         case eventType
         case isCompleted
+        case myResponseStatus
         case colorHex
         case joinUrl
         case conferenceService

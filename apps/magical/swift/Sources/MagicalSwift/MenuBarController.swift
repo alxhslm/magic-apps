@@ -14,8 +14,8 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     var transport: EventTransport?
     private var tickTimer: Timer?
     private var transitionTimer: Timer?
-    private var lastActiveEventId: String?
-    private var lastUpcomingEventId: String?
+    private var lastActiveRowId: String?
+    private var lastUpcomingRowId: String?
     /// The brand glyph, rasterised once. Every title update needs it, and the SVG
     /// costs a parse each time it is asked for.
     private lazy var glyphImage: NSImage? = BrandArtwork.mark.menuBarGlyph.statusItemImage()
@@ -168,8 +168,8 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         let currentActive = model.activeEvent(now: now)
         let currentUpcoming = model.upcomingEvent(within: nil, now: now)
 
-        if currentActive?.id != lastActiveEventId {
-            lastActiveEventId = currentActive?.id
+        if currentActive?.id != lastActiveRowId {
+            lastActiveRowId = currentActive?.id
             if let active = currentActive {
                 let remaining = max(0, Int(active.endTime.timeIntervalSince(now)))
                 AppLog.info(
@@ -181,8 +181,8 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
             }
         }
 
-        if currentUpcoming?.event.id != lastUpcomingEventId {
-            lastUpcomingEventId = currentUpcoming?.event.id
+        if currentUpcoming?.event.id != lastUpcomingRowId {
+            lastUpcomingRowId = currentUpcoming?.event.id
             if let upcoming = currentUpcoming {
                 let secondsUntil = max(0, Int(upcoming.event.startTime.timeIntervalSince(now)))
                 AppLog.info(

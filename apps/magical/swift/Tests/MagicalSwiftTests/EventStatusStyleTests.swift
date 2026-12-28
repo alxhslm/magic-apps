@@ -42,4 +42,22 @@ struct EventStatusStyleTests {
 
         #expect(event.responseState == .accepted)
     }
+
+    @Test func cachedEventResponseStatusSurvivesSnapshotRoundTrip() throws {
+        let event = CachedEvent(
+            eventId: "e1",
+            accountId: "a1",
+            calendarIds: ["work"],
+            title: "Design review",
+            start: 0,
+            end: 1,
+            myResponseStatus: 1
+        )
+
+        let data = try JSONEncoder().encode(event)
+        let decoded = try JSONDecoder().decode(CachedEvent.self, from: data)
+
+        #expect(decoded.myResponseStatus == 1)
+        #expect(decoded.responseState == .declined)
+    }
 }

@@ -909,12 +909,12 @@ public struct DayFocusedEventsList: View {
             ForEach(allDayEvents) { event in
                 EventCardView(
                     event: event,
-                    onSelect: { onAction?("sidebarOpenEvent", event.eventId) },
+                    onSelect: { onAction?("sidebarOpenEvent", "\(event.accountId):\(event.eventId)") },
                     onJoinCall: { url, accountId in onAction?("sidebarJoinCall", "\(accountId)|\(url)") },
                     onOpenUrl: { url, accountId in onAction?("sidebarOpenUrl", "\(accountId)|\(url)") },
                     onDelete: { onAction?("sidebarDeleteEvent", "\($0.accountId):\($0.eventId)") },
                     onComplete: { onAction?("sidebarCompleteTask", "\($0.accountId):\($0.eventId):\($1)") },
-                    onPopOut: { onAction?("sidebarPopOutEvent", $0.eventId) },
+                    onPopOut: { onAction?("sidebarPopOutEvent", "\($0.accountId):\($0.eventId)") },
                     style: .allDay
                 )
             }
@@ -961,13 +961,13 @@ public struct DayFocusedEventsList: View {
             DayTimeGridView(
                 date: date,
                 events: timedEvents,
-                onSelectEvent: { onAction?("sidebarOpenEvent", $0.eventId) },
+                onSelectEvent: { onAction?("sidebarOpenEvent", "\($0.accountId):\($0.eventId)") },
                 onJoinCall: { url, accountId in onAction?("sidebarJoinCall", "\(accountId)|\(url)") },
                 onOpenUrl: { url, accountId in onAction?("sidebarOpenUrl", "\(accountId)|\(url)") },
                 onRsvp: { onAction?("sidebarRsvp", "\($0.accountId):\($0.eventId):\($1)") },
                 onDeleteEvent: { onAction?("sidebarDeleteEvent", "\($0.accountId):\($0.eventId)") },
                 onCompleteTask: { onAction?("sidebarCompleteTask", "\($0.accountId):\($0.eventId):\($1)") },
-                onPopOut: { onAction?("sidebarPopOutEvent", $0.eventId) }
+                onPopOut: { onAction?("sidebarPopOutEvent", "\($0.accountId):\($0.eventId)") }
             )
             .frame(height: sidebarModel.gcalGridHeight > 100 ? sidebarModel.gcalGridHeight : nil)
             .frame(maxWidth: .infinity)
@@ -1185,13 +1185,13 @@ public struct SidebarRootView: View {
                 // `selectedDate` back without asking for another scroll.
                 requestedScrollDate: model.requestedScrollDate,
                 scrollRequestToken: model.scrollRequestToken,
-                onSelectEvent: { event in model.onAction?("sidebarOpenEvent", event.eventId) },
+                onSelectEvent: { event in model.onAction?("sidebarOpenEvent", "\(event.accountId):\(event.eventId)") },
                 onJoinCall: { url, accountId in model.onAction?("sidebarJoinCall", "\(accountId)|\(url)") },
                 onOpenUrl: { url, accountId in model.onAction?("sidebarOpenUrl", "\(accountId)|\(url)") },
                 onRsvp: { event, reply in model.onAction?("sidebarRsvp", "\(event.accountId):\(event.eventId):\(reply)") },
                 onDeleteEvent: { event in model.onAction?("sidebarDeleteEvent", "\(event.accountId):\(event.eventId)") },
                 onCompleteTask: { event, completed in model.onAction?("sidebarCompleteTask", "\(event.accountId):\(event.eventId):\(completed)") },
-                onPopOut: { event in model.onAction?("sidebarPopOutEvent", event.eventId) },
+                onPopOut: { event in model.onAction?("sidebarPopOutEvent", "\(event.accountId):\(event.eventId)") },
                 onDayScrolledIntoView: { date in
                     model.agendaDidScroll(to: date)
                 },
