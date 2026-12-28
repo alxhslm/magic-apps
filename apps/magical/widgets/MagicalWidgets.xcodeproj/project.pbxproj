@@ -20,6 +20,7 @@
 		D14A62C11B8E4CAC93CDAB03 /* SecretFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = D08E66CB4DA84E49BCCDAB05 /* SecretFile.swift */; };
 		E2F1A7C3B9D84E6FA10C2401 /* TimeDisplay.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2F1A7C3B9D84E6FA10C2402 /* TimeDisplay.swift */; };
 		B1B2C3D4E5F60718293B0001 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F60718293B0002 /* Localizable.xcstrings */; };
+		F3A1B2C3D4E5F60718293A01 /* EventStatusStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3A1B2C3D4E5F60718293A02 /* EventStatusStyle.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -36,6 +37,7 @@
 		D08E66CB4DA84E49BCCDAB05 /* SecretFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SecretFile.swift; path = "../../swift/Sources/MagicalSwift/SecretFile.swift"; sourceTree = "<group>"; };
 		E2F1A7C3B9D84E6FA10C2402 /* TimeDisplay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TimeDisplay.swift; path = "../../swift/Sources/MagicalSwift/TimeDisplay.swift"; sourceTree = "<group>"; };
 		B1B2C3D4E5F60718293B0002 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		F3A1B2C3D4E5F60718293A02 /* EventStatusStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = EventStatusStyle.swift; path = "../../swift/Sources/MagicalSwift/EventStatusStyle.swift"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -74,6 +76,7 @@
 				B08E66CB4DA84E49BCCDAB1A /* BrandArtwork.swift */,
 				D08E66CB4DA84E49BCCDAB05 /* SecretFile.swift */,
 				E2F1A7C3B9D84E6FA10C2402 /* TimeDisplay.swift */,
+				F3A1B2C3D4E5F60718293A02 /* EventStatusStyle.swift */,
 			);
 			name = Sources;
 			path = Sources;
@@ -188,6 +191,7 @@
 				B14A62C11B8E4CAC93CAAB1A /* BrandArtwork.swift in Sources */,
 				D14A62C11B8E4CAC93CDAB03 /* SecretFile.swift in Sources */,
 				E2F1A7C3B9D84E6FA10C2401 /* TimeDisplay.swift in Sources */,
+				F3A1B2C3D4E5F60718293A01 /* EventStatusStyle.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

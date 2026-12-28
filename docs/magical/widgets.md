@@ -91,7 +91,10 @@ on today is in both and appears once.
 
 The shared card rule and the typography, colour and surface tokens are in
 [`../shared/widgets.md`](../shared/widgets.md). Magical draws a day as a set of cards rather than a
-feed, and the accent bar is the calendar's colour.
+feed, and the accent bar is the calendar's colour. The card's fill and border draw the RSVP state as
+[`../shared/design.md`](../shared/design.md#account-colour-language-across-surfaces) defines;
+`buildWidgetCache` writes `myResponseStatus` into `WidgetCacheEvent`, and `CachedEvent` reads it for
+the card.
 
 **Two accounts' copies of one event are two cards.** Google gives a shared event the same id in
 both accounts, so `CachedEvent.eventId` holds Google's id and `CachedEvent.id` joins it to the

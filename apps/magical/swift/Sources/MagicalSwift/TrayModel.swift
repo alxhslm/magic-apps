@@ -222,6 +222,10 @@ public struct TrayEvent: Identifiable, Equatable {
         eventRowIdentity(accountId: accountId, eventId: eventId)
     }
 
+    public var responseState: EventResponseState {
+        EventResponseState(myResponseStatus: myResponseStatus)
+    }
+
     public var needsRsvp: Bool {
         myResponseStatus == 0
     }
@@ -234,6 +238,10 @@ public struct TrayEvent: Identifiable, Equatable {
 
     public var isTentative: Bool {
         myResponseStatus == 2
+    }
+
+    public var isDeclined: Bool {
+        responseState == .declined
     }
 
     /// The calendar day this entry is filed under, as local midnight.

@@ -252,6 +252,8 @@ public struct CachedEvent: Codable, Identifiable {
     /// What kind of entry this is; mirrors `EVENT_TYPE` in `calendar-decoder.ts`.
     public var eventType: Int?
     public var isCompleted: Bool?
+    /// `0` needs action, `1` declined, `2` tentative, `3` accepted; nil on older caches.
+    public var myResponseStatus: Int?
     public var colorHex: String?
     /// Present when the event has a call; the Join button opens `magical://join` for it.
     public var joinUrl: String?
@@ -285,6 +287,7 @@ public struct CachedEvent: Codable, Identifiable {
         isAllDay: Bool? = nil,
         eventType: Int? = nil,
         isCompleted: Bool? = nil,
+        myResponseStatus: Int? = nil,
         colorHex: String? = nil,
         joinUrl: String? = nil,
         conferenceService: String? = nil,
@@ -299,6 +302,7 @@ public struct CachedEvent: Codable, Identifiable {
         self.isAllDay = isAllDay
         self.eventType = eventType
         self.isCompleted = isCompleted
+        self.myResponseStatus = myResponseStatus
         self.colorHex = colorHex
         self.joinUrl = joinUrl
         self.conferenceService = conferenceService
@@ -372,6 +376,15 @@ public struct CachedEvent: Codable, Identifiable {
 
     var colour: Color {
         Color(hexString: colorHex ?? "#3f51b5")
+    }
+
+    /// The RSVP state the card draws, with an old cache and an owned event both accepted.
+    var responseState: EventResponseState {
+        EventResponseState(myResponseStatus: myResponseStatus ?? -1)
+    }
+
+    var isDeclined: Bool {
+        responseState == .declined
     }
 
     func isRunning(at now: Date) -> Bool {
