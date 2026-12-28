@@ -142,8 +142,8 @@ An unseeded burner calendar and an inbox with nothing unread both pass with skip
 index checks run on any signed-in session, so the run exits 0 while the `Coverage:` checks read
 `skip`, and the closing line says how many checks each feed skipped. A pass on a calendar with
 nothing seeded in it, or an inbox holding no unread mail, says the feeds still decode, not that
-their features were exercised; seed the four scenarios the wire canary skill names and leave unread
-mail in the burner inbox before reading a run as coverage.
+their features were exercised; seed the four scenarios the `running-the-wire-canaries` skill names
+and leave unread mail in the burner inbox before reading a run as coverage.
 
 The driver keeps the canary's privacy properties. Both feeds stay in memory, nothing is written to
 disk, and only counts, array lengths, index positions, data types and field names are printed: no
