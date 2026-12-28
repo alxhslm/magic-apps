@@ -218,6 +218,17 @@ func allDayCalendarDay(_ instant: Date, isAllDay: Bool) -> Date {
     return Calendar.current.date(from: parts) ?? Calendar.current.startOfDay(for: instant)
 }
 
+/// The row identity of an event across accounts.
+///
+/// Google gives one event id to every account holding the meeting, so the id alone is not
+/// unique in a list drawn from every account. Shared by the popover's `TrayEvent` and the
+/// widget's `CachedEvent`, so one entry cannot be keyed two ways. It lives in this file,
+/// rather than beside `TrayModel`, because the widget extension target compiles
+/// `WidgetCache.swift` and not `TrayModel.swift`.
+func eventRowIdentity(accountId: String, eventId: String) -> String {
+    "\(accountId)\u{1F}\(eventId)"
+}
+
 // One event.
 //
 // Every field beyond the identity and the times is optional, because a
@@ -273,6 +284,15 @@ public struct CachedEvent: Codable, Identifiable {
         self.joinUrl = joinUrl
         self.conferenceService = conferenceService
         self.openUrl = openUrl
+    }
+
+    /// Identifies the row rather than the event, for `ForEach`.
+    ///
+    /// The raw `id` is not unique across accounts: the same meeting can sit on two accounts'
+    /// calendars at once. `id` stays what the join link sends back, so a card still names the
+    /// copy it drew.
+    public var identity: String {
+        eventRowIdentity(accountId: accountId, eventId: id)
     }
 
     var startDate: Date {
@@ -451,6 +471,14 @@ extension WidgetCache {
         upcoming(from: now).first { !$0.allDay && $0.isCompleted != true }
     }
 
+    /// Events still worth showing once the hero is accounted for.
+    ///
+    /// The hero is excluded by identity rather than raw id, so the other account's copy of the
+    /// same Google event stays in the list beside it.
+    func upcoming(from now: Date, excluding event: CachedEvent) -> [CachedEvent] {
+        upcoming(from: now).filter { $0.identity != event.identity }
+    }
+
     /// Today's all-day entries.
     ///
     /// `nextEvent` skips these, rightly: a countdown to something filling the
@@ -506,10 +534,10 @@ extension WidgetCache {
     /// today's timed entries; a one-day all-day entry on today is in both and appears once.
     func todayEvents(from now: Date) -> [CachedEvent] {
         let allDay = allDayToday(from: now)
-        let alreadyShown = Set(allDay.map(\.id))
+        let alreadyShown = Set(allDay.map(\.identity))
         let timed = byDay(from: now)
             .first { Calendar.current.isDate($0.day, inSameDayAs: now) }?
-            .events.filter { !alreadyShown.contains($0.id) } ?? []
+            .events.filter { !alreadyShown.contains($0.identity) } ?? []
         return allDay + timed
     }
 

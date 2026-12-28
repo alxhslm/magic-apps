@@ -218,7 +218,7 @@ public struct TrayEvent: Identifiable, Equatable {
     /// row still names the copy it drew; this keeps one account's copy from taking the
     /// other's row when the two are collapsed into one Agenda.
     public var identity: String {
-        "\(accountId)\u{1F}\(id)"
+        eventRowIdentity(accountId: accountId, eventId: id)
     }
 
     public var needsRsvp: Bool {

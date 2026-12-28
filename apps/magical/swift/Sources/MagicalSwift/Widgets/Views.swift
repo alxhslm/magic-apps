@@ -463,7 +463,7 @@ public struct UpNextSmallView: View {
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                 } else {
-                    ForEach(allDay.prefix(2)) { event in
+                    ForEach(allDay.prefix(2), id: \.identity) { event in
                         EventCard(event: event, titleSize: 11.5)
                     }
                 }
@@ -508,13 +508,13 @@ struct UpNextMediumView: View {
 
                         // Two, as elsewhere at 155pt: a third card is drawn with
                         // its second line through the bottom edge.
-                        let later = cache.upcoming(from: now).filter { $0.id != event.id }.prefix(2)
+                        let later = cache.upcoming(from: now, excluding: event).prefix(2)
                         if later.isEmpty {
                             Text("Nothing else today")
                                 .font(.system(size: 10.5))
                                 .foregroundStyle(.secondary)
                         } else {
-                            ForEach(Array(later)) { next in
+                            ForEach(Array(later), id: \.identity) { next in
                                 EventCard(event: next, titleSize: 11.5)
                             }
                         }
@@ -541,7 +541,7 @@ struct UpNextMediumView: View {
                                 .font(.system(size: 10.5))
                                 .foregroundStyle(.secondary)
                         } else {
-                            ForEach(allDay.prefix(2)) { event in
+                            ForEach(allDay.prefix(2), id: \.identity) { event in
                                 EventCard(event: event, titleSize: 11.5)
                             }
                         }
@@ -679,7 +679,7 @@ struct AgendaLargeView: View {
                 ForEach(Array(days.prefix(3).enumerated()), id: \.offset) { _, group in
                     DayHeading(text: WidgetFormat.dayHeading(group.day, now: now))
                         .padding(.top, 2)
-                    ForEach(group.events.prefix(3)) { event in
+                    ForEach(group.events.prefix(3), id: \.identity) { event in
                         EventCard(event: event, showsService: true)
                     }
                 }
@@ -717,7 +717,7 @@ struct MonthMediumView: View {
                             .font(.system(size: 10.5))
                             .foregroundStyle(.secondary)
                     } else {
-                        ForEach(Array(today)) { event in
+                        ForEach(Array(today), id: \.identity) { event in
                             EventCard(event: event, titleSize: 11.5)
                         }
                     }
@@ -759,7 +759,7 @@ public struct MonthLargeView: View {
                     .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
             } else {
-                ForEach(Array(today)) { event in
+                ForEach(Array(today), id: \.identity) { event in
                     EventCard(event: event, showsService: true)
                 }
             }

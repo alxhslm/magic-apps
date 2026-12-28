@@ -93,6 +93,13 @@ The shared card rule and the typography, colour and surface tokens are in
 [`../shared/widgets.md`](../shared/widgets.md). Magical draws a day as a set of cards rather than a
 feed, and the accent bar is the calendar's colour.
 
+**Two accounts' copies of one event are two cards.** Google gives a shared event the same id in
+both accounts, so `CachedEvent.identity` joins the account id to it and every list keys on that
+identity. The raw `id` stays in the join link, so the app answers the copy whose button was
+clicked. The medium Up next column leaves out the hero by identity too, so the other account's copy
+still appears under `LATER TODAY`, and the Month panel's all-day and timed merge keys on identity
+as well.
+
 A conference link shows as `video.fill` and the service's name, never the service's own mark, because
 a brand logo in full colour outranks the title. Tasks show a `circle` glyph when open, and
 `checkmark.circle` when completed; completed tasks draw their title in `.secondary` and reduce card
