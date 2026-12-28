@@ -6,13 +6,14 @@ import Testing
 struct WidgetEventRowsTests {
     private func timed(
         id: String,
+        accountId: String = "acc_1",
         start: Date,
         durationMinutes: Int,
         allDay: Bool = false
     ) -> CachedEvent {
         CachedEvent(
             eventId: id,
-            accountId: "acc_1",
+            accountId: accountId,
             calendarIds: ["cal_1"],
             title: "Meeting \(id)",
             start: start.timeIntervalSince1970 * 1000,
@@ -82,5 +83,19 @@ struct WidgetEventRowsTests {
 
         #expect(rows.count == 1)
         #expect(rows[0].map(\.eventId) == ["e1", "e2"])
+    }
+
+    @Test("Both accounts' copies of a shared event sit side by side")
+    func sharedEventCopiesClusterTogether() {
+        let base = Date(timeIntervalSince1970: 1_700_000_000)
+        let invited = timed(id: "shared", accountId: "acc_a", start: base, durationMinutes: 60)
+        let host = timed(id: "shared", accountId: "acc_b", start: base, durationMinutes: 60)
+
+        let rows = widgetEventRows(for: [invited, host])
+
+        #expect(rows.count == 1)
+        #expect(rows[0].count == 2)
+        #expect(rows[0].map(\.eventId) == ["shared", "shared"])
+        #expect(Set(rows[0].map(\.id)).count == 2)
     }
 }
