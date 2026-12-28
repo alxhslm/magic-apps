@@ -152,7 +152,6 @@ within four hours. It renders the countdown from `TrayCountdown.label`, the time
 service, then the title with a `.borderedProminent` **Join** carrying `video.fill`. Join hands the link
 to `tray.joinCall`; what that does is in
 [`conference-links.md`'s From web URL to desktop client](conference-links.md#from-web-url-to-desktop-client).
-The band carries the same RSVP surface as an agenda card and names the state in a chip.
 
 A popover shown from a status item does not become key on its own, and AppKit greys an accent-coloured
 control whose window is not key. `MenuBarController.showPopover()` calls `makeKey()` on the popover's
@@ -195,10 +194,10 @@ Each card's context menu carries **Edit in New Window**, which opens the event's
 than in the account's view. It is not offered on a task. The full gesture set is in
 [`actions.md`](actions.md#editing-an-event-in-its-own-window).
 
-Each card carries the event's times, title, calendar and location. Its fill and border draw the RSVP
-state through `EventStatusStyle` as
-[`../shared/design.md`](../shared/design.md#account-colour-language-across-surfaces) defines. Every
-time and date here, in the
+Each card carries the event's times, title, calendar and location. The card and the hero band draw the
+RSVP state through `EventStatusStyle` as
+[`../shared/design.md`](../shared/design.md#account-colour-language-across-surfaces) defines; the hero
+names the state in a chip. Every time and date here, in the
 hero and on the now rule, follows the Mac's clock and locale through `TimeDisplay`; the rule, the
 formatters and the zone are in
 [`time-and-locale.md`](time-and-locale.md). Completed tasks follow
