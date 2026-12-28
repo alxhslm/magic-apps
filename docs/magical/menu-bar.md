@@ -121,8 +121,9 @@ empty-period dividers between the groups. Scrolling near either boundary or navi
 ### Header
 
 `TrayPopoverView.header` holds the `BrandMark`, the calendar filter menu, a New Event button
-(`calendar.badge.plus`) that sends `tray.openQuickAdd`, and a gear menu with **Show Completed Tasks** and **Show Declined Events**,
-**Refresh Calendars** on ⌘R, **Preferences…** and **Quit Magical**.
+(`calendar.badge.plus`) that sends `tray.openQuickAdd`, and a gear menu with **Show Completed
+Tasks**, **Show Declined Events**, **Refresh Calendars** on ⌘R, **Preferences…** and **Quit
+Magical**.
 
 There is no refresh button in the bar. Polling runs on its own and the popover re-polls a stale cache as
 it opens, so the gear item is only there to force a poll, and it disables itself while one is running.
@@ -225,22 +226,23 @@ applies a push only when the revision is newer than the last one it saw: an upda
 when the user clicks must not undo the click, and a permanent session latch must not ignore the other
 surface for the rest of the run. The last write wins, and both panes settle on it.
 
-The same menu carries **Show Completed Tasks** and **Show Declined Events**, and both are part of
-that shared state. The menu bar payload already carried `showCompletedTasks`; the sidebar payload
-carries it too, and a toggle there reports `sidebarSetShowCompletedTasks`, which is persisted and
-pushed back to both surfaces. Without that the sidebar filtered completed tasks only in its own copy
-and the menu bar never saw the change. Declined events work the same way through
-`showDeclinedEvents`: the menu bar reports `tray.setShowDeclinedEvents` and the sidebar reports
-`sidebarSetShowDeclinedEvents`, and each surface filters declined events in `filteredEvents`, which
-also removes them from `nextEvent` and the title.
+**Show Completed Tasks** is part of the same shared state, and appears in the filter menu while the
+account holds tasks. The sidebar filters its own copy, so its payload carries `showCompletedTasks`
+too, and a toggle there reports `sidebarSetShowCompletedTasks`, which is persisted and pushed back to
+both surfaces.
 
-Both toggles appear in the filter menu and in the gear menu, which carries its own copy because the
-filter menu only exists when there is more than one calendar or a task to filter. Both controls read
-the one synced setting, so changing either moves both surfaces. The settings window keeps its own row
-as the app-wide preference, and that path pushes both surfaces too.
+**Show Declined Events** is an event-visibility preference rather than a calendar filter, so it sits
+in the gear menu, the sidebar settings menu, the status item menu and the Settings window, and not
+in the filter menu. It works the same way through `showDeclinedEvents`: the menu bar reports
+`tray.setShowDeclinedEvents` and the sidebar reports `sidebarSetShowDeclinedEvents`, and each surface
+filters declined events in `filteredEvents`, which also removes them from `nextEvent` and the title.
+
+Every one of those controls reads the synced setting, so changing any of them moves both surfaces.
+The settings window keeps its own row as the app-wide preference, and that path pushes both surfaces
+too.
 
 Every setting change is echoed back to the settings window with a `settingsUpdate` push after it is saved, so
-an open window matches a toggle made in the filter or gear menu. The window applies the echo with its
+an open window matches a toggle made in the gear menu, the sidebar settings menu or the status item menu. The window applies the echo with its
 change events suppressed, so the echo cannot become a loop. The sidebar and the popover hold their
 state in the same process, so neither needs a channel of its own.
 
