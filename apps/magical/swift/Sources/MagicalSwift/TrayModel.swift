@@ -115,7 +115,9 @@ public enum TrayEventKind {
 }
 
 public struct TrayEvent: Identifiable, Equatable {
-    public let id: String
+    /// Google's id for the event. It is shared by every account holding the same meeting, so it
+    /// is not the row identity; `id` joins it to the account.
+    public let eventId: String
     public let accountId: String
     /// Every calendar of the account's that holds this event.
     ///
@@ -140,7 +142,7 @@ public struct TrayEvent: Identifiable, Equatable {
     public init?(from dict: [String: Any]) {
         guard let accountId = dict["accountId"] as? String, !accountId.isEmpty else { return nil }
         self.accountId = accountId
-        id = dict["id"] as? String ?? UUID().uuidString
+        eventId = dict["id"] as? String ?? UUID().uuidString
         calendarIds = dict["calendarIds"] as? [String] ?? []
         calendarName = dict["calendarName"] as? String
         summary = dict["summary"] as? String ?? String(localized: "Untitled Event")
@@ -210,15 +212,14 @@ public struct TrayEvent: Identifiable, Equatable {
         eventType == TrayEventKind.task
     }
 
-    /// Identifies the row rather than the event, for `ForEach`.
+    /// Identifies the row across every account.
     ///
-    /// Google's event id is not unique across accounts: it serves the holiday and
-    /// birthday feeds under one id to every account, and the same meeting can sit on two
-    /// accounts' calendars at once. `id` stays what the action methods send back, so a
-    /// row still names the copy it drew; this keeps one account's copy from taking the
-    /// other's row when the two are collapsed into one Agenda.
-    public var identity: String {
-        "\(accountId)\u{1F}\(id)"
+    /// Google's event id is not unique across accounts: it serves the holiday and birthday
+    /// feeds under one id to every account, and the same meeting can sit on two accounts'
+    /// calendars at once. Actions send `eventId`, so a row still names the copy it drew;
+    /// `id` keeps one account's copy from taking the other's row in a `ForEach`.
+    public var id: String {
+        eventRowIdentity(accountId: accountId, eventId: eventId)
     }
 
     public var responseState: EventResponseState {

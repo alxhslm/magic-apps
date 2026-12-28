@@ -86,6 +86,14 @@ period. The monitor that moves the period has to leave a gesture the sidebar has
 
 ## Events
 
+### Shared events
+
+The sidebar keys rows on `TrayEvent.id`, the account-scoped identity in
+[`calendar-sync.md`'s Event identity across accounts](calendar-sync.md#event-identity-across-accounts).
+The time grid, the agenda's all-day rows and its timed clusters use it automatically, and actions
+send `eventId` with the account. Keying a row on `eventId` lets SwiftUI collapse two copies while
+the layout still reserves a column for both, leaving one half-width card.
+
 ### Fetch range and serialised range
 
 Two ranges are in play and they are not the same.

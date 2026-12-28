@@ -92,7 +92,7 @@ func widgetJoinLink(for event: CachedEvent) -> URL? {
     components.host = "join"
     components.queryItems = [
         URLQueryItem(name: "account", value: event.accountId),
-        URLQueryItem(name: "event", value: event.id),
+        URLQueryItem(name: "event", value: event.eventId),
     ]
     return components.url
 }
@@ -525,7 +525,7 @@ struct UpNextMediumView: View {
 
                         // Two, as elsewhere at 155pt: a third card is drawn with
                         // its second line through the bottom edge.
-                        let later = cache.upcoming(from: now).filter { $0.id != event.id }.prefix(2)
+                        let later = cache.upcoming(from: now, excluding: event).prefix(2)
                         if later.isEmpty {
                             Text("Nothing else today")
                                 .font(.system(size: 10.5))

@@ -82,6 +82,7 @@ describe('SidebarManager', () => {
       updateLayout: vi.fn(),
       navigateToDate: vi.fn().mockResolvedValue(true),
       revealEvent: vi.fn().mockResolvedValue('revealed'),
+      editEventInWindow: vi.fn(),
       switchAccount: vi.fn(),
       getActiveAccountId: vi.fn().mockReturnValue('acc_personal'),
       getAccounts: vi.fn().mockReturnValue([]),
@@ -622,12 +623,15 @@ describe('SidebarManager', () => {
       ],
     ]);
     manager.updateEvents(events);
-    manager.handleSidebarAction('sidebarOpenEvent', 'evt_special');
+    manager.handleSidebarAction('sidebarOpenEvent', 'acc_personal:evt_special');
     expect(mockAccountsManager.switchAccount).toHaveBeenCalledWith(
       'acc_personal',
       new Date('2026-10-14T10:00:00Z'),
     );
     expect(mockCalendarService.openDeepLink).toHaveBeenCalled();
+
+    manager.handleSidebarAction('sidebarPopOutEvent', 'acc_personal:evt_special');
+    expect(mockAccountsManager.editEventInWindow).toHaveBeenCalledWith('acc_personal', 'special');
 
     // 3. Join call
     // Through the service, which owns the native-client check and the browser profile.

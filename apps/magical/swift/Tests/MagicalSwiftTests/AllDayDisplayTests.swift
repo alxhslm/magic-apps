@@ -49,7 +49,7 @@ struct AllDayDisplayTests {
         let to = try instant(end)
 
         return CachedEvent(
-            id: id,
+            eventId: id,
             accountId: "acc_1",
             calendarIds: ["holidays@group.v.calendar.google.com"],
             title: "Bank holiday",
@@ -203,7 +203,7 @@ struct AllDayDisplayTests {
 
         #expect(days.count == 1)
         #expect(first.day == itsDay)
-        #expect(first.events.map(\.id) == ["holiday"])
+        #expect(first.events.map(\.eventId) == ["holiday"])
         // The key the snapshot files the day's dots under, so the cell and the dot agree.
         #expect(WidgetFormat.dayKey(first.day) == "2026-09-18")
     }
@@ -268,7 +268,7 @@ struct AllDayDisplayTests {
     /// A timed entry in the widget's snapshot, built from the instants it starts and ends at.
     private func cachedTimed(id: String, start: Date, end: Date) -> CachedEvent {
         CachedEvent(
-            id: id,
+            eventId: id,
             accountId: "acc_1",
             calendarIds: ["cal_1"],
             title: "Standup",
@@ -295,7 +295,7 @@ struct AllDayDisplayTests {
         let now = try localMoment(2026, 9, 18, 9)
 
         #expect(dayKeys(cache, from: now) == ["2026-09-18"])
-        #expect(cache.allDayToday(from: now).map(\.id) == ["holiday"])
+        #expect(cache.allDayToday(from: now).map(\.eventId) == ["holiday"])
     }
 
     /// An 18 September one-day entry read on 19 September is over, so it must not be carried
@@ -345,11 +345,11 @@ struct AllDayDisplayTests {
         let cache = WidgetCache(updatedAt: 0, events: [winter], densityDots: [:])
         let now = try localMoment(2026, 9, 18, 9)
 
-        #expect(cache.upcoming(from: now).map(\.id) == ["winter"])
+        #expect(cache.upcoming(from: now).map(\.eventId) == ["winter"])
         // One day, its own: not a second copy under today's heading.
         #expect(dayKeys(cache, from: now).count == 1)
-        #expect(cache.byDay(from: now).flatMap(\.events).map(\.id) == ["winter"])
-        #expect(cache.allDayToday(from: now).map(\.id) == ["winter"])
+        #expect(cache.byDay(from: now).flatMap(\.events).map(\.eventId) == ["winter"])
+        #expect(cache.allDayToday(from: now).map(\.eventId) == ["winter"])
     }
 
     /// And that entry is filed on its own date, the 17th, rather than clamped onto today. An
@@ -414,8 +414,8 @@ struct AllDayDisplayTests {
         let cache = WidgetCache(updatedAt: 0, events: [winter], densityDots: [:])
 
         let itsLastCoveredDay = try localMoment(2026, 9, 19, 9)
-        #expect(cache.allDayToday(from: itsLastCoveredDay).map(\.id) == ["winter"])
-        #expect(cache.byDay(from: itsLastCoveredDay).flatMap(\.events).map(\.id) == ["winter"])
+        #expect(cache.allDayToday(from: itsLastCoveredDay).map(\.eventId) == ["winter"])
+        #expect(cache.byDay(from: itsLastCoveredDay).flatMap(\.events).map(\.eventId) == ["winter"])
 
         let theDayAfter = try localMoment(2026, 9, 20, 9)
         #expect(cache.upcoming(from: theDayAfter).isEmpty)
@@ -438,8 +438,8 @@ struct AllDayDisplayTests {
         let now = try localMoment(2026, 9, 18, 9)
 
         #expect(dayKeys(cache, from: now) == ["2026-09-18", "2026-09-19"])
-        #expect(cache.byDay(from: now).first?.events.map(\.id) == ["evening"])
-        #expect(cache.byDay(from: now).last?.events.map(\.id) == ["after-midnight"])
+        #expect(cache.byDay(from: now).first?.events.map(\.eventId) == ["evening"])
+        #expect(cache.byDay(from: now).last?.events.map(\.eventId) == ["after-midnight"])
         // Neither is all-day, so neither is an all-day entry on today.
         #expect(cache.allDayToday(from: now).isEmpty)
     }
@@ -457,7 +457,7 @@ struct AllDayDisplayTests {
         let first = try #require(cache.byDay(from: now).first)
 
         #expect(first.day == itsDay)
-        #expect(first.events.map(\.id) == ["call"])
+        #expect(first.events.map(\.eventId) == ["call"])
     }
 
     /// The Month widgets' TODAY panel is a view of today's date, not of `byDay`'s first group: a
@@ -480,7 +480,7 @@ struct AllDayDisplayTests {
         #expect(cache.byDay(from: now).first?.day == itsOwnDay)
 
         let panel = cache.todayEvents(from: now)
-        #expect(panel.map(\.id) == ["winter", "standup"])
+        #expect(panel.map(\.eventId) == ["winter", "standup"])
         #expect(Set(panel.map(\.id)).count == panel.count)
     }
 
@@ -495,7 +495,7 @@ struct AllDayDisplayTests {
         let cache = WidgetCache(updatedAt: 0, events: [holiday], densityDots: [:])
         let now = try localMoment(2026, 9, 18, 9)
 
-        #expect(cache.todayEvents(from: now).map(\.id) == ["holiday"])
+        #expect(cache.todayEvents(from: now).map(\.eventId) == ["holiday"])
     }
 
     /// A one-day entry on the 16th, read on the 18th, is over and must not reach the panel.

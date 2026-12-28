@@ -330,7 +330,7 @@ public struct ScheduleAgendaView: View {
                 let timedEvents = group.events.filter { !$0.isAllDay }
 
                 // Pinned all-day banners at the top of the day
-                ForEach(allDayEvents, id: \.identity) { event in
+                ForEach(allDayEvents) { event in
                     EventCardView(
                         event: event,
                         onSelect: { onSelectEvent(event) },
