@@ -165,8 +165,8 @@ The App Group container, its resolution and the atomic snapshot write are the sh
 **Widgets hold no filter of their own for completed tasks or declined events.** `MenuBarManager`
 applies the app-wide `showCompletedTasks` and `showDeclinedEvents` preferences when it writes the
 snapshot, so switching either off in Settings removes those events before the hero, the agenda and
-the month dots see them. The calendar picker in
-[Which calendars a widget shows](#which-calendars-a-widget-shows) is the only filter a widget owns.
+the month dots see them. The only filter a widget has itself is the calendar picker in
+[Which calendars a widget shows](#which-calendars-a-widget-shows).
 
 ## Which calendars a widget shows
 
