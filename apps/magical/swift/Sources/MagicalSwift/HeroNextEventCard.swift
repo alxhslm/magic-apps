@@ -110,7 +110,7 @@ public struct HeroNextEventCard: View {
                     if event.needsRsvp {
                         rsvpChip("Reply needed")
                     } else if event.isTentative {
-                        rsvpChip("Maybe")
+                        rsvpChip("Tentative")
                     }
 
                     Spacer(minLength: 4)

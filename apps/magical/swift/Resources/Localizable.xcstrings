@@ -506,6 +506,9 @@
     "Task": {
       "extractionState": "manual"
     },
+    "Tentative": {
+      "extractionState": "manual"
+    },
     "The badge counts invitations, never meetings. All outstanding keeps counting every invitation awaiting a reply. New invitations counts only those that arrived while you were away. Either way, only answering an invitation takes the number down.": {
       "extractionState": "manual"
     },

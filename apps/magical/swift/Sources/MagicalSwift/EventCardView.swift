@@ -167,12 +167,11 @@ public struct EventCardView: View {
             // The outline says a reply is outstanding; this says it again in a shape, for
             // anyone who cannot tell the two surfaces apart.
             if event.needsRsvp {
-                Image(systemName: "questionmark.circle")
-                    .font(.system(size: 10.5))
+                Text("Reply needed")
+                    .font(.system(size: 9.5, weight: .medium))
                     .foregroundStyle(.secondary)
-                    .accessibilityLabel("Awaiting your reply")
             } else if event.isTentative {
-                Text("Maybe")
+                Text("Tentative")
                     .font(.system(size: 9.5, weight: .medium))
                     .foregroundStyle(.tertiary)
             }

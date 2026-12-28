@@ -974,7 +974,7 @@ MainActor.assumeIsolated {
     let statesSheet = HStack(alignment: .top, spacing: 20) {
         EventStateColumn(title: "Accepted", event: fixtureEvent(status: 3))
         EventStateColumn(title: "Tentative", event: fixtureEvent(status: 2))
-        EventStateColumn(title: "Awaiting reply", event: fixtureEvent(status: 0))
+        EventStateColumn(title: "Reply needed", event: fixtureEvent(status: 0))
     }
     .padding(24)
     .background(Color(red: 0.98, green: 0.98, blue: 0.99))
