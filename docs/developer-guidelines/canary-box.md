@@ -94,8 +94,10 @@ ssh -L 3001:127.0.0.1:3001 <user>@<box>
 Open `https://127.0.0.1:3001`, accept the self-signed certificate, and sign in with the burner
 account in the container's Chromium. Wait for the calendar grid to appear at
 `https://calendar.google.com/` and the inbox at `https://mail.google.com/`, and leave both tabs
-open. Signing in happens only here, in a person's browser at the VNC; the driver neither signs in
-nor opens either page itself.
+open. A tab that was opened before sign-in can stay on `workspace.google.com`, so navigate it to
+`https://mail.google.com/` or `https://calendar.google.com/` once sign-in is done. Signing in
+happens only here, in a person's browser at the VNC; the driver neither signs in nor opens either
+page itself.
 
 > [!WARNING]
 > The `canary-box_chromium-config` volume holds the burner account's session cookies, so treat it as
@@ -142,7 +144,7 @@ An unseeded burner calendar and an inbox with nothing unread both pass with skip
 index checks run on any signed-in session, so the run exits 0 while the `Coverage:` checks read
 `skip`, and the closing line says how many checks each feed skipped. A pass on a calendar with
 nothing seeded in it, or an inbox holding no unread mail, says the feeds still decode, not that
-their features were exercised; seed the four scenarios the `running-the-wire-canaries` skill names
+their features were exercised; seed the four scenarios the `running-the-canaries` skill names
 and leave unread mail in the burner inbox before reading a run as coverage.
 
 The driver keeps the canary's privacy properties. Both feeds stay in memory, nothing is written to
@@ -157,9 +159,10 @@ printing it.
 
 A run that exits 2 with `[AUTH EXPIRED]`, or reports that the browser has no calendar or mail page
 open while the container has been running for weeks, means the burner session has expired or been
-signed out. Open the web VNC through the tunnel, sign in again, open `https://calendar.google.com/`
+signed out. Open the web VNC through the tunnel, sign in again, navigate to `https://calendar.google.com/`
 and `https://mail.google.com/`, leave both tabs open, and re-run the driver. Nothing in the driver
 or the container signs in for you, and the container keeps running throughout.
 
 A signed-out browser redirects both URLs to `workspace.google.com`, so a run against a container
-whose burner has never signed in reports `no-calendar-target` and `no-mail-target`, and exits 2.
+whose burner has never signed in, or whose earlier tabs redirected before sign-in, reports
+`no-calendar-target` or `no-mail-target` and exits 2.
