@@ -49,6 +49,12 @@ public struct CalendarFilterMenuView: View {
                     ))
                 }
 
+                Divider()
+                Toggle("Show Declined Events", isOn: Binding(
+                    get: { model.showDeclinedEvents },
+                    set: { model.setShowDeclinedEvents($0) }
+                ))
+
                 if model.isUserFilteringCalendars {
                     Divider()
                     Button("Show All Calendars") {

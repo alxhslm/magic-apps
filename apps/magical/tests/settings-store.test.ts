@@ -70,6 +70,11 @@ describe('mergeSettings', () => {
     expect(mergeSettings({ showCompletedTasks: false }).showCompletedTasks).toBe(false);
   });
 
+  it('defaults showDeclinedEvents to true', () => {
+    expect(mergeSettings({}).showDeclinedEvents).toBe(true);
+    expect(mergeSettings({ showDeclinedEvents: false }).showDeclinedEvents).toBe(false);
+  });
+
   it('leaves the Tasks switcher alone by default and honours a stored choice', () => {
     expect(mergeSettings({}).hideTasksTab).toBe(false);
     expect(mergeSettings({ hideTasksTab: true }).hideTasksTab).toBe(true);

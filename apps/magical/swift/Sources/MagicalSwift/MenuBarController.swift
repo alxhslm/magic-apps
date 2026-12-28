@@ -77,6 +77,14 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
             self?.scheduleNextTransitionTimer()
         }
 
+        TrayModel.shared.onShowDeclinedEventsChanged = { [weak self] showDeclined in
+            self?.transport?.sendEvent(method: "tray.setShowDeclinedEvents", params: [
+                "showDeclinedEvents": showDeclined,
+            ])
+            self?.updateTitle()
+            self?.scheduleNextTransitionTimer()
+        }
+
         updateTitle()
         startTicking()
         _ = getOrCreatePopover()
@@ -373,6 +381,15 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         showTasks.target = StatusItemTarget.shared
         menu.addItem(showTasks)
 
+        let showDeclined = NSMenuItem(
+            title: String(localized: "Show Declined Events"),
+            action: #selector(StatusItemTarget.toggleShowDeclinedEvents),
+            keyEquivalent: ""
+        )
+        showDeclined.state = model.showDeclinedEvents ? .on : .off
+        showDeclined.target = StatusItemTarget.shared
+        menu.addItem(showDeclined)
+
         menu.addItem(.separator())
 
         let prefs = NSMenuItem(
@@ -624,6 +641,10 @@ private final class StatusItemTarget: NSObject {
 
     @objc func toggleShowCompletedTasks() {
         TrayModel.shared.toggleShowCompletedTasks()
+    }
+
+    @objc func toggleShowDeclinedEvents() {
+        TrayModel.shared.toggleShowDeclinedEvents()
     }
 
     @objc func openSettings() {

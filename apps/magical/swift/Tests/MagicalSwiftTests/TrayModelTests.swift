@@ -22,7 +22,8 @@ struct TrayModelTests {
         startOffsetMinutes: Int,
         durationMinutes: Int = 30,
         isAllDay: Bool = false,
-        isCompleted: Bool = false
+        isCompleted: Bool = false,
+        myResponseStatus: Int = -1
     ) -> TrayEvent {
         let start = fixedNow.addingTimeInterval(Double(startOffsetMinutes) * 60)
         let end = start.addingTimeInterval(Double(durationMinutes) * 60)
@@ -34,6 +35,7 @@ struct TrayModelTests {
             "endTime": end.timeIntervalSince1970 * 1000,
             "isAllDay": isAllDay,
             "isCompleted": isCompleted,
+            "myResponseStatus": myResponseStatus,
             "calendarIds": ["cal_1"],
         ]
         return requireTrayEvent(dict)
@@ -50,6 +52,32 @@ struct TrayModelTests {
         let next = model.nextEvent(within: nil, now: fixedNow, calendar: calendar)
         #expect(next?.event.eventId == "normal")
         #expect(next?.minutesUntil == 30)
+    }
+
+    @Test func declinedEventsAreShownByDefault() {
+        let model = TrayModel()
+        let declined = makeEvent(id: "declined", startOffsetMinutes: 30, myResponseStatus: 1)
+        model.events = [declined]
+
+        #expect(model.filteredEvents.map(\.eventId) == ["declined"])
+        #expect(model.nextEvent(within: nil, now: fixedNow, calendar: calendar)?.event.eventId == "declined")
+    }
+
+    @Test func hidingDeclinedEventsRemovesThemFromFilteredEventsAndNextEvent() {
+        let model = TrayModel()
+        let declined = makeEvent(id: "declined", startOffsetMinutes: 15, myResponseStatus: 1)
+        let accepted = makeEvent(id: "accepted", startOffsetMinutes: 30, myResponseStatus: 3)
+        model.events = [declined, accepted]
+        model.showDeclinedEvents = false
+
+        #expect(model.filteredEvents.map(\.eventId) == ["accepted"])
+        #expect(model.nextEvent(within: nil, now: fixedNow, calendar: calendar)?.event.eventId == "accepted")
+    }
+
+    @Test func updateAppliesShowDeclinedEvents() {
+        let model = TrayModel()
+        model.update(from: ["showDeclinedEvents": false])
+        #expect(model.showDeclinedEvents == false)
     }
 
     @Test func rule2EventUnderWayReturnsZeroMinutes() {
@@ -271,6 +299,7 @@ struct TrayModelTests {
         #expect(model.menuBarDisplayMode == "iconOnly")
         #expect(model.showMenuBarAccountColor == true)
         #expect(model.showCompletedTasks == true)
+        #expect(model.showDeclinedEvents == true)
 
         // lastSyncedAt parses from both Double and Int millisecond representations
         var jsonWithSync = json

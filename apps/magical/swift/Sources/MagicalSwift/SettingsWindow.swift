@@ -398,6 +398,7 @@ struct AppearanceTab: View {
                 // Not a Google Calendar setting, but it sits beside "Hide Tasks tab"
                 // so the caption has to say where it does apply.
                 Toggle("Show completed tasks", isOn: $model.showCompletedTasks)
+                Toggle("Show declined events", isOn: $model.showDeclinedEvents)
                 Text(
                     "Applies to the menu bar popover, the companion sidebar and the widgets, not the Tasks view inside the app."
                 )

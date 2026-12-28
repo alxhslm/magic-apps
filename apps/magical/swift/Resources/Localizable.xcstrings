@@ -470,7 +470,13 @@
     "Show Completed Tasks": {
       "extractionState": "manual"
     },
+    "Show Declined Events": {
+      "extractionState": "manual"
+    },
     "Show completed tasks": {
+      "extractionState": "manual"
+    },
+    "Show declined events": {
       "extractionState": "manual"
     },
     "Show menu bar icon": {

@@ -49,6 +49,10 @@ countdown to something filling the whole day says nothing about when to stop wha
 subject at the size the hero had, and today's all-day entries sit under it as cards, so a birthday
 still fills the tile.
 
+**The snapshot applies both visibility toggles before widgets see it.** Finished tasks are dropped
+when `showCompletedTasks` is off, and declined events when `showDeclinedEvents` is off, so neither
+reaches the hero, the agenda or the month dots.
+
 ### Agenda
 
 The day number and its weekday sit in a left gutter, and the day's events stack beside it as cards.

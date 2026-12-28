@@ -89,16 +89,16 @@ reserves the difference. The width rule is in
 
 `TrayModel.update(from:)` unpacks the last `tray.update` into the state every surface reads:
 
-| Payload key                                                           | Sets                                                              |
-| :-------------------------------------------------------------------- | :---------------------------------------------------------------- |
-| `accounts`                                                            | `accounts`: id, name, colour, unread count, `needsAuth`.          |
-| `calendars`                                                           | `explicitCalendars`, dropping entries with no account id.         |
-| `events`                                                              | `events`, within the 1900–2100 span, sorted, no empty account id. |
-| `activeAccountId`                                                     | `selectedAccountId`, cleared when it names no account.            |
-| `hiddenCalendars`                                                     | `disabledCalendars`, the persisted filter.                        |
-| `hiddenCalendarsRevision`                                             | The version of the filter this push carries.                      |
-| `isCalendarCollapsed`, `isOffline`, `isRestricted`, `lastSyncedAt`    | The matching flags and the banner's age.                          |
-| `menuBarDisplayMode`, `showMenuBarAccountColor`, `showCompletedTasks` | The title's and the agenda's settings.                            |
+| Payload key                                                                                 | Sets                                                              |
+| :------------------------------------------------------------------------------------------ | :---------------------------------------------------------------- |
+| `accounts`                                                                                  | `accounts`: id, name, colour, unread count, `needsAuth`.          |
+| `calendars`                                                                                 | `explicitCalendars`, dropping entries with no account id.         |
+| `events`                                                                                    | `events`, within the 1900–2100 span, sorted, no empty account id. |
+| `activeAccountId`                                                                           | `selectedAccountId`, cleared when it names no account.            |
+| `hiddenCalendars`                                                                           | `disabledCalendars`, the persisted filter.                        |
+| `hiddenCalendarsRevision`                                                                   | The version of the filter this push carries.                      |
+| `isCalendarCollapsed`, `isOffline`, `isRestricted`, `lastSyncedAt`                          | The matching flags and the banner's age.                          |
+| `menuBarDisplayMode`, `showMenuBarAccountColor`, `showCompletedTasks`, `showDeclinedEvents` | The title's and the agenda's settings.                            |
 
 `buildTrayPayload()` in `tray-payload.ts` filters events to a bounded window (by default 30 days
 past to 60 days ahead) rather than transmitting the full multi-year cache, and `pushUpdate()` drops
@@ -110,7 +110,7 @@ so hiding a calendar hides an event from every one of them at once. An event hel
 goes only when every one of them is hidden.
 
 A filter toggle is pushed as a filter-only `tray.update` carrying `hiddenCalendars`,
-`hiddenCalendarsRevision` and `showCompletedTasks`, not the event list. `TrayModel.update` applies the
+`hiddenCalendarsRevision`, `showCompletedTasks` and `showDeclinedEvents`, not the event list. `TrayModel.update` applies the
 keys it is given, so the checkbox moves as soon as the click is saved instead of waiting for every
 event to be serialised. The full payload follows for the widget cache.
 
@@ -121,7 +121,7 @@ empty-period dividers between the groups. Scrolling near either boundary or navi
 ### Header
 
 `TrayPopoverView.header` holds the `BrandMark`, the calendar filter menu, a New Event button
-(`calendar.badge.plus`) that sends `tray.openQuickAdd`, and a gear menu with **Show Completed Tasks**,
+(`calendar.badge.plus`) that sends `tray.openQuickAdd`, and a gear menu with **Show Completed Tasks** and **Show Declined Events**,
 **Refresh Calendars** on ⌘R, **Preferences…** and **Quit Magical**.
 
 There is no refresh button in the bar. Polling runs on its own and the popover re-polls a stale cache as
@@ -202,6 +202,8 @@ hero and on the now rule, follows the Mac's clock and locale through `TimeDispla
 formatters and the zone are in
 [`time-and-locale.md`](time-and-locale.md). Completed tasks follow
 `showCompletedTasks`: switching it off removes them from `filteredEvents` and `nextEvent` with them.
+Declined events follow `showDeclinedEvents` in the same way, and both toggles drop their events from
+the widget snapshot.
 Clicking a card reveals the event, and the secondary-click actions, RSVPs and task controls are in
 [`actions.md`](actions.md); revealing an event is
 [`actions.md`'s Revealing an event](actions.md#revealing-an-event).
@@ -227,6 +229,11 @@ The same menu's **Show Completed Tasks** toggle is part of that shared state. Th
 already carried `showCompletedTasks`; the sidebar payload carries it too, and a toggle there reports
 `sidebarSetShowCompletedTasks`, which is persisted and pushed back to both surfaces. Without that the
 sidebar filtered completed tasks only in its own copy and the menu bar never saw the change.
+
+The same shared state carries **Show Declined Events** through `showDeclinedEvents`. The menu bar
+reports `tray.setShowDeclinedEvents` and the sidebar reports `sidebarSetShowDeclinedEvents`; each
+surface filters declined events in `filteredEvents`, which also removes them from `nextEvent` and the
+title.
 
 It appears in the filter menu, beside the calendars it filters, and in the gear menu, because the
 filter menu only exists when there is more than one calendar or a task to filter. Both controls read

@@ -159,6 +159,10 @@ public struct TrayPopoverView: View {
                     get: { model.showCompletedTasks },
                     set: { model.setShowCompletedTasks($0) }
                 ))
+                Toggle("Show Declined Events", isOn: Binding(
+                    get: { model.showDeclinedEvents },
+                    set: { model.setShowDeclinedEvents($0) }
+                ))
                 Divider()
                 Button("Refresh Calendars") {
                     model.isRefreshing = true
