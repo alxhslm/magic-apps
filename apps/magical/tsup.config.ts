@@ -8,16 +8,13 @@ const BUILD_TIMESTAMP = Number(process.env.MAGIC_BUILD_TIMESTAMP) || Date.now();
 
 export default defineConfig({
   define: { __BUILD_TIMESTAMP__: JSON.stringify(BUILD_TIMESTAMP) },
-  // `calendar-decoder`, `calendar-recurrence` and `calendar-poller` are entries of their own so
-  // the canaries in `tools/` can require the production decoder, expander and poller without
-  // pulling in electron. Each takes its transport as an option, so a canary can drive it over a
-  // session of its own.
+  // `calendar-decoder` and `calendar-recurrence` are entries of their own so the canaries in
+  // `tools/` can require the production decoder and expander without pulling in electron.
   entry: [
     'src/main.ts',
     'src/calendar-preload.ts',
     'src/calendar-decoder.ts',
     'src/calendar-recurrence.ts',
-    'src/calendar-poller.ts',
   ],
   format: ['cjs'],
   clean: true,
