@@ -1,4 +1,4 @@
-import type { AccountId } from '@magic-apps/core';
+import { ACCOUNT_COLORS, nextAccountColor, type AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -27,8 +27,7 @@ vi.mock('../src/native-widgets.js', async () => {
   return makeWidgetsStub({ appGroupContainerPath: vi.fn() });
 });
 
-const { ACCOUNT_COLORS, loadAccounts, saveAccounts, nextAccountColor, createAccount } =
-  await import('../src/accounts.js');
+const { loadAccounts, saveAccounts, createAccount } = await import('../src/accounts.js');
 
 /** The legacy accounts file, and the group container `loadAccounts` migrates into. */
 const legacyFile = () => path.join(LEGACY_DIR, 'accounts.json');
@@ -84,11 +83,7 @@ describe('accounts', () => {
     const withOne = [createAccount('a', [])];
     const second = createAccount('b', withOne);
     expect(second.color).not.toBe(withOne[0].color);
-    expect(
-      nextAccountColor([
-        { id: 'x' as AccountId, name: 'x', partition: 'p', color: ACCOUNT_COLORS[0] },
-      ]),
-    ).toBe(ACCOUNT_COLORS[1]);
+    expect(nextAccountColor([{ color: ACCOUNT_COLORS[0] }])).toBe(ACCOUNT_COLORS[1]);
     expect((ACCOUNT_COLORS as readonly string[]).includes(second.color)).toBe(true);
   });
 

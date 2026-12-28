@@ -123,7 +123,10 @@ strong hook wherever one exists, a localised label only where none does, and nev
 
 Colour is how the user keeps track of which account they are in, so it means the same thing on every
 surface. Every account carries a dedicated accent colour (Work `#039be5`, Personal `#f4511e`), and
-that colour appears everywhere the account does:
+that colour appears everywhere the account does. A new account starts on the first unused colour in
+`ACCOUNT_COLORS` from `@magic-apps/core`; the main process picks it when adding the account, so
+Settings and the toolbar's Add Account button choose the same colour. The colour appears on these
+surfaces:
 
 - Native `NSToolbar` segment control dots.
 - Menu bar status popover account selector and message/event row pills.
