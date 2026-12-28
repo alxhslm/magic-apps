@@ -1,15 +1,21 @@
+import { Buffer } from 'node:buffer';
 import { createServer } from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocketServer } from 'ws';
 import { DISCOVERY_EXPRESSION } from '../canary/calendar-sync.mjs';
 import { TASKS_DISCOVERY_EXPRESSION } from '../canary/calendar-tasks.mjs';
 import { MAIN_FEED_KEY } from '../canary/gmail-categories.mjs';
+import { DEFAULT_BASELINE_DIR } from '../canary/css-visual.mjs';
 import {
   DEFAULT_ENDPOINT,
   combineResults,
   main,
   outcomeSummary,
   parseArgs,
+  recordCssBaselines,
   reportOutcome,
   runLiveChecks,
   sharedAnswerTransport,
@@ -273,6 +279,229 @@ const categoryAnswers = () => {
   return answers;
 };
 
+/** The pieces of the two production stylesheets a stub build hands the CSS checks. */
+const RESTORE =
+  'saturate(0.909091) contrast(1.176471) brightness(0.833333) hue-rotate(180deg) invert(1)';
+const DARK_PAGE_FILTER =
+  'invert(1) hue-rotate(180deg) brightness(1.2) contrast(0.85) saturate(1.1)';
+const CROP_RECT = { x: 0, y: 0, width: 100, height: 40 };
+const STUB_PNG = Buffer.from('stub-crop-bytes');
+
+const magimailCss = {
+  RESTORE_FILTER: RESTORE,
+  composeGmailCss: (options = {}) => `/* mail ${JSON.stringify(options)} */`,
+  getSubframeDarkModeCss: () => `/* subframe dark ${RESTORE} */`,
+  getSubframeLightModeCss: () => '/* subframe light */',
+};
+
+const magicalCss = {
+  getCalendarCss: (options = {}) => `/* calendar ${JSON.stringify(options)} */`,
+};
+
+/** One style entry per property, the way the page answers a probe. */
+const styleOf = (properties) => ({ count: 1, styles: [properties] });
+const manyOf = (properties, count = 2) => ({
+  count,
+  styles: Array.from({ length: count }, () => properties),
+});
+const transparent = { 'background-color': 'rgba(0, 0, 0, 0)' };
+
+/** What the real pages answer for each probe set a CSS check reads. */
+const CSS_MEASUREMENTS = {
+  mailBase: {
+    html: styleOf({ ...transparent, filter: 'none', 'color-scheme': 'light' }),
+    body: styleOf(transparent),
+    loading: styleOf(transparent),
+    navigation: styleOf({ ...transparent, display: 'flex' }),
+    banner: styleOf({ ...transparent, display: 'block' }),
+    bannerRows: manyOf(transparent, 2),
+    companion: styleOf(transparent),
+    companionLists: styleOf(transparent),
+    companionTabs: manyOf(transparent, 2),
+    decoration: styleOf(transparent),
+    main: styleOf({ display: 'block' }),
+    rows: manyOf({ display: 'flex' }, 6),
+    launcher: styleOf({ display: 'none' }),
+    chromeBanners: { count: 0, styles: [] },
+    dialogs: { count: 0, styles: [] },
+    quickSettings: { count: 0, styles: [] },
+    openCompanion: { count: 0, styles: [] },
+    scrollbar: styleOf({ width: '8px' }),
+    scrollbarTrack: styleOf(transparent),
+    scrollbarThumb: styleOf({ 'background-color': 'rgba(128, 128, 128, 0.3)' }),
+    lockupAnchor: styleOf({ rect: CROP_RECT }),
+  },
+  mailDark: {
+    root: styleOf({ 'color-scheme': 'dark' }),
+    html: styleOf({ filter: DARK_PAGE_FILTER, 'color-scheme': 'dark' }),
+    body: styleOf({ filter: 'none' }),
+    imgs: {
+      count: 2,
+      styles: [
+        { filter: RESTORE, matches: false },
+        { filter: 'none', matches: true },
+      ],
+    },
+    videosCanvases: { count: 0, styles: [] },
+    monochromeSvgs: manyOf({ filter: 'none' }, 2),
+    cleardots: styleOf({ filter: 'none' }),
+    tabIcons: styleOf({ filter: RESTORE }),
+    addonTabIcons: styleOf({ filter: 'none' }),
+    companionTabs: manyOf({ display: 'flex' }, 2),
+    navText: manyOf({ color: 'rgb(26, 26, 26)' }, 2),
+    headerText: manyOf({ color: 'rgb(26, 26, 26)' }, 2),
+    headerSvgs: styleOf({ filter: 'none' }),
+    navSvgs: { count: 0, styles: [] },
+    geminiWrap: { count: 0, styles: [] },
+    gemini: { count: 0, styles: [] },
+    geminiSvg: { count: 0, styles: [] },
+    lockupImg: styleOf({ 'clip-path': 'inset(0px 63% 0px 0px)', filter: RESTORE }),
+    lockupAnchor: styleOf({ position: 'relative', rect: CROP_RECT }),
+    lockupOverlay: styleOf({
+      content: '""',
+      position: 'absolute',
+      'clip-path': 'inset(0px 0px 0px 37%)',
+      filter: 'none',
+      'background-image':
+        'url("https://ssl.gstatic.com/ui/v1/icons/mail/rfr/logo_gmail_lockup_default_1x_r7.png")',
+    }),
+    rail: styleOf({ rect: { x: 0, y: 64, width: 56, height: 600 } }),
+  },
+  mailLight: {
+    root: styleOf({ 'color-scheme': 'light' }),
+    html: styleOf({ filter: 'none' }),
+    imgs: manyOf({ filter: 'none' }, 2),
+    headerSvgs: styleOf({ filter: 'none' }),
+    tabIcons: manyOf({ filter: 'none' }, 2),
+    lockupImg: styleOf({ 'clip-path': 'none', filter: 'none' }),
+    lockupOverlay: styleOf({ content: 'none' }),
+    navText: manyOf({ color: 'rgb(32, 33, 36)', 'parent-color': 'rgb(32, 33, 36)' }, 2),
+    headerText: manyOf({ color: 'rgb(31, 31, 31)', 'parent-color': 'rgb(31, 31, 31)' }, 2),
+    companion: styleOf({ display: 'none' }),
+    companionWrappers: styleOf({ display: 'none' }),
+    panelToggles: styleOf({ display: 'none' }),
+    companionWithFrame: { count: 0, styles: [] },
+    main: styleOf({ display: 'block' }),
+  },
+  subframeDark: {
+    backgrounds: manyOf({ filter: RESTORE }, 2),
+    imgs: { count: 0, styles: [] },
+    monochromeSvgs: manyOf({ filter: 'none' }, 2),
+  },
+  subframeLight: {
+    backgrounds: manyOf({ filter: 'none' }, 2),
+    imgs: { count: 0, styles: [] },
+    monochromeSvgs: manyOf({ filter: 'none' }, 2),
+  },
+  magicalBase: {
+    banner: styleOf({ display: 'block' }),
+    main: styleOf({ display: 'block' }),
+    grids: { count: 2, styles: [{ display: 'table' }, { display: 'flex' }] },
+    launcher: styleOf({ display: 'none' }),
+    chromeAlerts: { count: 0, styles: [] },
+    appDialogs: { count: 0, styles: [] },
+    bannerDivs: manyOf({ 'min-width': '0px', 'max-width': '100%' }, 2),
+    firstChildren: manyOf({ 'flex-grow': '0' }, 2),
+    middle: styleOf({ 'min-width': '0px', flex: '1 1 auto', display: 'flex' }),
+    navCluster: styleOf({
+      'min-width': '0px',
+      flex: '0 1 auto',
+      display: 'flex',
+      overflow: 'hidden',
+    }),
+    todayGroup: styleOf({ 'flex-shrink': '0', rect: CROP_RECT }),
+    dateHeading: styleOf({
+      'min-width': '0px',
+      flex: '0 1 auto',
+      overflow: 'hidden',
+      rect: { x: 0, y: 10, width: 200, height: 44 },
+    }),
+    dateParts: manyOf({
+      'max-width': '100%',
+      overflow: 'hidden',
+      'text-overflow': 'ellipsis',
+      'white-space': 'nowrap',
+    }),
+    tools: styleOf({ 'flex-shrink': '0' }),
+    lastChildren: manyOf({ 'flex-shrink': '0', 'padding-right': '16px' }, 2),
+    search: styleOf({ 'min-width': '0px', 'flex-shrink': '1' }),
+    formSearch: styleOf({ 'min-width': '0px', 'flex-shrink': '1' }),
+  },
+  magicalNarrow: {
+    main: styleOf({ display: 'block' }),
+    grids: { count: 2, styles: [{ display: 'table' }, { display: 'flex' }] },
+    banner: styleOf({ display: 'block' }),
+    dateHeading: styleOf({ overflow: 'hidden', rect: { x: 0, y: 10, width: 120, height: 44 } }),
+    dateParts: manyOf({
+      'max-width': '100%',
+      overflow: 'hidden',
+      'text-overflow': 'ellipsis',
+      'white-space': 'nowrap',
+    }),
+    sidePanel: manyOf({ display: 'none' }, 3),
+    sidePanelFrame: { count: 0, styles: [] },
+    tasksSwitcher: styleOf({ display: 'none' }),
+    tablist: styleOf({ display: 'block' }),
+  },
+  magicalDark: {
+    canvas: styleOf({ 'background-color': 'rgb(255, 255, 255)' }),
+    html: styleOf({ filter: 'none' }),
+    body: styleOf({ filter: 'none' }),
+    dialogs: { count: 0, styles: [] },
+    menus: { count: 0, styles: [] },
+    listboxes: styleOf({ 'background-color': 'rgb(255, 255, 255)' }),
+    settings: { count: 0, styles: [] },
+    sidePanel: { count: 0, styles: [] },
+    selectedTasksTab: { count: 0, styles: [] },
+    editorTitle: { count: 0, styles: [] },
+    editorHeaderRows: { count: 0, styles: [] },
+  },
+};
+
+/** Reads the probe list out of a measure expression, the way the page would. */
+function probesOf(expression) {
+  const match = /const probes = (\[[\s\S]*?\]);\n {2}const out = \{\};/.exec(expression);
+  return match ? JSON.parse(match[1]) : [];
+}
+
+/** Picks the measurement fixture for the probe set a CSS check just sent. */
+function cssMeasurement(probes, lastSheet) {
+  const keys = new Set(probes.map((probe) => probe.key));
+  let fixture;
+  if (keys.has('decoration')) fixture = CSS_MEASUREMENTS.mailBase;
+  else if (keys.has('companionWrappers')) fixture = CSS_MEASUREMENTS.mailLight;
+  else if (keys.has('backgrounds')) {
+    fixture = lastSheet.includes('hue-rotate(180deg)')
+      ? CSS_MEASUREMENTS.subframeDark
+      : CSS_MEASUREMENTS.subframeLight;
+  } else if (keys.has('monochromeSvgs')) fixture = CSS_MEASUREMENTS.mailDark;
+  else if (keys.has('bannerDivs')) fixture = CSS_MEASUREMENTS.magicalBase;
+  else if (keys.has('tasksSwitcher')) fixture = CSS_MEASUREMENTS.magicalNarrow;
+  else if (keys.has('listboxes')) fixture = CSS_MEASUREMENTS.magicalDark;
+  else fixture = {};
+  const out = {};
+  for (const probe of probes) {
+    out[probe.key] = fixture[probe.key] ?? { count: 0, styles: [] };
+  }
+  return out;
+}
+
+/** A temporary baseline directory, optionally seeded with the stub's crop as each baseline. */
+function tempBaselineDir({ seed = true } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'canary-css-baseline-'));
+  if (seed) {
+    for (const name of [
+      'magimail-lockup-light',
+      'magimail-lockup-dark',
+      'magimail-rail-dark',
+      'magical-today-controls',
+    ]) {
+      fs.writeFileSync(path.join(dir, `${name}.png`), STUB_PNG);
+    }
+  }
+  return dir;
+}
+
 /**
  * A CDP endpoint with pages that answer the checks' evaluations.
  *
@@ -291,6 +520,8 @@ const openStubCdp = async ({
 } = {}) => {
   const evaluations = [];
   let connections = 0;
+  let bringToFront = 0;
+  let lastSheet = '';
 
   const server = createServer((req, res) => {
     if (req.url !== '/json/list') {
@@ -308,18 +539,60 @@ const openStubCdp = async ({
     socket.on('message', (raw) => {
       const { id, method, params } = JSON.parse(raw.toString());
       if (method !== 'Runtime.evaluate') {
-        socket.send(
-          JSON.stringify({
-            id,
-            result: { cookies: [{ name: 'SAPISID', value: 'stub-sapisid-cookie' }] },
-          }),
-        );
+        if (method === 'Storage.getCookies') {
+          socket.send(
+            JSON.stringify({
+              id,
+              result: { cookies: [{ name: 'SAPISID', value: 'stub-sapisid-cookie' }] },
+            }),
+          );
+        } else if (method === 'Page.getFrameTree') {
+          socket.send(
+            JSON.stringify({
+              id,
+              result: {
+                frameTree: {
+                  frame: { id: 'main', url: 'https://example.invalid/' },
+                  childFrames: [
+                    { frame: { id: 'frame-1', url: 'https://ogs.google.com/u/0/widget/app' } },
+                  ],
+                },
+              },
+            }),
+          );
+        } else if (method === 'Page.createIsolatedWorld') {
+          socket.send(JSON.stringify({ id, result: { executionContextId: 5 } }));
+        } else if (method === 'Page.captureScreenshot') {
+          socket.send(JSON.stringify({ id, result: { data: STUB_PNG.toString('base64') } }));
+        } else {
+          if (method === 'Page.bringToFront') bringToFront += 1;
+          socket.send(JSON.stringify({ id, result: {} }));
+        }
         return;
       }
       evaluations.push(params.expression);
       const expression = params.expression;
       let value;
-      if (expression === DISCOVERY_EXPRESSION) {
+      if (expression === 'document.visibilityState') {
+        value = 'visible';
+      } else if (expression.includes('canary-css-apply')) {
+        lastSheet = expression;
+        value = 26;
+      } else if (expression.includes('canary-css-clear')) {
+        value = true;
+      } else if (expression.includes('canary-css-measure')) {
+        value = cssMeasurement(probesOf(expression), lastSheet);
+      } else if (expression.includes('canary-css-subframe-count')) {
+        value = 3;
+      } else if (expression.includes('canary-css-ads')) {
+        value = {
+          count: 2,
+          rows: [
+            { ad: false, display: 'flex' },
+            { ad: true, display: 'none' },
+          ],
+        };
+      } else if (expression === DISCOVERY_EXPRESSION) {
         value = { calendarCount: 1, ids: ['primary'], accountIndex: '0' };
       } else if (expression === TASKS_DISCOVERY_EXPRESSION) {
         value = { gaiaId: '123456789012345678901', apiKey: `AIza${'k'.repeat(35)}` };
@@ -345,6 +618,7 @@ const openStubCdp = async ({
     endpoint,
     evaluations,
     connections: () => connections,
+    bringToFront: () => bringToFront,
     close: () =>
       new Promise((resolve) => {
         if (sockets) sockets.close(() => server.close(resolve));
@@ -369,6 +643,9 @@ describe('the driver command line', () => {
       allowRemoteEndpoint: false,
       targetMatch: '',
       rangeDays: 14,
+      cssBaselineDir: DEFAULT_BASELINE_DIR,
+      recordCssBaseline: false,
+      adoptCssBaseline: false,
       help: false,
     });
   });
@@ -381,6 +658,29 @@ describe('the driver command line', () => {
       allowRemoteEndpoint: false,
       targetMatch: 'canary',
       rangeDays: 7,
+      cssBaselineDir: DEFAULT_BASELINE_DIR,
+      recordCssBaseline: false,
+      adoptCssBaseline: false,
+      help: false,
+    });
+  });
+
+  it('reads the CSS baseline directory and the record and adopt switches', () => {
+    expect(
+      parseArgs([
+        '--css-baseline-dir',
+        '/srv/canary/css',
+        '--record-css-baseline',
+        '--adopt-css-baseline',
+      ]),
+    ).toEqual({
+      endpoint: DEFAULT_ENDPOINT,
+      allowRemoteEndpoint: false,
+      targetMatch: '',
+      rangeDays: 14,
+      cssBaselineDir: '/srv/canary/css',
+      recordCssBaseline: true,
+      adoptCssBaseline: true,
       help: false,
     });
   });
@@ -393,6 +693,9 @@ describe('the driver command line', () => {
       allowRemoteEndpoint: true,
       targetMatch: '',
       rangeDays: 14,
+      cssBaselineDir: DEFAULT_BASELINE_DIR,
+      recordCssBaseline: false,
+      adoptCssBaseline: false,
       help: false,
     });
   });
@@ -406,6 +709,8 @@ describe('the driver command line', () => {
     [['--range', '0'], /positive whole number/],
     [['--range', '7days'], /positive whole number/],
     [['--target'], /needs a value/],
+    [['--css-baseline-dir'], /needs a value/],
+    [['--adopt-css-baseline'], /--record-css-baseline/],
   ])('refuses what it would have to guess at: %j', (argv, message) => {
     expect(() => parseArgs(argv)).toThrow(message);
   });
@@ -424,7 +729,7 @@ describe('the driver command line', () => {
 
     expect(code).toBe(0);
     expect(output.lines.join('\n')).toContain('Usage: node tools/canary-box/run.mjs');
-    expect(output.lines.join('\n')).toContain('calendar, Tasks and Gmail feed checks');
+    expect(output.lines.join('\n')).toContain('injected-stylesheet checks');
   });
 
   it('turns a bad argument into usage and exit code 1', async () => {
@@ -505,7 +810,7 @@ describe('summarising an outcome', () => {
     });
 
     expect(summary.exitCode).toBe(0);
-    expect(summary.lines).toContain('✓ Live wire checks passed: 6 checks, 3 skipped (exit 0).');
+    expect(summary.lines).toContain('✓ Live canary checks passed: 6 checks, 3 skipped (exit 0).');
     // Each check gets its own line, so a skip can be traced to the feed that earned it.
     expect(summary.lines).toContain('  calendar-sync: 4 checks, 2 skipped');
     expect(summary.lines).toContain('  gmail-atom: 2 checks, 1 skipped');
@@ -533,7 +838,7 @@ describe('summarising an outcome', () => {
       },
     );
 
-    expect(passed.lines.join('\n')).toContain('Live wire checks passed');
+    expect(passed.lines.join('\n')).toContain('Live canary checks passed');
     expect(failed.lines.join('\n')).toContain('web VNC');
     expect(failed.lines.join('\n')).not.toContain('(stdout)');
   });
@@ -626,7 +931,7 @@ describe('summarising an outcome', () => {
       ],
     }).lines.join('\n');
 
-    expect(lines).toContain('Live wire checks failed (exit 1)');
+    expect(lines).toContain('Live canary checks failed (exit 1)');
     expect(lines).toContain('calendar-sync failed: 1 structural check(s) failed');
     expect(lines).toContain('gmail-atom did not run: the burner session is signed out');
   });
@@ -669,6 +974,8 @@ const appModules = (overrides = {}) => ({
   recurrence,
   links,
   tasks,
+  magimailCss,
+  magicalCss,
   ...overrides,
 });
 
@@ -679,6 +986,7 @@ describe('running against a stub CDP endpoint', () => {
 
     const result = await runLiveChecks({
       endpoint: stub.endpoint,
+      cssBaselineDir: tempBaselineDir(),
       ...appModules(),
       log: output.log,
       logError: output.logError,
@@ -686,9 +994,10 @@ describe('running against a stub CDP endpoint', () => {
 
     expect(result.exitCode).toBe(0);
     expect(result.reason).toBe('passed');
-    // One attach per page: the sync feed's three checks share one read, and the poller and
-    // Tasks checks share one connection to the calendar page.
-    expect(stub.connections()).toBe(4);
+    // One attach per page: the sync feed's three checks share one read, the poller, Tasks and
+    // Calendar stylesheet checks share one connection to the calendar page, and the Gmail
+    // stylesheet check has one of its own on the mail page.
+    expect(stub.connections()).toBe(5);
     expect(result.results.map((check) => check.name)).toEqual([
       'calendar-sync',
       'calendar-poller',
@@ -697,10 +1006,12 @@ describe('running against a stub CDP endpoint', () => {
       'calendar-tasks',
       'gmail-atom',
       'gmail-categories',
+      'magimail-css',
+      'magical-css',
     ]);
     expect(result.results.every((check) => check.exitCode === 0)).toBe(true);
     const printed = output.lines.join('\n');
-    expect(printed).toContain('Live wire checks passed');
+    expect(printed).toContain('Live canary checks passed');
     for (const name of result.results.map((check) => check.name)) {
       expect(printed).toContain(`  ${name}:`);
     }
@@ -722,6 +1033,7 @@ describe('running against a stub CDP endpoint', () => {
 
     const result = await runLiveChecks({
       endpoint: stub.endpoint,
+      cssBaselineDir: tempBaselineDir(),
       ...appModules(),
       log: output.log,
       logError: output.logError,
@@ -740,6 +1052,7 @@ describe('running against a stub CDP endpoint', () => {
 
     const result = await runLiveChecks({
       endpoint: stub.endpoint,
+      cssBaselineDir: tempBaselineDir(),
       ...appModules(),
       log: output.log,
       logError: output.logError,
@@ -760,6 +1073,7 @@ describe('running against a stub CDP endpoint', () => {
 
     const result = await runLiveChecks({
       endpoint: stub.endpoint,
+      cssBaselineDir: tempBaselineDir(),
       ...appModules(),
       log: output.log,
       logError: output.logError,
@@ -767,7 +1081,7 @@ describe('running against a stub CDP endpoint', () => {
 
     expect(result.exitCode).toBe(1);
     expect(result.reason).toBe('http-error');
-    expect(output.lines.join('\n')).toContain('Live wire checks failed (exit 1)');
+    expect(output.lines.join('\n')).toContain('Live canary checks failed (exit 1)');
     expect(output.lines.join('\n')).toContain('gmail-atom did not run');
   });
 
@@ -777,6 +1091,7 @@ describe('running against a stub CDP endpoint', () => {
 
     const result = await runLiveChecks({
       endpoint: stub.endpoint,
+      cssBaselineDir: tempBaselineDir(),
       ...appModules(),
       log: output.log,
       logError: output.logError,
@@ -802,6 +1117,7 @@ describe('running against a stub CDP endpoint', () => {
 
     const result = await runLiveChecks({
       endpoint: stub.endpoint,
+      cssBaselineDir: tempBaselineDir(),
       ...appModules(),
       log: output.log,
       logError: output.logError,
@@ -821,6 +1137,7 @@ describe('running against a stub CDP endpoint', () => {
 
     const result = await runLiveChecks({
       endpoint,
+      cssBaselineDir: tempBaselineDir(),
       ...appModules(),
       log: output.log,
       logError: output.logError,
@@ -837,6 +1154,7 @@ describe('running against a stub CDP endpoint', () => {
 
     const result = await runLiveChecks({
       endpoint: stub.endpoint,
+      cssBaselineDir: tempBaselineDir(),
       ...appModules(),
       log: output.log,
       logError: output.logError,
@@ -846,5 +1164,149 @@ describe('running against a stub CDP endpoint', () => {
     expect(result.reason).toBe('cdp-socket');
     expect(output.lines.join('\n')).toContain('never opened or stopped answering');
     expect(output.lines.join('\n')).not.toContain('CANARY FAILED');
+  });
+});
+
+describe('the CSS visual checks', () => {
+  it('reports a missing baseline as not judged rather than drift or a pass', async () => {
+    stub = await openStubCdp();
+    const dir = tempBaselineDir({ seed: false });
+    const output = collector();
+
+    const result = await runLiveChecks({
+      endpoint: stub.endpoint,
+      cssBaselineDir: dir,
+      ...appModules(),
+      log: output.log,
+      logError: output.logError,
+    });
+
+    expect(result.exitCode).toBe(2);
+    expect(result.reason).toBe('baseline-missing');
+    const printed = output.lines.join('\n');
+    expect(printed).toContain('no CSS visual baseline is recorded');
+    expect(printed).toContain('--record-css-baseline');
+    // The rule rows still ran and passed; only the crop has nothing to compare against.
+    const css = result.results.find((entry) => entry.name === 'magimail-css');
+    expect(css.exitCode).toBe(2);
+    expect(css.checks.some((check) => check.status === 'pass')).toBe(true);
+    expect(css.checks.some((check) => check.status === 'fail')).toBe(false);
+  });
+
+  it('reports a baseline that differs as drift and writes the fresh crop beside it', async () => {
+    stub = await openStubCdp();
+    const dir = tempBaselineDir({ seed: false });
+    fs.writeFileSync(path.join(dir, 'magimail-lockup-dark.png'), Buffer.from('older-render'));
+    for (const name of ['magimail-lockup-light', 'magimail-rail-dark', 'magical-today-controls']) {
+      fs.writeFileSync(path.join(dir, `${name}.png`), STUB_PNG);
+    }
+    const output = collector();
+
+    const result = await runLiveChecks({
+      endpoint: stub.endpoint,
+      cssBaselineDir: dir,
+      writeCurrent: (file, buffer) => fs.writeFileSync(file, buffer),
+      ...appModules(),
+      log: output.log,
+      logError: output.logError,
+    });
+
+    expect(result.exitCode).toBe(1);
+    expect(result.reason).toBe('drift');
+    const printed = output.lines.join('\n');
+    expect(printed).toContain('magimail-css drifted');
+    expect(printed).toContain('apps/magimail/src/css.ts');
+    const now = path.join(dir, 'magimail-lockup-dark.now.png');
+    expect(fs.existsSync(now)).toBe(true);
+    // The check never replaces the baseline it compared against.
+    expect(fs.readFileSync(path.join(dir, 'magimail-lockup-dark.png'), 'utf8')).toBe(
+      'older-render',
+    );
+  });
+
+  it('puts the page that was in front back after the CSS checks move it', async () => {
+    stub = await openStubCdp();
+    const output = collector();
+
+    await runLiveChecks({
+      endpoint: stub.endpoint,
+      cssBaselineDir: tempBaselineDir(),
+      ...appModules(),
+      log: output.log,
+      logError: output.logError,
+    });
+
+    // One bringToFront per check, and one more to put the originally visible page back.
+    expect(stub.bringToFront()).toBe(3);
+  });
+});
+
+describe('recording CSS baselines', () => {
+  it('records the crops when there is no baseline and writes the note beside them', async () => {
+    stub = await openStubCdp();
+    const dir = tempBaselineDir({ seed: false });
+    const output = collector();
+
+    const result = await recordCssBaselines({
+      endpoint: stub.endpoint,
+      baselineDir: dir,
+      magimailCss,
+      magicalCss,
+      log: output.log,
+      logError: output.logError,
+    });
+
+    expect(result.exitCode).toBe(0);
+    for (const name of [
+      'magimail-lockup-light',
+      'magimail-lockup-dark',
+      'magimail-rail-dark',
+      'magical-today-controls',
+    ]) {
+      expect(fs.readFileSync(path.join(dir, `${name}.png`))).toEqual(STUB_PNG);
+    }
+    const note = fs.readFileSync(path.join(dir, 'RECORDED'), 'utf8');
+    expect(note).toContain('magimail-lockup-dark.png');
+    expect(note).toContain('magical-today-controls.png');
+    expect(output.lines.join('\n')).toContain('Look at every image once');
+    // The images themselves are never printed, and nothing about the account is noted.
+    expect(output.lines.join('\n')).not.toContain(STUB_PNG.toString('base64'));
+    expect(output.lines.join('\n')).not.toContain('burner@example.com');
+  });
+
+  it('refuses to replace an existing baseline unless it is adopted', async () => {
+    stub = await openStubCdp();
+    const dir = tempBaselineDir();
+    fs.writeFileSync(path.join(dir, 'magimail-lockup-dark.png'), Buffer.from('older-render'));
+    const refused = collector();
+
+    const result = await recordCssBaselines({
+      endpoint: stub.endpoint,
+      baselineDir: dir,
+      magimailCss,
+      magicalCss,
+      log: refused.log,
+      logError: refused.logError,
+    });
+
+    expect(result.exitCode).toBe(1);
+    expect(refused.lines.join('\n')).toContain('--adopt-css-baseline');
+    expect(fs.readFileSync(path.join(dir, 'magimail-lockup-dark.png'), 'utf8')).toBe(
+      'older-render',
+    );
+
+    const adopted = collector();
+    const second = await recordCssBaselines({
+      endpoint: stub.endpoint,
+      baselineDir: dir,
+      adopt: true,
+      magimailCss,
+      magicalCss,
+      log: adopted.log,
+      logError: adopted.logError,
+    });
+
+    expect(second.exitCode).toBe(0);
+    expect(fs.readFileSync(path.join(dir, 'magimail-lockup-dark.png'))).toEqual(STUB_PNG);
   });
 });

@@ -5,22 +5,28 @@
  * The live canary's entry point on a headless Linux box. It connects to the Chromium started by
  * `tools/canary-box/compose.yaml` over CDP and runs the checks against that browser's signed-in
  * burner account: the calendar sync feed, Magical's own calendar poller, the recurrence expander,
- * the invitation and link shapes, the Tasks Sync read, the Gmail Atom feed and its category
- * sub-feeds. The checks and the verdicts belong to the modules in `tools/canary/`; this driver
- * supplies the endpoint, runs them, and turns what they returned into the next step to take on the
- * box.
+ * the invitation and link shapes, the Tasks Sync read, the Gmail Atom feed, its category sub-feeds,
+ * and the two injected-stylesheet checks that compare live computed styles and cropped regions
+ * with the baselines kept outside the repo. The checks and the verdicts belong to the modules in
+ * `tools/canary/`; this driver supplies the endpoint, runs them, and turns what they returned into
+ * the next step to take on the box.
  *
  * The feeds stay in memory and nothing is signed in here. A signed-out or expired session is
  * reported for a person to fix over the container's web VNC. "Start and stop", "First-time burner
  * sign-in" and "Re-authenticating" in `docs/developer-guidelines/canary-box.md` are the procedure.
+ * `--record-css-baseline` is the one deliberate step that writes anything, and it only writes the
+ * cropped regions of the page into the baseline directory on the box.
  */
 import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
 import { URL, fileURLToPath, pathToFileURL } from 'node:url';
 import {
   ArgumentError,
   DEFAULT_RANGE_DAYS,
   createCalendarPageSession,
   createCdpTransport,
+  createPageSession,
   loadCalendarDecoder,
   parseArgs as readSharedArgs,
   parsePositiveInt,
@@ -33,6 +39,17 @@ import { runRecurrenceCanary } from '../canary/calendar-recurrence.mjs';
 import { runInvitesCanary } from '../canary/calendar-invites.mjs';
 import { runTasksCanary } from '../canary/calendar-tasks.mjs';
 import { createCategoryTransport, runCategoriesCanary } from '../canary/gmail-categories.mjs';
+import {
+  loadMagimailCss,
+  recordMagimailCssBaselines,
+  runMagimailCssCheck,
+} from '../canary/magimail-css.mjs';
+import {
+  loadMagicalCss,
+  recordMagicalCssBaselines,
+  runMagicalCssCheck,
+} from '../canary/magical-css.mjs';
+import { DEFAULT_BASELINE_DIR } from '../canary/css-visual.mjs';
 
 const require = createRequire(import.meta.url);
 
@@ -72,17 +89,29 @@ const CHECK_WORDING = {
     pageHost: 'mail.google.com',
     source: 'apps/magimail/src/atom-poller.ts',
   },
+  'magimail-css': {
+    pageHost: 'mail.google.com',
+    source: 'apps/magimail/src/css.ts',
+  },
+  'magical-css': {
+    pageHost: 'calendar.google.com',
+    source: 'apps/magical/src/calendar-css.ts',
+  },
 };
 
 export const USAGE = `Usage: node tools/canary-box/run.mjs [options]
 
-Runs the calendar, Tasks and Gmail feed checks against the canary container's Chromium over CDP.
+Runs the calendar, Tasks, Gmail feed and injected-stylesheet checks against the canary
+container's Chromium over CDP.
 
 Options:
   --endpoint <url>            CDP endpoint the container publishes (default: ${DEFAULT_ENDPOINT})
   --allow-remote-endpoint     Permit an endpoint that is not on this machine
   --target <match>            Filter the page target by a substring of its title
   --range <days>              Event range in days to fetch (default: ${DEFAULT_RANGE_DAYS})
+  --css-baseline-dir <path>   Where the CSS visual baselines live (default: ${DEFAULT_BASELINE_DIR})
+  --record-css-baseline       Record missing CSS baselines and exit; refuses to replace one
+  --adopt-css-baseline        With --record-css-baseline, replace an existing baseline
   --help, -h                  Show this help message`;
 
 const FLAGS = {
@@ -90,6 +119,9 @@ const FLAGS = {
   'allow-remote-endpoint': { key: 'allowRemoteEndpoint', takesValue: false },
   target: { key: 'targetMatch' },
   range: { key: 'rangeDays', read: parsePositiveInt },
+  'css-baseline-dir': { key: 'cssBaselineDir' },
+  'record-css-baseline': { key: 'recordCssBaseline', takesValue: false },
+  'adopt-css-baseline': { key: 'adoptCssBaseline', takesValue: false },
 };
 
 /**
@@ -119,11 +151,20 @@ export function parseArgs(argv) {
     );
   }
 
+  const recordCssBaseline = options.recordCssBaseline ?? false;
+  const adoptCssBaseline = options.adoptCssBaseline ?? false;
+  if (adoptCssBaseline && !recordCssBaseline) {
+    throw new ArgumentError('--adopt-css-baseline needs --record-css-baseline');
+  }
+
   return {
     endpoint,
     allowRemoteEndpoint,
     targetMatch: options.targetMatch ?? '',
     rangeDays: options.rangeDays ?? DEFAULT_RANGE_DAYS,
+    cssBaselineDir: options.cssBaselineDir ?? DEFAULT_BASELINE_DIR,
+    recordCssBaseline,
+    adoptCssBaseline,
     help: options.help,
   };
 }
@@ -221,6 +262,26 @@ function checkLines({ name, reason, checks = [] }) {
         `✗ ${name} failed: ${failed} structural check(s) failed.`,
         `  The failing check names what moved; compare it with ${wording.source}.`,
       ];
+    case 'drift':
+      return [
+        `✗ ${name} drifted: ${failed} rule check(s) failed.`,
+        `  The failing check names what moved; compare it with ${wording.source}.`,
+      ];
+    case 'baseline-missing':
+      return [
+        `✗ ${name} did not run: no CSS visual baseline is recorded on this machine.`,
+        '  Look at the rendering, then record or adopt it with --record-css-baseline (add --adopt-css-baseline to replace one).',
+      ];
+    case 'page-not-ready':
+      return [
+        `✗ ${name} did not run: the ${wording.pageHost} page is not showing a loaded, signed-in view.`,
+        `  Wait for the page to load, or sign in again at https://${wording.pageHost}/ over the container's web VNC.`,
+      ];
+    case 'record-refused':
+      return [
+        `✗ ${name} did not record: a baseline already exists at that path.`,
+        '  Look at both images, then re-run with --adopt-css-baseline to replace it.',
+      ];
     case 'http-error':
     case 'json-parse':
       return [`✗ ${name} failed: the feed answer could not be read (${reason}).`];
@@ -245,10 +306,10 @@ export function outcomeSummary({ exitCode, results = [] }) {
 
   const headline =
     exitCode === 0
-      ? `✓ Live wire checks passed: ${all.length} checks, ${skipped} skipped (exit ${exitCode}).`
+      ? `✓ Live canary checks passed: ${all.length} checks, ${skipped} skipped (exit ${exitCode}).`
       : exitCode === 1
-        ? `✗ Live wire checks failed (exit ${exitCode}).`
-        : `✗ Live wire checks did not run (exit ${exitCode}).`;
+        ? `✗ Live canary checks failed (exit ${exitCode}).`
+        : `✗ Live canary checks did not run (exit ${exitCode}).`;
 
   const counts = results.map(({ name, exitCode: code, checks = [] }) => {
     const ownSkipped = checks.filter((check) => check.status === 'skip').length;
@@ -291,27 +352,61 @@ export function sharedAnswerTransport(transport) {
 }
 
 /**
+ * The name of whichever page is in front, so it can be put back after a CSS check moves it.
+ *
+ * A CSS check brings its page to the front so the layout follows the fixed viewport metrics, and
+ * the container's active tab is part of the state the run hands back. Neither session is attached
+ * until it answers, so a page with no target is simply skipped; `null` means neither page was in
+ * front and nothing is put back.
+ */
+export async function frontPageName(pages) {
+  for (const [name, session] of Object.entries(pages)) {
+    const reply = await session.send('Runtime.evaluate', {
+      expression: 'document.visibilityState',
+      returnByValue: true,
+    });
+    if (reply.transportError) continue;
+    if (reply.result?.result?.value === 'visible') return name;
+  }
+  return null;
+}
+
+/**
  * Runs every check against a CDP endpoint and reports the combined outcome.
  *
  * Exported separately from `main` so tests can hand it the app modules and a stub endpoint without
  * built apps. The checks that read the sync feed share one read of it, and the two that drive a
  * module on the calendar page share one connection to that page, so a run asks Google each
  * question once and prints one attach per page.
+ *
+ * Each CSS check brings its page to the front so its layout follows the fixed viewport metrics;
+ * whichever page was in front beforehand is put back at the end. On a difference from a baseline
+ * the fresh crop is handed to `writeCurrent`, which the CLI points at the baseline directory.
  */
 export async function runLiveChecks({
   endpoint,
   targetMatch = '',
   rangeDays = DEFAULT_RANGE_DAYS,
+  cssBaselineDir = DEFAULT_BASELINE_DIR,
+  writeCurrent = () => {},
   decoder,
   poller,
   calendarPoller,
   recurrence,
   links,
   tasks,
+  magimailCss,
+  magicalCss,
   log = () => {},
   logError = () => {},
 }) {
   const calendarPage = createCalendarPageSession({ endpoint, targetMatch });
+  const mailPage = createPageSession({
+    endpoint,
+    targetMatch,
+    pageHost: 'mail.google.com',
+    noTargetReason: 'no-mail-target',
+  });
   const syncFeed = sharedAnswerTransport(createCdpTransport({ endpoint, targetMatch }));
 
   let results;
@@ -361,6 +456,26 @@ export async function runLiveChecks({
       logError,
     });
 
+    const cssPages = { 'magimail-css': mailPage, 'magical-css': calendarPage };
+    const frontPage = await frontPageName(cssPages);
+    const magimailCssResult = await runMagimailCssCheck({
+      session: mailPage,
+      css: magimailCss,
+      baselineDir: cssBaselineDir,
+      writeCurrent,
+      log,
+      logError,
+    });
+    const magicalCssResult = await runMagicalCssCheck({
+      session: calendarPage,
+      css: magicalCss,
+      baselineDir: cssBaselineDir,
+      writeCurrent,
+      log,
+      logError,
+    });
+    if (frontPage) await cssPages[frontPage].send('Page.bringToFront', {});
+
     results = [
       { name: 'calendar-sync', ...calendarSync },
       { name: 'calendar-poller', ...pollerCanary },
@@ -369,14 +484,113 @@ export async function runLiveChecks({
       { name: 'calendar-tasks', ...tasksCanary },
       { name: 'gmail-atom', ...gmailAtom },
       { name: 'gmail-categories', ...gmailCategories },
+      { name: 'magimail-css', ...magimailCssResult },
+      { name: 'magical-css', ...magicalCssResult },
     ];
   } finally {
     calendarPage.close();
+    mailPage.close();
   }
 
   const result = combineResults(results);
   reportOutcome(result, { log, logError });
   return result;
+}
+
+/**
+ * Records the CSS visual baselines on this machine, refusing to replace one unless `adopt` is set.
+ *
+ * Run only on purpose: a baseline is the previous rendering someone looked at, and replacing it to
+ * clear a difference removes the only evidence the difference mattered. The `RECORDED` note beside
+ * the images says when they were taken; nothing about the account is written into it.
+ */
+export async function recordCssBaselines({
+  endpoint,
+  targetMatch = '',
+  baselineDir = DEFAULT_BASELINE_DIR,
+  adopt = false,
+  magimailCss,
+  magicalCss,
+  log = () => {},
+  logError = () => {},
+}) {
+  const targets = [
+    {
+      name: 'magimail-css',
+      pageHost: 'mail.google.com',
+      noTargetReason: 'no-mail-target',
+      record: (session) =>
+        recordMagimailCssBaselines({
+          session,
+          css: magimailCss,
+          baselineDir,
+          adopt,
+          log,
+          logError,
+        }),
+    },
+    {
+      name: 'magical-css',
+      pageHost: 'calendar.google.com',
+      noTargetReason: 'no-calendar-target',
+      record: (session) =>
+        recordMagicalCssBaselines({ session, css: magicalCss, baselineDir, adopt, log, logError }),
+    },
+  ];
+
+  log(`\nRecording CSS visual baselines in ${baselineDir}`);
+  const results = [];
+  const written = [];
+  const sessions = {};
+  for (const target of targets) {
+    sessions[target.name] = createPageSession({
+      endpoint,
+      targetMatch,
+      pageHost: target.pageHost,
+      noTargetReason: target.noTargetReason,
+    });
+  }
+  const frontPage = await frontPageName(sessions);
+
+  try {
+    for (const target of targets) {
+      const result = await target.record(sessions[target.name]);
+      results.push({ name: target.name, ...result });
+      written.push(...(result.written ?? []));
+    }
+    if (frontPage) await sessions[frontPage].send('Page.bringToFront', {});
+  } finally {
+    for (const session of Object.values(sessions)) session.close();
+  }
+
+  const combined = combineResults(results);
+  const lines = [];
+  if (written.length > 0) {
+    const note = path.join(baselineDir, 'RECORDED');
+    const text = [
+      `Recorded ${new Date().toISOString().slice(0, 10)} by tools/canary-box/run.mjs --record-css-baseline`,
+      ...written.map((entry) => `${entry.name}.png\t${entry.description}\t${entry.bytes} bytes`),
+    ].join('\n');
+    try {
+      fs.writeFileSync(note, `${text}\n`);
+      lines.push(
+        `✓ Recorded ${written.length} CSS baseline crop(s); the note beside them is ${note}.`,
+      );
+    } catch (err) {
+      lines.push(`✗ Could not write ${note}: ${err.message}`);
+    }
+    lines.push(
+      '  Look at every image once before trusting a pass: a baseline taken while a rule was broken still looks calm.',
+    );
+  }
+  for (const result of results) {
+    if (result.exitCode !== 0) lines.push(...checkLines(result));
+  }
+  for (const line of [...new Set(lines)]) {
+    if (combined.exitCode === 0) log(line);
+    else logError(line);
+  }
+  return { ...combined, written };
 }
 
 /** The CLI: parse, load the app modules, run the checks, exit with the combined code. */
@@ -398,12 +612,37 @@ export async function main(
     return 0;
   }
 
+  if (options.recordCssBaseline) {
+    let magimailCss;
+    let magicalCss;
+    try {
+      magimailCss = loadMagimailCss();
+      magicalCss = loadMagicalCss();
+    } catch (err) {
+      logError(err.message);
+      return 1;
+    }
+    const result = await recordCssBaselines({
+      endpoint: options.endpoint,
+      targetMatch: options.targetMatch,
+      baselineDir: options.cssBaselineDir,
+      adopt: options.adoptCssBaseline,
+      magimailCss,
+      magicalCss,
+      log,
+      logError,
+    });
+    return result.exitCode;
+  }
+
   let decoder;
   let poller;
   let calendarPoller;
   let recurrence;
   let links;
   let tasks;
+  let magimailCss;
+  let magicalCss;
   try {
     decoder = loadCalendarDecoder();
     poller = loadAtomPoller();
@@ -411,6 +650,8 @@ export async function main(
     recurrence = loadMagicalEntry('calendar-recurrence');
     links = loadMagicalEntry('event-links');
     tasks = loadMagicalEntry('tasks-poller');
+    magimailCss = loadMagimailCss();
+    magicalCss = loadMagicalCss();
   } catch (err) {
     logError(err.message);
     return 1;
@@ -418,19 +659,25 @@ export async function main(
 
   try {
     const result = await runLiveChecks({
-      ...options,
+      endpoint: options.endpoint,
+      targetMatch: options.targetMatch,
+      rangeDays: options.rangeDays,
+      cssBaselineDir: options.cssBaselineDir,
+      writeCurrent: (file, buffer) => fs.writeFileSync(file, buffer),
       decoder,
       poller,
       calendarPoller,
       recurrence,
       links,
       tasks,
+      magimailCss,
+      magicalCss,
       log,
       logError,
     });
     return result.exitCode;
   } catch (err) {
-    logError(`\n✗ Live wire checks could not run: ${err.message}`);
+    logError(`\n✗ Live canary checks could not run: ${err.message}`);
     return 1;
   }
 }
