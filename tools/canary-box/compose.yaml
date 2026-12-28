@@ -1,6 +1,7 @@
 ---
 # The browser the wire canary drives over CDP: a persistent Chromium holding one burner
-# account's signed-in session. `docs/developer-guidelines/canary-box.md` is the procedure.
+# account's signed-in session. "Start and stop" in `docs/developer-guidelines/canary-box.md` is
+# how this file is run, and "First-time burner sign-in" is how the burner gets signed in.
 #
 # Chromium 156 listens for remote debugging on loopback only, so the published CDP port reaches the
 # relay in the container rather than Chromium itself; "How the CDP port reaches Chromium" in

@@ -9,8 +9,8 @@
  * the next step to take on the box.
  *
  * The feed stays in memory and nothing is signed in here. A signed-out or expired session is
- * reported for a person to fix over the container's web VNC. The procedure, including how to
- * start the container and sign in, is `docs/developer-guidelines/canary-box.md`.
+ * reported for a person to fix over the container's web VNC. "Start and stop", "First-time burner
+ * sign-in" and "Re-authenticating" in `docs/developer-guidelines/canary-box.md` are the procedure.
  */
 import { URL, pathToFileURL } from 'node:url';
 import {

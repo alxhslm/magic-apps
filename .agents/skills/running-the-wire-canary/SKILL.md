@@ -13,9 +13,10 @@ checks without the app: give it a CDP endpoint of its own, or a `fetch` that rea
 with a signed-in account's cookies.
 
 On a headless Linux box the checks run without the app at all: `node tools/canary-box/run.mjs`
-drives a persistent Chromium container holding a burner account's session. Start the container, sign
-in once over its web VNC and re-authenticate there when the run reports `auth-expired` as described
-in [`canary-box.md`](../../../docs/developer-guidelines/canary-box.md).
+drives a persistent Chromium container holding a burner account's session. "Start and stop",
+"First-time burner sign-in" and "Re-authenticating" in
+[`canary-box.md`](../../../docs/developer-guidelines/canary-box.md) are the procedure: start the
+container, sign in once over its web VNC, and sign in again there when a run reports `auth-expired`.
 
 Static unit test fixtures verify decoder logic against saved snapshots, but only a live run against
 current feeds confirms that the application's decoder remains completely up to date.
