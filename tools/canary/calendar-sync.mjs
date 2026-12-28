@@ -366,6 +366,69 @@ function openSocket(ws, timeoutMs = SOCKET_OPEN_TIMEOUT_MS) {
 }
 
 /**
+ * Connects to the browser's page on one host, or reports why it could not.
+ *
+ * Every check reads its feed from a signed-in page, so reaching that page is shared: list the
+ * browser's targets, pick the page on `pageHost` (narrowed by `targetMatch` against its title),
+ * and open its socket on the endpoint the list came from. A failure comes back as the
+ * `transportError` the caller reports: `cdp-unreachable` when nothing answers the target list,
+ * `noTargetReason` when no page on `pageHost` is open, and `cdp-socket` when the socket will not
+ * open. None of those is a verdict on the feed.
+ *
+ * `where` names the endpoint in the driver's own terms, since a run is pointed at a port in one
+ * driver and a whole host in another. Page titles are matched and never printed, because Google
+ * puts the signed-in account's address in them; each listed page is named by its URL host.
+ */
+export async function connectToPage({
+  endpoint,
+  where = new URL(endpoint).host,
+  pageHost,
+  noTargetReason,
+  targetMatch = '',
+  unreachableHelp = [],
+  log = noop,
+  logError = noop,
+}) {
+  const host = new URL(endpoint).host;
+  log(`Connecting to CDP on ${host}...`);
+
+  let targets;
+  try {
+    const res = await globalThis.fetch(`${endpoint}/json/list`);
+    targets = await res.json();
+  } catch {
+    logError(`✗ Cannot connect to CDP on ${host}`);
+    for (const line of unreachableHelp) logError(line);
+    return { transportError: 'cdp-unreachable' };
+  }
+
+  const pages = targets.filter((t) => t.type === 'page');
+  const hostPages = pages.filter((t) => (t.url || '').includes(pageHost));
+  const candidate = targetMatch
+    ? hostPages.find((t) => (t.title || '').toLowerCase().includes(targetMatch.toLowerCase()))
+    : hostPages[0];
+
+  if (!candidate || !candidate.webSocketDebuggerUrl) {
+    logError(`✗ No active ${pageHost} target found on ${where}. Found targets:`);
+    for (const t of pages) logError(`  - [${t.type}] ${targetHost(t)}`);
+    return { transportError: noTargetReason };
+  }
+
+  log(`✓ Attached to page at ${targetHost(candidate)}`);
+
+  let ws;
+  try {
+    ws = new globalThis.WebSocket(rewriteWebSocketUrl(candidate.webSocketDebuggerUrl, endpoint));
+    await openSocket(ws);
+  } catch (err) {
+    logError(`✗ Cannot open the CDP socket on ${host}: ${err.message}`);
+    return { transportError: 'cdp-socket' };
+  }
+
+  return { ws, host };
+}
+
+/**
  * A transport that asks a signed-in page to fetch.
  *
  * It resolves to the endpoint's answer, whose `text` is the whole body and stays in memory, or to a
@@ -388,49 +451,29 @@ export function createCdpTransport({
   accountIndex,
 } = {}) {
   const base = endpoint || `http://127.0.0.1:${port}`;
-  const host = new URL(base).host;
   // A driver that names a port is answered in those terms; one that names an endpoint is answered
   // with the whole host it reached.
-  const where = endpoint ? host : `port ${port}`;
+  const where = endpoint ? new URL(base).host : `port ${port}`;
 
   return async function fetchViaCdp({
     rangeDays = DEFAULT_RANGE_DAYS,
     log = noop,
     logError = noop,
   }) {
-    log(`Connecting to CDP on ${host}...`);
-    let targets;
-    try {
-      const res = await globalThis.fetch(`${base}/json/list`);
-      targets = await res.json();
-    } catch {
-      logError(`✗ Cannot connect to CDP on ${host}`);
-      for (const line of unreachableHelp) logError(line);
-      return { ok: false, status: 0, transportError: 'cdp-unreachable' };
+    const page = await connectToPage({
+      endpoint: base,
+      where,
+      pageHost: 'calendar.google.com',
+      noTargetReason: 'no-calendar-target',
+      targetMatch,
+      unreachableHelp,
+      log,
+      logError,
+    });
+    if (page.transportError) {
+      return { ok: false, status: 0, transportError: page.transportError };
     }
-
-    const pages = targets.filter((t) => t.type === 'page');
-    const calPages = pages.filter((t) => (t.url || '').includes('calendar.google.com'));
-    const candidate = targetMatch
-      ? calPages.find((t) => (t.title || '').toLowerCase().includes(targetMatch.toLowerCase()))
-      : calPages[0];
-
-    if (!candidate || !candidate.webSocketDebuggerUrl) {
-      logError(`✗ No active calendar.google.com target found on ${where}. Found targets:`);
-      for (const t of pages) logError(`  - [${t.type}] ${targetHost(t)}`);
-      return { ok: false, status: 0, transportError: 'no-calendar-target' };
-    }
-
-    log(`✓ Attached to page at ${targetHost(candidate)}`);
-
-    let ws;
-    try {
-      ws = new globalThis.WebSocket(rewriteWebSocketUrl(candidate.webSocketDebuggerUrl, base));
-      await openSocket(ws);
-    } catch (err) {
-      logError(`✗ Cannot open the CDP socket on ${host}: ${err.message}`);
-      return { ok: false, status: 0, transportError: 'cdp-socket' };
-    }
+    const { ws, host } = page;
 
     try {
       // 1. Discover account details and calendar IDs directly within page context
@@ -590,7 +633,7 @@ function validateTimestamp(val, parseTimestampTuple) {
   return ms > -2.2e12 && ms < 4.1e12;
 }
 
-function reportResults(checks, log) {
+export function reportResults(checks, log) {
   const width = {
     status: Math.max(6, ...checks.map((c) => c.status.length)),
     name: Math.max(18, ...checks.map((c) => c.name.length)),
