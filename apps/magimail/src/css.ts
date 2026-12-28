@@ -227,6 +227,28 @@ export function getSubframeLightModeCss(): string {
 }
 
 /**
+ * The composed stylesheet one Gmail view is injected with: the base integration, the dark-mode
+ * inversion or its light-mode resets, then the optional ad and companion-sidebar hiding.
+ *
+ * Light and dark are different sheets rather than one sheet with a switch, so a caller has to say
+ * which one it wants. The canary loads this same composition, so what it measures is the sheet the
+ * app injects.
+ */
+export function composeGmailCss(
+  options: {
+    darkMode?: boolean;
+    hideAds?: boolean;
+    hideSidebar?: boolean;
+  } = {},
+): string {
+  const parts = [getGmailCustomCss()];
+  parts.push(options.darkMode ? getGmailDarkModeCss() : getGmailLightModeCss());
+  if (options.hideAds) parts.push(getHideAdsCss());
+  if (options.hideSidebar) parts.push(getHideSidebarCss());
+  return parts.join('\n');
+}
+
+/**
  * Injects Gmail custom CSS into the given WebContents
  */
 export async function injectGmailStyles(
@@ -237,15 +259,7 @@ export async function injectGmailStyles(
     hideSidebar?: boolean;
   },
 ): Promise<void> {
-  const parts = [getGmailCustomCss()];
-  if (options?.darkMode) {
-    parts.push(getGmailDarkModeCss());
-  } else {
-    parts.push(getGmailLightModeCss());
-  }
-  if (options?.hideAds) parts.push(getHideAdsCss());
-  if (options?.hideSidebar) parts.push(getHideSidebarCss());
-  const css = parts.join('\n');
+  const css = composeGmailCss(options);
   // Update style in place (atomic textContent swap — no frame without styles)
   await webContents.executeJavaScript(
     `(()=>{` +

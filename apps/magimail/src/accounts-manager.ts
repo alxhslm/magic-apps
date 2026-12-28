@@ -37,13 +37,9 @@ import {
 import { openExternalUrl } from './links.js';
 import { GMAIL_LOGIN_URL, type DomUnreadReport, type NotificationCategory } from './constants.js';
 import {
-  getGmailCustomCss,
-  getGmailLightModeCss,
-  getGmailDarkModeCss,
+  composeGmailCss,
   getSubframeDarkModeCss,
   getSubframeLightModeCss,
-  getHideAdsCss,
-  getHideSidebarCss,
   injectGmailStyles,
 } from './css.js';
 import { createComposeWindowOptions } from './window.js';
@@ -835,15 +831,11 @@ export class AccountsManager {
     const override = getCssOverride();
     if (override !== null) return override;
     const settings = this.settingsStore.loadSettings();
-    const parts = [getGmailCustomCss()];
-    if (this.themeManager?.isDark()) {
-      parts.push(getGmailDarkModeCss());
-    } else {
-      parts.push(getGmailLightModeCss());
-    }
-    if (settings.hidePromotionAds) parts.push(getHideAdsCss());
-    if (settings.hideSidebar) parts.push(getHideSidebarCss());
-    return parts.join('\n');
+    return composeGmailCss({
+      darkMode: this.themeManager?.isDark() ?? false,
+      hideAds: settings.hidePromotionAds,
+      hideSidebar: settings.hideSidebar,
+    });
   }
 
   private async injectEarlyCss(view: WebContentsView): Promise<void> {
