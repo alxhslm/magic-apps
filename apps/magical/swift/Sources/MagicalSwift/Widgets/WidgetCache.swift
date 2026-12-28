@@ -218,13 +218,9 @@ func allDayCalendarDay(_ instant: Date, isAllDay: Bool) -> Date {
     return Calendar.current.date(from: parts) ?? Calendar.current.startOfDay(for: instant)
 }
 
-/// The row identity of an event across accounts.
+/// The account-scoped identity shared by `TrayEvent.id` and `CachedEvent.id`.
 ///
-/// Google gives one event id to every account holding the meeting, so the id alone is not
-/// unique in a list drawn from every account. Both `TrayEvent.id` and `CachedEvent.id` use
-/// this function, so one entry cannot be keyed two ways. It lives in this file, rather than
-/// beside `TrayModel`, because the widget extension target compiles `WidgetCache.swift` and
-/// not `TrayModel.swift`.
+/// It lives here because the widget extension compiles this file and not `TrayModel.swift`.
 func eventRowIdentity(accountId: String, eventId: String) -> String {
     "\(accountId)\u{1F}\(eventId)"
 }

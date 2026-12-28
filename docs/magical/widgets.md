@@ -96,12 +96,12 @@ feed, and the accent bar is the calendar's colour. The card's fill and border dr
 `buildWidgetCache` writes `myResponseStatus` into `WidgetCacheEvent`, and `CachedEvent` reads it for
 the card.
 
-**Two accounts' copies of one event are two cards.** Google gives a shared event the same id in
-both accounts, so `CachedEvent.eventId` holds Google's id and `CachedEvent.id` joins it to the
-account; every list keys on `id`. `eventId` stays in the join link, so the app answers the copy
-whose button was clicked. The medium Up next column leaves out the hero by row id too, so the other
-account's copy still appears under `LATER TODAY`, and the Month panel's all-day and timed merge
-keys on row id as well.
+**Two accounts' copies of one event are two cards.** Widgets key rows on `CachedEvent.id`, the
+account-scoped identity in
+[`calendar-sync.md`'s Event identity across accounts](calendar-sync.md#event-identity-across-accounts).
+`eventId` stays in the join link, so the app answers the copy whose button was clicked. The medium
+Up next column leaves out the hero by row id too, so the other account's copy still appears under
+`LATER TODAY`, and the Month panel's all-day and timed merge keys on row id as well.
 
 A conference link shows as `video.fill` and the service's name, never the service's own mark, because
 a brand logo in full colour outranks the title. Tasks show a `circle` glyph when open, and

@@ -88,12 +88,11 @@ period. The monitor that moves the period has to leave a gesture the sidebar has
 
 ### Shared events
 
-Google gives one event id to every account holding the same meeting, so an event shared by two
-signed-in accounts arrives twice under one id. `TrayEvent.eventId` holds Google's id and `TrayEvent.id`
-joins it to the account, so the time grid, the agenda's all-day rows and its timed clusters key
-their rows on `id` automatically; actions still send `eventId` with the account. Keying a row on
-`eventId` lets SwiftUI collapse the two copies while the layout still reserves a column for both,
-leaving one half-width card.
+The sidebar keys rows on `TrayEvent.id`, the account-scoped identity in
+[`calendar-sync.md`'s Event identity across accounts](calendar-sync.md#event-identity-across-accounts).
+The time grid, the agenda's all-day rows and its timed clusters use it automatically, and actions
+send `eventId` with the account. Keying a row on `eventId` lets SwiftUI collapse two copies while
+the layout still reserves a column for both, leaving one half-width card.
 
 ### Fetch range and serialised range
 
