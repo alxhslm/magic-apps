@@ -301,7 +301,7 @@ Quit…** in the app menu, on its own above Quit.
 normal installed launch — `app.isPackaged`, default userData, not demo mode — because the files it
 removes belong to the installed app, and a `--profile`, `--user-data-dir`, `<APP>_USER_DATA_DIR` or
 demo run would be deleting the default install's accounts from the menu of a throwaway one.
-`MAGIMAIL_REMOVE_ALL=1` and `MAGICAL_REMOVE_ALL=1` bypass the gate so an end-to-end test can drive
+`MAGIMAIL_REMOVE_ALL=1` and `MAGICAL_REMOVE_ALL=1` bypass the gate so a scripted teardown can drive
 the flow from an unpackaged build.
 
 ### What is removed
