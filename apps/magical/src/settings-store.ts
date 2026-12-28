@@ -129,6 +129,8 @@ export interface MagicalSettings {
   askAboutDefaultCalendarApp: boolean;
   /** Whether to show completed tasks in the menu bar popover agenda and widgets. */
   showCompletedTasks: boolean;
+  /** Whether to show declined events in the sidebar, menu bar popover and widgets. */
+  showDeclinedEvents: boolean;
   /**
    * The account that was on screen when the app last quit.
    *
@@ -181,6 +183,7 @@ const DEFAULT_SETTINGS: MagicalSettings = {
   dockBadgeMode: 'allPending',
   askAboutDefaultCalendarApp: true,
   showCompletedTasks: true,
+  showDeclinedEvents: true,
   lastActiveAccountId: '',
   firstWeekdayByAccount: {},
 };

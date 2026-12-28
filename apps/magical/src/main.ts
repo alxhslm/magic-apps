@@ -673,6 +673,7 @@ function applySettingChange(key: string, value: unknown): void {
         }
         menuBarManager.onHiddenCalendarsChanged = pushFilterStateToSurfaces;
         menuBarManager.onShowCompletedTasksChanged = pushFilterStateToSurfaces;
+        menuBarManager.onShowDeclinedEventsChanged = pushFilterStateToSurfaces;
         menuBarManager.createTray();
         if (accounts) menuBarManager.updateAccounts(accounts.getAccounts());
         if (calendarService) menuBarManager.updateEvents(calendarService.getEvents());
@@ -688,6 +689,7 @@ function applySettingChange(key: string, value: unknown): void {
       return;
 
     case 'showCompletedTasks':
+    case 'showDeclinedEvents':
       pushFilterStateToSurfaces();
       return;
   }
@@ -1727,6 +1729,7 @@ function handleToolbarAction(action: string, value: string): void {
     case 'sidebarRefresh':
     case 'sidebarFilterChanged':
     case 'sidebarSetShowCompletedTasks':
+    case 'sidebarSetShowDeclinedEvents':
     case 'sidebarEnsureRange':
     case 'sidebarScroll':
       sidebarManager?.handleSidebarAction(action, value);
@@ -1954,6 +1957,7 @@ function createWindow(
   }
   menuBarManager.onHiddenCalendarsChanged = pushFilterStateToSurfaces;
   menuBarManager.onShowCompletedTasksChanged = pushFilterStateToSurfaces;
+  menuBarManager.onShowDeclinedEventsChanged = pushFilterStateToSurfaces;
 
   if (loadSettings().showMenuBarIcon) {
     menuBarManager.createTray();

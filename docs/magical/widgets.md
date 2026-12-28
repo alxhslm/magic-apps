@@ -162,6 +162,12 @@ route understands, so they are answered in `routeIncomingLink` in `main.ts` befo
 The App Group container, its resolution and the atomic snapshot write are the shared mechanism in
 [`../shared/widgets.md`](../shared/widgets.md).
 
+**Widgets hold no filter of their own for completed tasks or declined events.** `MenuBarManager`
+applies the app-wide `showCompletedTasks` and `showDeclinedEvents` preferences when it writes the
+snapshot, so switching either off in Settings removes those events before the hero, the agenda and
+the month dots see them. The only filter a widget has itself is the calendar picker in
+[Which calendars a widget shows](#which-calendars-a-widget-shows).
+
 ## Which calendars a widget shows
 
 **A widget's calendars are chosen in Edit Widget, not in Settings.** `CalendarSelectionIntent` is a

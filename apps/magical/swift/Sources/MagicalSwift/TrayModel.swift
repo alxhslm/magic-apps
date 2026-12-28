@@ -433,6 +433,10 @@ public final class TrayModel: ObservableObject {
         didSet { invalidateCaches() }
     }
 
+    @Published public var showDeclinedEvents: Bool = true {
+        didSet { invalidateCaches() }
+    }
+
     @Published public var isRefreshing: Bool = false
 
     private var cachedFilteredEvents: [TrayEvent]?
@@ -465,6 +469,18 @@ public final class TrayModel: ObservableObject {
 
     public func toggleShowCompletedTasks() {
         setShowCompletedTasks(!showCompletedTasks)
+    }
+
+    /// Fired when the user toggles showing declined events in the menu bar.
+    public var onShowDeclinedEventsChanged: ((Bool) -> Void)?
+
+    public func setShowDeclinedEvents(_ show: Bool) {
+        showDeclinedEvents = show
+        onShowDeclinedEventsChanged?(show)
+    }
+
+    public func toggleShowDeclinedEvents() {
+        setShowDeclinedEvents(!showDeclinedEvents)
     }
 
     public var hasTasks: Bool {
@@ -612,6 +628,9 @@ public final class TrayModel: ObservableObject {
         if let showCompleted = params["showCompletedTasks"] as? Bool, showCompleted != showCompletedTasks {
             showCompletedTasks = showCompleted
         }
+        if let showDeclined = params["showDeclinedEvents"] as? Bool, showDeclined != showDeclinedEvents {
+            showDeclinedEvents = showDeclined
+        }
     }
 
     @Published public var explicitCalendars: [TrayCalendarItem] = []
@@ -725,6 +744,9 @@ public final class TrayModel: ObservableObject {
         }
         let filtered = events.filter { event in
             if !showCompletedTasks, event.isTask, event.isCompleted {
+                return false
+            }
+            if !showDeclinedEvents, event.isDeclined {
                 return false
             }
             // The account's own row carries its id as a calendar id, so hiding a whole

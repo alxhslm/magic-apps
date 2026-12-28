@@ -89,16 +89,16 @@ reserves the difference. The width rule is in
 
 `TrayModel.update(from:)` unpacks the last `tray.update` into the state every surface reads:
 
-| Payload key                                                           | Sets                                                              |
-| :-------------------------------------------------------------------- | :---------------------------------------------------------------- |
-| `accounts`                                                            | `accounts`: id, name, colour, unread count, `needsAuth`.          |
-| `calendars`                                                           | `explicitCalendars`, dropping entries with no account id.         |
-| `events`                                                              | `events`, within the 1900–2100 span, sorted, no empty account id. |
-| `activeAccountId`                                                     | `selectedAccountId`, cleared when it names no account.            |
-| `hiddenCalendars`                                                     | `disabledCalendars`, the persisted filter.                        |
-| `hiddenCalendarsRevision`                                             | The version of the filter this push carries.                      |
-| `isCalendarCollapsed`, `isOffline`, `isRestricted`, `lastSyncedAt`    | The matching flags and the banner's age.                          |
-| `menuBarDisplayMode`, `showMenuBarAccountColor`, `showCompletedTasks` | The title's and the agenda's settings.                            |
+| Payload key                                                                                 | Sets                                                              |
+| :------------------------------------------------------------------------------------------ | :---------------------------------------------------------------- |
+| `accounts`                                                                                  | `accounts`: id, name, colour, unread count, `needsAuth`.          |
+| `calendars`                                                                                 | `explicitCalendars`, dropping entries with no account id.         |
+| `events`                                                                                    | `events`, within the 1900–2100 span, sorted, no empty account id. |
+| `activeAccountId`                                                                           | `selectedAccountId`, cleared when it names no account.            |
+| `hiddenCalendars`                                                                           | `disabledCalendars`, the persisted filter.                        |
+| `hiddenCalendarsRevision`                                                                   | The version of the filter this push carries.                      |
+| `isCalendarCollapsed`, `isOffline`, `isRestricted`, `lastSyncedAt`                          | The matching flags and the banner's age.                          |
+| `menuBarDisplayMode`, `showMenuBarAccountColor`, `showCompletedTasks`, `showDeclinedEvents` | The title's and the agenda's settings.                            |
 
 `buildTrayPayload()` in `tray-payload.ts` filters events to a bounded window (by default 30 days
 past to 60 days ahead) rather than transmitting the full multi-year cache, and `pushUpdate()` drops
@@ -110,7 +110,7 @@ so hiding a calendar hides an event from every one of them at once. An event hel
 goes only when every one of them is hidden.
 
 A filter toggle is pushed as a filter-only `tray.update` carrying `hiddenCalendars`,
-`hiddenCalendarsRevision` and `showCompletedTasks`, not the event list. `TrayModel.update` applies the
+`hiddenCalendarsRevision`, `showCompletedTasks` and `showDeclinedEvents`, not the event list. `TrayModel.update` applies the
 keys it is given, so the checkbox moves as soon as the click is saved instead of waiting for every
 event to be serialised. The full payload follows for the widget cache.
 
@@ -121,8 +121,9 @@ empty-period dividers between the groups. Scrolling near either boundary or navi
 ### Header
 
 `TrayPopoverView.header` holds the `BrandMark`, the calendar filter menu, a New Event button
-(`calendar.badge.plus`) that sends `tray.openQuickAdd`, and a gear menu with **Show Completed Tasks**,
-**Refresh Calendars** on ⌘R, **Preferences…** and **Quit Magical**.
+(`calendar.badge.plus`) that sends `tray.openQuickAdd`, and a gear menu with **Show Completed
+Tasks**, **Show Declined Events**, **Refresh Calendars** on ⌘R, **Preferences…** and **Quit
+Magical**.
 
 There is no refresh button in the bar. Polling runs on its own and the popover re-polls a stale cache as
 it opens, so the gear item is only there to force a poll, and it disables itself while one is running.
@@ -202,6 +203,8 @@ hero and on the now rule, follows the Mac's clock and locale through `TimeDispla
 formatters and the zone are in
 [`time-and-locale.md`](time-and-locale.md). Completed tasks follow
 `showCompletedTasks`: switching it off removes them from `filteredEvents` and `nextEvent` with them.
+Declined events follow `showDeclinedEvents` in the same way, and both toggles drop their events from
+the widget snapshot.
 Clicking a card reveals the event, and the secondary-click actions, RSVPs and task controls are in
 [`actions.md`](actions.md); revealing an event is
 [`actions.md`'s Revealing an event](actions.md#revealing-an-event).
@@ -223,18 +226,23 @@ applies a push only when the revision is newer than the last one it saw: an upda
 when the user clicks must not undo the click, and a permanent session latch must not ignore the other
 surface for the rest of the run. The last write wins, and both panes settle on it.
 
-The same menu's **Show Completed Tasks** toggle is part of that shared state. The menu bar payload
-already carried `showCompletedTasks`; the sidebar payload carries it too, and a toggle there reports
-`sidebarSetShowCompletedTasks`, which is persisted and pushed back to both surfaces. Without that the
-sidebar filtered completed tasks only in its own copy and the menu bar never saw the change.
+**Show Completed Tasks** is part of the same shared state, and appears in the filter menu while the
+account holds tasks. The sidebar filters its own copy, so its payload carries `showCompletedTasks`
+too, and a toggle there reports `sidebarSetShowCompletedTasks`, which is persisted and pushed back to
+both surfaces.
 
-It appears in the filter menu, beside the calendars it filters, and in the gear menu, because the
-filter menu only exists when there is more than one calendar or a task to filter. Both controls read
-the one synced setting, so changing either moves both surfaces. The settings window keeps its own row
-as the app-wide preference, and that path pushes both surfaces too.
+**Show Declined Events** is an event-visibility preference rather than a calendar filter, so it sits
+in the gear menu, the sidebar settings menu, the status item menu and the Settings window, and not
+in the filter menu. It works the same way through `showDeclinedEvents`: the menu bar reports
+`tray.setShowDeclinedEvents` and the sidebar reports `sidebarSetShowDeclinedEvents`, and each surface
+filters declined events in `filteredEvents`, which also removes them from `nextEvent` and the title.
+
+Every one of those controls reads the synced setting, so changing any of them moves both surfaces.
+The settings window keeps its own row as the app-wide preference, and that path pushes both surfaces
+too.
 
 Every setting change is echoed back to the settings window with a `settingsUpdate` push after it is saved, so
-an open window matches a toggle made in the filter or gear menu. The window applies the echo with its
+an open window matches a toggle made in the gear menu, the sidebar settings menu or the status item menu. The window applies the echo with its
 change events suppressed, so the echo cannot become a loop. The sidebar and the popover hold their
 state in the same process, so neither needs a channel of its own.
 

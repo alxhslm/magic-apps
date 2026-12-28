@@ -566,6 +566,14 @@ export class SidebarManager {
         break;
       }
 
+      case 'sidebarSetShowDeclinedEvents': {
+        const show = value === 'true';
+        log.info(`Show declined events changed via sidebar: ${show}`);
+        this.settingsStore.saveSetting('showDeclinedEvents', show);
+        this.onFilterChanged?.();
+        break;
+      }
+
       case 'sidebarEnsureRange': {
         const targetMs = Number(value);
         if (!Number.isFinite(targetMs)) break;
@@ -633,6 +641,7 @@ export class SidebarManager {
           })),
           hiddenCalendarsRevision: settings.hiddenCalendarsRevision ?? 0,
           showCompletedTasks: Boolean(settings.showCompletedTasks),
+          showDeclinedEvents: Boolean(settings.showDeclinedEvents),
         }),
       );
     } catch (err) {
@@ -758,6 +767,7 @@ export class SidebarManager {
         })),
         hiddenCalendarsRevision: settings.hiddenCalendarsRevision ?? 0,
         showCompletedTasks: Boolean(settings.showCompletedTasks),
+        showDeclinedEvents: Boolean(settings.showDeclinedEvents),
         events: serializedEvents,
         activeAccountId: this.getAccountsManager()?.getActiveAccountId?.(),
         // The days this payload covers, so the month title knows whether today is among them.

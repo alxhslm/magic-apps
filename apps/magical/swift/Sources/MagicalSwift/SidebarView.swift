@@ -147,6 +147,9 @@ public final class SidebarModel: ObservableObject {
         trayModel.onShowCompletedTasksChanged = { [weak self] show in
             self?.onAction?("sidebarSetShowCompletedTasks", show ? "true" : "false")
         }
+        trayModel.onShowDeclinedEventsChanged = { [weak self] show in
+            self?.onAction?("sidebarSetShowDeclinedEvents", show ? "true" : "false")
+        }
     }
 
     /// Asks the agenda to scroll to a date, even if that is the date it was last asked for.
