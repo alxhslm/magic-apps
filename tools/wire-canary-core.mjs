@@ -1,17 +1,12 @@
 /**
  * wire-canary-core.mjs
  *
- * The fetch-and-decode core of the calendar wire canary.
+ * The fetch and the checks of the calendar wire canary, which every driver shares so the
+ * evaluation stays true to `apps/magical/src/calendar-decoder.ts`.
  *
- * `tools/wire-canary.mjs` is one driver of it: it attaches to a running Magical instance over CDP
- * and asks the signed-in page to fetch. Another driver — a script or a scheduled job outside the
- * app — can point at any CDP endpoint, or hand over a `fetch` implementation of its own, and get
- * the same checks back. The evaluation is the part worth sharing: it is the thing that has to stay
- * true to `apps/magical/src/calendar-decoder.ts`.
- *
- * The canary's privacy properties hold for every driver. The payload stays in memory, nothing is
- * written to disk, and no event content — titles, attendees, meeting links — is printed. Only
- * array lengths, index positions and data types leave this module.
+ * The privacy properties hold for every driver. The payload stays in memory, nothing is written to
+ * disk, and no event content is printed: only array lengths, index positions and data types leave
+ * this module.
  */
 
 import { createRequire } from 'node:module';
@@ -19,9 +14,6 @@ import Module from 'node:module';
 import { fileURLToPath, URL } from 'node:url';
 
 const require = createRequire(import.meta.url);
-
-/** Google's calendar origin. A fetch outside a signed-in page has to name it. */
-export const CALENDAR_ORIGIN = 'https://calendar.google.com';
 
 /** The rpc the sync feed is read from, under the account's `/calendar/u/<n>/` prefix. */
 export const SYNC_FEED_RPC = 'sync.prefetcheventrange';
@@ -186,6 +178,66 @@ export function buildFetchExpression({
 }
 
 // ---------------------------------------------------------------------------
+// Reading a driver's command line
+// ---------------------------------------------------------------------------
+
+/** Thrown when a command line cannot be read without guessing what was meant. */
+export class ArgumentError extends Error {}
+
+/** Reads a whole number greater than zero. */
+export function parsePositiveInt(raw, flag) {
+  const value = Number.parseInt(raw, 10);
+  if (!Number.isInteger(value) || String(value) !== raw || value <= 0) {
+    throw new ArgumentError(`${flag} needs a positive whole number: ${raw}`);
+  }
+  return value;
+}
+
+/** Reads a TCP port number as given, since a port is text in a URL either way. */
+export function parsePort(raw, flag) {
+  if (!/^\d+$/.test(raw) || Number(raw) < 1 || Number(raw) > 65535) {
+    throw new ArgumentError(`${flag} needs a port number between 1 and 65535: ${raw}`);
+  }
+  return raw;
+}
+
+/**
+ * Reads the `--flag value` pairs a driver declares out of argv.
+ *
+ * `flags` maps each flag, without its dashes, to the option it sets and how its value is read:
+ * `{ key, read }`. `read` turns the raw value into what the caller keeps, or throws
+ * `ArgumentError`; a flag with no `read` keeps the value as given. `--help` and `-h` always set
+ * `help`. Anything else is refused rather than ignored, and a flag whose value is missing is
+ * refused rather than guessed at. Defaults stay with the driver, since only it knows what it is
+ * pointed at.
+ *
+ * Returns `{ help, ...options }`, carrying only the flags that were given.
+ */
+export function parseArgs(argv, flags) {
+  const options = { help: false };
+
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--help' || arg === '-h') {
+      options.help = true;
+      continue;
+    }
+
+    const name = arg.startsWith('--') ? arg.slice(2) : '';
+    const flag = Object.hasOwn(flags, name) ? flags[name] : null;
+    if (!flag) throw new ArgumentError(`Unknown argument: ${arg}`);
+
+    const raw = argv[++i];
+    if (raw === undefined || raw.startsWith('--')) {
+      throw new ArgumentError(`--${name} needs a value`);
+    }
+    options[flag.key] = flag.read ? flag.read(raw, `--${name}`) : raw;
+  }
+
+  return options;
+}
+
+// ---------------------------------------------------------------------------
 // Transports
 // ---------------------------------------------------------------------------
 
@@ -246,26 +298,50 @@ export async function sendCdp(ws, method, params = {}) {
 }
 
 /**
+ * Points a browser-reported `webSocketDebuggerUrl` at the endpoint the target list came from.
+ *
+ * A browser builds that URL out of the host it was asked on, which across a published port or a
+ * container is not where the driver reached it. The endpoint's host replaces the reported one and
+ * the path and query are kept. A URL that will not parse is left alone.
+ */
+export function rewriteWebSocketUrl(debuggerUrl, endpoint) {
+  let reported;
+  let base;
+  try {
+    reported = new URL(debuggerUrl);
+    base = new URL(endpoint);
+  } catch {
+    return debuggerUrl;
+  }
+  const protocol = base.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${protocol}//${base.host}${reported.pathname}${reported.search}`;
+}
+
+/**
  * A transport that asks a signed-in page to fetch.
  *
- * It resolves to the endpoint's answer — `text` is the whole body and stays in memory — or to a
- * `transportError`, which means the request never left this machine. That is not a verdict on the
- * feed: the transport has already explained itself through the loggers, and the caller reports a
- * run that could not be judged rather than a check that failed.
+ * It resolves to the endpoint's answer, whose `text` is the whole body and stays in memory, or to a
+ * `transportError` meaning the request never reached Google. That is not a verdict on the feed:
+ * the caller reports a run that could not be judged rather than a check that failed.
  *
- * `endpoint` is any CDP base URL — an Electron app on the same machine, or a browser reached over
- * a forwarded port — and defaults to `http://127.0.0.1:<port>`. `targetMatch` narrows the page to
- * the one whose title names the account when more than one is awake.
+ * `endpoint` is any CDP base URL and defaults to `http://127.0.0.1:<port>`; `targetMatch` narrows
+ * the page to one whose title contains it. The socket opens on the endpoint the target list came
+ * from, whatever host the browser reports. `unreachableHelp` is the driver's own wording for what
+ * to start when nothing answers, since only the driver knows what it was pointed at.
  */
 export function createCdpTransport({
   port = DEFAULT_CDP_PORT,
   endpoint = '',
   targetMatch = '',
+  unreachableHelp = [],
   calendarIds,
   accountIndex,
 } = {}) {
   const base = endpoint || `http://127.0.0.1:${port}`;
   const host = new URL(base).host;
+  // A driver that names a port is answered in those terms; one that names an endpoint is answered
+  // with the whole host it reached.
+  const where = endpoint ? host : `port ${port}`;
 
   return async function fetchViaCdp({
     rangeDays = DEFAULT_RANGE_DAYS,
@@ -279,10 +355,7 @@ export function createCdpTransport({
       targets = await res.json();
     } catch {
       logError(`✗ Cannot connect to CDP on ${host}`);
-      logError('  Launch Magical in demo mode with debug port:');
-      logError(
-        '    nohup /Applications/Magical.app/Contents/MacOS/Magical --demo --debug-port=9223 >/tmp/magical-demo.log 2>&1 &',
-      );
+      for (const line of unreachableHelp) logError(line);
       return { ok: false, status: 0, transportError: 'cdp-unreachable' };
     }
 
@@ -293,14 +366,14 @@ export function createCdpTransport({
       : calPages[0];
 
     if (!candidate || !candidate.webSocketDebuggerUrl) {
-      logError(`✗ No active calendar.google.com target found on ${host}. Found targets:`);
+      logError(`✗ No active calendar.google.com target found on ${where}. Found targets:`);
       for (const t of pages) logError(`  - [${t.type}] ${t.title}`);
       return { ok: false, status: 0, transportError: 'no-calendar-target' };
     }
 
     log(`✓ Attached to page target: "${candidate.title}"`);
 
-    const ws = new globalThis.WebSocket(candidate.webSocketDebuggerUrl);
+    const ws = new globalThis.WebSocket(rewriteWebSocketUrl(candidate.webSocketDebuggerUrl, base));
     await new Promise((resolve, reject) => {
       ws.onopen = resolve;
       ws.onerror = reject;
@@ -368,49 +441,10 @@ export function createCdpTransport({
 }
 
 /**
- * A transport that fetches from Node with the implementation it is given.
- *
- * The caller owns authentication: whatever `fetchImpl` is passed has to send the signed-in
- * account's cookies to `calendar.google.com`, since the endpoint answers an unauthenticated
- * request with a 401 or a sign-in page and the canary reports both as an expired session.
- */
-export function createDirectFetchTransport({
-  fetchImpl,
-  calendarIds = ['primary'],
-  accountIndex = '0',
-  origin = CALENDAR_ORIGIN,
-} = {}) {
-  if (typeof fetchImpl !== 'function') {
-    throw new TypeError('createDirectFetchTransport needs a fetch implementation');
-  }
-
-  return async function fetchDirectly({ rangeDays = DEFAULT_RANGE_DAYS, log = noop }) {
-    const url = `${origin}/calendar/u/${accountIndex}/${SYNC_FEED_RPC}`;
-    log(`  Querying calendar sync feed (${rangeDays} days range)...`);
-    try {
-      const res = await fetchImpl(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
-          'X-Is-Xhr-Request': '1',
-          'X-If-No-Redirect': '1',
-        },
-        cache: 'no-store',
-        body: buildCanaryBody(calendarIds, rangeDays),
-      });
-      const text = await res.text();
-      return { ok: res.ok, status: res.status, text };
-    } catch (err) {
-      return { ok: false, status: 0, error: String(err) };
-    }
-  };
-}
-
-/**
  * A stand-in every property read and call answers with itself.
  *
  * A built app module reaches Electron, and through the shared core's logger it reaches
- * electron-log — whose main entry loads a renderer preload that calls `ipcRenderer.on` on the way
+ * electron-log, whose main entry loads a renderer preload that calls `ipcRenderer.on` on the way
  * in and then reads a global only Electron sets. Neither runs in plain Node, and a canary wants
  * the module's own rules, so these imports are replaced with something inert rather than
  * satisfied.
@@ -431,8 +465,7 @@ function inertStub() {
  *
  * A module built out of an app imports Electron at load and logs as it goes. Requiring it from a
  * plain Node driver needs both replaced for the length of the require, and the patch reverted
- * afterwards so nothing else in the process inherits it. Any driver of a built app module — the
- * decoder below, or a poller the canary drives itself — wants the same treatment.
+ * afterwards so nothing else in the process inherits it.
  */
 export function withElectronStubbed(load) {
   const realLoad = Module._load;
@@ -453,7 +486,8 @@ export function withElectronStubbed(load) {
   const electronLogStub = inertStub();
 
   Module._load = function (request, ...rest) {
-    if (request.includes('logger')) return loggerStub;
+    // The shared core's logger imports electron's nativeTheme and electron-log's main entry.
+    if (request === '@magic-apps/core/logger') return loggerStub;
     if (request === 'electron') return electronStub;
     if (request.startsWith('electron-log')) return electronLogStub;
     return realLoad.call(this, request, ...rest);
@@ -528,11 +562,14 @@ function reportResults(checks, log) {
  * a broken feed from an expired session without reading the log.
  *
  * `exitCode` is 0 when every check passed, 1 when a check failed or the payload could not be
- * read, and 2 when the run never reached a signed-in session — the last of which is not a
- * wire-format verdict.
+ * read, and 2 when the run never reached a signed-in session, which is not a wire-format
+ * verdict.
  *
- * `decoder` is the module `loadCalendarDecoder` returns; `transport` is one of the two above, or
- * any function of the same shape.
+ * `decoder` is the module `loadCalendarDecoder` returns; `transport` is the CDP transport above,
+ * or any function of the same shape. `authHelp` is the driver's wording for the two
+ * expired-session lines: `signedOut` under an HTTP 401 or a sign-in page, `envelope` under
+ * Google's unauthenticated error envelope. Both are left out by default, because only the driver
+ * knows where its account signs in.
  */
 export async function runWireCanary({
   transport,
@@ -540,6 +577,7 @@ export async function runWireCanary({
   rangeDays = DEFAULT_RANGE_DAYS,
   log = noop,
   logError = noop,
+  authHelp = {},
 }) {
   const {
     IDX,
@@ -560,7 +598,7 @@ export async function runWireCanary({
     (fetchResult.text && fetchResult.text.includes('ServiceLogin'))
   ) {
     logError('\n✗ [AUTH EXPIRED] Session expired or unauthenticated (HTTP 401).');
-    logError('  Log into your test account in the Magical demo window first.');
+    if (authHelp.signedOut) logError(authHelp.signedOut);
     return { exitCode: 2, checks: [], reason: 'auth-expired' };
   }
 
@@ -607,7 +645,7 @@ export async function runWireCanary({
   // Check for Google unauthenticated error envelope: [["er", null, "401"]]
   if (isUnauthenticatedResponse(parsed)) {
     logError('\n✗ [AUTH EXPIRED] Google returned unauthenticated error envelope ("er").');
-    logError('  Please log into your test account in the Magical demo window.');
+    if (authHelp.envelope) logError(authHelp.envelope);
     return { exitCode: 2, checks, reason: 'auth-expired' };
   }
 

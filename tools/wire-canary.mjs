@@ -11,39 +11,16 @@
  */
 
 import {
+  ArgumentError,
   DEFAULT_CDP_PORT,
   DEFAULT_RANGE_DAYS,
   createCdpTransport,
   loadCalendarDecoder,
+  parseArgs,
+  parsePort,
+  parsePositiveInt,
   runWireCanary,
 } from './wire-canary-core.mjs';
-
-// ---------------------------------------------------------------------------
-// 1. Argument parsing
-// ---------------------------------------------------------------------------
-
-const argv = process.argv.slice(2);
-let port = process.env.CDP_PORT || DEFAULT_CDP_PORT;
-let targetMatch = '';
-let rangeDays = DEFAULT_RANGE_DAYS;
-
-for (let i = 0; i < argv.length; i++) {
-  const arg = argv[i];
-  if (arg === '--port') {
-    port = argv[++i];
-  } else if (arg === '--target') {
-    targetMatch = argv[++i];
-  } else if (arg === '--range') {
-    rangeDays = Number.parseInt(argv[++i], 10) || DEFAULT_RANGE_DAYS;
-  } else if (arg === '--help' || arg === '-h') {
-    printHelp();
-    process.exit(0);
-  } else {
-    console.error(`Unknown argument: ${arg}`);
-    printHelp();
-    process.exit(1);
-  }
-}
 
 function printHelp() {
   console.log(`Usage: node tools/wire-canary.mjs [options]
@@ -55,6 +32,29 @@ Options:
   --help, -h          Show this help message`);
 }
 
+let options;
+try {
+  options = parseArgs(process.argv.slice(2), {
+    port: { key: 'port', read: parsePort },
+    target: { key: 'targetMatch' },
+    range: { key: 'rangeDays', read: parsePositiveInt },
+  });
+} catch (err) {
+  if (!(err instanceof ArgumentError)) throw err;
+  console.error(err.message);
+  printHelp();
+  process.exit(1);
+}
+
+if (options.help) {
+  printHelp();
+  process.exit(0);
+}
+
+const port = options.port ?? process.env.CDP_PORT ?? DEFAULT_CDP_PORT;
+const targetMatch = options.targetMatch ?? '';
+const rangeDays = options.rangeDays ?? DEFAULT_RANGE_DAYS;
+
 let decoder;
 try {
   decoder = loadCalendarDecoder();
@@ -64,9 +64,20 @@ try {
 }
 
 runWireCanary({
-  transport: createCdpTransport({ port, targetMatch }),
+  transport: createCdpTransport({
+    port,
+    targetMatch,
+    unreachableHelp: [
+      '  Launch Magical in demo mode with debug port:',
+      '    nohup /Applications/Magical.app/Contents/MacOS/Magical --demo --debug-port=9223 >/tmp/magical-demo.log 2>&1 &',
+    ],
+  }),
   decoder,
   rangeDays,
+  authHelp: {
+    signedOut: '  Log into your test account in the Magical demo window first.',
+    envelope: '  Please log into your test account in the Magical demo window.',
+  },
   log: (...args) => console.log(...args),
   logError: (...args) => console.error(...args),
 })

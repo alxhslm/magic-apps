@@ -1,12 +1,15 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import vm from 'node:vm';
 import {
-  CALENDAR_ORIGIN,
+  ArgumentError,
   DISCOVERY_EXPRESSION,
   buildCanaryBody,
   buildFetchExpression,
   createCdpTransport,
-  createDirectFetchTransport,
+  parseArgs,
+  parsePort,
+  parsePositiveInt,
+  rewriteWebSocketUrl,
   runWireCanary,
 } from './wire-canary-core.mjs';
 
@@ -147,46 +150,6 @@ describe('the canary request', () => {
   });
 });
 
-describe('a direct fetch transport', () => {
-  it('posts the canary body to the rpc on the calendar origin', async () => {
-    const calls = [];
-    const transport = createDirectFetchTransport({
-      fetchImpl: async (url, init) => {
-        calls.push({ url, init });
-        return { ok: true, status: 200, text: async () => 'BODY' };
-      },
-      calendarIds: ['primary'],
-      accountIndex: '2',
-    });
-
-    const result = await transport({ rangeDays: 7 });
-
-    expect(calls).toHaveLength(1);
-    expect(calls[0].url).toBe(`${CALENDAR_ORIGIN}/calendar/u/2/sync.prefetcheventrange`);
-    expect(calls[0].init.method).toBe('POST');
-    expect(calls[0].init.body).toBe(buildCanaryBody(['primary'], 7));
-    expect(result).toEqual({ ok: true, status: 200, text: 'BODY' });
-  });
-
-  it('reports a fetch that never reached Google as a status of 0', async () => {
-    const transport = createDirectFetchTransport({
-      fetchImpl: async () => {
-        throw new Error('connect ECONNREFUSED');
-      },
-    });
-
-    const result = await transport({});
-
-    expect(result.ok).toBe(false);
-    expect(result.status).toBe(0);
-    expect(result.error).toContain('ECONNREFUSED');
-  });
-
-  it('refuses to build a transport with nothing to fetch through', () => {
-    expect(() => createDirectFetchTransport({})).toThrow(/fetch implementation/);
-  });
-});
-
 /** A page connection good enough for the two evaluations the CDP driver makes. */
 class FakeSocket {
   constructor(url) {
@@ -237,6 +200,76 @@ const calendarTarget = {
   webSocketDebuggerUrl: 'ws://127.0.0.1:9223/devtools/page/1',
 };
 
+describe('reading a driver command line', () => {
+  const flags = {
+    port: { key: 'port', read: parsePort },
+    target: { key: 'targetMatch' },
+    range: { key: 'rangeDays', read: parsePositiveInt },
+  };
+
+  it('reads each flag into the option its driver named, in the types the driver asked for', () => {
+    expect(parseArgs(['--port', '9322', '--target', 'canary', '--range', '7'], flags)).toEqual({
+      help: false,
+      port: '9322',
+      targetMatch: 'canary',
+      rangeDays: 7,
+    });
+  });
+
+  it('leaves a flag that was not given out, so the driver keeps its own default', () => {
+    expect(parseArgs([], flags)).toEqual({ help: false });
+  });
+
+  it.each([
+    [['--help'], { help: true }],
+    [['-h'], { help: true }],
+  ])('reads %j as a request for help', (argv, expected) => {
+    expect(parseArgs(argv, flags)).toEqual(expected);
+  });
+
+  it.each([
+    [['--nope'], /Unknown argument: --nope/],
+    [['nope'], /Unknown argument: nope/],
+    [['--port'], /--port needs a value/],
+    [['--target'], /--target needs a value/],
+    [['--target', '--range', '7'], /--target needs a value/],
+    [['--range', '7days'], /--range needs a positive whole number: 7days/],
+    [['--range', '0'], /--range needs a positive whole number: 0/],
+    [['--port', '9223x'], /--port needs a port number between 1 and 65535: 9223x/],
+    [['--port', '70000'], /--port needs a port number between 1 and 65535: 70000/],
+  ])('refuses what it would have to guess at: %j', (argv, message) => {
+    expect(() => parseArgs(argv, flags)).toThrow(ArgumentError);
+    expect(() => parseArgs(argv, flags)).toThrow(message);
+  });
+});
+
+describe('a websocket URL reported by a browser', () => {
+  it('opens the socket on the endpoint that answered, not the host the browser named', () => {
+    expect(
+      rewriteWebSocketUrl(
+        'ws://canary-chromium.invalid:9222/devtools/page/stub-1?x=1',
+        'http://127.0.0.1:9222',
+      ),
+    ).toBe('ws://127.0.0.1:9222/devtools/page/stub-1?x=1');
+  });
+
+  it('reports the same URL when the host already matches the endpoint', () => {
+    expect(
+      rewriteWebSocketUrl('ws://127.0.0.1:9222/devtools/page/1', 'http://127.0.0.1:9222'),
+    ).toBe('ws://127.0.0.1:9222/devtools/page/1');
+  });
+
+  it('switches to wss when the endpoint is https', () => {
+    expect(
+      rewriteWebSocketUrl('ws://127.0.0.1:9222/devtools/page/1', 'https://127.0.0.1:9222'),
+    ).toBe('wss://127.0.0.1:9222/devtools/page/1');
+  });
+
+  it('leaves a URL it cannot parse alone', () => {
+    expect(rewriteWebSocketUrl('not a url', 'http://127.0.0.1:9222')).toBe('not a url');
+  });
+});
+
 describe('a CDP transport', () => {
   it('explains itself and reports no answer when the endpoint is unreachable', async () => {
     vi.stubGlobal('fetch', async () => {
@@ -249,6 +282,21 @@ describe('a CDP transport', () => {
     expect(result).toEqual({ ok: false, status: 0, transportError: 'cdp-unreachable' });
     expect(output.lines[0]).toBe('Connecting to CDP on 127.0.0.1:9333...');
     expect(output.lines.join('\n')).toContain('Cannot connect to CDP on 127.0.0.1:9333');
+  });
+
+  it('prints the help its driver supplied when the endpoint does not answer', async () => {
+    vi.stubGlobal('fetch', async () => {
+      throw new Error('ECONNREFUSED');
+    });
+    const output = collector();
+
+    await createCdpTransport({
+      port: '9333',
+      unreachableHelp: ['  Start the canary container:'],
+    })({ ...output });
+
+    expect(output.lines).toContain('  Start the canary container:');
+    expect(output.lines.join('\n')).not.toContain('Magical');
   });
 
   it('reaches any CDP endpoint it is given, not only a local port', async () => {
@@ -270,6 +318,16 @@ describe('a CDP transport', () => {
     expect(result.ok).toBe(true);
   });
 
+  it('opens the socket on the endpoint it listed from, whatever host the browser reported', async () => {
+    vi.stubGlobal('fetch', async () => ({ json: async () => [calendarTarget] }));
+    vi.stubGlobal('WebSocket', FakeSocket);
+    const output = collector();
+
+    await createCdpTransport({ endpoint: 'http://127.0.0.1:9999' })({ ...output });
+
+    expect(FakeSocket.last.url).toBe('ws://127.0.0.1:9999/devtools/page/1');
+  });
+
   it('refuses to run against a page that is not a calendar, naming what it did find', async () => {
     vi.stubGlobal('fetch', async () => ({
       json: async () => [
@@ -283,7 +341,9 @@ describe('a CDP transport', () => {
     const result = await createCdpTransport({ targetMatch: 'someone-else' })({ ...output });
 
     expect(result.transportError).toBe('no-calendar-target');
-    expect(output.lines.join('\n')).toContain('✗ No active calendar.google.com target found');
+    expect(output.lines.join('\n')).toContain(
+      '✗ No active calendar.google.com target found on port 9223',
+    );
     expect(output.lines.join('\n')).toContain('[page] Gmail');
   });
 
@@ -352,6 +412,32 @@ describe('evaluating an answer', () => {
     expect(result.exitCode).toBe(2);
     expect(result.reason).toBe('auth-expired');
     expect(result.output).toContain('[AUTH EXPIRED]');
+  });
+
+  it('prints the sign-in help its driver supplied under an expired session', async () => {
+    const result = await runOn(
+      { ok: false, status: 401, text: '' },
+      { authHelp: { signedOut: '  Sign in again over the container web VNC first.' } },
+    );
+
+    expect(result.reason).toBe('auth-expired');
+    expect(result.output).toContain('Sign in again over the container web VNC first.');
+  });
+
+  it('prints the other help line under the unauthenticated error envelope', async () => {
+    const result = await runOn(
+      { ok: true, status: 200, text: wire([['er', null, '401']]) },
+      { authHelp: { envelope: '  Sign in again, then leave the calendar tab open.' } },
+    );
+
+    expect(result.reason).toBe('auth-expired');
+    expect(result.output).toContain('Sign in again, then leave the calendar tab open.');
+  });
+
+  it('prints no help line of its own when the driver names none', async () => {
+    const result = await runOn({ ok: true, status: 200, text: wire([['er', null, '401']]) });
+
+    expect(result.output).not.toContain('Magical demo window');
   });
 
   it('reads a sign-in page served with 200 as an expired session', async () => {
