@@ -45,7 +45,7 @@ const REMOVE_BUTTON = 1;
  * though its profile differs from the default, since the App Group container it
  * is kept out of is keyed to the bundle rather than to the profile.
  *
- * `MAGICAL_REMOVE_ALL=1` bypasses the gate so an end-to-end test can drive the
+ * `MAGICAL_REMOVE_ALL=1` bypasses the gate so a scripted teardown can drive the
  * flow from an unpackaged build.
  */
 export function canRemoveAllAppData(env: NodeJS.ProcessEnv = process.env): boolean {

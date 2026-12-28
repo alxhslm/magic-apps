@@ -10,7 +10,7 @@
     "clean": "rm -rf _site"
   },
   "devDependencies": {
-    "@astrojs/starlight": "^0.43.3",
+    "@astrojs/starlight": "^0.43.4",
     "astro": "^7.5.3",
     "wrangler": "^4.176.0"
   }
