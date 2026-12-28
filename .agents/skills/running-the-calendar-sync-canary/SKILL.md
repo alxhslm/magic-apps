@@ -1,5 +1,5 @@
 ---
-name: running-the-wire-canary
+name: running-the-calendar-sync-canary
 description: Check that the calendar sync feed format remains up to date and compatible with Magical's decoder. Use when calendar event sync or alerts need verification or after editing calendar-decoder.ts.
 ---
 
@@ -8,7 +8,7 @@ description: Check that the calendar sync feed format remains up to date and com
 `tools/wire-canary.mjs` connects to a running Magical instance to verify that the live calendar
 sync feed matches the schema and field indices expected by [`calendar-decoder.ts`](../../../apps/magical/src/calendar-decoder.ts).
 
-The fetch and the checks live in `tools/wire-canary-core.mjs`, so another driver can run the same
+The fetch and the checks live in `tools/canary/calendar-sync.mjs`, so another driver can run the same
 checks without the app: give it a CDP endpoint of its own, or a `fetch` that reaches the endpoint
 with a signed-in account's cookies.
 

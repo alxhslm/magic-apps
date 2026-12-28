@@ -1,5 +1,5 @@
 /**
- * wire-canary-core.mjs
+ * calendar-sync.mjs
  *
  * The fetch and the checks of the calendar wire canary, which every driver shares so the
  * evaluation stays true to `apps/magical/src/calendar-decoder.ts`.

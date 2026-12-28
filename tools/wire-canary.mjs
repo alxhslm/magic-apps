@@ -6,7 +6,7 @@
  * by the production decoder in apps/magical/src/calendar-decoder.ts. Evaluates
  * feeds in memory against a running test session without persisting event records.
  *
- * The fetch-and-decode core is `wire-canary-core.mjs`, which this driver points at a Magical
+ * The fetch and the checks are in `tools/canary/calendar-sync.mjs`, which this driver points at a Magical
  * instance's CDP port. Anything else that needs the same checks can drive that module itself.
  */
 
@@ -20,7 +20,7 @@ import {
   parsePort,
   parsePositiveInt,
   runWireCanary,
-} from './wire-canary-core.mjs';
+} from './canary/calendar-sync.mjs';
 
 function printHelp() {
   console.log(`Usage: node tools/wire-canary.mjs [options]

@@ -11,7 +11,7 @@ import {
   parsePositiveInt,
   rewriteWebSocketUrl,
   runWireCanary,
-} from './wire-canary-core.mjs';
+} from './calendar-sync.mjs';
 
 /**
  * The decoder the canary is checking is Magical's build, which a test run does not have. What
