@@ -144,30 +144,6 @@ export function saveAccounts(accounts: AccountConfig[]): void {
   }
 }
 
-/**
- * Starting colours for new accounts, taken in turn so two do not arrive the
- * same. Only a starting point — any colour can be changed afterwards.
- */
-export const ACCOUNT_COLORS = [
-  '#3b82f6',
-  '#a855f7',
-  '#22c55e',
-  '#f97316',
-  '#ef4444',
-  '#eab308',
-  '#f472b6',
-  '#78716c',
-] as const;
-
-/** The first colour no existing account uses. */
-export function nextAccountColor(existing: ReadonlyArray<{ color: string }>): string {
-  const used = new Set(existing.map((account) => account.color));
-  return (
-    ACCOUNT_COLORS.find((color) => !used.has(color)) ??
-    ACCOUNT_COLORS[existing.length % ACCOUNT_COLORS.length]
-  );
-}
-
 export function createNewAccount(name: string, color: string): AccountConfig {
   const id = newAccountId();
   const partition = `persist:magimail_${id}`;

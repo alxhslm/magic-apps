@@ -1,9 +1,11 @@
 import type { AccountId } from '../src/account.js';
 import { describe, it, expect } from 'vitest';
 import {
+  ACCOUNT_COLORS,
   calculateAggregateUnread,
   findAccountByIdOrEmail,
   newAccountId,
+  nextAccountColor,
   parseAccountId,
   updateAccountUnread,
   updateAccountAuth,
@@ -29,6 +31,16 @@ describe('Multi-Account Utilities', () => {
     expect(parseAccountId(null)).toBeUndefined();
     expect(parseAccountId(42)).toBeUndefined();
     expect(parseAccountId(newAccountId())).toBeDefined();
+  });
+
+  it('gives each new account the first starting colour nothing uses', () => {
+    expect(nextAccountColor([])).toBe(ACCOUNT_COLORS[0]);
+    expect(nextAccountColor([{ color: ACCOUNT_COLORS[0] }])).toBe(ACCOUNT_COLORS[1]);
+    // A colour freed by a removal is handed out before one already in use, and
+    // the palette wraps rather than running out.
+    expect(nextAccountColor([{ color: ACCOUNT_COLORS[1] }])).toBe(ACCOUNT_COLORS[0]);
+    const all = ACCOUNT_COLORS.map((color) => ({ color }));
+    expect(nextAccountColor(all)).toBe(ACCOUNT_COLORS[0]);
   });
 
   it('calculates aggregate unread email count accurately', () => {

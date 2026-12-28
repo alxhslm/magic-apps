@@ -14,6 +14,7 @@ import {
 } from 'electron';
 import {
   type AccountConfig,
+  nextAccountColor,
   AccountChrome,
   findAccountByIdOrEmail,
   TOOLBAR_HEIGHT,
@@ -51,7 +52,7 @@ import { getCssOverride } from './css-override.js';
 import { uiString } from './strings.js';
 import { updateDockBadge, type ArrivalBadgeState } from './dock.js';
 import { openDetachedThreadWindow } from './compose.js';
-import { saveAccounts, createNewAccount, nextAccountColor } from './account-store.js';
+import { saveAccounts, createNewAccount } from './account-store.js';
 import type { AppSettings } from './settings-store.js';
 import { pressRefreshControl, viewHoldsWork } from './thread-actions/sync-driver.js';
 import {

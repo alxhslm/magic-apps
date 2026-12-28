@@ -1,4 +1,4 @@
-import type { AccountId } from '@magic-apps/core';
+import { ACCOUNT_COLORS, type AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi, beforeEach, afterEach, afterAll, type Mock } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -145,8 +145,12 @@ describe('AccountsManager', () => {
   });
 
   it('gives an account added without a colour the next unused one', () => {
+    const existing = accountsManager.getAccounts();
+    expect(existing[0].color).toBe(ACCOUNT_COLORS[0]);
+
     const added = accountsManager.addAccount('Work');
-    expect(added.color).not.toBe(accountsManager.getAccounts()[0].color);
+
+    expect(added.color).toBe(ACCOUNT_COLORS[1]);
   });
 
   it('switches to the first account added when none was active', () => {
