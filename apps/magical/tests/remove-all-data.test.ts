@@ -95,7 +95,7 @@ describe('canRemoveAllAppData', () => {
     expect(canRemoveAllAppData({})).toBe(false);
   });
 
-  it('is bypassed by the E2E override', () => {
+  it('is bypassed by the remove-all override', () => {
     pretendPackaged(false);
     expect(canRemoveAllAppData({ [REMOVE_ALL_ENV_VAR]: '1' })).toBe(true);
   });

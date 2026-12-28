@@ -986,9 +986,7 @@ export class AccountsManager {
 
       // Authentic Gmail print view (user clicked print inside Gmail's own UI)
       if (url.includes('view=pt')) {
-        if (!process.env.MAGIMAIL_E2E) {
-          this.printUrl(url, account.id).catch(() => {});
-        }
+        this.printUrl(url, account.id).catch(() => {});
         return { action: 'deny' };
       }
 
@@ -3762,10 +3760,6 @@ export class AccountsManager {
   public async printUrl(url: string, accountId?: AccountId): Promise<boolean> {
     const printWin = await this.createPrintWindow(url, accountId);
     if (printWin) {
-      if (process.env.MAGIMAIL_E2E) {
-        printWin.destroy();
-        return true;
-      }
       printWin.webContents.print({ silent: false, printBackground: true }, () => {
         printWin.destroy();
       });
@@ -3872,9 +3866,6 @@ export class AccountsManager {
       if (printed) return;
     }
 
-    if (process.env.MAGIMAIL_E2E) {
-      return;
-    }
     view.webContents.print({ silent: false, printBackground: true }, () => {});
   }
 
