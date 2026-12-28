@@ -37,15 +37,11 @@ public protocol AccountListModel: ObservableObject {
 /// exactly this and was never wired up.
 public struct AccountsTab<Model: AccountListModel>: View {
     @ObservedObject private var model: Model
-    /// Starting colours for new accounts, taken in turn so two do not arrive the
-    /// same. Only a starting point — any colour can be chosen afterwards.
-    private let startingColors: [String]
 
     @State private var selectedAccountId: String?
 
-    public init(model: Model, startingColors: [String]) {
+    public init(model: Model) {
         _model = ObservedObject(wrappedValue: model)
-        self.startingColors = startingColors
     }
 
     public var body: some View {
@@ -58,7 +54,7 @@ public struct AccountsTab<Model: AccountListModel>: View {
                 ForEach(accountIds, id: \.self) { id in
                     AccountRow(
                         name: value(of: id, "name") ?? "",
-                        color: value(of: id, "color") ?? startingColors[0],
+                        color: value(of: id, "color") ?? "#a855f7",
                         needsAuth: boolValue(of: id, "needsAuth"),
                         linksMenu: AnyView(profileMenu(for: id)),
                         onCommit: { name, color in update(id: id, name: name, color: color) },
@@ -254,12 +250,10 @@ public struct AccountsTab<Model: AccountListModel>: View {
     }
 
     private func addAccount() {
-        let used = Set(model.accounts.compactMap { $0["color"] as? String })
-        let color = startingColors.first { !used.contains($0) } ?? startingColors[0]
-
+        // The main process picks the starting colour, so the toolbar's Add Account
+        // button and this one add accounts the same way.
         model.transport?.sendEvent(method: "account.add", params: [
             "name": String(localized: "New Account"),
-            "color": color,
         ])
     }
 

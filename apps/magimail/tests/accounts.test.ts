@@ -3,7 +3,13 @@ import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { app } from 'electron';
-import { loadAccounts, saveAccounts, createNewAccount } from '../src/account-store.js';
+import {
+  ACCOUNT_COLORS,
+  loadAccounts,
+  saveAccounts,
+  createNewAccount,
+  nextAccountColor,
+} from '../src/account-store.js';
 import { appGroupContainerPath } from '../src/native-widgets.js';
 
 vi.mock('electron', async () => {
@@ -165,6 +171,18 @@ describe('saveAccounts', () => {
     expect(readAccounts(GROUP_DIR)).toEqual(
       withCounts.map(({ unreadCount: _u, badgeUnreadCount: _b, ...rest }) => rest),
     );
+  });
+});
+
+describe('nextAccountColor', () => {
+  it('hands out the first colour no existing account uses', () => {
+    expect(nextAccountColor([])).toBe(ACCOUNT_COLORS[0]);
+    expect(nextAccountColor([{ color: ACCOUNT_COLORS[0] }])).toBe(ACCOUNT_COLORS[1]);
+  });
+
+  it('wraps the palette rather than running out', () => {
+    const all = ACCOUNT_COLORS.map((color) => ({ color }));
+    expect(nextAccountColor(all)).toBe(ACCOUNT_COLORS[0]);
   });
 });
 

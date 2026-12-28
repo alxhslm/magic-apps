@@ -926,7 +926,10 @@ function handleSettingsEvent(method: string, params: Record<string, unknown>): v
     }
 
     case 'account.add':
-      manager.addAccount(params.name as string, params.color as string);
+      manager.addAccount(
+        typeof params.name === 'string' ? params.name : undefined,
+        typeof params.color === 'string' ? params.color : undefined,
+      );
       break;
 
     case 'account.remove': {
@@ -1667,6 +1670,10 @@ function handleToolbarAction(action: string, value: string): void {
   if (!manager) return;
 
   switch (action) {
+    case 'addAccount':
+      manager.addAccount(uiString('account.defaultName'));
+      break;
+
     case 'switchAccount': {
       const accountId = parseAccountOrLog(value, 'toolbar switchAccount');
       if (accountId) manager.switchAccount(accountId);

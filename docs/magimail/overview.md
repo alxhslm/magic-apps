@@ -161,5 +161,6 @@ itself stays until the next launch's `pruneOrphanPartitions` sweep, rather than 
 Chromium may still hold the files open. Startup also sweeps `atom-state/`, `unread-counts.json` and
 `delivered-banners/` via `sweepOrphanedMailboxState`, and resets `lastActiveAccountId` if it
 points to an unconfigured ID, deleting any state left behind by an interrupted removal or a crash.
-A launch with no accounts opens Settings on the Accounts tab, since there is no inbox to draw and
-that tab holds the control that adds one.
+A launch with no accounts opens Settings on the Accounts tab, since there is no inbox to draw. The
+toolbar's accounts slot carries an Add Account button too, so closing Settings does not leave the
+blank window with no way to add one.

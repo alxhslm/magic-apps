@@ -51,7 +51,7 @@ import { getCssOverride } from './css-override.js';
 import { uiString } from './strings.js';
 import { updateDockBadge, type ArrivalBadgeState } from './dock.js';
 import { openDetachedThreadWindow } from './compose.js';
-import { saveAccounts, createNewAccount } from './account-store.js';
+import { saveAccounts, createNewAccount, nextAccountColor } from './account-store.js';
 import type { AppSettings } from './settings-store.js';
 import { pressRefreshControl, viewHoldsWork } from './thread-actions/sync-driver.js';
 import {
@@ -2966,8 +2966,8 @@ export class AccountsManager {
     }
   }
 
-  public addAccount(name: string, color: string): AccountConfig {
-    const account = createNewAccount(name, color);
+  public addAccount(name: string, color?: string): AccountConfig {
+    const account = createNewAccount(name, color ?? nextAccountColor(this.accounts));
     log.info(`Adding account ${account.id}`);
     this.accounts.push(account);
     saveAccounts(this.accounts);
@@ -2976,8 +2976,14 @@ export class AccountsManager {
     // straight away; that poller reports 401 until the user signs in.
     configureGoogleSession(session.fromPartition(account.partition));
     this.mailboxSources.set(account.id, this.createMailboxSource(account));
-    this.notifyToolbar();
-    this.onAccountsChanged?.();
+    if (!this.activeAccountId) {
+      // With no account on screen, the new one is the only thing to show and its
+      // view is where the Google sign-in lives. switchAccount notifies the rest.
+      this.switchAccount(account.id);
+    } else {
+      this.notifyToolbar();
+      this.onAccountsChanged?.();
+    }
     return account;
   }
 

@@ -70,6 +70,8 @@ export const ACCOUNT_COLORS = [
   '#f97316',
   '#ec4899',
   '#14b8a6',
+  '#eab308',
+  '#78716c',
 ] as const;
 
 /**

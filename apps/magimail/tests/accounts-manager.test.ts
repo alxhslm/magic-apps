@@ -144,6 +144,26 @@ describe('AccountsManager', () => {
     expect(accountsManager.getActiveAccountId()).toBe('account_personal');
   });
 
+  it('gives an account added without a colour the next unused one', () => {
+    const added = accountsManager.addAccount('Work');
+    expect(added.color).not.toBe(accountsManager.getAccounts()[0].color);
+  });
+
+  it('switches to the first account added when none was active', () => {
+    const fresh = new AccountsManager(
+      mockWin,
+      '/path/to/preload.js',
+      makeFakeSettingsStore(),
+      makeFakeAccounts([]),
+    );
+    fresh.initialize();
+    expect(fresh.getActiveAccountId()).toBeUndefined();
+
+    const added = fresh.addAccount('Work');
+
+    expect(fresh.getActiveAccountId()).toBe(added.id);
+  });
+
   it('flushes every account partition, not a fixed pair', () => {
     accountsManager.addAccount('Work', '#ef4444');
     const partitions = accountsManager.getAccounts().map((a) => a.partition);

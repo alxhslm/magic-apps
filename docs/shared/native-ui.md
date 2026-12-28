@@ -53,7 +53,9 @@ than inside a web view.
 - **`NSSegmentedControl`** is the multi-account switcher, set as an `NSToolbarItem`'s view. It is a
   real AppKit control rather than a hosted SwiftUI view, so it renders with each OS's own chrome; a
   hosted SwiftUI view gets no chrome of its own and renders its segments as loose, unaligned labels
-  in the titlebar.
+  in the titlebar. The same toolbar item holds a labelled **Add Account** `NSButton` while there are
+  no accounts, and is empty with exactly one, so the slot is where first run adds an account and
+  where the switcher appears once there are two. Both are real AppKit controls for the same reason.
 - **`NSToolbarItemGroup`** groups related buttons. It is built by assigning real `NSToolbarItem`
   subitems rather than with the `images:` convenience initialiser, whose segments do not reflect a
   subitem's `isEnabled`, so the group could only grey out as a whole. `controlRepresentation =
