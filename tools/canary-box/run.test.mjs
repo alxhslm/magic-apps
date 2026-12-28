@@ -8,7 +8,6 @@ import {
   outcomeSummary,
   parseArgs,
   reportOutcome,
-  rewriteWebSocketUrl,
   runLiveWireCheck,
 } from './run.mjs';
 
@@ -73,18 +72,21 @@ function collector() {
  * A CDP endpoint with a page that answers the canary's two evaluations.
  *
  * The `webSocketDebuggerUrl` reports `canary-chromium.invalid:9222`, a host that cannot resolve,
- * so a run succeeds only if the driver rewrites it to the endpoint it listed from.
+ * so a run succeeds only if the core opens its socket on the endpoint it listed from. With
+ * `withSockets: false` the endpoint lists its targets and refuses the page socket, which is how a
+ * dead relay behind a live port answers.
  */
 const openStubCdp = async ({
   targets = [
     {
       type: 'page',
-      title: 'Stub Calendar',
+      title: 'Stub Calendar burner@example.com',
       url: 'https://calendar.google.com/calendar/u/0/r',
       webSocketDebuggerUrl: 'ws://canary-chromium.invalid:9222/devtools/page/stub-1',
     },
   ],
   fetchAnswer = { ok: true, status: 200, text: wire(feedPayload([liveTuple()])) },
+  withSockets = true,
 } = {}) => {
   const evaluations = [];
   let connections = 0;
@@ -99,8 +101,8 @@ const openStubCdp = async ({
     res.end(JSON.stringify(targets));
   });
 
-  const sockets = new WebSocketServer({ server });
-  sockets.on('connection', (socket) => {
+  const sockets = withSockets ? new WebSocketServer({ server }) : null;
+  sockets?.on('connection', (socket) => {
     connections += 1;
     socket.on('message', (raw) => {
       const { id, params } = JSON.parse(raw.toString());
@@ -122,7 +124,8 @@ const openStubCdp = async ({
     connections: () => connections,
     close: () =>
       new Promise((resolve) => {
-        sockets.close(() => server.close(resolve));
+        if (sockets) sockets.close(() => server.close(resolve));
+        else server.close(resolve);
       }),
   };
 };
@@ -136,37 +139,11 @@ afterEach(async () => {
   }
 });
 
-describe('rewriting the reported websocket URL', () => {
-  it('opens the socket on the endpoint that answered, not the host the browser named', () => {
-    expect(
-      rewriteWebSocketUrl(
-        'ws://canary-chromium.invalid:9222/devtools/page/stub-1?x=1',
-        'http://127.0.0.1:9222',
-      ),
-    ).toBe('ws://127.0.0.1:9222/devtools/page/stub-1?x=1');
-  });
-
-  it('reports the same URL when the host already matches the endpoint', () => {
-    expect(
-      rewriteWebSocketUrl('ws://127.0.0.1:9222/devtools/page/1', 'http://127.0.0.1:9222'),
-    ).toBe('ws://127.0.0.1:9222/devtools/page/1');
-  });
-
-  it('switches to wss when the endpoint is https', () => {
-    expect(
-      rewriteWebSocketUrl('ws://127.0.0.1:9222/devtools/page/1', 'https://127.0.0.1:9222'),
-    ).toBe('wss://127.0.0.1:9222/devtools/page/1');
-  });
-
-  it('leaves a URL it cannot parse alone', () => {
-    expect(rewriteWebSocketUrl('not a url', 'http://127.0.0.1:9222')).toBe('not a url');
-  });
-});
-
 describe('the driver command line', () => {
   it('defaults to the port the compose file publishes', () => {
     expect(parseArgs([])).toEqual({
       endpoint: DEFAULT_ENDPOINT,
+      allowRemoteEndpoint: false,
       targetMatch: '',
       rangeDays: 14,
       help: false,
@@ -178,8 +155,21 @@ describe('the driver command line', () => {
       parseArgs(['--endpoint', 'http://127.0.0.1:9322', '--target', 'canary', '--range', '7']),
     ).toEqual({
       endpoint: 'http://127.0.0.1:9322',
+      allowRemoteEndpoint: false,
       targetMatch: 'canary',
       rangeDays: 7,
+      help: false,
+    });
+  });
+
+  it('takes an endpoint on another host only when the caller opts in', () => {
+    expect(
+      parseArgs(['--endpoint', 'http://box.example.com:9222', '--allow-remote-endpoint']),
+    ).toEqual({
+      endpoint: 'http://box.example.com:9222',
+      allowRemoteEndpoint: true,
+      targetMatch: '',
+      rangeDays: 14,
       help: false,
     });
   });
@@ -189,11 +179,19 @@ describe('the driver command line', () => {
     [['--endpoint'], /needs a value/],
     [['--endpoint', 'not-a-url'], /not a URL/],
     [['--endpoint', 'ftp://127.0.0.1:9222'], /http or https/],
-    [['--range', '0'], /positive number/],
-    [['--range', '7days'], /positive number/],
+    [['--endpoint', 'http://box.example.com:9222'], /must be on this machine/],
+    [['--range', '0'], /positive whole number/],
+    [['--range', '7days'], /positive whole number/],
     [['--target'], /needs a value/],
   ])('refuses what it would have to guess at: %j', (argv, message) => {
     expect(() => parseArgs(argv)).toThrow(message);
+  });
+
+  it('takes an endpoint on this machine, by name or by address', () => {
+    expect(parseArgs(['--endpoint', 'http://localhost:9222']).endpoint).toBe(
+      'http://localhost:9222',
+    );
+    expect(parseArgs(['--endpoint', 'http://[::1]:9222']).endpoint).toBe('http://[::1]:9222');
   });
 
   it('prints usage for --help without loading Magical', async () => {
@@ -220,6 +218,7 @@ describe('summarising an outcome', () => {
     ['passed', 0],
     ['auth-expired', 2],
     ['cdp-unreachable', 2],
+    ['cdp-socket', 2],
     ['no-calendar-target', 2],
     ['failed', 1],
     ['http-error', 1],
@@ -277,6 +276,25 @@ describe('summarising an outcome', () => {
 
     expect(lines.join('\n')).toContain('2 structural check(s) failed');
   });
+
+  it('counts the skipped checks in a pass, so an unseeded calendar reads as one', () => {
+    const checks = [
+      { name: 'Anti-XSSI Guard', status: 'pass', detail: '' },
+      { name: 'JSON Parse', status: 'pass', detail: '' },
+      { name: 'Coverage: Attendees', status: 'skip', detail: '' },
+      { name: 'Coverage: All-Day', status: 'skip', detail: '' },
+    ];
+    const lines = outcomeSummary({ exitCode: 0, reason: 'passed', checks }).lines;
+
+    expect(lines.join('\n')).toContain('(4 checks, 2 skipped, exit 0)');
+  });
+
+  it('names the container when the page socket is the thing that failed', () => {
+    const lines = outcomeSummary({ exitCode: 2, reason: 'cdp-socket', checks: [] }).lines;
+
+    expect(lines.join('\n')).toContain('never opened or stopped answering');
+    expect(lines.join('\n')).toContain('docker compose -f tools/canary-box/compose.yaml ps');
+  });
 });
 
 describe('running against a stub CDP endpoint', () => {
@@ -300,6 +318,7 @@ describe('running against a stub CDP endpoint', () => {
     expect(output.lines.join('\n')).not.toContain('Secret Title');
     expect(output.lines.join('\n')).not.toContain('guest@example.com');
     expect(output.lines.join('\n')).not.toContain('secret-code');
+    expect(output.lines.join('\n')).not.toContain('burner@example.com');
   });
 
   it('reports a 401 from the signed-in page as an expired session and exits 2', async () => {
@@ -360,5 +379,22 @@ describe('running against a stub CDP endpoint', () => {
     expect(result.exitCode).toBe(2);
     expect(result.reason).toBe('cdp-unreachable');
     expect(output.lines.join('\n')).toContain('the CDP endpoint is not answering');
+  });
+
+  it('reports a page socket that refuses to open as a run that was not judged', async () => {
+    stub = await openStubCdp({ withSockets: false });
+    const output = collector();
+
+    const result = await runLiveWireCheck({
+      endpoint: stub.endpoint,
+      decoder,
+      log: output.log,
+      logError: output.logError,
+    });
+
+    expect(result.exitCode).toBe(2);
+    expect(result.reason).toBe('cdp-socket');
+    expect(output.lines.join('\n')).toContain('never opened or stopped answering');
+    expect(output.lines.join('\n')).not.toContain('CANARY FAILED');
   });
 });

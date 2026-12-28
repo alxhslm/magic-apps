@@ -14,96 +14,73 @@
  */
 import { URL, pathToFileURL } from 'node:url';
 import {
+  ArgumentError,
   DEFAULT_RANGE_DAYS,
   createCdpTransport,
   loadCalendarDecoder,
+  parseArgs as readSharedArgs,
+  parsePositiveInt,
   runWireCanary,
 } from '../wire-canary-core.mjs';
 
 /** The loopback port `tools/canary-box/compose.yaml` publishes CDP on. */
 export const DEFAULT_ENDPOINT = 'http://127.0.0.1:9222';
 
+/** Hosts that answer on the machine the driver runs on. */
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
 export const USAGE = `Usage: node tools/canary-box/run.mjs [options]
 
 Runs the calendar wire check against the canary container's Chromium over CDP.
 
 Options:
-  --endpoint <url>   CDP endpoint the container publishes (default: ${DEFAULT_ENDPOINT})
-  --target <match>   Filter the page target by a substring of its title
-  --range <days>     Event range in days to fetch (default: ${DEFAULT_RANGE_DAYS})
-  --help, -h         Show this help message`;
+  --endpoint <url>            CDP endpoint the container publishes (default: ${DEFAULT_ENDPOINT})
+  --allow-remote-endpoint     Permit an endpoint that is not on this machine
+  --target <match>            Filter the page target by a substring of its title
+  --range <days>              Event range in days to fetch (default: ${DEFAULT_RANGE_DAYS})
+  --help, -h                  Show this help message`;
 
-class ArgumentError extends Error {}
-
-function readValue(argv, index, flag) {
-  const value = argv[index];
-  if (value === undefined || value.startsWith('--')) {
-    throw new ArgumentError(`${flag} needs a value`);
-  }
-  return value;
-}
-
-/** Reads the driver's command line, refusing anything it would have to guess at. */
-export function parseArgs(argv) {
-  const options = {
-    endpoint: DEFAULT_ENDPOINT,
-    targetMatch: '',
-    rangeDays: DEFAULT_RANGE_DAYS,
-    help: false,
-  };
-
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i];
-    if (arg === '--endpoint') {
-      const value = readValue(argv, ++i, arg);
-      let parsed;
-      try {
-        parsed = new URL(value);
-      } catch {
-        throw new ArgumentError(`--endpoint is not a URL: ${value}`);
-      }
-      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-        throw new ArgumentError(`--endpoint must be http or https: ${value}`);
-      }
-      options.endpoint = value;
-    } else if (arg === '--target') {
-      options.targetMatch = readValue(argv, ++i, arg);
-    } else if (arg === '--range') {
-      const raw = readValue(argv, ++i, arg);
-      const days = Number.parseInt(raw, 10);
-      if (!Number.isInteger(days) || String(days) !== raw || days <= 0) {
-        throw new ArgumentError(`--range needs a positive number of days: ${raw}`);
-      }
-      options.rangeDays = days;
-    } else if (arg === '--help' || arg === '-h') {
-      options.help = true;
-    } else {
-      throw new ArgumentError(`Unknown argument: ${arg}`);
-    }
-  }
-
-  return options;
-}
+const FLAGS = {
+  endpoint: { key: 'endpoint' },
+  'allow-remote-endpoint': { key: 'allowRemoteEndpoint', takesValue: false },
+  target: { key: 'targetMatch' },
+  range: { key: 'rangeDays', read: parsePositiveInt },
+};
 
 /**
- * Points a CDP websocket URL at the endpoint the driver actually reached.
+ * Reads the driver's command line, refusing anything it would have to guess at.
  *
- * A browser builds `webSocketDebuggerUrl` out of the host it was asked on, and across a published
- * port or a container that host is the container's own, not the one the driver can open. The
- * endpoint's host replaces it and the path and query are kept, so the socket opens where the
- * target list came from.
+ * A CDP endpoint hands over the signed-in browser, so the driver opens one only where it runs
+ * unless the caller passes `--allow-remote-endpoint`.
  */
-export function rewriteWebSocketUrl(debuggerUrl, endpoint) {
-  let reported;
-  let base;
+export function parseArgs(argv) {
+  const options = readSharedArgs(argv, FLAGS);
+
+  const endpoint = options.endpoint ?? DEFAULT_ENDPOINT;
+  let parsed;
   try {
-    reported = new URL(debuggerUrl);
-    base = new URL(endpoint);
+    parsed = new URL(endpoint);
   } catch {
-    return debuggerUrl;
+    throw new ArgumentError(`--endpoint is not a URL: ${endpoint}`);
   }
-  const protocol = base.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${protocol}//${base.host}${reported.pathname}${reported.search}`;
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new ArgumentError(`--endpoint must be http or https: ${endpoint}`);
+  }
+
+  const allowRemoteEndpoint = options.allowRemoteEndpoint ?? false;
+  if (!allowRemoteEndpoint && !LOOPBACK_HOSTS.has(parsed.hostname)) {
+    throw new ArgumentError(
+      `--endpoint must be on this machine: ${endpoint}. Pass --allow-remote-endpoint to reach another host.`,
+    );
+  }
+
+  return {
+    endpoint,
+    allowRemoteEndpoint,
+    targetMatch: options.targetMatch ?? '',
+    rangeDays: options.rangeDays ?? DEFAULT_RANGE_DAYS,
+    help: options.help,
+  };
 }
 
 /**
@@ -111,17 +88,21 @@ export function rewriteWebSocketUrl(debuggerUrl, endpoint) {
  *
  * `exitCode` is the core's, unchanged: 0 passed, 1 the wire check failed, 2 the run never reached
  * a signed-in session. The lines say which box step comes next, because the core cannot know
- * where its account is signed in.
+ * where its account is signed in. A pass names how many checks were skipped, since a burner
+ * calendar with nothing seeded in it passes on the envelope alone.
  */
 export function outcomeSummary({ exitCode, reason, checks = [] }) {
   const failed = checks.filter((check) => check.status === 'fail').length;
+  const skipped = checks.filter((check) => check.status === 'skip').length;
 
   switch (reason) {
     case 'passed':
       return {
         exitCode,
         stream: 'log',
-        lines: [`✓ Live wire check passed (${checks.length} checks, exit ${exitCode}).`],
+        lines: [
+          `✓ Live wire check passed (${checks.length} checks, ${skipped} skipped, exit ${exitCode}).`,
+        ],
       };
     case 'auth-expired':
       return {
@@ -148,6 +129,15 @@ export function outcomeSummary({ exitCode, reason, checks = [] }) {
         lines: [
           `✗ Live wire check did not run (exit ${exitCode}): no calendar.google.com page is open in the container's browser.`,
           '  Open https://calendar.google.com in it over the web VNC and sign in, then re-run.',
+        ],
+      };
+    case 'cdp-socket':
+      return {
+        exitCode,
+        stream: 'error',
+        lines: [
+          `✗ Live wire check did not run (exit ${exitCode}): the CDP page socket never opened or stopped answering.`,
+          '  Check the container and its relay: docker compose -f tools/canary-box/compose.yaml ps',
         ],
       };
     case 'failed':
@@ -199,11 +189,7 @@ export async function runLiveWireCheck({
   log = () => {},
   logError = () => {},
 }) {
-  const transport = createCdpTransport({
-    endpoint,
-    targetMatch,
-    rewriteWebSocketUrl: (url) => rewriteWebSocketUrl(url, endpoint),
-  });
+  const transport = createCdpTransport({ endpoint, targetMatch });
   const result = await runWireCanary({ transport, decoder, rangeDays, log, logError });
   reportOutcome(result, { log, logError });
   return result;
@@ -218,6 +204,7 @@ export async function main(
   try {
     options = parseArgs(argv);
   } catch (err) {
+    if (!(err instanceof ArgumentError)) throw err;
     logError(`✗ ${err.message}`);
     logError(USAGE);
     return 1;

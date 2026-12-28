@@ -206,10 +206,11 @@ export function parsePort(raw, flag) {
  *
  * `flags` maps each flag, without its dashes, to the option it sets and how its value is read:
  * `{ key, read }`. `read` turns the raw value into what the caller keeps, or throws
- * `ArgumentError`; a flag with no `read` keeps the value as given. `--help` and `-h` always set
- * `help`. Anything else is refused rather than ignored, and a flag whose value is missing is
- * refused rather than guessed at. Defaults stay with the driver, since only it knows what it is
- * pointed at.
+ * `ArgumentError`; a flag with no `read` keeps the value as given. A switch declares
+ * `takesValue: false` and sets `true`, or whatever its `read` returns, without consuming the next
+ * argument. `--help` and `-h` always set `help`. Anything else is refused rather than ignored, and
+ * a flag whose value is missing is refused rather than guessed at. Defaults stay with the driver,
+ * since only it knows what it is pointed at.
  *
  * Returns `{ help, ...options }`, carrying only the flags that were given.
  */
@@ -226,6 +227,11 @@ export function parseArgs(argv, flags) {
     const name = arg.startsWith('--') ? arg.slice(2) : '';
     const flag = Object.hasOwn(flags, name) ? flags[name] : null;
     if (!flag) throw new ArgumentError(`Unknown argument: ${arg}`);
+
+    if (flag.takesValue === false) {
+      options[flag.key] = flag.read ? flag.read(`--${name}`) : true;
+      continue;
+    }
 
     const raw = argv[++i];
     if (raw === undefined || raw.startsWith('--')) {
@@ -318,11 +324,55 @@ export function rewriteWebSocketUrl(debuggerUrl, endpoint) {
 }
 
 /**
+ * The host a page target lives on.
+ *
+ * A target's title carries the signed-in account's address, so no log line names it. Its URL
+ * host says which page it is, and which pages exist when none of them is a calendar.
+ */
+function targetHost(target) {
+  try {
+    return new URL(target.url).host || 'unknown host';
+  } catch {
+    return 'unknown host';
+  }
+}
+
+/** How long a page socket may take to open before the run counts as unable to reach CDP. */
+const SOCKET_OPEN_TIMEOUT_MS = 10_000;
+
+/**
+ * Resolves once the page socket is open, and rejects if it never opens.
+ *
+ * The error a browser fires for a refused connection is an event with no message, so the rejection
+ * carries its own.
+ */
+function openSocket(ws, timeoutMs = SOCKET_OPEN_TIMEOUT_MS) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error(`the socket did not open within ${timeoutMs / 1000}s`)),
+      timeoutMs,
+    );
+    timer.unref?.();
+
+    ws.onopen = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    ws.onerror = () => {
+      clearTimeout(timer);
+      reject(new Error('the socket could not be opened'));
+    };
+  });
+}
+
+/**
  * A transport that asks a signed-in page to fetch.
  *
  * It resolves to the endpoint's answer, whose `text` is the whole body and stays in memory, or to a
  * `transportError` meaning the request never reached Google. That is not a verdict on the feed:
- * the caller reports a run that could not be judged rather than a check that failed.
+ * the caller reports a run that could not be judged rather than a check that failed. A socket that
+ * will not open and an evaluation that never answers are both `cdp-socket`, so neither reads as a
+ * broken feed.
  *
  * `endpoint` is any CDP base URL and defaults to `http://127.0.0.1:<port>`; `targetMatch` narrows
  * the page to one whose title contains it. The socket opens on the endpoint the target list came
@@ -367,17 +417,20 @@ export function createCdpTransport({
 
     if (!candidate || !candidate.webSocketDebuggerUrl) {
       logError(`✗ No active calendar.google.com target found on ${where}. Found targets:`);
-      for (const t of pages) logError(`  - [${t.type}] ${t.title}`);
+      for (const t of pages) logError(`  - [${t.type}] ${targetHost(t)}`);
       return { ok: false, status: 0, transportError: 'no-calendar-target' };
     }
 
-    log(`✓ Attached to page target: "${candidate.title}"`);
+    log(`✓ Attached to page at ${targetHost(candidate)}`);
 
-    const ws = new globalThis.WebSocket(rewriteWebSocketUrl(candidate.webSocketDebuggerUrl, base));
-    await new Promise((resolve, reject) => {
-      ws.onopen = resolve;
-      ws.onerror = reject;
-    });
+    let ws;
+    try {
+      ws = new globalThis.WebSocket(rewriteWebSocketUrl(candidate.webSocketDebuggerUrl, base));
+      await openSocket(ws);
+    } catch (err) {
+      logError(`✗ Cannot open the CDP socket on ${host}: ${err.message}`);
+      return { ok: false, status: 0, transportError: 'cdp-socket' };
+    }
 
     try {
       // 1. Discover account details and calendar IDs directly within page context
@@ -429,11 +482,12 @@ export function createCdpTransport({
 
       const result = fetchRes?.result?.result?.value || fetchRes?.result?.value;
       if (!result) {
-        throw new Error(
-          `No response returned from in-page fetch evaluation: ${JSON.stringify(fetchRes)}`,
-        );
+        throw new Error('the page answered the fetch evaluation with nothing');
       }
       return result;
+    } catch (err) {
+      logError(`✗ The CDP evaluation on ${host} did not complete: ${err.message}`);
+      return { ok: false, status: 0, transportError: 'cdp-socket' };
     } finally {
       ws.close();
     }
