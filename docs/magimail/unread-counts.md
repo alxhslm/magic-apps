@@ -16,10 +16,11 @@ menu bar, toolbar switcher, popover and widgets all read the source.
 
 ### Feed
 
-The feed is Gmail's unread endpoint, fetched with `ses.fetch` on the account's partition. It carries
-`<fullcount>`, the whole unread total, and `<entry>` blocks, the newest unread threads. The feed
-lists only unread mail, so an id leaving it was read, archived or deleted; the feed cannot say
-which.
+The feed is Gmail's unread endpoint, fetched with `ses.fetch` on the account's partition unless the
+poller is handed a fetch of its own. A tool outside the app can hand it one and read the same feed
+through the same parser and classification. It carries `<fullcount>`, the whole unread total, and
+`<entry>` blocks, the newest unread threads. The feed lists only unread mail, so an id leaving it
+was read, archived or deleted; the feed cannot say which.
 
 A complete feed has a `fullcount` no larger than its entry count, so a thread missing from the
 entries is not unread. A truncated feed has a larger `fullcount`, so the entries are only the newest
