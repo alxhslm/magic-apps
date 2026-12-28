@@ -58,6 +58,12 @@ name wraps inside it.
 Medium holds two and picks up a `TOMORROW` eyebrow once today runs out; large runs to three days, with
 room on each card for the time and the conference service under the title.
 
+**Two overlapping timed events share a row as compact cards**, with the later start offset down by
+the same rule as the popover's agenda; all-day entries stay full width. Every widget list that shows
+a day's events uses this grouping, including the Month panel and Up next's `LATER TODAY` column. A
+cluster of three or more that fits the budget is stacked full width, as the popover's agenda draws
+it, and the budget is counted in events, so a concurrent pair fills the medium family's two slots.
+
 **An all-day entry is filed on the date it starts**, the same rule as the popover's agenda, so a
 holiday running since the 17th keeps its own `THURSDAY 17` heading while it is still on rather than
 being pulled onto today; anything finished has dropped out, and a timed entry that began before today

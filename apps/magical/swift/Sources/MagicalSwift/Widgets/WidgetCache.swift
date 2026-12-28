@@ -477,6 +477,78 @@ enum WidgetFormat {
     }
 }
 
+// MARK: - Concurrent events
+
+/// Groups timed events into clusters of overlapping meetings.
+///
+/// Any timed event starting before the running cluster's maximum end time joins the
+/// cluster. The popover's `TimedEventCluster` and the widget agenda both use this, so
+/// the same pair of meetings is concurrent on every surface.
+func clusterTimedEvents<T>(
+    _ events: [T],
+    start: (T) -> Date,
+    end: (T) -> Date
+) -> [[T]] {
+    guard !events.isEmpty else { return [] }
+    let sorted = events.sorted {
+        let start0 = start($0)
+        let start1 = start($1)
+        if start0 == start1 {
+            return end($0) > end($1)
+        }
+        return start0 < start1
+    }
+
+    var result: [[T]] = []
+    var i = 0
+    while i < sorted.count {
+        var current = [sorted[i]]
+        var j = i + 1
+        var maxEnd = end(sorted[i])
+        while j < sorted.count, start(sorted[j]) < maxEnd {
+            current.append(sorted[j])
+            maxEnd = max(maxEnd, end(sorted[j]))
+            j += 1
+        }
+        result.append(current)
+        i = j
+    }
+    return result
+}
+
+/// Vertical top offset in points for a later event in a concurrent cluster.
+///
+/// Proportional to the start-time difference from the cluster's first event at
+/// 0.75pt per minute, capped at 36pt so the tile stays inside its group.
+func concurrentEventTopOffset(start: Date, clusterStart: Date) -> CGFloat {
+    let deltaMinutes = max(0, start.timeIntervalSince(clusterStart) / 60.0)
+    return min(36.0, max(0.0, CGFloat(deltaMinutes) * 0.75))
+}
+
+/// One day's events as the rows a widget draws: each all-day entry full width,
+/// then timed entries clustered so overlapping meetings share a row.
+///
+/// At most `limit` events are kept; a cluster crossing the limit is cut to the
+/// events that fit, so the widget never draws past its height budget.
+func widgetEventRows(for events: [CachedEvent], limit: Int? = nil) -> [[CachedEvent]] {
+    let allDay = events.filter(\.allDay)
+    let timed = events.filter { !$0.allDay }
+    let rows = allDay.map { [$0] }
+        + clusterTimedEvents(timed, start: { $0.startDate }, end: { $0.endDate })
+
+    guard let limit else { return rows }
+
+    var result: [[CachedEvent]] = []
+    var remaining = limit
+    for row in rows where remaining > 0 {
+        let kept = Array(row.prefix(remaining))
+        guard !kept.isEmpty else { continue }
+        result.append(kept)
+        remaining -= kept.count
+    }
+    return result
+}
+
 // MARK: - Grouping
 
 extension WidgetCache {
