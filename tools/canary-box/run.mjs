@@ -3,27 +3,38 @@
  * run.mjs
  *
  * The live canary's entry point on a headless Linux box. It connects to the Chromium started by
- * `tools/canary-box/compose.yaml` over CDP and runs two checks against that browser's signed-in
- * burner account: the calendar wire check in `tools/canary/calendar-sync.mjs` and the Gmail Atom
- * feed check in `tools/canary/gmail-atom.mjs`. The checks and the verdicts belong to those
- * modules; this driver supplies the endpoint, runs both, and turns what they returned into the
- * next step to take on the box.
+ * `tools/canary-box/compose.yaml` over CDP and runs the checks against that browser's signed-in
+ * burner account: the calendar sync feed, Magical's own calendar poller, the recurrence expander,
+ * the invitation and link shapes, the Tasks Sync read, the Gmail Atom feed and its category
+ * sub-feeds. The checks and the verdicts belong to the modules in `tools/canary/`; this driver
+ * supplies the endpoint, runs them, and turns what they returned into the next step to take on the
+ * box.
  *
  * The feeds stay in memory and nothing is signed in here. A signed-out or expired session is
  * reported for a person to fix over the container's web VNC. "Start and stop", "First-time burner
  * sign-in" and "Re-authenticating" in `docs/developer-guidelines/canary-box.md` are the procedure.
  */
-import { URL, pathToFileURL } from 'node:url';
+import { createRequire } from 'node:module';
+import { URL, fileURLToPath, pathToFileURL } from 'node:url';
 import {
   ArgumentError,
   DEFAULT_RANGE_DAYS,
+  createCalendarPageSession,
   createCdpTransport,
   loadCalendarDecoder,
   parseArgs as readSharedArgs,
   parsePositiveInt,
   runWireCanary,
+  withElectronStubbed,
 } from '../canary/calendar-sync.mjs';
 import { createAtomTransport, loadAtomPoller, runAtomCanary } from '../canary/gmail-atom.mjs';
+import { runCalendarPollerCanary } from '../canary/calendar-poller.mjs';
+import { runRecurrenceCanary } from '../canary/calendar-recurrence.mjs';
+import { runInvitesCanary } from '../canary/calendar-invites.mjs';
+import { runTasksCanary } from '../canary/calendar-tasks.mjs';
+import { createCategoryTransport, runCategoriesCanary } from '../canary/gmail-categories.mjs';
+
+const require = createRequire(import.meta.url);
 
 /** The loopback port `tools/canary-box/compose.yaml` publishes CDP on. */
 export const DEFAULT_ENDPOINT = 'http://127.0.0.1:9222';
@@ -37,7 +48,27 @@ const CHECK_WORDING = {
     pageHost: 'calendar.google.com',
     source: 'apps/magical/src/calendar-decoder.ts',
   },
+  'calendar-poller': {
+    pageHost: 'calendar.google.com',
+    source: 'apps/magical/src/calendar-poller.ts',
+  },
+  'calendar-recurrence': {
+    pageHost: 'calendar.google.com',
+    source: 'apps/magical/src/calendar-recurrence.ts',
+  },
+  'calendar-invites': {
+    pageHost: 'calendar.google.com',
+    source: 'apps/magical/src/calendar-decoder.ts',
+  },
+  'calendar-tasks': {
+    pageHost: 'calendar.google.com',
+    source: 'apps/magical/src/tasks-decoder.ts',
+  },
   'gmail-atom': {
+    pageHost: 'mail.google.com',
+    source: 'apps/magimail/src/atom-poller.ts',
+  },
+  'gmail-categories': {
     pageHost: 'mail.google.com',
     source: 'apps/magimail/src/atom-poller.ts',
   },
@@ -45,8 +76,7 @@ const CHECK_WORDING = {
 
 export const USAGE = `Usage: node tools/canary-box/run.mjs [options]
 
-Runs the calendar wire check and the Gmail Atom feed check against the canary container's
-Chromium over CDP.
+Runs the calendar, Tasks and Gmail feed checks against the canary container's Chromium over CDP.
 
 Options:
   --endpoint <url>            CDP endpoint the container publishes (default: ${DEFAULT_ENDPOINT})
@@ -99,6 +129,29 @@ export function parseArgs(argv) {
 }
 
 /**
+ * Loads one entry out of Magical's build, for the checks that drive a module of its own.
+ *
+ * The decoder has its own loader beside the calendar check; the poller, the expander, the
+ * event-link readers and the Tasks poller are named here because only this driver runs them.
+ */
+export function loadMagicalEntry(entry) {
+  try {
+    return withElectronStubbed(() =>
+      require(fileURLToPath(new URL(`../../apps/magical/dist/${entry}.js`, import.meta.url))),
+    );
+  } catch (err) {
+    throw new Error(
+      [
+        `✗ Cannot load ${entry} from apps/magical/dist/${entry}.js`,
+        '  Build the app first: pnpm --filter magical run build',
+        `  ${err.message}`,
+      ].join('\n'),
+      { cause: err },
+    );
+  }
+}
+
+/**
  * Combines what each check returned into one outcome.
  *
  * `results` is one `{ name, exitCode, checks, reason }` per check. A check that failed is the
@@ -148,6 +201,21 @@ function checkLines({ name, reason, checks = [] }) {
         `✗ ${name} did not run: the CDP page socket never opened or stopped answering.`,
         '  Check the container and its relay: docker compose -f tools/canary-box/compose.yaml ps',
       ];
+    case 'restricted':
+      return [
+        `✗ ${name} did not run: Google refused the request for this account rather than answering it.`,
+        '  Check the burner account\u2019s Workspace policy or Tasks access before reading anything as drift.',
+      ];
+    case 'rate-limited':
+      return [
+        `✗ ${name} did not run: Google rate-limited the request (HTTP 429).`,
+        '  Wait a few minutes and re-run; nothing about the feed is known either way.',
+      ];
+    case 'transport-error':
+      return [
+        `✗ ${name} did not run: a request made from the signed-in page never reached Google.`,
+        '  Check the container is up and on the network: docker compose -f tools/canary-box/compose.yaml ps',
+      ];
     case 'failed':
       return [
         `✗ ${name} failed: ${failed} structural check(s) failed.`,
@@ -165,28 +233,31 @@ function checkLines({ name, reason, checks = [] }) {
  * What the driver leaves a reader with once the checks have returned.
  *
  * `exitCode` is the combined code, unchanged: 0 passed, 1 a check failed, 2 a check never
- * reached a signed-in page. The passed line names how many checks each feed ran and skipped,
- * since an unseeded burner calendar or an empty inbox passes on the shape it did reach. Each
- * check that did not pass gets its own lines, so one failing feed and one signed-out feed are
- * both named.
+ * reached a signed-in page. The headline counts what every check ran and skipped, since an
+ * unseeded burner calendar or an empty inbox passes on the shape it did reach, and each check
+ * gets its own line of the same counts so a skip can be traced to the feed that earned it. Each
+ * check that did not pass then gets its own lines, so one failing feed and one signed-out feed
+ * are both named.
  */
 export function outcomeSummary({ exitCode, results = [] }) {
-  const counts = results
-    .map(({ name, exitCode: code, checks = [] }) => {
-      const skipped = checks.filter((check) => check.status === 'skip').length;
-      return `${name}: ${checks.length} checks, ${skipped} skipped${code === 0 ? '' : `, exit ${code}`}`;
-    })
-    .join('; ');
+  const all = results.flatMap((result) => result.checks ?? []);
+  const skipped = all.filter((check) => check.status === 'skip').length;
 
   const headline =
     exitCode === 0
-      ? `✓ Live wire checks passed (${counts}, exit ${exitCode}).`
+      ? `✓ Live wire checks passed: ${all.length} checks, ${skipped} skipped (exit ${exitCode}).`
       : exitCode === 1
         ? `✗ Live wire checks failed (exit ${exitCode}).`
         : `✗ Live wire checks did not run (exit ${exitCode}).`;
 
+  const counts = results.map(({ name, exitCode: code, checks = [] }) => {
+    const ownSkipped = checks.filter((check) => check.status === 'skip').length;
+    return `  ${name}: ${checks.length} checks, ${ownSkipped} skipped${code === 0 ? '' : `, exit ${code}`}`;
+  });
+
   const lines = [
     headline,
+    ...counts,
     ...results.filter((result) => result.exitCode !== 0).flatMap(checkLines),
   ];
   return {
@@ -205,10 +276,27 @@ export function reportOutcome(result, { log = () => {}, logError = () => {} } = 
 }
 
 /**
- * Runs both checks against a CDP endpoint and reports the combined outcome.
+ * Keeps the first answer one transport gives, so every check reading that feed asks once.
  *
- * Exported separately from `main` so tests can hand it a decoder, a poller and a stub endpoint
- * without built apps.
+ * Three checks read the calendar sync feed: the wire check, the recurrence expansion and the
+ * invitation shapes. They read one feed, so the later two reuse what the page said the first
+ * time rather than asking Google again and reading a different moment.
+ */
+export function sharedAnswerTransport(transport) {
+  let answer = null;
+  return async (request) => {
+    answer ??= transport(request);
+    return answer;
+  };
+}
+
+/**
+ * Runs every check against a CDP endpoint and reports the combined outcome.
+ *
+ * Exported separately from `main` so tests can hand it the app modules and a stub endpoint without
+ * built apps. The checks that read the sync feed share one read of it, and the two that drive a
+ * module on the calendar page share one connection to that page, so a run asks Google each
+ * question once and prints one attach per page.
  */
 export async function runLiveChecks({
   endpoint,
@@ -216,27 +304,77 @@ export async function runLiveChecks({
   rangeDays = DEFAULT_RANGE_DAYS,
   decoder,
   poller,
+  calendarPoller,
+  recurrence,
+  links,
+  tasks,
   log = () => {},
   logError = () => {},
 }) {
-  const calendarSync = await runWireCanary({
-    transport: createCdpTransport({ endpoint, targetMatch }),
-    decoder,
-    rangeDays,
-    log,
-    logError,
-  });
-  const gmailAtom = await runAtomCanary({
-    transport: createAtomTransport({ endpoint, targetMatch }),
-    poller,
-    log,
-    logError,
-  });
+  const calendarPage = createCalendarPageSession({ endpoint, targetMatch });
+  const syncFeed = sharedAnswerTransport(createCdpTransport({ endpoint, targetMatch }));
 
-  const result = combineResults([
-    { name: 'calendar-sync', ...calendarSync },
-    { name: 'gmail-atom', ...gmailAtom },
-  ]);
+  let results;
+  try {
+    const calendarSync = await runWireCanary({
+      transport: syncFeed,
+      decoder,
+      rangeDays,
+      log,
+      logError,
+    });
+    const pollerCanary = await runCalendarPollerCanary({
+      session: calendarPage,
+      poller: calendarPoller,
+      decoder,
+      rangeDays,
+      log,
+      logError,
+    });
+    const recurrenceCanary = await runRecurrenceCanary({
+      transport: syncFeed,
+      decoder,
+      recurrence,
+      rangeDays,
+      log,
+      logError,
+    });
+    const invitesCanary = await runInvitesCanary({
+      transport: syncFeed,
+      decoder,
+      links,
+      rangeDays,
+      log,
+      logError,
+    });
+    const tasksCanary = await runTasksCanary({ session: calendarPage, tasks, log, logError });
+    const gmailAtom = await runAtomCanary({
+      transport: createAtomTransport({ endpoint, targetMatch }),
+      poller,
+      log,
+      logError,
+    });
+    const gmailCategories = await runCategoriesCanary({
+      transport: createCategoryTransport({ endpoint, targetMatch }),
+      poller,
+      log,
+      logError,
+    });
+
+    results = [
+      { name: 'calendar-sync', ...calendarSync },
+      { name: 'calendar-poller', ...pollerCanary },
+      { name: 'calendar-recurrence', ...recurrenceCanary },
+      { name: 'calendar-invites', ...invitesCanary },
+      { name: 'calendar-tasks', ...tasksCanary },
+      { name: 'gmail-atom', ...gmailAtom },
+      { name: 'gmail-categories', ...gmailCategories },
+    ];
+  } finally {
+    calendarPage.close();
+  }
+
+  const result = combineResults(results);
   reportOutcome(result, { log, logError });
   return result;
 }
@@ -262,16 +400,34 @@ export async function main(
 
   let decoder;
   let poller;
+  let calendarPoller;
+  let recurrence;
+  let links;
+  let tasks;
   try {
     decoder = loadCalendarDecoder();
     poller = loadAtomPoller();
+    calendarPoller = loadMagicalEntry('calendar-poller');
+    recurrence = loadMagicalEntry('calendar-recurrence');
+    links = loadMagicalEntry('event-links');
+    tasks = loadMagicalEntry('tasks-poller');
   } catch (err) {
     logError(err.message);
     return 1;
   }
 
   try {
-    const result = await runLiveChecks({ ...options, decoder, poller, log, logError });
+    const result = await runLiveChecks({
+      ...options,
+      decoder,
+      poller,
+      calendarPoller,
+      recurrence,
+      links,
+      tasks,
+      log,
+      logError,
+    });
     return result.exitCode;
   } catch (err) {
     logError(`\n✗ Live wire checks could not run: ${err.message}`);
