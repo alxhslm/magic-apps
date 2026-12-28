@@ -1,25 +1,25 @@
 ---
-name: running-the-wire-canaries
-description: Check that Google's live calendar sync feed and Gmail Atom feed still parse through Magical's decoder and Magimail's poller. Use when verifying calendar sync or unread counts against Google, after editing calendar-decoder.ts or atom-poller.ts, or when a feed is suspected of having drifted.
+name: running-the-canaries
+description: Check that Google's live responses still pass each app's parsing logic. Use when verifying how an app parses Google's answers, after changing a parser, or when a response is suspected of drift.
 ---
 
-# Running the wire canaries
+# Running the canaries
 
-Two canaries read Google's live feeds and hand them to the parsers the apps ship: the calendar
-sync check in `tools/canary/calendar-sync.mjs` reads the calendar sync feed against
+Two canaries hand Google's live responses to the parsers the apps ship: the calendar sync check in
+`tools/canary/calendar-sync.mjs` reads the calendar sync feed against
 [`calendar-decoder.ts`](../../../apps/magical/src/calendar-decoder.ts), and the Gmail Atom check in
 `tools/canary/gmail-atom.mjs` reads `/mail/feed/atom` against
 [`atom-poller.ts`](../../../apps/magimail/src/atom-poller.ts).
 
 Both modules run in plain Node. Each loads its app's production parser from the app's build with
-Electron stubbed and takes a transport that fetches the feed from a signed-in page, so a driver of
-its own can run the same checks with the app not running. Static unit test fixtures verify decoder
+Electron stubbed and takes a transport that fetches the feed from a signed-in page, so a driver can
+run the same checks with the app not running. Static unit test fixtures verify decoder
 logic against saved snapshots, but only a live run against current feeds confirms the apps' parsers
 remain up to date.
 
 ## What each check verifies
 
-### Calendar sync
+### Magical: calendar sync
 
 The check asks a signed-in `calendar.google.com` page for the sync feed (`sync.prefetcheventrange`)
 and reads the answer with Magical's production decoder, loaded from
@@ -28,10 +28,10 @@ token, the calendar blocks, the pinned indices (ID, status, timestamps, summary,
 type) and the decoder's own parse, and it prints a `Coverage:` row for each feed feature the polled
 window exercised.
 
-`tools/wire-canary.mjs` is the Magical driver; "Give the calendar canary something to read", "Run the
-calendar canary" and the sections after them below are how to run it.
+Magical's app driver is `tools/wire-canary.mjs`; the Magical section below covers its setup, seeding
+and output.
 
-### Gmail Atom
+### Magimail: Gmail Atom
 
 The check asks a signed-in `mail.google.com` page for `/mail/feed/atom` and reads the answer
 through Magimail's production poller, loaded from `apps/magimail/dist/atom-poller.js`, so build
@@ -50,9 +50,9 @@ feed in it is `auth-expired`, which matches the poller's `auth_required`; a non-
 `<fullcount>` is a failed check, so a changed feed reads as drift rather than as a signed-out
 session.
 
-Nothing in this branch drives the module from the command line. `createAtomTransport` reaches the
-feed over CDP from a page already open on `mail.google.com`, and `runAtomCanary` returns
-`{ exitCode, checks, reason }` for a driver to report.
+A driver supplies a page already open on `mail.google.com`: `createAtomTransport` reaches the feed
+over CDP from that page, and `runAtomCanary` returns `{ exitCode, checks, reason }` for the driver to
+report.
 
 ## Privacy
 
@@ -76,9 +76,9 @@ pnpm exec vitest run tools/canary/gmail-atom.test.mjs
 
 `pnpm run test` runs both with the rest of the suite.
 
-## Give the calendar canary something to read
+## Magical: run the calendar check against a running Magical
 
-Everything below is needed:
+Everything in this section is needed for the app driver:
 
 - **The core and Magical built**, because the decoder is loaded from the package build:
 
@@ -101,7 +101,7 @@ Everything below is needed:
   grid, sign into your dedicated test account once. The canary uses the existing session cookies
   held in Chromium's cookie jar.
 
-## Seed the calendar coverage scenarios
+### Seed the coverage scenarios
 
 An empty calendar tests only the envelope. Rather than testing edge cases piecemeal, four compound
 benchmark events provide broad coverage across every wire dimension, clock encoding, and lifecycle
@@ -223,7 +223,7 @@ _Verification effect_: Populates non-zero `IDX.eventType` (82), asserting proper
 > **Wait for the grid to update**: After seeding events via MCP, wait 5–10 seconds for Google Calendar's
 > live web client to poll and receive the new entries before running the canary.
 
-## Run the calendar canary
+### Run it
 
 ```bash
 node tools/wire-canary.mjs
@@ -233,7 +233,7 @@ node tools/wire-canary.mjs
 its title when several views are open, and `--range <days>` sets the event range (default `14`). The
 title is matched and never printed.
 
-## Read the calendar result
+### Read the result
 
 - **pass** — Envelope, anti-XSSI guard, sync token, calendar blocks, pinned indices (ID, status, timestamps, summary, recurrence, event type), and the production decoder all succeed.
 - **Coverage: [Feature]** — Shows which feed capabilities were observed in the polled window:
@@ -253,7 +253,7 @@ title is matched and never printed.
 
 The driver exits 0 on a pass, 1 on a failed check and 2 when the run never reached a signed-in page.
 
-## Tear down the seeded events
+### Tear down the seeded events
 
 After verifying the canary, clean up all seeded test events using the Google Workspace MCP tools:
 
