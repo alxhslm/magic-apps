@@ -1,12 +1,12 @@
 ---
 # The browser the live canary drives over CDP: a persistent Chromium holding one burner
-# account's signed-in session. `docs/developer-guidelines/live-canary.md` is the procedure.
+# account's signed-in session. `docs/developer-guidelines/canary-box.md` is the procedure.
 #
 # Chromium 156 only listens for remote debugging on loopback, so the published CDP port
 # reaches a relay inside the container, not Chromium itself. The relay is started from
 # /custom-cont-init.d before the desktop session launches Chromium. The image tag is pinned
 # to that Chromium build; check the relay still matches when updating it.
-name: live-canary
+name: canary-box
 
 services:
   chromium:

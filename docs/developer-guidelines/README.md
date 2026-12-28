@@ -10,7 +10,7 @@ How to set the project up, build it, test it and ship it.
 | [`testing.md`](testing.md)                   | Unit tests, type checks and pre-commit hooks.                             |
 | [`packaging.md`](packaging.md)               | Building a full `.app` bundle for local use.                              |
 | [`debugging.md`](debugging.md)               | Attaching to a running app and querying Gmail's page.                     |
-| [`live-canary.md`](live-canary.md)           | Running the wire canary against the Chromium container on a headless box. |
+| [`canary-box.md`](canary-box.md)             | Running the wire canary against the Chromium container on a headless box. |
 | [`ci.md`](ci.md)                             | The CI workflows and merge checks.                                        |
 | [`documentation.md`](documentation.md)       | How the docs are written and where they are read.                         |
 | [`workflow.md`](workflow.md)                 | Issues, branches, pull requests and milestones.                           |

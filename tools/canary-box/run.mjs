@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 /**
- * harness.mjs
+ * run.mjs
  *
  * The live canary's entry point on a headless Linux box. It connects to the Chromium started by
- * `tools/live-canary/compose.yaml` over CDP and runs the calendar wire check against that
+ * `tools/canary-box/compose.yaml` over CDP and runs the calendar wire check against that
  * browser's signed-in burner account. The checks and the verdict belong to
  * `tools/wire-canary-core.mjs`; this driver supplies the endpoint and turns the core's reason into
  * the next step to take on the box.
  *
  * The feed stays in memory and nothing is signed in here. A signed-out or expired session is
  * reported for a person to fix over the container's web VNC. The procedure, including how to
- * start the container and sign in, is `docs/developer-guidelines/live-canary.md`.
+ * start the container and sign in, is `docs/developer-guidelines/canary-box.md`.
  */
 import { URL, pathToFileURL } from 'node:url';
 import {
@@ -20,10 +20,10 @@ import {
   runWireCanary,
 } from '../wire-canary-core.mjs';
 
-/** The loopback port `tools/live-canary/compose.yaml` publishes CDP on. */
+/** The loopback port `tools/canary-box/compose.yaml` publishes CDP on. */
 export const DEFAULT_ENDPOINT = 'http://127.0.0.1:9222';
 
-export const USAGE = `Usage: node tools/live-canary/harness.mjs [options]
+export const USAGE = `Usage: node tools/canary-box/run.mjs [options]
 
 Runs the calendar wire check against the canary container's Chromium over CDP.
 
@@ -43,7 +43,7 @@ function readValue(argv, index, flag) {
   return value;
 }
 
-/** Reads the harness's command line, refusing anything it would have to guess at. */
+/** Reads the driver's command line, refusing anything it would have to guess at. */
 export function parseArgs(argv) {
   const options = {
     endpoint: DEFAULT_ENDPOINT,
@@ -86,10 +86,10 @@ export function parseArgs(argv) {
 }
 
 /**
- * Points a CDP websocket URL at the endpoint the harness actually reached.
+ * Points a CDP websocket URL at the endpoint the driver actually reached.
  *
  * A browser builds `webSocketDebuggerUrl` out of the host it was asked on, and across a published
- * port or a container that host is the container's own, not the one the harness can open. The
+ * port or a container that host is the container's own, not the one the driver can open. The
  * endpoint's host replaces it and the path and query are kept, so the socket opens where the
  * target list came from.
  */
@@ -107,7 +107,7 @@ export function rewriteWebSocketUrl(debuggerUrl, endpoint) {
 }
 
 /**
- * What the harness leaves a reader with once the core has returned.
+ * What the driver leaves a reader with once the core has returned.
  *
  * `exitCode` is the core's, unchanged: 0 passed, 1 the wire check failed, 2 the run never reached
  * a signed-in session. The lines say which box step comes next, because the core cannot know
@@ -138,7 +138,7 @@ export function outcomeSummary({ exitCode, reason, checks = [] }) {
         stream: 'error',
         lines: [
           `✗ Live wire check did not run (exit ${exitCode}): the CDP endpoint is not answering.`,
-          '  Start the container: docker compose -f tools/live-canary/compose.yaml up -d',
+          '  Start the container: docker compose -f tools/canary-box/compose.yaml up -d',
         ],
       };
     case 'no-calendar-target':

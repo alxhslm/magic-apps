@@ -10,11 +10,11 @@ import {
   reportOutcome,
   rewriteWebSocketUrl,
   runLiveWireCheck,
-} from './harness.mjs';
+} from './run.mjs';
 
 /**
  * Magical's decoder is what the canary checks, and a test run has no build of it. What these
- * tests exercise is the harness's own side: the endpoint it opens, the summary it prints and the
+ * tests exercise is the driver's own side: the endpoint it opens, the summary it prints and the
  * exit code it leaves with, so a decoder of the same shape stands in.
  */
 const IDX = {
@@ -73,7 +73,7 @@ function collector() {
  * A CDP endpoint with a page that answers the canary's two evaluations.
  *
  * The `webSocketDebuggerUrl` reports `canary-chromium.invalid:9222`, a host that cannot resolve,
- * so a run succeeds only if the harness rewrites it to the endpoint it listed from.
+ * so a run succeeds only if the driver rewrites it to the endpoint it listed from.
  */
 const openStubCdp = async ({
   targets = [
@@ -163,7 +163,7 @@ describe('rewriting the reported websocket URL', () => {
   });
 });
 
-describe('the harness command line', () => {
+describe('the driver command line', () => {
   it('defaults to the port the compose file publishes', () => {
     expect(parseArgs([])).toEqual({
       endpoint: DEFAULT_ENDPOINT,
@@ -202,7 +202,7 @@ describe('the harness command line', () => {
     const code = await main(['--help'], output);
 
     expect(code).toBe(0);
-    expect(output.lines.join('\n')).toContain('Usage: node tools/live-canary/harness.mjs');
+    expect(output.lines.join('\n')).toContain('Usage: node tools/canary-box/run.mjs');
   });
 
   it('turns a bad argument into usage and exit code 1', async () => {
@@ -258,7 +258,7 @@ describe('summarising an outcome', () => {
   it('names the container command when CDP is not answering', () => {
     const lines = outcomeSummary({ exitCode: 2, reason: 'cdp-unreachable', checks: [] }).lines;
 
-    expect(lines.join('\n')).toContain('docker compose -f tools/live-canary/compose.yaml up -d');
+    expect(lines.join('\n')).toContain('docker compose -f tools/canary-box/compose.yaml up -d');
   });
 
   it('names the page to open when no calendar target is awake', () => {
