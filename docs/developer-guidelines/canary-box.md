@@ -2,7 +2,7 @@
 
 The calendar wire canary runs on a headless Linux box against a Chromium container that holds one
 burner account's signed-in session. `tools/canary-box/run.mjs` drives that browser over CDP and
-runs the checks in `tools/wire-canary-core.mjs`, which are the same checks the Magical-app driver
+runs the checks in `tools/canary/calendar-sync.mjs`, which are the same checks the Magical-app driver
 runs.
 
 ```mermaid

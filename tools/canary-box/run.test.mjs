@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocketServer } from 'ws';
-import { DISCOVERY_EXPRESSION } from '../wire-canary-core.mjs';
+import { DISCOVERY_EXPRESSION } from '../canary/calendar-sync.mjs';
 import {
   DEFAULT_ENDPOINT,
   main,

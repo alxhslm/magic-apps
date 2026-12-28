@@ -5,7 +5,7 @@
  * The live canary's entry point on a headless Linux box. It connects to the Chromium started by
  * `tools/canary-box/compose.yaml` over CDP and runs the calendar wire check against that
  * browser's signed-in burner account. The checks and the verdict belong to
- * `tools/wire-canary-core.mjs`; this driver supplies the endpoint and turns the core's reason into
+ * `tools/canary/calendar-sync.mjs`; this driver supplies the endpoint and turns the check.s reason into
  * the next step to take on the box.
  *
  * The feed stays in memory and nothing is signed in here. A signed-out or expired session is
@@ -21,7 +21,7 @@ import {
   parseArgs as readSharedArgs,
   parsePositiveInt,
   runWireCanary,
-} from '../wire-canary-core.mjs';
+} from '../canary/calendar-sync.mjs';
 
 /** The loopback port `tools/canary-box/compose.yaml` publishes CDP on. */
 export const DEFAULT_ENDPOINT = 'http://127.0.0.1:9222';
