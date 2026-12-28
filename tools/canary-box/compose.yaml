@@ -15,7 +15,7 @@ services:
       - PUID=${PUID:-1000}
       - PGID=${PGID:-1000}
       - TZ=Etc/UTC
-      - 'CHROME_CLI=--remote-debugging-port=9222 https://calendar.google.com/'
+      - 'CHROME_CLI=--remote-debugging-port=9222 https://calendar.google.com/ https://mail.google.com/'
     volumes:
       # The signed-in profile: the burner account's session cookies live here.
       - chromium-config:/config

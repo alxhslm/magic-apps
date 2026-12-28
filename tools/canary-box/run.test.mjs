@@ -4,17 +4,19 @@ import { WebSocketServer } from 'ws';
 import { DISCOVERY_EXPRESSION } from '../canary/calendar-sync.mjs';
 import {
   DEFAULT_ENDPOINT,
+  combineResults,
   main,
   outcomeSummary,
   parseArgs,
   reportOutcome,
-  runLiveWireCheck,
+  runLiveChecks,
 } from './run.mjs';
 
 /**
- * Magical's decoder is what the canary checks, and a test run has no build of it. What these
- * tests exercise is the driver's own side: the endpoint it opens, the summary it prints and the
- * exit code it leaves with, so a decoder of the same shape stands in.
+ * Magical's decoder and Magimail's Atom poller are what the checks run, and a test run has no
+ * builds of them. What these tests exercise is the driver's own side: the endpoint it opens, the
+ * checks it runs, the summary it prints and the exit code it leaves with, so modules of the same
+ * shape stand in.
  */
 const IDX = {
   id: 0,
@@ -40,6 +42,31 @@ const decoder = {
   isUnauthenticatedResponse: (parsed) =>
     Array.isArray(parsed) && Array.isArray(parsed[0]) && parsed[0][0] === 'er',
   parsePrefetchEventRangeResponse: () => ({ events: [{}], calendars: [{}] }),
+};
+
+const ATOM_ID = '1873497444986126337';
+const toGmailUrlId = (messageId) =>
+  /^\d{17,}$/.test(messageId) ? BigInt(messageId).toString(16) : messageId;
+
+const poller = {
+  parseAtomXml: () => ({
+    fullCount: 1,
+    feedModified: '2026-01-05T09:00:00Z',
+    entries: [
+      {
+        id: ATOM_ID,
+        threadId: toGmailUrlId(ATOM_ID),
+        from: 'Secret Sender <sender@example.com>',
+        subject: 'Secret Subject',
+        snippet: 'Secret snippet',
+        link: `https://mail.google.com/mail?account_id=1&message_id=${ATOM_ID}&view=conv`,
+        issued: '2026-01-05T09:00:00Z',
+        modified: '2026-01-05T09:00:01Z',
+      },
+    ],
+  }),
+  toGmailUrlId,
+  messageArrivedAt: (message) => Date.parse(message.issued),
 };
 
 const wire = (payload) => `)]}'\n\n${JSON.stringify(payload)}`;
@@ -68,24 +95,32 @@ function collector() {
   return { lines, log: push, logError: push };
 }
 
+const calendarTarget = {
+  type: 'page',
+  title: 'Stub Calendar burner@example.com',
+  url: 'https://calendar.google.com/calendar/u/0/r',
+  webSocketDebuggerUrl: 'ws://canary-chromium.invalid:9222/devtools/page/stub-calendar',
+};
+
+const mailTarget = {
+  type: 'page',
+  title: 'Inbox burner@example.com - Gmail',
+  url: 'https://mail.google.com/mail/u/0/#inbox',
+  webSocketDebuggerUrl: 'ws://canary-chromium.invalid:9222/devtools/page/stub-mail',
+};
+
 /**
- * A CDP endpoint with a page that answers the canary's two evaluations.
+ * A CDP endpoint with pages that answer the checks' evaluations.
  *
- * The `webSocketDebuggerUrl` reports `canary-chromium.invalid:9222`, a host that cannot resolve,
+ * Each `webSocketDebuggerUrl` reports `canary-chromium.invalid:9222`, a host that cannot resolve,
  * so a run succeeds only if the core opens its socket on the endpoint it listed from. With
- * `withSockets: false` the endpoint lists its targets and refuses the page socket, which is how a
- * dead relay behind a live port answers.
+ * `withSockets: false` the endpoint lists its targets and refuses the page sockets, which is how
+ * a dead relay behind a live port answers.
  */
 const openStubCdp = async ({
-  targets = [
-    {
-      type: 'page',
-      title: 'Stub Calendar burner@example.com',
-      url: 'https://calendar.google.com/calendar/u/0/r',
-      webSocketDebuggerUrl: 'ws://canary-chromium.invalid:9222/devtools/page/stub-1',
-    },
-  ],
+  targets = [calendarTarget, mailTarget],
   fetchAnswer = { ok: true, status: 200, text: wire(feedPayload([liveTuple()])) },
+  atomAnswer = { ok: true, status: 200, text: '<feed><fullcount>1</fullcount></feed>' },
   withSockets = true,
 } = {}) => {
   const evaluations = [];
@@ -107,10 +142,14 @@ const openStubCdp = async ({
     socket.on('message', (raw) => {
       const { id, params } = JSON.parse(raw.toString());
       evaluations.push(params.expression);
-      const value =
-        params.expression === DISCOVERY_EXPRESSION
-          ? { calendarCount: 1, ids: ['primary'], accountIndex: '0' }
-          : fetchAnswer;
+      let value;
+      if (params.expression === DISCOVERY_EXPRESSION) {
+        value = { calendarCount: 1, ids: ['primary'], accountIndex: '0' };
+      } else if (params.expression.includes('/mail/feed/atom')) {
+        value = atomAnswer;
+      } else {
+        value = fetchAnswer;
+      }
       socket.send(JSON.stringify({ id, result: { result: { value } } }));
     });
   });
@@ -194,13 +233,14 @@ describe('the driver command line', () => {
     expect(parseArgs(['--endpoint', 'http://[::1]:9222']).endpoint).toBe('http://[::1]:9222');
   });
 
-  it('prints usage for --help without loading Magical', async () => {
+  it('prints usage for --help without loading the apps', async () => {
     const output = collector();
 
     const code = await main(['--help'], output);
 
     expect(code).toBe(0);
     expect(output.lines.join('\n')).toContain('Usage: node tools/canary-box/run.mjs');
+    expect(output.lines.join('\n')).toContain('Gmail Atom feed check');
   });
 
   it('turns a bad argument into usage and exit code 1', async () => {
@@ -213,21 +253,61 @@ describe('the driver command line', () => {
   });
 });
 
-describe('summarising an outcome', () => {
-  it.each([
-    ['passed', 0],
-    ['auth-expired', 2],
-    ['cdp-unreachable', 2],
-    ['cdp-socket', 2],
-    ['no-calendar-target', 2],
-    ['failed', 1],
-    ['http-error', 1],
-    ['json-parse', 1],
-  ])('keeps the core exit code for %s and says what to do', (reason, exitCode) => {
-    const summary = outcomeSummary({ exitCode, reason, checks: [] });
+describe('combining what the checks returned', () => {
+  const passed = { name: 'calendar-sync', exitCode: 0, reason: 'passed', checks: [] };
+  const failed = { name: 'calendar-sync', exitCode: 1, reason: 'failed', checks: [] };
+  const expired = { name: 'gmail-atom', exitCode: 2, reason: 'auth-expired', checks: [] };
+  const atomPassed = { name: 'gmail-atom', exitCode: 0, reason: 'passed', checks: [] };
 
-    expect(summary.exitCode).toBe(exitCode);
-    expect(summary.lines.join('\n')).toContain(`exit ${exitCode}`);
+  it('passes only when every check passed', () => {
+    expect(combineResults([passed, atomPassed])).toMatchObject({
+      exitCode: 0,
+      reason: 'passed',
+    });
+  });
+
+  it('fails when one check failed and the other passed', () => {
+    expect(combineResults([failed, atomPassed])).toMatchObject({ exitCode: 1, reason: 'failed' });
+  });
+
+  it('reports a check that never ran as an exit 2, with its reason', () => {
+    expect(combineResults([passed, expired])).toMatchObject({
+      exitCode: 2,
+      reason: 'auth-expired',
+    });
+  });
+
+  it('lets a failure outrank a check that never ran', () => {
+    expect(combineResults([failed, expired])).toMatchObject({ exitCode: 1, reason: 'failed' });
+  });
+});
+
+describe('summarising an outcome', () => {
+  const checksOf = (statuses) => statuses.map((status) => ({ name: 'x', status, detail: '' }));
+
+  it('reports how many checks each feed ran and skipped in a pass', () => {
+    const summary = outcomeSummary({
+      exitCode: 0,
+      results: [
+        {
+          name: 'calendar-sync',
+          exitCode: 0,
+          reason: 'passed',
+          checks: checksOf(['pass', 'pass', 'skip', 'skip']),
+        },
+        {
+          name: 'gmail-atom',
+          exitCode: 0,
+          reason: 'passed',
+          checks: checksOf(['pass', 'skip']),
+        },
+      ],
+    });
+
+    expect(summary.exitCode).toBe(0);
+    expect(summary.lines.join('\n')).toContain(
+      '(calendar-sync: 4 checks, 2 skipped; gmail-atom: 2 checks, 1 skipped, exit 0)',
+    );
   });
 
   it('sends a pass to stdout and a failure to stderr', () => {
@@ -235,62 +315,126 @@ describe('summarising an outcome', () => {
     const failed = collector();
 
     reportOutcome(
-      { exitCode: 0, reason: 'passed', checks: [] },
       {
-        log: passed.log,
-        logError: passed.logError,
+        exitCode: 0,
+        results: [{ name: 'calendar-sync', exitCode: 0, reason: 'passed', checks: [] }],
       },
+      { log: passed.log, logError: passed.logError },
     );
     reportOutcome(
-      { exitCode: 2, reason: 'auth-expired', checks: [] },
+      {
+        exitCode: 2,
+        results: [{ name: 'calendar-sync', exitCode: 2, reason: 'auth-expired', checks: [] }],
+      },
       {
         log: () => failed.lines.push('(stdout)'),
         logError: failed.logError,
       },
     );
 
-    expect(passed.lines.join('\n')).toContain('Live wire check passed');
+    expect(passed.lines.join('\n')).toContain('Live wire checks passed');
     expect(failed.lines.join('\n')).toContain('web VNC');
     expect(failed.lines.join('\n')).not.toContain('(stdout)');
   });
 
   it('names the container command when CDP is not answering', () => {
-    const lines = outcomeSummary({ exitCode: 2, reason: 'cdp-unreachable', checks: [] }).lines;
+    const lines = outcomeSummary({
+      exitCode: 2,
+      results: [
+        { name: 'calendar-sync', exitCode: 2, reason: 'cdp-unreachable', checks: [] },
+        { name: 'gmail-atom', exitCode: 2, reason: 'cdp-unreachable', checks: [] },
+      ],
+    }).lines;
 
     expect(lines.join('\n')).toContain('docker compose -f tools/canary-box/compose.yaml up -d');
+    // The shared next step is printed once, however many checks hit it.
+    expect(
+      lines.filter((line) =>
+        line.includes('docker compose -f tools/canary-box/compose.yaml up -d'),
+      ),
+    ).toHaveLength(1);
   });
 
-  it('names the page to open when no calendar target is awake', () => {
-    const lines = outcomeSummary({ exitCode: 2, reason: 'no-calendar-target', checks: [] }).lines;
+  it('names the calendar page when no calendar target is open', () => {
+    const lines = outcomeSummary({
+      exitCode: 2,
+      results: [
+        { name: 'calendar-sync', exitCode: 2, reason: 'no-calendar-target', checks: [] },
+        { name: 'gmail-atom', exitCode: 0, reason: 'passed', checks: [] },
+      ],
+    }).lines;
 
-    expect(lines.join('\n')).toContain('https://calendar.google.com');
+    expect(lines.join('\n')).toContain('no calendar.google.com page is open');
   });
 
-  it('counts the failing checks when the feed no longer matches', () => {
-    const checks = [
-      { name: 'Action Token', status: 'fail', detail: '' },
-      { name: 'Sync Token', status: 'pass', detail: '' },
-      { name: 'Pinned Indices', status: 'fail', detail: '' },
+  it('names the mail page when no mail target is open', () => {
+    const lines = outcomeSummary({
+      exitCode: 2,
+      results: [
+        { name: 'calendar-sync', exitCode: 0, reason: 'passed', checks: [] },
+        { name: 'gmail-atom', exitCode: 2, reason: 'no-mail-target', checks: [] },
+      ],
+    }).lines;
+
+    expect(lines.join('\n')).toContain('no mail.google.com page is open');
+    expect(lines.join('\n')).toContain('Open https://mail.google.com/');
+  });
+
+  it('names the page to sign in at for whichever check expired', () => {
+    const lines = outcomeSummary({
+      exitCode: 2,
+      results: [
+        { name: 'calendar-sync', exitCode: 2, reason: 'auth-expired', checks: [] },
+        { name: 'gmail-atom', exitCode: 2, reason: 'auth-expired', checks: [] },
+      ],
+    }).lines.join('\n');
+
+    expect(lines).toContain('Sign in again at https://calendar.google.com/');
+    expect(lines).toContain('Sign in again at https://mail.google.com/');
+  });
+
+  it('counts the failing checks and names the app source to compare each with', () => {
+    const results = [
+      {
+        name: 'calendar-sync',
+        exitCode: 1,
+        reason: 'failed',
+        checks: checksOf(['fail', 'pass', 'fail']),
+      },
+      {
+        name: 'gmail-atom',
+        exitCode: 1,
+        reason: 'failed',
+        checks: checksOf(['fail']),
+      },
     ];
-    const lines = outcomeSummary({ exitCode: 1, reason: 'failed', checks }).lines;
+    const lines = outcomeSummary({ exitCode: 1, results }).lines.join('\n');
 
-    expect(lines.join('\n')).toContain('2 structural check(s) failed');
+    expect(lines).toContain('calendar-sync failed: 2 structural check(s) failed');
+    expect(lines).toContain('apps/magical/src/calendar-decoder.ts');
+    expect(lines).toContain('gmail-atom failed: 1 structural check(s) failed');
+    expect(lines).toContain('apps/magimail/src/atom-poller.ts');
   });
 
-  it('counts the skipped checks in a pass, so an unseeded calendar reads as one', () => {
-    const checks = [
-      { name: 'Anti-XSSI Guard', status: 'pass', detail: '' },
-      { name: 'JSON Parse', status: 'pass', detail: '' },
-      { name: 'Coverage: Attendees', status: 'skip', detail: '' },
-      { name: 'Coverage: All-Day', status: 'skip', detail: '' },
-    ];
-    const lines = outcomeSummary({ exitCode: 0, reason: 'passed', checks }).lines;
+  it('reports both a check that failed and one that never ran', () => {
+    const lines = outcomeSummary({
+      exitCode: 1,
+      results: [
+        { name: 'calendar-sync', exitCode: 1, reason: 'failed', checks: checksOf(['fail']) },
+        { name: 'gmail-atom', exitCode: 2, reason: 'auth-expired', checks: [] },
+      ],
+    }).lines.join('\n');
 
-    expect(lines.join('\n')).toContain('(4 checks, 2 skipped, exit 0)');
+    expect(lines).toContain('Live wire checks failed (exit 1)');
+    expect(lines).toContain('calendar-sync failed: 1 structural check(s) failed');
+    expect(lines).toContain('gmail-atom did not run: the burner session is signed out');
   });
 
   it('names the container when the page socket is the thing that failed', () => {
-    const lines = outcomeSummary({ exitCode: 2, reason: 'cdp-socket', checks: [] }).lines;
+    const lines = outcomeSummary({
+      exitCode: 2,
+      results: [{ name: 'calendar-sync', exitCode: 2, reason: 'cdp-socket', checks: [] }],
+    }).lines;
 
     expect(lines.join('\n')).toContain('never opened or stopped answering');
     expect(lines.join('\n')).toContain('docker compose -f tools/canary-box/compose.yaml ps');
@@ -298,36 +442,43 @@ describe('summarising an outcome', () => {
 });
 
 describe('running against a stub CDP endpoint', () => {
-  it('rewrites the reported socket host and reports a passing wire check', async () => {
+  it('rewrites the reported socket host and reports both checks passing', async () => {
     stub = await openStubCdp();
     const output = collector();
 
-    const result = await runLiveWireCheck({
+    const result = await runLiveChecks({
       endpoint: stub.endpoint,
       decoder,
+      poller,
       log: output.log,
       logError: output.logError,
     });
 
     expect(result.exitCode).toBe(0);
     expect(result.reason).toBe('passed');
-    expect(stub.connections()).toBe(1);
-    expect(stub.evaluations).toHaveLength(2);
-    expect(output.lines.join('\n')).toContain('Live wire check passed');
+    expect(stub.connections()).toBe(2);
+    expect(stub.evaluations).toHaveLength(3);
+    expect(result.results.map((check) => check.name)).toEqual(['calendar-sync', 'gmail-atom']);
+    expect(output.lines.join('\n')).toContain('Live wire checks passed');
+    expect(output.lines.join('\n')).toContain('calendar-sync:');
+    expect(output.lines.join('\n')).toContain('gmail-atom:');
     expect(output.lines.join('\n')).not.toContain('canary-chromium.invalid');
     expect(output.lines.join('\n')).not.toContain('Secret Title');
+    expect(output.lines.join('\n')).not.toContain('Secret Subject');
     expect(output.lines.join('\n')).not.toContain('guest@example.com');
+    expect(output.lines.join('\n')).not.toContain('sender@example.com');
     expect(output.lines.join('\n')).not.toContain('secret-code');
     expect(output.lines.join('\n')).not.toContain('burner@example.com');
   });
 
-  it('reports a 401 from the signed-in page as an expired session and exits 2', async () => {
+  it('reports a 401 from the calendar page as an expired session and exits 2', async () => {
     stub = await openStubCdp({ fetchAnswer: { ok: false, status: 401, text: '' } });
     const output = collector();
 
-    const result = await runLiveWireCheck({
+    const result = await runLiveChecks({
       endpoint: stub.endpoint,
       decoder,
+      poller,
       log: output.log,
       logError: output.logError,
     });
@@ -335,10 +486,67 @@ describe('running against a stub CDP endpoint', () => {
     expect(result.exitCode).toBe(2);
     expect(result.reason).toBe('auth-expired');
     expect(output.lines.join('\n')).toContain('[AUTH EXPIRED]');
+    expect(output.lines.join('\n')).toContain('calendar-sync did not run');
     expect(output.lines.join('\n')).toContain("container's web VNC");
   });
 
-  it('reports an endpoint with no calendar page as a run that was not judged', async () => {
+  it('reports a 401 from the mail page as an expired session naming the mail page', async () => {
+    stub = await openStubCdp({ atomAnswer: { ok: false, status: 401, text: '' } });
+    const output = collector();
+
+    const result = await runLiveChecks({
+      endpoint: stub.endpoint,
+      decoder,
+      poller,
+      log: output.log,
+      logError: output.logError,
+    });
+
+    expect(result.exitCode).toBe(2);
+    expect(result.reason).toBe('auth-expired');
+    expect(output.lines.join('\n')).toContain('gmail-atom did not run');
+    expect(output.lines.join('\n')).toContain('Sign in again at https://mail.google.com/');
+  });
+
+  it('fails the run when one check drifts even if the other expired', async () => {
+    stub = await openStubCdp({
+      fetchAnswer: { ok: false, status: 500, text: '' },
+      atomAnswer: { ok: false, status: 401, text: '' },
+    });
+    const output = collector();
+
+    const result = await runLiveChecks({
+      endpoint: stub.endpoint,
+      decoder,
+      poller,
+      log: output.log,
+      logError: output.logError,
+    });
+
+    expect(result.exitCode).toBe(1);
+    expect(result.reason).toBe('http-error');
+    expect(output.lines.join('\n')).toContain('Live wire checks failed (exit 1)');
+    expect(output.lines.join('\n')).toContain('gmail-atom did not run');
+  });
+
+  it('reports a mail page that is not open as a run that was not judged', async () => {
+    stub = await openStubCdp({ targets: [calendarTarget] });
+    const output = collector();
+
+    const result = await runLiveChecks({
+      endpoint: stub.endpoint,
+      decoder,
+      poller,
+      log: output.log,
+      logError: output.logError,
+    });
+
+    expect(result.exitCode).toBe(2);
+    expect(result.reason).toBe('no-mail-target');
+    expect(output.lines.join('\n')).toContain('no mail.google.com page is open');
+  });
+
+  it('reports a calendar page that is not open as a run that was not judged', async () => {
     stub = await openStubCdp({
       targets: [
         {
@@ -351,9 +559,10 @@ describe('running against a stub CDP endpoint', () => {
     });
     const output = collector();
 
-    const result = await runLiveWireCheck({
+    const result = await runLiveChecks({
       endpoint: stub.endpoint,
       decoder,
+      poller,
       log: output.log,
       logError: output.logError,
     });
@@ -361,6 +570,7 @@ describe('running against a stub CDP endpoint', () => {
     expect(result.exitCode).toBe(2);
     expect(result.reason).toBe('no-calendar-target');
     expect(output.lines.join('\n')).toContain('no calendar.google.com page is open');
+    expect(output.lines.join('\n')).toContain('no mail.google.com page is open');
   });
 
   it('reports an unreachable endpoint as a run that was not judged', async () => {
@@ -369,9 +579,10 @@ describe('running against a stub CDP endpoint', () => {
     await closed.close();
     const output = collector();
 
-    const result = await runLiveWireCheck({
+    const result = await runLiveChecks({
       endpoint,
       decoder,
+      poller,
       log: output.log,
       logError: output.logError,
     });
@@ -385,9 +596,10 @@ describe('running against a stub CDP endpoint', () => {
     stub = await openStubCdp({ withSockets: false });
     const output = collector();
 
-    const result = await runLiveWireCheck({
+    const result = await runLiveChecks({
       endpoint: stub.endpoint,
       decoder,
+      poller,
       log: output.log,
       logError: output.logError,
     });

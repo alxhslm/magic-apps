@@ -3,12 +3,13 @@
  * run.mjs
  *
  * The live canary's entry point on a headless Linux box. It connects to the Chromium started by
- * `tools/canary-box/compose.yaml` over CDP and runs the calendar wire check against that
- * browser's signed-in burner account. The checks and the verdict belong to
- * `tools/canary/calendar-sync.mjs`; this driver supplies the endpoint and turns the check.s reason into
- * the next step to take on the box.
+ * `tools/canary-box/compose.yaml` over CDP and runs two checks against that browser's signed-in
+ * burner account: the calendar wire check in `tools/canary/calendar-sync.mjs` and the Gmail Atom
+ * feed check in `tools/canary/gmail-atom.mjs`. The checks and the verdicts belong to those
+ * modules; this driver supplies the endpoint, runs both, and turns what they returned into the
+ * next step to take on the box.
  *
- * The feed stays in memory and nothing is signed in here. A signed-out or expired session is
+ * The feeds stay in memory and nothing is signed in here. A signed-out or expired session is
  * reported for a person to fix over the container's web VNC. "Start and stop", "First-time burner
  * sign-in" and "Re-authenticating" in `docs/developer-guidelines/canary-box.md` are the procedure.
  */
@@ -22,6 +23,7 @@ import {
   parsePositiveInt,
   runWireCanary,
 } from '../canary/calendar-sync.mjs';
+import { createAtomTransport, loadAtomPoller, runAtomCanary } from '../canary/gmail-atom.mjs';
 
 /** The loopback port `tools/canary-box/compose.yaml` publishes CDP on. */
 export const DEFAULT_ENDPOINT = 'http://127.0.0.1:9222';
@@ -29,9 +31,22 @@ export const DEFAULT_ENDPOINT = 'http://127.0.0.1:9222';
 /** Hosts that answer on the machine the driver runs on. */
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
+/** What each check needs on the box, since a check cannot know where its account signs in. */
+const CHECK_WORDING = {
+  'calendar-sync': {
+    pageHost: 'calendar.google.com',
+    source: 'apps/magical/src/calendar-decoder.ts',
+  },
+  'gmail-atom': {
+    pageHost: 'mail.google.com',
+    source: 'apps/magimail/src/atom-poller.ts',
+  },
+};
+
 export const USAGE = `Usage: node tools/canary-box/run.mjs [options]
 
-Runs the calendar wire check against the canary container's Chromium over CDP.
+Runs the calendar wire check and the Gmail Atom feed check against the canary container's
+Chromium over CDP.
 
 Options:
   --endpoint <url>            CDP endpoint the container publishes (default: ${DEFAULT_ENDPOINT})
@@ -84,87 +99,101 @@ export function parseArgs(argv) {
 }
 
 /**
- * What the driver leaves a reader with once the core has returned.
+ * Combines what each check returned into one outcome.
  *
- * `exitCode` is the core's, unchanged: 0 passed, 1 the wire check failed, 2 the run never reached
- * a signed-in session. The lines say which box step comes next, because the core cannot know
- * where its account is signed in. A pass names how many checks were skipped, since a burner
- * calendar with nothing seeded in it passes on the envelope alone.
+ * `results` is one `{ name, exitCode, checks, reason }` per check. A check that failed is the
+ * verdict worth acting on, so it outranks one that never ran: the exit code is 1 when any check
+ * failed, 2 when none failed but one never reached a signed-in page, and 0 when every check
+ * passed. `reason` names the state of the check that decided the exit code.
  */
-export function outcomeSummary({ exitCode, reason, checks = [] }) {
+export function combineResults(results) {
+  const codes = results.map((result) => result.exitCode);
+  const exitCode = codes.includes(1) ? 1 : codes.includes(2) ? 2 : 0;
+  const decider = results.find((result) => result.exitCode === exitCode);
+
+  return {
+    exitCode,
+    reason: exitCode === 0 ? 'passed' : decider.reason,
+    results,
+  };
+}
+
+/**
+ * The lines for one check that did not pass: what it found, and the step on the box that answers
+ * it. Only the driver knows which page a check needed or which app source owns it.
+ */
+function checkLines({ name, reason, checks = [] }) {
+  const wording = CHECK_WORDING[name] ?? { pageHost: name, source: name };
   const failed = checks.filter((check) => check.status === 'fail').length;
-  const skipped = checks.filter((check) => check.status === 'skip').length;
 
   switch (reason) {
-    case 'passed':
-      return {
-        exitCode,
-        stream: 'log',
-        lines: [
-          `✓ Live wire check passed (${checks.length} checks, ${skipped} skipped, exit ${exitCode}).`,
-        ],
-      };
     case 'auth-expired':
-      return {
-        exitCode,
-        stream: 'error',
-        lines: [
-          `✗ Live wire check did not run (exit ${exitCode}): the burner session is signed out or expired.`,
-          "  Sign in again at https://calendar.google.com over the container's web VNC, then re-run.",
-        ],
-      };
+      return [
+        `✗ ${name} did not run: the burner session is signed out or expired.`,
+        `  Sign in again at https://${wording.pageHost}/ over the container's web VNC, then re-run.`,
+      ];
     case 'cdp-unreachable':
-      return {
-        exitCode,
-        stream: 'error',
-        lines: [
-          `✗ Live wire check did not run (exit ${exitCode}): the CDP endpoint is not answering.`,
-          '  Start the container: docker compose -f tools/canary-box/compose.yaml up -d',
-        ],
-      };
+      return [
+        `✗ ${name} did not run: the CDP endpoint is not answering.`,
+        '  Start the container: docker compose -f tools/canary-box/compose.yaml up -d',
+      ];
     case 'no-calendar-target':
-      return {
-        exitCode,
-        stream: 'error',
-        lines: [
-          `✗ Live wire check did not run (exit ${exitCode}): no calendar.google.com page is open in the container's browser.`,
-          '  Open https://calendar.google.com in it over the web VNC and sign in, then re-run.',
-        ],
-      };
+    case 'no-mail-target':
+      return [
+        `✗ ${name} did not run: no ${wording.pageHost} page is open in the container's browser.`,
+        `  Open https://${wording.pageHost}/ in it over the web VNC and sign in, then re-run.`,
+      ];
     case 'cdp-socket':
-      return {
-        exitCode,
-        stream: 'error',
-        lines: [
-          `✗ Live wire check did not run (exit ${exitCode}): the CDP page socket never opened or stopped answering.`,
-          '  Check the container and its relay: docker compose -f tools/canary-box/compose.yaml ps',
-        ],
-      };
+      return [
+        `✗ ${name} did not run: the CDP page socket never opened or stopped answering.`,
+        '  Check the container and its relay: docker compose -f tools/canary-box/compose.yaml ps',
+      ];
     case 'failed':
-      return {
-        exitCode,
-        stream: 'error',
-        lines: [
-          `✗ Live wire check failed (exit ${exitCode}): ${failed} structural check(s) failed.`,
-          '  The failing check names what moved; compare it with apps/magical/src/calendar-decoder.ts.',
-        ],
-      };
+      return [
+        `✗ ${name} failed: ${failed} structural check(s) failed.`,
+        `  The failing check names what moved; compare it with ${wording.source}.`,
+      ];
     case 'http-error':
     case 'json-parse':
-      return {
-        exitCode,
-        stream: 'error',
-        lines: [
-          `✗ Live wire check failed (exit ${exitCode}): the feed answer could not be read (${reason}).`,
-        ],
-      };
+      return [`✗ ${name} failed: the feed answer could not be read (${reason}).`];
     default:
-      return {
-        exitCode,
-        stream: 'error',
-        lines: [`✗ Live wire check ended with reason "${reason}" (exit ${exitCode}).`],
-      };
+      return [`✗ ${name} ended with reason "${reason}".`];
   }
+}
+
+/**
+ * What the driver leaves a reader with once the checks have returned.
+ *
+ * `exitCode` is the combined code, unchanged: 0 passed, 1 a check failed, 2 a check never
+ * reached a signed-in page. The passed line names how many checks each feed ran and skipped,
+ * since an unseeded burner calendar or an empty inbox passes on the shape it did reach. Each
+ * check that did not pass gets its own lines, so one failing feed and one signed-out feed are
+ * both named.
+ */
+export function outcomeSummary({ exitCode, results = [] }) {
+  const counts = results
+    .map(({ name, exitCode: code, checks = [] }) => {
+      const skipped = checks.filter((check) => check.status === 'skip').length;
+      return `${name}: ${checks.length} checks, ${skipped} skipped${code === 0 ? '' : `, exit ${code}`}`;
+    })
+    .join('; ');
+
+  const headline =
+    exitCode === 0
+      ? `✓ Live wire checks passed (${counts}, exit ${exitCode}).`
+      : exitCode === 1
+        ? `✗ Live wire checks failed (exit ${exitCode}).`
+        : `✗ Live wire checks did not run (exit ${exitCode}).`;
+
+  const lines = [
+    headline,
+    ...results.filter((result) => result.exitCode !== 0).flatMap(checkLines),
+  ];
+  return {
+    exitCode,
+    stream: exitCode === 0 ? 'log' : 'error',
+    lines: [...new Set(lines)],
+  };
 }
 
 /** Prints the outcome and returns the exit code to leave with. */
@@ -176,26 +205,43 @@ export function reportOutcome(result, { log = () => {}, logError = () => {} } = 
 }
 
 /**
- * Runs the wire check against a CDP endpoint and reports the outcome.
+ * Runs both checks against a CDP endpoint and reports the combined outcome.
  *
- * Exported separately from `main` so tests can hand it a decoder and a stub endpoint without a
- * built Magical.
+ * Exported separately from `main` so tests can hand it a decoder, a poller and a stub endpoint
+ * without built apps.
  */
-export async function runLiveWireCheck({
+export async function runLiveChecks({
   endpoint,
   targetMatch = '',
   rangeDays = DEFAULT_RANGE_DAYS,
   decoder,
+  poller,
   log = () => {},
   logError = () => {},
 }) {
-  const transport = createCdpTransport({ endpoint, targetMatch });
-  const result = await runWireCanary({ transport, decoder, rangeDays, log, logError });
+  const calendarSync = await runWireCanary({
+    transport: createCdpTransport({ endpoint, targetMatch }),
+    decoder,
+    rangeDays,
+    log,
+    logError,
+  });
+  const gmailAtom = await runAtomCanary({
+    transport: createAtomTransport({ endpoint, targetMatch }),
+    poller,
+    log,
+    logError,
+  });
+
+  const result = combineResults([
+    { name: 'calendar-sync', ...calendarSync },
+    { name: 'gmail-atom', ...gmailAtom },
+  ]);
   reportOutcome(result, { log, logError });
   return result;
 }
 
-/** The CLI: parse, load the decoder, run the check, exit with the core's code. */
+/** The CLI: parse, load the app modules, run the checks, exit with the combined code. */
 export async function main(
   argv = process.argv.slice(2),
   { log = (...args) => console.log(...args), logError = (...args) => console.error(...args) } = {},
@@ -215,18 +261,20 @@ export async function main(
   }
 
   let decoder;
+  let poller;
   try {
     decoder = loadCalendarDecoder();
+    poller = loadAtomPoller();
   } catch (err) {
     logError(err.message);
     return 1;
   }
 
   try {
-    const result = await runLiveWireCheck({ ...options, decoder, log, logError });
+    const result = await runLiveChecks({ ...options, decoder, poller, log, logError });
     return result.exitCode;
   } catch (err) {
-    logError(`\n✗ Live wire check could not run: ${err.message}`);
+    logError(`\n✗ Live wire checks could not run: ${err.message}`);
     return 1;
   }
 }
