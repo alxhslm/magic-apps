@@ -5,10 +5,14 @@ import {
   DISCOVERY_EXPRESSION,
   buildCanaryBody,
   buildFetchExpression,
+  buildPageFetchExpression,
   createCdpTransport,
+  createPageSession,
+  pageResponse,
   parseArgs,
   parsePort,
   parsePositiveInt,
+  rangeOfDays,
   rewriteWebSocketUrl,
   runWireCanary,
 } from './calendar-sync.mjs';
@@ -199,6 +203,179 @@ const calendarTarget = {
   url: 'https://calendar.google.com/calendar/u/3/r',
   webSocketDebuggerUrl: 'ws://127.0.0.1:9223/devtools/page/1',
 };
+
+describe('the window the feed is asked for', () => {
+  it('runs from today’s UTC midnight for the range length', () => {
+    const range = rangeOfDays(7, new Date('2026-01-05T23:30:00Z'));
+
+    expect(range.start.toISOString()).toBe('2026-01-05T00:00:00.000Z');
+    expect(range.end.toISOString()).toBe('2026-01-12T00:00:00.000Z');
+  });
+});
+
+/** A page socket that answers one CDP call of each kind the checks make. */
+class SessionSocket {
+  constructor(url) {
+    SessionSocket.opened.push(url);
+    this.listeners = new Map();
+    this.calls = [];
+    this.closed = false;
+    SessionSocket.last = this;
+    Promise.resolve().then(() => this.onopen?.());
+  }
+
+  addEventListener(type, fn) {
+    this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn]);
+  }
+
+  removeEventListener(type, fn) {
+    this.listeners.set(
+      type,
+      (this.listeners.get(type) ?? []).filter((listener) => listener !== fn),
+    );
+  }
+
+  emit(type, event) {
+    for (const fn of this.listeners.get(type) ?? []) fn(event);
+  }
+
+  send(data) {
+    const { id, method, params } = JSON.parse(data);
+    this.calls.push({ method, params });
+    const result =
+      method === 'Storage.getCookies'
+        ? { cookies: [{ name: 'SID', value: 'not-this-one' }] }
+        : { result: { value: { ok: true, status: 200, text: 'ANSWER', headers: {} } } };
+    Promise.resolve().then(() => this.emit('message', { data: JSON.stringify({ id, result }) }));
+  }
+
+  close() {
+    this.closed = true;
+  }
+}
+SessionSocket.opened = [];
+
+describe('a page session', () => {
+  it('attaches once and keeps the socket for every call the check makes', async () => {
+    SessionSocket.opened = [];
+    vi.stubGlobal('fetch', async () => ({ json: async () => [calendarTarget] }));
+    vi.stubGlobal('WebSocket', SessionSocket);
+    const output = collector();
+
+    const session = createPageSession({
+      pageHost: 'calendar.google.com',
+      noTargetReason: 'no-calendar-target',
+    });
+    const first = await session.fetch({ url: '/one', log: output.log, logError: output.logError });
+    const second = await session.fetch({ url: '/two', log: output.log, logError: output.logError });
+    const cookies = await session.send('Storage.getCookies', {});
+    session.close();
+
+    expect(SessionSocket.opened).toHaveLength(1);
+    expect(first).toEqual({ ok: true, status: 200, text: 'ANSWER', headers: {} });
+    expect(second.ok).toBe(true);
+    expect(cookies.result.cookies).toHaveLength(1);
+    expect(SessionSocket.last.calls.map((call) => call.method)).toEqual([
+      'Runtime.evaluate',
+      'Runtime.evaluate',
+      'Storage.getCookies',
+    ]);
+    expect(output.lines.filter((line) => line.startsWith('✓ Attached'))).toHaveLength(1);
+    expect(SessionSocket.last.closed).toBe(true);
+  });
+
+  it('reports a page that is not open as the reason the driver gives it', async () => {
+    vi.stubGlobal('fetch', async () => ({ json: async () => [] }));
+    vi.stubGlobal('WebSocket', SessionSocket);
+    const output = collector();
+
+    const session = createPageSession({
+      pageHost: 'calendar.google.com',
+      noTargetReason: 'no-calendar-target',
+    });
+    const result = await session.fetch({ url: '/one', log: output.log, logError: output.logError });
+
+    expect(result).toEqual({ ok: false, status: 0, transportError: 'no-calendar-target' });
+  });
+});
+
+describe('a request made inside the page', () => {
+  it('carries the page’s cookies and answers with the status, the body and two headers', async () => {
+    const sent = {};
+    const window = {
+      fetch: async (url, init) => {
+        sent.url = url;
+        sent.init = init;
+        return {
+          ok: true,
+          status: 200,
+          text: async () => 'BODY',
+          headers: { get: (name) => (name === 'content-type' ? 'application/json' : null) },
+        };
+      },
+    };
+
+    const answer = await vm.runInNewContext(
+      buildPageFetchExpression({
+        url: 'https://example.test/rpc',
+        method: 'POST',
+        headers: { 'X-Is-Xhr-Request': '1' },
+        body: 'f.req=%5B%5D',
+      }),
+      { window },
+    );
+
+    expect(sent.url).toBe('https://example.test/rpc');
+    expect(sent.init.method).toBe('POST');
+    expect(sent.init.credentials).toBe('include');
+    expect(sent.init.cache).toBe('no-store');
+    expect(sent.init.headers).toEqual({ 'X-Is-Xhr-Request': '1' });
+    expect(sent.init.body).toBe('f.req=%5B%5D');
+    expect(answer).toEqual({
+      ok: true,
+      status: 200,
+      text: 'BODY',
+      headers: { 'content-type': 'application/json', 'retry-after': null },
+    });
+  });
+
+  it('reports a page fetch that throws as an answer that never got a status', async () => {
+    const window = {
+      fetch: async () => {
+        throw new Error('CORS blocked');
+      },
+    };
+
+    const answer = await vm.runInNewContext(buildPageFetchExpression({ url: '/rpc' }), {
+      window,
+    });
+
+    expect(answer).toEqual({ ok: false, status: 0, error: 'Error: CORS blocked' });
+  });
+});
+
+describe('a response built from what the page answered', () => {
+  it('carries the status, the body and the two headers the app reads', async () => {
+    const response = pageResponse({
+      status: 429,
+      text: 'BODY',
+      headers: { 'content-type': 'text/html', 'retry-after': '120' },
+    });
+
+    expect(response.status).toBe(429);
+    expect(response.ok).toBe(false);
+    expect(response.headers.get('content-type')).toBe('text/html');
+    expect(response.headers.get('retry-after')).toBe('120');
+    expect(await response.text()).toBe('BODY');
+  });
+
+  it('leaves out the headers the page did not send', () => {
+    const response = pageResponse({ status: 200, text: '', headers: {} });
+
+    expect(response.headers.get('content-type')).toBeNull();
+    expect(response.headers.get('retry-after')).toBeNull();
+  });
+});
 
 describe('reading a driver command line', () => {
   const flags = {

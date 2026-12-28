@@ -26,6 +26,24 @@ export const DEFAULT_RANGE_DAYS = 14;
 
 const noop = () => {};
 
+/**
+ * The window the feed is asked for, as the wire spells it: whole days from today's UTC midnight.
+ *
+ * The bounds travel as epoch days, so a window built in any other zone would ask Google a
+ * different question than the one the app asks, and a check reading its answer would be measuring
+ * a range nobody requested.
+ */
+export function rangeOfDays(rangeDays = DEFAULT_RANGE_DAYS, now = new Date()) {
+  const MS_PER_DAY = 86400000;
+  const startDay = Math.floor(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) / MS_PER_DAY,
+  );
+  return {
+    start: new Date(startDay * MS_PER_DAY),
+    end: new Date((startDay + rangeDays) * MS_PER_DAY),
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Request
 // ---------------------------------------------------------------------------
@@ -535,6 +553,173 @@ export function createCdpTransport({
       ws.close();
     }
   };
+}
+
+/**
+ * Builds the in-page expression that performs one request inside the signed-in page.
+ *
+ * A page's own `fetch` carries that page's cookies and meets the endpoint's same-origin and CORS
+ * expectations, so a request the app makes through its partition can be made here in the same
+ * shape. Only what a check reads of the answer leaves the page: the status, the body, and the two
+ * response headers that decide what the app does next. The body stays in memory.
+ */
+export function buildPageFetchExpression({ url, method = 'GET', headers = {}, body }) {
+  const init = { method, headers, cache: 'no-store', credentials: 'include' };
+  if (body !== undefined) init.body = body;
+
+  return `(async () => {
+  try {
+    const res = await window.fetch(${JSON.stringify(url)}, ${JSON.stringify(init)});
+    const text = await res.text();
+    return {
+      ok: res.ok,
+      status: res.status,
+      text,
+      headers: {
+        'content-type': res.headers.get('content-type') ?? null,
+        'retry-after': res.headers.get('retry-after') ?? null
+      }
+    };
+  } catch (err) {
+    return { ok: false, status: 0, error: String(err) };
+  }
+})()`;
+}
+
+/**
+ * A connection to one signed-in page, for a check that makes several calls on it.
+ *
+ * The checks that drive an app module rather than a single request need the page for more than
+ * one thing: discovery, then the module's own requests, then perhaps a cookie. Attaching on the
+ * first call and keeping the socket for the session means one attach and one relay connection per
+ * check. `send` answers a CDP result or the `transportError` the driver reports; `fetch` runs one
+ * request inside the page and answers what it returned, which is not a verdict on any feed. The
+ * caller closes the session when it is done.
+ */
+export function createPageSession({
+  port = DEFAULT_CDP_PORT,
+  endpoint = '',
+  pageHost,
+  noTargetReason,
+  targetMatch = '',
+  unreachableHelp = [],
+}) {
+  const base = endpoint || `http://127.0.0.1:${port}`;
+  const where = endpoint ? new URL(base).host : `port ${port}`;
+  let page = null;
+
+  async function connect({ log, logError }) {
+    if (page) return page;
+    const connected = await connectToPage({
+      endpoint: base,
+      where,
+      pageHost,
+      noTargetReason,
+      targetMatch,
+      unreachableHelp,
+      log,
+      logError,
+    });
+    if (!connected.transportError) page = connected;
+    return connected;
+  }
+
+  async function send(method, params = {}, { log = noop, logError = noop } = {}) {
+    const connected = await connect({ log, logError });
+    if (connected.transportError) return { transportError: connected.transportError };
+
+    try {
+      const reply = await sendCdp(connected.ws, method, params);
+      return { result: reply?.result ?? {} };
+    } catch (err) {
+      logError(`✗ The CDP call on ${connected.host} did not complete: ${err.message}`);
+      return { transportError: 'cdp-socket' };
+    }
+  }
+
+  async function fetchInPage({ url, method = 'GET', headers = {}, body, log, logError }) {
+    const called = await send(
+      'Runtime.evaluate',
+      {
+        expression: buildPageFetchExpression({ url, method, headers, body }),
+        returnByValue: true,
+        awaitPromise: true,
+      },
+      { log, logError },
+    );
+    if (called.transportError) {
+      return { ok: false, status: 0, transportError: called.transportError };
+    }
+    if (called.result.exceptionDetails) {
+      const exc = called.result.exceptionDetails;
+      logError(`✗ In-page fetch exception: ${exc.exception?.description || exc.text}`);
+    }
+
+    const answer = called.result.result?.value;
+    if (!answer) {
+      logError('✗ The page answered the fetch evaluation with nothing');
+      return { ok: false, status: 0, transportError: 'cdp-socket' };
+    }
+    return answer;
+  }
+
+  return {
+    send,
+    fetch: fetchInPage,
+    close() {
+      if (page) page.ws.close();
+      page = null;
+    },
+  };
+}
+
+/**
+ * A session on the signed-in calendar page.
+ *
+ * The checks that drive a module of Magical's own rather than a single request need the same page
+ * for discovery and then for the module's requests, so they share one of these.
+ */
+export function createCalendarPageSession({
+  port,
+  endpoint,
+  targetMatch = '',
+  unreachableHelp = [],
+} = {}) {
+  return createPageSession({
+    port,
+    endpoint,
+    targetMatch,
+    unreachableHelp,
+    pageHost: 'calendar.google.com',
+    noTargetReason: 'no-calendar-target',
+  });
+}
+
+/**
+ * A `Response` carrying what the signed-in page answered.
+ *
+ * The app modules read the status, the body and the response headers off the response their fetch
+ * is handed, so a response built from those is indistinguishable from the partition's own `fetch`.
+ * A status of 0 is not a response at all: the request never got one, so a caller passes those on as
+ * a thrown fetch rather than as an answer.
+ */
+export function pageResponse(answer) {
+  const headers = new globalThis.Headers();
+  const contentType = answer.headers?.['content-type'];
+  const retryAfter = answer.headers?.['retry-after'];
+  if (contentType) headers.set('content-type', contentType);
+  if (retryAfter) headers.set('retry-after', retryAfter);
+
+  const response = new globalThis.Response(answer.text ?? '', {
+    status: answer.status,
+    headers,
+  });
+  // A response built from a string claims `text/plain` when it is given no content type, which
+  // would tell the app a payload arrived as HTML or plain text when Google stated no type at all.
+  if (!contentType && response.headers.get('content-type') === 'text/plain;charset=UTF-8') {
+    response.headers.delete('content-type');
+  }
+  return response;
 }
 
 /**
