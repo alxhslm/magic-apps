@@ -91,7 +91,10 @@ on today is in both and appears once.
 
 The shared card rule and the typography, colour and surface tokens are in
 [`../shared/widgets.md`](../shared/widgets.md). Magical draws a day as a set of cards rather than a
-feed, and the accent bar is the calendar's colour.
+feed, and the accent bar is the calendar's colour. The card's fill and border draw the RSVP state as
+[`../shared/design.md`](../shared/design.md#account-colour-language-across-surfaces) defines;
+`buildWidgetCache` writes `myResponseStatus` into `WidgetCacheEvent`, and `CachedEvent` reads it for
+the card.
 
 A conference link shows as `video.fill` and the service's name, never the service's own mark, because
 a brand logo in full colour outranks the title. Tasks show a `circle` glyph when open, and

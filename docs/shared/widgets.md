@@ -102,7 +102,8 @@ in Notification Center without reading as two products:
 
 **A feed takes a divided group and a discrete object takes a card.** Magimail draws a thread list as
 one inset group divided by hairlines and draws an account as its own tile; Magical draws a day as a
-set of cards with gaps between them rather than a feed. The accent bar is the only coloured thing on a
-card; tinting the border and a fill as well turns a column of cards into a column of colour washes.
+set of cards with gaps between them rather than a feed. Magical's event cards replace the fill and
+hairline with the RSVP status surface and keep the accent bar on the leading edge; the colour rule is
+in [`design.md`](design.md#account-colour-language-across-surfaces).
 Both apps use `.font(.system(size:weight:))` throughout, with no bundled webfonts, and system SF
 Symbols rather than branded icons.
