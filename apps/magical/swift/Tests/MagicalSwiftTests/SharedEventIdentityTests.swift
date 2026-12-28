@@ -4,10 +4,9 @@ import Testing
 
 /// Cross-account identity for one Google event held by two signed-in accounts.
 ///
-/// Google gives the same event id to every account holding the meeting, so the raw id is not
-/// unique in a list drawn from every account. The sidebar grid, the agenda clusters and the
-/// widgets key their rows on the account joined to the id, while actions and deep links keep
-/// sending the raw event id.
+/// Google gives the same event id to every account holding the meeting, so `eventId` is not
+/// unique in a list drawn from every account. Both `TrayEvent.id` and `CachedEvent.id` join the
+/// account to it, while actions and deep links keep sending `eventId`.
 @Suite("Shared event identity Tests")
 struct SharedEventIdentityTests {
     private func makeEvent(
@@ -37,7 +36,7 @@ struct SharedEventIdentityTests {
         joinUrl: String? = nil
     ) -> CachedEvent {
         CachedEvent(
-            id: id,
+            eventId: id,
             accountId: accountId,
             calendarIds: ["cal_1"],
             title: "Shared meeting",
@@ -69,11 +68,11 @@ struct SharedEventIdentityTests {
         let work = makeEvent(id: "shared", accountId: "acc_work", start: start, end: end)
         let personal = makeEvent(id: "shared", accountId: "acc_personal", start: start, end: end)
 
-        #expect(work.id == "shared")
-        #expect(personal.id == "shared")
-        #expect(work.identity == "acc_work\u{1F}shared")
-        #expect(personal.identity == "acc_personal\u{1F}shared")
-        #expect(work.identity != personal.identity)
+        #expect(work.eventId == "shared")
+        #expect(personal.eventId == "shared")
+        #expect(work.id == "acc_work\u{1F}shared")
+        #expect(personal.id == "acc_personal\u{1F}shared")
+        #expect(work.id != personal.id)
     }
 
     @Test func dayTimeGridLayoutKeepsBothAccountsCopiesOfASharedEvent() throws {
@@ -93,7 +92,7 @@ struct SharedEventIdentityTests {
         )
 
         #expect(layouts.count == 2)
-        #expect(Set(layouts.map(\.id)) == Set([work.identity, personal.identity]))
+        #expect(Set(layouts.map(\.id)) == Set([work.id, personal.id]))
         #expect(layouts.allSatisfy { $0.totalColumns == 2 })
         #expect(Set(layouts.map(\.columnIndex)) == [0, 1])
     }
@@ -104,10 +103,10 @@ struct SharedEventIdentityTests {
         let work = cachedEvent(id: "shared", accountId: "acc_work", start: start, end: end)
         let personal = cachedEvent(id: "shared", accountId: "acc_personal", start: start, end: end)
 
-        #expect(work.id == "shared")
-        #expect(work.identity == "acc_work\u{1F}shared")
-        #expect(personal.identity == "acc_personal\u{1F}shared")
-        #expect(work.identity != personal.identity)
+        #expect(work.eventId == "shared")
+        #expect(work.id == "acc_work\u{1F}shared")
+        #expect(personal.id == "acc_personal\u{1F}shared")
+        #expect(work.id != personal.id)
     }
 
     @Test func laterTodayKeepsTheOtherAccountsCopyOfTheHeroEvent() throws {
@@ -120,8 +119,8 @@ struct SharedEventIdentityTests {
 
         let later = cache.upcoming(from: now, excluding: work)
 
-        #expect(later.map(\.identity) == [personal.identity])
-        #expect(later.map(\.id) == ["shared"])
+        #expect(later.map(\.id) == [personal.id])
+        #expect(later.map(\.eventId) == ["shared"])
     }
 
     @Test func monthPanelKeepsTheOtherAccountsTimedCopyOfASharedAllDayEvent() throws {
@@ -145,7 +144,7 @@ struct SharedEventIdentityTests {
 
         let panel = cache.todayEvents(from: now)
 
-        #expect(panel.map(\.identity) == [holiday.identity, meeting.identity])
+        #expect(panel.map(\.id) == [holiday.id, meeting.id])
     }
 
     @Test func monthPanelKeepsBothAccountsCopiesOfASharedAllDayEvent() throws {
@@ -170,7 +169,25 @@ struct SharedEventIdentityTests {
 
         let panel = cache.todayEvents(from: now)
 
-        #expect(panel.map(\.identity) == [work.identity, personal.identity])
+        #expect(panel.map(\.id) == [work.id, personal.id])
+    }
+
+    @Test func cachedEventKeepsGoogleIdAsTheSnapshotIdKey() throws {
+        let start = Date(timeIntervalSince1970: 1_789_027_200)
+        let personal = cachedEvent(
+            id: "shared",
+            accountId: "acc_personal",
+            start: start,
+            end: start.addingTimeInterval(3600)
+        )
+
+        let data = try JSONEncoder().encode(personal)
+        let object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(object["id"] as? String == "shared")
+
+        let decoded = try JSONDecoder().decode(CachedEvent.self, from: data)
+        #expect(decoded.eventId == "shared")
+        #expect(decoded.id == "acc_personal\u{1F}shared")
     }
 
     @Test func widgetJoinLinkKeepsTheRawEventId() throws {

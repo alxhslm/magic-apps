@@ -7,8 +7,8 @@ import SwiftUI
 /// overlap, they are displayed side by side using compact tiles; when starting at different
 /// times, the later event is vertically offset downwards proportional to its start time difference.
 public struct TimedEventCluster: Identifiable, Equatable {
-    /// The first event's `TrayEvent.identity`, so two accounts' copies of a meeting never share
-    /// a row id in a `ForEach`.
+    /// The first event's `TrayEvent.id`, so two accounts' copies of a meeting never share a row
+    /// id in a `ForEach`.
     public let id: String
     public let events: [TrayEvent]
 
@@ -66,7 +66,7 @@ public struct TimedEventCluster: Identifiable, Equatable {
                 maxEnd = max(maxEnd, sorted[j].endTime)
                 j += 1
             }
-            result.append(TimedEventCluster(id: current[0].identity, events: current))
+            result.append(TimedEventCluster(id: current[0].id, events: current))
             i = j
         }
         return result
@@ -136,7 +136,7 @@ public struct ClusterEventRowView: View {
             }
         } else {
             VStack(spacing: 6) {
-                ForEach(cluster.events, id: \.identity) { event in
+                ForEach(cluster.events) { event in
                     EventCardView(
                         event: event,
                         onSelect: { onSelectEvent(event) },

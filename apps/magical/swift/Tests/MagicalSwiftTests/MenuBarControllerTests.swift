@@ -248,12 +248,12 @@ struct MenuBarControllerTests {
 
         // At 10:15 (during Meeting A)
         controller.checkMeetingTransitions(now: now.addingTimeInterval(15 * 60))
-        #expect(model.activeEvent(now: now.addingTimeInterval(15 * 60))?.id == "meeting_a")
-        #expect(model.upcomingEvent(within: nil, now: now.addingTimeInterval(15 * 60))?.event.id == "meeting_b")
+        #expect(model.activeEvent(now: now.addingTimeInterval(15 * 60))?.eventId == "meeting_a")
+        #expect(model.upcomingEvent(within: nil, now: now.addingTimeInterval(15 * 60))?.event.eventId == "meeting_b")
 
         // At 10:30 (transition boundary)
         controller.checkMeetingTransitions(now: now.addingTimeInterval(30 * 60))
-        #expect(model.activeEvent(now: now.addingTimeInterval(30 * 60))?.id == "meeting_b")
+        #expect(model.activeEvent(now: now.addingTimeInterval(30 * 60))?.eventId == "meeting_b")
         #expect(model.upcomingEvent(within: nil, now: now.addingTimeInterval(30 * 60)) == nil)
     }
 }

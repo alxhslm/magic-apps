@@ -93,7 +93,7 @@ func widgetJoinLink(for event: CachedEvent) -> URL? {
     components.host = "join"
     components.queryItems = [
         URLQueryItem(name: "account", value: event.accountId),
-        URLQueryItem(name: "event", value: event.id),
+        URLQueryItem(name: "event", value: event.eventId),
     ]
     return components.url
 }
@@ -463,7 +463,7 @@ public struct UpNextSmallView: View {
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                 } else {
-                    ForEach(allDay.prefix(2), id: \.identity) { event in
+                    ForEach(allDay.prefix(2)) { event in
                         EventCard(event: event, titleSize: 11.5)
                     }
                 }
@@ -514,7 +514,7 @@ struct UpNextMediumView: View {
                                 .font(.system(size: 10.5))
                                 .foregroundStyle(.secondary)
                         } else {
-                            ForEach(Array(later), id: \.identity) { next in
+                            ForEach(Array(later)) { next in
                                 EventCard(event: next, titleSize: 11.5)
                             }
                         }
@@ -541,7 +541,7 @@ struct UpNextMediumView: View {
                                 .font(.system(size: 10.5))
                                 .foregroundStyle(.secondary)
                         } else {
-                            ForEach(allDay.prefix(2), id: \.identity) { event in
+                            ForEach(allDay.prefix(2)) { event in
                                 EventCard(event: event, titleSize: 11.5)
                             }
                         }
@@ -679,7 +679,7 @@ struct AgendaLargeView: View {
                 ForEach(Array(days.prefix(3).enumerated()), id: \.offset) { _, group in
                     DayHeading(text: WidgetFormat.dayHeading(group.day, now: now))
                         .padding(.top, 2)
-                    ForEach(group.events.prefix(3), id: \.identity) { event in
+                    ForEach(group.events.prefix(3)) { event in
                         EventCard(event: event, showsService: true)
                     }
                 }
@@ -717,7 +717,7 @@ struct MonthMediumView: View {
                             .font(.system(size: 10.5))
                             .foregroundStyle(.secondary)
                     } else {
-                        ForEach(Array(today), id: \.identity) { event in
+                        ForEach(Array(today)) { event in
                             EventCard(event: event, titleSize: 11.5)
                         }
                     }
@@ -759,7 +759,7 @@ public struct MonthLargeView: View {
                     .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
             } else {
-                ForEach(Array(today), id: \.identity) { event in
+                ForEach(Array(today)) { event in
                     EventCard(event: event, showsService: true)
                 }
             }

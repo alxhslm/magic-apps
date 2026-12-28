@@ -54,9 +54,8 @@ public struct DayTimeGridView: View {
     }
 
     public struct GridEventLayout: Identifiable {
-        /// The row's identity, `TrayEvent.identity` rather than the raw event id, because two
-        /// accounts holding one Google event share the raw id and SwiftUI would collapse their
-        /// rows while the cluster still reserves a column for both.
+        /// `TrayEvent.id`, which joins the account to Google's id, so two accounts holding one
+        /// event keep separate rows while the cluster still reserves a column for both.
         public let id: String
         public let event: TrayEvent
         public let top: CGFloat
@@ -101,7 +100,7 @@ public struct DayTimeGridView: View {
 
                 let colIndex = colCount == 1 ? 0 : (idx % 2)
                 layouts.append(GridEventLayout(
-                    id: event.identity,
+                    id: event.id,
                     event: event,
                     top: top,
                     height: height,

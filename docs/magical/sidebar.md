@@ -89,11 +89,11 @@ period. The monitor that moves the period has to leave a gesture the sidebar has
 ### Shared events
 
 Google gives one event id to every account holding the same meeting, so an event shared by two
-signed-in accounts arrives twice under one id. The time grid, the agenda's all-day rows and its
-timed clusters key their rows by `TrayEvent.identity`, which joins the account id to the event id;
-the raw id stays what actions send back with the account. Keying on the id alone lets SwiftUI
-collapse the two rows while the layout still reserves a column for both, leaving one half-width
-card.
+signed-in accounts arrives twice under one id. `TrayEvent.eventId` holds Google's id and `TrayEvent.id`
+joins it to the account, so the time grid, the agenda's all-day rows and its timed clusters key
+their rows on `id` automatically; actions still send `eventId` with the account. Keying a row on
+`eventId` lets SwiftUI collapse the two copies while the layout still reserves a column for both,
+leaving one half-width card.
 
 ### Fetch range and serialised range
 

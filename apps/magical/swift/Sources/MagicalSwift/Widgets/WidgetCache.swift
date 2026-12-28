@@ -221,10 +221,10 @@ func allDayCalendarDay(_ instant: Date, isAllDay: Bool) -> Date {
 /// The row identity of an event across accounts.
 ///
 /// Google gives one event id to every account holding the meeting, so the id alone is not
-/// unique in a list drawn from every account. Shared by the popover's `TrayEvent` and the
-/// widget's `CachedEvent`, so one entry cannot be keyed two ways. It lives in this file,
-/// rather than beside `TrayModel`, because the widget extension target compiles
-/// `WidgetCache.swift` and not `TrayModel.swift`.
+/// unique in a list drawn from every account. Both `TrayEvent.id` and `CachedEvent.id` use
+/// this function, so one entry cannot be keyed two ways. It lives in this file, rather than
+/// beside `TrayModel`, because the widget extension target compiles `WidgetCache.swift` and
+/// not `TrayModel.swift`.
 func eventRowIdentity(accountId: String, eventId: String) -> String {
     "\(accountId)\u{1F}\(eventId)"
 }
@@ -236,7 +236,10 @@ func eventRowIdentity(accountId: String, eventId: String) -> String {
 // write, and a widget that fails to decode shows nothing at all.
 
 public struct CachedEvent: Codable, Identifiable {
-    public var id: String
+    /// Google's id for the event, written as `id` in the widget snapshot. It is shared by every
+    /// account holding the same meeting, so it is not the row identity; `id` joins it to the
+    /// account.
+    public var eventId: String
     /// Which account holds it, since a calendar id alone does not name a calendar.
     public var accountId: String
     /// Every calendar of that account's holding it, canonicalised as the popover has them.
@@ -256,8 +259,24 @@ public struct CachedEvent: Codable, Identifiable {
     /// Opens Magical on the event's day.
     public var openUrl: String?
 
+    enum CodingKeys: String, CodingKey {
+        case eventId = "id"
+        case accountId
+        case calendarIds
+        case title
+        case start
+        case end
+        case isAllDay
+        case eventType
+        case isCompleted
+        case colorHex
+        case joinUrl
+        case conferenceService
+        case openUrl
+    }
+
     public init(
-        id: String,
+        eventId: String,
         accountId: String,
         calendarIds: [String],
         title: String,
@@ -271,7 +290,7 @@ public struct CachedEvent: Codable, Identifiable {
         conferenceService: String? = nil,
         openUrl: String? = nil
     ) {
-        self.id = id
+        self.eventId = eventId
         self.accountId = accountId
         self.calendarIds = calendarIds
         self.title = title
@@ -286,13 +305,13 @@ public struct CachedEvent: Codable, Identifiable {
         self.openUrl = openUrl
     }
 
-    /// Identifies the row rather than the event, for `ForEach`.
+    /// Identifies the row across every account.
     ///
-    /// The raw `id` is not unique across accounts: the same meeting can sit on two accounts'
-    /// calendars at once. `id` stays what the join link sends back, so a card still names the
-    /// copy it drew.
-    public var identity: String {
-        eventRowIdentity(accountId: accountId, eventId: id)
+    /// The raw `eventId` is not unique across accounts: the same meeting can sit on two
+    /// accounts' calendars at once. The join link sends `eventId`, so a card still names the
+    /// copy it drew; `id` keeps one account's copy from taking the other's row in a `ForEach`.
+    public var id: String {
+        eventRowIdentity(accountId: accountId, eventId: eventId)
     }
 
     var startDate: Date {
@@ -473,10 +492,10 @@ extension WidgetCache {
 
     /// Events still worth showing once the hero is accounted for.
     ///
-    /// The hero is excluded by identity rather than raw id, so the other account's copy of the
-    /// same Google event stays in the list beside it.
+    /// The hero is excluded by row identity rather than Google's id, so the other account's
+    /// copy of the same event stays in the list beside it.
     func upcoming(from now: Date, excluding event: CachedEvent) -> [CachedEvent] {
-        upcoming(from: now).filter { $0.identity != event.identity }
+        upcoming(from: now).filter { $0.id != event.id }
     }
 
     /// Today's all-day entries.
@@ -534,10 +553,10 @@ extension WidgetCache {
     /// today's timed entries; a one-day all-day entry on today is in both and appears once.
     func todayEvents(from now: Date) -> [CachedEvent] {
         let allDay = allDayToday(from: now)
-        let alreadyShown = Set(allDay.map(\.identity))
+        let alreadyShown = Set(allDay.map(\.id))
         let timed = byDay(from: now)
             .first { Calendar.current.isDate($0.day, inSameDayAs: now) }?
-            .events.filter { !alreadyShown.contains($0.identity) } ?? []
+            .events.filter { !alreadyShown.contains($0.id) } ?? []
         return allDay + timed
     }
 

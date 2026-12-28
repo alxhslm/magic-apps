@@ -63,7 +63,7 @@ struct TimedEventClusterTests {
         #expect(clusters[0].events.count == 2)
     }
 
-    @Test("A shared event on two accounts keys its cluster on identity")
+    @Test("A shared event on two accounts keys its cluster on row id")
     func sharedEventAcrossAccountsKeysClusterOnIdentity() {
         let base = Date(timeIntervalSince1970: 1_700_000_000)
         let work = makeEvent(
@@ -86,10 +86,10 @@ struct TimedEventClusterTests {
         #expect(clusters.count == 1)
         #expect(clusters[0].events.count == 2)
         #expect(clusters[0].id != "shared")
-        #expect([work.identity, personal.identity].contains(clusters[0].id))
+        #expect([work.id, personal.id].contains(clusters[0].id))
     }
 
-    @Test("Separate clusters sharing an event id across accounts keep distinct identities")
+    @Test("Separate clusters sharing an event id across accounts keep distinct row ids")
     func sharedEventIdInSeparateClustersKeepsDistinctClusterIdentity() {
         let base = Date(timeIntervalSince1970: 1_700_000_000)
         let work = makeEvent(
@@ -110,7 +110,7 @@ struct TimedEventClusterTests {
         let clusters = TimedEventCluster.cluster(timedEvents: [work, personal])
 
         #expect(clusters.count == 2)
-        #expect(Set(clusters.map(\.id)) == Set([work.identity, personal.identity]))
+        #expect(Set(clusters.map(\.id)) == Set([work.id, personal.id]))
     }
 
     @Test("Top offset is zero for identical start times")
