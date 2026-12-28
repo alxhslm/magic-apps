@@ -12,13 +12,6 @@ import SwiftUI
 /// and the panes, which read Magimail's own settings model.
 @MainActor
 public enum SettingsWindow {
-    /// Starting colours for new accounts, taken in turn so two do not arrive
-    /// the same. Only a starting point — any colour can be chosen afterwards.
-    private static let startingColors = [
-        "#3b82f6", "#a855f7", "#22c55e", "#f97316",
-        "#ef4444", "#eab308", "#f472b6", "#78716c",
-    ]
-
     public static func show(transport: EventTransport, pane: String? = nil) {
         let model = SettingsModel.shared
         model.transport = transport
@@ -43,7 +36,7 @@ public enum SettingsWindow {
                         icon: "person.2",
                         height: 240
                     ) {
-                        AccountsTab(model: model, startingColors: Self.startingColors)
+                        AccountsTab(model: model)
                     },
                     SettingsTab(
                         id: "appearance",

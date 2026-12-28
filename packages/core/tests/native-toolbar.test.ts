@@ -16,6 +16,7 @@ describe('SHARED_TOOLBAR_LABEL_KEYS', () => {
     expect([...SHARED_TOOLBAR_LABEL_KEYS]).toEqual([
       'toolbar.search',
       'toolbar.signInRequired',
+      'toolbar.addAccount',
       'toolbar.account.unknown',
     ]);
   });
@@ -36,6 +37,7 @@ describe('sharedToolbarLabels', () => {
       ({
         'toolbar.search': 'Search',
         'toolbar.signInRequired': 'Sign in required',
+        'toolbar.addAccount': 'Add Account',
         'toolbar.account.unknown': 'Unknown',
       })[key] ?? `missing ${key}`;
     const uiStringTemplate = (key: string): string =>
@@ -49,6 +51,7 @@ describe('sharedToolbarLabels', () => {
     expect(sharedToolbarLabels(uiString, uiStringTemplate)).toEqual({
       'toolbar.search': 'Search',
       'toolbar.signInRequired': 'Sign in required',
+      'toolbar.addAccount': 'Add Account',
       'toolbar.account.unknown': 'Unknown',
       'toolbar.account.noUnread': '{name} — no unread{shortcut}',
       'toolbar.account.oneUnread': '{name} — 1 unread{shortcut}',
