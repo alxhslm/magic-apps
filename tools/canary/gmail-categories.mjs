@@ -162,7 +162,7 @@ export function categoryRequests(poller) {
  * Runs the category check and reports what it found.
  *
  * Returns `{ exitCode, checks, reason }`, the same shape the other checks return. `poller` is the
- * module `loadCategoryPoller` returns, which owns the sub-feed addresses, the parser and
+ * module `loadAtomPoller` returns, which owns the sub-feed addresses, the parser and
  * `resolveMessageCategory`; `transport` is the transport above, or any function of the same shape.
  *
  * A category the inbox holds no unread mail in is skipped rather than passed, and the

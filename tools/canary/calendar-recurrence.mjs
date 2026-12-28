@@ -73,7 +73,7 @@ function errorsDetail(errors) {
  * feed from a session that needs signing in.
  *
  * `decoder` is Magical's decoder, which reads the payload; `recurrence` is the module
- * `loadCalendarRecurrence` returns, whose `expandRecurringEvents` is the thing being checked;
+ * `loadMagicalEntry('calendar-recurrence')` returns, whose `expandRecurringEvents` is the thing being checked;
  * `transport` is the CDP transport, or any function of the same shape. A window with no recurring
  * series in it skips the series checks rather than passing them: the expander still runs over what
  * the feed holds, so its pass-through is exercised either way.

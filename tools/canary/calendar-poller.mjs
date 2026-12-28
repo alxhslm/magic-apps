@@ -102,7 +102,7 @@ async function discoverAccount({ session, log, logError }) {
  * no event content, and `reason` names the state the run ended in so a driver can tell a changed
  * wire format from a session that needs signing in.
  *
- * `poller` is the module `loadCalendarPoller` returns; `decoder` is Magical's decoder, whose
+ * `poller` is the module `loadMagicalEntry('calendar-poller')` returns; `decoder` is Magical's decoder, whose
  * `parseSecondaryCalendarIds` reads the poller's `secondarycalendars` answer; `session` is a
  * session on the signed-in calendar page, whose `fetch` the poller's requests go through. The
  * session belongs to the caller, which closes it.

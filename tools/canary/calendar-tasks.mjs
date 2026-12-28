@@ -115,7 +115,7 @@ async function readSapisid({ session, log, logError }) {
  * Runs the Tasks check and reports what it found.
  *
  * Returns `{ exitCode, checks, reason }`, the same shape the other checks return. `tasks` is the
- * module `loadTasksPoller` returns, whose own `TasksPoller` is driven here; `session` is a session
+ * module `loadMagicalEntry('tasks-poller')` returns, whose own `TasksPoller` is driven here; `session` is a
  * on the signed-in calendar page, which belongs to the caller to close. A run that cannot read a
  * Gaia ID fails rather than reporting an account with no tasks, because an empty read and a page
  * this build can no longer read look identical in the poller's answer.

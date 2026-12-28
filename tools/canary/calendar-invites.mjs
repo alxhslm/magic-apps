@@ -24,7 +24,7 @@ function errorsDetail(errors) {
  *
  * Returns `{ exitCode, checks, reason }`, the same shape the other checks return. `decoder` is
  * Magical's decoder, whose `unwrapRedirectors` and response codes are read here; `links` is the
- * module `loadEventLinks` returns, whose eid readers are the ones the app uses; `transport` is the
+ * module `loadMagicalEntry('event-links')` returns, whose eid readers are the ones the app uses; `transport` is the
  * CDP transport, or any function of the same shape. A calendar holding no invitation and no
  * conference link skips the checks rather than passing them, so a pass is never read as coverage
  * of a shape the window never carried.
