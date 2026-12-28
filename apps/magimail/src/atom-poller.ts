@@ -364,7 +364,24 @@ const CATEGORY_FEED_PATHS: Record<string, string> = {
  * is the residue, and fetching its sub-feed would cost a request to learn
  * nothing.
  */
-const LOOKUP_CATEGORIES: NotificationCategory[] = ['updates', 'social', 'promotions', 'forums'];
+export const LOOKUP_CATEGORIES: NotificationCategory[] = [
+  'updates',
+  'social',
+  'promotions',
+  'forums',
+];
+
+/**
+ * The Atom sub-feed a category is read from, or null for a name with no feed of its own.
+ *
+ * Exported so `tools/canary/gmail-categories.mjs` asks for the addresses the poller asks for: a
+ * canary keeping its own copy of these paths would go on passing after the poller's copy drifted.
+ */
+export function categoryFeedUrl(category: NotificationCategory): string | null {
+  const feedPath = CATEGORY_FEED_PATHS[category];
+  if (!feedPath) return null;
+  return `https://mail.google.com/mail/feed/atom/${encodeURIComponent(feedPath)}`;
+}
 
 /**
  * Which category a message belongs to, given the ids each sub-feed returned.
@@ -845,14 +862,12 @@ export class AtomFeedPoller {
 
     await Promise.all(
       categories.map(async (cat) => {
-        const feedPath = CATEGORY_FEED_PATHS[cat];
+        const feedUrl = categoryFeedUrl(cat);
+        if (!feedUrl) return;
         try {
-          const subResp = await fetchImpl(
-            `https://mail.google.com/mail/feed/atom/${encodeURIComponent(feedPath)}`,
-            {
-              headers: { 'User-Agent': DEFAULT_CLEAN_USER_AGENT },
-            },
-          );
+          const subResp = await fetchImpl(feedUrl, {
+            headers: { 'User-Agent': DEFAULT_CLEAN_USER_AGENT },
+          });
           if (!subResp.ok) {
             log.warn(
               `Sub-feed fetch for category "${cat}" returned ${subResp.status} — treating as empty`,

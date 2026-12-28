@@ -11,7 +11,9 @@ import {
   toGmailUrlId,
   AtomFeedPoller,
   clearPollerState,
+  categoryFeedUrl,
   resolveMessageCategory,
+  LOOKUP_CATEGORIES,
   isNewArrival,
   messageArrivedAt,
   ARRIVAL_TOLERANCE_MS,
@@ -2182,6 +2184,21 @@ describe('Poller transport', () => {
     expect(asked).toContain('https://mail.google.com/mail/feed/atom/%5Esmartlabel_social');
     expect(asked).toContain('https://mail.google.com/mail/feed/atom/%5Esmartlabel_promo');
     expect(asked).toContain('https://mail.google.com/mail/feed/atom/%5Esmartlabel_group');
+  });
+
+  it('names the sub-feed each lookup category is read from', () => {
+    // The canary in `tools/canary/gmail-categories.mjs` asks for these addresses, so a path that
+    // moved has to move here rather than in a copy beside it.
+    expect(LOOKUP_CATEGORIES.map((category) => categoryFeedUrl(category))).toEqual([
+      'https://mail.google.com/mail/feed/atom/%5Esmartlabel_notification',
+      'https://mail.google.com/mail/feed/atom/%5Esmartlabel_social',
+      'https://mail.google.com/mail/feed/atom/%5Esmartlabel_promo',
+      'https://mail.google.com/mail/feed/atom/%5Esmartlabel_group',
+    ]);
+    expect(categoryFeedUrl('primary')).toBe(
+      'https://mail.google.com/mail/feed/atom/%5Esmartlabel_personal',
+    );
+    expect(categoryFeedUrl('nonsense' as NotificationCategory)).toBeNull();
   });
 
   it('reports an expired session answered through an injected fetch', async () => {
