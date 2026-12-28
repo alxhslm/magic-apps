@@ -9,14 +9,16 @@ description: Check that the calendar sync feed format remains up to date and com
 sync feed matches the schema and field indices expected by [`calendar-decoder.ts`](../../../apps/magical/src/calendar-decoder.ts).
 
 The fetch and the checks live in `tools/canary/calendar-sync.mjs`, so another driver can run the same
-checks without the app: give it a CDP endpoint of its own, or a `fetch` that reaches the endpoint
-with a signed-in account's cookies.
+checks without the app: give it a transport of its own, either a CDP endpoint or a function that
+fetches with a signed-in account's cookies.
 
 On a headless Linux box the checks run without the app at all: `node tools/canary-box/run.mjs`
-drives a persistent Chromium container holding a burner account's session. "Start and stop",
-"First-time burner sign-in" and "Re-authenticating" in
+drives a persistent Chromium container holding a burner account's session, and runs the Gmail Atom
+feed check from `tools/canary/gmail-atom.mjs` in the same pass. "Start and stop", "First-time burner
+sign-in" and "Re-authenticating" in
 [`canary-box.md`](../../../docs/developer-guidelines/canary-box.md) are the procedure: start the
-container, sign in once over its web VNC, and sign in again there when a run reports `auth-expired`.
+container, sign in once over its web VNC with the calendar and mail tabs open, and sign in again
+there when a run reports `auth-expired` or that neither page is open.
 
 Static unit test fixtures verify decoder logic against saved snapshots, but only a live run against
 current feeds confirms that the application's decoder remains completely up to date.
