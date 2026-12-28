@@ -8,16 +8,7 @@ const BUILD_TIMESTAMP = Number(process.env.MAGIC_BUILD_TIMESTAMP) || Date.now();
 
 export default defineConfig({
   define: { __BUILD_TIMESTAMP__: JSON.stringify(BUILD_TIMESTAMP) },
-  // `atom-poller` is an entry of its own so the canaries in `tools/` can require the production
-  // poller without pulling in electron. It takes its transport as an option, so a canary can
-  // drive it over a session of its own.
-  entry: [
-    'src/main.ts',
-    'src/preload.ts',
-    'src/css.ts',
-    'src/extensions-popup-preload.ts',
-    'src/atom-poller.ts',
-  ],
+  entry: ['src/main.ts', 'src/preload.ts', 'src/css.ts', 'src/extensions-popup-preload.ts'],
   format: ['cjs'],
   clean: true,
   external: ['electron'],
