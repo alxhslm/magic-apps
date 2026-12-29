@@ -329,12 +329,30 @@ export function rewriteWebSocketUrl(debuggerUrl, endpoint) {
  * A target's title carries the signed-in account's address, so no log line names it. Its URL
  * host says which page it is, and which pages exist when none of them is a calendar.
  */
-function targetHost(target) {
+export function targetHost(target) {
   try {
     return new URL(target.url).host || 'unknown host';
   } catch {
     return 'unknown host';
   }
+}
+
+/**
+ * The page target a check reads its feed from, out of a browser's target list.
+ *
+ * A check attaches to a page on the host its feed belongs to, narrowed by `targetMatch` against
+ * the page's title. A title carries the signed-in account's address, so it is matched and never
+ * printed. Both a local browser's `/json/list` and the cloud browser's `Target.getTargets` answer
+ * in this shape, so a driver that reaches either picks its page with this one rule.
+ */
+export function selectPageTarget(targets, { pageHost, targetMatch = '' }) {
+  const hostPages = targets.filter(
+    (target) => target.type === 'page' && (target.url || '').includes(pageHost),
+  );
+  if (!targetMatch) return hostPages[0];
+  return hostPages.find((target) =>
+    (target.title || '').toLowerCase().includes(targetMatch.toLowerCase()),
+  );
 }
 
 /** How long a page socket may take to open before the run counts as unable to reach CDP. */
@@ -403,10 +421,7 @@ export async function connectToPage({
   }
 
   const pages = targets.filter((t) => t.type === 'page');
-  const hostPages = pages.filter((t) => (t.url || '').includes(pageHost));
-  const candidate = targetMatch
-    ? hostPages.find((t) => (t.title || '').toLowerCase().includes(targetMatch.toLowerCase()))
-    : hostPages[0];
+  const candidate = selectPageTarget(targets, { pageHost, targetMatch });
 
   if (!candidate || !candidate.webSocketDebuggerUrl) {
     logError(`✗ No active ${pageHost} target found on ${where}. Found targets:`);
@@ -440,13 +455,15 @@ export async function connectToPage({
  * `endpoint` is any CDP base URL and defaults to `http://127.0.0.1:<port>`; `targetMatch` narrows
  * the page to one whose title contains it. The socket opens on the endpoint the target list came
  * from, whatever host the browser reports. `unreachableHelp` is the driver's own wording for what
- * to start when nothing answers, since only the driver knows what it was pointed at.
+ * to start when nothing answers, since only the driver knows what it was pointed at. `connector`
+ * replaces `connectToPage` for a driver whose browser is not reached over a local endpoint.
  */
 export function createCdpTransport({
   port = DEFAULT_CDP_PORT,
   endpoint = '',
   targetMatch = '',
   unreachableHelp = [],
+  connector = connectToPage,
   calendarIds,
   accountIndex,
 } = {}) {
@@ -460,7 +477,7 @@ export function createCdpTransport({
     log = noop,
     logError = noop,
   }) {
-    const page = await connectToPage({
+    const page = await connector({
       endpoint: base,
       where,
       pageHost: 'calendar.google.com',
