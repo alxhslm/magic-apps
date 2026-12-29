@@ -9,6 +9,36 @@
 declare const accountIdBrand: unique symbol;
 export type AccountId = string & { readonly [accountIdBrand]: true };
 
+/**
+ * Starting colours for new accounts, taken in turn so two do not arrive the
+ * same. Only a starting point; any colour can be changed afterwards.
+ */
+export const ACCOUNT_COLORS = [
+  '#a855f7',
+  '#3b82f6',
+  '#22c55e',
+  '#f97316',
+  '#ec4899',
+  '#14b8a6',
+  '#eab308',
+  '#78716c',
+] as const;
+
+/**
+ * The first colour no existing account uses.
+ *
+ * By what is taken rather than by how many exist: indexing on `length` hands a
+ * new account the colour of one just removed, so adding an account after a
+ * deletion produces two rows the same.
+ */
+export function nextAccountColor(existing: ReadonlyArray<{ color: string }>): string {
+  const used = new Set(existing.map((account) => account.color));
+  return (
+    ACCOUNT_COLORS.find((color) => !used.has(color)) ??
+    ACCOUNT_COLORS[existing.length % ACCOUNT_COLORS.length]
+  );
+}
+
 export interface AccountConfig {
   id: AccountId;
   name: string;

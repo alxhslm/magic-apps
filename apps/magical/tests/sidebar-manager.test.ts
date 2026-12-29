@@ -19,6 +19,8 @@ const defaultSettings = {
   isCalendarCollapsed: false,
   lastActiveAccountId: 'acc_personal',
   firstWeekdayByAccount: {} as Record<string, number>,
+  showCompletedTasks: true,
+  showDeclinedEvents: true,
 };
 const mockLoadSettings = vi.fn().mockReturnValue(defaultSettings);
 const mockOpenExternal = vi.fn();
@@ -82,6 +84,7 @@ describe('SidebarManager', () => {
       updateLayout: vi.fn(),
       navigateToDate: vi.fn().mockResolvedValue(true),
       revealEvent: vi.fn().mockResolvedValue('revealed'),
+      editEventInWindow: vi.fn(),
       switchAccount: vi.fn(),
       getActiveAccountId: vi.fn().mockReturnValue('acc_personal'),
       getAccounts: vi.fn().mockReturnValue([]),
@@ -622,12 +625,15 @@ describe('SidebarManager', () => {
       ],
     ]);
     manager.updateEvents(events);
-    manager.handleSidebarAction('sidebarOpenEvent', 'evt_special');
+    manager.handleSidebarAction('sidebarOpenEvent', 'acc_personal:evt_special');
     expect(mockAccountsManager.switchAccount).toHaveBeenCalledWith(
       'acc_personal',
       new Date('2026-10-14T10:00:00Z'),
     );
     expect(mockCalendarService.openDeepLink).toHaveBeenCalled();
+
+    manager.handleSidebarAction('sidebarPopOutEvent', 'acc_personal:evt_special');
+    expect(mockAccountsManager.editEventInWindow).toHaveBeenCalledWith('acc_personal', 'special');
 
     // 3. Join call
     // Through the service, which owns the native-client check and the browser profile.
@@ -816,6 +822,7 @@ describe('SidebarManager', () => {
       isCalendarCollapsed: false,
       hiddenCalendarsRevision: 4,
       showCompletedTasks: false,
+      showDeclinedEvents: false,
     });
 
     manager.updateAccounts([
@@ -832,6 +839,7 @@ describe('SidebarManager', () => {
     const payload = JSON.parse(sidebarUpdateData.mock.calls.at(-1)![0]) as SerializedTrayPayload;
     expect(payload.hiddenCalendarsRevision).toBe(4);
     expect(payload.showCompletedTasks).toBe(false);
+    expect(payload.showDeclinedEvents).toBe(false);
   });
 
   it('bumps the filter revision when the sidebar changes the filter', () => {
@@ -869,6 +877,22 @@ describe('SidebarManager', () => {
     manager.handleSidebarAction('sidebarSetShowCompletedTasks', 'false');
 
     expect(mockSaveSetting).toHaveBeenCalledWith('showCompletedTasks', false);
+    expect(onFilterChanged).toHaveBeenCalled();
+  });
+
+  it('persists the declined-event toggle made in the sidebar', () => {
+    const manager = new SidebarManager(
+      () => mockMainWindow,
+      () => mockAccountsManager,
+      settingsStore,
+      noAccountsFallback,
+    );
+    const onFilterChanged = vi.fn();
+    manager.onFilterChanged = onFilterChanged;
+
+    manager.handleSidebarAction('sidebarSetShowDeclinedEvents', 'false');
+
+    expect(mockSaveSetting).toHaveBeenCalledWith('showDeclinedEvents', false);
     expect(onFilterChanged).toHaveBeenCalled();
   });
 
@@ -915,6 +939,7 @@ describe('SidebarManager', () => {
     const payload = JSON.parse(sidebarUpdateData.mock.calls.at(-1)![0]) as SerializedTrayPayload;
     expect(payload).toHaveProperty('hiddenCalendarsRevision');
     expect(payload).toHaveProperty('showCompletedTasks');
+    expect(payload).toHaveProperty('showDeclinedEvents');
     expect(payload).not.toHaveProperty('events');
   });
 

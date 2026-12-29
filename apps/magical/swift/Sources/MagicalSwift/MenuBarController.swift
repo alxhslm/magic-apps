@@ -14,8 +14,8 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     var transport: EventTransport?
     private var tickTimer: Timer?
     private var transitionTimer: Timer?
-    private var lastActiveEventId: String?
-    private var lastUpcomingEventId: String?
+    private var lastActiveRowId: String?
+    private var lastUpcomingRowId: String?
     /// The brand glyph, rasterised once. Every title update needs it, and the SVG
     /// costs a parse each time it is asked for.
     private lazy var glyphImage: NSImage? = BrandArtwork.mark.menuBarGlyph.statusItemImage()
@@ -72,6 +72,14 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         TrayModel.shared.onShowCompletedTasksChanged = { [weak self] showCompleted in
             self?.transport?.sendEvent(method: "tray.setShowCompletedTasks", params: [
                 "showCompletedTasks": showCompleted,
+            ])
+            self?.updateTitle()
+            self?.scheduleNextTransitionTimer()
+        }
+
+        TrayModel.shared.onShowDeclinedEventsChanged = { [weak self] showDeclined in
+            self?.transport?.sendEvent(method: "tray.setShowDeclinedEvents", params: [
+                "showDeclinedEvents": showDeclined,
             ])
             self?.updateTitle()
             self?.scheduleNextTransitionTimer()
@@ -168,26 +176,26 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         let currentActive = model.activeEvent(now: now)
         let currentUpcoming = model.upcomingEvent(within: nil, now: now)
 
-        if currentActive?.id != lastActiveEventId {
-            lastActiveEventId = currentActive?.id
+        if currentActive?.id != lastActiveRowId {
+            lastActiveRowId = currentActive?.id
             if let active = currentActive {
                 let remaining = max(0, Int(active.endTime.timeIntervalSince(now)))
                 AppLog.info(
                     "Tray",
-                    "Active meeting transition: eventId=\(active.id) start=\(active.startTime) end=\(active.endTime) remainingSeconds=\(remaining)"
+                    "Active meeting transition: eventId=\(active.eventId) start=\(active.startTime) end=\(active.endTime) remainingSeconds=\(remaining)"
                 )
             } else {
                 AppLog.info("Tray", "Active meeting ended: no active meeting")
             }
         }
 
-        if currentUpcoming?.event.id != lastUpcomingEventId {
-            lastUpcomingEventId = currentUpcoming?.event.id
+        if currentUpcoming?.event.id != lastUpcomingRowId {
+            lastUpcomingRowId = currentUpcoming?.event.id
             if let upcoming = currentUpcoming {
                 let secondsUntil = max(0, Int(upcoming.event.startTime.timeIntervalSince(now)))
                 AppLog.info(
                     "Tray",
-                    "Upcoming meeting transition: eventId=\(upcoming.event.id) start=\(upcoming.event.startTime) end=\(upcoming.event.endTime) secondsUntilStart=\(secondsUntil)"
+                    "Upcoming meeting transition: eventId=\(upcoming.event.eventId) start=\(upcoming.event.startTime) end=\(upcoming.event.endTime) secondsUntilStart=\(secondsUntil)"
                 )
             } else {
                 AppLog.info("Tray", "Upcoming meeting transition: no upcoming meetings left today")
@@ -317,7 +325,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         let next = model.nextEvent(within: nil)
         if let next {
             let joinUrl = next.event.conferenceUrl
-            AppLog.info("Tray", "Quick menu opened: eventId=\(next.event.id) joinUrl=\(Self.redactUrl(joinUrl)) minutesUntil=\(next.minutesUntil)")
+            AppLog.info("Tray", "Quick menu opened: eventId=\(next.event.eventId) joinUrl=\(Self.redactUrl(joinUrl)) minutesUntil=\(next.minutesUntil)")
         } else {
             AppLog.info("Tray", "Quick menu opened: no event resolved")
         }
@@ -372,6 +380,15 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         showTasks.state = model.showCompletedTasks ? .on : .off
         showTasks.target = StatusItemTarget.shared
         menu.addItem(showTasks)
+
+        let showDeclined = NSMenuItem(
+            title: String(localized: "Show Declined Events"),
+            action: #selector(StatusItemTarget.toggleShowDeclinedEvents),
+            keyEquivalent: ""
+        )
+        showDeclined.state = model.showDeclinedEvents ? .on : .off
+        showDeclined.target = StatusItemTarget.shared
+        menu.addItem(showDeclined)
 
         menu.addItem(.separator())
 
@@ -453,15 +470,15 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
             onSelectEvent: { [weak self] event in
                 self?.send(method: "tray.focusEvent", params: [
                     "accountId": event.accountId,
-                    "eventId": event.id,
+                    "eventId": event.eventId,
                 ])
                 self?.dismissPopover()
             },
             onRsvp: { [weak self] event, response in
-                AppLog.info("Tray", "RSVP \(response) chosen for \(event.id) on \(event.accountId)")
+                AppLog.info("Tray", "RSVP \(response) chosen for \(event.eventId) on \(event.accountId)")
                 self?.send(method: "tray.rsvp", params: [
                     "accountId": event.accountId,
-                    "eventId": event.id,
+                    "eventId": event.eventId,
                     "response": response,
                 ])
             },
@@ -475,7 +492,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
             onDeleteEvent: { [weak self] event in
                 self?.send(method: "tray.deleteEvent", params: [
                     "accountId": event.accountId,
-                    "eventId": event.id,
+                    "eventId": event.eventId,
                 ])
             },
             // The popover stays open, unlike Open in Magical: the task is still in the
@@ -484,7 +501,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
             onCompleteTask: { [weak self] event, completed in
                 self?.send(method: "tray.setTaskCompleted", params: [
                     "accountId": event.accountId,
-                    "eventId": event.id,
+                    "eventId": event.eventId,
                     "completed": completed,
                 ])
             },
@@ -493,7 +510,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
             onPopOut: { [weak self] event in
                 self?.send(method: "tray.popOutEvent", params: [
                     "accountId": event.accountId,
-                    "eventId": event.id,
+                    "eventId": event.eventId,
                 ])
                 self?.dismissPopover()
             }
@@ -524,7 +541,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         model.prepareForPresentation()
 
         if let hero = model.heroNextEvent {
-            AppLog.info("Tray", "Popover opened: heroEventId=\(hero.event.id) joinUrl=\(Self.redactUrl(hero.event.conferenceUrl)) minutesUntil=\(hero.minutesUntil)")
+            AppLog.info("Tray", "Popover opened: heroEventId=\(hero.event.eventId) joinUrl=\(Self.redactUrl(hero.event.conferenceUrl)) minutesUntil=\(hero.minutesUntil)")
         } else {
             AppLog.info("Tray", "Popover opened: no hero event resolved")
         }
@@ -624,6 +641,10 @@ private final class StatusItemTarget: NSObject {
 
     @objc func toggleShowCompletedTasks() {
         TrayModel.shared.toggleShowCompletedTasks()
+    }
+
+    @objc func toggleShowDeclinedEvents() {
+        TrayModel.shared.toggleShowDeclinedEvents()
     }
 
     @objc func openSettings() {

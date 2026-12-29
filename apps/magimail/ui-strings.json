@@ -158,6 +158,8 @@
     "toolbar.share.toolTip": { "en": "Share Email" },
     "toolbar.search": { "en": "Search" },
     "toolbar.signInRequired": { "en": "Sign in required" },
+    "toolbar.addAccount": { "en": "Add Account" },
+    "account.defaultName": { "en": "New Account" },
     "toolbar.account.unknown": { "en": "Unknown" },
     "toolbar.account.noUnread": { "en": "{name} — no unread{shortcut}" },
     "toolbar.account.oneUnread": { "en": "{name} — 1 unread{shortcut}" },

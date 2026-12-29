@@ -214,5 +214,6 @@
     }
   ],
   "hiddenCalendarsRevision": 1,
-  "showCompletedTasks": true
+  "showCompletedTasks": true,
+  "showDeclinedEvents": true
 }

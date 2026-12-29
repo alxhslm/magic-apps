@@ -70,7 +70,6 @@ struct WidgetHeader: View {
 }
 
 enum Metrics {
-    static let hairline = Color.primary.opacity(0.08)
     static let cardFill = Color.primary.opacity(0.06)
     static let accent = Color.accentColor
 }
@@ -93,7 +92,7 @@ func widgetJoinLink(for event: CachedEvent) -> URL? {
     components.host = "join"
     components.queryItems = [
         URLQueryItem(name: "account", value: event.accountId),
-        URLQueryItem(name: "event", value: event.id),
+        URLQueryItem(name: "event", value: event.eventId),
     ]
     return components.url
 }
@@ -162,25 +161,44 @@ struct CountdownPill: View {
 
 /// One event.
 ///
-/// The leading bar is the only thing on the card drawn in the calendar's
-/// colour. Tinting the border and the fill as well turned a column of cards
-/// from six calendars into six washes of colour, and left the bar meant to be
-/// read from as the quietest of the three.
-struct EventCard: View {
-    let event: CachedEvent
-    var showsService = false
-    var titleSize: CGFloat = 12.5
+/// The leading bar and the status fill both use the calendar's colour. The fill
+/// and border carry the RSVP state through `EventStatusStyle`, so accepted,
+/// tentative, reply-needed and declined cards stay distinct.
+public struct EventCard: View {
+    public let event: CachedEvent
+    public var showsService: Bool
+    public var titleSize: CGFloat
+    /// Half-width card beside a concurrent event, as the popover's agenda draws it.
+    public var compact: Bool
+
+    public init(
+        event: CachedEvent,
+        showsService: Bool = false,
+        titleSize: CGFloat = 12.5,
+        compact: Bool = false
+    ) {
+        self.event = event
+        self.showsService = showsService
+        self.titleSize = titleSize
+        self.compact = compact
+    }
 
     private var isCompleted: Bool {
         event.isCompleted == true
     }
 
+    private var resolvedTitleSize: CGFloat {
+        compact ? min(titleSize, 11.5) : titleSize
+    }
+
     private var meta: String {
-        guard showsService, let service = event.conferenceService else { return event.timeRange }
+        guard !compact, showsService, let service = event.conferenceService else {
+            return event.timeRange
+        }
         return "\(event.timeRange) · \(service)"
     }
 
-    var body: some View {
+    public var body: some View {
         Link(destination: event.destination ?? WidgetLink.openApp) {
             HStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 1) {
@@ -188,27 +206,40 @@ struct EventCard: View {
                         // Says what the entry is, in the one place a widget has room for it.
                         if let kind = event.kindGlyph {
                             Image(systemName: kind.symbol)
-                                .font(.system(size: titleSize - 1.5))
+                                .font(.system(size: resolvedTitleSize - 1.5))
                                 .foregroundStyle(.secondary)
                                 .accessibilityLabel(kind.label)
                         }
                         Text(event.title)
-                            .font(.system(size: titleSize, weight: .semibold))
-                            .foregroundStyle(isCompleted ? .secondary : .primary)
-                            .lineLimit(1)
+                            .font(.system(size: resolvedTitleSize, weight: .semibold))
+                            .foregroundStyle(isCompleted || event.isDeclined ? .secondary : .primary)
+                            .strikethrough(event.isDeclined)
+                            .lineLimit(compact ? 2 : 1)
                     }
                     Text(meta)
-                        .font(.system(size: 10.5))
+                        .font(.system(size: compact ? 9.5 : 10.5))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 2)
             }
-            .padding(.vertical, 6)
-            .padding(.leading, 13)
-            .padding(.trailing, 6)
-            .background(RoundedRectangle(cornerRadius: 7).fill(Metrics.cardFill))
-            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Metrics.hairline, lineWidth: 1))
+            .padding(.vertical, compact ? 5 : 6)
+            .padding(.leading, compact ? 11 : 13)
+            .padding(.trailing, compact ? 5 : 6)
+            .background(
+                ZStack {
+                    RoundedRectangle(cornerRadius: 7).fill(Metrics.cardFill)
+                    EventStatusSurface(
+                        style: EventStatusStyle(
+                            state: event.responseState,
+                            calendarColor: event.colour,
+                            borderWidth: 1,
+                            stripeSpacing: 5
+                        ),
+                        shape: RoundedRectangle(cornerRadius: 7)
+                    )
+                }
+            )
             .overlay(alignment: .leading) { AccentBar(colour: event.colour) }
             .opacity(isCompleted ? 0.6 : 1.0)
             // The card is as tall as its two lines. Without this a column of
@@ -217,6 +248,37 @@ struct EventCard: View {
             .fixedSize(horizontal: false, vertical: true)
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// One row of a widget day, from `widgetEventRows(for:)`.
+///
+/// Two concurrent timed events share the width as compact cards, with the
+/// later start offset down. Anything else draws as full-width cards, matching
+/// the popover's agenda.
+struct WidgetEventRow: View {
+    let events: [CachedEvent]
+    var showsService = false
+    var titleSize: CGFloat = 12.5
+
+    var body: some View {
+        if events.count == 2 {
+            let clusterStart = events[0].startDate
+            HStack(alignment: .top, spacing: 6) {
+                EventCard(event: events[0], titleSize: titleSize, compact: true)
+                EventCard(event: events[1], titleSize: titleSize, compact: true)
+                    .padding(.top, concurrentEventTopOffset(
+                        start: events[1].startDate,
+                        clusterStart: clusterStart
+                    ))
+            }
+        } else {
+            VStack(spacing: 5) {
+                ForEach(events) { event in
+                    EventCard(event: event, showsService: showsService, titleSize: titleSize)
+                }
+            }
+        }
     }
 }
 
@@ -508,14 +570,15 @@ struct UpNextMediumView: View {
 
                         // Two, as elsewhere at 155pt: a third card is drawn with
                         // its second line through the bottom edge.
-                        let later = cache.upcoming(from: now).filter { $0.id != event.id }.prefix(2)
-                        if later.isEmpty {
+                        let later = Array(cache.upcoming(from: now, excluding: event).prefix(2))
+                        let rows = widgetEventRows(for: later)
+                        if rows.isEmpty {
                             Text("Nothing else today")
                                 .font(.system(size: 10.5))
                                 .foregroundStyle(.secondary)
                         } else {
-                            ForEach(Array(later)) { next in
-                                EventCard(event: next, titleSize: 11.5)
+                            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                                WidgetEventRow(events: row, titleSize: 11.5)
                             }
                         }
 
@@ -595,7 +658,7 @@ public struct AgendaMediumView: View {
                         ForEach(Array(rows(days).enumerated()), id: \.offset) { _, row in
                             switch row {
                             case let .heading(text): DayHeading(text: text).padding(.top, 2)
-                            case let .event(event): EventCard(event: event, titleSize: 11.5)
+                            case let .events(events): WidgetEventRow(events: events, titleSize: 11.5)
                             }
                         }
                     }
@@ -633,16 +696,18 @@ public struct AgendaMediumView: View {
                     ? .heading(WidgetFormat.dayHeading(group.day, now: now))
                     : nil
 
-            for event in group.events {
-                if shown == maxCards {
-                    break
-                }
-                if let heading = pending {
-                    rows.append(heading)
-                    pending = nil
-                }
-                rows.append(.event(event))
-                shown += 1
+            let eventRows = widgetEventRows(for: group.events, limit: maxCards - shown)
+            if eventRows.isEmpty {
+                continue
+            }
+
+            if let heading = pending {
+                rows.append(heading)
+                pending = nil
+            }
+            for events in eventRows {
+                rows.append(.events(events))
+                shown += events.count
             }
         }
 
@@ -656,7 +721,7 @@ public struct AgendaMediumView: View {
 
 enum AgendaRow {
     case heading(String)
-    case event(CachedEvent)
+    case events([CachedEvent])
 }
 
 struct AgendaLargeView: View {
@@ -679,8 +744,8 @@ struct AgendaLargeView: View {
                 ForEach(Array(days.prefix(3).enumerated()), id: \.offset) { _, group in
                     DayHeading(text: WidgetFormat.dayHeading(group.day, now: now))
                         .padding(.top, 2)
-                    ForEach(group.events.prefix(3)) { event in
-                        EventCard(event: event, showsService: true)
+                    ForEach(Array(widgetEventRows(for: group.events, limit: 3).enumerated()), id: \.offset) { _, row in
+                        WidgetEventRow(events: row, showsService: true)
                     }
                 }
             }
@@ -711,14 +776,14 @@ struct MonthMediumView: View {
                 VStack(alignment: .leading, spacing: 5) {
                     DayHeading(text: String(localized: "TODAY"))
 
-                    let today = cache.todayEvents(from: now).prefix(2)
+                    let today = widgetEventRows(for: cache.todayEvents(from: now), limit: 2)
                     if today.isEmpty {
                         Text(cache.isSilencedByFocus ? "Silenced by Focus" : "Nothing left today")
                             .font(.system(size: 10.5))
                             .foregroundStyle(.secondary)
                     } else {
-                        ForEach(Array(today)) { event in
-                            EventCard(event: event, titleSize: 11.5)
+                        ForEach(Array(today.enumerated()), id: \.offset) { _, row in
+                            WidgetEventRow(events: row, titleSize: 11.5)
                         }
                     }
 
@@ -753,14 +818,14 @@ public struct MonthLargeView: View {
 
             DayHeading(text: WidgetFormat.dayHeading(now, now: now))
 
-            let today = cache.todayEvents(from: now).prefix(shown)
+            let today = widgetEventRows(for: cache.todayEvents(from: now), limit: shown)
             if today.isEmpty {
                 Text(cache.isSilencedByFocus ? "Silenced by Focus" : "Nothing left today")
                     .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
             } else {
-                ForEach(Array(today)) { event in
-                    EventCard(event: event, showsService: true)
+                ForEach(Array(today.enumerated()), id: \.offset) { _, row in
+                    WidgetEventRow(events: row, showsService: true)
                 }
             }
 

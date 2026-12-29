@@ -1043,6 +1043,16 @@ async function routeThreadAction(
   return 'failed';
 }
 
+function addAccount(name: string, color?: string): AccountConfig | undefined {
+  const newAcc = accountsManager?.addAccount(name, color);
+  if (!newAcc) return undefined;
+  const accounts = accountsManager?.getAccounts() || [];
+  const total = accounts.reduce((sum, a) => sum + a.unreadCount, 0);
+  updateTrayData(accounts, total);
+  refreshWidgetCache(accounts, total);
+  return newAcc;
+}
+
 function createMainWindow(
   initialAccountId?: AccountId,
   {
@@ -1204,6 +1214,9 @@ function createMainWindow(
   // Handle actions from the native SwiftUI toolbar
   onNativeToolbarAction((action, value) => {
     switch (action) {
+      case 'addAccount':
+        addAccount(uiString('account.defaultName'));
+        break;
       case 'switchAccount': {
         const accountId = parseAccountOrLog(value, 'toolbar switchAccount');
         if (accountId) accountsManager?.switchAccount(accountId);
@@ -1521,13 +1534,12 @@ if (!hasLock) {
           }
         }
       } else if (method === 'account.add') {
-        const newAcc = accountsManager?.addAccount(params.name as string, params.color as string);
-        if (newAcc) {
-          const accounts = accountsManager?.getAccounts() || [];
-          const total = accounts.reduce((sum, a) => sum + a.unreadCount, 0);
-          updateTrayData(accounts, total);
-          refreshWidgetCache(accounts, total);
-        }
+        addAccount(
+          typeof params.name === 'string' && params.name
+            ? params.name
+            : uiString('account.defaultName'),
+          typeof params.color === 'string' ? params.color : undefined,
+        );
       } else if (method === 'account.remove') {
         const accountId = parseAccountOrLog(params.accountId, 'account.remove');
         if (accountId) accountsManager?.removeAccount(accountId);
@@ -1697,15 +1709,8 @@ if (!hasLock) {
       return accountsManager?.getAccounts() || [];
     });
 
-    ipcMain.handle(IPC_CHANNELS.ACCOUNTS_ADD, (_event, name: string, color: string) => {
-      const newAcc = accountsManager?.addAccount(name, color);
-      if (newAcc) {
-        const accounts = accountsManager?.getAccounts() || [];
-        const total = accounts.reduce((sum, a) => sum + a.unreadCount, 0);
-        updateTrayData(accounts, total);
-        refreshWidgetCache(accounts, total);
-      }
-      return newAcc;
+    ipcMain.handle(IPC_CHANNELS.ACCOUNTS_ADD, (_event, name: string, color?: string) => {
+      return addAccount(name, color);
     });
 
     ipcMain.handle(IPC_CHANNELS.ACCOUNTS_REMOVE, (_event, accountId: unknown) => {

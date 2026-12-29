@@ -76,6 +76,7 @@ export interface SerializedTrayPayload {
   hiddenCalendars: { accountId: AccountId; calendarId: string }[];
   hiddenCalendarsRevision: number;
   showCompletedTasks: boolean;
+  showDeclinedEvents: boolean;
   /**
    * Whether a Focus filter is holding anything back, and what it silences.
    *
@@ -106,6 +107,7 @@ export interface BuildTrayPayloadInput {
     | 'hiddenCalendars'
     | 'hiddenCalendarsRevision'
     | 'showCompletedTasks'
+    | 'showDeclinedEvents'
   >;
 }
 
@@ -302,5 +304,6 @@ export function buildTrayPayload(input: BuildTrayPayloadInput): SerializedTrayPa
     hiddenCalendars,
     hiddenCalendarsRevision: settings.hiddenCalendarsRevision ?? 0,
     showCompletedTasks: Boolean(settings.showCompletedTasks),
+    showDeclinedEvents: Boolean(settings.showDeclinedEvents),
   };
 }

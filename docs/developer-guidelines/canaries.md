@@ -4,13 +4,13 @@ Google can change an answer or a page without telling anyone. A unit test uses a
 it keeps passing after Google moves. Only a run against Google itself shows that this project's
 code no longer matches what Google sends.
 
-The canaries run the apps' own production code against Google itself, signed in as a test
+The canaries run the apps' own parsing code against Google itself, signed in as a test
 account. When Google breaks something this project relies on, a canary run fails and the project
 finds out before a user reports a bug.
 
 ```mermaid
 flowchart LR
-    C["Checks we run<br/>the apps' own parsers and stylesheets"] -->|"asks the page over CDP"| B["Browser"]
+    C["Checks we run<br/>the apps' own parsers"] -->|"asks the page over CDP"| B["Browser"]
     B --- S["Google session<br/>test account signed in"]
     B --> G["Google Calendar and Gmail"]
     C --> R["Pass, drift, or could not run"]
@@ -24,12 +24,12 @@ flowchart LR
 ## How a check works
 
 Each check is a module under `tools/canary/checks/`, with its unit tests beside it, and runs in
-plain Node. It loads the app's production parser from the app's build, with Electron stubbed. No
-app has to be running, and the parser under test is the code the app ships.
+plain Node. It loads the app's parser from the app's build, with Electron stubbed. No app has to be
+running, and the parser under test is the code the app ships.
 
-The check fetches the what Google sends back from inside a page already signed in to Google, over the Chrome
-DevTools Protocol, and passes it straight to the same code the app uses to read it. A check never opens a page or signs
-in; it attaches to a page the browser already has.
+The check asks a page already signed in to Google for what Google sends back, over the Chrome
+DevTools Protocol, and passes it straight to the same code the app uses to read it. A check never
+opens a page or signs in; it attaches to a page the browser already has.
 
 The driver in `tools/canary/run.mjs` runs every check against one signed-in browser. The browser is
 either a Browserless cloud session, which signs the test account in fresh through 1Password on each
@@ -40,7 +40,7 @@ A check prints a table with one row per property the app relies on, marked pass,
 module's header comment says what the check verifies and what it keeps private. Read it before
 trusting, changing or extending a check.
 
-Neither canary gates a pull request. Google changes its side independently of any commit here, so a
+Neither check gates a pull request. Google changes its side independently of any commit here, so a
 red run means Google moved. Run the checks after changing a parser, when sync health is in doubt, or
 on the weekly schedule.
 
@@ -51,8 +51,8 @@ the canary. The driver prints the app source that owns the parser beside the fai
 reports the parser throwing names the same file.
 
 A skipped row is coverage, not drift. It means the window, the account or the page held nothing of
-that shape. A pass on an unseeded calendar or an empty inbox shows only that Google's answers still read;
-the row's detail says what to seed, and the skill says how to seed it.
+that shape. A pass on a calendar with no recurring events or an empty inbox shows only that Google's
+answers still decode; the row's detail names what was missing.
 
 A run that never reached a signed-in page, or never reached Google, is not a verdict on the feed. It
 reports a reason instead of a failed row: `auth-expired` when Google sent the session to sign in,
@@ -63,7 +63,8 @@ session mid-run. The reason's next step says how to fix it.
 ## What to do about it
 
 - **A failed row:** compare the row with the app source it names, fix the parser, and re-run.
-- **A skipped row:** seed the shape the row names, using the skill, and re-run for coverage.
+- **A skipped row:** the window, the account or the page held nothing of that shape; the row's
+  detail names what was missing.
 - **`auth-expired`:** sign the test account in again at the calendar and mail pages. A cloud run
   keeps nothing between runs, so check the 1Password service account and its login item instead;
   see [Signing in to a cloud run](#signing-in-to-a-cloud-run).
@@ -73,8 +74,9 @@ session mid-run. The reason's next step says how to fix it.
 
 ## Running the driver
 
-The checks load each app's the app's own module from its build, so build the core and both apps first;
-the skill has the commands. Then run the driver:
+The checks load each app's own module from its build, so build the core and both apps first; the
+[`running-the-canaries`](../../.agents/skills/running-the-canaries/SKILL.md) skill has the commands.
+Then run the driver:
 
 ```bash
 node tools/canary/run.mjs --cloud --cloud-integration <id> --op-item "<Vault>/<Item>" --open-pages
@@ -191,8 +193,7 @@ signed-in page exits 2 unless another check failed. The next step each reason pr
 the browser the run used.
 
 The closing lines count what every check ran and skipped, and then the same counts per check, so a
-skip can be traced to the feed that earned it. Seed the scenarios the `running-the-canaries` skill
-names and leave unread mail in the test inbox before reading a pass as coverage.
+skip can be traced to the feed that earned it, and the row's detail names what was missing.
 
 ## Privacy
 
@@ -206,9 +207,13 @@ Every check evaluates what Google sends back **in memory**:
 - **No page titles either.** Google puts the signed-in account's address in a page title, so a run
   names a page by its URL host; `--target` matches a title without printing it.
 - **A test account only.** Run against a dedicated test account, never a primary personal profile.
-  Its address stays out of tracked files, commit messages and these docs; `pnpm run privacy` refuses
-  a non-synthetic address. A local `--user-data-dir` holds that account's cookies, so never export
-  it, commit it or copy it to another account. A cloud run keeps no cookies or profile between runs.
+  Its address stays out of tracked files, commit messages and these docs. `pnpm run privacy` fails
+  on any tracked or staged file holding a term from the gitignored `.sensitive-terms` list, and
+  sweeps a commit message for an address outside the known synthetic domains. It does not sweep
+  tracked files for addresses, because fixtures invent ones that look real, so keep
+  `.sensitive-terms` current. A local `--user-data-dir` holds that account's cookies, so never
+  export it, commit it or copy it to another account. A cloud run keeps no cookies or profile
+  between runs.
 - **The vendor's token never prints.** `tools/canary/browserless/browserless.mjs` is the only place
   that spells the connection URL holding it, and the driver redacts the token out of every line it
   prints, on the local path as well as the cloud one.

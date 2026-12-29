@@ -123,11 +123,16 @@ strong hook wherever one exists, a localised label only where none does, and nev
 
 Colour is how the user keeps track of which account they are in, so it means the same thing on every
 surface. Every account carries a dedicated accent colour (Work `#039be5`, Personal `#f4511e`), and
-that colour appears everywhere the account does:
+that colour appears everywhere the account does. A new account starts on the first unused colour in
+`ACCOUNT_COLORS` from `@magic-apps/core`; the main process picks it when adding the account, so
+Settings and the toolbar's Add Account button choose the same colour. The colour appears on these
+surfaces:
 
 - Native `NSToolbar` segment control dots.
 - Menu bar status popover account selector and message/event row pills.
 - WidgetKit agenda cards and month density dots.
+
+Magical's event cards also use the calendar's colour for the RSVP surface: solid fill when accepted, diagonal stripes when tentative, no fill with a dotted outline when a reply is needed, and a faint solid fill with a struck-through title when declined. The accent bar stays on the leading edge. The fill has to carry the colour because the states must be distinguishable at a glance in every card style, which a neutral card with only a coloured bar cannot do.
 
 In Magimail the colour follows the user's primary calendar in Google Calendar, through
 `group.com.magicappsuite/accounts.json`; the macOS colour picker overrides it. The menu bar and dock

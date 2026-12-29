@@ -10,6 +10,7 @@ import Foundation
 public enum ToolbarLabelKey {
     public static let search = "toolbar.search"
     public static let signInRequired = "toolbar.signInRequired"
+    public static let addAccount = "toolbar.addAccount"
     public static let accountUnknown = "toolbar.account.unknown"
     public static let accountNoUnread = "toolbar.account.noUnread"
     public static let accountOneUnread = "toolbar.account.oneUnread"

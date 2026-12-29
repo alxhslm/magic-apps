@@ -58,6 +58,12 @@ name wraps inside it.
 Medium holds two and picks up a `TOMORROW` eyebrow once today runs out; large runs to three days, with
 room on each card for the time and the conference service under the title.
 
+**Two overlapping timed events share a row as compact cards**, with the later start offset down by
+the same rule as the popover's agenda; all-day entries stay full width. Every widget list that shows
+a day's events uses this grouping, including the Month panel and Up next's `LATER TODAY` column. A
+cluster of three or more that fits the budget is stacked full width, as the popover's agenda draws
+it, and the budget is counted in events, so a concurrent pair fills the medium family's two slots.
+
 **An all-day entry is filed on the date it starts**, the same rule as the popover's agenda, so a
 holiday running since the 17th keeps its own `THURSDAY 17` heading while it is still on rather than
 being pulled onto today; anything finished has dropped out, and a timed entry that began before today
@@ -91,7 +97,17 @@ on today is in both and appears once.
 
 The shared card rule and the typography, colour and surface tokens are in
 [`../shared/widgets.md`](../shared/widgets.md). Magical draws a day as a set of cards rather than a
-feed, and the accent bar is the calendar's colour.
+feed, and the accent bar is the calendar's colour. The card's fill and border draw the RSVP state as
+[`../shared/design.md`](../shared/design.md#account-colour-language-across-surfaces) defines;
+`buildWidgetCache` writes `myResponseStatus` into `WidgetCacheEvent`, and `CachedEvent` reads it for
+the card.
+
+**Two accounts' copies of one event are two cards.** Widgets key rows on `CachedEvent.id`, the
+account-scoped identity in
+[`calendar-sync.md`'s Event identity across accounts](calendar-sync.md#event-identity-across-accounts).
+`eventId` stays in the join link, so the app answers the copy whose button was clicked. The medium
+Up next column leaves out the hero by row id too, so the other account's copy still appears under
+`LATER TODAY`, and the Month panel's all-day and timed merge keys on row id as well.
 
 A conference link shows as `video.fill` and the service's name, never the service's own mark, because
 a brand logo in full colour outranks the title. Tasks show a `circle` glyph when open, and
@@ -145,6 +161,12 @@ route understands, so they are answered in `routeIncomingLink` in `main.ts` befo
 
 The App Group container, its resolution and the atomic snapshot write are the shared mechanism in
 [`../shared/widgets.md`](../shared/widgets.md).
+
+**Widgets hold no filter of their own for completed tasks or declined events.** `MenuBarManager`
+applies the app-wide `showCompletedTasks` and `showDeclinedEvents` preferences when it writes the
+snapshot, so switching either off in Settings removes those events before the hero, the agenda and
+the month dots see them. The only filter a widget has itself is the calendar picker in
+[Which calendars a widget shows](#which-calendars-a-widget-shows).
 
 ## Which calendars a widget shows
 

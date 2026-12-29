@@ -1,4 +1,9 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
+import Module, { createRequire } from 'node:module';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { URL, fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import {
   ArgumentError,
@@ -6,11 +11,13 @@ import {
   buildCanaryBody,
   buildFetchExpression,
   createCdpTransport,
+  loadCalendarDecoder,
   parseArgs,
   parsePort,
   parsePositiveInt,
   rewriteWebSocketUrl,
   runWireCanary,
+  withElectronStubbed,
 } from './calendar-sync.mjs';
 
 /**
@@ -201,7 +208,7 @@ const calendarTarget = {
   type: 'page',
   title: 'Test Calendar',
   url: 'https://calendar.google.com/calendar/u/3/r',
-  webSocketDebuggerUrl: 'ws://127.0.0.1:9223/devtools/page/1',
+  webSocketDebuggerUrl: 'ws://127.0.0.1:9222/devtools/page/1',
 };
 
 describe('reading a driver command line', () => {
@@ -347,7 +354,7 @@ describe('a CDP transport', () => {
       json: async () => [
         {
           type: 'page',
-          title: 'Gmail burner@example.com',
+          title: 'Gmail test.account@example.com',
           url: 'https://mail.google.com/mail/u/0/',
         },
         calendarTarget,
@@ -360,10 +367,10 @@ describe('a CDP transport', () => {
 
     expect(result.transportError).toBe('no-calendar-target');
     expect(output.lines.join('\n')).toContain(
-      '✗ No active calendar.google.com target found on port 9223',
+      '✗ No active calendar.google.com target found on port 9222',
     );
     expect(output.lines.join('\n')).toContain('[page] mail.google.com');
-    expect(output.lines.join('\n')).not.toContain('burner@example.com');
+    expect(output.lines.join('\n')).not.toContain('test.account@example.com');
   });
 
   it('reports a calendar page Google sent to sign in as an expired session, not a broken feed', async () => {
@@ -371,7 +378,7 @@ describe('a CDP transport', () => {
       json: async () => [
         {
           type: 'page',
-          title: 'Sign in - burner@example.com - Google Accounts',
+          title: 'Sign in - test.account@example.com - Google Accounts',
           url: 'https://accounts.google.com/v3/signin/identifier?continue=https%3A%2F%2Fcalendar.google.com%2Fcalendar%2Fr',
         },
       ],
@@ -383,7 +390,7 @@ describe('a CDP transport', () => {
     expect(result).toEqual({ ok: false, status: 0, transportError: 'auth-expired' });
     expect(output.lines.join('\n')).toContain('Google sent it to sign in');
     expect(output.lines.join('\n')).toContain('[page] accounts.google.com');
-    expect(output.lines.join('\n')).not.toContain('burner@example.com');
+    expect(output.lines.join('\n')).not.toContain('test.account@example.com');
     expect(output.lines.join('\n')).not.toContain('no-calendar-target');
   });
 
@@ -423,7 +430,7 @@ describe('a CDP transport', () => {
     const result = await createCdpTransport({})({ ...output });
 
     expect(result).toEqual({ ok: false, status: 0, transportError: 'cdp-socket' });
-    expect(output.lines.join('\n')).toContain('Cannot open the CDP socket on 127.0.0.1:9223');
+    expect(output.lines.join('\n')).toContain('Cannot open the CDP socket on 127.0.0.1:9222');
   });
 
   it('gives up on a socket that never opens', async () => {
@@ -485,7 +492,7 @@ describe('a CDP transport', () => {
     expect(result.ok).toBe(true);
     expect(FakeSocket.last.url).toBe(calendarTarget.webSocketDebuggerUrl);
     expect(output.lines).toContain('✓ Attached to page at calendar.google.com');
-    expect(output.lines.join('\n')).not.toContain('burner@example.com');
+    expect(output.lines.join('\n')).not.toContain('test.account@example.com');
     expect(output.lines).toContain('  Account index: /u/3');
     expect(output.lines).toContain('  Discovered 2 subscribed calendar(s)');
     expect(output.lines).toContain('  Querying calendar sync feed (7 days range)...');
@@ -565,11 +572,11 @@ describe('evaluating an answer', () => {
   it('prints the sign-in help its driver supplied under an expired session', async () => {
     const result = await runOn(
       { ok: false, status: 401, text: '' },
-      { authHelp: { signedOut: '  Sign in again as the burner in that browser first.' } },
+      { authHelp: { signedOut: '  Sign in again as the test account in that browser first.' } },
     );
 
     expect(result.reason).toBe('auth-expired');
-    expect(result.output).toContain('Sign in again as the burner in that browser first.');
+    expect(result.output).toContain('Sign in again as the test account in that browser first.');
   });
 
   it('prints the other help line under the unauthenticated error envelope', async () => {
@@ -600,6 +607,8 @@ describe('evaluating an answer', () => {
 
     expect(result.exitCode).toBe(2);
     expect(result.reason).toBe('auth-expired');
+    // No check has judged a feed, so unlike the 401 path it reports no rows either.
+    expect(result.checks).toEqual([]);
   });
 
   it('reports an HTTP error as a failure without inventing checks', async () => {
@@ -626,5 +635,107 @@ describe('evaluating an answer', () => {
     expect(result.reason).toBe('cdp-unreachable');
     expect(result.checks).toEqual([]);
     expect(result.output).toBe('');
+  });
+});
+
+const requireFromHere = createRequire(import.meta.url);
+
+const calendarDecoderBuild = fileURLToPath(
+  new URL('../../../apps/magical/dist/calendar-decoder.js', import.meta.url),
+);
+
+/**
+ * A build of Magical or Magimail reaches Electron as it loads, which plain Node cannot satisfy, so
+ * the canary swaps in an inert stand-in for the length of the require. The module below stands in
+ * for a build, so these tests need no build to run; the ones after it load the real build where one
+ * is present.
+ */
+describe('loading a built module with Electron stubbed', () => {
+  it('answers every read and call on the stand-in with the stand-in itself', () => {
+    const stub = withElectronStubbed(() => requireFromHere('electron'));
+
+    expect(typeof stub).toBe('function');
+    expect(stub()).toBe(stub);
+    expect(stub.app).toBe(stub);
+    expect(stub.nativeTheme.on('updated', () => {})).toBe(stub);
+    expect(stub.app.getPath('userData')).toBe(stub);
+  });
+
+  it('leaves then and __esModule absent, so a default import binds it and awaiting it does not hang', () => {
+    const stub = withElectronStubbed(() => requireFromHere('electron'));
+
+    expect(stub.then).toBeUndefined();
+    expect(stub.__esModule).toBeUndefined();
+
+    const electronLog = withElectronStubbed(() => requireFromHere('electron-log/main'));
+    expect(electronLog.info('loaded')).toBe(electronLog);
+  });
+
+  it('stands in for the shared core logger with one that logs nothing and redacts nothing away', () => {
+    const logger = withElectronStubbed(() => requireFromHere('@magic-apps/core/logger'));
+
+    const instance = logger.createLogger();
+    for (const level of ['info', 'warn', 'error', 'debug', 'verbose', 'silly']) {
+      expect(instance[level]('a message')).toBeUndefined();
+    }
+    expect(logger.redactText('secret')).toBe('secret');
+    expect(logger.redactValue({ text: 'secret' })).toEqual({ text: 'secret' });
+  });
+
+  it('hands everything else to the real module loader', () => {
+    expect(withElectronStubbed(() => requireFromHere('node:path'))).toBe(path);
+  });
+
+  it('puts the real module loader back afterwards, and after a load that throws', () => {
+    const realLoad = Module._load;
+    let loaderInside;
+    withElectronStubbed(() => {
+      loaderInside = Module._load;
+    });
+
+    expect(loaderInside).not.toBe(realLoad);
+    expect(Module._load).toBe(realLoad);
+
+    expect(() =>
+      withElectronStubbed(() => {
+        throw new Error('the build threw as it loaded');
+      }),
+    ).toThrow('the build threw as it loaded');
+    expect(Module._load).toBe(realLoad);
+  });
+
+  it('loads a module that reaches Electron at load time, which plain Node refuses', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'canary-electron-stub-'));
+    try {
+      const file = path.join(dir, 'needs-electron.js');
+      writeFileSync(
+        file,
+        [
+          "const { app, nativeTheme } = require('electron');",
+          "const log = require('electron-log/main');",
+          "const { createLogger } = require('@magic-apps/core/logger');",
+          "nativeTheme.on('updated', () => {});",
+          "log.info('loaded');",
+          "module.exports = { userData: app.getPath('userData'), logger: createLogger() };",
+        ].join('\n'),
+      );
+
+      expect(() => requireFromHere(file)).toThrow();
+
+      const loaded = withElectronStubbed(() => requireFromHere(file));
+      expect(typeof loaded.logger.info).toBe('function');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe.skipIf(!existsSync(calendarDecoderBuild))('loading Magical’s built decoder', () => {
+  it('loads the built decoder through the Electron stub', () => {
+    const decoder = loadCalendarDecoder();
+
+    expect(typeof decoder.parsePrefetchEventRangeResponse).toBe('function');
+    expect(typeof decoder.isUnauthenticatedResponse).toBe('function');
+    expect(Number.isInteger(decoder.IDX.id)).toBe(true);
   });
 });

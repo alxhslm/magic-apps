@@ -97,9 +97,6 @@
     "Appearance": {
       "extractionState": "manual"
     },
-    "Applies to the menu bar popover and the widgets, not the Tasks view inside the app.": {
-      "extractionState": "manual"
-    },
     "Applies to the menu bar, widgets and links. Inside the app, the account on screen is always used.": {
       "extractionState": "manual"
     },
@@ -112,10 +109,10 @@
     "Assembles application and extension logs along with system environment info into a redacted archive for troubleshooting.": {
       "extractionState": "manual"
     },
-    "Awaiting your reply": {
+    "Birthday": {
       "extractionState": "manual"
     },
-    "Birthday": {
+    "Both apply to the menu bar popover, the companion sidebar and the widgets. Completed tasks still appear in the app's Tasks view.": {
       "extractionState": "manual"
     },
     "Calendar": {
@@ -172,6 +169,9 @@
       "extractionState": "manual"
     },
     "Delete Event": {
+      "extractionState": "manual"
+    },
+    "Declined": {
       "extractionState": "manual"
     },
     "Delete Task": {
@@ -470,7 +470,13 @@
     "Show Completed Tasks": {
       "extractionState": "manual"
     },
+    "Show Declined Events": {
+      "extractionState": "manual"
+    },
     "Show completed tasks": {
+      "extractionState": "manual"
+    },
+    "Show declined events": {
       "extractionState": "manual"
     },
     "Show menu bar icon": {
@@ -504,6 +510,9 @@
       "extractionState": "manual"
     },
     "Task": {
+      "extractionState": "manual"
+    },
+    "Tentative": {
       "extractionState": "manual"
     },
     "The badge counts invitations, never meetings. All outstanding keeps counting every invitation awaiting a reply. New invitations counts only those that arrived while you were away. Either way, only answering an invitation takes the number down.": {

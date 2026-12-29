@@ -1,10 +1,13 @@
 import vm from 'node:vm';
+import { existsSync } from 'node:fs';
+import { URL, fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ATOM_FEED_PATH,
   ATOM_PAGE_HOST,
   buildFetchExpression,
   createAtomTransport,
+  loadAtomPoller,
   runAtomCanary,
 } from './gmail-atom.mjs';
 
@@ -152,7 +155,7 @@ class FakeSocket {
 
 const mailTarget = {
   type: 'page',
-  title: 'Inbox burner@example.com - Gmail',
+  title: 'Inbox test.account@example.com - Gmail',
   url: 'https://mail.google.com/mail/u/0/#inbox',
   webSocketDebuggerUrl: 'ws://127.0.0.1:9222/devtools/page/mail-1',
 };
@@ -178,7 +181,7 @@ describe('a CDP transport', () => {
     expect(FakeSocket.last.expressions[0]).toContain(ATOM_FEED_PATH);
     expect(FakeSocket.last.closed).toBe(true);
     expect(output.lines).toContain(`✓ Attached to page at ${ATOM_PAGE_HOST}`);
-    expect(output.lines.join('\n')).not.toContain('burner@example.com');
+    expect(output.lines.join('\n')).not.toContain('test.account@example.com');
   });
 
   it('refuses to run with no mail page open, naming what it did find by host', async () => {
@@ -222,6 +225,17 @@ describe('a CDP transport', () => {
     expect(result).toEqual({ ok: false, status: 0, transportError: 'auth-expired' });
     expect(output.lines.join('\n')).toContain('Google sent it to sign in');
     expect(output.lines.join('\n')).not.toContain('no-mail-target');
+  });
+
+  it('defaults to the local browser debug port rather than a port an app listens on', async () => {
+    vi.stubGlobal('fetch', async () => ({ json: async () => [mailTarget] }));
+    vi.stubGlobal('WebSocket', FakeSocket);
+    const output = collector();
+
+    await createAtomTransport({})({ ...output });
+
+    expect(output.lines.join('\n')).toContain('✓ Attached to page at mail.google.com');
+    expect(output.lines.join('\n')).toContain('9222');
   });
 
   it('reports an endpoint that does not answer as unreachable, with the driver’s help', async () => {
@@ -439,5 +453,18 @@ describe('evaluating an answer', () => {
     expect(result.exitCode).toBe(2);
     expect(result.reason).toBe('no-mail-target');
     expect(result.checks).toEqual([]);
+  });
+});
+
+const atomPollerBuild = fileURLToPath(
+  new URL('../../../apps/magimail/dist/atom-poller.js', import.meta.url),
+);
+
+describe.skipIf(!existsSync(atomPollerBuild))('loading Magimail’s built poller', () => {
+  it('loads the built poller through the Electron stub', () => {
+    const poller = loadAtomPoller();
+
+    expect(typeof poller.parseAtomXml).toBe('function');
+    expect(typeof poller.toGmailUrlId).toBe('function');
   });
 });
