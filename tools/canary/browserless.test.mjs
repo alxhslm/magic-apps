@@ -21,6 +21,9 @@ function collector() {
   return { lines, log: push, logError: push };
 }
 
+/** The pages the driver asks its adapter to open, which a fresh cloud session has none of. */
+const SIGNED_IN_PAGES = ['https://calendar.google.com/', 'https://mail.google.com/'];
+
 const calendarPage = {
   type: 'page',
   title: 'Calendar burner@example.com',
@@ -332,7 +335,11 @@ describe('a cloud connector', () => {
       logError: output.logError,
     });
 
-    const opened = await cloud.openPages({ log: output.log, logError: output.logError });
+    const opened = await cloud.openPages({
+      pages: SIGNED_IN_PAGES,
+      log: output.log,
+      logError: output.logError,
+    });
     await cloud.close();
 
     expect(opened).toEqual([
@@ -359,7 +366,11 @@ describe('a cloud connector', () => {
       logError: output.logError,
     });
 
-    const opened = await cloud.openPages({ log: output.log, logError: output.logError });
+    const opened = await cloud.openPages({
+      pages: SIGNED_IN_PAGES,
+      log: output.log,
+      logError: output.logError,
+    });
     await cloud.close();
 
     expect(opened.every((entry) => entry.created === false && entry.loaded)).toBe(true);
@@ -377,7 +388,11 @@ describe('a cloud connector', () => {
       logError: output.logError,
     });
 
-    const opened = await cloud.openPages({ log: output.log, logError: output.logError });
+    const opened = await cloud.openPages({
+      pages: SIGNED_IN_PAGES,
+      log: output.log,
+      logError: output.logError,
+    });
     await cloud.close();
 
     expect(opened[0]).toMatchObject({ pageHost: 'calendar.google.com', loaded: false });

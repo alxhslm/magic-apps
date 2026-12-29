@@ -19,7 +19,12 @@
  * parameter and the vendor's session limits this module implements.
  */
 import { URL } from 'node:url';
-import { ArgumentError, selectPageTarget, sendCdp, targetHost } from './checks/calendar-sync.mjs';
+import {
+  ArgumentError,
+  selectPageTarget,
+  targetHost,
+  waitForPageLoad,
+} from './checks/calendar-sync.mjs';
 
 const noop = () => {};
 
@@ -35,9 +40,6 @@ export const CLOUD_BROWSER_PATH = '/chromium';
 /** What a masked credential reads as. */
 export const REDACTED = '[redacted]';
 
-/** The two pages every feed check attaches to, which a fresh cloud session has none of. */
-export const SIGNED_IN_PAGES = ['https://calendar.google.com/', 'https://mail.google.com/'];
-
 /** How long the browser socket may take to open. */
 const SOCKET_OPEN_TIMEOUT_MS = 20_000;
 
@@ -49,9 +51,6 @@ const PAGE_LOAD_TIMEOUT_MS = 45_000;
 
 /** How long the driver waits for `Browser.close` before closing the socket anyway. */
 const CLOSE_TIMEOUT_MS = 2_000;
-
-/** How often the load wait asks the page whether it is done. */
-const LOAD_POLL_MS = 500;
 
 // ---------------------------------------------------------------------------
 // The credential
@@ -361,41 +360,6 @@ export function createCloudBrowser({
 // The connector the driver hands the checks
 // ---------------------------------------------------------------------------
 
-/** Waits between two questions to a page that is still loading. */
-function delay(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-/**
- * Asks a page whether it has finished loading, until it says so or the wait runs out.
- *
- * `Runtime.evaluate` can fail on a page that has not committed yet, so an unanswered or refused
- * evaluation counts as "not yet" rather than ending the wait. A socket that closes ends it.
- */
-async function waitForLoad(socket, timeoutMs) {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    let ready;
-    try {
-      const reply = await sendCdp(socket, 'Runtime.evaluate', {
-        expression: 'document.readyState',
-        returnByValue: true,
-      });
-      ready = reply?.result?.result?.value;
-    } catch (err) {
-      return { loaded: false, message: err.message };
-    }
-    if (ready === 'complete') return { loaded: true };
-    if (Date.now() >= deadline) {
-      return {
-        loaded: false,
-        message: `the page did not finish loading within ${timeoutMs / 1000}s`,
-      };
-    }
-    await delay(LOAD_POLL_MS);
-  }
-}
-
 /**
  * The cloud stand-in for the driver's local CDP connector.
  *
@@ -471,12 +435,13 @@ export function createCloudConnector({
   /**
    * Opens the calendar and mail pages in the session and waits for each to load.
    *
-   * A page that already exists on the host is reused rather than duplicated. A page that never
-   * finishes loading is reported and left to the checks, which judge a half-loaded page as
+   * `pages` is the list the driver wants open, since a fresh session has no tabs. A page that
+   * already exists on the host is reused rather than duplicated. A page that never finishes
+   * loading is reported and left to the checks, which judge a half-loaded page as
    * `page-not-ready` rather than as drift.
    */
   async function openPages({
-    pages = SIGNED_IN_PAGES,
+    pages = [],
     log: runLog = log,
     logError: runLogError = logError,
   } = {}) {
@@ -508,7 +473,7 @@ export function createCloudConnector({
         return summary;
       }
 
-      const { loaded, message } = await waitForLoad(socket, loadTimeoutMs);
+      const { loaded, message } = await waitForPageLoad(socket, { timeoutMs: loadTimeoutMs });
       socket.close();
 
       if (loaded) {

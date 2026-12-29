@@ -443,6 +443,47 @@ export async function connectToPage({
   return { ws, host };
 }
 
+/** How long a page the driver opened may take to reach `complete`. */
+const PAGE_LOAD_TIMEOUT_MS = 45_000;
+
+/** How often the load wait asks the page whether it is done. */
+const LOAD_POLL_MS = 500;
+
+/**
+ * Asks a page whether it has finished loading, until it says so or the wait runs out.
+ *
+ * `Runtime.evaluate` can fail on a page that has not committed yet, so an unanswered or refused
+ * evaluation counts as "not yet" rather than ending the wait. A socket that closes ends it. Both
+ * drivers that open a page's tab wait with this, so a cloud session and a local browser agree on
+ * what a loaded page is.
+ */
+export async function waitForPageLoad(
+  socket,
+  { timeoutMs = PAGE_LOAD_TIMEOUT_MS, pollMs = LOAD_POLL_MS } = {},
+) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    let ready;
+    try {
+      const reply = await sendCdp(socket, 'Runtime.evaluate', {
+        expression: 'document.readyState',
+        returnByValue: true,
+      });
+      ready = reply?.result?.result?.value;
+    } catch (err) {
+      return { loaded: false, message: err.message };
+    }
+    if (ready === 'complete') return { loaded: true };
+    if (Date.now() >= deadline) {
+      return {
+        loaded: false,
+        message: `the page did not finish loading within ${timeoutMs / 1000}s`,
+      };
+    }
+    await new Promise((resolve) => setTimeout(resolve, pollMs));
+  }
+}
+
 /**
  * A transport that asks a signed-in page to fetch.
  *

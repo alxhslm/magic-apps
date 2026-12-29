@@ -4,6 +4,7 @@ import { WebSocketServer } from 'ws';
 import { DISCOVERY_EXPRESSION } from './checks/calendar-sync.mjs';
 import {
   DEFAULT_ENDPOINT,
+  SIGNED_IN_PAGES,
   combineResults,
   main,
   outcomeSummary,
@@ -12,6 +13,7 @@ import {
   runLiveChecks,
 } from './run.mjs';
 import { BROWSERLESS_TOKEN_ENV, createCloudConnector } from './browserless.mjs';
+import { openLocalPages } from './local-browser.mjs';
 
 /**
  * Magical's decoder and Magimail's Atom poller are what the checks run, and a test run has no
@@ -117,24 +119,45 @@ const mailTarget = {
  * so a run succeeds only if the core opens its socket on the endpoint it listed from. With
  * `withSockets: false` the endpoint lists its targets and refuses the page sockets, which is how
  * a browser that stopped answering behind a live port answers.
+ *
+ * `PUT /json/new` opens a page the way a local browser does, which is what `--open-pages` uses,
+ * and `readyStates` answers the load wait in order, one per page the driver opens.
  */
 const openStubCdp = async ({
   targets = [calendarTarget, mailTarget],
   fetchAnswer = { ok: true, status: 200, text: wire(feedPayload([liveTuple()])) },
   atomAnswer = { ok: true, status: 200, text: '<feed><fullcount>1</fullcount></feed>' },
   withSockets = true,
+  readyStates = ['complete'],
 } = {}) => {
   const evaluations = [];
+  const created = [];
+  const opened = [...targets];
+  const pendingReady = [...readyStates];
   let connections = 0;
 
   const server = createServer((req, res) => {
-    if (req.url !== '/json/list') {
-      res.statusCode = 404;
-      res.end();
+    if (req.url === '/json/list') {
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify(opened));
       return;
     }
-    res.setHeader('content-type', 'application/json');
-    res.end(JSON.stringify(targets));
+    if (req.method === 'PUT' && req.url?.startsWith('/json/new?')) {
+      const url = decodeURIComponent(req.url.slice('/json/new?'.length));
+      const page = {
+        type: 'page',
+        title: '',
+        url,
+        webSocketDebuggerUrl: `ws://canary-chromium.invalid:9222/devtools/page/stub-opened-${opened.length + 1}`,
+      };
+      opened.push(page);
+      created.push(url);
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify(page));
+      return;
+    }
+    res.statusCode = 404;
+    res.end();
   });
 
   const sockets = withSockets ? new WebSocketServer({ server }) : null;
@@ -142,6 +165,12 @@ const openStubCdp = async ({
     connections += 1;
     socket.on('message', (raw) => {
       const { id, params } = JSON.parse(raw.toString());
+      if (params?.expression === 'document.readyState') {
+        const value =
+          pendingReady.length > 1 ? pendingReady.shift() : (pendingReady[0] ?? 'complete');
+        socket.send(JSON.stringify({ id, result: { result: { value } } }));
+        return;
+      }
       evaluations.push(params.expression);
       let value;
       if (params.expression === DISCOVERY_EXPRESSION) {
@@ -161,6 +190,7 @@ const openStubCdp = async ({
   return {
     endpoint,
     evaluations,
+    created,
     connections: () => connections,
     close: () =>
       new Promise((resolve) => {
@@ -356,9 +386,16 @@ describe('the driver command line', () => {
     [['--cloud', '--endpoint', 'http://127.0.0.1:9222'], /--endpoint names a CDP endpoint/],
     [['--cloud', '--allow-remote-endpoint'], /--allow-remote-endpoint is for a CDP endpoint/],
     [['--cloud-profile', 'magic-apps'], /pass --cloud/],
-    [['--open-pages'], /pass --cloud/],
   ])('refuses what it would have to guess at: %j', (argv, message) => {
     expect(() => parseArgs(argv)).toThrow(message);
+  });
+
+  it('takes --open-pages on the local path too, since a local browser may lack a page', () => {
+    expect(parseArgs(['--endpoint', 'http://127.0.0.1:9222', '--open-pages'])).toMatchObject({
+      endpoint: 'http://127.0.0.1:9222',
+      cloud: false,
+      openPages: true,
+    });
   });
 
   it('reads the cloud switches, leaving the endpoint out of a cloud run', () => {
@@ -527,7 +564,9 @@ describe('summarising an outcome', () => {
     }).lines;
 
     expect(lines.join('\n')).toContain('no mail.google.com page is open');
-    expect(lines.join('\n')).toContain('Open https://mail.google.com/');
+    expect(lines.join('\n')).toContain(
+      'Pass --open-pages so the driver opens https://mail.google.com/',
+    );
   });
 
   it('names the page to sign in at for whichever check expired', () => {
@@ -619,6 +658,58 @@ describe('running against a stub CDP endpoint', () => {
     expect(output.lines.join('\n')).not.toContain('sender@example.com');
     expect(output.lines.join('\n')).not.toContain('secret-code');
     expect(output.lines.join('\n')).not.toContain('burner@example.com');
+  });
+
+  it('opens the pages a local browser is missing, then runs both checks', async () => {
+    stub = await openStubCdp({ targets: [] });
+    const output = collector();
+
+    const result = await runLiveChecks({
+      endpoint: stub.endpoint,
+      decoder,
+      poller,
+      openPages: () =>
+        openLocalPages({
+          endpoint: stub.endpoint,
+          pages: SIGNED_IN_PAGES,
+          log: output.log,
+          logError: output.logError,
+        }),
+      log: output.log,
+      logError: output.logError,
+    });
+
+    expect(stub.created).toEqual(SIGNED_IN_PAGES);
+    expect(result.exitCode).toBe(0);
+    expect(result.reason).toBe('passed');
+    expect(output.lines.join('\n')).toContain(
+      'Opened calendar.google.com in the browser and waited',
+    );
+    expect(output.lines.join('\n')).toContain('Live wire checks passed');
+  });
+
+  it('leaves a page the local browser already has open alone', async () => {
+    stub = await openStubCdp();
+    const output = collector();
+
+    const result = await runLiveChecks({
+      endpoint: stub.endpoint,
+      decoder,
+      poller,
+      openPages: () =>
+        openLocalPages({
+          endpoint: stub.endpoint,
+          pages: SIGNED_IN_PAGES,
+          log: output.log,
+          logError: output.logError,
+        }),
+      log: output.log,
+      logError: output.logError,
+    });
+
+    expect(stub.created).toEqual([]);
+    expect(result.exitCode).toBe(0);
+    expect(output.lines.join('\n')).toContain('calendar.google.com is already open in the browser');
   });
 
   it('reports a 401 from the calendar page as an expired session and exits 2', async () => {
@@ -771,7 +862,11 @@ describe('running against a Browserless cloud browser', () => {
     const output = collector();
     const cloud = connectorFor(cloudStub, { log: output.log, logError: output.logError });
 
-    const opened = await cloud.openPages({ log: output.log, logError: output.logError });
+    const opened = await cloud.openPages({
+      pages: SIGNED_IN_PAGES,
+      log: output.log,
+      logError: output.logError,
+    });
     const result = await runLiveChecks({
       connector: cloud.connectToPage,
       cloud: true,

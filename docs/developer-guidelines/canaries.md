@@ -9,7 +9,7 @@ flowchart LR
     W["GitHub Actions, weekly or dispatched"] -->|"wss://…/chromium?token&profile"| B["Browserless cloud browser"]
     B --> P["calendar.google.com and mail.google.com, opened by --open-pages"]
     H["tools/canary/run.mjs on your machine"] -->|"CDP, 127.0.0.1:9222"| L["local Chromium, signed in as the burner"]
-    L --> Q["calendar.google.com and mail.google.com, already open"]
+    L --> Q["calendar.google.com and mail.google.com, opened by --open-pages"]
     P --> K["the checks in tools/canary/checks/"]
     Q --> K
     K --> R["one table per check and a combined outcome"]
@@ -21,13 +21,14 @@ flowchart LR
 | Gmail Atom | `tools/canary/checks/gmail-atom.mjs`    | `/mail/feed/atom`                        | [`atom-poller.ts`](../../apps/magimail/src/atom-poller.ts)          |
 
 The check modules and their unit tests live under `tools/canary/checks/`, and the driver that runs
-them is `tools/canary/run.mjs` beside the Browserless adapter in `tools/canary/browserless.mjs`. Each
-check runs in plain Node and loads its app's production parser from the build the app ships
-(`apps/magical/dist/calendar-decoder.js`, `apps/magimail/dist/atom-poller.js`) with Electron
-stubbed, so a check needs no app running. The driver runs every check against one signed-in browser:
-either a Browserless cloud session restored from an authenticated profile holding the burner
-account's session, or a local Chromium it is pointed at with `--endpoint`. The weekly GitHub Actions
-workflow uses the cloud session; a person runs the local one.
+them is `tools/canary/run.mjs`, beside the Browserless adapter in `tools/canary/browserless.mjs` and
+the local browser's in `tools/canary/local-browser.mjs`. Each check runs in plain Node and loads its
+app's production parser from the build the app ships (`apps/magical/dist/calendar-decoder.js`,
+`apps/magimail/dist/atom-poller.js`) with Electron stubbed, so a check needs no app running. The
+driver runs every check against one signed-in browser: either a Browserless cloud session restored
+from an authenticated profile holding the burner account's session, or a Chrome or Chromium on this
+machine that it is pointed at with `--endpoint`. The weekly GitHub Actions workflow uses the cloud
+session; a person runs the local one.
 
 `tools/wire-canary.mjs` is the Magical-app driver for a running Magical, and the
 [`running-the-canaries`](../../.agents/skills/running-the-canaries/SKILL.md) skill is the procedure
@@ -121,28 +122,31 @@ pnpm --filter magical run build
 pnpm --filter magimail run build
 ```
 
-Then run the driver against a cloud browser, or against a local Chromium:
+Then run the driver against a cloud browser, or against a Chrome on this machine:
 
 ```bash
 export BROWSERLESS_TOKEN=…        # see "The token and the profile"
 node tools/canary/run.mjs --cloud --cloud-profile magic-apps --open-pages
-node tools/canary/run.mjs     # a local Chromium on 127.0.0.1:9222
+node tools/canary/run.mjs --endpoint http://127.0.0.1:9222 --open-pages
 ```
 
 `--cloud` connects to a Browserless cloud browser instead of a CDP endpoint, and takes neither
 `--endpoint` nor `--allow-remote-endpoint`: the token in the connection URL is what authorises it.
-`--cloud-profile <name>` is the authenticated profile that session restores, and `--open-pages`
-creates the calendar and mail pages in a session that has none. Those three are what the weekly
-workflow runs.
+`--cloud-profile <name>` is the authenticated profile that session restores. Those three are what
+the weekly workflow runs, and the local run is "Local browser" below.
+
+`--open-pages` applies to both paths. Every check attaches to a page already open in the browser and
+never opens one itself, so this is what creates the calendar and mail pages in a cloud session that
+starts with no tabs, or in a local browser that has not been to both yet. It opens only the page
+that is missing, waits for each opened page to report `document.readyState` as `complete`, and
+leaves a page that is already there alone. Without it, a missing page is reported as
+`no-calendar-target` or `no-mail-target`.
 
 `--endpoint <url>` points at another CDP endpoint (default `http://127.0.0.1:9222`), `--target
 <match>` picks each check's page target by a substring of its title, and `--range <days>` sets the
 event range (default `14`). `--help` prints the same list. An endpoint on another host is refused
 unless `--allow-remote-endpoint` is passed, because reaching a CDP endpoint means controlling the
 browser behind it.
-
-Every check attaches to a page already open in the browser and never opens one itself, which is what
-`--open-pages` is for on a cloud session that starts with no tabs.
 
 ### Cloud browser
 
@@ -244,20 +248,36 @@ The first sign-in of the burner is the same procedure: sign in at `https://calen
 and `https://mail.google.com/` in the local browser the profile was launched with, and refresh the
 profile once both pages are showing the account.
 
-### Local Chromium
+### Local browser
 
-Without `--cloud` the driver attaches to a Chromium you started yourself, and the profile directory
-is what keeps its session between runs:
+Without `--cloud` the driver attaches to a Chrome or Chromium you started, and nothing about the run
+touches the cloud account. Start it with a debugging port and a profile directory of its own:
 
 ```bash
-chromium --remote-debugging-port=9222 --user-data-dir="$HOME/.canary-chromium" &
-node tools/canary/run.mjs
+# macOS
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+  --remote-debugging-port=9222 --user-data-dir="$HOME/.canary-chrome"
+# Linux
+chromium --remote-debugging-port=9222 --user-data-dir="$HOME/.canary-chrome"
 ```
 
-Sign that browser in as the burner and leave `https://calendar.google.com/` and
-`https://mail.google.com/` open; the driver neither signs in nor opens either page on this path.
-That profile directory holds the burner account's cookies, so treat it the way the cloud profile is
-treated.
+Chrome ignores `--remote-debugging-port` on its default profile directory, so a dedicated
+`--user-data-dir` is required rather than a convenience. That directory is also what keeps the
+burner's session between runs, and it holds that account's cookies, so treat it the way the
+Browserless profile is treated.
+
+Sign in as the burner at `https://calendar.google.com/` and `https://mail.google.com/` in that
+window, then run:
+
+```bash
+node tools/canary/run.mjs --endpoint http://127.0.0.1:9222 --open-pages
+```
+
+The endpoint defaults to that address, so `node tools/canary/run.mjs --open-pages` is the same run.
+`--open-pages` opens whichever of the two pages the browser does not already have and waits for it
+to load; leave both open and the driver attaches to them and opens nothing. Neither the driver nor
+the browser signs in: a 401 or a sign-in page is reported as `auth-expired`, and the same run
+answers it once you sign in in that window.
 
 ### Exit codes
 

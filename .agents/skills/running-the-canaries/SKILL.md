@@ -17,6 +17,7 @@ pnpm exec vitest run tools/canary/checks/calendar-sync.test.mjs
 pnpm exec vitest run tools/canary/checks/gmail-atom.test.mjs
 pnpm exec vitest run tools/canary/run.test.mjs
 pnpm exec vitest run tools/canary/browserless.test.mjs
+pnpm exec vitest run tools/canary/local-browser.test.mjs
 ```
 
 `pnpm run test` runs them all with the rest of the suite.
@@ -40,16 +41,23 @@ node tools/canary/run.mjs --cloud --cloud-profile magic-apps --open-pages
 ```
 
 `--cloud` opens one session per run, `--cloud-profile` restores the authenticated profile holding
-the burner's signed-in state, and `--open-pages` creates the calendar and mail pages in that
-session, because a fresh cloud browser has no tabs.
+the burner's signed-in state, and `--open-pages` opens whichever of the calendar and mail pages the
+browser lacks, which a fresh cloud session lacks both of.
 
-To work against a browser on this machine instead, start a Chromium, sign it in as the burner and
-leave the calendar and mail pages open, then run the driver with no cloud flag:
+To run the same checks against a Chrome on this machine, start it on its own profile directory, sign
+in as the burner at both pages, then point the driver at its port:
 
 ```bash
-chromium --remote-debugging-port=9222 --user-data-dir="$HOME/.canary-chromium" &
-node tools/canary/run.mjs
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+  --remote-debugging-port=9222 --user-data-dir="$HOME/.canary-chrome"
+# sign in at https://calendar.google.com/ and https://mail.google.com/ in that window
+node tools/canary/run.mjs --endpoint http://127.0.0.1:9222 --open-pages
 ```
+
+Chrome ignores `--remote-debugging-port` on its default profile, so the `--user-data-dir` is
+required, and that directory holds the burner's cookies. `--open-pages` opens any page the browser
+is not already showing; leave both pages open and it opens nothing. `canaries.md` § Local browser
+has the Linux command and the sign-in detail.
 
 Each check prints its table, and the closing lines carry the combined outcome. `--endpoint`,
 `--target` and `--range` are in `canaries.md` § Running the driver; § Exit codes lists what each
@@ -57,7 +65,7 @@ code and reason means, and § Cloud browser covers the weekly workflow, the toke
 the vendor's session limits.
 
 Neither the driver nor the profile signs in. A run that exits 2 with `auth-expired` needs the
-burner signed in again: in the local Chromium, sign in at the calendar and mail pages; for a cloud
+burner signed in again: in the local browser, sign in at the calendar and mail pages; for a cloud
 session, sign in locally as the burner and run `browserless profile refresh --name magic-apps`, as
 `canaries.md` § Re-authenticating a cloud run describes.
 
