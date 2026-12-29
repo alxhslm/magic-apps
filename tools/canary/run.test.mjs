@@ -21,7 +21,12 @@ import {
   runLiveChecks,
   sharedAnswerTransport,
 } from './run.mjs';
-import { createCloudConnector } from './browserless.mjs';
+import {
+  BROWSERLESS_INTEGRATION_ENV,
+  BROWSERLESS_TOKEN_ENV,
+  CANARY_OP_ITEM_ENV,
+  createCloudConnector,
+} from './browserless/browserless.mjs';
 import { openLocalPages } from './local-browser.mjs';
 
 /**
@@ -681,7 +686,8 @@ const openStubCdp = async ({
  *
  * Nothing is served over HTTP, which is the difference that matters: the vendor exposes no
  * `/json/list`, so a cloud run has to reach its pages through the browser socket. `token` and
- * `profile` are recorded off the connection URL so a test can see what the driver sent, and
+ * `integrationId` are recorded off the connection URL so a test can see what the driver sent,
+ * and
  * `readyStates` answers the load wait in order, one per page the driver opens.
  */
 const openStubCloud = async ({
@@ -767,8 +773,8 @@ const openStubCloud = async ({
 
   return {
     /** The URL a cloud run dials, with the credential the test gave it. */
-    url: (token = 'stub-token', profile = 'magic-apps') =>
-      `ws://127.0.0.1:${port}/chromium?token=${token}${profile ? `&profile=${profile}` : ''}`,
+    url: (token = 'stub-token', integrationId = 'op_int_stub') =>
+      `ws://127.0.0.1:${port}/stealth?token=${token}${integrationId ? `&integrationId=${integrationId}` : ''}&emulationOs=macos`,
     port,
     clouds,
     evaluations: state.evaluations,
@@ -801,7 +807,8 @@ describe('the driver command line', () => {
       endpoint: DEFAULT_ENDPOINT,
       allowRemoteEndpoint: false,
       cloud: false,
-      cloudProfile: '',
+      cloudIntegration: '',
+      opItem: '',
       openPages: false,
       skipCss: false,
       targetMatch: '',
@@ -820,7 +827,8 @@ describe('the driver command line', () => {
       endpoint: 'http://127.0.0.1:9322',
       allowRemoteEndpoint: false,
       cloud: false,
-      cloudProfile: '',
+      cloudIntegration: '',
+      opItem: '',
       openPages: false,
       skipCss: false,
       targetMatch: 'canary',
@@ -844,7 +852,8 @@ describe('the driver command line', () => {
       endpoint: DEFAULT_ENDPOINT,
       allowRemoteEndpoint: false,
       cloud: false,
-      cloudProfile: '',
+      cloudIntegration: '',
+      opItem: '',
       openPages: false,
       skipCss: false,
       targetMatch: '',
@@ -863,7 +872,8 @@ describe('the driver command line', () => {
       endpoint: 'http://box.example.com:9222',
       allowRemoteEndpoint: true,
       cloud: false,
-      cloudProfile: '',
+      cloudIntegration: '',
+      opItem: '',
       openPages: false,
       skipCss: false,
       targetMatch: '',
@@ -888,7 +898,8 @@ describe('the driver command line', () => {
     [['--adopt-css-baseline'], /--record-css-baseline/],
     [['--cloud', '--endpoint', 'http://127.0.0.1:9222'], /--endpoint names a CDP endpoint/],
     [['--cloud', '--allow-remote-endpoint'], /--allow-remote-endpoint is for a CDP endpoint/],
-    [['--cloud-profile', 'magic-apps'], /pass --cloud/],
+    [['--cloud-integration', 'op_int_1'], /pass --cloud/],
+    [['--op-item', 'Vault/Item'], /pass --cloud/],
     [['--record-css-baseline', '--skip-css'], /--skip-css skips/],
     [['--cloud', '--record-css-baseline'], /writes to this machine/],
   ])('refuses what it would have to guess at: %j', (argv, message) => {
@@ -896,9 +907,19 @@ describe('the driver command line', () => {
   });
 
   it('reads the cloud switches, leaving the endpoint out of a cloud run', () => {
-    expect(parseArgs(['--cloud', '--cloud-profile', 'magic-apps', '--open-pages'])).toMatchObject({
+    expect(
+      parseArgs([
+        '--cloud',
+        '--cloud-integration',
+        'op_int_1',
+        '--op-item',
+        'Vault/Item',
+        '--open-pages',
+      ]),
+    ).toMatchObject({
       cloud: true,
-      cloudProfile: 'magic-apps',
+      cloudIntegration: 'op_int_1',
+      opItem: 'Vault/Item',
       openPages: true,
       endpoint: DEFAULT_ENDPOINT,
     });
@@ -923,6 +944,35 @@ describe('the driver command line', () => {
     expect(parseArgs(['--endpoint', 'http://[::1]:9222']).endpoint).toBe('http://[::1]:9222');
   });
 
+  it('refuses a cloud run with no token, naming the environment variable', async () => {
+    const output = collector();
+
+    const code = await main(['--cloud'], { log: output.log, logError: output.logError, env: {} });
+
+    expect(code).toBe(1);
+    expect(output.lines.join('\n')).toContain(BROWSERLESS_TOKEN_ENV);
+    expect(output.lines.join('\n')).toContain('Export the Browserless API token');
+  });
+
+  it('refuses a cloud run with no 1Password integration or item, naming the variable', async () => {
+    const first = collector();
+    const noIntegration = await main(['--cloud'], {
+      log: first.log,
+      logError: first.logError,
+      env: { BROWSERLESS_TOKEN: 'stub-token' },
+    });
+    expect(noIntegration).toBe(1);
+    expect(first.lines.join('\n')).toContain(BROWSERLESS_INTEGRATION_ENV);
+
+    const second = collector();
+    const noItem = await main(['--cloud', '--cloud-integration', 'op_int_1'], {
+      log: second.log,
+      logError: second.logError,
+      env: { BROWSERLESS_TOKEN: 'stub-token' },
+    });
+    expect(noItem).toBe(1);
+    expect(second.lines.join('\n')).toContain(CANARY_OP_ITEM_ENV);
+  });
   it('prints usage for --help without loading the apps', async () => {
     const output = collector();
 
@@ -1064,7 +1114,7 @@ describe('summarising an outcome', () => {
         exitCode: 2,
         results: [{ name: 'calendar-sync', exitCode: 2, reason: 'cdp-unreachable', checks: [] }],
       },
-      { cloud: true, profile: 'magic-apps' },
+      { cloud: true },
     ).lines.join('\n');
 
     expect(lines).toContain('the Browserless browser did not answer');
@@ -1097,6 +1147,20 @@ describe('summarising an outcome', () => {
     expect(lines.join('\n')).toContain(
       'Pass --open-pages so the driver opens https://mail.google.com/',
     );
+  });
+
+  it('names the page that loaded but never finished populating', () => {
+    const lines = outcomeSummary({
+      exitCode: 2,
+      results: [
+        { name: 'calendar-sync', exitCode: 2, reason: 'page-not-ready', checks: [] },
+        { name: 'magimail-css', exitCode: 2, reason: 'page-not-ready', checks: [] },
+      ],
+    }).lines.join('\n');
+
+    expect(lines).toContain('the calendar.google.com page loaded but never finished populating');
+    expect(lines).toContain('Reload https://calendar.google.com/ in the browser');
+    expect(lines).toContain('the mail.google.com page loaded but never finished populating');
   });
 
   it('names the page to sign in at for whichever check expired', () => {
@@ -1165,23 +1229,23 @@ describe('summarising an outcome', () => {
         exitCode: 2,
         results: [{ name: 'calendar-sync', exitCode: 2, reason: 'cdp-socket', checks: [] }],
       },
-      { cloud: true, profile: 'magic-apps' },
+      { cloud: true },
     ).lines.join('\n');
 
     expect(lines).toContain('the Browserless dashboard');
   });
 
-  it('names the profile refresh when a cloud session is signed out', () => {
+  it('names the 1Password sign-in when a cloud session is signed out', () => {
     const lines = outcomeSummary(
       {
         exitCode: 2,
         results: [{ name: 'gmail-atom', exitCode: 2, reason: 'auth-expired', checks: [] }],
       },
-      { cloud: true, profile: 'magic-apps' },
+      { cloud: true },
     ).lines.join('\n');
 
-    expect(lines).toContain('the burner session in the Browserless profile is signed out');
-    expect(lines).toContain('browserless profile refresh --name magic-apps');
+    expect(lines).toContain('Google sent the Browserless session to sign in');
+    expect(lines).toContain('1Password service account is connected in Browserless');
   });
 
   it('tells a cloud run with no baselines to pass --skip-css', () => {
@@ -1190,7 +1254,7 @@ describe('summarising an outcome', () => {
         exitCode: 2,
         results: [{ name: 'magimail-css', exitCode: 2, reason: 'baseline-missing', checks: [] }],
       },
-      { cloud: true, profile: 'magic-apps' },
+      { cloud: true },
     ).lines.join('\n');
 
     expect(lines).toContain('no CSS visual baseline is recorded');
@@ -1487,8 +1551,9 @@ describe('the CSS visual checks', () => {
       logError: output.logError,
     });
 
-    // One bringToFront per check, and one more to put the originally visible page back.
-    expect(stub.bringToFront()).toBe(3);
+    // One bringToFront per CSS check, one more to put the originally visible page back, and the
+    // calendar discovery foregrounds its page once before it reads the calendar list.
+    expect(stub.bringToFront()).toBe(4);
   });
 });
 
@@ -1590,6 +1655,31 @@ describe('opening the pages a browser lacks', () => {
     expect(printed).toContain('Live canary checks passed');
   });
 
+  it('signs the session in before it opens pages or runs a check', async () => {
+    stub = await openStubCdp();
+    const output = collector();
+    const order = [];
+
+    const result = await runLiveChecks({
+      endpoint: stub.endpoint,
+      cssBaselineDir: tempBaselineDir(),
+      signIn: async () => {
+        order.push('sign-in');
+        // Sign-in comes first, so the browser has answered nothing yet.
+        expect(stub.evaluations).toEqual([]);
+      },
+      openPages: async () => {
+        order.push('open-pages');
+      },
+      ...appModules(),
+      log: output.log,
+      logError: output.logError,
+    });
+
+    expect(order).toEqual(['sign-in', 'open-pages']);
+    expect(result.exitCode).toBe(0);
+  });
+
   it('leaves a page a local browser already has open alone', async () => {
     stub = await openStubCdp();
     const output = collector();
@@ -1639,8 +1729,9 @@ describe('skipping the stylesheet checks', () => {
       'gmail-categories',
     ]);
     expect(output.lines.join('\n')).not.toContain('magimail-css');
-    // The CSS checks are the only ones that bring a page to the front or capture an image.
-    expect(stub.bringToFront()).toBe(0);
+    // Calendar discovery foregrounds its page once; the CSS checks are skipped, so nothing else
+    // brings a page to the front.
+    expect(stub.bringToFront()).toBe(1);
   });
 
   it('runs the stylesheet checks when they are not skipped, so the flag decides', async () => {
@@ -1661,9 +1752,9 @@ describe('skipping the stylesheet checks', () => {
 });
 
 describe('running against a Browserless cloud browser', () => {
-  /** A connector pointed at the stub cloud browser, with the profile it should restore. */
+  /** A connector pointed at the stub cloud browser, on the stealth route it signs in on. */
   const connectorFor = (cloud, options = {}) =>
-    createCloudConnector({ url: cloud.url('stub-token', 'magic-apps'), ...options });
+    createCloudConnector({ url: cloud.url('stub-token', 'op_int_stub'), ...options });
 
   it('opens the calendar and mail pages, then passes every check through one connection', async () => {
     cloudStub = await openStubCloud({ pages: [] });
@@ -1679,7 +1770,6 @@ describe('running against a Browserless cloud browser', () => {
       connector: cloud.connectToPage,
       cssBaselineDir: tempBaselineDir(),
       cloud: true,
-      profile: 'magic-apps',
       ...appModules(),
       log: output.log,
       logError: output.logError,
@@ -1713,7 +1803,7 @@ describe('running against a Browserless cloud browser', () => {
     expect(printed).not.toContain('burner@example.com');
   });
 
-  it('names the Browserless profile refresh when the cloud session is signed out', async () => {
+  it('names the 1Password sign-in when the cloud session is signed out', async () => {
     cloudStub = await openStubCloud({ fetchAnswer: { ok: false, status: 401, text: '' } });
     const output = collector();
     const cloud = connectorFor(cloudStub, { log: output.log, logError: output.logError });
@@ -1722,7 +1812,6 @@ describe('running against a Browserless cloud browser', () => {
       connector: cloud.connectToPage,
       cssBaselineDir: tempBaselineDir(),
       cloud: true,
-      profile: 'magic-apps',
       ...appModules(),
       log: output.log,
       logError: output.logError,
@@ -1732,8 +1821,8 @@ describe('running against a Browserless cloud browser', () => {
     expect(result.exitCode).toBe(2);
     expect(result.reason).toBe('auth-expired');
     const printed = output.lines.join('\n');
-    expect(printed).toContain('the burner session in the Browserless profile is signed out');
-    expect(printed).toContain('browserless profile refresh --name magic-apps');
+    expect(printed).toContain('Google sent the Browserless session to sign in');
+    expect(printed).toContain('1Password service account is connected in Browserless');
     // A local browser's own procedure is not the one to take, so it is not offered.
     expect(printed).not.toContain('in that browser');
   });
@@ -1744,7 +1833,7 @@ describe('running against a Browserless cloud browser', () => {
     await closed.close();
     const output = collector();
     const cloud = createCloudConnector({
-      url: `ws://127.0.0.1:${port}/chromium?token=stub-token&profile=magic-apps`,
+      url: `ws://127.0.0.1:${port}/stealth?token=stub-token&integrationId=op_int_stub&emulationOs=macos`,
       log: output.log,
       logError: output.logError,
     });
@@ -1753,7 +1842,6 @@ describe('running against a Browserless cloud browser', () => {
       connector: cloud.connectToPage,
       cssBaselineDir: tempBaselineDir(),
       cloud: true,
-      profile: 'magic-apps',
       ...appModules(),
       log: output.log,
       logError: output.logError,
@@ -1786,7 +1874,6 @@ describe('running against a Browserless cloud browser', () => {
       sessionEnded: cloud.sessionEnded,
       cssBaselineDir: tempBaselineDir(),
       cloud: true,
-      profile: 'magic-apps',
       ...appModules(),
       log: output.log,
       logError: output.logError,
@@ -1798,14 +1885,14 @@ describe('running against a Browserless cloud browser', () => {
     expect(printed).toContain('the Browserless session ended before the check finished');
     expect(printed).toContain('The vendor ends long sessions');
     expect(printed).not.toContain('free-plan');
-    expect(printed).toContain('browserless profile refresh --name magic-apps');
+    expect(printed).not.toContain('in that browser');
   });
 
-  it('sends the token and profile to the vendor and never prints either', async () => {
+  it('sends the token and integration to the vendor and never prints either', async () => {
     cloudStub = await openStubCloud();
     const output = collector();
     const cloud = createCloudConnector({
-      url: cloudStub.url('s3cret-token', 'magic-apps'),
+      url: cloudStub.url('s3cret-token', 'op_int_stub'),
       log: output.log,
       logError: output.logError,
     });
@@ -1819,7 +1906,9 @@ describe('running against a Browserless cloud browser', () => {
     page.ws.close();
     await cloud.close();
 
-    expect(cloudStub.clouds[0].url).toBe('/chromium?token=s3cret-token&profile=magic-apps');
+    expect(cloudStub.clouds[0].url).toBe(
+      '/stealth?token=s3cret-token&integrationId=op_int_stub&emulationOs=macos',
+    );
     expect(output.lines.join('\n')).not.toContain('s3cret-token');
     expect(output.lines.join('\n')).toContain(
       'Connecting to the Browserless browser on 127.0.0.1:',
@@ -1848,7 +1937,6 @@ describe('running against a Browserless cloud browser', () => {
       connector: cloud.connectToPage,
       cssBaselineDir: tempBaselineDir(),
       cloud: true,
-      profile: 'magic-apps',
       ...appModules(),
       log: output.log,
       logError: output.logError,
@@ -1859,7 +1947,7 @@ describe('running against a Browserless cloud browser', () => {
     expect(result.reason).toBe('auth-expired');
     expect(result.results.every((check) => check.reason === 'auth-expired')).toBe(true);
     const printed = output.lines.join('\n');
-    expect(printed).toContain('browserless profile refresh --name magic-apps');
+    expect(printed).toContain('1Password service account is connected in Browserless');
     expect(printed).not.toContain('CANARY FAILED');
     expect(printed).not.toContain('Sign in - Google Accounts');
   });

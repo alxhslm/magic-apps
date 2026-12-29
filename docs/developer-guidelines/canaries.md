@@ -12,7 +12,7 @@ or a selector moves, and only asking Google while signed in says whether it has.
 
 ```mermaid
 flowchart LR
-    W["GitHub Actions, weekly or dispatched"] -->|"cloud session with the restored profile"| B["Browserless cloud browser"]
+    W["GitHub Actions, weekly or dispatched"] -->|"cloud session, signed in through 1Password"| B["Browserless cloud browser"]
     B --> P["calendar.google.com and mail.google.com, opened by --open-pages"]
     H["tools/canary/run.mjs on your machine"] -->|"CDP, 127.0.0.1:9222"| L["local Chrome, signed in as the burner"]
     L --> Q["calendar.google.com and mail.google.com, opened by --open-pages"]
@@ -43,10 +43,11 @@ in, over the Chrome DevTools Protocol, and hands the answer straight to the prod
 stylesheet check injects the production sheet into that page and reads the result back.
 
 The driver in `tools/canary/run.mjs` runs every check against one signed-in browser: either a
-Browserless cloud session, restored from an authenticated profile that holds the test account's
-session, or a Chrome or Chromium on this machine that it is pointed at with `--endpoint`. The
-weekly GitHub Actions workflow uses the cloud session; a person runs the local one. The Browserless
-adapter is `tools/canary/browserless.mjs` and the local browser's is
+Browserless cloud session, signed in fresh as the test account on each run through 1Password, or a
+Chrome or Chromium on this machine that it is pointed at with `--endpoint`. The weekly GitHub
+Actions workflow uses the cloud session; a person runs the local one. The Browserless adapter is
+`tools/canary/browserless/browserless.mjs`, the cloud sign-in is
+`tools/canary/browserless/sign-in.mjs` and the local browser's is
 `tools/canary/local-browser.mjs`. Three checks read the calendar sync feed, and they share one read
 of it, so they judge the same answer rather than three moments either side of a Google change.
 
@@ -80,11 +81,11 @@ seed in the row's detail, and the skill says how to seed it.
 
 A run that never reached a signed-in session, or never reached Google, is not a verdict on the wire
 format. A signed-out or expired session is reported as `auth-expired`, a page Google has redirected
-to its sign-in page as `auth-expired` too, a page that is not loaded as `page-not-ready`, and
-Google's refusal, rate limit or an unreachable Google as `restricted`, `rate-limited` or
-`transport-error`, rather than as a failed row; the next step each reason prints says how to fix
-the one the driver found. A stylesheet crop with no baseline reports `baseline-missing` rather than
-drift or a pass.
+to its sign-in page as `auth-expired` too, a page that loaded but never finished populating as
+`page-not-ready`, and Google's refusal, rate limit or an unreachable Google as `restricted`,
+`rate-limited` or `transport-error`, rather than as a failed row; the next step each reason prints
+says how to fix the one the driver found. A stylesheet crop with no baseline reports
+`baseline-missing` rather than drift or a pass.
 
 Neither canary gates a pull request. Google changes its answers and its pages independently of any
 commit in this repository, so a red run means Google moved; run the checks when verifying sync
@@ -103,19 +104,21 @@ pnpm --filter magimail run build
 Then run the driver against a cloud browser, or against a Chrome on this machine:
 
 ```bash
-node tools/canary/run.mjs --cloud --cloud-profile magic-apps --open-pages
+node tools/canary/run.mjs --cloud --cloud-integration <id> --op-item "Magic Apps/Google" --open-pages
 node tools/canary/run.mjs --endpoint http://127.0.0.1:9222 --open-pages
 ```
 
 `--cloud` connects to a Browserless cloud browser instead of a CDP endpoint, and takes neither
-`--endpoint` nor `--allow-remote-endpoint`. `--cloud-profile <name>` is the authenticated profile
-that session restores. The weekly workflow passes `--cloud`, `--cloud-profile`, `--open-pages` and
-`--skip-css`; the local run is "Local browser" below.
+`--endpoint` nor `--allow-remote-endpoint`. `--cloud-integration` names the 1Password integration
+connected to Browserless and `--op-item` the burner's 1Password login item as `Vault/Item`; the
+`BROWSERLESS_INTEGRATION_ID` and `CANARY_OP_ITEM` environment variables answer for both when the
+flags are left out. The weekly workflow passes both flags, `--open-pages` and `--skip-css`; the
+local run is "Local browser" below.
 
 `--skip-css` leaves the two stylesheet checks out of the run, so the other seven still run on a
-machine that has no baselines. The weekly workflow passes it, because the baselines are a property of
-one machine's Chromium and viewport and are never committed; a run on the machine that recorded them
-does not.
+machine that has no baselines. The weekly workflow passes it, because the baselines are a property
+of one machine's Chromium and viewport and are never committed; a run on the machine that recorded
+them does not.
 
 `--open-pages` applies to both paths. Every check attaches to a page already open in the browser and
 never opens one itself, so this is what creates the calendar and mail pages in a cloud session that
@@ -135,18 +138,22 @@ The weekly run uses a Browserless cloud browser. `.github/workflows/canary.yml` 
 its answers independently of any commit. It builds the core and both apps, then runs
 
 ```bash
-node tools/canary/run.mjs --cloud --cloud-profile magic-apps --open-pages --skip-css
+node tools/canary/run.mjs --cloud --cloud-integration <id> --op-item "Magic Apps/Google" --open-pages --skip-css
 ```
 
-The driver's output is written into the job summary. Exit 1 and exit 2 both fail the job, so the
-failure email fires either way, and the summary names which one it was: a check that failed wants
-the app source beside it, and a run that was not judged wants the reason and the step that answers
-it. Exit 1 also opens an issue labelled `canary`, or comments on the open one, and a later passing
-run closes it; exit 2 opens no issue, so a lapsed session never looks like drift.
+The workflow passes `--skip-css` because a runner holds no stylesheet baselines; the section above
+covers what it leaves out. The driver's output is written into the job summary. Exit 1 and exit 2
+both fail the job, so the failure email fires either way, and the summary names which one it was: a
+check that failed wants the app source beside it, and a run that was not judged wants the reason
+and the step that answers it. Exit 1 also opens an issue labelled `canary`, or comments on the open
+one, and a later passing run closes it; exit 2 opens no issue, so a lapsed session never looks
+like drift.
 
-A WebSocket connection to the vendor's CDP endpoint provisions one browser with the restored profile
-in it. `tools/canary/browserless.mjs` is the only place that builds the connection URL, and no line
-the driver prints holds the vendor's token.
+A WebSocket connection to the vendor's stealth CDP endpoint (`/stealth` with `emulationOs=macos`
+and the 1Password `integrationId`) provisions one browser for the run.
+`tools/canary/browserless/browserless.mjs` is the only place that builds the connection URL, and no
+line the driver prints holds the vendor's token. The browser is signed in as the burner on every
+run by `tools/canary/browserless/sign-in.mjs`; no cloud profile is saved or restored.
 
 Three properties of that endpoint shape the cloud path:
 
@@ -155,9 +162,9 @@ Three properties of that endpoint shape the cloud path:
   attaches to the one a check needs with `Target.attachToTarget` and `flatten: true`. That page's
   commands go down the same socket carrying the session id the attach answered with.
 - **One connection per run.** A second connection would provision a second browser with its own
-  restored profile and its own page list, so the whole run shares one socket. The driver sends
-  `Browser.close` at the end rather than closing the socket alone, so the vendor's browser ends
-  there instead of holding a concurrency slot until its timeout.
+  session and its own page list, so the whole run shares one socket. The driver sends `Browser.close`
+  at the end rather than closing the socket alone, so the vendor's browser ends there instead of
+  holding a concurrency slot until its timeout.
 - **A fresh browser has no tabs.** `--open-pages` creates `https://calendar.google.com/` and
   `https://mail.google.com/` in the session, waits for each to report `document.readyState` as
   `complete`, and detaches again before the checks run. A page already open in the session is
@@ -170,25 +177,33 @@ to see whether the limit was the cause.
 Those details are the vendor's, not this project's. They were read from `docs.browserless.io`, and
 those pages are what to re-read if a session stops answering after a vendor change.
 
-### Re-authenticating a cloud run
+### Signing in to a cloud run
 
-A run that exits 2 with `auth-expired` means the burner session in the profile has expired. The
-cloud browser cannot be signed in by hand, so the sign-in happens locally and is captured into the
-profile:
+A cloud run signs the burner in fresh on every run, through the 1Password service account connected
+to Browserless. A saved profile is not used. Google binds a session to the browser that signed in
+(Device Bound Session Credentials), so cookies captured from another browser land on Google's
+account chooser instead of opening the calendar or mail; the same is true for cookies saved from an
+earlier cloud session. Signing in inside the run's own browser is what keeps the session usable.
 
-```bash
-browserless profile launch --browser chrome --profile Default   # sign in as the burner here
-browserless profile refresh --name magic-apps
-```
+The flow in `tools/canary/browserless/sign-in.mjs` runs in one page of the session:
 
-`profile refresh` captures cookies, `localStorage` and `IndexedDB` from the local browser profile
-and overwrites the cloud profile of that name; `localStorage` and `IndexedDB` cover every origin the
-local profile touched, and `sessionStorage` is left out because a single tab's copy of it would
-restore a stale OAuth or CSRF token.
+1. Open `https://accounts.google.com/` and fill the email field with `Browserless.loadSecret`
+   against `op://<Vault>/<Item>/username`.
+2. On the password page, fill the password the same way and submit.
+3. Google's 2-Step Verification defaults to a push prompt. The flow picks **Get a verification code
+   from the Google Authenticator app** and fills `op://<Vault>/<Item>/one-time password` into the
+   code field. `loadSecret` types that field as its raw otpauth value rather than a 6-digit code, so
+   the flow derives the code in the page with `crypto.subtle` and writes it back into the field. The
+   secret and the code never leave the page; the script returns only whether a 6-digit code was
+   written.
+4. Once the page has left Google's sign-in flow, call `Browserless.clearSecrets` so the checks can
+   read the pages again, and close the sign-in page.
 
-The first sign-in of the burner is the same procedure: sign in at `https://calendar.google.com/`
-and `https://mail.google.com/` in the local browser the profile was launched with, and refresh the
-profile once both pages are showing the account.
+The connection uses Browserless's `/stealth` route with `emulationOs=macos` because Google refuses
+a sign-in from an automation-controlled browser on the plain `/chromium` route with a Linux
+identity ("This browser or app may not be secure"). The 1Password service account needs a **Login**
+item with a website, a username, a password and a one-time-password (TOTP) field; the item's
+`Vault/Item` path is what `--op-item` / `CANARY_OP_ITEM` names.
 
 ### Local browser
 
@@ -205,8 +220,8 @@ chromium --remote-debugging-port=9222 --user-data-dir="$HOME/.canary-chrome"
 
 Chrome ignores `--remote-debugging-port` on its default profile directory, so a dedicated
 `--user-data-dir` is required rather than a convenience. That directory is also what keeps the
-burner's session between runs, and it holds that account's cookies, so treat it the way the
-Browserless profile is treated.
+burner's session between runs, and it holds that account's cookies, so treat it the way any browser
+profile signed in as the burner is treated.
 
 Sign in as the burner at `https://calendar.google.com/` and `https://mail.google.com/` in that
 window, then run:
@@ -286,12 +301,12 @@ page exits 2 unless another check failed:
 | 2    | `cloud-session-closed` | A cloud session that was open ended mid-run: the vendor ended it.                                                |
 | 2    | `no-calendar-target`   | The browser has no `calendar.google.com` page open.                                                              |
 | 2    | `no-mail-target`       | The browser has no `mail.google.com` page open.                                                                  |
-| 2    | `page-not-ready`       | The mail or calendar page is not a loaded, signed-in view. Wait for it, or sign in again.                        |
+| 2    | `page-not-ready`       | The calendar list or the mail or calendar page view never finished populating. Reload it, or check the session.  |
 | 2    | `baseline-missing`     | A visual baseline has never been recorded on this machine; look at the page and record it, or pass `--skip-css`. |
 
-The next step each reason prints is the one for the browser the run used. Locally that means signing
-in or opening the page in that browser; under `--cloud` it means signing in locally and running
-`browserless profile refresh`, and a missing page means passing `--open-pages`.
+The next step each reason prints is the one for the browser the run used. Locally that means
+signing in or opening the page in that browser; under `--cloud` it means checking the 1Password
+service account and login item in Browserless, and a missing page means passing `--open-pages`.
 
 The closing lines count what every check ran and skipped, and then the same counts per check, so a
 skip can be traced to the feed or rule group that earned it. Seed the scenarios the
@@ -312,9 +327,11 @@ Every check evaluates the live data **strictly in memory**:
   a run names a page by its URL host, and `--target` matches a title without printing it.
 - **A test account only.** Run against a dedicated test account, never a primary personal profile.
   The burner account is a real Google account, so its address stays out of tracked files, commit
-  messages and these docs; `pnpm run privacy` refuses a non-synthetic address. The Browserless
-  profile holds that account's cookies, so it is as sensitive as a browser profile on your own
-  machine: never export it, commit it or copy it to another account.
+  messages and these docs; `pnpm run privacy` refuses a non-synthetic address. The local
+  `--user-data-dir` holds that account's cookies, so it is as sensitive as a browser profile on
+  your own machine: never export it, commit it or copy it to another account. The cloud path stores
+  no cookies on a runner: the sign-in flow only names `op://` fields, and the TOTP code is derived
+  inside the page.
 - **Session credentials stay in a variable.** A check that has to sign a request reads the session
   cookie over CDP into a local variable and hands it straight to the request that signs with it. It
   is never printed, written to disk or put in an error message, and the account identifiers and API
@@ -324,9 +341,9 @@ Every check evaluates the live data **strictly in memory**:
   this machine's own path, and are never committed or printed. They hold only a stable region of the
   page's chrome, never a message, timestamp, unread count or avatar; the `RECORDED` note beside them
   carries dates and descriptions, never the account's address.
-- **The vendor's token never prints.** `tools/canary/browserless.mjs` is the only place that spells
-  the connection URL holding it, and the driver redacts the token out of every line it prints, on
-  the local path as well as the cloud one.
+- **The vendor's token never prints.** `tools/canary/browserless/browserless.mjs` is the only place
+  that spells the connection URL holding it, and the driver redacts the token out of every line it
+  prints, on the local path as well as the cloud one.
 
 ## What the checks cannot cover
 
@@ -345,8 +362,7 @@ Every check evaluates the live data **strictly in memory**:
   depends on a mark the preload writes is reported as a skip rather than a pass.
 - **Child frames that are cross-origin.** A rule that applies inside a cross-origin child frame is
   only measured where a live child frame carries something the sheet styles, and skips otherwise.
-- **Sign-in.** No check authenticates. Each attaches to a page someone has already signed in and
-  reports an expired session rather than signing in again, and no feed can be fetched from an
-  unauthenticated runner. The weekly workflow therefore restores the burner's session from a
-  Browserless profile, and renewing that session means signing in locally and refreshing the
-  profile.
+- **Sign-in.** The cloud run's driver signs the burner in through 1Password before the checks
+  start; the checks themselves never authenticate. Each attaches to a page already signed in and
+  reports an expired session rather than signing in again, and neither feed can be fetched from an
+  unauthenticated runner. A local browser is signed in by hand.

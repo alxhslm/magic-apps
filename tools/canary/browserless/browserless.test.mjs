@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { URL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocketServer } from 'ws';
-import { ArgumentError, sendCdp } from './checks/calendar-sync.mjs';
+import { ArgumentError, sendCdp } from '../checks/calendar-sync.mjs';
 import {
   BROWSERLESS_TOKEN_ENV,
   DEFAULT_CLOUD_HOST,
@@ -121,8 +121,8 @@ const openStubCloud = async ({
   const { port } = server.address();
 
   return {
-    url: (token = 'stub-token', profile = 'magic-apps') =>
-      `ws://127.0.0.1:${port}/chromium?token=${token}${profile ? `&profile=${profile}` : ''}`,
+    url: (token = 'stub-token', integrationId = 'op_int_stub') =>
+      `ws://127.0.0.1:${port}/stealth?token=${token}${integrationId ? `&integrationId=${integrationId}` : ''}&emulationOs=macos`,
     port,
     clouds,
     evaluations,
@@ -153,25 +153,28 @@ afterEach(async () => {
 });
 
 describe('the Browserless connection URL', () => {
-  it('names the vendor host, the CDP path, the token and the profile to restore', () => {
-    const url = new URL(buildCloudUrl({ token: 'token-1', profile: 'magic-apps' }));
+  it('names the vendor host, the stealth path, the token, the integration and the OS identity', () => {
+    const url = new URL(buildCloudUrl({ token: 'token-1', integrationId: 'op_int_1' }));
 
     expect(url.protocol).toBe('wss:');
     expect(url.host).toBe(DEFAULT_CLOUD_HOST);
-    expect(url.pathname).toBe('/chromium');
+    expect(url.pathname).toBe('/stealth');
     expect(url.searchParams.get('token')).toBe('token-1');
-    expect(url.searchParams.get('profile')).toBe('magic-apps');
+    expect(url.searchParams.get('integrationId')).toBe('op_int_1');
+    expect(url.searchParams.get('emulationOs')).toBe('macos');
+    expect(url.searchParams.has('profile')).toBe(false);
   });
 
-  it('leaves the profile out when no profile is named', () => {
-    const url = new URL(buildCloudUrl({ token: 'token-1' }));
+  it('leaves the integration out when none is named', () => {
+    const bare = new URL(buildCloudUrl({ token: 'token-1' }));
 
-    expect(url.searchParams.has('profile')).toBe(false);
-    expect(url.searchParams.get('token')).toBe('token-1');
+    expect(bare.searchParams.has('integrationId')).toBe(false);
+    expect(bare.searchParams.has('profile')).toBe(false);
+    expect(bare.searchParams.get('token')).toBe('token-1');
   });
 
   it('encodes a token that carries reserved characters', () => {
-    const url = new URL(buildCloudUrl({ token: 'a+b/c=d', profile: 'magic-apps' }));
+    const url = new URL(buildCloudUrl({ token: 'a+b/c=d', integrationId: 'op_int_1' }));
 
     expect(url.searchParams.get('token')).toBe('a+b/c=d');
     expect(url.toString()).not.toContain('token=a+b/c=d');
@@ -179,7 +182,7 @@ describe('the Browserless connection URL', () => {
 
   it('refuses to build one with no token, naming the environment variable', () => {
     expect(() => buildCloudUrl({ token: '' })).toThrow(ArgumentError);
-    expect(() => buildCloudUrl({ token: '', profile: 'magic-apps' })).toThrow(
+    expect(() => buildCloudUrl({ token: '', integrationId: 'op_int_1' })).toThrow(
       BROWSERLESS_TOKEN_ENV,
     );
   });
@@ -190,13 +193,13 @@ describe('redacting the token', () => {
     const redact = createRedactor('s3cret+token');
 
     expect(redact('the token is s3cret+token here')).toBe(`the token is ${REDACTED} here`);
-    expect(redact('wss://host/chromium?token=s3cret%2Btoken&profile=magic-apps')).toBe(
-      `wss://host/chromium?token=${REDACTED}&profile=magic-apps`,
+    expect(redact('wss://host/stealth?token=s3cret%2Btoken&integrationId=op_int_1')).toBe(
+      `wss://host/stealth?token=${REDACTED}&integrationId=op_int_1`,
     );
     // A URL carrying a different value for the same parameter is masked too, so a token that
     // reached an error this module never formatted still cannot be printed.
-    expect(redact('wss://host/chromium?token=another-token')).toBe(
-      `wss://host/chromium?token=${REDACTED}`,
+    expect(redact('wss://host/stealth?token=another-token')).toBe(
+      `wss://host/stealth?token=${REDACTED}`,
     );
     expect(redact('the token is s3cret%2Btoken here')).toBe(`the token is ${REDACTED} here`);
     expect(redact('nothing secret on this line')).toBe('nothing secret on this line');
@@ -209,7 +212,7 @@ describe('redacting the token', () => {
       createRedactor('s3cret'),
     );
 
-    log('connecting to', 'wss://host/chromium?token=s3cret', 's3cret');
+    log('connecting to', 'wss://host/stealth?token=s3cret', 's3cret');
 
     expect(printed.join('\n')).not.toContain('s3cret');
     expect(printed.join('\n')).toContain(REDACTED);
@@ -422,7 +425,7 @@ describe('a cloud connector', () => {
     expect(ended.transportError).toBe('cloud-session-closed');
 
     // A port nothing listens on is a socket that never opened: the token, or the network.
-    const never = createCloudConnector({ url: `ws://127.0.0.1:${port}/chromium?token=t` });
+    const never = createCloudConnector({ url: `ws://127.0.0.1:${port}/stealth?token=t` });
     const unreachable = await never.connectToPage({
       pageHost: 'calendar.google.com',
       noTargetReason: 'no-calendar-target',

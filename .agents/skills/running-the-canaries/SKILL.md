@@ -62,8 +62,11 @@ Each check prints its table, and the closing lines carry the combined outcome. T
 `--help` lists every flag, `canaries.md` § Running the driver covers the two browser paths, and
 § Exit codes lists what each code and reason means.
 
-Neither the driver nor the browser signs in. A run that exits 2 with `auth-expired` needs the
-burner signed in again at the calendar and mail pages in the local browser.
+On this local path neither the driver nor the browser signs in: a run that exits 2 with
+`auth-expired` needs the burner signed in again at the calendar and mail pages in the local browser.
+Under `--cloud` the driver signs the burner in through 1Password on every run, so nothing needs to
+persist between runs; `canaries.md` § Signing in to a cloud run covers the login item that needs to
+exist in the 1Password service account connected to Browserless.
 
 Seed the scenarios below, leave unread mail in the burner inbox, and record the stylesheet baselines
 before reading a pass as coverage. A check that needs something says so in its skipped rows.

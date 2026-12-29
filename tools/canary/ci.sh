@@ -4,7 +4,8 @@
 # job's; extra arguments pass through to the driver (for example --skip-css).
 set -euo pipefail
 
-profile="${CANARY_PROFILE:?CANARY_PROFILE must name the Browserless profile}"
+integration="${CANARY_INTEGRATION:?CANARY_INTEGRATION must name the Browserless 1Password integration}"
+item="${CANARY_OP_ITEM:?CANARY_OP_ITEM must name the 1Password item for the burner (Vault/Item)}"
 
 if [ -z "${BROWSERLESS_TOKEN:-}" ]; then
   echo "::error::BROWSERLESS_TOKEN is not set. Add the Browserless API token as a repository secret; see docs/developer-guidelines/canaries.md § Cloud browser."
@@ -18,7 +19,8 @@ trap 'rm -f "$log"' EXIT
 set +e
 node tools/canary/run.mjs \
   --cloud \
-  --cloud-profile "$profile" \
+  --cloud-integration "$integration" \
+  --op-item "$item" \
   --open-pages \
   "$@" >"$log" 2>&1
 status=$?
@@ -33,7 +35,7 @@ set -e
     1)
       echo "**Result:** a check failed (exit 1). A feed answer was not what the app reads, or a check's structure moved. The failing check and the source beside it are named below." ;;
     2)
-      echo "**Result:** not judged (exit 2). A check never reached a signed-in page, or the Browserless session ended before the run finished. The reason and the next step are named below. For an auth reason, sign in again locally as the burner and run: browserless profile refresh --name ${profile}" ;;
+      echo "**Result:** not judged (exit 2). A check never reached a signed-in page, or the Browserless session ended before the run finished. The reason and the next step are named below. For an auth reason, check the 1Password service account in Browserless and re-run." ;;
     *)
       echo "**Result:** the driver could not run (exit ${status})." ;;
   esac

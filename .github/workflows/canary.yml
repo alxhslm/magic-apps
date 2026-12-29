@@ -4,9 +4,10 @@ name: Live canary
 # weekly schedule rather than on a pull request: it is not a merge gate, and it never needs a
 # pull_request trigger.
 #
-# The browser is a Browserless cloud session, restored from an authenticated profile holding the
-# burner account's signed-in state, so the burners' cookies never reach a runner. A Chromium the
-# driver is pointed at with --endpoint stays the local path; both are documented in
+# The browser is a Browserless cloud session on its stealth route with a macOS identity, signed in
+# as the burner fresh on every run through a connected 1Password service account, so no runner
+# holds the burners' cookies and no saved profile needs restoring. A Chromium the driver is
+# pointed at with --endpoint stays the local path; both are documented in
 # docs/developer-guidelines/canaries.md.
 #
 # BROWSERLESS_TOKEN is the vendor's API token. It is only ever in the environment: it is passed on
@@ -63,9 +64,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BROWSERLESS_TOKEN: ${{ secrets.BROWSERLESS_TOKEN }}
-          # The Browserless authenticated profile that carries the burner session. Override it with
-          # a BROWSERLESS_PROFILE repository variable if the profile is named something else.
-          CANARY_PROFILE: ${{ vars.BROWSERLESS_PROFILE || 'magic-apps' }}
+          # The connected 1Password service account and the burner's login item. Override the item
+          # with a CANARY_OP_ITEM repository variable if the vault or item is named something else.
+          CANARY_INTEGRATION: ${{ vars.BROWSERLESS_INTEGRATION_ID }}
+          CANARY_OP_ITEM: ${{ vars.CANARY_OP_ITEM || 'Magic Apps/Google' }}
         # --skip-css: the stylesheet checks compare pixels with baselines recorded on a machine
         # that has this Chromium and viewport. The baselines are per-machine and never committed,
         # so a runner has none and would report every crop as baseline-missing.

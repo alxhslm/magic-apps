@@ -13,9 +13,9 @@ answers whether the native targets still assemble and package cleanly with `--ad
 nothing.
 
 `canary.yml` gates nothing. It runs the live canary weekly and on dispatch, against a Browserless
-cloud browser holding a burner account's session, and it never runs on a pull request: Google
-changes its answers independently of any commit, so a red canary says the feeds moved, not that the
-pull request broke them. [`canaries.md`](canaries.md) covers it.
+cloud browser signed in as the burner through 1Password on each run, and it never runs on a pull
+request: Google changes its answers independently of any commit, so a red canary says the feeds
+moved, not that the pull request broke them. [`canaries.md`](canaries.md) covers it.
 
 ## The Swift checks
 
