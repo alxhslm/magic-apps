@@ -162,10 +162,10 @@ names another one. Set that variable when the profile is called something else.
 Browserless's free plan caps a session at 2 minutes and includes 1,000 units a month, about 8 hours
 of browser time; a browser session uses one unit per 30 seconds, rounded up, and the plan allows two
 concurrent browsers. The monthly allowance is not the constraint for a weekly run of at most two
-minutes. The session cap is: a run that has not finished when the two minutes are up has its browser
-taken away, the checks after that report `cloud-session-closed`, and the job exits 2. Re-run it by hand to see
-whether the cap was the cause. The next plan up, Prototyping, raises the session cap to 15 minutes,
-which leaves room for a run that opens both pages.
+minutes; the session cap is. A run that has not finished when the two minutes are up has its browser
+taken away, the checks after that report `cloud-session-closed`, and the job exits 2. Re-run it by
+hand to see whether the cap was the cause. The next plan up, Prototyping, raises the session cap to
+15 minutes, which leaves room for a run that opens both pages.
 
 ### Re-authenticating a cloud run
 
@@ -178,8 +178,8 @@ browserless profile launch --browser chrome --profile Default   # sign in as the
 browserless profile refresh --name canary
 ```
 
-`profile refresh` captures cookies, `localStorage` and `IndexedDB` from the local browser profile and
-overwrites the cloud profile of that name; `localStorage` and `IndexedDB` cover every origin the
+`profile refresh` captures cookies, `localStorage` and `IndexedDB` from the local browser profile
+and overwrites the cloud profile of that name; `localStorage` and `IndexedDB` cover every origin the
 local profile touched, and `sessionStorage` is left out because a single tab's copy of it would
 restore a stale OAuth or CSRF token. The CLI reads its token from `--token`, then
 `BROWSERLESS_TOKEN`, then the OS keychain, then `~/.browserless/config.json`. `browserless profile
@@ -195,7 +195,8 @@ Do not export it, commit it or copy it to another account.
 compare against baselines recorded on one machine's Chromium at a fixed viewport, so a cloud
 browser would report drift that is not in the app. Nothing else differs: the seven feed checks run
 the same production modules as they do on the box, and the `Coverage:` rows and skips mean the same
-thing. Record and adopt baselines on the box only; `--record-css-baseline` is refused with `--cloud`.
+thing. Record and adopt baselines on the box only; `--record-css-baseline` is refused with
+`--cloud`.
 
 ## Start and stop
 
