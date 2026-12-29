@@ -44,7 +44,8 @@ const REASON_BY_FAILURE = {
 
 /** The wording each non-judged outcome is reported with, since only the driver signs in. */
 const FAILURE_HELP = {
-  'signed-out': 'Session expired or unauthenticated. Sign in again over the container’s web VNC.',
+  'signed-out':
+    'Session expired or unauthenticated. Sign in again in the browser the check attached to.',
   restricted:
     'Google refused the calendar endpoints for this account, so no request can be judged.',
   offline: 'A request never reached Google, so the answer cannot be judged.',

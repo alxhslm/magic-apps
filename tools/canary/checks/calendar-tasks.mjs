@@ -83,7 +83,7 @@ const REASON_BY_ERROR = {
 
 const REASON_HELP = {
   'auth-expired':
-    'The session’s SAPISID cookie is missing or Google answered 401. Sign in again over the container’s web VNC.',
+    'The session’s SAPISID cookie is missing or Google answered 401. Sign in again in the browser the check attached to.',
   restricted: 'Google refused the Tasks Sync RPC for this account, so no answer can be judged.',
   'rate-limited': 'Google rate-limited the Tasks Sync RPC, so this run cannot judge the answer.',
   'transport-error': 'The request never reached Google, so this run cannot judge the answer.',

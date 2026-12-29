@@ -5,24 +5,24 @@
  * into a live Google page, reading the computed styles of the elements a rule owns, cropping a
  * stable region and comparing it with the baseline kept outside the repo.
  *
- * The container's Chromium holds plain Gmail and Calendar, with no app over them, so each pass
- * injects the sheet the app would inject and removes it again afterwards. Everything else the
+ * The browser the driver attached to holds plain Gmail and Calendar, with no app over them, so each
+ * pass injects the sheet the app would inject and removes it again afterwards. Everything else the
  * page came with (viewport metrics, colour scheme) is put back at the end of the check too. The
  * sheet goes in as a style element appended after Google's own, which is the same shape as
  * Magimail's late injection; the app's earlier user-origin insertCSS is not reachable over CDP.
  *
- * The page sits in a tab of the container's browser, which hides every tab but one. A hidden tab
- * neither lays out to an emulated viewport nor paints a settled crop, so the check brings its page
- * to the front for the pass and the driver puts the original tab back afterwards. Transitions
- * never advance reliably while a tab is hidden, which is why the probe sheet also switches
- * transitions and animations off, so a computed style is the value the sheet sets rather than the
- * start of a transition. The production sheet's matches and values are untouched by that.
+ * The page sits in a tab that may be hidden. A hidden tab neither lays out to an emulated viewport
+ * nor paints a settled crop, so the check brings its page to the front for the pass and the driver
+ * puts the original tab back afterwards. Transitions never advance reliably while a tab is hidden,
+ * which is why the probe sheet also switches transitions and animations off, so a computed style is
+ * the value the sheet sets rather than the start of a transition. The production sheet's matches
+ * and values are untouched by that.
  */
 import { Buffer } from 'node:buffer';
 import fs from 'node:fs';
 import path from 'node:path';
 
-/** Where the baselines live on the box: a fixed host path, outside the repo. */
+/** Where the baselines live on this machine: a fixed path, outside the repo. */
 export const DEFAULT_BASELINE_DIR = '/var/lib/canary/css-baseline';
 
 /** The viewport every pass runs under, so a crop is a property of the stylesheet and not the window. */
@@ -36,7 +36,7 @@ const SUBFRAME_STYLE_ELEMENT_ID = 'canary-css-subframe-probe';
 
 /**
  * Switches transitions and animations off for the length of one pass. A hidden tab leaves a
- * transitioned property at its start value, and the container's page may be hidden in any case;
+ * transitioned property at its start value, and the page may be hidden in any case;
  * with these off, the computed value is the one the production rule sets. A screenshot taken under
  * the same sheet is likewise a settled render.
  */
@@ -216,7 +216,7 @@ function empty(reply) {
 /**
  * Sets the fixed viewport metrics every pass runs under and waits for the reflow to settle.
  *
- * `dontSetVisibleSize` keeps Chromium from resizing the container's own window to the emulated
+ * `dontSetVisibleSize` keeps Chromium from resizing the browser's own window to the emulated
  * size, which a hidden tab never lays out for and which clearing the override does not undo. The
  * page has to be in front for its layout to follow the metrics; `bringToFront` puts it there.
  */
@@ -238,7 +238,7 @@ export async function bringToFront(session) {
   return empty(await session.send('Page.bringToFront', {}));
 }
 
-/** Clears the viewport override, putting the page back under the container's own window. */
+/** Clears the viewport override, putting the page back under the browser's own window. */
 export async function clearViewport(session) {
   return empty(await session.send('Emulation.clearDeviceMetricsOverride', {}));
 }

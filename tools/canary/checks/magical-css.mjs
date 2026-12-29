@@ -1,14 +1,14 @@
 /**
  * magical-css.mjs
  *
- * The injected-stylesheet check for Magical, run against the container browser's signed-in Google
- * Calendar page. Magical's production sheet is loaded out of `apps/magical/dist/calendar-css.js`,
+ * The injected-stylesheet check for Magical, run against a signed-in Google Calendar page.
+ * Magical's production sheet is loaded out of `apps/magical/dist/calendar-css.js`,
  * injected into the live page and removed again; each row asserts the computed styles of the
  * elements one rule group in `apps/magical/src/calendar-css.ts` owns, or compares a stable crop
  * with the baseline kept outside the repo.
  *
  * The transparency rules are left out of judging. They exist to let AppKit vibrancy show through,
- * and the container's headless Chromium has no vibrancy to show; what a transparent background
+ * and a browser driven over CDP has no vibrancy to show; what a transparent background
  * composes against there says nothing about the app. Every other rule group in the sheet is
  * checkable from the page, including the ones that keep a panel opaque.
  */
@@ -554,7 +554,7 @@ function judgeExcludedTransparency() {
   return row(
     'Transparency rules',
     'skip',
-    'excluded: the transparency rules let AppKit vibrancy through, which the container\u2019s Chromium does not have',
+    'excluded: the transparency rules let AppKit vibrancy through, which a browser driven over CDP does not have',
   );
 }
 

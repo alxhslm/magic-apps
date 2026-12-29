@@ -330,8 +330,8 @@ export async function sendCdp(ws, method, params = {}) {
  * Points a browser-reported `webSocketDebuggerUrl` at the endpoint the target list came from.
  *
  * A browser builds that URL out of the host it was asked on, which across a published port or a
- * container is not where the driver reached it. The endpoint's host replaces the reported one and
- * the path and query are kept. A URL that will not parse is left alone.
+ * forwarded endpoint is not where the driver reached it. The endpoint's host replaces the reported
+ * one, and the path and query are kept. A URL that will not parse is left alone.
  */
 export function rewriteWebSocketUrl(debuggerUrl, endpoint) {
   let reported;

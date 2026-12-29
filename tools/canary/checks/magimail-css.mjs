@@ -1,8 +1,8 @@
 /**
  * magimail-css.mjs
  *
- * The injected-stylesheet check for Magimail, run against the container browser's signed-in Gmail
- * page. Magimail's production sheet is loaded out of `apps/magimail/dist/css.js`, injected into the
+ * The injected-stylesheet check for Magimail, run against a signed-in Gmail page. Magimail's
+ * production sheet is loaded out of `apps/magimail/dist/css.js`, injected into the
  * live page and removed again; each row asserts the computed styles of the elements one rule group
  * in `apps/magimail/src/css.ts` and `apps/magimail/dark-mode.json` owns, or compares a stable crop
  * with the baseline kept outside the repo.
@@ -579,7 +579,7 @@ function judgeCategoryFold() {
   return row(
     'Category fold',
     'skip',
-    'the preload marks the category rows and the toggle; the container runs no Magimail preload',
+    'the preload marks the category rows and the toggle; the attached browser runs no Magimail preload',
   );
 }
 
