@@ -34,8 +34,8 @@ Each check is a module under `tools/canary/checks/`, with its unit tests beside 
 plain Node. It loads the app's own module from the app's build, with Electron stubbed. No
 app has to be running, and the code under test is the code the app ships.
 
-A feed check fetches the what Google sends back from inside a page already signed in to Google, over the
-Chrome DevTools Protocol, and passes it straight to the same code the app uses to read it. A stylesheet check injects
+A check asks a page already signed in to Google for what Google sends back, over the Chrome DevTools
+Protocol, and passes it straight to the same code the app uses to read it. A stylesheet check injects
 the stylesheet the app injects into that page and reads back the computed styles and a cropped region.
 A check never opens a page or signs in; it attaches to a page the browser already has.
 
@@ -49,8 +49,7 @@ module's header comment says what the check verifies and what it keeps private. 
 trusting, changing or extending a check.
 
 Neither canary gates a pull request. Google changes its side independently of any commit here, so a
-red run means Google moved. Run the checks after changing a parser or a stylesheet, when live
-health is in doubt, or on the weekly schedule.
+red run means Google moved. Run the checks after changing a parser or a stylesheet, when sync health is in doubt, or on the weekly schedule.
 
 ## What a failure means
 
@@ -282,7 +281,7 @@ Every check evaluates what Google sends back **in memory**:
 
 ## What the canaries cannot cover
 
-- **The app's own plumbing.** A check reads a feed and runs a parser, or injects a sheet into a page.
+- **The app's own plumbing.** A check reads what Google sends back and runs the app's own code for it, or injects the app's stylesheet into a page.
   It does not exercise the partition's session fetch, `observeSyncState` and `observeCalendarIds` in
   `calendar-sync-state.ts` and `calendar-identity.ts`, which watch a partition's requests to learn
   the account and its sync state. The running app and the unit tests cover those.
