@@ -1,16 +1,17 @@
-# Canary box
+# Live canary driver
 
-The live canary runs on a headless Linux box against a Chromium container that holds one burner
-account's signed-in session. `tools/canary-box/run.mjs` drives that browser over CDP and runs both
-checks: the calendar wire check in `tools/canary/calendar-sync.mjs`, which is the same set the
-Magical-app driver runs, and the Gmail Atom feed check in `tools/canary/gmail-atom.mjs`.
+`tools/canary-box/run.mjs` runs two live checks against one signed-in browser: the calendar wire
+check in `tools/canary/calendar-sync.mjs`, which is the same set the Magical-app driver runs, and
+the Gmail Atom feed check in `tools/canary/gmail-atom.mjs`. That browser is either a Browserless
+cloud session, restored from an authenticated profile holding the burner account's session, or a
+local Chromium the caller started and pointed `--endpoint` at. The weekly GitHub Actions workflow
+uses the cloud session; a person runs the local one.
 
 ```mermaid
 flowchart LR
-    H["run.mjs on the box"] -->|"CDP, 127.0.0.1:9222"| R["cdp-relay.py, container port 9223"]
-    R -->|"127.0.0.1:9222"| C["Chromium, profile in /config"]
-    V["Selkies web VNC, 127.0.0.1:3001"] --- C
-    Y["your browser over an SSH tunnel"] -->|"https://127.0.0.1:3001"| V
+    G["GitHub Actions, weekly or dispatched"] -->|"wss://…/chromium?token&profile"| B["Browserless cloud browser"]
+    B --> P["calendar.google.com and mail.google.com, opened by --open-pages"]
+    H["run.mjs on your machine"] -->|"CDP, 127.0.0.1:9222"| C["local Chromium, signed in as the burner"]
 ```
 
 ## What the checks give you
@@ -25,88 +26,114 @@ flowchart LR
   atom-state file is written and no seen ids are tracked.
 
 The feed has to be asked from a `mail.google.com` page, because Google answers it same-origin only
-and a request from the calendar page fails on CORS. Both checks attach to a page already open in
-the container's browser and never open one themselves.
+and a request from the calendar page fails on CORS. Every check attaches to a page already open in
+the browser and never opens one itself, which is what `--open-pages` is for on a cloud session that
+starts with no tabs.
 
-## Start and stop
+## Cloud browser
 
-```bash
-docker compose -f tools/canary-box/compose.yaml up -d
-docker compose -f tools/canary-box/compose.yaml stop
-docker compose -f tools/canary-box/compose.yaml down
-```
-
-`up -d` starts Chromium with two tabs, `https://calendar.google.com/` and `https://mail.google.com/`.
-Wait for both pages to load before running the driver: `docker compose -f tools/canary-box/compose.yaml
-logs chromium` shows the relay's startup line a few seconds before the browser is up.
-
-The container reports `healthy` in `docker compose -f tools/canary-box/compose.yaml ps` once the
-relay answers CDP on `127.0.0.1:9223` inside it, and `unhealthy` when the relay has died, so a dead
-relay is visible before a run reports that no calendar or mail page is open.
-
-Those logs open with a warning that the contents of `/custom-cont-init.d` are not owned by root.
-That is expected: the script is bind-mounted from the repository, so it belongs to your user
-account rather than to root, and the image runs it anyway.
-
-`stop` keeps the container and its signed-in profile, and `down` removes the container and the
-network while keeping the profile volume. `down -v` also deletes the profile, so the burner account
-has to sign in again.
-
-## How the CDP port reaches Chromium
-
-Chromium 156 accepts `--remote-debugging-port` but listens only on loopback; `--remote-debugging-address`
-was removed from Chromium, and setting it is silently ignored. A Docker port publish arrives on the
-container's bridge address instead, so the published port cannot reach Chromium directly.
-
-`compose.yaml` pins an image tag for that Chromium build, so a relay that stops answering after an
-image bump is the first thing to check.
-
-`tools/canary-box/cdp-relay.py` listens on `0.0.0.0:9223` inside the container and forwards each
-connection to `127.0.0.1:9222`. Compose mounts it and starts it from `/custom-cont-init.d` before the
-desktop session launches Chromium, and publishes it as `127.0.0.1:9222:9223`. Nothing reaches
-Chromium's own port from outside the container.
-
-The relay carries bytes in both directions and reads none of them. Chromium echoes the `Host` header
-into the `webSocketDebuggerUrl` of `/json/list`; the driver still rewrites that URL's host onto the
-endpoint it listed from, so a browser reached under any other name or port opens its socket where the
-list came from.
-
-## What the container gives away
-
-Both published ports are as sensitive as the session in the container. The image streams a whole
-desktop, including a terminal with passwordless root inside the container, and the CDP port controls
-the same browser, so each is published on the box's loopback and reached through an SSH tunnel. The
-burner account is the only account that signs in there.
-
-The container is the boundary. The image's Chromium wrapper sends Chromium's own output to
-`/dev/null` and runs it with `--no-sandbox`, so anything the browser complains about is missing from
-`docker compose logs`, and Chromium is not sandboxed inside the container either. Treat the
-container, not the browser, as the thing that holds the session.
-
-## First-time burner sign-in
-
-Reach the web VNC through an SSH tunnel:
+The weekly run uses a Browserless cloud browser. `.github/workflows/canary.yml` runs every Monday at
+06:17 UTC and can be dispatched by hand; it never runs on a pull request, because Google changes
+its answers independently of any commit. It builds the core and both apps, then runs
 
 ```bash
-ssh -L 3001:127.0.0.1:3001 <user>@<box>
+node tools/canary-box/run.mjs --cloud --cloud-profile magic-apps --open-pages
 ```
 
-Open `https://127.0.0.1:3001`, accept the self-signed certificate, and sign in with the burner
-account in the container's Chromium. Wait for the calendar grid to appear at
-`https://calendar.google.com/` and the inbox at `https://mail.google.com/`, and leave both tabs
-open. A tab that was opened before sign-in can stay on `workspace.google.com`, so navigate it to
-`https://mail.google.com/` or `https://calendar.google.com/` once sign-in is done. Signing in
-happens only here, in a person's browser at the VNC; the driver neither signs in nor opens either
-page itself.
+with `BROWSERLESS_TOKEN` in the environment. The driver's output is written into the job summary.
+Exit 1 and exit 2 both fail the job, so the failure email fires either way, and the summary names
+which one it was: a check that failed wants the app source beside it, and a run that was not judged
+wants the reason and the step that answers it.
 
-> [!WARNING]
-> The `canary-box_chromium-config` volume holds the burner account's session cookies, so treat it as
-> a secret. Do not copy it into the repository, a backup or another machine. Delete it with
-> `docker compose -f tools/canary-box/compose.yaml down -v` when the burner account changes or the
-> box is retired.
+### One connection is one session
 
-The burner account is a real Google account, so its address stays out of tracked files, commit
-messages and the docs; `pnpm run privacy` refuses a non-synthetic address.
+A WebSocket connection to the vendor's CDP endpoint provisions one browser with the profile
+restored in it. The driver builds the connection URL as
+`wss://production-sfo.browserless.io/chromium?token=<token>&profile=<name>`;
+`tools/canary-box/browserless.mjs` is the only place that spells it, and no line the driver prints
+holds it.
+
+Three properties of that endpoint shape the cloud path:
+
+- **There is no `/json/list`.** Browserless hands out the connection itself and keeps no list of
+  open tabs to fetch, so the driver asks the browser for its pages with `Target.getTargets` and
+  attaches to the one a check needs with `Target.attachToTarget` and `flatten: true`. That page's
+  commands go down the same socket carrying the session id the attach answered with.
+- **One connection per run.** A second connection would provision a second browser with its own
+  restored profile and its own page list, so the whole run shares one socket. The driver sends
+  `Browser.close` at the end rather than closing the socket alone, so the vendor's browser ends
+  there instead of holding a concurrency slot until its timeout.
+- **A fresh browser has no tabs.** `--open-pages` creates `https://calendar.google.com/` and
+  `https://mail.google.com/` in the session, waits for each to report `document.readyState` as
+  `complete`, and detaches again before the checks run. A page already open in the session is
+  reused rather than duplicated.
+
+Those details are the vendor's, not this project's. They were read on 2026-12-29 from
+`docs.browserless.io`: `baas/connection-url-patterns` for the endpoint, the paths and the `token`
+parameter, `baas/features/authenticated-profiles` for `?profile=<name>` and what a profile
+restores, `baas/launch-options` and `overview/connection-urls` for the regional hosts,
+`baas/best-practices` for the concurrency and session-duration limits, and
+`overview/unit-consumption` for how browser time is billed. If a session stops answering after a
+vendor change, those pages are what to re-read.
+
+### The token and the profile
+
+Two credentials are needed. `BROWSERLESS_TOKEN` is the account's API token, which the driver reads
+from the environment and never from a flag, so it stays out of argument lists. The profile is the
+name passed to `--cloud-profile`, which is what makes a session start signed in as the burner; it is
+not a secret, and a session without it is a fresh browser with no Google session in it.
+
+Set the GitHub secret from the local token store without putting the value in the repository, a
+commit, a command line or your shell history. `gh` prompts for the value on stdin with hidden input
+when no `--body` is given:
+
+```bash
+gh secret set BROWSERLESS_TOKEN
+```
+
+The Browserless CLI keeps its own copy in your OS keychain, or in `~/.browserless/config.json` when
+no keychain is in use; `browserless auth status` says which. Whatever reads the token out of that
+store can pipe it into the same command with `… | gh secret set BROWSERLESS_TOKEN`. Pass it as
+`--body` and it lands in a process's argument list, which is what this avoids.
+
+The workflow passes `--cloud-profile magic-apps` unless a repository variable `BROWSERLESS_PROFILE`
+names another profile. Set that variable when the profile is called something else.
+
+The profile holds the burner account's cookies, so treat it as a credential: do not export it,
+commit it or copy it to another account.
+
+### Free plan limits
+
+Browserless's free plan caps a session at 2 minutes and includes 1,000 units a month, about 8 hours
+of browser time; a browser session uses one unit per 30 seconds, rounded up, and the plan allows two
+concurrent browsers. The monthly allowance is not the constraint for a weekly run of at most two
+minutes; the session cap is. A run that has not finished when the two minutes are up has its browser
+taken away, the checks after that report `cloud-session-closed`, and the job exits 2. Re-run it by
+hand to see whether the cap was the cause. The next plan up, Prototyping, raises the session cap to
+15 minutes, which leaves room for a run that opens both pages.
+
+### Re-authenticating a cloud run
+
+A run that exits 2 with `auth-expired` means the burner session in the profile has expired. The
+cloud browser cannot be signed in by hand, so the sign-in happens locally and is captured into the
+profile:
+
+```bash
+browserless profile launch --browser chrome --profile Default   # sign in as the burner here
+browserless profile refresh --name magic-apps
+```
+
+`profile refresh` captures cookies, `localStorage` and `IndexedDB` from the local browser profile
+and overwrites the cloud profile of that name; `localStorage` and `IndexedDB` cover every origin the
+local profile touched, and `sessionStorage` is left out because a single tab's copy of it would
+restore a stale OAuth or CSRF token. The CLI reads its token from `--token`, then
+`BROWSERLESS_TOKEN`, then the OS keychain, then `~/.browserless/config.json`. `browserless profile
+list` shows the profiles the token can reach, and `browserless profile upload --name <name>` creates
+one that does not exist yet.
+
+The first sign-in of the burner is the same procedure: sign in at `https://calendar.google.com/`
+and `https://mail.google.com/` in the local browser the profile was launched with, and refresh the
+profile once both pages are showing the account.
 
 ## Run the driver
 
@@ -116,36 +143,73 @@ The checks load each app's production module from its build, so build both apps 
 pnpm --filter @magic-apps/core run build
 pnpm --filter magical run build
 pnpm --filter magimail run build
+```
+
+Then run it against a cloud browser, or against a local Chromium:
+
+```bash
+export BROWSERLESS_TOKEN=…        # see "The token and the profile"
+node tools/canary-box/run.mjs --cloud --cloud-profile magic-apps --open-pages
+node tools/canary-box/run.mjs     # a local Chromium on 127.0.0.1:9222
+```
+
+`--cloud` connects to a Browserless cloud browser instead of a CDP endpoint, and takes neither
+`--endpoint` nor `--allow-remote-endpoint`: the token in the connection URL is what authorises it.
+`--cloud-profile <name>` is the authenticated profile that session restores, and `--open-pages`
+creates the calendar and mail pages in a session that has none. Those three are what the weekly
+workflow runs; the cloud path is the "Cloud browser" section above.
+
+`--endpoint <url>` points at another CDP endpoint (default `http://127.0.0.1:9222`), `--target
+<match>` picks each check's page target by a substring of its title, and `--range <days>` sets the
+event range (default `14`). `--help` prints the same list. An endpoint on another host is refused
+unless `--allow-remote-endpoint` is passed, because reaching a CDP endpoint means controlling the
+browser behind it.
+
+### Local Chromium
+
+Without `--cloud` the driver attaches to a Chromium you started yourself, and the profile directory
+is what keeps its session between runs:
+
+```bash
+chromium --remote-debugging-port=9222 --user-data-dir="$HOME/.canary-chromium" &
 node tools/canary-box/run.mjs
 ```
 
-`--endpoint <url>` points at another CDP endpoint (default `http://127.0.0.1:9222`), `--target <match>`
-picks each check's page target by a substring of its title, and `--range <days>` sets the event range
-(default `14`). `--help` prints the same list. An endpoint on another host is refused unless
-`--allow-remote-endpoint` is passed, because reaching a CDP endpoint means controlling the browser
-behind it.
+Sign that browser in as the burner and leave `https://calendar.google.com/` and
+`https://mail.google.com/` open; the driver neither signs in nor opens either page on this path.
+That profile directory holds the burner account's cookies, so treat it the way the cloud profile is
+treated.
+
+### Exit codes
 
 The driver prints each check's table and a closing outcome covering both, then exits with the
 combined code. A failure in either check fails the run, and a check that never reached a signed-in
 page exits 2 unless the other check failed:
 
-| Exit | Reason                 | What it means                                                                        |
-| :--- | :--------------------- | :----------------------------------------------------------------------------------- |
-| 0    | `passed`               | Every check passed against the signed-in feeds.                                      |
-| 1    | `failed`, `http-error` | A check failed, or a feed answer was not the feed; compare it with the app's parser. |
-| 1    | `json-parse`           | The calendar answer was not JSON, so no check could run on it.                       |
-| 2    | `auth-expired`         | A request reached Google without a signed-in session. Sign in again.                 |
-| 2    | `cdp-unreachable`      | Nothing answered CDP; the container is stopped or Chromium is still starting.        |
-| 2    | `cdp-socket`           | A page socket never opened or stopped answering: the relay or browser is stuck.      |
-| 2    | `no-calendar-target`   | The container's browser has no `calendar.google.com` page open.                      |
-| 2    | `no-mail-target`       | The container's browser has no `mail.google.com` page open.                          |
+| Exit | Reason                 | What it means                                                                                             |
+| :--- | :--------------------- | :-------------------------------------------------------------------------------------------------------- |
+| 0    | `passed`               | Every check passed against the signed-in feeds.                                                           |
+| 1    | `failed`, `http-error` | A check failed, or a feed answer was not the feed; compare it with the app's parser.                      |
+| 1    | `json-parse`           | The calendar answer was not JSON, so no check could run on it.                                            |
+| 2    | `auth-expired`         | A request reached Google without a signed-in session. Sign in again.                                      |
+| 2    | `cdp-unreachable`      | Nothing answered CDP; the local Chromium is stopped or still starting, or the cloud session never opened. |
+| 2    | `cdp-socket`           | A page socket never opened or stopped answering: the browser is stuck.                                    |
+| 2    | `cloud-session-closed` | A cloud session that was open ended mid-run: the free plan's 2-minute cap, or the vendor ended it.        |
+| 2    | `no-calendar-target`   | The browser has no `calendar.google.com` page open.                                                       |
+| 2    | `no-mail-target`       | The browser has no `mail.google.com` page open.                                                           |
+
+The next step each reason prints is the one for the browser the run used. Locally that means
+signing in or opening the page in that Chromium; under `--cloud` it means signing in locally and
+running `browserless profile refresh`, and a missing page means passing `--open-pages`.
 
 An unseeded burner calendar and an inbox with nothing unread both pass with skips. The envelope and
 index checks run on any signed-in session, so the run exits 0 while the `Coverage:` checks read
 `skip`, and the closing line says how many checks each feed skipped. A pass on a calendar with
 nothing seeded in it, or an inbox holding no unread mail, says the feeds still decode, not that
-their features were exercised; seed the four scenarios the `running-the-canaries` skill names
-and leave unread mail in the burner inbox before reading a run as coverage.
+their features were exercised; seed the four scenarios the `running-the-canaries` skill names and
+leave unread mail in the burner inbox before reading a run as coverage.
+
+## Privacy
 
 The driver keeps the canary's privacy properties. Both feeds stay in memory, nothing is written to
 disk, and only counts, array lengths, index positions, data types and field names are printed: no
@@ -155,14 +219,11 @@ state. The driver prints no page target titles either, since Google puts the sig
 address in them; a run names a page by its URL host, and `--target` matches a title without
 printing it.
 
-## Re-authenticating
+The Browserless token never prints. The driver reads it from `BROWSERLESS_TOKEN`, keeps it in the
+connection URL inside `tools/canary-box/browserless.mjs`, and redacts the token, its URL-encoded
+form and any `token=` query value out of every line it prints, on the local path as well as the
+cloud one. The workflow passes it in the environment, on no command line, and enables no shell
+trace.
 
-A run that exits 2 with `[AUTH EXPIRED]`, or reports that the browser has no calendar or mail page
-open while the container has been running for weeks, means the burner session has expired or been
-signed out. Open the web VNC through the tunnel, sign in again, navigate to `https://calendar.google.com/`
-and `https://mail.google.com/`, leave both tabs open, and re-run the driver. Nothing in the driver
-or the container signs in for you, and the container keeps running throughout.
-
-A signed-out browser redirects both URLs to `workspace.google.com`, so a run against a container
-whose burner has never signed in, or whose earlier tabs redirected before sign-in, reports
-`no-calendar-target` or `no-mail-target` and exits 2.
+The burner account is a real Google account, so its address stays out of tracked files, commit
+messages and the docs; `pnpm run privacy` refuses a non-synthetic address.
