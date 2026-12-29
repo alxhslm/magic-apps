@@ -1,0 +1,109 @@
+name: Live canary
+
+# Google changes its feeds and its pages independently of any commit, so the live canary runs on a
+# weekly schedule rather than on a pull request: it is not a merge gate, and it never needs a
+# pull_request trigger.
+#
+# The browser is a Browserless cloud session, restored from an authenticated profile holding the
+# burner account's signed-in state, so the burners' cookies never reach a runner. A Chromium the
+# driver is pointed at with --endpoint stays the local path; both are documented in
+# docs/developer-guidelines/canary-box.md.
+#
+# BROWSERLESS_TOKEN is the vendor's API token. It is only ever in the environment: it is passed on
+# no command line, the driver redacts it from every line it prints, and nothing here enables
+# `set -x`, which would echo it back with the shell's own trace.
+on:
+  schedule:
+    # Mondays at 06:17 UTC. An off-the-hour minute keeps the run out of the top-of-hour queue.
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  canary:
+    name: Live canary (Browserless)
+    runs-on: ubuntu-latest
+    # The driver bounds each step of its own (20s to open the session, 30s per CDP command, 45s per
+    # page load); this stops a wedged install or upload holding the runner for hours.
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 11.24.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Every check drives its app's production module out of that app's build, so the shared core
+      # and both apps are built first. No Electron binary is needed: the canary stubs it.
+      - name: Build core, Magical and Magimail
+        run: |
+          pnpm --filter @magic-apps/core run build
+          pnpm --filter magical run build
+          pnpm --filter magimail run build
+
+      - name: Run the live canary
+        env:
+          BROWSERLESS_TOKEN: ${{ secrets.BROWSERLESS_TOKEN }}
+          # The Browserless authenticated profile that carries the burner session. Override it with
+          # a BROWSERLESS_PROFILE repository variable if the profile is named something else.
+          CANARY_PROFILE: ${{ vars.BROWSERLESS_PROFILE || 'magic-apps' }}
+        run: |
+          if [ -z "${BROWSERLESS_TOKEN:-}" ]; then
+            echo "::error::BROWSERLESS_TOKEN is not set. Add the Browserless API token as a repository secret; see docs/developer-guidelines/canary-box.md 'Cloud browser'."
+            exit 1
+          fi
+
+          # Not `set -e`: the run's own exit code is what the summary and the annotation are built
+          # from, and `set -e` would end the step before either is written.
+          set +e
+          node tools/canary-box/run.mjs \
+            --cloud \
+            --cloud-profile "$CANARY_PROFILE" \
+            --open-pages >canary.log 2>&1
+          status=$?
+          set -e
+
+          {
+            echo "## Live canary (Browserless)"
+            echo
+            case "$status" in
+              0)
+                echo "**Result:** every check passed." ;;
+              1)
+                echo "**Result:** a check failed (exit 1). A feed answer was not what the app reads, or a check's structure moved. The failing check and the source beside it are named below." ;;
+              2)
+                echo "**Result:** not judged (exit 2). A check never reached a signed-in page, or the Browserless session ended before the run finished. The reason and the next step are named below. For an auth reason, sign in again locally as the burner and run: browserless profile refresh --name ${CANARY_PROFILE}" ;;
+              *)
+                echo "**Result:** the driver could not run (exit ${status})." ;;
+            esac
+            echo
+            echo "### Driver output"
+            echo
+            echo '````'
+            cat canary.log
+            echo '````'
+          } >>"$GITHUB_STEP_SUMMARY"
+
+          if [ "$status" -eq 2 ]; then
+            echo "::error::Live canary was not judged (exit 2): the job summary names the reason and the next step."
+          elif [ "$status" -ne 0 ]; then
+            echo "::error::Live canary failed (exit ${status}): the job summary names the check that failed."
+          fi
+          exit "$status"
