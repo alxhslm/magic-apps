@@ -1,10 +1,10 @@
-# Live canaries
+# The canaries
 
 Google can change an answer or a page without telling anyone. A unit test uses a saved answer, so
-it keeps passing after Google moves. Only a run against the live services shows that this project's
+it keeps passing after Google moves. Only a run against Google itself shows that this project's
 code no longer matches what Google sends.
 
-The canaries run the apps' own production code against Google's live services, signed in as a test
+The canaries run the apps' own production code against Google itself, signed in as a test
 account. When Google breaks something this project relies on, a canary run fails and the project
 finds out before a user reports a bug.
 
@@ -16,7 +16,7 @@ flowchart LR
     C --> R["Pass, drift, or could not run"]
 ```
 
-| Check      | Module                                  | Runs the app's                                                      |
+| Check      | Module                                  | The app's code it runs                                              |
 | :--------- | :-------------------------------------- | :------------------------------------------------------------------ |
 | Calendar   | `tools/canary/checks/calendar-sync.mjs` | [`calendar-decoder.ts`](../../apps/magical/src/calendar-decoder.ts) |
 | Gmail Atom | `tools/canary/checks/gmail-atom.mjs`    | [`atom-poller.ts`](../../apps/magimail/src/atom-poller.ts)          |
@@ -27,8 +27,8 @@ Each check is a module under `tools/canary/checks/`, with its unit tests beside 
 plain Node. It loads the app's production parser from the app's build, with Electron stubbed. No
 app has to be running, and the parser under test is the code the app ships.
 
-The check fetches the live answer from inside a page already signed in to Google, over the Chrome
-DevTools Protocol, and passes the answer straight to the parser. A check never opens a page or signs
+The check fetches the what Google sends back from inside a page already signed in to Google, over the Chrome
+DevTools Protocol, and passes it straight to the same code the app uses to read it. A check never opens a page or signs
 in; it attaches to a page the browser already has.
 
 The driver in `tools/canary/run.mjs` runs every check against one signed-in browser. The browser is
@@ -51,7 +51,7 @@ the canary. The driver prints the app source that owns the parser beside the fai
 reports the parser throwing names the same file.
 
 A skipped row is coverage, not drift. It means the window, the account or the page held nothing of
-that shape. A pass on an unseeded calendar or an empty inbox shows only that the feeds still decode;
+that shape. A pass on an unseeded calendar or an empty inbox shows only that Google's answers still read;
 the row's detail says what to seed, and the skill says how to seed it.
 
 A run that never reached a signed-in page, or never reached Google, is not a verdict on the feed. It
@@ -73,7 +73,7 @@ session mid-run. The reason's next step says how to fix it.
 
 ## Running the driver
 
-The checks load each app's production module from its build, so build the core and both apps first;
+The checks load each app's the app's own module from its build, so build the core and both apps first;
 the skill has the commands. Then run the driver:
 
 ```bash
@@ -177,7 +177,7 @@ window.
 | Exit | Reason                 | What it means                                                                                            |
 | :--- | :--------------------- | :------------------------------------------------------------------------------------------------------- |
 | 0    | `passed`               | Every check passed against the signed-in feeds.                                                          |
-| 1    | `failed`, `http-error` | A check failed, or a feed answer was not the feed; compare it with the app's parser.                     |
+| 1    | `failed`, `http-error` | A check failed, or Google's answer was not what the app expects; compare it with the app's parser.       |
 | 1    | `json-parse`           | The calendar answer was not JSON, so no check could run on it.                                           |
 | 2    | `auth-expired`         | A request reached Google without a signed-in session. Sign in again.                                     |
 | 2    | `cdp-unreachable`      | Nothing answered CDP; the local browser is stopped or still starting, or the cloud session never opened. |
@@ -196,10 +196,10 @@ names and leave unread mail in the test inbox before reading a pass as coverage.
 
 ## Privacy
 
-Every check evaluates live data **in memory**:
+Every check evaluates what Google sends back **in memory**:
 
 - **No disk writes and no caching.** No answer or parsed record is saved to disk or to a fixture, and
-  the payload is discarded once it has been read.
+  the response is discarded once it has been read.
 - **No content in the output.** Nothing prints an event title, summary, description, attendee address
   or meeting link, or a message subject, sender, snippet or address. Only counts, array lengths,
   index positions, data types and field names are printed.
