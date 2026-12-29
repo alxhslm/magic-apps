@@ -346,7 +346,9 @@ node tools/canary/run.mjs --cloud --cloud-profile magic-apps --open-pages --skip
 with `BROWSERLESS_TOKEN` in the environment. The driver's output is written into the job summary.
 Exit 1 and exit 2 both fail the job, so the failure email fires either way, and the summary names
 which one it was: a check that failed wants the app source beside it, and a run that was not judged
-wants the reason and the step that answers it.
+wants the reason and the step that answers it. Exit 1 also opens an issue labelled `canary`, or
+comments on the open one, and a later passing run closes it; exit 2 opens no issue, so a lapsed
+session never looks like drift.
 
 A WebSocket connection to the vendor's CDP endpoint provisions one browser with the profile
 restored in it. The driver builds the connection URL as
