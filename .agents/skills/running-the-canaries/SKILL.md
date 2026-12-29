@@ -13,11 +13,9 @@ Each check module in `tools/canary/checks/` states what it verifies. This skill 
 ## Unit tests
 
 ```bash
-pnpm exec vitest run tools/canary/checks/calendar-sync.test.mjs
-pnpm exec vitest run tools/canary/checks/gmail-atom.test.mjs
+pnpm run test                                  # the whole suite, including the canary tests
+pnpm exec vitest run tools/canary              # only the canary modules and driver
 ```
-
-`pnpm run test` runs both with the rest of the suite.
 
 ## Magimail: the Gmail Atom check
 
