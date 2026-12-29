@@ -1,10 +1,10 @@
-# Live canaries
+# The canaries
 
-Google can change an answer, a page or a stylesheet without telling anyone. A unit test uses a
-saved answer, so it keeps passing after Google moves. Only a run against the live services shows
-that this project's code no longer matches what Google sends.
+Google can change what it sends, or the pages and stylesheets it serves, without telling anyone. A
+unit test uses a saved copy, so it keeps passing after Google moves. Only a run against Google
+itself shows that this project's code no longer matches what Google sends back.
 
-The canaries run the apps' own production parsers and stylesheets against Google's live services,
+The canaries run the apps' own the apps' own parsing and styling code against Google itself,
 signed in as a test account. When Google breaks something this project relies on, a canary run
 fails and the project finds out before a user reports a bug.
 
@@ -16,7 +16,7 @@ flowchart LR
     C --> R["Pass, drift, or could not run"]
 ```
 
-| Check               | Module                                        | Runs the app's                                                            |
+| Check               | Module                                        | The app's code it runs                                                    |
 | :------------------ | :-------------------------------------------- | :------------------------------------------------------------------------ |
 | Calendar sync       | `tools/canary/checks/calendar-sync.mjs`       | [`calendar-decoder.ts`](../../apps/magical/src/calendar-decoder.ts)       |
 | Calendar poller     | `tools/canary/checks/calendar-poller.mjs`     | [`calendar-poller.ts`](../../apps/magical/src/calendar-poller.ts)         |
@@ -31,12 +31,12 @@ flowchart LR
 ## How a check works
 
 Each check is a module under `tools/canary/checks/`, with its unit tests beside it, and runs in
-plain Node. It loads the app's production module from the app's build, with Electron stubbed. No
+plain Node. It loads the app's own module from the app's build, with Electron stubbed. No
 app has to be running, and the code under test is the code the app ships.
 
-A feed check fetches the live answer from inside a page already signed in to Google, over the
-Chrome DevTools Protocol, and passes the answer straight to the parser. A stylesheet check injects
-the app's production sheet into that page and reads back the computed styles and a cropped region.
+A feed check fetches the what Google sends back from inside a page already signed in to Google, over the
+Chrome DevTools Protocol, and passes it straight to the same code the app uses to read it. A stylesheet check injects
+the stylesheet the app injects into that page and reads back the computed styles and a cropped region.
 A check never opens a page or signs in; it attaches to a page the browser already has.
 
 The driver in `tools/canary/run.mjs` runs every check against one signed-in browser. The browser is
@@ -56,7 +56,7 @@ health is in doubt, or on the weekly schedule.
 
 A failed row means Google's answer or page no longer matches what the app expects. Fix the app, not
 the canary. The driver prints the app source that owns the check beside the failing row, and a row
-that reports the production module throwing names the same file.
+that reports the the app's own module throwing names the same file.
 
 A stylesheet row fails for one of two reasons, and both read as `drift`: a rule group no longer
 holds the computed style it sets, or a crop differs from its baseline. The row names the rule
@@ -64,11 +64,10 @@ group, so start with the selector that stopped matching. Treat a crop difference
 you have ruled out the other causes listed under [Stylesheet baselines](#stylesheet-baselines).
 
 A skipped row is coverage, not drift. It means the window, the account or the page held nothing of
-that shape. A pass on an unseeded calendar or an empty inbox shows only that the feeds still decode
-and the sheets still apply; the row's detail says what was missing.
+that shape. A pass on an unseeded calendar or an empty inbox shows only that Google's answers still read
+and the stylesheets still apply; the row's detail says what was missing.
 
-A run that never reached a signed-in page, or never reached Google, is not a verdict on the feeds or
-pages. It reports a reason instead of a failed row, such as `auth-expired`, `page-not-ready`,
+A run that never reached a signed-in page, or never reached Google, is not a verdict on Google's answers or pages. It reports a reason instead of a failed row, such as `auth-expired`, `page-not-ready`,
 `restricted`, `rate-limited`, `transport-error`, `cdp-unreachable`, `cloud-session-closed`,
 `no-calendar-target` or `no-mail-target`. A crop with no baseline reports `baseline-missing`, never
 drift and never a pass.
@@ -94,7 +93,7 @@ drift and never a pass.
 
 ## Running the driver
 
-The checks load each app's production module from its build, so build the core and both apps first;
+The checks load each app's the app's own module from its build, so build the core and both apps first;
 the skill has the commands. Then run the driver:
 
 ```bash
@@ -194,7 +193,7 @@ window.
 
 Both apps restyle Google's pages by injecting a stylesheet. A rule that stops matching does nothing,
 so the page goes back to opaque white, chrome that was hidden returns or a panel goes translucent.
-The two stylesheet checks inject the app's production sheet into the live page, read back the
+The two stylesheet checks inject the app's stylesheet the app injects into the page, read back the
 computed styles it sets and compare a cropped region with a saved image.
 
 Each check runs at a fixed viewport with an emulated colour scheme, and switches transitions and
@@ -228,14 +227,14 @@ person changed is a reason to adopt a new baseline, not drift in the app.
 
 | Exit | Reason                 | What it means                                                                                                     |
 | :--- | :--------------------- | :---------------------------------------------------------------------------------------------------------------- |
-| 0    | `passed`               | Every check passed or skipped against the signed-in feeds and pages.                                              |
-| 1    | `failed`, `http-error` | A check failed, or a feed answer was not the feed; compare it with the app's source.                              |
+| 0    | `passed`               | Every check passed or skipped against the signed-in pages.                                                        |
+| 1    | `failed`, `http-error` | A check failed, or Google's answer was not what the app expects; compare it with the app's source.                |
 | 1    | `json-parse`           | The calendar answer was not JSON, so no check could run on it.                                                    |
 | 1    | `drift`                | A stylesheet rule no longer holds the computed style it sets, or a crop differs from its baseline.                |
 | 1    | `record-refused`       | Recording would have replaced an existing baseline; add `--adopt-css-baseline` to replace it.                     |
 | 2    | `auth-expired`         | A request reached Google without a signed-in session. Sign in again.                                              |
-| 2    | `restricted`           | Google refused the request for this account, so nothing about the feed is known.                                  |
-| 2    | `rate-limited`         | Google answered HTTP 429; nothing about the feed is known either way.                                             |
+| 2    | `restricted`           | Google refused the request for this account, so nothing about Google's answer is known.                           |
+| 2    | `rate-limited`         | Google answered HTTP 429; nothing about Google's answer is known either way.                                      |
 | 2    | `transport-error`      | A request from the signed-in page never reached Google.                                                           |
 | 2    | `page-not-ready`       | The calendar list, or the mail or calendar page view, never finished populating. Reload it, or check the session. |
 | 2    | `cdp-unreachable`      | Nothing answered CDP; the local browser is stopped or still starting, or the cloud session never opened.          |
@@ -250,14 +249,14 @@ signed-in page exits 2 unless another check failed. The next step each reason pr
 the browser the run used.
 
 The closing lines count what every check ran and skipped, and then the same counts per check, so a
-skip can be traced to the feed or rule group that earned it.
+skip can be traced to the check or rule group that earned it.
 
 ## Privacy
 
-Every check evaluates live data **in memory**:
+Every check evaluates what Google sends back **in memory**:
 
 - **No disk writes and no caching.** No answer or parsed record is saved to disk or to a fixture, and
-  the payload is discarded once it has been read. Recording a stylesheet baseline is the one
+  the response is discarded once it has been read. Recording a stylesheet baseline is the one
   deliberate write, and it writes only the cropped regions of the page.
 - **No content in the output.** Nothing prints an event title, summary, description, attendee address
   or meeting link, or a message subject, sender, snippet or address. Only counts, array lengths,
@@ -296,7 +295,7 @@ Every check evaluates live data **in memory**:
 - **What the app's preload does.** A page the driver attaches to runs no app preload, so a rule that
   depends on a mark the preload writes is reported as a skip rather than a pass.
 - **Child frames that are cross-origin.** A rule that applies inside a cross-origin child frame is
-  only measured where a live child frame carries something the sheet styles, and skips otherwise.
+  only measured where a child frame carries something the sheet styles, and skips otherwise.
 - **Sign-in.** The cloud run's driver signs the test account in through 1Password before the checks
   start; the checks themselves never authenticate. Each attaches to a page already signed in and
   reports an expired session rather than signing in again. A local browser is signed in by hand.
