@@ -10,9 +10,10 @@ finds out before a user reports a bug.
 
 ```mermaid
 flowchart LR
-    F["Google's live feed"] -->|"fetched inside a signed-in page over CDP"| C["Check module"]
-    C -->|"the answer, unparsed"| P["Production parser, loaded from the app's build"]
-    P -->|"counts, types and index positions"| T["Check table"]
+    C["Checks we run<br/>the apps' own parsers and stylesheets"] -->|"asks the page over CDP"| B["Browser"]
+    B --- S["Google session<br/>test account signed in"]
+    B --> G["Google Calendar and Gmail"]
+    C --> R["Pass, drift, or could not run"]
 ```
 
 | Check      | Module                                  | Runs the app's                                                      |
