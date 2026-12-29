@@ -6,10 +6,11 @@ description: Check that Google's live responses still pass each app's parsing lo
 # Running the canaries
 
 [`docs/developer-guidelines/canaries.md`](../../../docs/developer-guidelines/canaries.md) is the
-reference: what each check verifies, what a failed or skipped row means, the driver's flags, the
-exit codes, and the privacy properties that hold for every run. This skill is the procedure for
-running the checks on this machine; the Browserless cloud run is CI's, covered in
-`docs/developer-guidelines/ci.md`.
+reference: it says what the canaries are for, how a check works, what a failed or skipped row means,
+the two browser paths, the exit codes, the privacy properties that hold for every run, and what the
+checks cannot cover. Each check module in `tools/canary/checks/` states what it verifies. This skill
+is the procedure for running the checks on this machine; the Browserless cloud run is CI's, covered
+in `docs/developer-guidelines/ci.md`.
 
 ## Unit tests
 
@@ -44,9 +45,9 @@ required, and that directory holds the burner's cookies. `--open-pages` opens an
 is not already showing; leave both pages open and it opens nothing. `canaries.md` § Local browser
 has the Linux command and the sign-in detail.
 
-Each check prints its table, and the closing lines carry the combined outcome. `--endpoint`,
-`--target` and `--range` are in `canaries.md` § Running the driver; § Exit codes lists what each
-code and reason means.
+Each check prints its table, and the closing lines carry the combined outcome. The driver's
+`--help` lists every flag, `canaries.md` § Running the driver covers the two browser paths, and
+§ Exit codes lists what each code and reason means.
 
 Neither the driver nor the browser signs in. A run that exits 2 with `auth-expired` needs the
 burner signed in again at the calendar and mail pages in the local browser.
@@ -214,8 +215,8 @@ title is matched and never printed.
 
 ### Read the result
 
-- **pass** — every row reported `pass`. [`canaries.md`](../../../docs/developer-guidelines/canaries.md)
-  § What each check verifies lists the rows and what each one pins.
+- **pass** — every row reported `pass`. The check module's header comment states what its rows
+  pin.
 - **Coverage: …** — the feed feature was present in the polled window. A `skip` says the window held
   none of it; the scenarios above turn those rows into passes.
 - **fail** — an expected index moved, a timestamp format changed, or the decoder threw

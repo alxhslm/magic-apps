@@ -1,8 +1,13 @@
 /**
  * calendar-sync.mjs
  *
- * The fetch and the checks of the calendar wire canary, which every driver shares so the
- * evaluation stays true to `apps/magical/src/calendar-decoder.ts`.
+ * The fetch, the transport and the checks of the calendar sync feed canary: it asks a signed-in
+ * `calendar.google.com` page for the sync feed with its own pinned request, and reads the answer
+ * with Magical's production decoder from `apps/magical/src/calendar-decoder.ts`. Each row pins one
+ * property of the wire that decoder depends on, from the envelope through the event-tuple indices
+ * to the schema positions the decoder does not name, and the `Coverage:` rows say which feed
+ * features the polled window exercised. The transport and reporting it exports are shared with the
+ * other check modules and their drivers.
  *
  * The privacy properties hold for every driver. The payload stays in memory, nothing is written to
  * disk, and no event content is printed: only array lengths, index positions and data types leave

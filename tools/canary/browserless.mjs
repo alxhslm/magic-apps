@@ -15,8 +15,8 @@
  * module builds: nothing here returns, logs or throws the URL, and `createRedactor` masks the
  * token, its URL-encoded form and any `token=` query value out of every line the driver prints.
  *
- * "Cloud browser" in `docs/developer-guidelines/canaries.md` carries the endpoint, the profile
- * parameter and the vendor's session limits this module implements.
+ * "Cloud browser" in `docs/developer-guidelines/canaries.md` covers the cloud path this module
+ * implements, and "Re-authenticating a cloud run" the profile refresh it needs.
  */
 import { URL } from 'node:url';
 import {
