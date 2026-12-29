@@ -109,6 +109,15 @@ export interface AtomPollResult {
 export type AtomPollCallback = (result: AtomPollResult) => void;
 
 /**
+ * The poller's transport: one request to Gmail made with the account's own cookies.
+ *
+ * Shaped like the partition session's `fetch`, which is what it defaults to, so a caller
+ * outside the app can hand over a fetch of its own and drive the same parse, classification
+ * and arrival tracking.
+ */
+export type AtomFeedFetch = (url: string, init: RequestInit) => Promise<Response>;
+
+/**
  * What one round of category sub-feed fetches learned.
  *
  * A category is present in `ids` only if its sub-feed was both asked for and
@@ -450,6 +459,7 @@ export class AtomFeedPoller {
   private missingCategories = new Set<NotificationCategory>();
   private latestEntries: AtomMessage[] = [];
   private lastFullCount: number | null = null;
+  private readonly fetchImpl?: AtomFeedFetch;
 
   constructor(
     accountId: AccountId,
@@ -457,9 +467,11 @@ export class AtomFeedPoller {
     acIntervalSeconds: number,
     batteryIntervalSecondsOrOnPoll: number | AtomPollCallback,
     maybeOnPoll?: AtomPollCallback,
+    fetchImpl?: AtomFeedFetch,
   ) {
     this.accountId = accountId;
     this.partition = partition;
+    this.fetchImpl = fetchImpl;
 
     const acIntervalMs = acIntervalSeconds * 1000;
     const batteryIntervalMs =
@@ -594,19 +606,34 @@ export class AtomFeedPoller {
     return this.lastFullCount;
   }
 
+  /**
+   * The transport a poll uses: the one handed in, or the partition's own network stack.
+   *
+   * Null when neither is available, which is the app's way of saying the partition has no
+   * session yet; a poll that gets null reports nothing rather than an error.
+   */
+  private resolveFetch(): AtomFeedFetch | null {
+    if (this.fetchImpl) return this.fetchImpl;
+    const electronSession = getSession();
+    if (!electronSession || typeof electronSession.fromPartition !== 'function') {
+      return null;
+    }
+    const ses = electronSession.fromPartition(this.partition);
+    if (!ses || typeof ses.fetch !== 'function') {
+      return null;
+    }
+    return (url, init) => ses.fetch(url, init);
+  }
+
   public async pollNow(): Promise<void> {
     if (this.isDisposed || !this.cadence.beginPoll()) return;
 
     try {
-      const electronSession = getSession();
-      if (!electronSession || typeof electronSession.fromPartition !== 'function') {
+      const fetchImpl = this.resolveFetch();
+      if (!fetchImpl) {
         return;
       }
-      const ses = electronSession.fromPartition(this.partition);
-      if (!ses || typeof ses.fetch !== 'function') {
-        return;
-      }
-      const response = await ses.fetch(GMAIL_ATOM_FEED_URL, {
+      const response = await fetchImpl(GMAIL_ATOM_FEED_URL, {
         headers: {
           'User-Agent': DEFAULT_CLEAN_USER_AGENT,
         },
@@ -754,7 +781,7 @@ export class AtomFeedPoller {
         for (const cat of LOOKUP_CATEGORIES) blocking.add(cat);
       }
 
-      const subFeeds = await this.fetchCategoryFeeds(ses, Array.from(blocking));
+      const subFeeds = await this.fetchCategoryFeeds(fetchImpl, Array.from(blocking));
 
       this.classifyEntries(entries, subFeeds);
       this.latestEntries = entries;
@@ -783,7 +810,7 @@ export class AtomFeedPoller {
       // flight, and marking a message unread during classification produces a hint
       // that would otherwise wait out another hint delay.
       this.cadence.endPoll();
-      await this.classifyRemainder(ses, entries, subFeeds);
+      await this.classifyRemainder(fetchImpl, entries, subFeeds);
       this.latestEntries = entries;
     } catch (err) {
       log.error(`Poll error for ${this.accountId}:`, err);
@@ -809,7 +836,7 @@ export class AtomFeedPoller {
    * poll over.
    */
   private async fetchCategoryFeeds(
-    ses: electron.Session,
+    fetchImpl: AtomFeedFetch,
     categories: NotificationCategory[],
   ): Promise<SubFeedResult> {
     const counts = new Map<NotificationCategory, number>();
@@ -820,7 +847,7 @@ export class AtomFeedPoller {
       categories.map(async (cat) => {
         const feedPath = CATEGORY_FEED_PATHS[cat];
         try {
-          const subResp = await ses.fetch(
+          const subResp = await fetchImpl(
             `https://mail.google.com/mail/feed/atom/${encodeURIComponent(feedPath)}`,
             {
               headers: { 'User-Agent': DEFAULT_CLEAN_USER_AGENT },
@@ -969,7 +996,7 @@ export class AtomFeedPoller {
    * is a fair trade for a badge that keeps up.
    */
   private async classifyRemainder(
-    ses: electron.Session,
+    fetchImpl: AtomFeedFetch,
     entries: AtomMessage[],
     already: SubFeedResult,
   ): Promise<void> {
@@ -978,7 +1005,7 @@ export class AtomFeedPoller {
     // Whatever the blocking round already fetched is reused rather than asked
     // for twice — a silenced category serves its count and its tagging alike.
     const missing = LOOKUP_CATEGORIES.filter((cat) => !already.ids.has(cat));
-    const extra = await this.fetchCategoryFeeds(ses, missing);
+    const extra = await this.fetchCategoryFeeds(fetchImpl, missing);
 
     this.classifyEntries(entries, {
       counts: already.counts,

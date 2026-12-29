@@ -10,6 +10,7 @@ How to set the project up, build it, test it and ship it.
 | [`testing.md`](testing.md)                   | Unit tests, type checks and pre-commit hooks.           |
 | [`packaging.md`](packaging.md)               | Building a full `.app` bundle for local use.            |
 | [`debugging.md`](debugging.md)               | Attaching to a running app and querying Gmail's page.   |
+| [`canaries.md`](canaries.md)                 | How the canaries work, and what a failure means.        |
 | [`ci.md`](ci.md)                             | The CI workflows and merge checks.                      |
 | [`documentation.md`](documentation.md)       | How the docs are written and where they are read.       |
 | [`workflow.md`](workflow.md)                 | Issues, branches, pull requests and milestones.         |
