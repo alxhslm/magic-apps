@@ -1,15 +1,6 @@
 /**
- * local-browser.mjs
- *
- * The local path for the canary driver: a Chrome or Chromium the caller started with
- * `--remote-debugging-port` on a dedicated `--user-data-dir` that is signed in as the burner. The
- * browser already holds that session, so nothing here signs in.
- *
- * Reaching a page's socket is the checks' own `connectToPage`, which lists `/json/list` and dials
- * the `webSocketDebuggerUrl` the browser answered with. Opening a page has no equivalent there: a
- * local browser has whatever tabs the caller left, and a check attaches to a page and never opens
- * one itself, so `openLocalPages` creates the missing page over the DevTools HTTP endpoint and
- * waits for it to load. Chromium answers `/json/new` to a `PUT` only.
+ * The local browser path for the canary driver: a Chrome or Chromium already signed in as the
+ * burner, whose missing pages `openLocalPages` opens and waits to load. Nothing here signs in.
  */
 import { URL } from 'node:url';
 import { rewriteWebSocketUrl, selectPageTarget, waitForPageLoad } from './checks/calendar-sync.mjs';
