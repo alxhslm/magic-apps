@@ -6,6 +6,7 @@ import Testing
 struct TimedEventClusterTests {
     private func makeEvent(
         id: String,
+        accountId: String = "acc_1",
         calendarId: String,
         startTime: Date,
         durationMinutes: Int
@@ -13,7 +14,7 @@ struct TimedEventClusterTests {
         let endTime = startTime.addingTimeInterval(TimeInterval(durationMinutes * 60))
         return requireTrayEvent([
             "id": id,
-            "accountId": "acc_1",
+            "accountId": accountId,
             "calendarIds": [calendarId],
             "calendarName": "Calendar",
             "summary": "Meeting \(id)",
@@ -60,6 +61,56 @@ struct TimedEventClusterTests {
         #expect(clusters.count == 1)
         #expect(clusters[0].isConcurrent)
         #expect(clusters[0].events.count == 2)
+    }
+
+    @Test("A shared event on two accounts keys its cluster on row id")
+    func sharedEventAcrossAccountsKeysClusterOnIdentity() {
+        let base = Date(timeIntervalSince1970: 1_700_000_000)
+        let work = makeEvent(
+            id: "shared",
+            accountId: "acc_work",
+            calendarId: "cal_work",
+            startTime: base,
+            durationMinutes: 60
+        )
+        let personal = makeEvent(
+            id: "shared",
+            accountId: "acc_personal",
+            calendarId: "cal_personal",
+            startTime: base,
+            durationMinutes: 60
+        )
+
+        let clusters = TimedEventCluster.cluster(timedEvents: [work, personal])
+
+        #expect(clusters.count == 1)
+        #expect(clusters[0].events.count == 2)
+        #expect(clusters[0].id != "shared")
+        #expect([work.id, personal.id].contains(clusters[0].id))
+    }
+
+    @Test("Separate clusters sharing an event id across accounts keep distinct row ids")
+    func sharedEventIdInSeparateClustersKeepsDistinctClusterIdentity() {
+        let base = Date(timeIntervalSince1970: 1_700_000_000)
+        let work = makeEvent(
+            id: "shared",
+            accountId: "acc_work",
+            calendarId: "cal_work",
+            startTime: base,
+            durationMinutes: 60
+        )
+        let personal = makeEvent(
+            id: "shared",
+            accountId: "acc_personal",
+            calendarId: "cal_personal",
+            startTime: base.addingTimeInterval(4 * 3600),
+            durationMinutes: 60
+        )
+
+        let clusters = TimedEventCluster.cluster(timedEvents: [work, personal])
+
+        #expect(clusters.count == 2)
+        #expect(Set(clusters.map(\.id)) == Set([work.id, personal.id]))
     }
 
     @Test("Top offset is zero for identical start times")

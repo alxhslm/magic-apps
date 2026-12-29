@@ -6,6 +6,7 @@ import type { AccountsManager } from './accounts-manager.js';
 import type { SourceHealth } from './calendar-poller.js';
 import type { EventsByAccount } from './calendar-cache.js';
 import type { CalendarService } from './calendar-service.js';
+import { RESPONSE_DECLINED } from './calendar-decoder.js';
 import { buildEventLink, extractEid } from './event-links.js';
 import type { RsvpResponse } from './invite-watcher.js';
 import type { CalendarRef, MagicalSettings } from './settings-store.js';
@@ -78,6 +79,14 @@ export class MenuBarManager {
    * something unrelated pushes.
    */
   public onShowCompletedTasksChanged?: () => void;
+  /**
+   * Fired when the popover's declined-event toggle changes.
+   *
+   * The sidebar filters declined events too, from its own copy of the setting, so saving
+   * it here without telling the other surface leaves the two panes disagreeing until
+   * something unrelated pushes.
+   */
+  public onShowDeclinedEventsChanged?: () => void;
 
   constructor(
     private getMainWindow: () => BaseWindow | null,
@@ -183,6 +192,7 @@ export class MenuBarManager {
       })),
       hiddenCalendarsRevision: settings.hiddenCalendarsRevision ?? 0,
       showCompletedTasks: Boolean(settings.showCompletedTasks),
+      showDeclinedEvents: Boolean(settings.showDeclinedEvents),
     });
   }
 
@@ -258,9 +268,12 @@ export class MenuBarManager {
     if (isDemoMode()) return;
 
     const settings = this.settingsStore.loadSettings();
-    const events = settings.showCompletedTasks
-      ? input.events
-      : input.events.filter((event) => !event.isCompleted);
+    const events = input.events.filter((event) => {
+      if (!settings.showCompletedTasks && event.isCompleted) return false;
+      if (!settings.showDeclinedEvents && event.myResponseStatus === RESPONSE_DECLINED)
+        return false;
+      return true;
+    });
     const cache = this.widgetCache.buildWidgetCache({ ...input, events, now: Date.now() });
 
     if (this.widgetCache.writeWidgetCache(cache, this.widgetCache.appGroupContainerPath)) {
@@ -492,6 +505,14 @@ export class MenuBarManager {
         this.pushFilterUpdate();
         // The callback pushes the sidebar and the settings window too.
         this.onShowCompletedTasksChanged?.();
+        return true;
+      }
+
+      case 'tray.setShowDeclinedEvents': {
+        const show = Boolean(params.showDeclinedEvents);
+        this.settingsStore.saveSetting('showDeclinedEvents', show);
+        this.pushFilterUpdate();
+        this.onShowDeclinedEventsChanged?.();
         return true;
       }
 

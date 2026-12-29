@@ -267,7 +267,7 @@ export async function runTasksCanary({ session, tasks: tasksModule, log = noop, 
     detail:
       entries.length > 0
         ? `read ${entries.length} task(s) the account holds`
-        : 'the burner account holds no tasks (add one in Google Tasks to exercise the decoder)',
+        : 'the test account holds no tasks (add one in Google Tasks to exercise the decoder)',
   });
 
   const bound = entries.filter((entry) => entry.calendarEventId).length;

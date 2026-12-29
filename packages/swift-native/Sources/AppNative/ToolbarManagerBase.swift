@@ -170,6 +170,20 @@ open class ToolbarManagerBase: NSObject, NSToolbarDelegate {
     }
 
     open func configureAccountsItem(_ item: NSToolbarItem) {
+        if model.accounts.isEmpty {
+            // With no accounts there is no switcher to draw, so the same slot
+            // carries the only control that can leave the empty window.
+            let title = labels[ToolbarLabelKey.addAccount]
+            let button = (item.view as? AddAccountButton) ?? AddAccountButton(title: title)
+            button.update(title: title)
+            item.label = title
+            if item.view !== button {
+                item.view = button
+            }
+            return
+        }
+
+        item.label = ""
         guard model.accounts.count > 1 else {
             item.view = NSView(frame: .zero)
             return

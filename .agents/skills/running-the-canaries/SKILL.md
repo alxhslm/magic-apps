@@ -1,6 +1,6 @@
 ---
 name: running-the-canaries
-description: Run the live canaries locally to check that Google's live answers and pages still pass each app's production parsers and stylesheets. Use after changing a parser or stylesheet, when live sync health is in doubt, or when a Google answer is suspected of drift.
+description: Run the canaries against a signed-in browser to check that Google's answers and pages still pass each app's own parsers and stylesheets. Use after changing a parser or stylesheet, when sync health is in doubt, or when a Google answer is suspected of drift.
 ---
 
 # Running the canaries
@@ -21,7 +21,7 @@ pnpm exec vitest run tools/canary              # only the canary modules and dri
 
 ## Build what the checks load
 
-Each check loads its app's production module from that app's build, so build the core and both apps
+Each check loads its app's own module from that app's build, so build the core and both apps
 first:
 
 ```bash
@@ -29,6 +29,9 @@ pnpm --filter @magic-apps/core run build
 pnpm --filter magical run build
 pnpm --filter magimail run build
 ```
+
+The tests that load the built decoder and poller run only when those builds are present, so building
+first is what makes them run.
 
 ## Start a local browser and sign in
 
@@ -43,11 +46,11 @@ chromium --remote-debugging-port=9222 --user-data-dir="$HOME/.canary-chrome"
 ```
 
 Chrome ignores `--remote-debugging-port` on its default profile directory, so the dedicated
-`--user-data-dir` is required. That directory holds the burner account's cookies; treat it like any
-browser profile signed in as the burner.
+`--user-data-dir` is required. That directory holds the test account's cookies; treat it like any
+browser profile signed in as the test account.
 
-Sign in as the burner account at `https://calendar.google.com/` and `https://mail.google.com/` in
-that window, and leave both pages open.
+Sign in as the test account at `https://calendar.google.com/` and `https://mail.google.com/` in that
+window, and leave both pages open.
 
 ## Run the driver
 
@@ -61,8 +64,8 @@ already have and waits for it to load; leave both open and it opens nothing. `--
 flag, `canaries.md` § Running the driver covers the two browser paths, and § Exit codes lists what
 each code and reason means.
 
-The driver does not sign in on this path. A run that exits 2 with `auth-expired` needs the burner
-signed in again at both pages in that window, then re-run.
+The driver does not sign in on this path. A run that exits 2 with `auth-expired` needs the test
+account signed in again at both pages in that window, then re-run.
 
 ## Record or adopt the stylesheet baselines
 

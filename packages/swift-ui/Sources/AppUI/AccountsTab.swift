@@ -30,22 +30,13 @@ public protocol AccountListModel: ObservableObject {
 
 /// Accounts are edited in place: click a row's swatch to recolour it, its name
 /// to rename it, drag to reorder, and right-click or press Delete to remove.
-///
-/// This replaces a separate compose row of preset swatches, a name field and an
-/// Add button, which meant a colour could only be set at creation and only from
-/// eight fixed choices. `account.update` already existed in the main process for
-/// exactly this and was never wired up.
 public struct AccountsTab<Model: AccountListModel>: View {
     @ObservedObject private var model: Model
-    /// Starting colours for new accounts, taken in turn so two do not arrive the
-    /// same. Only a starting point — any colour can be chosen afterwards.
-    private let startingColors: [String]
 
     @State private var selectedAccountId: String?
 
-    public init(model: Model, startingColors: [String]) {
+    public init(model: Model) {
         _model = ObservedObject(wrappedValue: model)
-        self.startingColors = startingColors
     }
 
     public var body: some View {
@@ -58,7 +49,8 @@ public struct AccountsTab<Model: AccountListModel>: View {
                 ForEach(accountIds, id: \.self) { id in
                     AccountRow(
                         name: value(of: id, "name") ?? "",
-                        color: value(of: id, "color") ?? startingColors[0],
+                        // Main sends a colour; an unreadable payload draws grey via HexColor.
+                        color: value(of: id, "color") ?? "",
                         needsAuth: boolValue(of: id, "needsAuth"),
                         linksMenu: AnyView(profileMenu(for: id)),
                         onCommit: { name, color in update(id: id, name: name, color: color) },
@@ -254,12 +246,10 @@ public struct AccountsTab<Model: AccountListModel>: View {
     }
 
     private func addAccount() {
-        let used = Set(model.accounts.compactMap { $0["color"] as? String })
-        let color = startingColors.first { !used.contains($0) } ?? startingColors[0]
-
+        // The main process picks the starting colour, so the toolbar's Add Account
+        // button and this one add accounts the same way.
         model.transport?.sendEvent(method: "account.add", params: [
             "name": String(localized: "New Account"),
-            "color": color,
         ])
     }
 

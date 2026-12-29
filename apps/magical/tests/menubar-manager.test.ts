@@ -19,6 +19,7 @@ const mockLoadSettings = vi.fn().mockReturnValue({
   showMenuBarAccountColor: true,
   hiddenCalendarIds: [],
   showCompletedTasks: false,
+  showDeclinedEvents: true,
 });
 
 vi.mock('electron', async () => {
@@ -661,6 +662,16 @@ describe('MenuBarManager', () => {
     expect(onChange).toHaveBeenCalledTimes(1);
   });
 
+  it('notifies the sidebar when the popover toggles declined events', () => {
+    const onChange = vi.fn();
+    manager.onShowDeclinedEventsChanged = onChange;
+
+    manager.handleEvent('tray.setShowDeclinedEvents', { showDeclinedEvents: false });
+
+    expect(mockSaveSetting).toHaveBeenCalledWith('showDeclinedEvents', false);
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
   it('sends the filter revision with the tray payload', () => {
     mockLoadSettings.mockReturnValue({
       isCalendarCollapsed: false,
@@ -669,12 +680,13 @@ describe('MenuBarManager', () => {
       hiddenCalendars: [{ accountId: 'acc_1', calendarId: 'cal_family' }],
       hiddenCalendarsRevision: 7,
       showCompletedTasks: false,
+      showDeclinedEvents: false,
     });
 
     manager.createTray();
 
     expect(mockPushTray).toHaveBeenLastCalledWith(
-      expect.objectContaining({ hiddenCalendarsRevision: 7 }),
+      expect.objectContaining({ hiddenCalendarsRevision: 7, showDeclinedEvents: false }),
     );
   });
 
@@ -683,6 +695,7 @@ describe('MenuBarManager', () => {
       hiddenCalendars: [{ accountId: 'acc_1', calendarId: 'cal_family' }],
       hiddenCalendarsRevision: 8,
       showCompletedTasks: false,
+      showDeclinedEvents: false,
     });
     manager.createTray();
     mockPushTray.mockClear();
@@ -694,6 +707,7 @@ describe('MenuBarManager', () => {
     const payload = mockPushTray.mock.calls.at(-1)?.[0] as Record<string, unknown>;
     expect(payload.hiddenCalendarsRevision).toBe(8);
     expect(payload.showCompletedTasks).toBe(false);
+    expect(payload.showDeclinedEvents).toBe(false);
     expect(payload).not.toHaveProperty('events');
   });
 
@@ -1407,6 +1421,77 @@ describe('MenuBarManager', () => {
 
       expect(handled).toBe(true);
       expect(mockSaveSetting).toHaveBeenCalledWith('showCompletedTasks', true);
+      expect(mockPushTray).toHaveBeenCalledWith(expect.any(Object));
+    });
+  });
+
+  describe('declined event handling', () => {
+    const declinedEvent: NormalizedCalendarEvent = {
+      id: 'declined_1',
+      calendarIds: ['team@example.com'],
+      summary: 'Declined review',
+      startTime: new Date('2026-09-17T10:00:00Z'),
+      endTime: new Date('2026-09-17T11:00:00Z'),
+      isAllDay: false,
+      eventType: 0,
+      myResponseStatus: 1,
+      webUrl: '',
+      created: null,
+      updated: null,
+      attendees: [],
+      reminders: 'unknown',
+    };
+
+    function loadDeclinedEvent(showDeclinedEvents: boolean): void {
+      mockLoadSettings.mockReturnValue({
+        isCalendarCollapsed: false,
+        menuBarDisplayMode: 'nextEvent',
+        showMenuBarAccountColor: true,
+        hiddenCalendars: [],
+        showCompletedTasks: true,
+        showDeclinedEvents,
+      });
+
+      manager.createTray();
+      manager.updateAccounts([
+        {
+          id: 'acc_work' as AccountId,
+          name: 'Work',
+          color: '#039be5',
+          partition: 'persist:work',
+          email: 'work@example.com',
+        },
+      ]);
+      manager.updateEvents(new Map([['acc_work' as AccountId, [declinedEvent]]]));
+    }
+
+    it('filters out declined events from widgets when showDeclinedEvents is false', () => {
+      loadDeclinedEvent(false);
+
+      expect(mockBuildWidgetCache).toHaveBeenLastCalledWith(
+        expect.objectContaining({ events: [], activeAccountId: 'acc_work' }),
+      );
+    });
+
+    it('retains declined events in widgets when showDeclinedEvents is true', () => {
+      loadDeclinedEvent(true);
+
+      expect(mockBuildWidgetCache).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          events: [expect.objectContaining({ id: 'declined_1', myResponseStatus: 1 })],
+          activeAccountId: 'acc_work',
+        }),
+      );
+    });
+
+    it('persists setting and pushes update on tray.setShowDeclinedEvents event', () => {
+      manager.createTray();
+      const handled = manager.handleEvent('tray.setShowDeclinedEvents', {
+        showDeclinedEvents: false,
+      });
+
+      expect(handled).toBe(true);
+      expect(mockSaveSetting).toHaveBeenCalledWith('showDeclinedEvents', false);
       expect(mockPushTray).toHaveBeenCalledWith(expect.any(Object));
     });
   });

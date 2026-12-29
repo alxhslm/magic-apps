@@ -75,7 +75,7 @@ describe('apps/magical String Catalog', () => {
         'Last synced %@',
         'Open Calendar',
         'Reply needed',
-        'Awaiting your reply',
+        'Declined',
       ]),
     );
   });

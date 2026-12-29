@@ -14,6 +14,7 @@ import {
 } from 'electron';
 import {
   type AccountConfig,
+  nextAccountColor,
   AccountChrome,
   findAccountByIdOrEmail,
   TOOLBAR_HEIGHT,
@@ -2958,8 +2959,8 @@ export class AccountsManager {
     }
   }
 
-  public addAccount(name: string, color: string): AccountConfig {
-    const account = createNewAccount(name, color);
+  public addAccount(name: string, color?: string): AccountConfig {
+    const account = createNewAccount(name, color ?? nextAccountColor(this.accounts));
     log.info(`Adding account ${account.id}`);
     this.accounts.push(account);
     saveAccounts(this.accounts);
@@ -2968,8 +2969,14 @@ export class AccountsManager {
     // straight away; that poller reports 401 until the user signs in.
     configureGoogleSession(session.fromPartition(account.partition));
     this.mailboxSources.set(account.id, this.createMailboxSource(account));
-    this.notifyToolbar();
-    this.onAccountsChanged?.();
+    if (!this.activeAccountId) {
+      // With no account on screen, the new one is the only thing to show and its
+      // view is where the Google sign-in lives. switchAccount notifies the rest.
+      this.switchAccount(account.id);
+    } else {
+      this.notifyToolbar();
+      this.onAccountsChanged?.();
+    }
     return account;
   }
 

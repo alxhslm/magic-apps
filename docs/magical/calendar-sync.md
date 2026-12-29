@@ -204,6 +204,14 @@ Fetched events are merged into the cache, and they are authoritative for the ran
 Anything cached in that range is replaced by what came back, so a cancelled meeting disappears.
 Everything outside the range is kept, so a month paged to survives the poll that follows.
 
+### Event identity across accounts
+
+Google gives one event id to every account holding the same meeting, and serves the holiday and
+birthday feeds under one id to every account, so the id alone is not unique in a list drawn from
+every account. `TrayEvent` and `CachedEvent` keep Google's id in `eventId` and join it to the
+account in `id` through the shared `eventRowIdentity` helper. Every `ForEach` and duplicate filter
+keys on `id`; actions, logs and deep links send `eventId` with the account.
+
 ### What bounds the cache
 
 A paged day is fetched again once its last read is older than five minutes, the mains poll interval.

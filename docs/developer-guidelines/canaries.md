@@ -4,8 +4,8 @@ Google can change what it sends, or the pages and stylesheets it serves, without
 unit test uses a saved copy, so it keeps passing after Google moves. Only a run against Google
 itself shows that this project's code no longer matches what Google sends back.
 
-The canaries run the apps' own the apps' own parsing and styling code against Google itself,
-signed in as a test account. When Google breaks something this project relies on, a canary run
+The canaries run the apps' own parsing and styling code against Google itself, signed in as a
+test account. When Google breaks something this project relies on, a canary run
 fails and the project finds out before a user reports a bug.
 
 ```mermaid
@@ -36,8 +36,8 @@ app has to be running, and the code under test is the code the app ships.
 
 A check asks a page already signed in to Google for what Google sends back, over the Chrome DevTools
 Protocol, and passes it straight to the same code the app uses to read it. A stylesheet check injects
-the stylesheet the app injects into that page and reads back the computed styles and a cropped region.
-A check never opens a page or signs in; it attaches to a page the browser already has.
+the stylesheet the app injects into that page and reads back the computed styles and a cropped
+region. A check never opens a page or signs in; it attaches to a page the browser already has.
 
 The driver in `tools/canary/run.mjs` runs every check against one signed-in browser. The browser is
 either a Browserless cloud session, which signs the test account in fresh through 1Password on each
@@ -48,14 +48,15 @@ A check prints a table with one row per property the app relies on, marked pass,
 module's header comment says what the check verifies and what it keeps private. Read it before
 trusting, changing or extending a check.
 
-Neither canary gates a pull request. Google changes its side independently of any commit here, so a
-red run means Google moved. Run the checks after changing a parser or a stylesheet, when sync health is in doubt, or on the weekly schedule.
+Neither check gates a pull request. Google changes its side independently of any commit here, so a
+red run means Google moved. Run the checks after changing a parser or a stylesheet, when sync health
+is in doubt, or on the weekly schedule.
 
 ## What a failure means
 
 A failed row means Google's answer or page no longer matches what the app expects. Fix the app, not
 the canary. The driver prints the app source that owns the check beside the failing row, and a row
-that reports the the app's own module throwing names the same file.
+that reports the app's own module throwing names the same file.
 
 A stylesheet row fails for one of two reasons, and both read as `drift`: a rule group no longer
 holds the computed style it sets, or a crop differs from its baseline. The row names the rule
@@ -63,8 +64,9 @@ group, so start with the selector that stopped matching. Treat a crop difference
 you have ruled out the other causes listed under [Stylesheet baselines](#stylesheet-baselines).
 
 A skipped row is coverage, not drift. It means the window, the account or the page held nothing of
-that shape. A pass on an unseeded calendar or an empty inbox shows only that Google's answers still read
-and the stylesheets still apply; the row's detail says what was missing.
+that shape. A pass on a calendar with no recurring events or an empty inbox shows only that
+Google's answers still decode and the stylesheets still apply; the row's detail says what was
+missing.
 
 A run that never reached a signed-in page, or never reached Google, is not a verdict on Google's answers or pages. It reports a reason instead of a failed row, such as `auth-expired`, `page-not-ready`,
 `restricted`, `rate-limited`, `transport-error`, `cdp-unreachable`, `cloud-session-closed`,
@@ -92,8 +94,9 @@ drift and never a pass.
 
 ## Running the driver
 
-The checks load each app's the app's own module from its build, so build the core and both apps first;
-the skill has the commands. Then run the driver:
+The checks load each app's own module from its build, so build the core and both apps first; the
+[`running-the-canaries`](../../.agents/skills/running-the-canaries/SKILL.md) skill has the commands.
+Then run the driver:
 
 ```bash
 node tools/canary/run.mjs --cloud --cloud-integration <id> --op-item "<Vault>/<Item>" --open-pages --skip-css
@@ -263,9 +266,13 @@ Every check evaluates what Google sends back **in memory**:
 - **No page titles either.** Google puts the signed-in account's address in a page title, so a run
   names a page by its URL host; `--target` matches a title without printing it.
 - **A test account only.** Run against a dedicated test account, never a primary personal profile.
-  Its address stays out of tracked files, commit messages and these docs; `pnpm run privacy` refuses
-  a non-synthetic address. A local `--user-data-dir` holds that account's cookies, so never export
-  it, commit it or copy it to another account. A cloud run keeps no cookies or profile between runs.
+  Its address stays out of tracked files, commit messages and these docs. `pnpm run privacy` fails
+  on any tracked or staged file holding a term from the gitignored `.sensitive-terms` list, and
+  sweeps a commit message for an address outside the known synthetic domains. It does not sweep
+  tracked files for addresses, because fixtures invent ones that look real, so keep
+  `.sensitive-terms` current. A local `--user-data-dir` holds that account's cookies, so never
+  export it, commit it or copy it to another account. A cloud run keeps no cookies or profile
+  between runs.
 - **Session credentials stay in a variable.** A check that has to sign a request reads the session
   cookie over CDP into a local variable and hands it straight to the request that signs with it. It
   is never printed, written to disk or put in an error message, and the account identifiers and API
@@ -281,10 +288,11 @@ Every check evaluates what Google sends back **in memory**:
 
 ## What the canaries cannot cover
 
-- **The app's own plumbing.** A check reads what Google sends back and runs the app's own code for it, or injects the app's stylesheet into a page.
-  It does not exercise the partition's session fetch, `observeSyncState` and `observeCalendarIds` in
-  `calendar-sync-state.ts` and `calendar-identity.ts`, which watch a partition's requests to learn
-  the account and its sync state. The running app and the unit tests cover those.
+- **The app's own plumbing.** A check reads what Google sends back and runs the app's own code for
+  it, or injects the app's stylesheet into a page. It does not exercise the partition's session
+  fetch, `observeSyncState` and `observeCalendarIds` in `calendar-sync-state.ts` and
+  `calendar-identity.ts`, which watch a partition's requests to learn the account and its sync
+  state. The running app and the unit tests cover those.
 - **AppKit vibrancy.** Magical's transparency rules are excluded and reported as a skip, and
   Magimail's are only checked as computed `background-color`, because a browser driven over CDP has
   no vibrancy behind the page.

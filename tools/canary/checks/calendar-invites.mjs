@@ -145,7 +145,7 @@ export async function runInvitesCanary({
     status: invited.length === 0 ? 'skip' : guestErrors.length > 0 ? 'fail' : 'pass',
     detail:
       invited.length === 0
-        ? 'no event in the window carries an invitation (invite the burner to test)'
+        ? 'no event in the window carries an invitation (invite the test account to one to test)'
         : guestErrors.length > 0
           ? errorsDetail(guestErrors)
           : `read ${guestRows} guest row(s) across ${invited.length} invited event(s), ${ownAnswers} of them answered by the account`,

@@ -12,13 +12,6 @@ import SwiftUI
 /// and the panes, which read Magical's own settings model.
 @MainActor
 public enum SettingsWindow {
-    /// Starting colours for new accounts, taken in turn so two do not arrive
-    /// the same. Only a starting point — any colour can be chosen afterwards.
-    private static let startingColors = [
-        "#a855f7", "#3b82f6", "#22c55e", "#f97316",
-        "#ec4899", "#14b8a6", "#eab308", "#78716c",
-    ]
-
     public static func show(transport: EventTransport, pane: String? = nil) {
         let model = SettingsModel.shared
         model.transport = transport
@@ -41,7 +34,7 @@ public enum SettingsWindow {
                         icon: "person.2",
                         height: 240
                     ) {
-                        AccountsTab(model: model, startingColors: Self.startingColors)
+                        AccountsTab(model: model)
                     },
                     // Appearance took the Dock badge off Notifications, so it carries that
                     // section's height as well as its own; Notifications traded it for the
@@ -405,8 +398,9 @@ struct AppearanceTab: View {
                 // Not a Google Calendar setting, but it sits beside "Hide Tasks tab"
                 // so the caption has to say where it does apply.
                 Toggle("Show completed tasks", isOn: $model.showCompletedTasks)
+                Toggle("Show declined events", isOn: $model.showDeclinedEvents)
                 Text(
-                    "Applies to the menu bar popover, the companion sidebar and the widgets, not the Tasks view inside the app."
+                    "Both apply to the menu bar popover, the companion sidebar and the widgets. Completed tasks still appear in the app's Tasks view."
                 )
                 .font(.caption)
                 .foregroundStyle(.secondary)

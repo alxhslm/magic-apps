@@ -5,7 +5,7 @@
 set -euo pipefail
 
 integration="${CANARY_INTEGRATION:?CANARY_INTEGRATION must name the Browserless 1Password integration}"
-item="${CANARY_OP_ITEM:?CANARY_OP_ITEM must name the 1Password item for the burner (Vault/Item)}"
+item="${CANARY_OP_ITEM:?CANARY_OP_ITEM must name the 1Password item for the test account (Vault/Item)}"
 
 if [ -z "${BROWSERLESS_TOKEN:-}" ]; then
   echo "::error::BROWSERLESS_TOKEN is not set. Add the Browserless API token as a repository secret; see docs/developer-guidelines/canaries.md § Cloud browser."

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * The live canary driver: runs every check in `tools/canary/checks/` against one signed-in browser,
- * either a Browserless cloud session, which signs the burner in through 1Password on each run, or a
+ * either a Browserless cloud session, which signs the test account in through 1Password on each run, or a
  * local Chrome or Chromium reached through `--endpoint`, and turns the results into an exit code and
  * the next step for a person.
  */
@@ -110,7 +110,7 @@ Options:
   --allow-remote-endpoint     Permit an endpoint that is not on this machine
   --cloud                     Use a Browserless cloud browser instead of a local browser
   --cloud-integration <id>    1Password integration for the cloud sign-in (or ${BROWSERLESS_INTEGRATION_ENV})
-  --op-item <vault/item>      Burner's 1Password item for the cloud sign-in (or ${CANARY_OP_ITEM_ENV})
+  --op-item <vault/item>      1Password item for the test account's sign-in (or ${CANARY_OP_ITEM_ENV})
   --open-pages                Open the calendar and mail pages the browser does not have
   --skip-css                  Skip the two injected-stylesheet checks
   --target <match>            Filter the page target by a substring of its title
@@ -271,7 +271,7 @@ export function combineResults(results) {
 /**
  * What a reader does about the browser a check could not use.
  *
- * A local browser is signed in by hand in that browser. A cloud session signs the burner in
+ * A local browser is signed in by hand in that browser. A cloud session signs the test account in
  * through 1Password on each run, so the same sign-out has a different next step: fix the service
  * account or the login item and re-run.
  */
@@ -279,7 +279,7 @@ function browserWording(cloud) {
   return cloud
     ? {
         signIn: [
-          '  The cloud run signs the burner in through 1Password on every run. Check that the',
+          '  The cloud run signs the test account in through 1Password on every run. Check that the',
           '  1Password service account is connected in Browserless and that its login item has',
           '  username, password and one-time-password fields, then re-run.',
         ],
@@ -300,7 +300,7 @@ function browserWording(cloud) {
           `  Or open https://${pageHost}/ in the browser and sign in there.`,
         ],
         unreachable: [
-          '  Start a Chrome or Chromium with --remote-debugging-port=9222 and a dedicated --user-data-dir, then sign it in as the burner, or run with --cloud.',
+          '  Start a Chrome or Chromium with --remote-debugging-port=9222 and a dedicated --user-data-dir, then sign it in as the test account, or run with --cloud.',
         ],
         socket: ['  Check that the browser behind the endpoint is still answering CDP.'],
       };
@@ -323,7 +323,7 @@ function checkLines({ name, reason, checks = [] }, { cloud = false } = {}) {
             ...steps.signIn,
           ]
         : [
-            `✗ ${name} did not run: the burner session is signed out or expired.`,
+            `✗ ${name} did not run: the test account session is signed out or expired.`,
             `  Sign in again at https://${wording.pageHost}/ in that browser, then re-run.`,
           ];
     case 'cdp-unreachable':
@@ -354,7 +354,7 @@ function checkLines({ name, reason, checks = [] }, { cloud = false } = {}) {
     case 'restricted':
       return [
         `✗ ${name} did not run: Google refused the request for this account rather than answering it.`,
-        '  Check the burner account\u2019s Workspace policy or Tasks access before reading anything as drift.',
+        '  Check the test account\u2019s Workspace policy or Tasks access before reading anything as drift.',
       ];
     case 'rate-limited':
       return [
@@ -406,7 +406,7 @@ function checkLines({ name, reason, checks = [] }, { cloud = false } = {}) {
  *
  * `exitCode` is the combined code, unchanged: 0 passed, 1 a check failed, 2 a check never
  * reached a signed-in page. The headline counts what every check ran and skipped, since an
- * unseeded burner calendar or an empty inbox passes on the shape it did reach, and each check
+ * unseeded test account calendar or an empty inbox passes on the shape it did reach, and each check
  * gets its own line of the same counts so a skip can be traced to the feed that earned it. Each
  * check that did not pass then gets its own lines, so one failing feed and one signed-out feed
  * are both named.
@@ -760,7 +760,7 @@ export async function recordCssBaselines({
  * The CLI: parse, load the app modules, run the checks, exit with the combined code.
  *
  * Both writers are redacted before anything reaches them, on every run. The Browserless token is
- * a browser the burner account is signed in to, and a page or a socket can quote a URL back at
+ * a browser the test account is signed in to, and a page or a socket can quote a URL back at
  * the driver, so the token never has a path to the console or a job summary.
  */
 export async function main(
@@ -831,7 +831,7 @@ export async function main(
     }
     if (!opItem) {
       logError(
-        `✗ ${CANARY_OP_ITEM_ENV} is not set. Name the burner's 1Password item with --op-item or export ${CANARY_OP_ITEM_ENV}.`,
+        `✗ ${CANARY_OP_ITEM_ENV} is not set. Name the test account's 1Password item with --op-item or export ${CANARY_OP_ITEM_ENV}.`,
       );
       return 1;
     }

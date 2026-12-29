@@ -49,15 +49,13 @@ public struct DayTimeGridView: View {
         self.onPopOut = onPopOut
     }
 
-    private var dayStart: Date {
-        calendar.startOfDay(for: date)
-    }
-
     private var isToday: Bool {
         calendar.isDateInToday(date)
     }
 
     public struct GridEventLayout: Identifiable {
+        /// `TrayEvent.id`, which joins the account to Google's id, so two accounts holding one
+        /// event keep separate rows while the cluster still reserves a column for both.
         public let id: String
         public let event: TrayEvent
         public let top: CGFloat
@@ -67,6 +65,17 @@ public struct DayTimeGridView: View {
     }
 
     private var gridEvents: [GridEventLayout] {
+        Self.layout(events: events, date: date, hourHeight: hourHeight, calendar: calendar)
+    }
+
+    /// Places each timed event in its column of the day grid.
+    static func layout(
+        events: [TrayEvent],
+        date: Date,
+        hourHeight: CGFloat,
+        calendar: Calendar
+    ) -> [GridEventLayout] {
+        let dayStart = calendar.startOfDay(for: date)
         let timed = events.filter { !$0.isAllDay }.sorted {
             if $0.startTime == $1.startTime {
                 return $0.endTime > $1.endTime

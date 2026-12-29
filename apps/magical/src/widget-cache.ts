@@ -88,6 +88,8 @@ export interface WidgetCacheEvent {
   eventType: number;
   /** Whether this task has been completed. */
   isCompleted?: boolean;
+  /** `0` needs action, `1` declined, `2` tentative, `3` accepted. */
+  myResponseStatus: number;
   /** The calendar's colour, resolved by `tray-payload.ts`. */
   colorHex: string;
   /**
@@ -239,6 +241,7 @@ export function buildWidgetCache(input: WidgetCacheInput): WidgetCache {
         isAllDay: event.isAllDay,
         eventType: event.eventType,
         isCompleted: event.isCompleted,
+        myResponseStatus: event.myResponseStatus,
         colorHex: event.colorHex,
         ...(joinUrl ? { joinUrl } : {}),
         ...(event.conferenceUrl ? { conferenceService: conferenceLabel(event.conferenceUrl) } : {}),

@@ -52,7 +52,7 @@ const invitation = (overrides = {}) =>
   event({
     attendees: [
       { email: 'guest@example.com', responseStatus: 2, ownsThisCalendar: false },
-      { email: 'burner@example.com', responseStatus: 3, ownsThisCalendar: true },
+      { email: 'test.account@example.com', responseStatus: 3, ownsThisCalendar: true },
     ],
     myResponseStatus: 3,
     ...overrides,
@@ -90,7 +90,7 @@ describe('running the invitation check', () => {
     ]);
     expect(result.checks.every((check) => check.status === 'skip')).toBe(true);
     expect(result.output).toContain('seed a video meeting to test');
-    expect(result.output).toContain('invite the burner to test');
+    expect(result.output).toContain('invite the test account to one to test');
     expect(result.output).not.toContain('Secret Title');
   });
 
@@ -134,7 +134,7 @@ describe('running the invitation check', () => {
     expect(invitations.detail).toContain('read 2 guest row(s) across 1 invited event(s)');
     expect(invitations.detail).toContain('1 of them answered by the account');
     expect(result.output).not.toContain('guest@example.com');
-    expect(result.output).not.toContain('burner@example.com');
+    expect(result.output).not.toContain('test.account@example.com');
   });
 
   it('fails an invitation with a guest row or an answer outside what the app reads', async () => {

@@ -1,7 +1,13 @@
 import { app } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-import { isDemoMode, newAccountId, parseAccountId, type AccountId } from '@magic-apps/core';
+import {
+  isDemoMode,
+  newAccountId,
+  nextAccountColor,
+  parseAccountId,
+  type AccountId,
+} from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
 import { appGroupContainerPath } from './native-widgets.js';
 import { canonicaliseCalendarId } from './calendars.js';
@@ -61,16 +67,6 @@ export interface CalendarAccount {
 }
 
 const ACCOUNTS_FILENAME = 'accounts.json';
-
-/** Cycled through as accounts are added, so two accounts never share a dot. */
-export const ACCOUNT_COLORS = [
-  '#a855f7',
-  '#3b82f6',
-  '#22c55e',
-  '#f97316',
-  '#ec4899',
-  '#14b8a6',
-] as const;
 
 /**
  * The App Group container accounts are stored in, or null when this run must keep to
@@ -201,21 +197,6 @@ export function saveAccounts(accounts: CalendarAccount[]): void {
   } catch (err) {
     log.error('accounts.json could not be written; this change will not survive:', err);
   }
-}
-
-/**
- * The first colour nothing is using.
- *
- * By what is taken rather than by how many exist: indexing on `length` hands a
- * new account the colour of one just removed, so adding an account after a
- * deletion produces two rows the same.
- */
-export function nextAccountColor(existing: CalendarAccount[]): string {
-  const used = new Set(existing.map((a) => a.color));
-  return (
-    ACCOUNT_COLORS.find((c) => !used.has(c)) ??
-    ACCOUNT_COLORS[existing.length % ACCOUNT_COLORS.length]
-  );
 }
 
 export function createAccount(name: string, existing: CalendarAccount[]): CalendarAccount {

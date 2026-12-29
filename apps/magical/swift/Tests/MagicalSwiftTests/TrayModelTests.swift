@@ -22,7 +22,8 @@ struct TrayModelTests {
         startOffsetMinutes: Int,
         durationMinutes: Int = 30,
         isAllDay: Bool = false,
-        isCompleted: Bool = false
+        isCompleted: Bool = false,
+        myResponseStatus: Int = -1
     ) -> TrayEvent {
         let start = fixedNow.addingTimeInterval(Double(startOffsetMinutes) * 60)
         let end = start.addingTimeInterval(Double(durationMinutes) * 60)
@@ -34,6 +35,7 @@ struct TrayModelTests {
             "endTime": end.timeIntervalSince1970 * 1000,
             "isAllDay": isAllDay,
             "isCompleted": isCompleted,
+            "myResponseStatus": myResponseStatus,
             "calendarIds": ["cal_1"],
         ]
         return requireTrayEvent(dict)
@@ -48,8 +50,34 @@ struct TrayModelTests {
         model.events = [allDay, completed, normal]
 
         let next = model.nextEvent(within: nil, now: fixedNow, calendar: calendar)
-        #expect(next?.event.id == "normal")
+        #expect(next?.event.eventId == "normal")
         #expect(next?.minutesUntil == 30)
+    }
+
+    @Test func declinedEventsAreShownByDefault() {
+        let model = TrayModel()
+        let declined = makeEvent(id: "declined", startOffsetMinutes: 30, myResponseStatus: 1)
+        model.events = [declined]
+
+        #expect(model.filteredEvents.map(\.eventId) == ["declined"])
+        #expect(model.nextEvent(within: nil, now: fixedNow, calendar: calendar)?.event.eventId == "declined")
+    }
+
+    @Test func hidingDeclinedEventsRemovesThemFromFilteredEventsAndNextEvent() {
+        let model = TrayModel()
+        let declined = makeEvent(id: "declined", startOffsetMinutes: 15, myResponseStatus: 1)
+        let accepted = makeEvent(id: "accepted", startOffsetMinutes: 30, myResponseStatus: 3)
+        model.events = [declined, accepted]
+        model.showDeclinedEvents = false
+
+        #expect(model.filteredEvents.map(\.eventId) == ["accepted"])
+        #expect(model.nextEvent(within: nil, now: fixedNow, calendar: calendar)?.event.eventId == "accepted")
+    }
+
+    @Test func updateAppliesShowDeclinedEvents() {
+        let model = TrayModel()
+        model.update(from: ["showDeclinedEvents": false])
+        #expect(model.showDeclinedEvents == false)
     }
 
     @Test func rule2EventUnderWayReturnsZeroMinutes() {
@@ -61,7 +89,7 @@ struct TrayModelTests {
         model.events = [inProgress, upcoming]
 
         let next = model.nextEvent(within: nil, now: fixedNow, calendar: calendar)
-        #expect(next?.event.id == "current")
+        #expect(next?.event.eventId == "current")
         #expect(next?.minutesUntil == 0)
     }
 
@@ -72,7 +100,7 @@ struct TrayModelTests {
         model.events = [upcoming]
 
         let next = model.nextEvent(within: 60, now: fixedNow, calendar: calendar)
-        #expect(next?.event.id == "soon")
+        #expect(next?.event.eventId == "soon")
         #expect(next?.minutesUntil == 45)
     }
 
@@ -93,7 +121,7 @@ struct TrayModelTests {
 
         // Without minute limit: should match 'far' today, but not 'past' or 'tomorrow'
         let nextToday = model.nextEvent(within: nil, now: fixedNow, calendar: calendar)
-        #expect(nextToday?.event.id == "far")
+        #expect(nextToday?.event.eventId == "far")
         #expect(nextToday?.minutesUntil == 90)
     }
 
@@ -103,7 +131,7 @@ struct TrayModelTests {
         model.events = [startingNow]
 
         let next = model.nextEvent(within: nil, now: fixedNow, calendar: calendar)
-        #expect(next?.event.id == "now_evt")
+        #expect(next?.event.eventId == "now_evt")
         #expect(next?.minutesUntil == 0)
     }
 
@@ -114,7 +142,7 @@ struct TrayModelTests {
         model.events = [endingNow, later]
 
         let next = model.nextEvent(within: nil, now: fixedNow, calendar: calendar)
-        #expect(next?.event.id == "later")
+        #expect(next?.event.eventId == "later")
         #expect(next?.minutesUntil == 20)
     }
 
@@ -135,7 +163,7 @@ struct TrayModelTests {
         model.disabledCalendars = [CalendarRef(accountId: "acc_1", calendarId: "cal_1")]
 
         let next = model.nextEvent(within: nil, now: fixedNow, calendar: calendar)
-        #expect(next?.event.id == "visible")
+        #expect(next?.event.eventId == "visible")
         #expect(next?.minutesUntil == 30)
     }
 
@@ -161,7 +189,7 @@ struct TrayModelTests {
         ]
         model.disabledCalendars = [CalendarRef(accountId: "acc_work", calendarId: shared)]
 
-        #expect(model.filteredEvents.map(\.id) == ["dst_personal"])
+        #expect(model.filteredEvents.map(\.eventId) == ["dst_personal"])
     }
 
     @Test func heroLimitOmitsEventsBeyondFourHours() {
@@ -172,7 +200,7 @@ struct TrayModelTests {
 
         // Status item (within: nil) still sees it today
         let statusItemNext = model.nextEvent(within: nil, now: fixedNow, calendar: calendar)
-        #expect(statusItemNext?.event.id == "far_meeting")
+        #expect(statusItemNext?.event.eventId == "far_meeting")
 
         // Hero card (within: 240) omits it
         let heroNext = model.nextEvent(within: 240, now: fixedNow, calendar: calendar)
@@ -192,7 +220,7 @@ struct TrayModelTests {
         model.events = [requireTrayEvent(dict)]
 
         let next = model.nextEvent(within: nil, now: fixedNow, calendar: calendar)
-        #expect(next?.event.id == "starting_in_30s")
+        #expect(next?.event.eventId == "starting_in_30s")
         #expect(next?.minutesUntil == 0)
     }
 
@@ -204,7 +232,7 @@ struct TrayModelTests {
         model.events = [later, sooner]
 
         let next = model.nextEvent(within: nil, now: fixedNow, calendar: calendar)
-        #expect(next?.event.id == "sooner")
+        #expect(next?.event.eventId == "sooner")
         #expect(next?.minutesUntil == 15)
     }
 
@@ -237,28 +265,28 @@ struct TrayModelTests {
         #expect(model.disabledCalendars.count == 1)
 
         #expect(model.events.count == 8)
-        let rsvpInvite = model.events.first { $0.id == "evt_invite_needs_rsvp_003" }
+        let rsvpInvite = model.events.first { $0.eventId == "evt_invite_needs_rsvp_003" }
         #expect(rsvpInvite?.myResponseStatus == 0)
 
-        let taskIncomplete = model.events.first { $0.id == "task_review_pr_004" }
+        let taskIncomplete = model.events.first { $0.eventId == "task_review_pr_004" }
         #expect(taskIncomplete?.eventType == 9)
         #expect(taskIncomplete?.isCompleted == false)
 
-        let taskComplete = model.events.first { $0.id == "task_done_005" }
+        let taskComplete = model.events.first { $0.eventId == "task_done_005" }
         #expect(taskComplete?.eventType == 9)
         #expect(taskComplete?.isCompleted == true)
 
-        let focusTime = model.events.first { $0.id == "focus_time_006" }
+        let focusTime = model.events.first { $0.eventId == "focus_time_006" }
         #expect(focusTime?.eventType == 7)
 
-        let workingLoc = model.events.first { $0.id == "working_location_007" }
+        let workingLoc = model.events.first { $0.eventId == "working_location_007" }
         #expect(workingLoc?.eventType == 10)
 
-        let birthday = model.events.first { $0.id == "birthday_008" }
+        let birthday = model.events.first { $0.eventId == "birthday_008" }
         #expect(birthday?.eventType == 13)
 
         // Optional fields on TrayEvent
-        let firstEvent = try #require(model.events.first { $0.id == "evt_standup_001" })
+        let firstEvent = try #require(model.events.first { $0.eventId == "evt_standup_001" })
         #expect(firstEvent.conferenceUrl == "https://meet.google.com/abc-defg-hij")
         #expect(firstEvent.location == "Meeting Room 3B")
         #expect(firstEvent.organizerEmail == "lead@example.com")
@@ -271,6 +299,7 @@ struct TrayModelTests {
         #expect(model.menuBarDisplayMode == "iconOnly")
         #expect(model.showMenuBarAccountColor == true)
         #expect(model.showCompletedTasks == true)
+        #expect(model.showDeclinedEvents == true)
 
         // lastSyncedAt parses from both Double and Int millisecond representations
         var jsonWithSync = json
@@ -337,12 +366,12 @@ struct TrayModelTests {
         // 1 second before 10:30: Meeting A is still active
         let justBeforeBoundary = fixedNow.addingTimeInterval(-1)
         let nextBefore = model.nextEvent(within: nil, now: justBeforeBoundary, calendar: calendar)
-        #expect(nextBefore?.event.id == "meeting_a")
+        #expect(nextBefore?.event.eventId == "meeting_a")
         #expect(nextBefore?.minutesUntil == 0)
 
         // Precisely at 10:30: Meeting A has ended, Meeting B immediately takes over
         let nextAtBoundary = model.nextEvent(within: nil, now: fixedNow, calendar: calendar)
-        #expect(nextAtBoundary?.event.id == "meeting_b")
+        #expect(nextAtBoundary?.event.eventId == "meeting_b")
         #expect(nextAtBoundary?.minutesUntil == 0)
     }
 
@@ -356,7 +385,7 @@ struct TrayModelTests {
 
         // At 10:30, both are active, but Meeting B started most recently so it takes priority
         let next = model.nextEvent(within: nil, now: fixedNow, calendar: calendar)
-        #expect(next?.event.id == "meeting_b")
+        #expect(next?.event.eventId == "meeting_b")
         #expect(next?.minutesUntil == 0)
     }
 
@@ -455,12 +484,12 @@ struct TrayModelTests {
 
         // At 10:15 (midway through Meeting A)
         let midway = fixedNow.addingTimeInterval(-15 * 60)
-        #expect(model.activeEvent(now: midway)?.id == "meeting_a")
-        #expect(model.upcomingEvent(within: nil, now: midway)?.event.id == "meeting_b")
+        #expect(model.activeEvent(now: midway)?.eventId == "meeting_a")
+        #expect(model.upcomingEvent(within: nil, now: midway)?.event.eventId == "meeting_b")
         #expect(model.upcomingEvent(within: nil, now: midway)?.minutesUntil == 15)
 
         // At 10:30 (Meeting A ended, Meeting B active)
-        #expect(model.activeEvent(now: fixedNow)?.id == "meeting_b")
+        #expect(model.activeEvent(now: fixedNow)?.eventId == "meeting_b")
         #expect(model.upcomingEvent(within: nil, now: fixedNow) == nil)
     }
 }
@@ -507,7 +536,7 @@ struct TrayModelScrollRequestTests {
             "activeAccountId": "acc_missing",
         ])
 
-        #expect(model.events.map(\.id) == ["evt_ok"])
+        #expect(model.events.map(\.eventId) == ["evt_ok"])
         #expect(model.explicitCalendars.map(\.id) == ["cal_ok"])
         #expect(model.selectedAccountId == nil)
     }

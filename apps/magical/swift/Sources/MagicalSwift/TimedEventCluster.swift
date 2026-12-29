@@ -7,6 +7,8 @@ import SwiftUI
 /// overlap, they are displayed side by side using compact tiles; when starting at different
 /// times, the later event is vertically offset downwards proportional to its start time difference.
 public struct TimedEventCluster: Identifiable, Equatable {
+    /// The first event's `TrayEvent.id`, so two accounts' copies of a meeting never share a row
+    /// id in a `ForEach`.
     public let id: String
     public let events: [TrayEvent]
 
@@ -34,10 +36,10 @@ public struct TimedEventCluster: Identifiable, Equatable {
     /// comfortably within the cluster's visual group.
     public func topOffset(for index: Int) -> CGFloat {
         guard index > 0, index < events.count else { return 0 }
-        let t0 = events[0].startTime
-        let ti = events[index].startTime
-        let deltaMinutes = max(0, ti.timeIntervalSince(t0) / 60.0)
-        return min(36.0, max(0.0, CGFloat(deltaMinutes) * 0.75))
+        return concurrentEventTopOffset(
+            start: events[index].startTime,
+            clusterStart: events[0].startTime
+        )
     }
 
     /// Groups timed events into clusters of overlapping meetings.
@@ -45,29 +47,8 @@ public struct TimedEventCluster: Identifiable, Equatable {
     /// Works across different accounts and within the same calendar alike. Any timed event
     /// starting before the running cluster's maximum end time joins the cluster.
     public static func cluster(timedEvents: [TrayEvent]) -> [TimedEventCluster] {
-        guard !timedEvents.isEmpty else { return [] }
-        let sorted = timedEvents.sorted {
-            if $0.startTime == $1.startTime {
-                return $0.endTime > $1.endTime
-            }
-            return $0.startTime < $1.startTime
-        }
-
-        var result: [TimedEventCluster] = []
-        var i = 0
-        while i < sorted.count {
-            var current = [sorted[i]]
-            var j = i + 1
-            var maxEnd = sorted[i].endTime
-            while j < sorted.count, sorted[j].startTime < maxEnd {
-                current.append(sorted[j])
-                maxEnd = max(maxEnd, sorted[j].endTime)
-                j += 1
-            }
-            result.append(TimedEventCluster(id: current[0].id, events: current))
-            i = j
-        }
-        return result
+        clusterTimedEvents(timedEvents, start: { $0.startTime }, end: { $0.endTime })
+            .map { TimedEventCluster(id: $0[0].id, events: $0) }
     }
 }
 
@@ -134,7 +115,7 @@ public struct ClusterEventRowView: View {
             }
         } else {
             VStack(spacing: 6) {
-                ForEach(cluster.events, id: \.identity) { event in
+                ForEach(cluster.events) { event in
                     EventCardView(
                         event: event,
                         onSelect: { onSelectEvent(event) },

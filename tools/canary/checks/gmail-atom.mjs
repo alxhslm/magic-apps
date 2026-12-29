@@ -69,11 +69,8 @@ export function buildFetchExpression() {
  * A transport that asks the signed-in mail page for the Atom feed over CDP.
  *
  * It resolves to the page's answer, whose `text` is the whole body and stays in memory, or to a
- * `transportError` meaning the request never reached Google. `endpoint` is any CDP base URL and
- * defaults to `http://127.0.0.1:<port>`; `targetMatch` narrows the page to one whose title
- * contains it; `unreachableHelp` is the driver's own wording for what to start when nothing
- * answers. `connector` replaces `connectToPage` for a driver whose browser is not reached over a
- * local endpoint.
+ * `transportError`: `connectToPage` picks the page and says what each failure means. `connector`
+ * replaces `connectToPage` for a driver whose browser is not reached over a local endpoint.
  */
 export function createAtomTransport({
   port = DEFAULT_CDP_PORT,
@@ -302,7 +299,7 @@ export async function runAtomCanary({
     detail:
       entries.length > 0
         ? `read ${entries.length} entry(s) from the feed`
-        : 'the feed lists no unread mail; the burner inbox is empty',
+        : 'the feed lists no unread mail; the test inbox is empty',
   });
 
   const idErrors = [];
