@@ -20,6 +20,7 @@ import {
   runLiveChecks,
   sharedAnswerTransport,
 } from './run.mjs';
+import { BROWSERLESS_TOKEN_ENV, createCloudConnector } from './browserless.mjs';
 
 /**
  * The apps' modules are what the checks run, and a test run has no builds of them. What these
@@ -503,6 +504,63 @@ function tempBaselineDir({ seed = true } = {}) {
 }
 
 /**
+ * A page-level CDP method the stub browser answers, for the methods that are not evaluations.
+ *
+ * One stub serves both the local endpoint and the cloud browser, so a run over either is answered
+ * the same way and the difference the test measures is the connection path alone.
+ */
+const stubPageResult = (method) => {
+  if (method === 'Storage.getCookies') {
+    return { cookies: [{ name: 'SAPISID', value: 'stub-sapisid-cookie' }] };
+  }
+  if (method === 'Page.getFrameTree') {
+    return {
+      frameTree: {
+        frame: { id: 'main', url: 'https://example.invalid/' },
+        childFrames: [{ frame: { id: 'frame-1', url: 'https://ogs.google.com/u/0/widget/app' } }],
+      },
+    };
+  }
+  if (method === 'Page.createIsolatedWorld') return { executionContextId: 5 };
+  if (method === 'Page.captureScreenshot') return { data: STUB_PNG.toString('base64') };
+  return {};
+};
+
+/** What the stub page answers one `Runtime.evaluate` with. */
+const stubEvaluation = (expression, page, answers) => {
+  if (expression === 'document.visibilityState') return 'visible';
+  if (expression.includes('canary-css-apply')) {
+    page.lastSheet = expression;
+    return 26;
+  }
+  if (expression.includes('canary-css-clear')) return true;
+  if (expression.includes('canary-css-measure')) {
+    return cssMeasurement(probesOf(expression), page.lastSheet);
+  }
+  if (expression.includes('canary-css-subframe-count')) return 3;
+  if (expression.includes('canary-css-ads')) {
+    return {
+      count: 2,
+      rows: [
+        { ad: false, display: 'flex' },
+        { ad: true, display: 'none' },
+      ],
+    };
+  }
+  if (expression === DISCOVERY_EXPRESSION) {
+    return { calendarCount: 1, ids: ['primary'], accountIndex: '0' };
+  }
+  if (expression === TASKS_DISCOVERY_EXPRESSION) {
+    return { gaiaId: '123456789012345678901', apiKey: `AIza${'k'.repeat(35)}` };
+  }
+  if (expression.includes('smartlabel')) return categoryAnswers();
+  if (expression.includes('/mail/feed/atom')) return answers.atomAnswer;
+  if (expression.includes('"https://tasks-pa.clients6.google.com')) return answers.tasksAnswer;
+  if (expression.includes('"https://calendar.google.com')) return answers.calendarAnswer;
+  return answers.fetchAnswer;
+};
+
+/**
  * A CDP endpoint with pages that answer the checks' evaluations.
  *
  * Each `webSocketDebuggerUrl` reports `canary-chromium.invalid:9222`, a host that cannot resolve,
@@ -518,10 +576,11 @@ const openStubCdp = async ({
   tasksAnswer = { ok: true, status: 200, text: ')]}\n\n[]', headers: {} },
   withSockets = true,
 } = {}) => {
+  const answers = { fetchAnswer, atomAnswer, calendarAnswer, tasksAnswer };
+  const page = { lastSheet: '' };
   const evaluations = [];
   let connections = 0;
   let bringToFront = 0;
-  let lastSheet = '';
 
   const server = createServer((req, res) => {
     if (req.url !== '/json/list') {
@@ -539,83 +598,20 @@ const openStubCdp = async ({
     socket.on('message', (raw) => {
       const { id, method, params } = JSON.parse(raw.toString());
       if (method !== 'Runtime.evaluate') {
-        if (method === 'Storage.getCookies') {
-          socket.send(
-            JSON.stringify({
-              id,
-              result: { cookies: [{ name: 'SAPISID', value: 'stub-sapisid-cookie' }] },
-            }),
-          );
-        } else if (method === 'Page.getFrameTree') {
-          socket.send(
-            JSON.stringify({
-              id,
-              result: {
-                frameTree: {
-                  frame: { id: 'main', url: 'https://example.invalid/' },
-                  childFrames: [
-                    { frame: { id: 'frame-1', url: 'https://ogs.google.com/u/0/widget/app' } },
-                  ],
-                },
-              },
-            }),
-          );
-        } else if (method === 'Page.createIsolatedWorld') {
-          socket.send(JSON.stringify({ id, result: { executionContextId: 5 } }));
-        } else if (method === 'Page.captureScreenshot') {
-          socket.send(JSON.stringify({ id, result: { data: STUB_PNG.toString('base64') } }));
-        } else {
-          if (method === 'Page.bringToFront') bringToFront += 1;
-          socket.send(JSON.stringify({ id, result: {} }));
-        }
+        if (method === 'Page.bringToFront') bringToFront += 1;
+        socket.send(JSON.stringify({ id, result: stubPageResult(method) }));
         return;
       }
       evaluations.push(params.expression);
-      const expression = params.expression;
-      let value;
-      if (expression === 'document.visibilityState') {
-        value = 'visible';
-      } else if (expression.includes('canary-css-apply')) {
-        lastSheet = expression;
-        value = 26;
-      } else if (expression.includes('canary-css-clear')) {
-        value = true;
-      } else if (expression.includes('canary-css-measure')) {
-        value = cssMeasurement(probesOf(expression), lastSheet);
-      } else if (expression.includes('canary-css-subframe-count')) {
-        value = 3;
-      } else if (expression.includes('canary-css-ads')) {
-        value = {
-          count: 2,
-          rows: [
-            { ad: false, display: 'flex' },
-            { ad: true, display: 'none' },
-          ],
-        };
-      } else if (expression === DISCOVERY_EXPRESSION) {
-        value = { calendarCount: 1, ids: ['primary'], accountIndex: '0' };
-      } else if (expression === TASKS_DISCOVERY_EXPRESSION) {
-        value = { gaiaId: '123456789012345678901', apiKey: `AIza${'k'.repeat(35)}` };
-      } else if (expression.includes('smartlabel')) {
-        value = categoryAnswers();
-      } else if (expression.includes('/mail/feed/atom')) {
-        value = atomAnswer;
-      } else if (expression.includes('"https://tasks-pa.clients6.google.com')) {
-        value = tasksAnswer;
-      } else if (expression.includes('"https://calendar.google.com')) {
-        value = calendarAnswer;
-      } else {
-        value = fetchAnswer;
-      }
+      const value = stubEvaluation(params.expression, page, answers);
       socket.send(JSON.stringify({ id, result: { result: { value } } }));
     });
   });
 
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const endpoint = `http://127.0.0.1:${server.address().port}`;
 
   return {
-    endpoint,
+    endpoint: `http://127.0.0.1:${server.address().port}`,
     evaluations,
     connections: () => connections,
     bringToFront: () => bringToFront,
@@ -627,13 +623,144 @@ const openStubCdp = async ({
   };
 };
 
+/**
+ * A Browserless-shaped browser: one socket that provisions a browser, lists its targets and
+ * attaches a flattened session to each page.
+ *
+ * Nothing is served over HTTP, which is the difference that matters: the vendor exposes no
+ * `/json/list`, so a cloud run has to reach its pages through the browser socket. `token` and
+ * `profile` are recorded off the connection URL so a test can see what the driver sent, and
+ * `readyStates` answers the load wait in order, one per page the driver opens.
+ */
+const openStubCloud = async ({
+  pages = [calendarTarget, mailTarget],
+  readyStates = ['complete', 'complete'],
+  fetchAnswer = { ok: true, status: 200, text: wire(feedPayload([liveTuple()])) },
+  atomAnswer = { ok: true, status: 200, text: '<feed><fullcount>1</fullcount></feed>' },
+  calendarAnswer = { ok: true, status: 200, text: ')]}\n\n[]', headers: {} },
+  tasksAnswer = { ok: true, status: 200, text: ')]}\n\n[]', headers: {} },
+  refuse = false,
+} = {}) => {
+  const answers = { fetchAnswer, atomAnswer, calendarAnswer, tasksAnswer };
+  const clouds = [];
+  const evaluations = [];
+  let bringToFront = 0;
+
+  const server = createServer((req, res) => {
+    res.statusCode = 404;
+    res.end();
+  });
+
+  const sockets = new WebSocketServer({ server });
+  sockets.on('connection', (socket, req) => {
+    if (refuse) {
+      socket.close();
+      return;
+    }
+    const cloud = {
+      url: req.url,
+      connections: 1,
+      created: [],
+      commands: [],
+      page: { lastSheet: '' },
+      targets: pages.map((target, index) => ({
+        targetId: `target-${index + 1}`,
+        type: target.type,
+        title: target.title,
+        url: target.url,
+      })),
+      sessions: 0,
+    };
+    clouds.push(cloud);
+    const pendingReady = [...readyStates];
+
+    socket.on('message', (raw) => {
+      const { id, method, params = {}, sessionId } = JSON.parse(raw.toString());
+      cloud.commands.push(sessionId ? `${method}:${sessionId}` : method);
+      const reply = (result, session) => {
+        socket.send(JSON.stringify({ id, ...(session ? { sessionId: session } : {}), result }));
+      };
+
+      if (sessionId) {
+        if (method === 'Runtime.evaluate') {
+          if (params.expression === 'document.readyState') {
+            reply(
+              {
+                result: {
+                  value:
+                    pendingReady.length > 1
+                      ? pendingReady.shift()
+                      : (pendingReady[0] ?? 'complete'),
+                },
+              },
+              sessionId,
+            );
+            return;
+          }
+          evaluations.push(params.expression);
+          const value = stubEvaluation(params.expression, cloud.page, answers);
+          reply({ result: { value } }, sessionId);
+          return;
+        }
+        if (method === 'Page.bringToFront') bringToFront += 1;
+        reply(stubPageResult(method), sessionId);
+        return;
+      }
+
+      switch (method) {
+        case 'Target.getTargets':
+          reply({ targetInfos: cloud.targets });
+          return;
+        case 'Target.attachToTarget': {
+          cloud.sessions += 1;
+          reply({ sessionId: `session-${cloud.sessions}` });
+          return;
+        }
+        case 'Target.createTarget': {
+          const targetId = `target-${cloud.targets.length + 1}`;
+          cloud.targets.push({ targetId, type: 'page', title: '', url: params.url });
+          cloud.created.push(params.url);
+          reply({ targetId });
+          return;
+        }
+        default:
+          // `Target.detachFromTarget` and `Browser.close` need no more than an answer.
+          reply({});
+      }
+    });
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+
+  return {
+    /** The URL a cloud run dials, with the credential the test gave it. */
+    url: (token = 'stub-token', profile = 'canary') =>
+      `ws://127.0.0.1:${port}/chromium?token=${token}${profile ? `&profile=${profile}` : ''}`,
+    port,
+    clouds,
+    evaluations,
+    bringToFront: () => bringToFront,
+    /** Ends the session the way the vendor does when the plan's session cap is reached. */
+    drop: () => {
+      for (const client of sockets.clients) client.terminate();
+    },
+    close: () =>
+      new Promise((resolve) => {
+        sockets.close(() => server.close(resolve));
+      }),
+  };
+};
+
 let stub;
+let cloudStub;
 
 afterEach(async () => {
-  if (stub) {
-    await stub.close();
-    stub = undefined;
+  for (const open of [stub, cloudStub]) {
+    if (open) await open.close();
   }
+  stub = undefined;
+  cloudStub = undefined;
 });
 
 describe('the driver command line', () => {
@@ -641,6 +768,10 @@ describe('the driver command line', () => {
     expect(parseArgs([])).toEqual({
       endpoint: DEFAULT_ENDPOINT,
       allowRemoteEndpoint: false,
+      cloud: false,
+      cloudProfile: '',
+      openPages: false,
+      skipCss: false,
       targetMatch: '',
       rangeDays: 14,
       cssBaselineDir: DEFAULT_BASELINE_DIR,
@@ -656,6 +787,10 @@ describe('the driver command line', () => {
     ).toEqual({
       endpoint: 'http://127.0.0.1:9322',
       allowRemoteEndpoint: false,
+      cloud: false,
+      cloudProfile: '',
+      openPages: false,
+      skipCss: false,
       targetMatch: 'canary',
       rangeDays: 7,
       cssBaselineDir: DEFAULT_BASELINE_DIR,
@@ -676,6 +811,10 @@ describe('the driver command line', () => {
     ).toEqual({
       endpoint: DEFAULT_ENDPOINT,
       allowRemoteEndpoint: false,
+      cloud: false,
+      cloudProfile: '',
+      openPages: false,
+      skipCss: false,
       targetMatch: '',
       rangeDays: 14,
       cssBaselineDir: '/srv/canary/css',
@@ -691,6 +830,10 @@ describe('the driver command line', () => {
     ).toEqual({
       endpoint: 'http://box.example.com:9222',
       allowRemoteEndpoint: true,
+      cloud: false,
+      cloudProfile: '',
+      openPages: false,
+      skipCss: false,
       targetMatch: '',
       rangeDays: 14,
       cssBaselineDir: DEFAULT_BASELINE_DIR,
@@ -711,8 +854,25 @@ describe('the driver command line', () => {
     [['--target'], /needs a value/],
     [['--css-baseline-dir'], /needs a value/],
     [['--adopt-css-baseline'], /--record-css-baseline/],
+    [['--cloud', '--endpoint', 'http://127.0.0.1:9222'], /--endpoint names a CDP endpoint/],
+    [['--cloud', '--allow-remote-endpoint'], /--allow-remote-endpoint is for a CDP endpoint/],
+    [['--cloud-profile', 'canary'], /pass --cloud/],
+    [['--open-pages'], /pass --cloud/],
+    [['--cloud', '--record-css-baseline'], /cannot run against --cloud/],
   ])('refuses what it would have to guess at: %j', (argv, message) => {
     expect(() => parseArgs(argv)).toThrow(message);
+  });
+
+  it('reads the cloud switches, leaving the endpoint out of a cloud run', () => {
+    expect(
+      parseArgs(['--cloud', '--cloud-profile', 'canary', '--open-pages', '--skip-css']),
+    ).toMatchObject({
+      cloud: true,
+      cloudProfile: 'canary',
+      openPages: true,
+      skipCss: true,
+      endpoint: DEFAULT_ENDPOINT,
+    });
   });
 
   it('takes an endpoint on this machine, by name or by address', () => {
@@ -720,6 +880,16 @@ describe('the driver command line', () => {
       'http://localhost:9222',
     );
     expect(parseArgs(['--endpoint', 'http://[::1]:9222']).endpoint).toBe('http://[::1]:9222');
+  });
+
+  it('refuses a cloud run with no token, naming the environment variable', async () => {
+    const output = collector();
+
+    const code = await main(['--cloud'], { log: output.log, logError: output.logError, env: {} });
+
+    expect(code).toBe(1);
+    expect(output.lines.join('\n')).toContain(BROWSERLESS_TOKEN_ENV);
+    expect(output.lines.join('\n')).toContain('Export the Browserless API token');
   });
 
   it('prints usage for --help without loading the apps', async () => {
@@ -1164,6 +1334,218 @@ describe('running against a stub CDP endpoint', () => {
     expect(result.reason).toBe('cdp-socket');
     expect(output.lines.join('\n')).toContain('never opened or stopped answering');
     expect(output.lines.join('\n')).not.toContain('CANARY FAILED');
+  });
+});
+
+describe('running against a Browserless cloud browser', () => {
+  /** A connector pointed at the stub cloud browser, with the token it should send. */
+  const connectorFor = (cloud, options = {}) =>
+    createCloudConnector({ url: cloud.url('stub-token', 'canary'), ...options });
+
+  it('opens the calendar and mail pages, then passes every check through one connection', async () => {
+    cloudStub = await openStubCloud({ pages: [] });
+    const output = collector();
+    const cloud = connectorFor(cloudStub, { log: output.log, logError: output.logError });
+
+    const opened = await cloud.openPages({ log: output.log, logError: output.logError });
+    const result = await runLiveChecks({
+      connector: cloud.connectToPage,
+      skipCss: true,
+      cloud: true,
+      profile: 'canary',
+      cssBaselineDir: tempBaselineDir({ seed: false }),
+      ...appModules(),
+      log: output.log,
+      logError: output.logError,
+    });
+    await cloud.close();
+
+    expect(opened.map((entry) => entry.pageHost)).toEqual([
+      'calendar.google.com',
+      'mail.google.com',
+    ]);
+    expect(opened.every((entry) => entry.created && entry.loaded)).toBe(true);
+    // A fresh session has no tabs, so both pages were opened in it, and nothing else.
+    expect(cloudStub.clouds[0].created).toEqual([
+      'https://calendar.google.com/',
+      'https://mail.google.com/',
+    ]);
+    expect(result.exitCode).toBe(0);
+    expect(result.reason).toBe('passed');
+    // One session for the whole run: a second connection would be a second browser.
+    expect(cloudStub.clouds).toHaveLength(1);
+    const printed = output.lines.join('\n');
+    expect(printed).toContain('Live canary checks passed');
+    expect(printed).not.toContain('stub-token');
+    expect(printed).not.toContain('Secret Title');
+    expect(printed).not.toContain('burner@example.com');
+    expect(printed).not.toContain('stub-sapisid-cookie');
+  });
+
+  it('leaves the stylesheet checks out when they are skipped, and says so', async () => {
+    cloudStub = await openStubCloud();
+    const output = collector();
+    const cloud = connectorFor(cloudStub, { log: output.log, logError: output.logError });
+
+    const result = await runLiveChecks({
+      connector: cloud.connectToPage,
+      skipCss: true,
+      cloud: true,
+      profile: 'canary',
+      ...appModules(),
+      log: output.log,
+      logError: output.logError,
+    });
+    await cloud.close();
+
+    expect(result.exitCode).toBe(0);
+    const css = result.results.filter((entry) => entry.name.endsWith('-css'));
+    expect(css).toHaveLength(2);
+    expect(css.every((entry) => entry.reason === 'skipped' && entry.exitCode === 0)).toBe(true);
+    expect(css.every((entry) => entry.checks.every((check) => check.status === 'skip'))).toBe(true);
+    const printed = output.lines.join('\n');
+    expect(printed).toContain('Skipping the two injected-stylesheet checks');
+    expect(printed).toContain('  magimail-css: 1 checks, 1 skipped');
+    expect(printed).toContain('  magical-css: 1 checks, 1 skipped');
+    // No baseline directory was read and no page was brought to the front for a stylesheet.
+    expect(cloudStub.bringToFront()).toBe(0);
+    expect(cloudStub.evaluations.some((expression) => expression.includes('canary-css'))).toBe(
+      false,
+    );
+  });
+
+  it('names the Browserless profile refresh when the cloud session is signed out', async () => {
+    cloudStub = await openStubCloud({ fetchAnswer: { ok: false, status: 401, text: '' } });
+    const output = collector();
+    const cloud = connectorFor(cloudStub, { log: output.log, logError: output.logError });
+
+    const result = await runLiveChecks({
+      connector: cloud.connectToPage,
+      skipCss: true,
+      cloud: true,
+      profile: 'canary',
+      ...appModules(),
+      log: output.log,
+      logError: output.logError,
+    });
+    await cloud.close();
+
+    expect(result.exitCode).toBe(2);
+    expect(result.reason).toBe('auth-expired');
+    const printed = output.lines.join('\n');
+    expect(printed).toContain('the burner session in the Browserless profile is signed out');
+    expect(printed).toContain('browserless profile refresh --name canary');
+    // The box's own procedure is not the one to take, so it is not offered.
+    expect(printed).not.toContain('web VNC');
+  });
+
+  it('reports a socket that never opened as not judged, naming the token and the units', async () => {
+    // A port nothing listens on, which is how a refused browser socket answers.
+    const closed = await openStubCloud();
+    const { port } = closed;
+    await closed.close();
+    const output = collector();
+    const cloud = createCloudConnector({
+      url: `ws://127.0.0.1:${port}/chromium?token=stub-token&profile=canary`,
+      log: output.log,
+      logError: output.logError,
+    });
+
+    const result = await runLiveChecks({
+      connector: cloud.connectToPage,
+      skipCss: true,
+      cloud: true,
+      profile: 'canary',
+      ...appModules(),
+      log: output.log,
+      logError: output.logError,
+    });
+
+    expect(result.exitCode).toBe(2);
+    expect(result.reason).toBe('cdp-unreachable');
+    const printed = output.lines.join('\n');
+    expect(printed).toContain('the Browserless browser did not answer');
+    expect(printed).toContain('BROWSERLESS_TOKEN');
+    expect(printed).not.toContain('stub-token');
+    expect(printed).not.toContain('web VNC');
+  });
+
+  it('reports a session the vendor ended as its own reason, naming the two-minute cap', async () => {
+    cloudStub = await openStubCloud();
+    const output = collector();
+    const cloud = connectorFor(cloudStub, { log: output.log, logError: output.logError });
+
+    // One attach first, since a session that never opened is a different reason; then the vendor
+    // ends the session, as it does when a free-plan cap is reached.
+    const attached = await cloud.connectToPage({
+      pageHost: 'calendar.google.com',
+      noTargetReason: 'no-calendar-target',
+    });
+    attached.ws.close();
+    cloudStub.drop();
+    const result = await runLiveChecks({
+      connector: cloud.connectToPage,
+      sessionEnded: cloud.sessionEnded,
+      skipCss: true,
+      cloud: true,
+      profile: 'canary',
+      ...appModules(),
+      log: output.log,
+      logError: output.logError,
+    });
+
+    expect(result.exitCode).toBe(2);
+    expect(result.reason).toBe('cloud-session-closed');
+    const printed = output.lines.join('\n');
+    expect(printed).toContain('the Browserless session ended before the check finished');
+    expect(printed).toContain('capped at 2 minutes');
+    expect(printed).toContain('browserless profile refresh --name canary');
+    expect(printed).not.toContain('docker compose');
+  });
+
+  it('sends the token and profile to the vendor and never prints either', async () => {
+    cloudStub = await openStubCloud();
+    const output = collector();
+    const cloud = createCloudConnector({
+      url: cloudStub.url('s3cret-token', 'canary'),
+      log: output.log,
+      logError: output.logError,
+    });
+
+    const page = await cloud.connectToPage({
+      pageHost: 'calendar.google.com',
+      noTargetReason: 'no-calendar-target',
+      log: output.log,
+      logError: output.logError,
+    });
+    page.ws.close();
+    await cloud.close();
+
+    expect(cloudStub.clouds[0].url).toBe('/chromium?token=s3cret-token&profile=canary');
+    expect(output.lines.join('\n')).not.toContain('s3cret-token');
+    expect(output.lines.join('\n')).toContain(
+      `Connecting to the Browserless browser on 127.0.0.1:`,
+    );
+  });
+
+  it('reports a cloud browser with no calendar page as not judged, and says to open the pages', async () => {
+    cloudStub = await openStubCloud({ pages: [] });
+    const output = collector();
+    const cloud = connectorFor(cloudStub, { log: output.log, logError: output.logError });
+
+    const result = await runLiveChecks({
+      connector: cloud.connectToPage,
+      skipCss: true,
+      cloud: true,
+      ...appModules(),
+      log: output.log,
+      logError: output.logError,
+    });
+    await cloud.close();
+
+    expect(result.exitCode).toBe(2);
+    expect(result.reason).toBe('no-calendar-target');
+    expect(output.lines.join('\n')).toContain('--open-pages');
   });
 });
 
