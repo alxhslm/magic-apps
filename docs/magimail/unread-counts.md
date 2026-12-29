@@ -132,9 +132,9 @@ classifies nothing, and an unclassified entry counts as primary for that poll. T
 take category from the ledger rows, which the local cache fills.
 
 The four paths live in `categoryFeedUrl` in `atom-poller.ts` alone, so
-`tools/canary/gmail-categories.mjs` asks for the same addresses the poller asks for and a path that
-moves cannot keep passing in a copy beside it. That check reads every sub-feed live with the
-production parser and runs `resolveMessageCategory` over what came back.
+`tools/canary/checks/gmail-categories.mjs` asks for the same addresses the poller asks for and a
+path that moves cannot keep passing in a copy beside it. That check reads every sub-feed live with
+the production parser and runs `resolveMessageCategory` over what came back.
 
 ## Paging and arrivals
 

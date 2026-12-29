@@ -92,9 +92,10 @@ The protocol below was read from a live signed-in session (fixtures in
   > `cwuik` and `hl`, and all of these together) each returned the same full payload with `200`.
   > Session cookies plus `f.req` are sufficient, so the poller needs no DOM extraction step and can
   > fetch for an account whose view is suspended. Send the label anyway, from a constant, since a
-  > newly required request parameter is one realistic breakage; `tools/canary/calendar-poller.mjs`
-  > drives this poller on the canary box and checks the label and capability block it sends, so the
-  > snapshot is the thing that fails when it stops holding rather than a hand-written copy of it.
+  > newly required request parameter is one realistic breakage;
+  > `tools/canary/checks/calendar-poller.mjs` drives this poller on the live canary and checks the
+  > label and capability block it sends, so the snapshot is the thing that fails when it stops
+  > holding rather than a hand-written copy of it.
 
 - **Session expiry**: unlike page navigation, which redirects to `accounts.google.com`, this XHR
   endpoint returns **HTTP 401** with body:

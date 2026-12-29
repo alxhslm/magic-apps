@@ -374,7 +374,7 @@ export const LOOKUP_CATEGORIES: NotificationCategory[] = [
 /**
  * The Atom sub-feed a category is read from, or null for a name with no feed of its own.
  *
- * Exported so `tools/canary/gmail-categories.mjs` asks for the addresses the poller asks for: a
+ * Exported so `tools/canary/checks/gmail-categories.mjs` asks for the addresses the poller asks for: a
  * canary keeping its own copy of these paths would go on passing after the poller's copy drifted.
  */
 export function categoryFeedUrl(category: NotificationCategory): string | null {

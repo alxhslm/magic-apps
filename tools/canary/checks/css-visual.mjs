@@ -23,7 +23,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /** Where the baselines live on the box: a fixed host path, outside the repo. */
-export const DEFAULT_BASELINE_DIR = '/var/lib/canary-box/css-baseline';
+export const DEFAULT_BASELINE_DIR = '/var/lib/canary/css-baseline';
 
 /** The viewport every pass runs under, so a crop is a property of the stylesheet and not the window. */
 export const CSS_VIEWPORT = { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false };

@@ -242,7 +242,9 @@ const DARK_PROBES = [
 export function loadMagicalCss() {
   try {
     return withElectronStubbed(() =>
-      require(fileURLToPath(new URL('../../apps/magical/dist/calendar-css.js', import.meta.url))),
+      require(
+        fileURLToPath(new URL('../../../apps/magical/dist/calendar-css.js', import.meta.url)),
+      ),
     );
   } catch (err) {
     throw new Error(

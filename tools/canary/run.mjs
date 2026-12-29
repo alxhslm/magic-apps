@@ -2,20 +2,25 @@
 /**
  * run.mjs
  *
- * The live canary's entry point on a headless Linux box. It connects to the Chromium started by
- * `tools/canary-box/compose.yaml` over CDP and runs the checks against that browser's signed-in
- * burner account: the calendar sync feed, Magical's own calendar poller, the recurrence expander,
- * the invitation and link shapes, the Tasks Sync read, the Gmail Atom feed, its category sub-feeds,
- * and the two injected-stylesheet checks that compare live computed styles and cropped regions
- * with the baselines kept outside the repo. The checks and the verdicts belong to the modules in
- * `tools/canary/`; this driver supplies the endpoint, runs them, and turns what they returned into
- * the next step to take on the box.
+ * The live canary's entry point. It runs every check against one signed-in browser: the calendar
+ * sync feed, Magical's own calendar poller, the recurrence expander, the invitation and link
+ * shapes, the Tasks Sync read, the Gmail Atom feed, its category sub-feeds, and the two
+ * injected-stylesheet checks that compare live computed styles and cropped regions with the
+ * baselines kept outside the repo. The checks and the verdicts belong to the modules in
+ * `tools/canary/checks/`; this driver opens the browser, runs them, and turns what they returned
+ * into the next step to take there.
+ *
+ * The browser is either a Browserless cloud session, restored from an authenticated profile that
+ * holds the burner account's session, or a Chrome or Chromium the caller started and pointed
+ * `--endpoint` at. `--open-pages` opens the pages either browser does not have, since a check
+ * attaches to a page and never opens one itself.
  *
  * The feeds stay in memory and nothing is signed in here. A signed-out or expired session is
- * reported for a person to fix over the container's web VNC. "Start and stop", "First-time burner
- * sign-in" and "Re-authenticating" in `docs/developer-guidelines/canary-box.md` are the procedure.
- * `--record-css-baseline` is the one deliberate step that writes anything, and it only writes the
- * cropped regions of the page into the baseline directory on the box.
+ * reported for a person to fix: in the Browserless profile, or in the local browser. "Cloud
+ * browser", "Local browser" and "Re-authenticating a cloud run" in
+ * `docs/developer-guidelines/canaries.md` are the procedure. `--record-css-baseline` is the one
+ * deliberate step that writes anything, and it only writes the cropped regions of the page into
+ * the baseline directory on this machine.
  */
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -32,34 +37,45 @@ import {
   parsePositiveInt,
   runWireCanary,
   withElectronStubbed,
-} from '../canary/calendar-sync.mjs';
-import { createAtomTransport, loadAtomPoller, runAtomCanary } from '../canary/gmail-atom.mjs';
-import { runCalendarPollerCanary } from '../canary/calendar-poller.mjs';
-import { runRecurrenceCanary } from '../canary/calendar-recurrence.mjs';
-import { runInvitesCanary } from '../canary/calendar-invites.mjs';
-import { runTasksCanary } from '../canary/calendar-tasks.mjs';
-import { createCategoryTransport, runCategoriesCanary } from '../canary/gmail-categories.mjs';
+} from './checks/calendar-sync.mjs';
+import { createAtomTransport, loadAtomPoller, runAtomCanary } from './checks/gmail-atom.mjs';
+import { runCalendarPollerCanary } from './checks/calendar-poller.mjs';
+import { runRecurrenceCanary } from './checks/calendar-recurrence.mjs';
+import { runInvitesCanary } from './checks/calendar-invites.mjs';
+import { runTasksCanary } from './checks/calendar-tasks.mjs';
+import { createCategoryTransport, runCategoriesCanary } from './checks/gmail-categories.mjs';
 import {
   loadMagimailCss,
   recordMagimailCssBaselines,
   runMagimailCssCheck,
-} from '../canary/magimail-css.mjs';
+} from './checks/magimail-css.mjs';
 import {
   loadMagicalCss,
   recordMagicalCssBaselines,
   runMagicalCssCheck,
-} from '../canary/magical-css.mjs';
-import { DEFAULT_BASELINE_DIR } from '../canary/css-visual.mjs';
+} from './checks/magical-css.mjs';
+import { DEFAULT_BASELINE_DIR } from './checks/css-visual.mjs';
+import {
+  BROWSERLESS_TOKEN_ENV,
+  buildCloudUrl,
+  createCloudConnector,
+  createRedactor,
+  redactingWriter,
+} from './browserless.mjs';
+import { openLocalPages } from './local-browser.mjs';
 
 const require = createRequire(import.meta.url);
 
-/** The loopback port `tools/canary-box/compose.yaml` publishes CDP on. */
+/** The loopback port a local browser publishes CDP on by default. */
 export const DEFAULT_ENDPOINT = 'http://127.0.0.1:9222';
+
+/** The pages every check attaches to, which a browser the driver opens them in may have none of. */
+export const SIGNED_IN_PAGES = ['https://calendar.google.com/', 'https://mail.google.com/'];
 
 /** Hosts that answer on the machine the driver runs on. */
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
-/** What each check needs on the box, since a check cannot know where its account signs in. */
+/** What each check needs, since a check cannot know where its account signs in. */
 const CHECK_WORDING = {
   'calendar-sync': {
     pageHost: 'calendar.google.com',
@@ -99,14 +115,18 @@ const CHECK_WORDING = {
   },
 };
 
-export const USAGE = `Usage: node tools/canary-box/run.mjs [options]
+export const USAGE = `Usage: node tools/canary/run.mjs [options]
 
-Runs the calendar, Tasks, Gmail feed and injected-stylesheet checks against the canary
-container's Chromium over CDP.
+Runs the calendar, Tasks, Gmail feed and injected-stylesheet checks over CDP against a local
+Chrome or Chromium, or against a Browserless cloud browser.
 
 Options:
-  --endpoint <url>            CDP endpoint the container publishes (default: ${DEFAULT_ENDPOINT})
+  --endpoint <url>            CDP endpoint a local browser publishes (default: ${DEFAULT_ENDPOINT})
   --allow-remote-endpoint     Permit an endpoint that is not on this machine
+  --cloud                     Use a Browserless cloud browser instead of a local browser
+  --cloud-profile <name>      Browserless authenticated profile to restore (with --cloud)
+  --open-pages                Open the calendar and mail pages the browser does not have
+  --skip-css                  Skip the two injected-stylesheet checks
   --target <match>            Filter the page target by a substring of its title
   --range <days>              Event range in days to fetch (default: ${DEFAULT_RANGE_DAYS})
   --css-baseline-dir <path>   Where the CSS visual baselines live (default: ${DEFAULT_BASELINE_DIR})
@@ -117,6 +137,10 @@ Options:
 const FLAGS = {
   endpoint: { key: 'endpoint' },
   'allow-remote-endpoint': { key: 'allowRemoteEndpoint', takesValue: false },
+  cloud: { key: 'cloud', takesValue: false },
+  'cloud-profile': { key: 'cloudProfile' },
+  'open-pages': { key: 'openPages', takesValue: false },
+  'skip-css': { key: 'skipCss', takesValue: false },
   target: { key: 'targetMatch' },
   range: { key: 'rangeDays', read: parsePositiveInt },
   'css-baseline-dir': { key: 'cssBaselineDir' },
@@ -128,10 +152,49 @@ const FLAGS = {
  * Reads the driver's command line, refusing anything it would have to guess at.
  *
  * A CDP endpoint hands over the signed-in browser, so the driver opens one only where it runs
- * unless the caller passes `--allow-remote-endpoint`.
+ * unless the caller passes `--allow-remote-endpoint`. `--cloud` reaches the Browserless browser
+ * instead, which is remote by definition and authorised by its token, so it takes neither flag.
+ * `--cloud-profile` belongs to that browser: a local browser is signed in by the person who started
+ * it. `--open-pages` applies to both, since either may be missing a page a check attaches to.
+ * Recording a baseline is a local step, so `--record-css-baseline` takes neither `--skip-css` nor
+ * a cloud browser, and replacing a baseline needs `--adopt-css-baseline` on top of it.
  */
 export function parseArgs(argv) {
   const options = readSharedArgs(argv, FLAGS);
+
+  const cloud = options.cloud ?? false;
+  const cloudProfile = options.cloudProfile ?? '';
+  const openPages = options.openPages ?? false;
+  const skipCss = options.skipCss ?? false;
+  const recordCssBaseline = options.recordCssBaseline ?? false;
+  const adoptCssBaseline = options.adoptCssBaseline ?? false;
+
+  if (cloud && options.endpoint !== undefined) {
+    throw new ArgumentError(
+      '--endpoint names a CDP endpoint on this machine, which --cloud does not use',
+    );
+  }
+  if (cloud && options.allowRemoteEndpoint) {
+    throw new ArgumentError(
+      '--allow-remote-endpoint is for a CDP endpoint; --cloud reaches Browserless',
+    );
+  }
+  if (cloudProfile && !cloud) {
+    throw new ArgumentError('--cloud-profile names a Browserless profile: pass --cloud with it');
+  }
+  if (adoptCssBaseline && !recordCssBaseline) {
+    throw new ArgumentError('--adopt-css-baseline needs --record-css-baseline');
+  }
+  if (recordCssBaseline && skipCss) {
+    throw new ArgumentError(
+      '--record-css-baseline records the stylesheet baselines --skip-css skips',
+    );
+  }
+  if (recordCssBaseline && cloud) {
+    throw new ArgumentError(
+      '--record-css-baseline writes to this machine, which --cloud does not reach',
+    );
+  }
 
   const endpoint = options.endpoint ?? DEFAULT_ENDPOINT;
   let parsed;
@@ -151,15 +214,13 @@ export function parseArgs(argv) {
     );
   }
 
-  const recordCssBaseline = options.recordCssBaseline ?? false;
-  const adoptCssBaseline = options.adoptCssBaseline ?? false;
-  if (adoptCssBaseline && !recordCssBaseline) {
-    throw new ArgumentError('--adopt-css-baseline needs --record-css-baseline');
-  }
-
   return {
     endpoint,
     allowRemoteEndpoint,
+    cloud,
+    cloudProfile,
+    openPages,
+    skipCss,
     targetMatch: options.targetMatch ?? '',
     rangeDays: options.rangeDays ?? DEFAULT_RANGE_DAYS,
     cssBaselineDir: options.cssBaselineDir ?? DEFAULT_BASELINE_DIR,
@@ -213,34 +274,93 @@ export function combineResults(results) {
 }
 
 /**
- * The lines for one check that did not pass: what it found, and the step on the box that answers
- * it. Only the driver knows which page a check needed or which app source owns it.
+ * What a reader does about the browser a check could not use.
+ *
+ * A local browser is signed in by hand in that browser. A cloud session cannot be signed in at
+ * all, so the same sign-in is made in a local browser and captured into the Browserless profile,
+ * and the two runs therefore give different instructions for the same reason.
  */
-function checkLines({ name, reason, checks = [] }) {
+function browserWording(cloud, profile) {
+  const refresh = profile
+    ? `browserless profile refresh --name ${profile}`
+    : 'browserless profile refresh --name <profile>';
+  return cloud
+    ? {
+        signIn: [
+          '  Sign in again as the burner in your local browser, then run:',
+          `    ${refresh}`,
+        ],
+        browser: 'the Browserless session',
+        openPage: (pageHost) => [
+          `  Pass --open-pages so the driver opens https://${pageHost}/ in the session, then re-run.`,
+        ],
+        unreachable: [
+          '  Check BROWSERLESS_TOKEN is current, the account has units left, and the profile exists.',
+        ],
+        socket: [
+          '  Check the session in the Browserless dashboard, then re-run.',
+          `  For a signed-out burner, sign in locally and run: ${refresh}`,
+        ],
+      }
+    : {
+        signIn: [],
+        browser: 'the local browser',
+        openPage: (pageHost) => [
+          `  Pass --open-pages so the driver opens https://${pageHost}/, then re-run.`,
+          `  Or open https://${pageHost}/ in the browser and sign in there.`,
+        ],
+        unreachable: [
+          '  Start a Chrome or Chromium with --remote-debugging-port=9222 and a dedicated --user-data-dir, then sign it in as the burner, or run with --cloud.',
+        ],
+        socket: ['  Check that the browser behind the endpoint is still answering CDP.'],
+      };
+}
+
+/**
+ * The lines for one check that did not pass: what it found, and the next step that answers it.
+ * Only the driver knows which page a check needed or which app source owns it.
+ */
+function checkLines({ name, reason, checks = [] }, { cloud = false, profile = '' } = {}) {
   const wording = CHECK_WORDING[name] ?? { pageHost: name, source: name };
+  const steps = browserWording(cloud, profile);
   const failed = checks.filter((check) => check.status === 'fail').length;
 
   switch (reason) {
     case 'auth-expired':
-      return [
-        `✗ ${name} did not run: the burner session is signed out or expired.`,
-        `  Sign in again at https://${wording.pageHost}/ over the container's web VNC, then re-run.`,
-      ];
+      return cloud
+        ? [
+            `✗ ${name} did not run: the burner session in the Browserless profile is signed out or expired.`,
+            ...steps.signIn,
+          ]
+        : [
+            `✗ ${name} did not run: the burner session is signed out or expired.`,
+            `  Sign in again at https://${wording.pageHost}/ in that browser, then re-run.`,
+          ];
     case 'cdp-unreachable':
-      return [
-        `✗ ${name} did not run: the CDP endpoint is not answering.`,
-        '  Start the container: docker compose -f tools/canary-box/compose.yaml up -d',
-      ];
+      return cloud
+        ? [`✗ ${name} did not run: the Browserless browser did not answer.`, ...steps.unreachable]
+        : [`✗ ${name} did not run: the CDP endpoint is not answering.`, ...steps.unreachable];
     case 'no-calendar-target':
     case 'no-mail-target':
       return [
-        `✗ ${name} did not run: no ${wording.pageHost} page is open in the container's browser.`,
-        `  Open https://${wording.pageHost}/ in it over the web VNC and sign in, then re-run.`,
+        `✗ ${name} did not run: no ${wording.pageHost} page is open in ${steps.browser}.`,
+        ...steps.openPage(wording.pageHost),
+      ];
+    case 'cloud-session-closed':
+      return [
+        `✗ ${name} did not run: the Browserless session ended before the check finished.`,
+        '  A free-plan session is capped at 2 minutes; re-run, or move to a plan with a longer one.',
+        ...steps.signIn,
       ];
     case 'cdp-socket':
       return [
         `✗ ${name} did not run: the CDP page socket never opened or stopped answering.`,
-        '  Check the container and its relay: docker compose -f tools/canary-box/compose.yaml ps',
+        ...steps.socket,
+      ];
+    case 'transport-error':
+      return [
+        `✗ ${name} did not run: a request made from the signed-in page never reached Google.`,
+        ...steps.socket,
       ];
     case 'restricted':
       return [
@@ -252,10 +372,31 @@ function checkLines({ name, reason, checks = [] }) {
         `✗ ${name} did not run: Google rate-limited the request (HTTP 429).`,
         '  Wait a few minutes and re-run; nothing about the feed is known either way.',
       ];
-    case 'transport-error':
+    case 'page-not-ready':
+      return cloud
+        ? [
+            `✗ ${name} did not run: the ${wording.pageHost} page is not showing a loaded, signed-in view.`,
+            '  Wait for the page to load, then re-run.',
+            ...steps.signIn,
+          ]
+        : [
+            `✗ ${name} did not run: the ${wording.pageHost} page is not showing a loaded, signed-in view.`,
+            `  Wait for the page to load, or sign in again at https://${wording.pageHost}/ in that browser, then re-run.`,
+          ];
+    case 'baseline-missing':
+      return cloud
+        ? [
+            `✗ ${name} did not run: no CSS visual baseline is recorded on this machine.`,
+            '  A cloud run carries no baselines: pass --skip-css, or record them here and run locally.',
+          ]
+        : [
+            `✗ ${name} did not run: no CSS visual baseline is recorded on this machine.`,
+            '  Look at the rendering, then record or adopt it with --record-css-baseline (add --adopt-css-baseline to replace one).',
+          ];
+    case 'record-refused':
       return [
-        `✗ ${name} did not run: a request made from the signed-in page never reached Google.`,
-        '  Check the container is up and on the network: docker compose -f tools/canary-box/compose.yaml ps',
+        `✗ ${name} did not record: a baseline already exists at that path.`,
+        '  Look at both images, then re-run with --adopt-css-baseline to replace it.',
       ];
     case 'failed':
       return [
@@ -266,21 +407,6 @@ function checkLines({ name, reason, checks = [] }) {
       return [
         `✗ ${name} drifted: ${failed} rule check(s) failed.`,
         `  The failing check names what moved; compare it with ${wording.source}.`,
-      ];
-    case 'baseline-missing':
-      return [
-        `✗ ${name} did not run: no CSS visual baseline is recorded on this machine.`,
-        '  Look at the rendering, then record or adopt it with --record-css-baseline (add --adopt-css-baseline to replace one).',
-      ];
-    case 'page-not-ready':
-      return [
-        `✗ ${name} did not run: the ${wording.pageHost} page is not showing a loaded, signed-in view.`,
-        `  Wait for the page to load, or sign in again at https://${wording.pageHost}/ over the container's web VNC.`,
-      ];
-    case 'record-refused':
-      return [
-        `✗ ${name} did not record: a baseline already exists at that path.`,
-        '  Look at both images, then re-run with --adopt-css-baseline to replace it.',
       ];
     case 'http-error':
     case 'json-parse':
@@ -299,8 +425,12 @@ function checkLines({ name, reason, checks = [] }) {
  * gets its own line of the same counts so a skip can be traced to the feed that earned it. Each
  * check that did not pass then gets its own lines, so one failing feed and one signed-out feed
  * are both named.
+ *
+ * `cloud` and `profile` say which browser the run used, because the same failure has a different
+ * next step on each: a local browser is signed in in that browser, and the cloud profile in a
+ * local browser.
  */
-export function outcomeSummary({ exitCode, results = [] }) {
+export function outcomeSummary({ exitCode, results = [] }, options = {}) {
   const all = results.flatMap((result) => result.checks ?? []);
   const skipped = all.filter((check) => check.status === 'skip').length;
 
@@ -319,7 +449,9 @@ export function outcomeSummary({ exitCode, results = [] }) {
   const lines = [
     headline,
     ...counts,
-    ...results.filter((result) => result.exitCode !== 0).flatMap(checkLines),
+    ...results
+      .filter((result) => result.exitCode !== 0)
+      .flatMap((result) => checkLines(result, options)),
   ];
   return {
     exitCode,
@@ -328,9 +460,27 @@ export function outcomeSummary({ exitCode, results = [] }) {
   };
 }
 
+/**
+ * The step that opens the pages this run needs, when the caller asked for it.
+ *
+ * A cloud session starts with no tabs at all, and a local browser has only what a person left open,
+ * so both paths open what is missing the same way: create the page, wait for it to load, and leave
+ * a page that is already there alone.
+ */
+function openPagesFor({ cloud, options, log, logError }) {
+  if (!options.openPages) return undefined;
+  return async () => {
+    if (cloud) {
+      await cloud.openPages({ pages: SIGNED_IN_PAGES, log, logError });
+      return;
+    }
+    await openLocalPages({ endpoint: options.endpoint, pages: SIGNED_IN_PAGES, log, logError });
+  };
+}
+
 /** Prints the outcome and returns the exit code to leave with. */
-export function reportOutcome(result, { log = () => {}, logError = () => {} } = {}) {
-  const { exitCode, stream, lines } = outcomeSummary(result);
+export function reportOutcome(result, { log = () => {}, logError = () => {}, ...options } = {}) {
+  const { exitCode, stream, lines } = outcomeSummary(result, options);
   const write = stream === 'log' ? log : logError;
   for (const line of lines) write(line);
   return exitCode;
@@ -355,7 +505,7 @@ export function sharedAnswerTransport(transport) {
  * The name of whichever page is in front, so it can be put back after a CSS check moves it.
  *
  * A CSS check brings its page to the front so the layout follows the fixed viewport metrics, and
- * the container's active tab is part of the state the run hands back. Neither session is attached
+ * the browser's active tab is part of the state the run hands back. Neither session is attached
  * until it answers, so a page with no target is simply skipped; `null` means neither page was in
  * front and nothing is put back.
  */
@@ -372,16 +522,21 @@ export async function frontPageName(pages) {
 }
 
 /**
- * Runs every check against a CDP endpoint and reports the combined outcome.
+ * Runs every check against one browser and reports the combined outcome.
  *
  * Exported separately from `main` so tests can hand it the app modules and a stub endpoint without
- * built apps. The checks that read the sync feed share one read of it, and the two that drive a
- * module on the calendar page share one connection to that page, so a run asks Google each
- * question once and prints one attach per page.
+ * built apps. `connector` reaches the browser a different way, which is how a cloud session is
+ * driven, and `openPages` runs before the checks to open the pages the browser does not have. The
+ * checks that read the sync feed share one read of it, and the two that drive a module on the
+ * calendar page share one connection to that page, so a run asks Google each question once and
+ * prints one attach per page.
  *
  * Each CSS check brings its page to the front so its layout follows the fixed viewport metrics;
  * whichever page was in front beforehand is put back at the end. On a difference from a baseline
  * the fresh crop is handed to `writeCurrent`, which the CLI points at the baseline directory.
+ * `skipCss` leaves both stylesheet checks out of the run, which is how a machine without the
+ * baselines runs everything else. `cloud` and `profile` only word the summary, naming the next
+ * step for the browser this run used.
  */
 export async function runLiveChecks({
   endpoint,
@@ -389,6 +544,12 @@ export async function runLiveChecks({
   rangeDays = DEFAULT_RANGE_DAYS,
   cssBaselineDir = DEFAULT_BASELINE_DIR,
   writeCurrent = () => {},
+  skipCss = false,
+  connector,
+  openPages,
+  sessionEnded,
+  cloud = false,
+  profile = '',
   decoder,
   poller,
   calendarPoller,
@@ -400,14 +561,17 @@ export async function runLiveChecks({
   log = () => {},
   logError = () => {},
 }) {
-  const calendarPage = createCalendarPageSession({ endpoint, targetMatch });
+  if (openPages) await openPages();
+
+  const calendarPage = createCalendarPageSession({ endpoint, targetMatch, connector });
   const mailPage = createPageSession({
     endpoint,
     targetMatch,
+    connector,
     pageHost: 'mail.google.com',
     noTargetReason: 'no-mail-target',
   });
-  const syncFeed = sharedAnswerTransport(createCdpTransport({ endpoint, targetMatch }));
+  const syncFeed = sharedAnswerTransport(createCdpTransport({ endpoint, targetMatch, connector }));
 
   let results;
   try {
@@ -444,37 +608,41 @@ export async function runLiveChecks({
     });
     const tasksCanary = await runTasksCanary({ session: calendarPage, tasks, log, logError });
     const gmailAtom = await runAtomCanary({
-      transport: createAtomTransport({ endpoint, targetMatch }),
+      transport: createAtomTransport({ endpoint, targetMatch, connector }),
       poller,
       log,
       logError,
     });
     const gmailCategories = await runCategoriesCanary({
-      transport: createCategoryTransport({ endpoint, targetMatch }),
+      transport: createCategoryTransport({ endpoint, targetMatch, connector }),
       poller,
       log,
       logError,
     });
 
-    const cssPages = { 'magimail-css': mailPage, 'magical-css': calendarPage };
-    const frontPage = await frontPageName(cssPages);
-    const magimailCssResult = await runMagimailCssCheck({
-      session: mailPage,
-      css: magimailCss,
-      baselineDir: cssBaselineDir,
-      writeCurrent,
-      log,
-      logError,
-    });
-    const magicalCssResult = await runMagicalCssCheck({
-      session: calendarPage,
-      css: magicalCss,
-      baselineDir: cssBaselineDir,
-      writeCurrent,
-      log,
-      logError,
-    });
-    if (frontPage) await cssPages[frontPage].send('Page.bringToFront', {});
+    let magimailCssResult = null;
+    let magicalCssResult = null;
+    if (!skipCss) {
+      const cssPages = { 'magimail-css': mailPage, 'magical-css': calendarPage };
+      const frontPage = await frontPageName(cssPages);
+      magimailCssResult = await runMagimailCssCheck({
+        session: mailPage,
+        css: magimailCss,
+        baselineDir: cssBaselineDir,
+        writeCurrent,
+        log,
+        logError,
+      });
+      magicalCssResult = await runMagicalCssCheck({
+        session: calendarPage,
+        css: magicalCss,
+        baselineDir: cssBaselineDir,
+        writeCurrent,
+        log,
+        logError,
+      });
+      if (frontPage) await cssPages[frontPage].send('Page.bringToFront', {});
+    }
 
     results = [
       { name: 'calendar-sync', ...calendarSync },
@@ -484,16 +652,25 @@ export async function runLiveChecks({
       { name: 'calendar-tasks', ...tasksCanary },
       { name: 'gmail-atom', ...gmailAtom },
       { name: 'gmail-categories', ...gmailCategories },
-      { name: 'magimail-css', ...magimailCssResult },
-      { name: 'magical-css', ...magicalCssResult },
+      ...(magimailCssResult ? [{ name: 'magimail-css', ...magimailCssResult }] : []),
+      ...(magicalCssResult ? [{ name: 'magical-css', ...magicalCssResult }] : []),
     ];
   } finally {
     calendarPage.close();
     mailPage.close();
   }
 
+  // A cloud session the vendor ended takes its pages with it, so a page command fails as
+  // `cdp-socket`. Reporting the ended session is what tells a reader to re-run or move to a plan
+  // with a longer cap, rather than to look for a socket the browser never answered.
+  if (sessionEnded?.()) {
+    results = results.map((entry) =>
+      entry.reason === 'cdp-socket' ? { ...entry, reason: 'cloud-session-closed' } : entry,
+    );
+  }
+
   const result = combineResults(results);
-  reportOutcome(result, { log, logError });
+  reportOutcome(result, { log, logError, cloud, profile });
   return result;
 }
 
@@ -568,7 +745,7 @@ export async function recordCssBaselines({
   if (written.length > 0) {
     const note = path.join(baselineDir, 'RECORDED');
     const text = [
-      `Recorded ${new Date().toISOString().slice(0, 10)} by tools/canary-box/run.mjs --record-css-baseline`,
+      `Recorded ${new Date().toISOString().slice(0, 10)} by tools/canary/run.mjs --record-css-baseline`,
       ...written.map((entry) => `${entry.name}.png\t${entry.description}\t${entry.bytes} bytes`),
     ].join('\n');
     try {
@@ -593,11 +770,26 @@ export async function recordCssBaselines({
   return { ...combined, written };
 }
 
-/** The CLI: parse, load the app modules, run the checks, exit with the combined code. */
+/**
+ * The CLI: parse, load the app modules, run the checks, exit with the combined code.
+ *
+ * Both writers are redacted before anything reaches them, on every run. The Browserless token is
+ * a browser the burner account is signed in to, and a page or a socket can quote a URL back at
+ * the driver, so the token never has a path to the console or a job summary.
+ */
 export async function main(
   argv = process.argv.slice(2),
-  { log = (...args) => console.log(...args), logError = (...args) => console.error(...args) } = {},
+  {
+    log: write = (...args) => console.log(...args),
+    logError: writeError = (...args) => console.error(...args),
+    env = process.env,
+  } = {},
 ) {
+  const token = env[BROWSERLESS_TOKEN_ENV] ?? '';
+  const redact = createRedactor(token);
+  const log = redactingWriter(write, redact);
+  const logError = redactingWriter(writeError, redact);
+
   let options;
   try {
     options = parseArgs(argv);
@@ -635,6 +827,28 @@ export async function main(
     return result.exitCode;
   }
 
+  let cloud = null;
+  if (options.cloud) {
+    if (!token) {
+      logError(
+        `✗ ${BROWSERLESS_TOKEN_ENV} is not set. Export the Browserless API token before a cloud run.`,
+      );
+      return 1;
+    }
+    try {
+      cloud = createCloudConnector({
+        url: buildCloudUrl({ token, profile: options.cloudProfile }),
+        targetMatch: options.targetMatch,
+        log,
+        logError,
+      });
+    } catch (err) {
+      if (!(err instanceof ArgumentError)) throw err;
+      logError(`✗ ${err.message}`);
+      return 1;
+    }
+  }
+
   let decoder;
   let poller;
   let calendarPoller;
@@ -650,8 +864,10 @@ export async function main(
     recurrence = loadMagicalEntry('calendar-recurrence');
     links = loadMagicalEntry('event-links');
     tasks = loadMagicalEntry('tasks-poller');
-    magimailCss = loadMagimailCss();
-    magicalCss = loadMagicalCss();
+    if (!options.skipCss) {
+      magimailCss = loadMagimailCss();
+      magicalCss = loadMagicalCss();
+    }
   } catch (err) {
     logError(err.message);
     return 1;
@@ -659,11 +875,12 @@ export async function main(
 
   try {
     const result = await runLiveChecks({
-      endpoint: options.endpoint,
-      targetMatch: options.targetMatch,
-      rangeDays: options.rangeDays,
-      cssBaselineDir: options.cssBaselineDir,
+      ...options,
       writeCurrent: (file, buffer) => fs.writeFileSync(file, buffer),
+      connector: cloud?.connectToPage,
+      openPages: openPagesFor({ cloud, options, log, logError }),
+      sessionEnded: cloud?.sessionEnded,
+      profile: options.cloudProfile,
       decoder,
       poller,
       calendarPoller,
@@ -679,6 +896,10 @@ export async function main(
   } catch (err) {
     logError(`\n✗ Live canary checks could not run: ${err.message}`);
     return 1;
+  } finally {
+    // Ends the vendor's session now: a browser left open holds a concurrency slot for the rest of
+    // the plan's session cap.
+    await cloud?.close();
   }
 }
 

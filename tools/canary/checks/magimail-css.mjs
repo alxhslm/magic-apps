@@ -386,7 +386,7 @@ const SUBFRAME_PROBES = [
 export function loadMagimailCss() {
   try {
     return withElectronStubbed(() =>
-      require(fileURLToPath(new URL('../../apps/magimail/dist/css.js', import.meta.url))),
+      require(fileURLToPath(new URL('../../../apps/magimail/dist/css.js', import.meta.url))),
     );
   } catch (err) {
     throw new Error(

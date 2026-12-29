@@ -347,12 +347,30 @@ export function rewriteWebSocketUrl(debuggerUrl, endpoint) {
  * A target's title carries the signed-in account's address, so no log line names it. Its URL
  * host says which page it is, and which pages exist when none of them is a calendar.
  */
-function targetHost(target) {
+export function targetHost(target) {
   try {
     return new URL(target.url).host || 'unknown host';
   } catch {
     return 'unknown host';
   }
+}
+
+/**
+ * The page target a check reads its feed from, out of a browser's target list.
+ *
+ * A check attaches to a page on the host its feed belongs to, narrowed by `targetMatch` against
+ * the page's title. A title carries the signed-in account's address, so it is matched and never
+ * printed. Both a local browser's `/json/list` and the cloud browser's `Target.getTargets` answer
+ * in this shape, so a driver that reaches either picks its page with this one rule.
+ */
+export function selectPageTarget(targets, { pageHost, targetMatch = '' }) {
+  const hostPages = targets.filter(
+    (target) => target.type === 'page' && (target.url || '').includes(pageHost),
+  );
+  if (!targetMatch) return hostPages[0];
+  return hostPages.find((target) =>
+    (target.title || '').toLowerCase().includes(targetMatch.toLowerCase()),
+  );
 }
 
 /** How long a page socket may take to open before the run counts as unable to reach CDP. */
@@ -421,10 +439,7 @@ export async function connectToPage({
   }
 
   const pages = targets.filter((t) => t.type === 'page');
-  const hostPages = pages.filter((t) => (t.url || '').includes(pageHost));
-  const candidate = targetMatch
-    ? hostPages.find((t) => (t.title || '').toLowerCase().includes(targetMatch.toLowerCase()))
-    : hostPages[0];
+  const candidate = selectPageTarget(targets, { pageHost, targetMatch });
 
   if (!candidate || !candidate.webSocketDebuggerUrl) {
     logError(`✗ No active ${pageHost} target found on ${where}. Found targets:`);
@@ -446,6 +461,47 @@ export async function connectToPage({
   return { ws, host };
 }
 
+/** How long a page the driver opened may take to reach `complete`. */
+const PAGE_LOAD_TIMEOUT_MS = 45_000;
+
+/** How often the load wait asks the page whether it is done. */
+const LOAD_POLL_MS = 500;
+
+/**
+ * Asks a page whether it has finished loading, until it says so or the wait runs out.
+ *
+ * `Runtime.evaluate` can fail on a page that has not committed yet, so an unanswered or refused
+ * evaluation counts as "not yet" rather than ending the wait. A socket that closes ends it. Both
+ * drivers that open a page's tab wait with this, so a cloud session and a local browser agree on
+ * what a loaded page is.
+ */
+export async function waitForPageLoad(
+  socket,
+  { timeoutMs = PAGE_LOAD_TIMEOUT_MS, pollMs = LOAD_POLL_MS } = {},
+) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    let ready;
+    try {
+      const reply = await sendCdp(socket, 'Runtime.evaluate', {
+        expression: 'document.readyState',
+        returnByValue: true,
+      });
+      ready = reply?.result?.result?.value;
+    } catch (err) {
+      return { loaded: false, message: err.message };
+    }
+    if (ready === 'complete') return { loaded: true };
+    if (Date.now() >= deadline) {
+      return {
+        loaded: false,
+        message: `the page did not finish loading within ${timeoutMs / 1000}s`,
+      };
+    }
+    await new Promise((resolve) => setTimeout(resolve, pollMs));
+  }
+}
+
 /**
  * A transport that asks a signed-in page to fetch.
  *
@@ -458,13 +514,15 @@ export async function connectToPage({
  * `endpoint` is any CDP base URL and defaults to `http://127.0.0.1:<port>`; `targetMatch` narrows
  * the page to one whose title contains it. The socket opens on the endpoint the target list came
  * from, whatever host the browser reports. `unreachableHelp` is the driver's own wording for what
- * to start when nothing answers, since only the driver knows what it was pointed at.
+ * to start when nothing answers, since only the driver knows what it was pointed at. `connector`
+ * replaces `connectToPage` for a driver whose browser is not reached over a local endpoint.
  */
 export function createCdpTransport({
   port = DEFAULT_CDP_PORT,
   endpoint = '',
   targetMatch = '',
   unreachableHelp = [],
+  connector = connectToPage,
   calendarIds,
   accountIndex,
 } = {}) {
@@ -478,7 +536,7 @@ export function createCdpTransport({
     log = noop,
     logError = noop,
   }) {
-    const page = await connectToPage({
+    const page = await connector({
       endpoint: base,
       where,
       pageHost: 'calendar.google.com',
@@ -594,7 +652,8 @@ export function buildPageFetchExpression({ url, method = 'GET', headers = {}, bo
  * first call and keeping the socket for the session means one attach and one relay connection per
  * check. `send` answers a CDP result or the `transportError` the driver reports; `fetch` runs one
  * request inside the page and answers what it returned, which is not a verdict on any feed. The
- * caller closes the session when it is done.
+ * caller closes the session when it is done. `connector` replaces `connectToPage` for a driver
+ * whose browser is not reached over a local endpoint.
  */
 export function createPageSession({
   port = DEFAULT_CDP_PORT,
@@ -603,6 +662,7 @@ export function createPageSession({
   noTargetReason,
   targetMatch = '',
   unreachableHelp = [],
+  connector = connectToPage,
 }) {
   const base = endpoint || `http://127.0.0.1:${port}`;
   const where = endpoint ? new URL(base).host : `port ${port}`;
@@ -610,7 +670,7 @@ export function createPageSession({
 
   async function connect({ log, logError }) {
     if (page) return page;
-    const connected = await connectToPage({
+    const connected = await connector({
       endpoint: base,
       where,
       pageHost,
@@ -684,12 +744,14 @@ export function createCalendarPageSession({
   endpoint,
   targetMatch = '',
   unreachableHelp = [],
+  connector,
 } = {}) {
   return createPageSession({
     port,
     endpoint,
     targetMatch,
     unreachableHelp,
+    connector,
     pageHost: 'calendar.google.com',
     noTargetReason: 'no-calendar-target',
   });
@@ -792,7 +854,7 @@ export function loadCalendarDecoder() {
   try {
     return withElectronStubbed(() =>
       require(
-        fileURLToPath(new URL('../../apps/magical/dist/calendar-decoder.js', import.meta.url)),
+        fileURLToPath(new URL('../../../apps/magical/dist/calendar-decoder.js', import.meta.url)),
       ),
     );
   } catch (err) {
