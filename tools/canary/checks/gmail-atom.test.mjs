@@ -1,10 +1,13 @@
 import vm from 'node:vm';
+import { existsSync } from 'node:fs';
+import { URL, fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ATOM_FEED_PATH,
   ATOM_PAGE_HOST,
   buildFetchExpression,
   createAtomTransport,
+  loadAtomPoller,
   runAtomCanary,
 } from './gmail-atom.mjs';
 
@@ -431,5 +434,18 @@ describe('evaluating an answer', () => {
     expect(result.exitCode).toBe(2);
     expect(result.reason).toBe('no-mail-target');
     expect(result.checks).toEqual([]);
+  });
+});
+
+const atomPollerBuild = fileURLToPath(
+  new URL('../../../apps/magimail/dist/atom-poller.js', import.meta.url),
+);
+
+describe.skipIf(!existsSync(atomPollerBuild))('loading Magimail’s built poller', () => {
+  it('loads the built poller through the Electron stub', () => {
+    const poller = loadAtomPoller();
+
+    expect(typeof poller.parseAtomXml).toBe('function');
+    expect(typeof poller.toGmailUrlId).toBe('function');
   });
 });

@@ -1,4 +1,9 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
+import Module, { createRequire } from 'node:module';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { URL, fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import {
   ArgumentError,
@@ -6,11 +11,13 @@ import {
   buildCanaryBody,
   buildFetchExpression,
   createCdpTransport,
+  loadCalendarDecoder,
   parseArgs,
   parsePort,
   parsePositiveInt,
   rewriteWebSocketUrl,
   runWireCanary,
+  withElectronStubbed,
 } from './calendar-sync.mjs';
 
 /**
@@ -563,5 +570,107 @@ describe('evaluating an answer', () => {
     expect(result.reason).toBe('cdp-unreachable');
     expect(result.checks).toEqual([]);
     expect(result.output).toBe('');
+  });
+});
+
+const requireFromHere = createRequire(import.meta.url);
+
+const calendarDecoderBuild = fileURLToPath(
+  new URL('../../../apps/magical/dist/calendar-decoder.js', import.meta.url),
+);
+
+/**
+ * A build of Magical or Magimail reaches Electron as it loads, which plain Node cannot satisfy, so
+ * the canary swaps in an inert stand-in for the length of the require. The module below stands in
+ * for a build, so these tests need no build to run; the ones after it load the real build where one
+ * is present.
+ */
+describe('loading a built module with Electron stubbed', () => {
+  it('answers every read and call on the stand-in with the stand-in itself', () => {
+    const stub = withElectronStubbed(() => requireFromHere('electron'));
+
+    expect(typeof stub).toBe('function');
+    expect(stub()).toBe(stub);
+    expect(stub.app).toBe(stub);
+    expect(stub.nativeTheme.on('updated', () => {})).toBe(stub);
+    expect(stub.app.getPath('userData')).toBe(stub);
+  });
+
+  it('leaves then and __esModule absent, so a default import binds it and awaiting it does not hang', () => {
+    const stub = withElectronStubbed(() => requireFromHere('electron'));
+
+    expect(stub.then).toBeUndefined();
+    expect(stub.__esModule).toBeUndefined();
+
+    const electronLog = withElectronStubbed(() => requireFromHere('electron-log/main'));
+    expect(electronLog.info('loaded')).toBe(electronLog);
+  });
+
+  it('stands in for the shared core logger with one that logs nothing and redacts nothing away', () => {
+    const logger = withElectronStubbed(() => requireFromHere('@magic-apps/core/logger'));
+
+    const instance = logger.createLogger();
+    for (const level of ['info', 'warn', 'error', 'debug', 'verbose', 'silly']) {
+      expect(instance[level]('a message')).toBeUndefined();
+    }
+    expect(logger.redactText('secret')).toBe('secret');
+    expect(logger.redactValue({ text: 'secret' })).toEqual({ text: 'secret' });
+  });
+
+  it('hands everything else to the real module loader', () => {
+    expect(withElectronStubbed(() => requireFromHere('node:path'))).toBe(path);
+  });
+
+  it('puts the real module loader back afterwards, and after a load that throws', () => {
+    const realLoad = Module._load;
+    let loaderInside;
+    withElectronStubbed(() => {
+      loaderInside = Module._load;
+    });
+
+    expect(loaderInside).not.toBe(realLoad);
+    expect(Module._load).toBe(realLoad);
+
+    expect(() =>
+      withElectronStubbed(() => {
+        throw new Error('the build threw as it loaded');
+      }),
+    ).toThrow('the build threw as it loaded');
+    expect(Module._load).toBe(realLoad);
+  });
+
+  it('loads a module that reaches Electron at load time, which plain Node refuses', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'canary-electron-stub-'));
+    try {
+      const file = path.join(dir, 'needs-electron.js');
+      writeFileSync(
+        file,
+        [
+          "const { app, nativeTheme } = require('electron');",
+          "const log = require('electron-log/main');",
+          "const { createLogger } = require('@magic-apps/core/logger');",
+          "nativeTheme.on('updated', () => {});",
+          "log.info('loaded');",
+          "module.exports = { userData: app.getPath('userData'), logger: createLogger() };",
+        ].join('\n'),
+      );
+
+      expect(() => requireFromHere(file)).toThrow();
+
+      const loaded = withElectronStubbed(() => requireFromHere(file));
+      expect(typeof loaded.logger.info).toBe('function');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe.skipIf(!existsSync(calendarDecoderBuild))('loading Magical’s built decoder', () => {
+  it('loads the built decoder through the Electron stub', () => {
+    const decoder = loadCalendarDecoder();
+
+    expect(typeof decoder.parsePrefetchEventRangeResponse).toBe('function');
+    expect(typeof decoder.isUnauthenticatedResponse).toBe('function');
+    expect(Number.isInteger(decoder.IDX.id)).toBe(true);
   });
 });
