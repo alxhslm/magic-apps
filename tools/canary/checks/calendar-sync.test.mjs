@@ -197,7 +197,7 @@ const calendarTarget = {
   type: 'page',
   title: 'Test Calendar',
   url: 'https://calendar.google.com/calendar/u/3/r',
-  webSocketDebuggerUrl: 'ws://127.0.0.1:9223/devtools/page/1',
+  webSocketDebuggerUrl: 'ws://127.0.0.1:9222/devtools/page/1',
 };
 
 describe('reading a driver command line', () => {
@@ -343,7 +343,7 @@ describe('a CDP transport', () => {
       json: async () => [
         {
           type: 'page',
-          title: 'Gmail burner@example.com',
+          title: 'Gmail test.account@example.com',
           url: 'https://mail.google.com/mail/u/0/',
         },
         calendarTarget,
@@ -356,10 +356,10 @@ describe('a CDP transport', () => {
 
     expect(result.transportError).toBe('no-calendar-target');
     expect(output.lines.join('\n')).toContain(
-      '✗ No active calendar.google.com target found on port 9223',
+      '✗ No active calendar.google.com target found on port 9222',
     );
     expect(output.lines.join('\n')).toContain('[page] mail.google.com');
-    expect(output.lines.join('\n')).not.toContain('burner@example.com');
+    expect(output.lines.join('\n')).not.toContain('test.account@example.com');
   });
 
   it('reports a socket that will not open as a CDP failure rather than a broken feed', async () => {
@@ -377,7 +377,7 @@ describe('a CDP transport', () => {
     const result = await createCdpTransport({})({ ...output });
 
     expect(result).toEqual({ ok: false, status: 0, transportError: 'cdp-socket' });
-    expect(output.lines.join('\n')).toContain('Cannot open the CDP socket on 127.0.0.1:9223');
+    expect(output.lines.join('\n')).toContain('Cannot open the CDP socket on 127.0.0.1:9222');
   });
 
   it('gives up on a socket that never opens', async () => {
@@ -439,7 +439,7 @@ describe('a CDP transport', () => {
     expect(result.ok).toBe(true);
     expect(FakeSocket.last.url).toBe(calendarTarget.webSocketDebuggerUrl);
     expect(output.lines).toContain('✓ Attached to page at calendar.google.com');
-    expect(output.lines.join('\n')).not.toContain('burner@example.com');
+    expect(output.lines.join('\n')).not.toContain('test.account@example.com');
     expect(output.lines).toContain('  Account index: /u/3');
     expect(output.lines).toContain('  Discovered 2 subscribed calendar(s)');
     expect(output.lines).toContain('  Querying calendar sync feed (7 days range)...');
@@ -500,11 +500,11 @@ describe('evaluating an answer', () => {
   it('prints the sign-in help its driver supplied under an expired session', async () => {
     const result = await runOn(
       { ok: false, status: 401, text: '' },
-      { authHelp: { signedOut: '  Sign in again as the burner in that browser first.' } },
+      { authHelp: { signedOut: '  Sign in again as the test account in that browser first.' } },
     );
 
     expect(result.reason).toBe('auth-expired');
-    expect(result.output).toContain('Sign in again as the burner in that browser first.');
+    expect(result.output).toContain('Sign in again as the test account in that browser first.');
   });
 
   it('prints the other help line under the unauthenticated error envelope', async () => {
@@ -535,6 +535,8 @@ describe('evaluating an answer', () => {
 
     expect(result.exitCode).toBe(2);
     expect(result.reason).toBe('auth-expired');
+    // No check has judged a feed, so unlike the 401 path it reports no rows either.
+    expect(result.checks).toEqual([]);
   });
 
   it('reports an HTTP error as a failure without inventing checks', async () => {

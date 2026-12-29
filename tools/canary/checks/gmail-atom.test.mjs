@@ -152,7 +152,7 @@ class FakeSocket {
 
 const mailTarget = {
   type: 'page',
-  title: 'Inbox burner@example.com - Gmail',
+  title: 'Inbox test.account@example.com - Gmail',
   url: 'https://mail.google.com/mail/u/0/#inbox',
   webSocketDebuggerUrl: 'ws://127.0.0.1:9222/devtools/page/mail-1',
 };
@@ -178,7 +178,7 @@ describe('a CDP transport', () => {
     expect(FakeSocket.last.expressions[0]).toContain(ATOM_FEED_PATH);
     expect(FakeSocket.last.closed).toBe(true);
     expect(output.lines).toContain(`✓ Attached to page at ${ATOM_PAGE_HOST}`);
-    expect(output.lines.join('\n')).not.toContain('burner@example.com');
+    expect(output.lines.join('\n')).not.toContain('test.account@example.com');
   });
 
   it('refuses to run with no mail page open, naming what it did find by host', async () => {
@@ -203,6 +203,17 @@ describe('a CDP transport', () => {
     expect(output.lines.join('\n')).toContain('[page] calendar.google.com');
     expect(output.lines.join('\n')).toContain('[page] accounts.google.com');
     expect(output.lines.join('\n')).not.toContain('Sign in - Google Accounts');
+  });
+
+  it('defaults to the local browser debug port rather than a port an app listens on', async () => {
+    vi.stubGlobal('fetch', async () => ({ json: async () => [mailTarget] }));
+    vi.stubGlobal('WebSocket', FakeSocket);
+    const output = collector();
+
+    await createAtomTransport({})({ ...output });
+
+    expect(output.lines.join('\n')).toContain('✓ Attached to page at mail.google.com');
+    expect(output.lines.join('\n')).toContain('9222');
   });
 
   it('reports an endpoint that does not answer as unreachable, with the driver’s help', async () => {

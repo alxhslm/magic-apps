@@ -23,8 +23,8 @@ const require = createRequire(import.meta.url);
 /** The rpc the sync feed is read from, under the account's `/calendar/u/<n>/` prefix. */
 export const SYNC_FEED_RPC = 'sync.prefetcheventrange';
 
-/** CDP port of a Magical instance started with `--debug-port`. */
-export const DEFAULT_CDP_PORT = '9223';
+/** The debug port Chrome or Chromium listens on when started with `--remote-debugging-port`. */
+export const DEFAULT_CDP_PORT = '9222';
 
 /** Days of events to ask for, counting from today. */
 export const DEFAULT_RANGE_DAYS = 14;
@@ -434,18 +434,12 @@ export async function connectToPage({
 }
 
 /**
- * A transport that asks a signed-in page to fetch.
+ * A transport that asks the signed-in calendar page for the sync feed.
  *
- * It resolves to the endpoint's answer, whose `text` is the whole body and stays in memory, or to a
- * `transportError` meaning the request never reached Google. That is not a verdict on the feed:
- * the caller reports a run that could not be judged rather than a check that failed. A socket that
+ * It resolves to the page's answer, whose `text` is the whole body and stays in memory, or to a
+ * `transportError`: `connectToPage` picks the page and says what each failure means. A socket that
  * will not open and an evaluation that never answers are both `cdp-socket`, so neither reads as a
  * broken feed.
- *
- * `endpoint` is any CDP base URL and defaults to `http://127.0.0.1:<port>`; `targetMatch` narrows
- * the page to one whose title contains it. The socket opens on the endpoint the target list came
- * from, whatever host the browser reports. `unreachableHelp` is the driver's own wording for what
- * to start when nothing answers, since only the driver knows what it was pointed at.
  */
 export function createCdpTransport({
   port = DEFAULT_CDP_PORT,
@@ -481,7 +475,6 @@ export function createCdpTransport({
     const { ws, host } = page;
 
     try {
-      // 1. Discover account details and calendar IDs directly within page context
       let resolvedCalendarIds = calendarIds;
       let resolvedAccountIndex = accountIndex;
 
@@ -718,25 +711,19 @@ export async function runWireCanary({
   log('\n--- Calendar Sync Feed Verification ---');
   const checks = [];
 
-  // Check 1: Anti-XSSI guard
   const hasXssiGuard = rawText.startsWith(")]}'\n\n") || rawText.startsWith(")]}'");
-  checks.push({
+  const xssiGuardCheck = {
     name: 'Anti-XSSI Guard',
     status: hasXssiGuard ? 'pass' : 'fail',
     detail: hasXssiGuard ? "Body starts with standard )]}' prefix" : "Missing standard )]}' prefix",
-  });
+  };
 
-  // Check 2: JSON parseability
   let parsed;
   try {
     const stripped = stripXssiGuard(rawText);
     parsed = JSON.parse(stripped);
-    checks.push({
-      name: 'JSON Parse',
-      status: 'pass',
-      detail: `Valid JSON array (${Array.isArray(parsed) ? `${parsed.length} root items` : typeof parsed})`,
-    });
   } catch (err) {
+    checks.push(xssiGuardCheck);
     checks.push({
       name: 'JSON Parse',
       status: 'fail',
@@ -746,14 +733,21 @@ export async function runWireCanary({
     return { exitCode: 1, checks, reason: 'json-parse' };
   }
 
-  // Check for Google unauthenticated error envelope: [["er", null, "401"]]
+  // Google answers an expired session with an error envelope, [["er", null, "401"]], which parses
+  // as JSON. No check has run on a feed, so the run reports a reason and no rows.
   if (isUnauthenticatedResponse(parsed)) {
     logError('\n✗ [AUTH EXPIRED] Google returned unauthenticated error envelope ("er").');
     if (authHelp.envelope) logError(authHelp.envelope);
-    return { exitCode: 2, checks, reason: 'auth-expired' };
+    return { exitCode: 2, checks: [], reason: 'auth-expired' };
   }
 
-  // Check 3: Action token
+  checks.push(xssiGuardCheck);
+  checks.push({
+    name: 'JSON Parse',
+    status: 'pass',
+    detail: `Valid JSON array (${Array.isArray(parsed) ? `${parsed.length} root items` : typeof parsed})`,
+  });
+
   const actionBlock = Array.isArray(parsed) ? parsed[0] : null;
   const actionToken = Array.isArray(actionBlock) ? actionBlock[0] : null;
   const isPerr = actionToken === 'prefetcheventrangeaction.perr';
@@ -763,7 +757,6 @@ export async function runWireCanary({
     detail: `[0.0] is "${actionToken}" (expected "prefetcheventrangeaction.perr")`,
   });
 
-  // Check 4: Payload block & Sync token
   const payloadBlock = Array.isArray(actionBlock) ? actionBlock[2] : null;
   const syncToken = Array.isArray(payloadBlock) ? payloadBlock[0] : null;
   const hasSyncToken = typeof syncToken === 'string' && syncToken.length > 0;
@@ -775,7 +768,6 @@ export async function runWireCanary({
       : '[0.2.0] sync token missing',
   });
 
-  // Check 5: Calendars block
   const calendarsBlock = Array.isArray(payloadBlock) ? payloadBlock[1] : null;
   const hasCalendars = Array.isArray(calendarsBlock) && calendarsBlock.length > 0;
   checks.push({
@@ -786,7 +778,6 @@ export async function runWireCanary({
       : 'No calendar blocks in [0.2.1]',
   });
 
-  // Check 6: Event tuples structural inspection
   if (hasCalendars) {
     for (const c of calendarsBlock) {
       log(
@@ -815,7 +806,7 @@ export async function runWireCanary({
     detail: `Extracted ${allTuples.length} raw event tuple(s)`,
   });
 
-  // Check 7: Pinned Indices & Structural Invariants (Strictly types, NO event content)
+  // Only types and index positions are printed below, never an event's content.
   const indexFieldTests = [
     {
       name: 'Event ID',
@@ -898,7 +889,6 @@ export async function runWireCanary({
       : `Verified type contracts across ${allTuples.length} tuples`,
   });
 
-  // Feature Coverage Checks
   const recurringEvents = allTuples.filter(
     (tuple) => tuple[IDX.recurrence] || tuple[IDX.seriesId] || tuple[IDX.seriesAnchor],
   );
@@ -917,7 +907,7 @@ export async function runWireCanary({
     detail:
       countRecurrences > 0
         ? `Exercised on ${countRecurrences} series with fixed occurrence count`
-        : 'None found in window (seed with MCP to test)',
+        : 'None found in window',
   });
 
   checks.push({
@@ -926,7 +916,7 @@ export async function runWireCanary({
     detail:
       untilRecurrences > 0
         ? `Exercised on ${untilRecurrences} series with explicit end date`
-        : 'None found in window (seed with MCP to test)',
+        : 'None found in window',
   });
 
   const conferenceCount = allTuples.filter(
@@ -940,7 +930,7 @@ export async function runWireCanary({
     detail:
       conferenceCount > 0
         ? `Exercised on ${conferenceCount} conference event(s)`
-        : 'None found in window (seed with MCP to test)',
+        : 'None found in window',
   });
 
   const attendeesCount = allTuples.filter(
@@ -952,7 +942,7 @@ export async function runWireCanary({
     detail:
       attendeesCount > 0
         ? `Exercised on ${attendeesCount} event(s) with guests`
-        : 'None found in window (seed with MCP to test)',
+        : 'None found in window',
   });
 
   const allDayCount = allTuples.filter((tuple) => {
@@ -963,9 +953,7 @@ export async function runWireCanary({
     name: 'Coverage: All-Day',
     status: allDayCount > 0 ? 'pass' : 'skip',
     detail:
-      allDayCount > 0
-        ? `Exercised on ${allDayCount} all-day event(s)`
-        : 'None found in window (seed with MCP to test)',
+      allDayCount > 0 ? `Exercised on ${allDayCount} all-day event(s)` : 'None found in window',
   });
 
   // Structural Scenarios: Tombstones, Recurrence Exceptions, Renamed/Moved Instances
@@ -1020,7 +1008,7 @@ export async function runWireCanary({
     detail:
       specialKindCount > 0
         ? `Exercised on ${specialKindCount} non-default event(s) (focus, OOO, or location)`
-        : 'None found in window (seed a Focus Time or Out of Office block to test)',
+        : 'None found in window (add a Focus Time or Out of Office block to test)',
   });
 
   const reminderCount = allTuples.filter(
@@ -1032,10 +1020,9 @@ export async function runWireCanary({
     detail:
       reminderCount > 0
         ? `Exercised on ${reminderCount} event(s) with custom notification overrides`
-        : 'None found in window (seed an event with reminder override to test)',
+        : 'None found in window (add an event with a reminder override to test)',
   });
 
-  // Check 8: Production Parser Integration
   let decodedResult = null;
   let decoderError = null;
   try {
@@ -1052,7 +1039,6 @@ export async function runWireCanary({
       : `Parsed ${decodedResult?.events?.length || 0} event(s) across ${decodedResult?.calendars?.length || 0} calendar(s) without error`,
   });
 
-  // Check 9: Field Set Drift Inspection (Detect new or missing positional indices)
   const observedIndices = new Set();
   for (const tuple of allTuples) {
     for (let idx = 0; idx < tuple.length; idx++) {
