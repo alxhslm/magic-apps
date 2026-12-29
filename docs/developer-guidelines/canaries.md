@@ -1,12 +1,12 @@
 # Live canaries
 
-The canaries hand Google's live responses to the logic the apps ship, so a change on Google's side
-reaches this project as a failing check rather than as a bug report. Unit test fixtures pin what the
-parsers do with saved responses; only a live run says the live responses still look like them.
+Google can change an answer, a page or a stylesheet without telling anyone. A unit test uses a
+saved answer, so it keeps passing after Google moves. Only a run against the live services shows
+that this project's code no longer matches what Google sends.
 
-Google versions neither its feed format nor its page markup for this project. A parser can be right
-about every saved response and still break in the app the day a field moves, and only asking Google
-while signed in says whether it has.
+The canaries run the apps' own production code against Google's live services, signed in as a test
+account. When Google breaks something this project relies on, a canary run fails and the project
+finds out before a user reports a bug.
 
 ```mermaid
 flowchart LR
@@ -15,26 +15,30 @@ flowchart LR
     P -->|"counts, types and index positions"| T["Check table"]
 ```
 
-| Check      | Module                                  | Reads the answer with                                               |
+| Check      | Module                                  | Runs the app's                                                      |
 | :--------- | :-------------------------------------- | :------------------------------------------------------------------ |
 | Calendar   | `tools/canary/checks/calendar-sync.mjs` | [`calendar-decoder.ts`](../../apps/magical/src/calendar-decoder.ts) |
 | Gmail Atom | `tools/canary/checks/gmail-atom.mjs`    | [`atom-poller.ts`](../../apps/magimail/src/atom-poller.ts)          |
 
 ## How a check works
 
-Each check lives in its own module under `tools/canary/checks/`, with its unit tests beside it, and
-runs in plain Node. It loads its app's production parser from the build the app ships with Electron
-stubbed, so a check needs no app running, and the parser it loads is the code the app parses with
-rather than a copy of its rules. It fetches the live answer from inside a page that is already
-signed in, over the Chrome DevTools Protocol, and hands the answer straight to the parser. A driver
-outside that folder decides which browser holds the page and how the fetch reaches it.
+Each check is a module under `tools/canary/checks/`, with its unit tests beside it, and runs in
+plain Node. It loads the app's production parser from the app's build, with Electron stubbed. No
+app has to be running, and the parser under test is the code the app ships.
 
-A check reports rows, one per property it pins, and prints a table with a pass, skip or fail in each.
-The module's header comment states what the check verifies and the privacy properties it keeps; read
-it before trusting, changing or extending a check.
+The check fetches the live answer from inside a page already signed in to Google, over the Chrome
+DevTools Protocol, and passes the answer straight to the parser. A driver outside that folder
+decides which browser holds the page and how the fetch reaches it.
 
-`tools/wire-canary.mjs` is the Magical-app driver, which points the calendar check at a running
-Magical instance's CDP port. The
+A check prints a table with one row per property the app relies on, marked pass, skip or fail. The
+module's header comment says what the check verifies and what it keeps private. Read it before
+trusting, changing or extending a check.
+
+Neither canary gates a pull request. Google changes its side independently of any commit here, so a
+red run means Google moved. Run the checks after changing a parser, when sync health is in doubt,
+or on a schedule.
+
+`tools/wire-canary.mjs` is the driver for a running Magical. The
 [`running-the-canaries`](../../.agents/skills/running-the-canaries/SKILL.md) skill is the procedure
 for running the checks and seeding a calendar. The DOM drift canary in `tools/dom-drift.mjs` is a
 separate check over the apps' markup, covered in
@@ -42,24 +46,24 @@ separate check over the apps' markup, covered in
 
 ## What a failure means
 
-A failed row says Google's answer no longer matches what the app's parser expects. The fix belongs in
-the app, not in the canary, and the driver prints the source file beside the failing row: the
-production module the check loaded. A row that reports the production parser throwing names the same
-place.
+A failed row means Google's answer no longer matches what the app's parser expects. Fix the app,
+not the canary. The driver prints the app source that owns the parser beside the failing row. A row
+that reports the parser throwing names the same file.
 
-A row that skips is coverage, not drift. It says the window, the account or the page held nothing of
-that shape, which is why a pass on an unseeded calendar or an empty inbox shows the feeds still
-decode rather than that their features were exercised. A check that needs something names it in the
-row's detail, and the skill says how to seed it.
+A skipped row is coverage, not drift. It means the window, the account or the page held nothing of
+that shape. A pass on an unseeded calendar or an empty inbox shows only that the feeds still
+decode; the row's detail says what to seed, and the skill says how to seed it.
 
-A run that never reached a signed-in session, or never reached Google, is not a verdict on the wire
-format. A signed-out or expired session is reported as `auth-expired` and a browser that never
-answered as a transport reason, rather than as a failed row; the next step each reason prints says
-how to fix the one the driver found.
+A run that never reached a signed-in page, or never reached Google, is not a verdict on the feed. It
+reports a reason such as `auth-expired` or a transport error instead of a failed row.
 
-Neither canary gates a pull request. Google changes its answers independently of any commit in this
-repository, so a red run means the feeds moved; run the checks when verifying sync health, after
-changing a parser, or on a schedule.
+## What to do about it
+
+- **A failed row:** compare the row with the app source it names, fix the parser, and re-run.
+- **A skipped row:** seed the shape the row names, using the skill, and re-run for coverage.
+- **A session that has expired:** sign the test account in again at the calendar and mail pages,
+  then re-run. Nothing needs to be re-seeded.
+- **A browser that does not answer:** start the browser or check its debug port, then re-run.
 
 ## Exit codes
 
@@ -73,32 +77,31 @@ changing a parser, or on a schedule.
 | 2    | `cdp-unreachable` | Nothing answered CDP; the browser the driver points at is stopped or starting. |
 | 2    | `cdp-socket`      | A page socket never opened or stopped answering: the browser is stuck.         |
 
-The driver exits with the combined code: a failure in any check exits 1, and a run that never
-reached a signed-in page exits 2 unless another check failed.
+The driver exits with the combined code: a failed check exits 1, and a run that never reached a
+signed-in page exits 2 unless another check failed.
 
 ## Privacy
 
-Every check evaluates the live data **strictly in memory**:
+Every check evaluates live data **in memory**:
 
-- **Zero disk writes and no caching.** No answer or parsed record is saved to disk or to a fixture,
+- **No disk writes and no caching.** No answer or parsed record is saved to disk or to a fixture,
   and the payload is discarded once it has been read.
-- **No content in the output.** Nothing prints an event title, summary, description, attendee address
-  or meeting link, nor a message subject, sender, snippet or address. Only counts, array lengths,
-  index positions, data types and field names are printed.
-- **No page titles either.** Google puts the signed-in account's address in a page target's title, so
-  a run names a page by its URL host, and `--target` matches a title without printing it.
+- **No content in the output.** Nothing prints an event title, summary, description, attendee
+  address or meeting link, or a message subject, sender, snippet or address. Only counts, array
+  lengths, index positions, data types and field names are printed.
+- **No page titles either.** Google puts the signed-in account's address in a page title, so a run
+  names a page by its URL host; `--target` matches a title without printing it.
 - **A test account only.** Run against a dedicated test account, never a primary personal profile.
   Its address stays out of tracked files, commit messages and these docs; `pnpm run privacy` refuses
   a non-synthetic address.
 
-## What the checks cannot cover
+## What the canaries cannot cover
 
-- **The app's own plumbing.** A check reads a feed and runs a parser. None of them exercises the
+- **The app's own plumbing.** A check reads a feed and runs a parser. It does not exercise the
   partition's session fetch, `observeSyncState` and `observeCalendarIds` in `calendar-sync-state.ts`
-  and `calendar-identity.ts`, which watch a partition's requests through `webRequest` to learn the
-  account and its sync state, or the Atom poller's `atom-state` file and scheduling. The running app
-  and the unit tests cover those.
+  and `calendar-identity.ts`, which watch a partition's requests to learn the account and its sync
+  state. The running app and the unit tests cover those.
 - **Sign-in.** No check authenticates. Each attaches to a page someone has already signed in and
   reports an expired session rather than signing in again.
-- **Hosted GitHub Actions runners.** Both feeds need an active signed-in browser session and cannot
-  be fetched from an unauthenticated cloud runner.
+- **Hosted GitHub Actions runners.** Both feeds need an active signed-in browser session, so they
+  cannot be fetched from an unauthenticated cloud runner.
