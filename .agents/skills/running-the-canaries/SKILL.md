@@ -19,8 +19,8 @@ pnpm exec vitest run tools/canary              # only the canary modules
 
 ## Build what the checks load
 
-Each check module loads its app's production parser from that app's build, so build the core and
-both apps first:
+Each check module loads its app's parser from that app's build, so build the core and both apps
+first:
 
 ```bash
 pnpm --filter @magic-apps/core run build
@@ -28,10 +28,14 @@ pnpm --filter magical run build
 pnpm --filter magimail run build
 ```
 
-## Drive a check against a signed-in page
+The tests that load the built decoder and poller run only when those builds are present, so building
+first is what makes them run.
 
-The check modules are libraries: a driver calls one with a page already open and signed in to
-Google. Nothing here starts a browser or signs in.
+## The check modules
+
+This branch ships the two check modules and their unit tests. Nothing here drives them against a
+browser, and no command runs a check end to end: a driver calls one module with a page already open
+and signed in to Google, and neither module starts a browser or signs in.
 
 - **Calendar sync.** `runWireCanary({ transport, decoder, rangeDays, log, logError })` in
   `tools/canary/checks/calendar-sync.mjs` returns `{ exitCode, checks, reason }`. `decoder` comes
@@ -45,7 +49,7 @@ Google. Nothing here starts a browser or signs in.
 
 Both modules print each row and the verdict to the `log` and `logError` they are handed, and return
 the exit code and reason for the driver to act on. A 401 or a sign-in page is reported as
-`auth-expired`; sign the test account in again in that browser and re-run.
+`auth-expired`.
 
 ## Read the result
 
