@@ -11,6 +11,7 @@ import {
   reportOutcome,
   runLiveChecks,
 } from './run.mjs';
+import { BROWSERLESS_TOKEN_ENV, createCloudConnector } from './browserless.mjs';
 
 /**
  * Magical's decoder and Magimail's Atom poller are what the checks run, and a test run has no
@@ -115,7 +116,7 @@ const mailTarget = {
  * Each `webSocketDebuggerUrl` reports `canary-chromium.invalid:9222`, a host that cannot resolve,
  * so a run succeeds only if the core opens its socket on the endpoint it listed from. With
  * `withSockets: false` the endpoint lists its targets and refuses the page sockets, which is how
- * a dead relay behind a live port answers.
+ * a browser that stopped answering behind a live port answers.
  */
 const openStubCdp = async ({
   targets = [calendarTarget, mailTarget],
@@ -169,20 +170,144 @@ const openStubCdp = async ({
   };
 };
 
+/**
+ * A Browserless-shaped browser: one socket provisions a browser, lists its targets and attaches a
+ * flattened session to each page.
+ *
+ * Nothing is served over HTTP, which is the difference that matters: the vendor exposes no
+ * `/json/list`, so a cloud run has to reach its pages through the browser socket. `token` and
+ * `profile` are recorded off the connection URL so a test can see what the driver sent, and
+ * `readyStates` answers the load wait in order, one per page the driver opens.
+ */
+const openStubCloud = async ({
+  pages = [calendarTarget, mailTarget],
+  readyStates = ['complete', 'complete'],
+  fetchAnswer = { ok: true, status: 200, text: wire(feedPayload([liveTuple()])) },
+  atomAnswer = { ok: true, status: 200, text: '<feed><fullcount>1</fullcount></feed>' },
+  refuse = false,
+} = {}) => {
+  const clouds = [];
+  const evaluations = [];
+
+  const server = createServer((req, res) => {
+    res.statusCode = 404;
+    res.end();
+  });
+
+  const sockets = new WebSocketServer({ server });
+  sockets.on('connection', (socket, req) => {
+    if (refuse) {
+      socket.close();
+      return;
+    }
+    const cloud = {
+      url: req.url,
+      created: [],
+      commands: [],
+      targets: pages.map((target, index) => ({
+        targetId: `target-${index + 1}`,
+        type: target.type,
+        title: target.title,
+        url: target.url,
+      })),
+      sessions: 0,
+    };
+    clouds.push(cloud);
+    const pendingReady = [...readyStates];
+
+    socket.on('message', (raw) => {
+      const { id, method, params = {}, sessionId } = JSON.parse(raw.toString());
+      cloud.commands.push(sessionId ? `${method}:${sessionId}` : method);
+      const reply = (result, session) => {
+        socket.send(JSON.stringify({ id, ...(session ? { sessionId: session } : {}), result }));
+      };
+
+      if (sessionId) {
+        if (method === 'Runtime.evaluate' && params.expression === 'document.readyState') {
+          const value =
+            pendingReady.length > 1 ? pendingReady.shift() : (pendingReady[0] ?? 'complete');
+          reply({ result: { value } }, sessionId);
+          return;
+        }
+        if (method === 'Runtime.evaluate') {
+          evaluations.push(params.expression);
+          let value = fetchAnswer;
+          if (params.expression === DISCOVERY_EXPRESSION) {
+            value = { calendarCount: 1, ids: ['primary'], accountIndex: '0' };
+          } else if (params.expression.includes('/mail/feed/atom')) {
+            value = atomAnswer;
+          }
+          reply({ result: { value } }, sessionId);
+          return;
+        }
+        reply({}, sessionId);
+        return;
+      }
+
+      switch (method) {
+        case 'Target.getTargets':
+          reply({ targetInfos: cloud.targets });
+          return;
+        case 'Target.attachToTarget': {
+          cloud.sessions += 1;
+          reply({ sessionId: `session-${cloud.sessions}` });
+          return;
+        }
+        case 'Target.createTarget': {
+          const targetId = `target-${cloud.targets.length + 1}`;
+          cloud.targets.push({ targetId, type: 'page', title: '', url: params.url });
+          cloud.created.push(params.url);
+          reply({ targetId });
+          return;
+        }
+        default:
+          // `Target.detachFromTarget` and `Browser.close` need no more than an answer.
+          reply({});
+      }
+    });
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+
+  return {
+    /** The URL a cloud run dials, with the credential the test gave it. */
+    url: (token = 'stub-token', profile = 'magic-apps') =>
+      `ws://127.0.0.1:${port}/chromium?token=${token}${profile ? `&profile=${profile}` : ''}`,
+    port,
+    clouds,
+    evaluations,
+    /** Ends the session the way the vendor does when the plan's session cap is reached. */
+    drop: () => {
+      for (const client of sockets.clients) client.terminate();
+    },
+    close: () =>
+      new Promise((resolve) => {
+        for (const client of sockets.clients) client.terminate();
+        sockets.close(() => server.close(resolve));
+      }),
+  };
+};
+
 let stub;
+let cloudStub;
 
 afterEach(async () => {
-  if (stub) {
-    await stub.close();
-    stub = undefined;
+  for (const open of [stub, cloudStub]) {
+    if (open) await open.close();
   }
+  stub = undefined;
+  cloudStub = undefined;
 });
 
 describe('the driver command line', () => {
-  it('defaults to the port the compose file publishes', () => {
+  it('defaults to a local Chromium on the usual debug port', () => {
     expect(parseArgs([])).toEqual({
       endpoint: DEFAULT_ENDPOINT,
       allowRemoteEndpoint: false,
+      cloud: false,
+      cloudProfile: '',
+      openPages: false,
       targetMatch: '',
       rangeDays: 14,
       help: false,
@@ -195,6 +320,9 @@ describe('the driver command line', () => {
     ).toEqual({
       endpoint: 'http://127.0.0.1:9322',
       allowRemoteEndpoint: false,
+      cloud: false,
+      cloudProfile: '',
+      openPages: false,
       targetMatch: 'canary',
       rangeDays: 7,
       help: false,
@@ -207,6 +335,9 @@ describe('the driver command line', () => {
     ).toEqual({
       endpoint: 'http://box.example.com:9222',
       allowRemoteEndpoint: true,
+      cloud: false,
+      cloudProfile: '',
+      openPages: false,
       targetMatch: '',
       rangeDays: 14,
       help: false,
@@ -222,8 +353,21 @@ describe('the driver command line', () => {
     [['--range', '0'], /positive whole number/],
     [['--range', '7days'], /positive whole number/],
     [['--target'], /needs a value/],
+    [['--cloud', '--endpoint', 'http://127.0.0.1:9222'], /--endpoint names a CDP endpoint/],
+    [['--cloud', '--allow-remote-endpoint'], /--allow-remote-endpoint is for a CDP endpoint/],
+    [['--cloud-profile', 'magic-apps'], /pass --cloud/],
+    [['--open-pages'], /pass --cloud/],
   ])('refuses what it would have to guess at: %j', (argv, message) => {
     expect(() => parseArgs(argv)).toThrow(message);
+  });
+
+  it('reads the cloud switches, leaving the endpoint out of a cloud run', () => {
+    expect(parseArgs(['--cloud', '--cloud-profile', 'magic-apps', '--open-pages'])).toMatchObject({
+      cloud: true,
+      cloudProfile: 'magic-apps',
+      openPages: true,
+      endpoint: DEFAULT_ENDPOINT,
+    });
   });
 
   it('takes an endpoint on this machine, by name or by address', () => {
@@ -231,6 +375,16 @@ describe('the driver command line', () => {
       'http://localhost:9222',
     );
     expect(parseArgs(['--endpoint', 'http://[::1]:9222']).endpoint).toBe('http://[::1]:9222');
+  });
+
+  it('refuses a cloud run with no token, naming the environment variable', async () => {
+    const output = collector();
+
+    const code = await main(['--cloud'], { log: output.log, logError: output.logError, env: {} });
+
+    expect(code).toBe(1);
+    expect(output.lines.join('\n')).toContain(BROWSERLESS_TOKEN_ENV);
+    expect(output.lines.join('\n')).toContain('Export the Browserless API token');
   });
 
   it('prints usage for --help without loading the apps', async () => {
@@ -333,11 +487,11 @@ describe('summarising an outcome', () => {
     );
 
     expect(passed.lines.join('\n')).toContain('Live wire checks passed');
-    expect(failed.lines.join('\n')).toContain('web VNC');
+    expect(failed.lines.join('\n')).toContain('Sign in again at https://calendar.google.com/');
     expect(failed.lines.join('\n')).not.toContain('(stdout)');
   });
 
-  it('names the container command when CDP is not answering', () => {
+  it('names the debug flag for a local Chromium when CDP is not answering', () => {
     const lines = outcomeSummary({
       exitCode: 2,
       results: [
@@ -346,13 +500,9 @@ describe('summarising an outcome', () => {
       ],
     }).lines;
 
-    expect(lines.join('\n')).toContain('docker compose -f tools/canary-box/compose.yaml up -d');
+    expect(lines.join('\n')).toContain('--remote-debugging-port=9222');
     // The shared next step is printed once, however many checks hit it.
-    expect(
-      lines.filter((line) =>
-        line.includes('docker compose -f tools/canary-box/compose.yaml up -d'),
-      ),
-    ).toHaveLength(1);
+    expect(lines.filter((line) => line.includes('--remote-debugging-port=9222'))).toHaveLength(1);
   });
 
   it('names the calendar page when no calendar target is open', () => {
@@ -430,14 +580,14 @@ describe('summarising an outcome', () => {
     expect(lines).toContain('gmail-atom did not run: the burner session is signed out');
   });
 
-  it('names the container when the page socket is the thing that failed', () => {
+  it('names the browser behind the endpoint when the page socket is the thing that failed', () => {
     const lines = outcomeSummary({
       exitCode: 2,
       results: [{ name: 'calendar-sync', exitCode: 2, reason: 'cdp-socket', checks: [] }],
     }).lines;
 
     expect(lines.join('\n')).toContain('never opened or stopped answering');
-    expect(lines.join('\n')).toContain('docker compose -f tools/canary-box/compose.yaml ps');
+    expect(lines.join('\n')).toContain('still answering CDP');
   });
 });
 
@@ -487,7 +637,7 @@ describe('running against a stub CDP endpoint', () => {
     expect(result.reason).toBe('auth-expired');
     expect(output.lines.join('\n')).toContain('[AUTH EXPIRED]');
     expect(output.lines.join('\n')).toContain('calendar-sync did not run');
-    expect(output.lines.join('\n')).toContain("container's web VNC");
+    expect(output.lines.join('\n')).toContain('Sign in again at https://calendar.google.com/');
   });
 
   it('reports a 401 from the mail page as an expired session naming the mail page', async () => {
@@ -608,5 +758,184 @@ describe('running against a stub CDP endpoint', () => {
     expect(result.reason).toBe('cdp-socket');
     expect(output.lines.join('\n')).toContain('never opened or stopped answering');
     expect(output.lines.join('\n')).not.toContain('CANARY FAILED');
+  });
+});
+
+describe('running against a Browserless cloud browser', () => {
+  /** A connector pointed at the stub cloud browser, with the profile it should restore. */
+  const connectorFor = (cloud, options = {}) =>
+    createCloudConnector({ url: cloud.url('stub-token', 'magic-apps'), ...options });
+
+  it('opens the calendar and mail pages, then passes both checks through one connection', async () => {
+    cloudStub = await openStubCloud({ pages: [] });
+    const output = collector();
+    const cloud = connectorFor(cloudStub, { log: output.log, logError: output.logError });
+
+    const opened = await cloud.openPages({ log: output.log, logError: output.logError });
+    const result = await runLiveChecks({
+      connector: cloud.connectToPage,
+      cloud: true,
+      profile: 'magic-apps',
+      decoder,
+      poller,
+      log: output.log,
+      logError: output.logError,
+    });
+    await cloud.close();
+
+    expect(opened.map((entry) => entry.pageHost)).toEqual([
+      'calendar.google.com',
+      'mail.google.com',
+    ]);
+    expect(opened.every((entry) => entry.created && entry.loaded)).toBe(true);
+    // A fresh session has no tabs, so both pages were opened in it, and nothing else.
+    expect(cloudStub.clouds[0].created).toEqual([
+      'https://calendar.google.com/',
+      'https://mail.google.com/',
+    ]);
+    expect(result.exitCode).toBe(0);
+    expect(result.reason).toBe('passed');
+    expect(result.results.map((check) => check.name)).toEqual(['calendar-sync', 'gmail-atom']);
+    // One session for the whole run: a second connection would be a second browser.
+    expect(cloudStub.clouds).toHaveLength(1);
+    const printed = output.lines.join('\n');
+    expect(printed).toContain('Live wire checks passed');
+    expect(printed).not.toContain('stub-token');
+    expect(printed).not.toContain('Secret Title');
+    expect(printed).not.toContain('Secret Subject');
+    expect(printed).not.toContain('burner@example.com');
+  });
+
+  it('names the Browserless profile refresh when the cloud session is signed out', async () => {
+    cloudStub = await openStubCloud({ fetchAnswer: { ok: false, status: 401, text: '' } });
+    const output = collector();
+    const cloud = connectorFor(cloudStub, { log: output.log, logError: output.logError });
+
+    const result = await runLiveChecks({
+      connector: cloud.connectToPage,
+      cloud: true,
+      profile: 'magic-apps',
+      decoder,
+      poller,
+      log: output.log,
+      logError: output.logError,
+    });
+    await cloud.close();
+
+    expect(result.exitCode).toBe(2);
+    expect(result.reason).toBe('auth-expired');
+    const printed = output.lines.join('\n');
+    expect(printed).toContain('the burner session in the Browserless profile is signed out');
+    expect(printed).toContain('browserless profile refresh --name magic-apps');
+    // A local Chromium's own procedure is not the one to take, so it is not offered.
+    expect(printed).not.toContain('in that browser');
+  });
+
+  it('reports a socket that never opened as not judged, naming the token and the units', async () => {
+    // A port nothing listens on, which is how a refused browser socket answers.
+    const closed = await openStubCloud();
+    const { port } = closed;
+    await closed.close();
+    const output = collector();
+    const cloud = createCloudConnector({
+      url: `ws://127.0.0.1:${port}/chromium?token=stub-token&profile=magic-apps`,
+      log: output.log,
+      logError: output.logError,
+    });
+
+    const result = await runLiveChecks({
+      connector: cloud.connectToPage,
+      cloud: true,
+      profile: 'magic-apps',
+      decoder,
+      poller,
+      log: output.log,
+      logError: output.logError,
+    });
+
+    expect(result.exitCode).toBe(2);
+    expect(result.reason).toBe('cdp-unreachable');
+    const printed = output.lines.join('\n');
+    expect(printed).toContain('the Browserless browser did not answer');
+    expect(printed).toContain('BROWSERLESS_TOKEN');
+    expect(printed).not.toContain('stub-token');
+    expect(printed).not.toContain('--remote-debugging-port');
+  });
+
+  it('reports a session the vendor ended as its own reason, naming the two-minute cap', async () => {
+    cloudStub = await openStubCloud();
+    const output = collector();
+    const cloud = connectorFor(cloudStub, { log: output.log, logError: output.logError });
+
+    // One attach first, since a session that never opened is a different reason; then the vendor
+    // ends the session, as it does when a free-plan cap is reached.
+    const attached = await cloud.connectToPage({
+      pageHost: 'calendar.google.com',
+      noTargetReason: 'no-calendar-target',
+    });
+    attached.ws.close();
+    cloudStub.drop();
+    const result = await runLiveChecks({
+      connector: cloud.connectToPage,
+      sessionEnded: cloud.sessionEnded,
+      cloud: true,
+      profile: 'magic-apps',
+      decoder,
+      poller,
+      log: output.log,
+      logError: output.logError,
+    });
+
+    expect(result.exitCode).toBe(2);
+    expect(result.reason).toBe('cloud-session-closed');
+    const printed = output.lines.join('\n');
+    expect(printed).toContain('the Browserless session ended before the check finished');
+    expect(printed).toContain('capped at 2 minutes');
+    expect(printed).toContain('browserless profile refresh --name magic-apps');
+  });
+
+  it('sends the token and profile to the vendor and never prints either', async () => {
+    cloudStub = await openStubCloud();
+    const output = collector();
+    const cloud = createCloudConnector({
+      url: cloudStub.url('s3cret-token', 'magic-apps'),
+      log: output.log,
+      logError: output.logError,
+    });
+
+    const page = await cloud.connectToPage({
+      pageHost: 'calendar.google.com',
+      noTargetReason: 'no-calendar-target',
+      log: output.log,
+      logError: output.logError,
+    });
+    page.ws.close();
+    await cloud.close();
+
+    expect(cloudStub.clouds[0].url).toBe('/chromium?token=s3cret-token&profile=magic-apps');
+    expect(output.lines.join('\n')).not.toContain('s3cret-token');
+    expect(output.lines.join('\n')).toContain(
+      'Connecting to the Browserless browser on 127.0.0.1:',
+    );
+  });
+
+  it('reports a cloud browser with no calendar page as not judged, and says to open the pages', async () => {
+    cloudStub = await openStubCloud({ pages: [] });
+    const output = collector();
+    const cloud = connectorFor(cloudStub, { log: output.log, logError: output.logError });
+
+    const result = await runLiveChecks({
+      connector: cloud.connectToPage,
+      cloud: true,
+      decoder,
+      poller,
+      log: output.log,
+      logError: output.logError,
+    });
+    await cloud.close();
+
+    expect(result.exitCode).toBe(2);
+    expect(result.reason).toBe('no-calendar-target');
+    expect(output.lines.join('\n')).toContain('--open-pages');
   });
 });
