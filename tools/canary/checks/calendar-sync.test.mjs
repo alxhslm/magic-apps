@@ -302,10 +302,10 @@ describe('a CDP transport', () => {
 
     await createCdpTransport({
       port: '9333',
-      unreachableHelp: ['  Start the canary container:'],
+      unreachableHelp: ['  Start the canary browser:'],
     })({ ...output });
 
-    expect(output.lines).toContain('  Start the canary container:');
+    expect(output.lines).toContain('  Start the canary browser:');
     expect(output.lines.join('\n')).not.toContain('Magical');
   });
 
@@ -500,11 +500,11 @@ describe('evaluating an answer', () => {
   it('prints the sign-in help its driver supplied under an expired session', async () => {
     const result = await runOn(
       { ok: false, status: 401, text: '' },
-      { authHelp: { signedOut: '  Sign in again over the container web VNC first.' } },
+      { authHelp: { signedOut: '  Sign in again as the burner in that browser first.' } },
     );
 
     expect(result.reason).toBe('auth-expired');
-    expect(result.output).toContain('Sign in again over the container web VNC first.');
+    expect(result.output).toContain('Sign in again as the burner in that browser first.');
   });
 
   it('prints the other help line under the unauthenticated error envelope', async () => {
