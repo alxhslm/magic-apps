@@ -5,67 +5,9 @@ description: Check that Google's live responses still pass each app's parsing lo
 
 # Running the canaries
 
-Two canaries hand Google's live responses to the parsers the apps ship: the calendar sync check in
-`tools/canary/calendar-sync.mjs` reads the calendar sync feed against
-[`calendar-decoder.ts`](../../../apps/magical/src/calendar-decoder.ts), and the Gmail Atom check in
-`tools/canary/gmail-atom.mjs` reads `/mail/feed/atom` against
-[`atom-poller.ts`](../../../apps/magimail/src/atom-poller.ts).
-
-Both modules run in plain Node. Each loads its app's production parser from the app's build with
-Electron stubbed and takes a transport that fetches the feed from a signed-in page, so a driver can
-run the same checks with the app not running. Static unit test fixtures verify decoder
-logic against saved snapshots, but only a live run against current feeds confirms the apps' parsers
-remain up to date.
-
-## What each check verifies
-
-### Magical: calendar sync
-
-The check asks a signed-in `calendar.google.com` page for the sync feed (`sync.prefetcheventrange`)
-and reads the answer with Magical's production decoder, loaded from
-`apps/magical/dist/calendar-decoder.js`. It checks the envelope, the anti-XSSI guard, the sync
-token, the calendar blocks, the pinned indices (ID, status, timestamps, summary, recurrence, event
-type) and the decoder's own parse, and it prints a `Coverage:` row for each feed feature the polled
-window exercised.
-
-Magical's app driver is `tools/wire-canary.mjs`; the Magical section below covers its setup, seeding
-and output.
-
-### Magimail: Gmail Atom
-
-The check asks a signed-in `mail.google.com` page for `/mail/feed/atom` and reads the answer
-through Magimail's production poller, loaded from `apps/magimail/dist/atom-poller.js`, so build
-Magimail first with `pnpm --filter magimail run build`. The feed has to be asked from a mail page:
-Google answers it same-origin only, and a request from the calendar page fails on CORS.
-
-It checks that the feed carries a readable `fullcount`, that the feed root's `<modified>` reads as a
-timestamp, that every entry resolves a message id, that each entry's `threadId` is
-`toGmailUrlId(id)` and agrees with the message id the entry's own link names, and that the fields
-the app reads have the types it reads: `from`, `subject` and `snippet` as strings, a link on
-`https://mail.google.com/`, and an arrival time from `messageArrivedAt`.
-
-The check drives those pure exports rather than an `AtomFeedPoller` instance, so it writes no
-`atom-state` file and tracks no seen ids. A 401, a `ServiceLogin` page or an HTML answer with no
-feed in it is `auth-expired`, which matches the poller's `auth_required`; a non-HTML body with no
-`<fullcount>` is a failed check, so a changed feed reads as drift rather than as a signed-out
-session.
-
-A driver supplies a page already open on `mail.google.com`: `createAtomTransport` reaches the feed
-over CDP from that page, and `runAtomCanary` returns `{ exitCode, checks, reason }` for the driver to
-report.
-
-## Privacy
-
-Both checks evaluate feed data **strictly in memory**:
-
-- **Zero disk writes and no caching.** No feed answer or parsed record is saved to disk or to a
-  fixture, and the payload is discarded once it has been read.
-- **No content in the output.** Nothing prints an event title, summary, description, attendee
-  address or meeting link, nor a message subject, sender, snippet or address. Only counts, array
-  lengths, index positions, data types and field names are printed.
-- **No page titles either.** Google puts the signed-in account's address in a page target's title,
-  so a run names a page by its URL host, and `--target` matches a title without printing it.
-- **A test account only.** Run against a dedicated test account, never a primary personal profile.
+[`docs/developer-guidelines/canaries.md`](../../../docs/developer-guidelines/canaries.md) is the
+reference: it says what each check verifies, what a failed or skipped row means, the privacy
+properties that hold for every run, and what the checks cannot cover. This skill is the procedure.
 
 ## Unit tests
 
@@ -75,6 +17,20 @@ pnpm exec vitest run tools/canary/gmail-atom.test.mjs
 ```
 
 `pnpm run test` runs both with the rest of the suite.
+
+## Magimail: the Gmail Atom check
+
+The check reads the feed through Magimail's production poller, loaded from
+`apps/magimail/dist/atom-poller.js`, so build the app first:
+
+```bash
+pnpm --filter magimail run build
+```
+
+It has no app driver here. It takes a page already open on `mail.google.com`: a driver calls
+`createAtomTransport` from `tools/canary/gmail-atom.mjs` to reach the feed over CDP from that page
+and hands it to `runAtomCanary`, which returns `{ exitCode, checks, reason }` for the driver to
+report.
 
 ## Magical: run the calendar check against a running Magical
 
@@ -99,7 +55,7 @@ Everything in this section is needed for the app driver:
 
 - **A signed-in test account.** If the window shows Google's login screen rather than a calendar
   grid, sign into your dedicated test account once. The canary uses the existing session cookies
-  held in Chromium's cookie jar.
+  held in Chromium's cookie jar. A run that reports `[AUTH EXPIRED]` needs the same sign-in.
 
 ### Seed the coverage scenarios
 
@@ -235,21 +191,14 @@ title is matched and never printed.
 
 ### Read the result
 
-- **pass** — Envelope, anti-XSSI guard, sync token, calendar blocks, pinned indices (ID, status, timestamps, summary, recurrence, event type), and the production decoder all succeed.
-- **Coverage: [Feature]** — Shows which feed capabilities were observed in the polled window:
-  - `Coverage: Recur (COUNT)` — Series with occurrence count limits
-  - `Coverage: Recur (UNTIL)` — Series with explicit end dates
-  - `Coverage: Recur Instances` — Materialized and exception occurrences folded
-  - `Coverage: EXDATE Rules` — Recurrence exclusions and moved occurrences
-  - `Coverage: Tombstones` — Cancelled occurrences decoded with `isCancelled: true`
-  - `Coverage: Video Conf` — Google Meet conference links
-  - `Coverage: Attendees` — Multi-attendee guest lists and RSVP statuses
-  - `Coverage: All-Day` — UTC midnight date bounds
-  - `Coverage: Special Kinds` — Non-default event types (Focus Time, Out of Office, Working Location)
-  - `Coverage: Reminders` — Custom notification lead time overrides
-- **fail** — An expected index moved, a timestamp format changed, or the decoder threw `CalendarDecodeError`.
-  Compare the reported index error with the live payload structure and update `IDX` in `apps/magical/src/calendar-decoder.ts`.
-- **[AUTH EXPIRED]** — HTTP 401 or sign-in page returned. Sign into the test account in the demo window and re-run.
+- **pass** — every row reported `pass`. [`canaries.md`](../../../docs/developer-guidelines/canaries.md)
+  § What each check verifies lists the rows and what each one pins.
+- **Coverage: …** — the feed feature was present in the polled window. A `skip` says the window held
+  none of it; the scenarios above turn those rows into passes.
+- **fail** — an expected index moved, a timestamp format changed, or the decoder threw
+  `CalendarDecodeError`. Compare the reported row with the live payload and update the app's parser.
+- **\[AUTH EXPIRED\]** — HTTP 401 or a sign-in page returned. Sign into the test account in the demo
+  window and re-run.
 
 The driver exits 0 on a pass, 1 on a failed check and 2 when the run never reached a signed-in page.
 
@@ -260,17 +209,3 @@ After verifying the canary, clean up all seeded test events using the Google Wor
 1. Call `list_events` with `q: "[Magical Canary]"`.
 2. Call `delete_event` for each matching `eventId`.
 3. Confirm no `[Magical Canary]` entries remain on the test calendar.
-
-## What the checks cannot do
-
-- **They cannot test the app's own plumbing.** Both checks read a feed and run a parser. They do not
-  exercise the partition's session fetch, `observeSyncState` and `observeCalendarIds` in
-  `calendar-sync-state.ts` and `calendar-identity.ts`, which watch a partition's requests through
-  `webRequest` to learn the account and its sync state, or the Atom poller's `atom-state` file and
-  scheduling. The running app and the unit tests cover those.
-- **Neither check signs in.** Both attach to a page a person has already signed in, and report an
-  expired session rather than authenticating.
-- **They cannot run on hosted GitHub Actions runners.** Both feeds need an active signed-in browser
-  session and cannot be fetched from an unauthenticated cloud runner.
-- **They are not PR merge gates.** Google can change a feed independently of any commit, so run them
-  when verifying sync health, after changing a parser, or on a schedule.
