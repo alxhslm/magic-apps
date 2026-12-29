@@ -218,6 +218,13 @@ func allDayCalendarDay(_ instant: Date, isAllDay: Bool) -> Date {
     return Calendar.current.date(from: parts) ?? Calendar.current.startOfDay(for: instant)
 }
 
+/// The account-scoped identity shared by `TrayEvent.id` and `CachedEvent.id`.
+///
+/// It lives here because the widget extension compiles this file and not `TrayModel.swift`.
+func eventRowIdentity(accountId: String, eventId: String) -> String {
+    "\(accountId)\u{1F}\(eventId)"
+}
+
 // One event.
 //
 // Every field beyond the identity and the times is optional, because a
@@ -225,7 +232,10 @@ func allDayCalendarDay(_ instant: Date, isAllDay: Bool) -> Date {
 // write, and a widget that fails to decode shows nothing at all.
 
 public struct CachedEvent: Codable, Identifiable {
-    public var id: String
+    /// Google's id for the event, written as `id` in the widget snapshot. It is shared by every
+    /// account holding the same meeting, so it is not the row identity; `id` joins it to the
+    /// account.
+    public var eventId: String
     /// Which account holds it, since a calendar id alone does not name a calendar.
     public var accountId: String
     /// Every calendar of that account's holding it, canonicalised as the popover has them.
@@ -238,6 +248,8 @@ public struct CachedEvent: Codable, Identifiable {
     /// What kind of entry this is; mirrors `EVENT_TYPE` in `calendar-decoder.ts`.
     public var eventType: Int?
     public var isCompleted: Bool?
+    /// `0` needs action, `1` declined, `2` tentative, `3` accepted; nil on older caches.
+    public var myResponseStatus: Int?
     public var colorHex: String?
     /// Present when the event has a call; the Join button opens `magical://join` for it.
     public var joinUrl: String?
@@ -245,8 +257,25 @@ public struct CachedEvent: Codable, Identifiable {
     /// Opens Magical on the event's day.
     public var openUrl: String?
 
+    enum CodingKeys: String, CodingKey {
+        case eventId = "id"
+        case accountId
+        case calendarIds
+        case title
+        case start
+        case end
+        case isAllDay
+        case eventType
+        case isCompleted
+        case myResponseStatus
+        case colorHex
+        case joinUrl
+        case conferenceService
+        case openUrl
+    }
+
     public init(
-        id: String,
+        eventId: String,
         accountId: String,
         calendarIds: [String],
         title: String,
@@ -255,12 +284,13 @@ public struct CachedEvent: Codable, Identifiable {
         isAllDay: Bool? = nil,
         eventType: Int? = nil,
         isCompleted: Bool? = nil,
+        myResponseStatus: Int? = nil,
         colorHex: String? = nil,
         joinUrl: String? = nil,
         conferenceService: String? = nil,
         openUrl: String? = nil
     ) {
-        self.id = id
+        self.eventId = eventId
         self.accountId = accountId
         self.calendarIds = calendarIds
         self.title = title
@@ -269,10 +299,20 @@ public struct CachedEvent: Codable, Identifiable {
         self.isAllDay = isAllDay
         self.eventType = eventType
         self.isCompleted = isCompleted
+        self.myResponseStatus = myResponseStatus
         self.colorHex = colorHex
         self.joinUrl = joinUrl
         self.conferenceService = conferenceService
         self.openUrl = openUrl
+    }
+
+    /// Identifies the row across every account.
+    ///
+    /// The raw `eventId` is not unique across accounts: the same meeting can sit on two
+    /// accounts' calendars at once. The join link sends `eventId`, so a card still names the
+    /// copy it drew; `id` keeps one account's copy from taking the other's row in a `ForEach`.
+    public var id: String {
+        eventRowIdentity(accountId: accountId, eventId: eventId)
     }
 
     var startDate: Date {
@@ -333,6 +373,15 @@ public struct CachedEvent: Codable, Identifiable {
 
     var colour: Color {
         Color(hexString: colorHex ?? "#3f51b5")
+    }
+
+    /// The RSVP state the card draws, with an old cache and an owned event both accepted.
+    var responseState: EventResponseState {
+        EventResponseState(myResponseStatus: myResponseStatus ?? -1)
+    }
+
+    var isDeclined: Bool {
+        responseState == .declined
     }
 
     func isRunning(at now: Date) -> Bool {
@@ -428,6 +477,78 @@ enum WidgetFormat {
     }
 }
 
+// MARK: - Concurrent events
+
+/// Groups timed events into clusters of overlapping meetings.
+///
+/// Any timed event starting before the running cluster's maximum end time joins the
+/// cluster. The popover's `TimedEventCluster` and the widget agenda both use this, so
+/// the same pair of meetings is concurrent on every surface.
+func clusterTimedEvents<T>(
+    _ events: [T],
+    start: (T) -> Date,
+    end: (T) -> Date
+) -> [[T]] {
+    guard !events.isEmpty else { return [] }
+    let sorted = events.sorted {
+        let start0 = start($0)
+        let start1 = start($1)
+        if start0 == start1 {
+            return end($0) > end($1)
+        }
+        return start0 < start1
+    }
+
+    var result: [[T]] = []
+    var i = 0
+    while i < sorted.count {
+        var current = [sorted[i]]
+        var j = i + 1
+        var maxEnd = end(sorted[i])
+        while j < sorted.count, start(sorted[j]) < maxEnd {
+            current.append(sorted[j])
+            maxEnd = max(maxEnd, end(sorted[j]))
+            j += 1
+        }
+        result.append(current)
+        i = j
+    }
+    return result
+}
+
+/// Vertical top offset in points for a later event in a concurrent cluster.
+///
+/// Proportional to the start-time difference from the cluster's first event at
+/// 0.75pt per minute, capped at 36pt so the tile stays inside its group.
+func concurrentEventTopOffset(start: Date, clusterStart: Date) -> CGFloat {
+    let deltaMinutes = max(0, start.timeIntervalSince(clusterStart) / 60.0)
+    return min(36.0, max(0.0, CGFloat(deltaMinutes) * 0.75))
+}
+
+/// One day's events as the rows a widget draws: each all-day entry full width,
+/// then timed entries clustered so overlapping meetings share a row.
+///
+/// At most `limit` events are kept; a cluster crossing the limit is cut to the
+/// events that fit, so the widget never draws past its height budget.
+func widgetEventRows(for events: [CachedEvent], limit: Int? = nil) -> [[CachedEvent]] {
+    let allDay = events.filter(\.allDay)
+    let timed = events.filter { !$0.allDay }
+    let rows = allDay.map { [$0] }
+        + clusterTimedEvents(timed, start: { $0.startDate }, end: { $0.endDate })
+
+    guard let limit else { return rows }
+
+    var result: [[CachedEvent]] = []
+    var remaining = limit
+    for row in rows where remaining > 0 {
+        let kept = Array(row.prefix(remaining))
+        guard !kept.isEmpty else { continue }
+        result.append(kept)
+        remaining -= kept.count
+    }
+    return result
+}
+
 // MARK: - Grouping
 
 extension WidgetCache {
@@ -449,6 +570,14 @@ extension WidgetCache {
     /// whole day says nothing about when to stop what you are doing.
     func nextEvent(from now: Date) -> CachedEvent? {
         upcoming(from: now).first { !$0.allDay && $0.isCompleted != true }
+    }
+
+    /// Events still worth showing once the hero is accounted for.
+    ///
+    /// The hero is excluded by row identity rather than Google's id, so the other account's
+    /// copy of the same event stays in the list beside it.
+    func upcoming(from now: Date, excluding event: CachedEvent) -> [CachedEvent] {
+        upcoming(from: now).filter { $0.id != event.id }
     }
 
     /// Today's all-day entries.

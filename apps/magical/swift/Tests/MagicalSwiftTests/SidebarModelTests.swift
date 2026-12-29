@@ -103,18 +103,22 @@ struct SidebarModelReturnToRangeTests {
         #expect(model(timeframe: "day", anchor: Date(), viewMode: .day).todayInStrip == nil)
     }
 
-    @Test func theTitleIsALabelWhenItWouldMoveWithinTheSameMonth() {
+    @Test func theTitleIsALabelWhenItWouldMoveWithinTheSameMonth() throws {
         // The range does not include today, so the title targets the earliest loaded day. When
         // the feed is already in that month there is nowhere to go, and a button that moves the
         // view a few days reads as broken.
-        let model = model(timeframe: "schedule", anchor: day(120))
-        model.setLoadedRange(start: day(120), end: day(300))
-        model.displayedMonthDate = day(128)
+        let anchor = day(120)
+        let monthStart = try #require(Calendar.current.date(
+            from: Calendar.current.dateComponents([.year, .month], from: anchor)
+        ))
+        let model = model(timeframe: "schedule", anchor: anchor)
+        model.setLoadedRange(start: anchor, end: day(300))
+        model.displayedMonthDate = try #require(Calendar.current.date(byAdding: .day, value: 1, to: monthStart))
 
         #expect(!model.canReturnToAnchor)
 
         // A month further on does have somewhere to go.
-        model.displayedMonthDate = day(200)
+        model.displayedMonthDate = try #require(Calendar.current.date(byAdding: .month, value: 1, to: monthStart))
         #expect(model.canReturnToAnchor)
     }
 

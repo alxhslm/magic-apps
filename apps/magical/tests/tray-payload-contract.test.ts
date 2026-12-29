@@ -58,6 +58,7 @@ describe('Magical Tray Payload Contracts', () => {
     expect(Array.isArray(fixture.hiddenCalendars)).toBe(true);
     expect(typeof fixture.hiddenCalendarsRevision).toBe('number');
     expect(typeof fixture.showCompletedTasks).toBe('boolean');
+    expect(typeof fixture.showDeclinedEvents).toBe('boolean');
   });
 
   it('builds tray.update matching wire schema and includes lastSyncedAt for stalled accounts', () => {
@@ -113,6 +114,7 @@ describe('Magical Tray Payload Contracts', () => {
         hiddenCalendars: [],
         hiddenCalendarsRevision: 0,
         showCompletedTasks: true,
+        showDeclinedEvents: true,
       },
     });
 
@@ -151,6 +153,7 @@ describe('Magical Tray Payload Contracts', () => {
         menuBarDisplayMode: 'iconOnly',
         showMenuBarAccountColor: true,
         showCompletedTasks: true,
+        showDeclinedEvents: true,
       }),
     );
   });

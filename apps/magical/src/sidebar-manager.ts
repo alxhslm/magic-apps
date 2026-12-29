@@ -394,37 +394,37 @@ export class SidebarManager {
       }
 
       case 'sidebarOpenEvent': {
-        const eventId = value;
+        const { accountId, eventId } = splitAccountEventValue(value);
+        if (!accountId) {
+          log.warn('Dropping sidebarOpenEvent: no valid account id');
+          break;
+        }
         const manager = this.getAccountsManager();
         const service = this.getCalendarService?.();
         if (!manager) return;
-        for (const [accountId, events] of this.cachedEvents.entries()) {
-          const evt = events.find((e) => e.id === eventId);
-          if (evt) {
-            manager.switchAccount(accountId, evt.startTime);
-            if (service) {
-              service.openDeepLink(buildEventLink(evt, accountId));
-            } else {
-              const eid = extractEid(evt) ?? evt.chipEid ?? evt.id;
-              void manager.revealEvent(accountId, eid, evt.startTime);
-            }
-            break;
-          }
+        const evt = this.cachedEvents.get(accountId)?.find((e) => e.id === eventId);
+        if (!evt) break;
+        manager.switchAccount(accountId, evt.startTime);
+        if (service) {
+          service.openDeepLink(buildEventLink(evt, accountId));
+        } else {
+          const eid = extractEid(evt) ?? evt.chipEid ?? evt.id;
+          void manager.revealEvent(accountId, eid, evt.startTime);
         }
         break;
       }
 
       case 'sidebarPopOutEvent': {
-        const eventId = value;
+        const { accountId, eventId } = splitAccountEventValue(value);
+        if (!accountId) {
+          log.warn('Dropping sidebarPopOutEvent: no valid account id');
+          break;
+        }
         const manager = this.getAccountsManager();
         if (!manager) return;
-        for (const [accountId, events] of this.cachedEvents.entries()) {
-          const evt = events.find((e) => e.id === eventId);
-          if (evt) {
-            manager.editEventInWindow(accountId, extractEid(evt) ?? evt.chipEid ?? evt.id);
-            break;
-          }
-        }
+        const evt = this.cachedEvents.get(accountId)?.find((e) => e.id === eventId);
+        if (!evt) break;
+        manager.editEventInWindow(accountId, extractEid(evt) ?? evt.chipEid ?? evt.id);
         break;
       }
 
@@ -566,6 +566,14 @@ export class SidebarManager {
         break;
       }
 
+      case 'sidebarSetShowDeclinedEvents': {
+        const show = value === 'true';
+        log.info(`Show declined events changed via sidebar: ${show}`);
+        this.settingsStore.saveSetting('showDeclinedEvents', show);
+        this.onFilterChanged?.();
+        break;
+      }
+
       case 'sidebarEnsureRange': {
         const targetMs = Number(value);
         if (!Number.isFinite(targetMs)) break;
@@ -633,6 +641,7 @@ export class SidebarManager {
           })),
           hiddenCalendarsRevision: settings.hiddenCalendarsRevision ?? 0,
           showCompletedTasks: Boolean(settings.showCompletedTasks),
+          showDeclinedEvents: Boolean(settings.showDeclinedEvents),
         }),
       );
     } catch (err) {
@@ -758,6 +767,7 @@ export class SidebarManager {
         })),
         hiddenCalendarsRevision: settings.hiddenCalendarsRevision ?? 0,
         showCompletedTasks: Boolean(settings.showCompletedTasks),
+        showDeclinedEvents: Boolean(settings.showDeclinedEvents),
         events: serializedEvents,
         activeAccountId: this.getAccountsManager()?.getActiveAccountId?.(),
         // The days this payload covers, so the month title knows whether today is among them.
@@ -771,6 +781,18 @@ export class SidebarManager {
       log.warn('Could not update sidebar data:', err);
     }
   }
+}
+
+/** `accountId:eventId`, as the sidebar sends event actions. */
+function splitAccountEventValue(value: string): {
+  accountId: AccountId | undefined;
+  eventId: string;
+} {
+  const colonIdx = value.indexOf(':');
+  if (colonIdx <= 0) return { accountId: undefined, eventId: '' };
+  const accountId = parseAccountId(value.slice(0, colonIdx));
+  if (!accountId) return { accountId: undefined, eventId: '' };
+  return { accountId, eventId: value.slice(colonIdx + 1) };
 }
 
 /** `accountId|url`, as the sidebar sends it. */

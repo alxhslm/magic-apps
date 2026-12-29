@@ -38,6 +38,7 @@ export type ToolbarLabels = Record<string, string>;
 export const SHARED_TOOLBAR_LABEL_KEYS = [
   'toolbar.search',
   'toolbar.signInRequired',
+  'toolbar.addAccount',
   'toolbar.account.unknown',
 ] as const;
 

@@ -95,6 +95,10 @@ public final class SettingsModel: ObservableObject {
         didSet { emit("showCompletedTasks", showCompletedTasks) }
     }
 
+    @Published public var showDeclinedEvents: Bool = true {
+        didSet { emit("showDeclinedEvents", showDeclinedEvents) }
+    }
+
     // MARK: - Focus Filter
 
     /// Read aloud in Settings → Notifications, from the counts the app pushed.
@@ -333,6 +337,9 @@ public final class SettingsModel: ObservableObject {
         }
         if let v = dict["showCompletedTasks"] as? Bool {
             showCompletedTasks = v
+        }
+        if let v = dict["showDeclinedEvents"] as? Bool {
+            showDeclinedEvents = v
         }
     }
 

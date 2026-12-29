@@ -102,6 +102,12 @@ describe('buildWidgetCache', () => {
     expect(snapshot.events.map((e) => e.id)).toEqual(['sooner', 'later']);
   });
 
+  it('carries the RSVP response status so the widget card can draw the state', () => {
+    const snapshot = cache([event({ myResponseStatus: 2 })]);
+
+    expect(snapshot.events[0].myResponseStatus).toBe(2);
+  });
+
   it('resolves a Zoom link to the desktop client, because the intent cannot', () => {
     const snapshot = cache([event({ conferenceUrl: 'https://zoom.us/j/9876543210?pwd=abc' })]);
 

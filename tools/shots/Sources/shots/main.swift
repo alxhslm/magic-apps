@@ -6,11 +6,10 @@ import SwiftUI
 // Renders the website's native screenshots from the real views.
 // See .agents/skills/rendering-website-shots/SKILL.md.
 //
-// Usage: swift run shots <output-directory>
+// Usage: swift run shots [--states] <output-directory>
 
-let outputDirectory = CommandLine.arguments.count > 1
-    ? CommandLine.arguments[1]
-    : FileManager.default.currentDirectoryPath
+let outputDirectory = CommandLine.arguments.dropFirst().first(where: { !$0.hasPrefix("--") })
+    ?? FileManager.default.currentDirectoryPath
 
 let now = Date()
 let fixtures = Fixtures.day(now: now)
@@ -299,13 +298,14 @@ let magicalWidgetCache = MagicalSwift.WidgetCache(
     updatedAt: now.timeIntervalSince1970 * 1000,
     events: fixtures.map { event in
         MagicalSwift.CachedEvent(
-            id: event.id,
+            eventId: event.id,
             accountId: "personal",
             calendarIds: [event.calendar],
             title: event.title,
             start: event.start.timeIntervalSince1970 * 1000,
             end: event.end.timeIntervalSince1970 * 1000,
             isAllDay: event.allDay,
+            myResponseStatus: event.responseStatus,
             colorHex: event.colour,
             joinUrl: event.conference,
             conferenceService: event.conference == nil ? nil : "Google Meet",
@@ -357,7 +357,7 @@ let magicalTrayPayload: [String: Any] = [
             "endTime": event.end.timeIntervalSince1970 * 1000,
             "isAllDay": event.allDay,
             "colorHex": event.colour,
-            "myResponseStatus": 1,
+            "myResponseStatus": event.responseStatus,
         ]
         if let conference = event.conference {
             raw["conferenceUrl"] = conference
@@ -392,7 +392,7 @@ let magicalTasksPayload: [String: Any] = [
             "startTime": Date().timeIntervalSince1970 * 1000,
             "endTime": Date().addingTimeInterval(1800).timeIntervalSince1970 * 1000,
             "isAllDay": true, "colorHex": Fixtures.calendarTeam,
-            "myResponseStatus": 1, "eventType": 9, "isCompleted": false,
+            "myResponseStatus": -1, "eventType": 9, "isCompleted": false,
         ],
         [
             "id": "t2", "accountId": "personal", "calendarIds": ["tasks"],
@@ -400,7 +400,7 @@ let magicalTasksPayload: [String: Any] = [
             "startTime": Date().timeIntervalSince1970 * 1000,
             "endTime": Date().addingTimeInterval(1800).timeIntervalSince1970 * 1000,
             "isAllDay": true, "colorHex": Fixtures.calendarTeam,
-            "myResponseStatus": 1, "eventType": 9, "isCompleted": false,
+            "myResponseStatus": -1, "eventType": 9, "isCompleted": false,
         ],
         [
             "id": "t3", "accountId": "personal", "calendarIds": ["tasks"],
@@ -408,7 +408,7 @@ let magicalTasksPayload: [String: Any] = [
             "startTime": Date().timeIntervalSince1970 * 1000,
             "endTime": Date().addingTimeInterval(1800).timeIntervalSince1970 * 1000,
             "isAllDay": true, "colorHex": Fixtures.calendarTeam,
-            "myResponseStatus": 1, "eventType": 9, "isCompleted": true,
+            "myResponseStatus": -1, "eventType": 9, "isCompleted": true,
         ],
         [
             "id": "t4", "accountId": "personal", "calendarIds": ["personal"],
@@ -416,7 +416,7 @@ let magicalTasksPayload: [String: Any] = [
             "startTime": Date().addingTimeInterval(3600).timeIntervalSince1970 * 1000,
             "endTime": Date().addingTimeInterval(5400).timeIntervalSince1970 * 1000,
             "isAllDay": false, "colorHex": Fixtures.calendarPersonal,
-            "myResponseStatus": 1,
+            "myResponseStatus": 3,
         ],
     ],
     "activeAccountId": "personal",
@@ -456,7 +456,7 @@ let magicalInviteTrayPayload: [String: Any] = [
             "endTime": event.end.timeIntervalSince1970 * 1000,
             "isAllDay": event.allDay,
             "colorHex": event.colour,
-            "myResponseStatus": event.id == "e2" ? 0 : (event.id == "e3" ? 2 : 1),
+            "myResponseStatus": event.responseStatus,
         ]
         if let conference = event.conference {
             raw["conferenceUrl"] = conference
@@ -470,6 +470,81 @@ let magicalInviteTrayPayload: [String: Any] = [
     "showMenuBarAccountColor": true,
     "hiddenCalendarIds": [] as [String],
 ]
+
+/// One event per RSVP state, same title and calendar, for the state comparison shot.
+func fixtureEvent(status: Int) -> MagicalSwift.TrayEvent {
+    let start = now.addingTimeInterval(15 * 60)
+    let raw: [String: Any] = [
+        "id": "state-\(status)",
+        "accountId": "work",
+        "calendarIds": ["Work"],
+        "calendarName": "Work",
+        "summary": "Design review",
+        "startTime": start.timeIntervalSince1970 * 1000,
+        "endTime": start.addingTimeInterval(30 * 60).timeIntervalSince1970 * 1000,
+        "isAllDay": false,
+        "colorHex": Fixtures.calendarWork,
+        "myResponseStatus": status,
+    ]
+    return MagicalSwift.TrayEvent(from: raw)!
+}
+
+func fixtureCachedEvent(status: Int) -> MagicalSwift.CachedEvent {
+    let start = now.addingTimeInterval(15 * 60)
+    return MagicalSwift.CachedEvent(
+        eventId: "state-\(status)",
+        accountId: "work",
+        calendarIds: ["Work"],
+        title: "Design review",
+        start: start.timeIntervalSince1970 * 1000,
+        end: start.addingTimeInterval(30 * 60).timeIntervalSince1970 * 1000,
+        isAllDay: false,
+        myResponseStatus: status,
+        colorHex: Fixtures.calendarWork
+    )
+}
+
+struct EventStateColumn: View {
+    let title: String
+    let event: MagicalSwift.TrayEvent
+    let cachedEvent: MagicalSwift.CachedEvent
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .padding(.bottom, 2)
+
+            Text("Agenda").font(.system(size: 10)).foregroundStyle(.secondary)
+            MagicalSwift.EventCardView(event: event, onSelect: {})
+
+            Text("Compact").font(.system(size: 10)).foregroundStyle(.secondary)
+            MagicalSwift.EventCardView(event: event, onSelect: {}, style: .compact)
+                .frame(width: 150)
+
+            Text("Grid").font(.system(size: 10)).foregroundStyle(.secondary)
+            MagicalSwift.EventCardView(event: event, onSelect: {}, style: .grid, height: 72)
+                .frame(width: 180, height: 72)
+
+            Text("All day").font(.system(size: 10)).foregroundStyle(.secondary)
+            MagicalSwift.EventCardView(event: event, onSelect: {}, style: .allDay)
+
+            Text("Popover hero").font(.system(size: 10)).foregroundStyle(.secondary)
+            MagicalSwift.HeroNextEventCard(
+                event: event,
+                minutesUntil: 14,
+                calendarColor: Color(hex: event.colorHex),
+                onJoinCall: { _, _ in },
+                onSelectEvent: { _ in }
+            )
+            .frame(width: 300)
+
+            Text("Widget").font(.system(size: 10)).foregroundStyle(.secondary)
+            MagicalSwift.EventCard(event: cachedEvent)
+        }
+        .frame(width: 300, alignment: .leading)
+    }
+}
 
 // MARK: - Magimail Fixtures
 
@@ -540,7 +615,7 @@ let magicalSidebarTask: [String: Any] = [
     "endTime": sidebarTaskStart.addingTimeInterval(3600).timeIntervalSince1970 * 1000,
     "isAllDay": false,
     "colorHex": Fixtures.calendarWork,
-    "myResponseStatus": 1,
+    "myResponseStatus": -1,
     "eventType": 9,
     "isCompleted": false,
 ]
@@ -596,7 +671,7 @@ let magicalSidebarTrayPayload: [String: Any] = [
             "endTime": event.end.timeIntervalSince1970 * 1000,
             "isAllDay": event.allDay,
             "colorHex": event.colour,
-            "myResponseStatus": 1,
+            "myResponseStatus": event.responseStatus,
         ]
         if let conference = event.conference {
             raw["conferenceUrl"] = conference
@@ -614,6 +689,37 @@ let app = NSApplication.shared
 app.setActivationPolicy(.prohibited)
 
 MainActor.assumeIsolated {
+    if CommandLine.arguments.contains("--states") {
+        let statesSheet = HStack(alignment: .top, spacing: 20) {
+            EventStateColumn(
+                title: "Accepted",
+                event: fixtureEvent(status: 3),
+                cachedEvent: fixtureCachedEvent(status: 3)
+            )
+            EventStateColumn(
+                title: "Tentative",
+                event: fixtureEvent(status: 2),
+                cachedEvent: fixtureCachedEvent(status: 2)
+            )
+            EventStateColumn(
+                title: "Reply needed",
+                event: fixtureEvent(status: 0),
+                cachedEvent: fixtureCachedEvent(status: 0)
+            )
+            EventStateColumn(
+                title: "Declined",
+                event: fixtureEvent(status: 1),
+                cachedEvent: fixtureCachedEvent(status: 1)
+            )
+        }
+        .padding(24)
+        .background(Color(red: 0.98, green: 0.98, blue: 0.99))
+        .environment(\.colorScheme, .light)
+
+        writeFitted("shot-event-states-magical", statesSheet, width: 1308)
+        exit(0)
+    }
+
     if CommandLine.arguments.contains("--notifications") {
         writeFitted(
             "shot-settings-notifications-magical",
