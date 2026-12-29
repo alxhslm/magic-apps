@@ -29,6 +29,9 @@ export const DEFAULT_CDP_PORT = '9222';
 /** Days of events to ask for, counting from today. */
 export const DEFAULT_RANGE_DAYS = 14;
 
+/** The host Google redirects a signed-out page to, naming the page it will return to in its query. */
+const SIGN_IN_HOST = 'accounts.google.com';
+
 const noop = () => {};
 
 // ---------------------------------------------------------------------------
@@ -125,20 +128,6 @@ export const DISCOVERY_EXPRESSION = `(() => {
       const decoded = atob(div.getAttribute('data-id') || '');
       if (decoded && decoded.includes('@') && !ids.includes(decoded)) {
         ids.push(decoded);
-      }
-    } catch {}
-  }
-  if (ids.length === 0) {
-    try {
-      const data = JSON.parse(document.getElementById('initialdata')?.textContent || '');
-      const list = data?.[39]?.[1]?.[2]?.[1];
-      if (Array.isArray(list)) {
-        for (const item of list) {
-          const id = item?.[1]?.[0];
-          if (typeof id === 'string' && id.includes('@') && !ids.includes(id)) {
-            ids.push(id);
-          }
-        }
       }
     } catch {}
   }
@@ -334,12 +323,54 @@ export function rewriteWebSocketUrl(debuggerUrl, endpoint) {
  * A target's title carries the signed-in account's address, so no log line names it. Its URL
  * host says which page it is, and which pages exist when none of them is a calendar.
  */
-function targetHost(target) {
+export function targetHost(target) {
   try {
     return new URL(target.url).host || 'unknown host';
   } catch {
     return 'unknown host';
   }
+}
+
+/**
+ * The page target a check reads its feed from, out of a browser's target list.
+ *
+ * A check attaches to a page on the host its feed belongs to, narrowed by `targetMatch` against
+ * the page's title. The host is the page's URL host rather than a string found anywhere in the
+ * URL, because Google's sign-in page carries the page it will return to in its query: a page
+ * redirected to sign-in is not the page a check may read from. A title carries the signed-in
+ * account's address, so it is matched and never printed. Both a local browser's `/json/list` and
+ * the cloud browser's `Target.getTargets` answer in this shape, so a driver that reaches either
+ * picks its page with this one rule.
+ */
+export function selectPageTarget(targets, { pageHost, targetMatch = '' }) {
+  const hostPages = targets.filter(
+    (target) => target.type === 'page' && targetHost(target) === pageHost,
+  );
+  if (!targetMatch) return hostPages[0];
+  return hostPages.find((target) =>
+    (target.title || '').toLowerCase().includes(targetMatch.toLowerCase()),
+  );
+}
+
+/**
+ * Whether a browser's page list holds a page Google has sent to its sign-in screen in place of
+ * `pageHost`.
+ *
+ * A signed-out page on `calendar.google.com` or `mail.google.com` is redirected to
+ * `accounts.google.com`, whose URL still names the page it came from in its `continue` query. That
+ * is the same URL that makes a host comparison necessary in `selectPageTarget`. No check can read
+ * a feed from the sign-in page, and an answer fetched there would say nothing about the feed, so a
+ * driver reports `auth-expired` rather than a missing page or drift.
+ */
+export function redirectedToSignIn(targets, pageHost) {
+  return targets.some((target) => {
+    if (target.type !== 'page' || targetHost(target) !== SIGN_IN_HOST) return false;
+    try {
+      return decodeURIComponent(target.url || '').includes(pageHost);
+    } catch {
+      return (target.url || '').includes(pageHost);
+    }
+  });
 }
 
 /** How long a page socket may take to open before the run counts as unable to reach CDP. */
@@ -377,6 +408,7 @@ function openSocket(ws, timeoutMs = SOCKET_OPEN_TIMEOUT_MS) {
  * browser's targets, pick the page on `pageHost` (narrowed by `targetMatch` against its title),
  * and open its socket on the endpoint the list came from. A failure comes back as the
  * `transportError` the caller reports: `cdp-unreachable` when nothing answers the target list,
+ * `auth-expired` when a page Google redirected to sign-in names `pageHost` in its query,
  * `noTargetReason` when no page on `pageHost` is open, and `cdp-socket` when the socket will not
  * open. None of those is a verdict on the feed.
  *
@@ -408,14 +440,15 @@ export async function connectToPage({
   }
 
   const pages = targets.filter((t) => t.type === 'page');
-  const hostPages = pages.filter((t) => (t.url || '').includes(pageHost));
-  const candidate = targetMatch
-    ? hostPages.find((t) => (t.title || '').toLowerCase().includes(targetMatch.toLowerCase()))
-    : hostPages[0];
+  const candidate = selectPageTarget(targets, { pageHost, targetMatch });
 
   if (!candidate || !candidate.webSocketDebuggerUrl) {
     logError(`✗ No active ${pageHost} target found on ${where}. Found targets:`);
     for (const t of pages) logError(`  - [${t.type}] ${targetHost(t)}`);
+    if (redirectedToSignIn(pages, pageHost)) {
+      logError(`✗ The ${pageHost} page is on ${SIGN_IN_HOST}: Google sent it to sign in.`);
+      return { transportError: 'auth-expired' };
+    }
     return { transportError: noTargetReason };
   }
 
@@ -433,21 +466,110 @@ export async function connectToPage({
   return { ws, host };
 }
 
+/** How long the calendar page may take to populate its calendar list after loading. */
+const CALENDAR_DISCOVERY_TIMEOUT_MS = 30_000;
+
+/** How often the wait asks the page for its calendar list. */
+const CALENDAR_DISCOVERY_POLL_MS = 500;
+
+/**
+ * Waits until the calendar page has populated its calendar list, so discovery sees the account's
+ * calendars instead of an empty page. The page's initial HTML carries an `initialdata` element
+ * before the calendar list arrives, so the list itself is what is polled.
+ */
+async function waitForCalendars(
+  socket,
+  { timeoutMs = CALENDAR_DISCOVERY_TIMEOUT_MS, pollMs = CALENDAR_DISCOVERY_POLL_MS } = {},
+) {
+  const deadline = Date.now() + timeoutMs;
+  let last;
+  for (;;) {
+    let reply;
+    try {
+      reply = await sendCdp(socket, 'Runtime.evaluate', {
+        expression: DISCOVERY_EXPRESSION,
+        returnByValue: true,
+      });
+    } catch (err) {
+      return { found: false, reason: 'cdp-socket', message: err.message };
+    }
+    const value = reply?.result?.result?.value || reply?.result?.value;
+    if (value && Array.isArray(value.ids) && value.ids.length > 0) {
+      return { found: true, discovery: value };
+    }
+    if (value) last = value;
+    if (Date.now() >= deadline) {
+      return {
+        found: false,
+        reason: 'page-not-ready',
+        message: `the calendar page listed no calendars within ${timeoutMs / 1000}s`,
+        discovery: last ?? { ids: [], accountIndex: '0', calendarCount: 0 },
+      };
+    }
+    await new Promise((resolve) => setTimeout(resolve, pollMs));
+  }
+}
+
+/** How long a page the driver opened may take to reach `complete`. */
+const PAGE_LOAD_TIMEOUT_MS = 45_000;
+
+/** How often the load wait asks the page whether it is done. */
+const LOAD_POLL_MS = 500;
+
+/**
+ * Asks a page whether it has finished loading, until it says so or the wait runs out.
+ *
+ * `Runtime.evaluate` can fail on a page that has not committed yet, so an unanswered or refused
+ * evaluation counts as "not yet" rather than ending the wait. A socket that closes ends it. Both
+ * drivers that open a page's tab wait with this, so a cloud session and a local browser agree on
+ * what a loaded page is.
+ */
+export async function waitForPageLoad(
+  socket,
+  { timeoutMs = PAGE_LOAD_TIMEOUT_MS, pollMs = LOAD_POLL_MS } = {},
+) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    let ready;
+    try {
+      const reply = await sendCdp(socket, 'Runtime.evaluate', {
+        expression: 'document.readyState',
+        returnByValue: true,
+      });
+      ready = reply?.result?.result?.value;
+    } catch (err) {
+      return { loaded: false, message: err.message };
+    }
+    if (ready === 'complete') return { loaded: true };
+    if (Date.now() >= deadline) {
+      return {
+        loaded: false,
+        message: `the page did not finish loading within ${timeoutMs / 1000}s`,
+      };
+    }
+    await new Promise((resolve) => setTimeout(resolve, pollMs));
+  }
+}
+
 /**
  * A transport that asks the signed-in calendar page for the sync feed.
  *
  * It resolves to the page's answer, whose `text` is the whole body and stays in memory, or to a
  * `transportError`: `connectToPage` picks the page and says what each failure means. A socket that
  * will not open and an evaluation that never answers are both `cdp-socket`, so neither reads as a
- * broken feed.
+ * broken feed. `connector` replaces `connectToPage` for a driver whose browser is not reached over a
+ * local endpoint.
  */
 export function createCdpTransport({
   port = DEFAULT_CDP_PORT,
   endpoint = '',
   targetMatch = '',
   unreachableHelp = [],
+  connector = connectToPage,
   calendarIds,
   accountIndex,
+  calendarDiscoveryTimeoutMs = CALENDAR_DISCOVERY_TIMEOUT_MS,
+  calendarDiscoveryPollMs = CALENDAR_DISCOVERY_POLL_MS,
 } = {}) {
   const base = endpoint || `http://127.0.0.1:${port}`;
   // A driver that names a port is answered in those terms; one that names an endpoint is answered
@@ -459,7 +581,7 @@ export function createCdpTransport({
     log = noop,
     logError = noop,
   }) {
-    const page = await connectToPage({
+    const page = await connector({
       endpoint: base,
       where,
       pageHost: 'calendar.google.com',
@@ -475,31 +597,28 @@ export function createCdpTransport({
     const { ws, host } = page;
 
     try {
+      // The page must be foregrounded first: a background tab leaves the calendar list unrendered,
+      // and the list is what carries the ids. The wait polls until it has populated.
       let resolvedCalendarIds = calendarIds;
       let resolvedAccountIndex = accountIndex;
 
       if (!resolvedCalendarIds || resolvedAccountIndex === undefined) {
-        const discoveryRes = await sendCdp(ws, 'Runtime.evaluate', {
-          expression: DISCOVERY_EXPRESSION,
-          returnByValue: true,
-          awaitPromise: true,
+        await sendCdp(ws, 'Page.bringToFront').catch(() => {});
+        const found = await waitForCalendars(ws, {
+          timeoutMs: calendarDiscoveryTimeoutMs,
+          pollMs: calendarDiscoveryPollMs,
         });
-
-        if (discoveryRes?.result?.exceptionDetails) {
-          const exc = discoveryRes.result.exceptionDetails;
-          logError(`✗ Discovery exception: ${exc.exception?.description || exc.text}`);
+        if (!found.found) {
+          if (found.reason === 'cdp-socket') {
+            logError(`✗ The CDP evaluation on ${host} did not complete: ${found.message}`);
+          } else {
+            logError(`✗ Discovery failed: ${found.message}`);
+          }
+          return { ok: false, status: 0, transportError: found.reason };
         }
-
-        const discovery = discoveryRes?.result?.result?.value ||
-          discoveryRes?.result?.value || {
-            ids: [],
-            accountIndex: '0',
-            calendarCount: 0,
-          };
+        const discovery = found.discovery;
         resolvedAccountIndex = resolvedAccountIndex ?? discovery.accountIndex;
-        resolvedCalendarIds =
-          resolvedCalendarIds ??
-          (discovery.ids && discovery.ids.length > 0 ? discovery.ids : ['primary']);
+        resolvedCalendarIds = resolvedCalendarIds ?? discovery.ids;
 
         log(`  Account index: /u/${resolvedAccountIndex}`);
         log(`  Discovered ${discovery.calendarCount} subscribed calendar(s)`);

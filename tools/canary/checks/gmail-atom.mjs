@@ -69,13 +69,15 @@ export function buildFetchExpression() {
  * A transport that asks the signed-in mail page for the Atom feed over CDP.
  *
  * It resolves to the page's answer, whose `text` is the whole body and stays in memory, or to a
- * `transportError`: `connectToPage` picks the page and says what each failure means.
+ * `transportError`: `connectToPage` picks the page and says what each failure means. `connector`
+ * replaces `connectToPage` for a driver whose browser is not reached over a local endpoint.
  */
 export function createAtomTransport({
   port = DEFAULT_CDP_PORT,
   endpoint = '',
   targetMatch = '',
   unreachableHelp = [],
+  connector = connectToPage,
 } = {}) {
   const base = endpoint || `http://127.0.0.1:${port}`;
   // A driver that names a port is answered in those terms; one that names an endpoint is answered
@@ -83,7 +85,7 @@ export function createAtomTransport({
   const where = endpoint ? new URL(base).host : `port ${port}`;
 
   return async function fetchViaCdp({ log = noop, logError = noop } = {}) {
-    const page = await connectToPage({
+    const page = await connector({
       endpoint: base,
       where,
       pageHost: ATOM_PAGE_HOST,

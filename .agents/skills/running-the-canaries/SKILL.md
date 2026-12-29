@@ -1,26 +1,27 @@
 ---
 name: running-the-canaries
-description: Check that Google's live responses still pass each app's parsing logic. Use after changing a parser or when a live Google answer is suspected of drift.
+description: Run the canaries against a signed-in browser to check that Google's answers still pass each app's own parser. Use after changing a parser, when sync health is in doubt, or when a Google answer is suspected of drift.
 ---
 
 # Running the canaries
 
+This is the procedure for running the canaries on this machine.
 [`docs/developer-guidelines/canaries.md`](../../../docs/developer-guidelines/canaries.md) is the
-reference: it says what the canaries are for, how a check works, what a failed or skipped row means,
-the exit codes, privacy and what the checks cannot cover. Each check module in `tools/canary/checks/`
-states what it verifies.
+reference: it says what the canaries are for, how a check works, what a failed, skipped or
+not-judged row means, the two browser paths, the exit codes, privacy and what the checks cannot
+cover. Each check module in `tools/canary/checks/` states what it verifies. The Browserless cloud
+run is CI's; [`ci.md`](../../../docs/developer-guidelines/ci.md) covers it.
 
 ## Unit tests
 
 ```bash
 pnpm run test                                  # the whole suite, including the canary tests
-pnpm exec vitest run tools/canary              # only the canary modules
+pnpm exec vitest run tools/canary              # only the canary modules and driver
 ```
 
 ## Build what the checks load
 
-Each check module loads its app's parser from that app's build, so build the core and both apps
-first:
+Each check loads its app's parser from that app's build, so build the core and both apps first:
 
 ```bash
 pnpm --filter @magic-apps/core run build
@@ -31,31 +32,47 @@ pnpm --filter magimail run build
 The tests that load the built decoder and poller run only when those builds are present, so building
 first is what makes them run.
 
-## The check modules
+## Start a local browser and sign in
 
-This branch ships the two check modules and their unit tests. Nothing here drives them against a
-browser, and no command runs a check end to end: a driver calls one module with a page already open
-and signed in to Google, and neither module starts a browser or signs in.
+Start a Chrome, or Chromium, with a debug port and a profile directory of its own:
 
-- **Calendar sync.** `runWireCanary({ transport, decoder, rangeDays, log, logError })` in
-  `tools/canary/checks/calendar-sync.mjs` returns `{ exitCode, checks, reason }`. `decoder` comes
-  from `loadCalendarDecoder()` in the same module. `transport` comes from
-  `createCdpTransport({ endpoint, targetMatch })`, which reaches a page already open on
-  `calendar.google.com` over CDP and reads the sync feed from it.
-- **Gmail Atom.** `runAtomCanary({ transport, poller, log, logError })` in
-  `tools/canary/checks/gmail-atom.mjs` has the same shape. `poller` comes from `loadAtomPoller()` in
-  the same module. `transport` comes from `createAtomTransport({ endpoint, targetMatch })`, which
-  reaches a page already open on `mail.google.com`.
+```bash
+# macOS
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+  --remote-debugging-port=9222 --user-data-dir="$HOME/.canary-chrome"
+# Linux
+chromium --remote-debugging-port=9222 --user-data-dir="$HOME/.canary-chrome"
+```
 
-Both modules print each row and the verdict to the `log` and `logError` they are handed, and return
-the exit code and reason for the driver to act on. A 401 or a sign-in page is reported as
-`auth-expired`.
+Chrome ignores `--remote-debugging-port` on its default profile directory, so the dedicated
+`--user-data-dir` is required. That directory holds the test account's cookies; treat it like any
+browser profile signed in as the test account.
+
+Sign in as the test account at `https://calendar.google.com/` and `https://mail.google.com/` in that
+window, and leave both pages open.
+
+## Run the driver
+
+```bash
+node tools/canary/run.mjs --endpoint http://127.0.0.1:9222 --open-pages
+```
+
+The endpoint defaults to `http://127.0.0.1:9222`, so `node tools/canary/run.mjs --open-pages` is the
+same run. `--open-pages` opens whichever of the calendar and mail pages the browser does not already
+have and waits for it to load; leave both open and it opens nothing. `--help` lists every flag,
+`canaries.md` § Running the driver covers the two browser paths, and § Exit codes lists what each
+code and reason means.
+
+The driver does not sign in on this path. A run that exits 2 with `auth-expired` needs the test
+account signed in again at both pages in that window, then re-run.
 
 ## Read the result
 
+Each check prints its table, and the closing lines carry the combined outcome: exit 0 when every
+check passed, exit 1 when a check failed, and exit 2 when a check never reached a signed-in page or
+Google.
+
 - **Fail** means Google's answer no longer matches what the app's parser expects. Compare the row
-  with the parser the module's header comment names, and fix the app, not the canary.
-- **Skip** means the date window or the account held nothing of that shape. It is missing coverage,
-  not drift; the row's detail says what was missing.
-- **Exit code 2** means the run never reached a signed-in page or Google. It is not a verdict on the
-  feed; the reason names what to fix and re-run.
+  with the app source named beside it, and fix the app, not the canary.
+- **Skip** means the date window or the test account held nothing of that shape. It is missing
+  coverage, not drift; the row's detail says what was missing.

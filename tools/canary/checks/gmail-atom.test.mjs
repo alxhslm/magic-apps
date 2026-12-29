@@ -208,6 +208,25 @@ describe('a CDP transport', () => {
     expect(output.lines.join('\n')).not.toContain('Sign in - Google Accounts');
   });
 
+  it('reports a mail page Google sent to sign in as an expired session', async () => {
+    vi.stubGlobal('fetch', async () => ({
+      json: async () => [
+        {
+          type: 'page',
+          title: 'Sign in - Google Accounts',
+          url: 'https://accounts.google.com/v3/signin/identifier?continue=https%3A%2F%2Fmail.google.com%2Fmail%2Fu%2F0%2F',
+        },
+      ],
+    }));
+    const output = collector();
+
+    const result = await createAtomTransport({ port: '9222' })({ ...output });
+
+    expect(result).toEqual({ ok: false, status: 0, transportError: 'auth-expired' });
+    expect(output.lines.join('\n')).toContain('Google sent it to sign in');
+    expect(output.lines.join('\n')).not.toContain('no-mail-target');
+  });
+
   it('defaults to the local browser debug port rather than a port an app listens on', async () => {
     vi.stubGlobal('fetch', async () => ({ json: async () => [mailTarget] }));
     vi.stubGlobal('WebSocket', FakeSocket);
