@@ -10,13 +10,10 @@ fails and the project finds out before a user reports a bug.
 
 ```mermaid
 flowchart LR
-    W["GitHub Actions, weekly or dispatched"] -->|"cloud session, signed in through 1Password"| B["Browserless cloud browser"]
-    B --> P["calendar.google.com and mail.google.com"]
-    H["tools/canary/run.mjs on your machine"] -->|"CDP, 127.0.0.1:9222"| L["local Chrome, signed in as the test account"]
-    L --> Q["calendar.google.com and mail.google.com"]
-    P --> K["the checks in tools/canary/checks/"]
-    Q --> K
-    K --> R["one table per check and a combined outcome"]
+    C["Checks we run<br/>the apps' own parsers and stylesheets"] -->|"asks the page over CDP"| B["Browser"]
+    B --- S["Google session<br/>test account signed in"]
+    B --> G["Google Calendar and Gmail"]
+    C --> R["Pass, drift, or could not run"]
 ```
 
 | Check               | Module                                        | Runs the app's                                                            |
