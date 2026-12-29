@@ -241,6 +241,11 @@ Every check evaluates feed data **strictly in memory**:
   one request and never prints it, writes it, or puts it in an error message. The Gaia ID and API
   key are read inside the page, so `initialdata` and the account's address never reach Node.
 - **A test account only.** Run against a dedicated test account, never a primary personal profile.
+  The Browserless profile holds that account's cookies, so it is as sensitive as the container's
+  volume: it is never exported, committed or copied to another account.
+- **The Browserless token never prints.** The driver reads it from `BROWSERLESS_TOKEN`, keeps it in
+  the connection URL inside `tools/canary-box/browserless.mjs`, and redacts it from every line it
+  prints, on a box run as well as a cloud one. Nothing in the workflow puts it on a command line.
 - **No baseline in the repo.** The stylesheet checks' crops and baselines live outside the repo,
   on the box's own path, and are never committed or printed. They hold the Gmail lockup, the
   companion icon strip and the Today controls, never a message, timestamp, unread count or avatar.
@@ -260,9 +265,35 @@ pnpm exec vitest run tools/canary/css-visual.test.mjs
 pnpm exec vitest run tools/canary/magimail-css.test.mjs
 pnpm exec vitest run tools/canary/magical-css.test.mjs
 pnpm exec vitest run tools/canary-box/run.test.mjs
+pnpm exec vitest run tools/canary-box/browserless.test.mjs
 ```
 
 `pnpm run test` runs them all with the rest of the suite.
+
+## Running every check on the weekly cloud run
+
+`.github/workflows/canary.yml` runs the seven feed checks every Monday at 06:17 UTC, and on
+`workflow_dispatch`, against a Browserless cloud browser instead of the box. It never runs on a
+pull request. It builds the core and both apps, then runs:
+
+```bash
+node tools/canary-box/run.mjs --cloud --cloud-profile canary --open-pages --skip-css
+```
+
+with `BROWSERLESS_TOKEN` in the environment. `--cloud` opens one Browserless session per run,
+`--cloud-profile` restores the authenticated profile holding the burner's signed-in state, and
+`--open-pages` creates the calendar and mail pages in that session because a fresh cloud browser has
+no tabs. `--skip-css` leaves the two stylesheet checks out, since their crops compare against
+baselines recorded on one machine's Chromium. The driver writes its output into the job summary, and
+the step fails on exit 1 and on exit 2 alike; the summary says which, and for an exit 2 auth reason
+it names the step that answers it: sign in locally as the burner and run
+`browserless profile refresh --name canary`. A run that hits the free plan's 2-minute session cap
+reports `cloud-session-closed`.
+
+To run it by hand, or against the same profile locally, export the token from your Browserless
+account and pass the same flags. `docs/developer-guidelines/canary-box.md` "Cloud browser" covers the
+secret, the profile and the re-authentication steps. The Docker container below stays the local and
+fallback path, and it is the only one that runs the stylesheet checks.
 
 ## Running every check on the canary box
 
@@ -315,12 +346,14 @@ different page state is a reason to re-adopt, not drift in the app.
   a stylesheet rule failed (`drift`) or a baseline was refused (`record-refused`). Compare the
   reported check with the app's source named beside it.
 - **Exit 2** — no check failed, but one never reached a signed-in page: `auth-expired`, `restricted`,
-  `rate-limited`, `transport-error`, `cdp-unreachable`, `cdp-socket`, `no-calendar-target`,
-  `no-mail-target`, `page-not-ready` or `baseline-missing`. A missing baseline is not judged, not
-  drift and not a pass. A failure in any check outranks a check that never ran.
+  `rate-limited`, `transport-error`, `cdp-unreachable`, `cdp-socket`, `cloud-session-closed`,
+  `no-calendar-target`, `no-mail-target`, `page-not-ready` or `baseline-missing`. A missing baseline
+  is not judged, not drift and not a pass. A failure in any check outranks a check that never ran.
 
 "Run the driver" in [`canary-box.md`](../../../docs/developer-guidelines/canary-box.md) lists every
-reason and its exit code. "Start and stop", "First-time burner sign-in" and "Re-authenticating" in
+reason and its exit code; each reason's next step is the one for the browser the run used, so the
+box and `--cloud` answer the same failure differently. "Cloud browser" there is the procedure for
+the weekly run. "Start and stop", "First-time burner sign-in" and "Re-authenticating" in
 that document are the procedure for the container: start it, sign in once over its web VNC with the
 calendar and mail tabs open, and sign in again there when a run exits 2 with `auth-expired` or
 reports that the browser has no calendar or mail page open. Neither the driver nor the container
@@ -534,7 +567,9 @@ After verifying the canary, clean up all seeded test events using the Google Wor
   outside the repo.
 - **None of them signs in.** They attach to a page a person has already signed in, and report an
   expired session rather than authenticating.
-- **They cannot run on hosted GitHub Actions runners.** Every feed needs an active signed-in browser
-  session and cannot be fetched from an unauthenticated cloud runner.
+- **A cloud run cannot judge the stylesheets.** Every feed needs an active signed-in browser session,
+  so the weekly workflow reaches one by restoring the burner's session into a Browserless profile
+  rather than by signing in on the runner. The crops still need the box's own Chromium and viewport,
+  so the cloud run skips the two stylesheet checks and reports them as skipped.
 - **They are not PR merge gates.** Google can change a feed independently of any commit, so run them
   when verifying sync health, after changing a parser, or on a schedule.

@@ -1,9 +1,14 @@
 # Canary box
 
-The live canary runs on a headless Linux box against a Chromium container that holds one burner
-account's signed-in session. `tools/canary-box/run.mjs` drives that browser over CDP and runs nine
-checks: the calendar wire check in `tools/canary/calendar-sync.mjs`, which is the same set the
-Magical-app driver runs; Magical's own calendar request and its recurrence expander, in
+The live canary runs in two places, and both drive the same nine checks through
+`tools/canary-box/run.mjs`. A weekly GitHub Actions workflow opens a Browserless cloud browser
+restored from an authenticated profile and runs the seven feed checks there; a headless Linux box
+runs every check, stylesheets included, against a Chromium container holding one burner account's
+signed-in session. The container is the local and fallback path, and the only one of the two that
+can run the stylesheet checks.
+
+The nine checks are the calendar wire check in `tools/canary/calendar-sync.mjs`, which is the same
+set the Magical-app driver runs; Magical's own calendar request and its recurrence expander, in
 `calendar-poller.mjs` and `calendar-recurrence.mjs`; the invitation and link shapes in
 `calendar-invites.mjs`; the Google Tasks read in `calendar-tasks.mjs`; the Gmail Atom feed check in
 `gmail-atom.mjs`; the category sub-feeds in `gmail-categories.mjs`; and the two injected-stylesheet
@@ -72,8 +77,125 @@ flowchart LR
 
 The feeds have to be asked from the pages that own them: Google answers the Atom feed same-origin
 only, a request from the calendar page fails on CORS, and the Tasks RPC is signed over
-`calendar.google.com` and needs that origin's cookies. Every check attaches to a page already open in
-the container's browser and never opens one itself.
+`calendar.google.com` and needs that origin's cookies. Every check attaches to a page already open
+in the browser and never opens one itself, which is what `--open-pages` is for on a cloud session
+that starts with no tabs.
+
+## Cloud browser
+
+The weekly run uses a Browserless cloud browser instead of the box.
+`.github/workflows/canary.yml` runs every Monday at 06:17 UTC and can be dispatched by hand; it
+never runs on a pull request, because Google changes its answers independently of any commit. It
+builds the core and both apps, then runs
+
+```bash
+node tools/canary-box/run.mjs --cloud --cloud-profile canary --open-pages --skip-css
+```
+
+with `BROWSERLESS_TOKEN` in the environment. The driver's output is written into the job summary.
+Exit 1 and exit 2 both fail the job, so the failure email fires either way, and the summary names
+which one it was: a check that failed wants the app source beside it, and a run that was not judged
+wants the reason and the step that answers it.
+
+```mermaid
+flowchart LR
+    G["GitHub Actions, weekly or dispatched"] -->|"wss://…/chromium?token&profile"| B["Browserless cloud browser"]
+    B --> P["calendar.google.com and mail.google.com, opened by --open-pages"]
+```
+
+### One connection is one session
+
+A WebSocket connection to the vendor's CDP endpoint provisions one browser with the profile
+restored in it. The driver builds the connection URL as
+`wss://production-sfo.browserless.io/chromium?token=<token>&profile=<name>`;
+`tools/canary-box/browserless.mjs` is the only place that spells it, and no line the driver prints
+holds it.
+
+Three properties of that endpoint shape the cloud path:
+
+- **There is no `/json/list`.** Browserless hands out the connection itself and keeps no list of
+  open tabs to fetch, so the driver asks the browser for its pages with `Target.getTargets` and
+  attaches to the one a check needs with `Target.attachToTarget` and `flatten: true`. That page's
+  commands go down the same socket carrying the session id the attach answered with.
+- **One connection per run.** A second connection would provision a second browser with its own
+  restored profile and its own page list, so the whole run shares one socket. The driver sends
+  `Browser.close` at the end rather than closing the socket alone, so the vendor's browser ends
+  there instead of holding a concurrency slot until its timeout.
+- **A fresh browser has no tabs.** `--open-pages` creates `https://calendar.google.com/` and
+  `https://mail.google.com/` in the session, waits for each to report `document.readyState` as
+  `complete`, and detaches again before the checks run. A page already open in the session is
+  reused rather than duplicated.
+
+Those details are the vendor's, not this project's. They were read on 2026-12-29 from
+`docs.browserless.io`: `baas/connection-url-patterns` for the endpoint, the paths and the `token`
+parameter, `baas/features/authenticated-profiles` for `?profile=<name>` and what a profile
+restores, `baas/launch-options` and `overview/connection-urls` for the regional hosts,
+`baas/best-practices` for the concurrency and session-duration limits, and
+`overview/unit-consumption` for how browser time is billed. If a session stops answering after a
+vendor change, those pages are what to re-read.
+
+### The token and the profile
+
+Two credentials are needed. `BROWSERLESS_TOKEN` is the account's API token, which the driver reads
+from the environment and never from a flag, so it stays out of argument lists. The profile is the
+name passed to `--cloud-profile`, which is what makes a session start signed in as the burner; it is
+not a secret, and a session without it is a fresh browser with no Google session in it.
+
+Set the GitHub secret from the local token store without putting the value in the repository, a
+commit, a command line or your shell history. `gh` prompts for the value on stdin with hidden input
+when no `--body` is given:
+
+```bash
+gh secret set BROWSERLESS_TOKEN
+```
+
+The Browserless CLI keeps its own copy in your OS keychain, or in `~/.browserless/config.json` when
+no keychain is in use; `browserless auth status` says which. Whatever reads the token out of that
+store can pipe it into the same command with `… | gh secret set BROWSERLESS_TOKEN`. Pass it as
+`--body` and it lands in a process's argument list, which is what this avoids.
+
+The workflow passes `--cloud-profile canary` unless a repository variable `BROWSERLESS_PROFILE`
+names another one. Set that variable when the profile is called something else.
+
+### Free plan limits
+
+Browserless's free plan caps a session at 2 minutes and includes 1,000 units a month, about 8 hours
+of browser time; a browser session uses one unit per 30 seconds, rounded up, and the plan allows two
+concurrent browsers. The monthly allowance is not the constraint for a weekly run of at most two
+minutes. The session cap is: a run that has not finished when the two minutes are up has its browser
+taken away, the checks after that report `cloud-session-closed`, and the job exits 2. Re-run it by hand to see
+whether the cap was the cause. The next plan up, Prototyping, raises the session cap to 15 minutes,
+which leaves room for a run that opens both pages.
+
+### Re-authenticating a cloud run
+
+A run that exits 2 with `auth-expired` or `page-not-ready` means the burner session in the profile
+has expired. The cloud browser cannot be signed in by hand, so the sign-in happens locally and is
+captured into the profile:
+
+```bash
+browserless profile launch --browser chrome --profile Default   # sign in as the burner here
+browserless profile refresh --name canary
+```
+
+`profile refresh` captures cookies, `localStorage` and `IndexedDB` from the local browser profile and
+overwrites the cloud profile of that name; `localStorage` and `IndexedDB` cover every origin the
+local profile touched, and `sessionStorage` is left out because a single tab's copy of it would
+restore a stale OAuth or CSRF token. The CLI reads its token from `--token`, then
+`BROWSERLESS_TOKEN`, then the OS keychain, then `~/.browserless/config.json`. `browserless profile
+list` shows the profiles the token can reach, and `browserless profile upload --name <name>` creates
+one that does not exist yet.
+
+That cloud profile is a credential for the burner account, exactly as the container's volume is.
+Do not export it, commit it or copy it to another account.
+
+### What the cloud run does not do
+
+`--skip-css` leaves the two injected-stylesheet checks out and reports them as skipped. Their crops
+compare against baselines recorded on one machine's Chromium at a fixed viewport, so a cloud
+browser would report drift that is not in the app. Nothing else differs: the seven feed checks run
+the same production modules as they do on the box, and the `Coverage:` rows and skips mean the same
+thing. Record and adopt baselines on the box only; `--record-css-baseline` is refused with `--cloud`.
 
 ## Start and stop
 
@@ -178,28 +300,40 @@ picks each check's page target by a substring of its title, `--range <days>` set
 refused unless `--allow-remote-endpoint` is passed, because reaching a CDP endpoint means
 controlling the browser behind it.
 
+`--cloud` connects to a Browserless cloud browser instead of a CDP endpoint, and takes neither
+`--endpoint` nor `--allow-remote-endpoint`: the token in the connection URL is what authorises it.
+`--cloud-profile <name>` is the authenticated profile that session restores, `--open-pages` creates
+the calendar and mail pages in a session that has none, and `--skip-css` leaves the two stylesheet
+checks out. Those four are what the weekly workflow runs; the cloud path is the "Cloud browser"
+section above.
+
 The driver prints each check's table, a closing line counting what every check ran and skipped, one
 line of the same counts per check, then the combined outcome, and exits with the combined code. A
 failure in any check fails the run, and a check that never reached a signed-in page exits 2 unless
 another check failed:
 
-| Exit | Reason                 | What it means                                                                                     |
-| :--- | :--------------------- | :------------------------------------------------------------------------------------------------ |
-| 0    | `passed`               | Every check passed against the signed-in feeds.                                                   |
-| 1    | `failed`, `http-error` | A check failed, or a feed answer was not the feed; compare it with the app's parser.              |
-| 1    | `json-parse`           | The calendar answer was not JSON, so no check could run on it.                                    |
-| 1    | `drift`                | An injected-stylesheet rule stopped matching (or matched too much), or a baseline crop differs.   |
-| 1    | `record-refused`       | A baseline was already recorded and `--record-css-baseline` ran without `--adopt-css-baseline`.   |
-| 2    | `auth-expired`         | A request reached Google without a signed-in session. Sign in again.                              |
-| 2    | `restricted`           | Google refused the endpoints for this account, so the request says nothing about the wire format. |
-| 2    | `rate-limited`         | Google answered HTTP 429; nothing about the feed is known either way.                             |
-| 2    | `transport-error`      | A request made from the signed-in page never reached Google.                                      |
-| 2    | `cdp-unreachable`      | Nothing answered CDP; the container is stopped or Chromium is still starting.                     |
-| 2    | `cdp-socket`           | A page socket never opened or stopped answering: the relay or browser is stuck.                   |
-| 2    | `no-calendar-target`   | The container's browser has no `calendar.google.com` page open.                                   |
-| 2    | `no-mail-target`       | The container's browser has no `mail.google.com` page open.                                       |
-| 2    | `page-not-ready`       | The mail or calendar page is not a loaded, signed-in view. Wait for it or sign in again.          |
-| 2    | `baseline-missing`     | A visual baseline has never been recorded on this machine; look at the page and record it.        |
+| Exit | Reason                 | What it means                                                                                                  |
+| :--- | :--------------------- | :------------------------------------------------------------------------------------------------------------- |
+| 0    | `passed`               | Every check passed against the signed-in feeds.                                                                |
+| 1    | `failed`, `http-error` | A check failed, or a feed answer was not the feed; compare it with the app's parser.                           |
+| 1    | `json-parse`           | The calendar answer was not JSON, so no check could run on it.                                                 |
+| 1    | `drift`                | An injected-stylesheet rule stopped matching (or matched too much), or a baseline crop differs.                |
+| 1    | `record-refused`       | A baseline was already recorded and `--record-css-baseline` ran without `--adopt-css-baseline`.                |
+| 2    | `auth-expired`         | A request reached Google without a signed-in session. Sign in again.                                           |
+| 2    | `restricted`           | Google refused the endpoints for this account, so the request says nothing about the wire format.              |
+| 2    | `rate-limited`         | Google answered HTTP 429; nothing about the feed is known either way.                                          |
+| 2    | `transport-error`      | A request made from the signed-in page never reached Google.                                                   |
+| 2    | `cdp-unreachable`      | Nothing answered CDP; the container is stopped, Chromium is still starting, or the cloud session never opened. |
+| 2    | `cdp-socket`           | A page socket never opened or stopped answering: the relay or browser is stuck.                                |
+| 2    | `cloud-session-closed` | A cloud session that was open ended mid-run: the free plan's 2-minute cap, or the vendor ended it.             |
+| 2    | `no-calendar-target`   | The browser has no `calendar.google.com` page open.                                                            |
+| 2    | `no-mail-target`       | The browser has no `mail.google.com` page open.                                                                |
+| 2    | `page-not-ready`       | The mail or calendar page is not a loaded, signed-in view. Wait for it or sign in again.                       |
+| 2    | `baseline-missing`     | A visual baseline has never been recorded on this machine; look at the page and record it.                     |
+
+The next step each reason prints is the one for the browser the run used. On the box that means the
+container's web VNC; under `--cloud` it means signing in locally and running `browserless profile
+refresh`, and a missing page means passing `--open-pages`.
 
 An unseeded burner calendar and an inbox with nothing unread both pass with skips. The envelope and
 index checks run on any signed-in session, so the run exits 0 while the `Coverage:` checks read
@@ -299,6 +433,9 @@ shape, so `initialdata` and the account's address never enter the driver, and th
 without the account's address so nothing here reads it either.
 
 ## Re-authenticating
+
+This is the box's procedure; a cloud run is re-authenticated in "Re-authenticating a cloud run"
+above, by signing in locally and refreshing the Browserless profile.
 
 A run that exits 2 with `[AUTH EXPIRED]`, or reports that the browser has no calendar or mail page
 open while the container has been running for weeks, means the burner session has expired or been
