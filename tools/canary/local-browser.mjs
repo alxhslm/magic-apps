@@ -1,6 +1,6 @@
 /**
  * The local browser path for the canary driver: a Chrome or Chromium already signed in as the
- * burner, whose missing pages `openLocalPages` opens and waits to load. Nothing here signs in.
+ * test account, whose missing pages `openLocalPages` opens and waits to load. Nothing here signs in.
  */
 import { URL } from 'node:url';
 import { rewriteWebSocketUrl, selectPageTarget, waitForPageLoad } from './checks/calendar-sync.mjs';

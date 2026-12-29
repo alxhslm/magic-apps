@@ -1,5 +1,5 @@
 /**
- * Signs the burner in to Google inside a Browserless cloud session through the connected 1Password
+ * Signs the test account in to Google inside a Browserless cloud session through the connected 1Password
  * service account, with the TOTP derived in the page. No secret reaches the driver or a log.
  */
 import { ArgumentError, sendCdp } from '../checks/calendar-sync.mjs';
@@ -9,7 +9,7 @@ const noop = () => {};
 /** The sign-in page the flow starts on. */
 export const SIGN_IN_ORIGIN = 'https://accounts.google.com/';
 
-/** The field names the flow resolves out of the burner's 1Password login item. */
+/** The field names the flow resolves out of the test account's 1Password login item. */
 export const OP_FIELDS = Object.freeze({
   username: 'username',
   password: 'password',
@@ -39,7 +39,7 @@ const SETTLE_MS = 400;
 export const TOTP_OPTION_TEXT = /Google Authenticator/i;
 
 /**
- * Builds the `op://` references for the burner login item from a `Vault/Item` path.
+ * Builds the `op://` references for the test account login item from a `Vault/Item` path.
  *
  * Accepts a path already spelled `op://Vault/Item` as well, so an environment variable can carry
  * either spelling.
@@ -48,7 +48,7 @@ export function opRefs(item) {
   const path = String(item ?? '')
     .trim()
     .replace(/^op:\/\//, '');
-  if (!path) throw new ArgumentError('the 1Password item for the burner login is not set');
+  if (!path) throw new ArgumentError('the 1Password item for the test account login is not set');
   return {
     username: `op://${path}/${OP_FIELDS.username}`,
     password: `op://${path}/${OP_FIELDS.password}`,
@@ -182,7 +182,7 @@ export function createPageClient(ws) {
 }
 
 /**
- * Signs the burner in on a page that has opened `SIGN_IN_ORIGIN`.
+ * Signs the test account in on a page that has opened `SIGN_IN_ORIGIN`.
  *
  * `page` is what `createPageClient` returns, or a stand-in with the same four methods. Resolves
  * `{ ok: true }` once the page has left Google's sign-in flow and capture protection is lifted,
@@ -214,7 +214,7 @@ export async function signInWithOnePassword(
     }
   }
 
-  log('Signing the burner in through 1Password...');
+  log('Signing the test account in through 1Password...');
 
   await waitFor(
     `!!document.querySelector(${JSON.stringify(SIGN_IN_SELECTORS.identifier)})`,
@@ -270,7 +270,7 @@ export async function signInWithOnePassword(
     'the signed-in page',
     signedInTimeoutMs,
   );
-  log('✓ Signed the burner in through 1Password');
+  log('✓ Signed the test account in through 1Password');
 
   // Capture protection lifts once the filled password field has left the page. A page that still
   // shows it keeps protection on rather than lifting it over a field that might hold a value.

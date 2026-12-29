@@ -26,13 +26,13 @@ const SIGNED_IN_PAGES = ['https://calendar.google.com/', 'https://mail.google.co
 
 const calendarPage = {
   type: 'page',
-  title: 'Calendar burner@example.com',
+  title: 'Calendar test.account@example.com',
   url: 'https://calendar.google.com/calendar/u/0/r',
 };
 
 const mailPage = {
   type: 'page',
-  title: 'Inbox burner@example.com - Gmail',
+  title: 'Inbox test.account@example.com - Gmail',
   url: 'https://mail.google.com/mail/u/0/#inbox',
 };
 
@@ -295,7 +295,7 @@ describe('a cloud connector', () => {
     page.ws.close();
     await cloud.close();
     expect(output.lines.join('\n')).toContain('✓ Attached to page at mail.google.com');
-    expect(output.lines.join('\n')).not.toContain('burner@example.com');
+    expect(output.lines.join('\n')).not.toContain('test.account@example.com');
   });
 
   it('names what it did find by host when the page a check needs is not open', async () => {
@@ -325,7 +325,7 @@ describe('a cloud connector', () => {
     expect(printed).toContain('No active mail.google.com target found');
     expect(printed).toContain('[page] calendar.google.com');
     expect(printed).toContain('[page] accounts.google.com');
-    expect(printed).not.toContain('burner@example.com');
+    expect(printed).not.toContain('test.account@example.com');
     expect(printed).not.toContain('Sign in');
   });
 

@@ -12,14 +12,14 @@ function collector() {
 
 const calendarPage = {
   type: 'page',
-  title: 'Calendar burner@example.com',
+  title: 'Calendar test.account@example.com',
   url: 'https://calendar.google.com/calendar/u/0/r',
   webSocketDebuggerUrl: 'ws://canary-chromium.invalid:9222/devtools/page/stub-calendar',
 };
 
 const mailPage = {
   type: 'page',
-  title: 'Inbox burner@example.com - Gmail',
+  title: 'Inbox test.account@example.com - Gmail',
   url: 'https://mail.google.com/mail/u/0/#inbox',
   webSocketDebuggerUrl: 'ws://canary-chromium.invalid:9222/devtools/page/stub-mail',
 };
@@ -135,7 +135,7 @@ describe('a local browser the driver opens pages in', () => {
     expect(output.lines.join('\n')).toContain(
       'Opened calendar.google.com in the browser and waited',
     );
-    expect(output.lines.join('\n')).not.toContain('burner@example.com');
+    expect(output.lines.join('\n')).not.toContain('test.account@example.com');
   });
 
   it('reuses a page the browser already has open rather than opening a second one', async () => {

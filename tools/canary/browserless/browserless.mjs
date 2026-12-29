@@ -1,7 +1,7 @@
 /**
  * Browserless transport for the canary driver. A connection provisions one browser over a single
  * socket, with no `/json/list`, so pages are reached through browser-level targets. The browser
- * uses Browserless's stealth route with a macOS identity and signs the burner in fresh through the
+ * uses Browserless's stealth route with a macOS identity and signs the test account in fresh through the
  * 1Password integration (`sign-in.mjs`). The token stays in the connection URL this module builds
  * and is redacted from every line the driver prints.
  */
@@ -26,7 +26,7 @@ export const BROWSERLESS_TOKEN_ENV = 'BROWSERLESS_TOKEN';
 /** The connected 1Password service account the sign-in uses. */
 export const BROWSERLESS_INTEGRATION_ENV = 'BROWSERLESS_INTEGRATION_ID';
 
-/** The `Vault/Item` path of the burner's 1Password login item. */
+/** The `Vault/Item` path of the test account's 1Password login item. */
 export const CANARY_OP_ITEM_ENV = 'CANARY_OP_ITEM';
 
 /**
@@ -61,7 +61,7 @@ const CLOSE_TIMEOUT_MS = 2_000;
  * Builds the connection URL for one cloud browser: the stealth route, the token, the 1Password
  * integration and the macOS identity.
  *
- * `?integrationId=<id>` is what lets `Browserless.loadSecret` resolve the burner's login fields
+ * `?integrationId=<id>` is what lets `Browserless.loadSecret` resolve the test account's login fields
  * from 1Password, and `?emulationOs=macos` what keeps Google's sign-in from refusing the browser.
  * `?profile=` is not used: Google rejects cookies restored from another browser. The URL is the
  * only place the token is spelled; callers keep it out of every message they print.
@@ -396,7 +396,7 @@ export function createCloudConnector({
   const browser = createCloudBrowser({ url, host });
 
   /**
-   * Signs the burner in through 1Password, in a page of this session.
+   * Signs the test account in through 1Password, in a page of this session.
    *
    * The sign-in page is opened, worked through and closed again, so the checks see only the
    * calendar and mail pages. A failure is reported and returned rather than thrown: the checks

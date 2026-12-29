@@ -150,7 +150,7 @@ describe('signing in through 1Password', () => {
       '#totpNext',
     ]);
     expect(page.sends.map((entry) => entry.method)).toContain('Browserless.clearSecrets');
-    expect(lines.join('\n')).toContain('Signed the burner in through 1Password');
+    expect(lines.join('\n')).toContain('Signed the test account in through 1Password');
     expect(lines.join('\n')).not.toContain('JBSWY3DPEHPK3PXP');
   });
 

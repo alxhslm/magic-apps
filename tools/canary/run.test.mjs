@@ -105,14 +105,14 @@ function collector() {
 
 const calendarTarget = {
   type: 'page',
-  title: 'Stub Calendar burner@example.com',
+  title: 'Stub Calendar test.account@example.com',
   url: 'https://calendar.google.com/calendar/u/0/r',
   webSocketDebuggerUrl: 'ws://canary-chromium.invalid:9222/devtools/page/stub-calendar',
 };
 
 const mailTarget = {
   type: 'page',
-  title: 'Inbox burner@example.com - Gmail',
+  title: 'Inbox test.account@example.com - Gmail',
   url: 'https://mail.google.com/mail/u/0/#inbox',
   webSocketDebuggerUrl: 'ws://canary-chromium.invalid:9222/devtools/page/stub-mail',
 };
@@ -660,7 +660,7 @@ describe('summarising an outcome', () => {
 
     expect(lines).toContain('Live wire checks failed (exit 1)');
     expect(lines).toContain('calendar-sync failed: 1 structural check(s) failed');
-    expect(lines).toContain('gmail-atom did not run: the burner session is signed out');
+    expect(lines).toContain('gmail-atom did not run: the test account session is signed out');
   });
 
   it('names the browser behind the endpoint when the page socket is the thing that failed', () => {
@@ -701,7 +701,7 @@ describe('running against a stub CDP endpoint', () => {
     expect(output.lines.join('\n')).not.toContain('guest@example.com');
     expect(output.lines.join('\n')).not.toContain('sender@example.com');
     expect(output.lines.join('\n')).not.toContain('secret-code');
-    expect(output.lines.join('\n')).not.toContain('burner@example.com');
+    expect(output.lines.join('\n')).not.toContain('test.account@example.com');
   });
 
   it('opens the pages a local browser is missing, then runs both checks', async () => {
@@ -941,7 +941,7 @@ describe('running against a Browserless cloud browser', () => {
     expect(printed).not.toContain('stub-token');
     expect(printed).not.toContain('Secret Title');
     expect(printed).not.toContain('Secret Subject');
-    expect(printed).not.toContain('burner@example.com');
+    expect(printed).not.toContain('test.account@example.com');
   });
 
   it('names the 1Password sign-in when the cloud session is signed out', async () => {
