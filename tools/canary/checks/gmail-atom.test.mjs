@@ -213,11 +213,11 @@ describe('a CDP transport', () => {
 
     const result = await createAtomTransport({
       port: '9333',
-      unreachableHelp: ['  Start the canary container:'],
+      unreachableHelp: ['  Start the canary browser:'],
     })({ ...output });
 
     expect(result).toEqual({ ok: false, status: 0, transportError: 'cdp-unreachable' });
-    expect(output.lines).toContain('  Start the canary container:');
+    expect(output.lines).toContain('  Start the canary browser:');
     expect(output.lines[0]).toBe('Connecting to CDP on 127.0.0.1:9333...');
   });
 
