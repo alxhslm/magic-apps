@@ -131,6 +131,11 @@ and all four when a new message arrives. The rest are classified afterwards. A f
 classifies nothing, and an unclassified entry counts as primary for that poll. The tray and widgets
 take category from the ledger rows, which the local cache fills.
 
+The four paths live in `categoryFeedUrl` in `atom-poller.ts` alone, so
+`tools/canary/checks/gmail-categories.mjs` asks for the same addresses the poller asks for and a
+path that moves cannot keep passing in a copy beside it. That check reads every sub-feed live with
+the production parser and runs `resolveMessageCategory` over what came back.
+
 ## Paging and arrivals
 
 `fullcount` is the whole unread total. The entries are the newest slice, of a size Gmail does not

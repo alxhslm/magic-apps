@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  composeGmailCss,
   getGmailCustomCss,
   getGmailDarkModeCss,
   getGmailLightModeCss,
@@ -206,5 +207,30 @@ describe('folding the Categories section', () => {
     // Gmail still draws its own control open, so the arrow is turned here.
     expect(css).toContain('html.magimail-categories-collapsed [data-magimail-categories-toggle]');
     expect(css).toContain('rotate(-90deg)');
+  });
+});
+
+describe('composeGmailCss', () => {
+  it('composes the base sheet with the light resets by default', () => {
+    const css = composeGmailCss();
+    expect(css).toContain(getGmailCustomCss().trim());
+    expect(css).toContain(getGmailLightModeCss().trim());
+    expect(css).not.toContain(getGmailDarkModeCss().trim());
+  });
+
+  it('swaps the light resets for the dark inversion when dark mode is on', () => {
+    const css = composeGmailCss({ darkMode: true });
+    expect(css).toContain(getGmailDarkModeCss().trim());
+    expect(css).not.toContain(getGmailLightModeCss().trim());
+  });
+
+  it('adds the ad and companion-sidebar hiding only when asked', () => {
+    const bare = composeGmailCss();
+    expect(bare).not.toContain(getHideAdsCss().trim());
+    expect(bare).not.toContain(getHideSidebarCss().trim());
+
+    const full = composeGmailCss({ hideAds: true, hideSidebar: true });
+    expect(full).toContain(getHideAdsCss().trim());
+    expect(full).toContain(getHideSidebarCss().trim());
   });
 });

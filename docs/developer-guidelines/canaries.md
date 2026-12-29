@@ -1,35 +1,43 @@
 # The canaries
 
-Google can change an answer or a page without telling anyone. A unit test uses a saved answer, so
-it keeps passing after Google moves. Only a run against Google itself shows that this project's
-code no longer matches what Google sends.
+Google can change what it sends, or the pages and stylesheets it serves, without telling anyone. A
+unit test uses a saved copy, so it keeps passing after Google moves. Only a run against Google
+itself shows that this project's code no longer matches what Google sends back.
 
-The canaries run the apps' own parsing code against Google itself, signed in as a test
-account. When Google breaks something this project relies on, a canary run fails and the project
-finds out before a user reports a bug.
+The canaries run the apps' own parsing and styling code against Google itself, signed in as a
+test account. When Google breaks something this project relies on, a canary run
+fails and the project finds out before a user reports a bug.
 
 ```mermaid
 flowchart LR
-    C["Checks we run<br/>the apps' own parsers"] -->|"asks the page over CDP"| B["Browser"]
+    C["Checks we run<br/>the apps' own parsers and stylesheets"] -->|"asks the page over CDP"| B["Browser"]
     B --- S["Google session<br/>test account signed in"]
     B --> G["Google Calendar and Gmail"]
     C --> R["Pass, drift, or could not run"]
 ```
 
-| Check      | Module                                  | The app's code it runs                                              |
-| :--------- | :-------------------------------------- | :------------------------------------------------------------------ |
-| Calendar   | `tools/canary/checks/calendar-sync.mjs` | [`calendar-decoder.ts`](../../apps/magical/src/calendar-decoder.ts) |
-| Gmail Atom | `tools/canary/checks/gmail-atom.mjs`    | [`atom-poller.ts`](../../apps/magimail/src/atom-poller.ts)          |
+| Check               | Module                                        | The app's code it runs                                                    |
+| :------------------ | :-------------------------------------------- | :------------------------------------------------------------------------ |
+| Calendar sync       | `tools/canary/checks/calendar-sync.mjs`       | [`calendar-decoder.ts`](../../apps/magical/src/calendar-decoder.ts)       |
+| Calendar poller     | `tools/canary/checks/calendar-poller.mjs`     | [`calendar-poller.ts`](../../apps/magical/src/calendar-poller.ts)         |
+| Recurrence          | `tools/canary/checks/calendar-recurrence.mjs` | [`calendar-recurrence.ts`](../../apps/magical/src/calendar-recurrence.ts) |
+| Invitations         | `tools/canary/checks/calendar-invites.mjs`    | [`calendar-decoder.ts`](../../apps/magical/src/calendar-decoder.ts)       |
+| Google Tasks        | `tools/canary/checks/calendar-tasks.mjs`      | [`tasks-decoder.ts`](../../apps/magical/src/tasks-decoder.ts)             |
+| Gmail Atom          | `tools/canary/checks/gmail-atom.mjs`          | [`atom-poller.ts`](../../apps/magimail/src/atom-poller.ts)                |
+| Gmail categories    | `tools/canary/checks/gmail-categories.mjs`    | [`atom-poller.ts`](../../apps/magimail/src/atom-poller.ts)                |
+| Gmail stylesheet    | `tools/canary/checks/magimail-css.mjs`        | [`css.ts`](../../apps/magimail/src/css.ts)                                |
+| Calendar stylesheet | `tools/canary/checks/magical-css.mjs`         | [`calendar-css.ts`](../../apps/magical/src/calendar-css.ts)               |
 
 ## How a check works
 
 Each check is a module under `tools/canary/checks/`, with its unit tests beside it, and runs in
-plain Node. It loads the app's parser from the app's build, with Electron stubbed. No app has to be
-running, and the parser under test is the code the app ships.
+plain Node. It loads the app's own module from the app's build, with Electron stubbed. No
+app has to be running, and the code under test is the code the app ships.
 
-The check asks a page already signed in to Google for what Google sends back, over the Chrome
-DevTools Protocol, and passes it straight to the same code the app uses to read it. A check never
-opens a page or signs in; it attaches to a page the browser already has.
+A check asks a page already signed in to Google for what Google sends back, over the Chrome DevTools
+Protocol, and passes it straight to the same code the app uses to read it. A stylesheet check injects
+the stylesheet the app injects into that page and reads back the computed styles and a cropped
+region. A check never opens a page or signs in; it attaches to a page the browser already has.
 
 The driver in `tools/canary/run.mjs` runs every check against one signed-in browser. The browser is
 either a Browserless cloud session, which signs the test account in fresh through 1Password on each
@@ -41,34 +49,46 @@ module's header comment says what the check verifies and what it keeps private. 
 trusting, changing or extending a check.
 
 Neither check gates a pull request. Google changes its side independently of any commit here, so a
-red run means Google moved. Run the checks after changing a parser, when sync health is in doubt, or
-on the weekly schedule.
+red run means Google moved. Run the checks after changing a parser or a stylesheet, when sync health
+is in doubt, or on the weekly schedule.
 
 ## What a failure means
 
-A failed row means Google's answer no longer matches what the app's parser expects. Fix the app, not
-the canary. The driver prints the app source that owns the parser beside the failing row. A row that
-reports the parser throwing names the same file.
+A failed row means Google's answer or page no longer matches what the app expects. Fix the app, not
+the canary. The driver prints the app source that owns the check beside the failing row, and a row
+that reports the app's own module throwing names the same file.
+
+A stylesheet row fails for one of two reasons, and both read as `drift`: a rule group no longer
+holds the computed style it sets, or a crop differs from its baseline. The row names the rule
+group, so start with the selector that stopped matching. Treat a crop difference as drift only once
+you have ruled out the other causes listed under [Stylesheet baselines](#stylesheet-baselines).
 
 A skipped row is coverage, not drift. It means the window, the account or the page held nothing of
-that shape. A pass on a calendar with no recurring events or an empty inbox shows only that Google's
-answers still decode; the row's detail names what was missing.
+that shape. A pass on a calendar with no recurring events or an empty inbox shows only that
+Google's answers still decode and the stylesheets still apply; the row's detail says what was
+missing.
 
-A run that never reached a signed-in page, or never reached Google, is not a verdict on the feed. It
-reports a reason instead of a failed row: `auth-expired` when Google sent the session to sign in,
-`no-calendar-target` or `no-mail-target` when the browser lacks the page, `cdp-unreachable` or
-`cdp-socket` when the browser did not answer, and `cloud-session-closed` when the vendor ended the
-session mid-run. The reason's next step says how to fix it.
+A run that never reached a signed-in page, or never reached Google, is not a verdict on Google's answers or pages. It reports a reason instead of a failed row, such as `auth-expired`, `page-not-ready`,
+`restricted`, `rate-limited`, `transport-error`, `cdp-unreachable`, `cloud-session-closed`,
+`no-calendar-target` or `no-mail-target`. A crop with no baseline reports `baseline-missing`, never
+drift and never a pass.
 
 ## What to do about it
 
-- **A failed row:** compare the row with the app source it names, fix the parser, and re-run.
-- **A skipped row:** the window, the account or the page held nothing of that shape; the row's
-  detail names what was missing.
+- **A failed row:** compare the row with the app source it names, fix the parser or stylesheet, and
+  re-run.
+- **A skipped row:** the account or the window holds nothing of that shape. A check's row says what
+  was missing.
+- **`drift`:** find the rule group named in the row. If only a crop differs, open the baseline and
+  the fresh `<name>.now.png` beside it before deciding whether the app or the baseline is wrong.
 - **`auth-expired`:** sign the test account in again at the calendar and mail pages. A cloud run
   keeps nothing between runs, so check the 1Password service account and its login item instead;
   see [Signing in to a cloud run](#signing-in-to-a-cloud-run).
+- **`page-not-ready`:** reload the page and let it finish loading, then re-run. On a cloud run,
+  re-run and check the session.
 - **A missing page:** pass `--open-pages`, or open the page in the local browser and re-run.
+- **`baseline-missing`:** look at the page, then record the baseline. Pass `--skip-css` on a machine
+  that has none and should not record any.
 - **A browser or session that does not answer:** check the browser or endpoint and re-run; on a
   cloud run, check the session in the Browserless dashboard.
 
@@ -79,7 +99,7 @@ The checks load each app's own module from its build, so build the core and both
 Then run the driver:
 
 ```bash
-node tools/canary/run.mjs --cloud --cloud-integration <id> --op-item "<Vault>/<Item>" --open-pages
+node tools/canary/run.mjs --cloud --cloud-integration <id> --op-item "<Vault>/<Item>" --open-pages --skip-css
 node tools/canary/run.mjs --endpoint http://127.0.0.1:9222 --open-pages
 ```
 
@@ -87,7 +107,11 @@ node tools/canary/run.mjs --endpoint http://127.0.0.1:9222 --open-pages
 `--endpoint` nor `--allow-remote-endpoint`. `--cloud-integration` names the 1Password integration
 connected to Browserless and `--op-item` the test account's login item as `Vault/Item`; the
 `BROWSERLESS_INTEGRATION_ID` and `CANARY_OP_ITEM` environment variables answer for both when the
-flags are left out. The weekly workflow passes both flags and `--open-pages`.
+flags are left out. The weekly workflow passes both flags, `--open-pages` and `--skip-css`, because
+a runner holds no stylesheet baselines.
+
+`--skip-css` leaves the two stylesheet checks out of the run, so the other seven still run on a
+machine without baselines.
 
 `--open-pages` works on both paths. Every check attaches to a page already open in the browser, so
 this creates the calendar and mail pages when the browser lacks them. It opens only what is missing
@@ -110,20 +134,13 @@ summary names which one it was. Exit 1 also opens an issue labelled `canary`, or
 already open, and a later passing run closes it. Exit 2 opens no issue, so an expired session never
 looks like drift.
 
-A single WebSocket connection to Browserless's stealth CDP endpoint provisions one browser for the
-run. `tools/canary/browserless/browserless.mjs` is the only place that builds the connection URL,
-and no line the driver prints holds the vendor's token. `tools/canary/browserless/sign-in.mjs` signs
-the test account in on every run; no cloud profile is saved or restored.
-
-Three properties of that endpoint shape the cloud path:
-
-- **There is no `/json/list`.** Browserless hands out the connection itself, so the driver asks the
-  browser for its pages with `Target.getTargets` and attaches to the page a check needs.
-- **One connection per run.** A second connection would provision a second browser, so the whole run
-  shares one socket. The driver closes the vendor's browser at the end rather than leaving it to
-  hold a session slot until its timeout.
-- **A fresh browser has no tabs.** `--open-pages` creates the calendar and mail pages, waits for
-  each to load, and leaves a page already open alone.
+A single WebSocket connection provisions one Browserless browser for the whole run.
+`tools/canary/browserless/browserless.mjs` is the only place that builds the connection URL, and no
+line the driver prints holds the vendor's token. Browserless exposes no `/json/list`, so the driver
+asks the browser for its pages over that socket and attaches to the page a check needs. It closes
+the browser at the end rather than leaving it to hold a session slot until its timeout.
+`tools/canary/browserless/sign-in.mjs` signs the test account in on every run; no cloud profile is
+saved or restored.
 
 The vendor ends a cloud session after a limit it sets. A run that outlives it loses its browser; the
 checks after that report `cloud-session-closed` and the job exits 2. Re-run it by hand to see
@@ -174,33 +191,75 @@ window, then run `node tools/canary/run.mjs --open-pages`. The endpoint defaults
 sign-in page is reported as `auth-expired`, and the same run succeeds once you sign in in that
 window.
 
+### Stylesheet baselines
+
+Both apps restyle Google's pages by injecting a stylesheet. A rule that stops matching does nothing,
+so the page goes back to opaque white, chrome that was hidden returns or a panel goes translucent.
+The two stylesheet checks inject the app's stylesheet the app injects into the page, read back the
+computed styles it sets and compare a cropped region with a saved image.
+
+Each check runs at a fixed viewport with an emulated colour scheme, and switches transitions and
+animations off for the pass. The page has to be in front for its layout to follow the viewport, so
+each check brings its tab forward and the driver puts the page that was in front back afterwards.
+Everything the check changed on the page is removed in a `finally`, so the browser is left as it was
+found.
+
+A crop is a PNG of a stable region, with no timestamp, unread count, avatar or ad in it. Baselines
+live outside the repo, at `/var/lib/canary/css-baseline` by default and overridable with
+`--css-baseline-dir`, because a crop belongs to one machine's Chromium and viewport. The directory
+keeps a `RECORDED` note with the date, description and size of each crop.
+
+A missing baseline is reported as `baseline-missing`, never drift and never a pass. Recording is a
+deliberate step, separate from checking:
+
+```bash
+mkdir -p /var/lib/canary/css-baseline   # once, owned by the user that runs the canary
+node tools/canary/run.mjs --record-css-baseline
+node tools/canary/run.mjs --record-css-baseline --adopt-css-baseline   # replaces an existing one
+```
+
+`--record-css-baseline` records every crop with no baseline and refuses to replace one that exists.
+Adopt a new rendering only after opening both images and satisfying yourself it is what the app
+should produce; a rule that matched too much looks calm once its baseline was taken while it was
+broken. On a difference the check writes the fresh crop as `<name>.now.png` beside the baseline and
+never replaces the baseline itself. A Chromium image bump, a different viewport or a page state a
+person changed is a reason to adopt a new baseline, not drift in the app.
+
 ### Exit codes
 
-| Exit | Reason                 | What it means                                                                                            |
-| :--- | :--------------------- | :------------------------------------------------------------------------------------------------------- |
-| 0    | `passed`               | Every check passed against the signed-in feeds.                                                          |
-| 1    | `failed`, `http-error` | A check failed, or Google's answer was not what the app expects; compare it with the app's parser.       |
-| 1    | `json-parse`           | The calendar answer was not JSON, so no check could run on it.                                           |
-| 2    | `auth-expired`         | A request reached Google without a signed-in session. Sign in again.                                     |
-| 2    | `cdp-unreachable`      | Nothing answered CDP; the local browser is stopped or still starting, or the cloud session never opened. |
-| 2    | `cdp-socket`           | A page socket never opened or stopped answering: the browser is stuck.                                   |
-| 2    | `cloud-session-closed` | A cloud session that was open ended mid-run: the vendor ended it.                                        |
-| 2    | `no-calendar-target`   | The browser has no `calendar.google.com` page open.                                                      |
-| 2    | `no-mail-target`       | The browser has no `mail.google.com` page open.                                                          |
+| Exit | Reason                 | What it means                                                                                                     |
+| :--- | :--------------------- | :---------------------------------------------------------------------------------------------------------------- |
+| 0    | `passed`               | Every check passed or skipped against the signed-in pages.                                                        |
+| 1    | `failed`, `http-error` | A check failed, or Google's answer was not what the app expects; compare it with the app's source.                |
+| 1    | `json-parse`           | The calendar answer was not JSON, so no check could run on it.                                                    |
+| 1    | `drift`                | A stylesheet rule no longer holds the computed style it sets, or a crop differs from its baseline.                |
+| 1    | `record-refused`       | Recording would have replaced an existing baseline; add `--adopt-css-baseline` to replace it.                     |
+| 2    | `auth-expired`         | A request reached Google without a signed-in session. Sign in again.                                              |
+| 2    | `restricted`           | Google refused the request for this account, so nothing about Google's answer is known.                           |
+| 2    | `rate-limited`         | Google answered HTTP 429; nothing about Google's answer is known either way.                                      |
+| 2    | `transport-error`      | A request from the signed-in page never reached Google.                                                           |
+| 2    | `page-not-ready`       | The calendar list, or the mail or calendar page view, never finished populating. Reload it, or check the session. |
+| 2    | `cdp-unreachable`      | Nothing answered CDP; the local browser is stopped or still starting, or the cloud session never opened.          |
+| 2    | `cdp-socket`           | A page socket never opened or stopped answering: the browser is stuck.                                            |
+| 2    | `cloud-session-closed` | A cloud session that was open ended mid-run: the vendor ended it.                                                 |
+| 2    | `no-calendar-target`   | The browser has no `calendar.google.com` page open.                                                               |
+| 2    | `no-mail-target`       | The browser has no `mail.google.com` page open.                                                                   |
+| 2    | `baseline-missing`     | No stylesheet baseline is recorded on this machine; record it, or pass `--skip-css`.                              |
 
 The driver exits with the combined code: a failed check exits 1, and a run that never reached a
 signed-in page exits 2 unless another check failed. The next step each reason prints is the one for
 the browser the run used.
 
 The closing lines count what every check ran and skipped, and then the same counts per check, so a
-skip can be traced to the feed that earned it, and the row's detail names what was missing.
+skip can be traced to the check or rule group that earned it.
 
 ## Privacy
 
 Every check evaluates what Google sends back **in memory**:
 
 - **No disk writes and no caching.** No answer or parsed record is saved to disk or to a fixture, and
-  the response is discarded once it has been read.
+  the response is discarded once it has been read. Recording a stylesheet baseline is the one
+  deliberate write, and it writes only the cropped regions of the page.
 - **No content in the output.** Nothing prints an event title, summary, description, attendee address
   or meeting link, or a message subject, sender, snippet or address. Only counts, array lengths,
   index positions, data types and field names are printed.
@@ -214,17 +273,36 @@ Every check evaluates what Google sends back **in memory**:
   `.sensitive-terms` current. A local `--user-data-dir` holds that account's cookies, so never
   export it, commit it or copy it to another account. A cloud run keeps no cookies or profile
   between runs.
+- **Session credentials stay in a variable.** A check that has to sign a request reads the session
+  cookie over CDP into a local variable and hands it straight to the request that signs with it. It
+  is never printed, written to disk or put in an error message, and the account identifiers and API
+  keys are read inside the page, so the page's bootstrap data and the account's address never reach
+  Node.
+- **No baseline in the repo.** The stylesheet checks' crops and baselines live outside the repo, on
+  this machine's own path, and are never committed or printed. They hold only a stable region of the
+  page's chrome; the `RECORDED` note beside them carries dates and descriptions, never the account's
+  address.
 - **The vendor's token never prints.** `tools/canary/browserless/browserless.mjs` is the only place
   that spells the connection URL holding it, and the driver redacts the token out of every line it
   prints, on the local path as well as the cloud one.
 
 ## What the canaries cannot cover
 
-- **The app's own plumbing.** A check reads a feed and runs a parser. It does not exercise the
-  partition's session fetch, `observeSyncState` and `observeCalendarIds` in `calendar-sync-state.ts`
-  and `calendar-identity.ts`, which watch a partition's requests to learn the account and its sync
-  state, or the Atom poller's `atom-state` file and scheduling. The running app and the unit tests
-  cover those.
+- **The app's own plumbing.** A check reads what Google sends back and runs the app's own code for
+  it, or injects the app's stylesheet into a page. It does not exercise the partition's session
+  fetch, `observeSyncState` and `observeCalendarIds` in `calendar-sync-state.ts` and
+  `calendar-identity.ts`, which watch a partition's requests to learn the account and its sync
+  state. The running app and the unit tests cover those.
+- **AppKit vibrancy.** Magical's transparency rules are excluded and reported as a skip, and
+  Magimail's are only checked as computed `background-color`, because a browser driven over CDP has
+  no vibrancy behind the page.
+- **State that needs a click.** A check reads the page as it stands and drives no clicks, so
+  anything that only exists with a dialog, a dropdown, an open panel or a selected route is reported
+  as a skip until that element is on the page.
+- **What the app's preload does.** A page the driver attaches to runs no app preload, so a rule that
+  depends on a mark the preload writes is reported as a skip rather than a pass.
+- **Child frames that are cross-origin.** A rule that applies inside a cross-origin child frame is
+  only measured where a child frame carries something the sheet styles, and skips otherwise.
 - **Sign-in.** The cloud run's driver signs the test account in through 1Password before the checks
   start; the checks themselves never authenticate. Each attaches to a page already signed in and
   reports an expired session rather than signing in again. A local browser is signed in by hand.

@@ -37,6 +37,12 @@ endpoint and overlays completion state onto the calendar event cache.
     carries the Gaia ID, which the sync already waits for, so the two arrive together in practice.
 - **Gaia ID discovery**: extracted from Calendar's `initialdata` payload (indices `[52]` and
   `[0][1]`) or `window.WIZ_global_data?.CTox0e` during calendar list discovery.
+- **Live coverage**: `tools/canary/checks/calendar-tasks.mjs` drives `TasksPoller` on the live
+  canary with its request made inside the signed-in calendar page, which is where the origin, the
+  cookies and the signed hash all come from. It reads `SAPISID` over CDP into a local variable for that one
+  request and never prints it, and reads the Gaia ID and the key inside the page by shape. The poller
+  itself reaches the same RPC through the partition's session fetch, which the running app and the
+  unit tests cover.
 
 ## Tuple indices
 

@@ -68,4 +68,7 @@ jobs:
           # with a CANARY_OP_ITEM repository variable if the vault or item is named something else.
           CANARY_INTEGRATION: ${{ vars.BROWSERLESS_INTEGRATION_ID }}
           CANARY_OP_ITEM: ${{ vars.CANARY_OP_ITEM || 'Magic Apps/Google' }}
-        run: tools/canary/ci.sh
+        # --skip-css: the stylesheet checks compare pixels with baselines recorded on a machine
+        # that has this Chromium and viewport. The baselines are per-machine and never committed,
+        # so a runner has none and would report every crop as baseline-missing.
+        run: tools/canary/ci.sh --skip-css
