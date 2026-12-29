@@ -14,21 +14,9 @@ running the checks on this machine; the Browserless cloud run is CI's, covered i
 ## Unit tests
 
 ```bash
-pnpm exec vitest run tools/canary/checks/calendar-sync.test.mjs
-pnpm exec vitest run tools/canary/checks/calendar-poller.test.mjs
-pnpm exec vitest run tools/canary/checks/calendar-recurrence.test.mjs
-pnpm exec vitest run tools/canary/checks/calendar-invites.test.mjs
-pnpm exec vitest run tools/canary/checks/calendar-tasks.test.mjs
-pnpm exec vitest run tools/canary/checks/gmail-atom.test.mjs
-pnpm exec vitest run tools/canary/checks/gmail-categories.test.mjs
-pnpm exec vitest run tools/canary/checks/css-visual.test.mjs
-pnpm exec vitest run tools/canary/checks/magimail-css.test.mjs
-pnpm exec vitest run tools/canary/checks/magical-css.test.mjs
-pnpm exec vitest run tools/canary/run.test.mjs
-pnpm exec vitest run tools/canary/local-browser.test.mjs
+pnpm run test                                  # the whole suite, including the canary tests
+pnpm exec vitest run tools/canary              # only the canary modules and driver
 ```
-
-`pnpm run test` runs them all with the rest of the suite.
 
 ## Run every check against a signed-in browser
 
