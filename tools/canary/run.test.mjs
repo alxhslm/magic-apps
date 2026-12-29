@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocketServer } from 'ws';
-import { DISCOVERY_EXPRESSION } from '../canary/calendar-sync.mjs';
+import { DISCOVERY_EXPRESSION } from './checks/calendar-sync.mjs';
 import {
   DEFAULT_ENDPOINT,
   combineResults,
@@ -393,7 +393,7 @@ describe('the driver command line', () => {
     const code = await main(['--help'], output);
 
     expect(code).toBe(0);
-    expect(output.lines.join('\n')).toContain('Usage: node tools/canary-box/run.mjs');
+    expect(output.lines.join('\n')).toContain('Usage: node tools/canary/run.mjs');
     expect(output.lines.join('\n')).toContain('Gmail Atom feed check');
   });
 

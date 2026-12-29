@@ -624,7 +624,7 @@ export function loadCalendarDecoder() {
   try {
     return withElectronStubbed(() =>
       require(
-        fileURLToPath(new URL('../../apps/magical/dist/calendar-decoder.js', import.meta.url)),
+        fileURLToPath(new URL('../../../apps/magical/dist/calendar-decoder.js', import.meta.url)),
       ),
     );
   } catch (err) {

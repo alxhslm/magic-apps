@@ -3,8 +3,8 @@
  * run.mjs
  *
  * The live canary's entry point: it runs two checks against one signed-in browser: the calendar
- * wire check in `tools/canary/calendar-sync.mjs` and the Gmail Atom feed check in
- * `tools/canary/gmail-atom.mjs`. The browser is either a Browserless cloud session, restored from
+ * wire check in `tools/canary/checks/calendar-sync.mjs` and the Gmail Atom feed check in
+ * `tools/canary/checks/gmail-atom.mjs`. The browser is either a Browserless cloud session, restored from
  * an authenticated profile that holds the burner account's session, or a local Chromium the
  * caller started and pointed `--endpoint` at. The checks and the verdicts belong to those
  * modules; this driver opens the browser, runs both, and turns what they returned into the next
@@ -12,8 +12,8 @@
  *
  * The feeds stay in memory and nothing is signed in here. A signed-out or expired session is
  * reported for a person to fix: in the Browserless profile, or in the local browser.
- * "Cloud browser" and "Signing in" in `docs/developer-guidelines/canary-box.md` are the
- * procedure.
+ * "Cloud browser" and "Re-authenticating a cloud run" in
+ * `docs/developer-guidelines/canaries.md` are the procedure.
  */
 import { URL, pathToFileURL } from 'node:url';
 import {
@@ -24,8 +24,8 @@ import {
   parseArgs as readSharedArgs,
   parsePositiveInt,
   runWireCanary,
-} from '../canary/calendar-sync.mjs';
-import { createAtomTransport, loadAtomPoller, runAtomCanary } from '../canary/gmail-atom.mjs';
+} from './checks/calendar-sync.mjs';
+import { createAtomTransport, loadAtomPoller, runAtomCanary } from './checks/gmail-atom.mjs';
 import {
   BROWSERLESS_TOKEN_ENV,
   buildCloudUrl,
@@ -52,7 +52,7 @@ const CHECK_WORDING = {
   },
 };
 
-export const USAGE = `Usage: node tools/canary-box/run.mjs [options]
+export const USAGE = `Usage: node tools/canary/run.mjs [options]
 
 Runs the calendar wire check and the Gmail Atom feed check over CDP against a local
 Chromium, or against a Browserless cloud browser.

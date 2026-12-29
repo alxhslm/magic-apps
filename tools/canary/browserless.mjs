@@ -15,11 +15,11 @@
  * module builds: nothing here returns, logs or throws the URL, and `createRedactor` masks the
  * token, its URL-encoded form and any `token=` query value out of every line the driver prints.
  *
- * `docs/developer-guidelines/canary-box.md` "Cloud browser" carries the endpoint, the profile
+ * "Cloud browser" in `docs/developer-guidelines/canaries.md` carries the endpoint, the profile
  * parameter and the vendor's session limits this module implements.
  */
 import { URL } from 'node:url';
-import { ArgumentError, selectPageTarget, sendCdp, targetHost } from '../canary/calendar-sync.mjs';
+import { ArgumentError, selectPageTarget, sendCdp, targetHost } from './checks/calendar-sync.mjs';
 
 const noop = () => {};
 

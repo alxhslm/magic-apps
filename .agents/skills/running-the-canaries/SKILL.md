@@ -5,142 +5,69 @@ description: Check that Google's live responses still pass each app's parsing lo
 
 # Running the canaries
 
-Two canaries hand Google's live responses to the parsers the apps ship: the calendar sync check in
-`tools/canary/calendar-sync.mjs` reads the calendar sync feed against
-[`calendar-decoder.ts`](../../../apps/magical/src/calendar-decoder.ts), and the Gmail Atom check in
-`tools/canary/gmail-atom.mjs` reads `/mail/feed/atom` against
-[`atom-poller.ts`](../../../apps/magimail/src/atom-poller.ts).
-
-Both modules run in plain Node. Each loads its app's production parser from the app's build with
-Electron stubbed and takes a transport that fetches the feed from a signed-in page, so a driver can
-run the same checks with the app not running. Static unit test fixtures verify decoder
-logic against saved snapshots, but only a live run against current feeds confirms the apps' parsers
-remain up to date.
-
-## What each check verifies
-
-### Magical: calendar sync
-
-The check asks a signed-in `calendar.google.com` page for the sync feed (`sync.prefetcheventrange`)
-and reads the answer with Magical's production decoder, loaded from
-`apps/magical/dist/calendar-decoder.js`. It checks the envelope, the anti-XSSI guard, the sync
-token, the calendar blocks, the pinned indices (ID, status, timestamps, summary, recurrence, event
-type) and the decoder's own parse, and it prints a `Coverage:` row for each feed feature the polled
-window exercised.
-
-Magical's app driver is `tools/wire-canary.mjs`; the Magical section below covers its setup, seeding
-and output. Running both checks through the driver below runs the same checks with no app at all.
-
-### Magimail: Gmail Atom
-
-The check asks a signed-in `mail.google.com` page for `/mail/feed/atom` and reads the answer
-through Magimail's production poller, loaded from `apps/magimail/dist/atom-poller.js`, so build
-Magimail first with `pnpm --filter magimail run build`. The feed has to be asked from a mail page:
-Google answers it same-origin only, and a request from the calendar page fails on CORS.
-
-It checks that the feed carries a readable `fullcount`, that the feed root's `<modified>` reads as a
-timestamp, that every entry resolves a message id, that each entry's `threadId` is
-`toGmailUrlId(id)` and agrees with the message id the entry's own link names, and that the fields
-the app reads have the types it reads: `from`, `subject` and `snippet` as strings, a link on
-`https://mail.google.com/`, and an arrival time from `messageArrivedAt`.
-
-The check drives those pure exports rather than an `AtomFeedPoller` instance, so it writes no
-`atom-state` file and tracks no seen ids. A 401, a `ServiceLogin` page or an HTML answer with no
-feed in it is `auth-expired`, which matches the poller's `auth_required`; a non-HTML body with no
-`<fullcount>` is a failed check, so a changed feed reads as drift rather than as a signed-out
-session.
-
-A driver supplies a page already open on `mail.google.com`: `createAtomTransport` reaches the feed
-over CDP from that page, and `runAtomCanary` returns `{ exitCode, checks, reason }` for the driver to
-report. `tools/canary-box/run.mjs` is that driver.
-
-## Privacy
-
-Both checks evaluate feed data **strictly in memory**:
-
-- **Zero disk writes and no caching.** No feed answer or parsed record is saved to disk or to a
-  fixture, and the payload is discarded once it has been read.
-- **No content in the output.** Nothing prints an event title, summary, description, attendee
-  address or meeting link, nor a message subject, sender, snippet or address. Only counts, array
-  lengths, index positions, data types and field names are printed.
-- **No page titles either.** Google puts the signed-in account's address in a page target's title,
-  so a run names a page by its URL host, and `--target` matches a title without printing it.
-- **A test account only.** Run against a dedicated test account, never a primary personal profile.
-  The Browserless profile holds that account's cookies, so it is as sensitive as a browser profile
-  on your own machine: it is never exported, committed or copied to another account.
-- **The Browserless token never prints.** The driver reads it from `BROWSERLESS_TOKEN`, keeps it in
-  the connection URL inside `tools/canary-box/browserless.mjs`, and redacts it from every line it
-  prints, on a local run as well as a cloud one. Nothing in the workflow puts it on a command line.
+[`docs/developer-guidelines/canaries.md`](../../../docs/developer-guidelines/canaries.md) is the
+reference: what each check verifies, what a failed or skipped row means, the driver's flags, the
+Browserless profile and its token, the exit codes, and the privacy properties that hold for every
+run. This skill is the procedure.
 
 ## Unit tests
 
 ```bash
-pnpm exec vitest run tools/canary/calendar-sync.test.mjs
-pnpm exec vitest run tools/canary/gmail-atom.test.mjs
-pnpm exec vitest run tools/canary-box/run.test.mjs
-pnpm exec vitest run tools/canary-box/browserless.test.mjs
+pnpm exec vitest run tools/canary/checks/calendar-sync.test.mjs
+pnpm exec vitest run tools/canary/checks/gmail-atom.test.mjs
+pnpm exec vitest run tools/canary/run.test.mjs
+pnpm exec vitest run tools/canary/browserless.test.mjs
 ```
 
 `pnpm run test` runs them all with the rest of the suite.
 
-## Running both checks on the weekly cloud run
+## Run every check against a signed-in browser
 
-`.github/workflows/canary.yml` runs both checks every Monday at 06:17 UTC, and on
-`workflow_dispatch`, against a Browserless cloud browser. It never runs on a pull request. It builds
-the core and both apps, then runs:
-
-```bash
-node tools/canary-box/run.mjs --cloud --cloud-profile magic-apps --open-pages
-```
-
-with `BROWSERLESS_TOKEN` in the environment. `--cloud` opens one Browserless session per run,
-`--cloud-profile` restores the authenticated profile holding the burner's signed-in state, and
-`--open-pages` creates the calendar and mail pages in that session because a fresh cloud browser has
-no tabs. The driver writes its output into the job summary, and the step fails on exit 1 and on exit
-2 alike; the summary says which, and for an exit 2 auth reason it names the step that answers it:
-sign in locally as the burner and run `browserless profile refresh --name magic-apps`. A run that
-hits the free plan's 2-minute session cap reports `cloud-session-closed`.
-
-To run it by hand, export the token from your Browserless account and pass the same flags.
-[`canary-box.md`](../../../docs/developer-guidelines/canary-box.md) "Cloud browser" covers the
-secret, the profile and the re-authentication steps.
-
-## Running both checks on a local Chromium
-
-The same driver runs both checks without the app at all against a Chromium you started:
+Each check loads its app's production parser from that app's build, so build the core and both apps
+first:
 
 ```bash
 pnpm --filter @magic-apps/core run build
 pnpm --filter magical run build
 pnpm --filter magimail run build
-chromium --remote-debugging-port=9222 --user-data-dir="$HOME/.canary-chromium" &
-node tools/canary-box/run.mjs
 ```
 
-Sign that browser in as the burner and leave the calendar and mail pages open; it runs the calendar
-sync check against its calendar page and the Gmail Atom check against its mail page. The driver
-prints each check's table and one closing line covering both. `--endpoint <url>` points at another
-CDP endpoint (default `http://127.0.0.1:9222`), `--target <match>` picks each check's page target by
-a substring of its title, and `--range <days>` sets the event range (default `14`).
+The weekly run, and any run by hand, uses a Browserless cloud session:
 
-- **Exit 0** — both checks passed. An unseeded burner calendar and an inbox with nothing unread both
-  pass with skips, so seed the four scenarios below and leave unread mail in the burner inbox before
-  reading a pass as coverage.
-- **Exit 1** — a check failed, a feed answer was not the feed, or the calendar answer was not JSON.
-  Compare the reported check with the app's parser.
-- **Exit 2** — neither check failed, but one never reached a signed-in page: `auth-expired`,
-  `cdp-unreachable`, `cdp-socket`, `cloud-session-closed`, `no-calendar-target` or
-  `no-mail-target`. A failure in either check outranks a check that never ran.
+```bash
+export BROWSERLESS_TOKEN=…
+node tools/canary/run.mjs --cloud --cloud-profile magic-apps --open-pages
+```
 
-"Run the driver" in [`canary-box.md`](../../../docs/developer-guidelines/canary-box.md) lists every
-reason and its exit code, and each reason's next step is the one for the browser the run used. That
-document's "Cloud browser" section is the procedure for the weekly run and "Local Chromium" for the
-browser you started. Neither the driver nor the profile signs in; "Re-authenticating a cloud run"
-is how the cloud profile's session is renewed.
+`--cloud` opens one session per run, `--cloud-profile` restores the authenticated profile holding
+the burner's signed-in state, and `--open-pages` creates the calendar and mail pages in that
+session, because a fresh cloud browser has no tabs.
+
+To work against a browser on this machine instead, start a Chromium, sign it in as the burner and
+leave the calendar and mail pages open, then run the driver with no cloud flag:
+
+```bash
+chromium --remote-debugging-port=9222 --user-data-dir="$HOME/.canary-chromium" &
+node tools/canary/run.mjs
+```
+
+Each check prints its table, and the closing lines carry the combined outcome. `--endpoint`,
+`--target` and `--range` are in `canaries.md` § Running the driver; § Exit codes lists what each
+code and reason means, and § Cloud browser covers the weekly workflow, the token, the profile and
+the vendor's session limits.
+
+Neither the driver nor the profile signs in. A run that exits 2 with `auth-expired` needs the
+burner signed in again: in the local Chromium, sign in at the calendar and mail pages; for a cloud
+session, sign in locally as the burner and run `browserless profile refresh --name magic-apps`, as
+`canaries.md` § Re-authenticating a cloud run describes.
+
+Seed the scenarios below and leave unread mail in the burner inbox before reading a pass as
+coverage.
 
 ## Magical: run the calendar check against a running Magical
 
-Everything in this section is needed for the app driver:
+Everything in this section is needed for the app driver, which checks a Magical you are running
+rather than a browser the driver attached to:
 
 - **The core and Magical built**, because the decoder is loaded from the package build:
 
@@ -161,7 +88,7 @@ Everything in this section is needed for the app driver:
 
 - **A signed-in test account.** If the window shows Google's login screen rather than a calendar
   grid, sign into your dedicated test account once. The canary uses the existing session cookies
-  held in Chromium's cookie jar.
+  held in Chromium's cookie jar. A run that reports `[AUTH EXPIRED]` needs the same sign-in.
 
 ### Seed the coverage scenarios
 
@@ -297,21 +224,14 @@ title is matched and never printed.
 
 ### Read the result
 
-- **pass** — Envelope, anti-XSSI guard, sync token, calendar blocks, pinned indices (ID, status, timestamps, summary, recurrence, event type), and the production decoder all succeed.
-- **Coverage: [Feature]** — Shows which feed capabilities were observed in the polled window:
-  - `Coverage: Recur (COUNT)` — Series with occurrence count limits
-  - `Coverage: Recur (UNTIL)` — Series with explicit end dates
-  - `Coverage: Recur Instances` — Materialized and exception occurrences folded
-  - `Coverage: EXDATE Rules` — Recurrence exclusions and moved occurrences
-  - `Coverage: Tombstones` — Cancelled occurrences decoded with `isCancelled: true`
-  - `Coverage: Video Conf` — Google Meet conference links
-  - `Coverage: Attendees` — Multi-attendee guest lists and RSVP statuses
-  - `Coverage: All-Day` — UTC midnight date bounds
-  - `Coverage: Special Kinds` — Non-default event types (Focus Time, Out of Office, Working Location)
-  - `Coverage: Reminders` — Custom notification lead time overrides
-- **fail** — An expected index moved, a timestamp format changed, or the decoder threw `CalendarDecodeError`.
-  Compare the reported index error with the live payload structure and update `IDX` in `apps/magical/src/calendar-decoder.ts`.
-- **[AUTH EXPIRED]** — HTTP 401 or sign-in page returned. Sign into the test account in the demo window and re-run.
+- **pass** — every row reported `pass`. [`canaries.md`](../../../docs/developer-guidelines/canaries.md)
+  § What each check verifies lists the rows and what each one pins.
+- **Coverage: …** — the feed feature was present in the polled window. A `skip` says the window held
+  none of it; the scenarios above turn those rows into passes.
+- **fail** — an expected index moved, a timestamp format changed, or the decoder threw
+  `CalendarDecodeError`. Compare the reported row with the live payload and update the app's parser.
+- **\[AUTH EXPIRED\]** — HTTP 401 or a sign-in page returned. Sign into the test account in the demo
+  window and re-run.
 
 The driver exits 0 on a pass, 1 on a failed check and 2 when the run never reached a signed-in page.
 
@@ -322,19 +242,3 @@ After verifying the canary, clean up all seeded test events using the Google Wor
 1. Call `list_events` with `q: "[Magical Canary]"`.
 2. Call `delete_event` for each matching `eventId`.
 3. Confirm no `[Magical Canary]` entries remain on the test calendar.
-
-## What the checks cannot do
-
-- **They cannot test the app's own plumbing.** Both checks read a feed and run a parser. They do not
-  exercise the partition's session fetch, `observeSyncState` and `observeCalendarIds` in
-  `calendar-sync-state.ts` and `calendar-identity.ts`, which watch a partition's requests through
-  `webRequest` to learn the account and its sync state, or the Atom poller's `atom-state` file and
-  scheduling. The running app and the unit tests cover those.
-- **Neither check signs in.** Both attach to a page a person has already signed in, and report an
-  expired session rather than authenticating.
-- **They cannot sign in on a runner.** Both feeds need an active signed-in browser session, so the
-  weekly workflow reaches one by restoring the burner's session from a Browserless profile rather
-  than by signing in on the runner. Renewing that session means signing in locally and refreshing
-  the profile.
-- **They are not PR merge gates.** Google can change a feed independently of any commit, so run them
-  when verifying sync health, after changing a parser, or on a schedule.

@@ -7,7 +7,7 @@ name: Live canary
 # The browser is a Browserless cloud session, restored from an authenticated profile holding the
 # burner account's signed-in state, so the burners' cookies never reach a runner. A Chromium the
 # driver is pointed at with --endpoint stays the local path; both are documented in
-# docs/developer-guidelines/canary-box.md.
+# docs/developer-guidelines/canaries.md.
 #
 # BROWSERLESS_TOKEN is the vendor's API token. It is only ever in the environment: it is passed on
 # no command line, the driver redacts it from every line it prints, and nothing here enables
@@ -66,14 +66,14 @@ jobs:
           CANARY_PROFILE: ${{ vars.BROWSERLESS_PROFILE || 'magic-apps' }}
         run: |
           if [ -z "${BROWSERLESS_TOKEN:-}" ]; then
-            echo "::error::BROWSERLESS_TOKEN is not set. Add the Browserless API token as a repository secret; see docs/developer-guidelines/canary-box.md 'Cloud browser'."
+            echo "::error::BROWSERLESS_TOKEN is not set. Add the Browserless API token as a repository secret; see docs/developer-guidelines/canaries.md 'Cloud browser'."
             exit 1
           fi
 
           # Not `set -e`: the run's own exit code is what the summary and the annotation are built
           # from, and `set -e` would end the step before either is written.
           set +e
-          node tools/canary-box/run.mjs \
+          node tools/canary/run.mjs \
             --cloud \
             --cloud-profile "$CANARY_PROFILE" \
             --open-pages >canary.log 2>&1
