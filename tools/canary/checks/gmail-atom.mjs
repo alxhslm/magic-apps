@@ -1,9 +1,12 @@
 /**
  * gmail-atom.mjs
  *
- * The fetch and the checks of the Gmail Atom feed canary. The feed is parsed by Magimail's
- * production poller, loaded out of its build, so the checks read the feed through the same parser
- * the app ships rather than a copy of its rules.
+ * The fetch and the checks of the Gmail Atom feed canary: it asks a signed-in `mail.google.com`
+ * page for `/mail/feed/atom`, which Google answers same-origin only, and reads the answer through
+ * Magimail's production poller, loaded out of `apps/magimail/dist/atom-poller.js`. The rows pin
+ * the parser's reading of the feed, its full count and modified stamp, and each unread entry's
+ * message id, thread id mapping and fields. It drives the poller's pure exports rather than an
+ * `AtomFeedPoller`, so it writes no state file and tracks no seen ids.
  *
  * The privacy properties hold for every driver. The feed stays in memory, nothing is written to
  * disk, and no message content is printed: only counts, array lengths and field shapes leave this

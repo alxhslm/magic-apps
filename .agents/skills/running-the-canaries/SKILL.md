@@ -6,8 +6,9 @@ description: Check that Google's live responses still pass each app's parsing lo
 # Running the canaries
 
 [`docs/developer-guidelines/canaries.md`](../../../docs/developer-guidelines/canaries.md) is the
-reference: it says what each check verifies, what a failed or skipped row means, the privacy
-properties that hold for every run, and what the checks cannot cover. This skill is the procedure.
+reference: it says what the canaries are for, how a check works, what a failed or skipped row means,
+the exit codes, the privacy properties that hold for every run, and what the checks cannot cover.
+Each check module in `tools/canary/checks/` states what it verifies. This skill is the procedure.
 
 ## Unit tests
 
@@ -191,8 +192,8 @@ title is matched and never printed.
 
 ### Read the result
 
-- **pass** — every row reported `pass`. [`canaries.md`](../../../docs/developer-guidelines/canaries.md)
-  § What each check verifies lists the rows and what each one pins.
+- **pass** — every row reported `pass`. The check module's header comment states what its rows
+  pin.
 - **Coverage: …** — the feed feature was present in the polled window. A `skip` says the window held
   none of it; the scenarios above turn those rows into passes.
 - **fail** — an expected index moved, a timestamp format changed, or the decoder threw
