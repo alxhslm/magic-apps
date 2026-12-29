@@ -50,4 +50,34 @@ if [ "$status" -eq 2 ]; then
 elif [ "$status" -ne 0 ]; then
   echo "::error::Live canary failed (exit ${status}): the job summary names the check that failed."
 fi
+
+# Drift (exit 1) opens or comments on one issue labelled canary; a pass closes it. A run that was
+# not judged (exit 2: a lapsed session, a vendor failure) opens no issue, so auth expiry never looks
+# like drift. Issue handling needs the Actions token and only runs on GitHub.
+if [ -n "${GH_TOKEN:-}" ] && [ -n "${GITHUB_REPOSITORY:-}" ] && command -v gh >/dev/null 2>&1; then
+  run_url="${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID:-0}"
+  existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --label canary --state open --limit 1 --json number --jq '.[0].number // empty' 2>/dev/null || true)"
+  if [ "$status" -eq 1 ]; then
+    body="$(mktemp)"
+    trap 'rm -f "$body"' EXIT
+    {
+      echo "The live canary failed a check (exit 1), so a Google answer no longer matches what the app reads."
+      echo
+      echo "Run: ${run_url}"
+      echo
+      echo '````'
+      cat "$log"
+      echo '````'
+    } >"$body"
+    if [ -n "$existing" ]; then
+      gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body-file "$body" >/dev/null
+    else
+      gh issue create --repo "$GITHUB_REPOSITORY" --title "Live canary drift: $(date -u +%F)" --label canary --body-file "$body" >/dev/null
+    fi
+  elif [ "$status" -eq 0 ] && [ -n "$existing" ]; then
+    gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "The live canary passed on ${run_url}; closing." >/dev/null
+    gh issue close "$existing" --repo "$GITHUB_REPOSITORY" >/dev/null
+  fi
+fi
+
 exit "$status"

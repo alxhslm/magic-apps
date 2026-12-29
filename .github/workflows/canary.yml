@@ -24,6 +24,7 @@ concurrency:
 
 permissions:
   contents: read
+  issues: write
 
 jobs:
   canary:
@@ -60,6 +61,7 @@ jobs:
 
       - name: Run the live canary
         env:
+          GH_TOKEN: ${{ github.token }}
           BROWSERLESS_TOKEN: ${{ secrets.BROWSERLESS_TOKEN }}
           # The Browserless authenticated profile that carries the burner session. Override it with
           # a BROWSERLESS_PROFILE repository variable if the profile is named something else.
