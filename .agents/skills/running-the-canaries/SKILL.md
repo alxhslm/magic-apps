@@ -12,8 +12,8 @@ properties that hold for every run, and what the checks cannot cover. This skill
 ## Unit tests
 
 ```bash
-pnpm exec vitest run tools/canary/calendar-sync.test.mjs
-pnpm exec vitest run tools/canary/gmail-atom.test.mjs
+pnpm exec vitest run tools/canary/checks/calendar-sync.test.mjs
+pnpm exec vitest run tools/canary/checks/gmail-atom.test.mjs
 ```
 
 `pnpm run test` runs both with the rest of the suite.
@@ -28,7 +28,7 @@ pnpm --filter magimail run build
 ```
 
 It has no app driver here. It takes a page already open on `mail.google.com`: a driver calls
-`createAtomTransport` from `tools/canary/gmail-atom.mjs` to reach the feed over CDP from that page
+`createAtomTransport` from `tools/canary/checks/gmail-atom.mjs` to reach the feed over CDP from that page
 and hands it to `runAtomCanary`, which returns `{ exitCode, checks, reason }` for the driver to
 report.
 

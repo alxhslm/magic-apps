@@ -138,7 +138,9 @@ export function createAtomTransport({
 export function loadAtomPoller() {
   try {
     return withElectronStubbed(() =>
-      require(fileURLToPath(new URL('../../apps/magimail/dist/atom-poller.js', import.meta.url))),
+      require(
+        fileURLToPath(new URL('../../../apps/magimail/dist/atom-poller.js', import.meta.url)),
+      ),
     );
   } catch (err) {
     throw new Error(

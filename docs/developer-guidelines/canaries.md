@@ -11,18 +11,19 @@ flowchart LR
     P -->|"counts, types and index positions"| T["Check table"]
 ```
 
-| Canary     | Module                           | Asks for                                 | Measured against                                                    |
-| :--------- | :------------------------------- | :--------------------------------------- | :------------------------------------------------------------------ |
-| Calendar   | `tools/canary/calendar-sync.mjs` | the sync feed, `sync.prefetcheventrange` | [`calendar-decoder.ts`](../../apps/magical/src/calendar-decoder.ts) |
-| Gmail Atom | `tools/canary/gmail-atom.mjs`    | `/mail/feed/atom`                        | [`atom-poller.ts`](../../apps/magimail/src/atom-poller.ts)          |
+| Canary     | Module                                  | Asks for                                 | Measured against                                                    |
+| :--------- | :-------------------------------------- | :--------------------------------------- | :------------------------------------------------------------------ |
+| Calendar   | `tools/canary/checks/calendar-sync.mjs` | the sync feed, `sync.prefetcheventrange` | [`calendar-decoder.ts`](../../apps/magical/src/calendar-decoder.ts) |
+| Gmail Atom | `tools/canary/checks/gmail-atom.mjs`    | `/mail/feed/atom`                        | [`atom-poller.ts`](../../apps/magimail/src/atom-poller.ts)          |
 
-Both modules run in plain Node. Each loads its app's production parser from the build the app ships
-(`apps/magical/dist/calendar-decoder.js`, `apps/magimail/dist/atom-poller.js`) with Electron stubbed,
-and takes a transport that fetches the feed from a signed-in page. A driver can therefore run either
-check with the app not running. `tools/wire-canary.mjs` is the Magical-app driver; the
-[`running-the-canaries`](../../.agents/skills/running-the-canaries/SKILL.md) skill is the procedure
-for running them, and the DOM drift canary in `tools/dom-drift.mjs` is a separate check over the
-apps' markup, covered in [`dom-labels.md`](../shared/dom-labels.md#drift-canary).
+The check modules and their unit tests live under `tools/canary/checks/`, and a driver reaches them
+from outside that folder. Both run in plain Node. Each loads its app's production parser from the
+build the app ships (`apps/magical/dist/calendar-decoder.js`, `apps/magimail/dist/atom-poller.js`)
+with Electron stubbed, and takes a transport that fetches the feed from a signed-in page. A driver
+can therefore run either check with the app not running. `tools/wire-canary.mjs` is the Magical-app
+driver, and the [`running-the-canaries`](../../.agents/skills/running-the-canaries/SKILL.md) skill is
+the procedure for running them. The DOM drift canary in `tools/dom-drift.mjs` is a separate check
+over the apps' markup, covered in [`dom-labels.md`](../shared/dom-labels.md#drift-canary).
 
 ## What each check verifies
 
