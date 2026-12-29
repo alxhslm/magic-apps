@@ -62,19 +62,21 @@ export function buildCategoryFetchExpression(requests) {
  *
  * `requests` is the list of `{ key, url }` to ask for, which the caller builds from the poller's
  * own sub-feed addresses. It resolves to one answer per key, or to a `transportError` meaning the
- * page never answered.
+ * page never answered. `connector` replaces `connectToPage` for a driver whose browser is not
+ * reached over a local endpoint.
  */
 export function createCategoryTransport({
   port = DEFAULT_CDP_PORT,
   endpoint = '',
   targetMatch = '',
   unreachableHelp = [],
+  connector = connectToPage,
 } = {}) {
   const base = endpoint || `http://127.0.0.1:${port}`;
   const where = endpoint ? new URL(base).host : `port ${port}`;
 
   return async function fetchCategoriesViaCdp({ requests, log = noop, logError = noop } = {}) {
-    const page = await connectToPage({
+    const page = await connector({
       endpoint: base,
       where,
       pageHost: ATOM_PAGE_HOST,

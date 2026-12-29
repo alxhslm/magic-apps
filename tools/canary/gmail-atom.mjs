@@ -69,13 +69,15 @@ export function buildFetchExpression() {
  * `transportError` meaning the request never reached Google. `endpoint` is any CDP base URL and
  * defaults to `http://127.0.0.1:<port>`; `targetMatch` narrows the page to one whose title
  * contains it; `unreachableHelp` is the driver's own wording for what to start when nothing
- * answers.
+ * answers. `connector` replaces `connectToPage` for a driver whose browser is not reached over a
+ * local endpoint.
  */
 export function createAtomTransport({
   port = DEFAULT_CDP_PORT,
   endpoint = '',
   targetMatch = '',
   unreachableHelp = [],
+  connector = connectToPage,
 } = {}) {
   const base = endpoint || `http://127.0.0.1:${port}`;
   // A driver that names a port is answered in those terms; one that names an endpoint is answered
@@ -83,7 +85,7 @@ export function createAtomTransport({
   const where = endpoint ? new URL(base).host : `port ${port}`;
 
   return async function fetchViaCdp({ log = noop, logError = noop } = {}) {
-    const page = await connectToPage({
+    const page = await connector({
       endpoint: base,
       where,
       pageHost: ATOM_PAGE_HOST,
