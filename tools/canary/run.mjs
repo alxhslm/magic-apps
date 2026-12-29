@@ -349,7 +349,7 @@ function checkLines({ name, reason, checks = [] }, { cloud = false, profile = ''
     case 'cloud-session-closed':
       return [
         `✗ ${name} did not run: the Browserless session ended before the check finished.`,
-        '  A free-plan session is capped at 2 minutes; re-run, or move to a plan with a longer one.',
+        '  The vendor ends long sessions; re-run, or check the session in the Browserless dashboard.',
         ...steps.signIn,
       ];
     case 'cdp-socket':

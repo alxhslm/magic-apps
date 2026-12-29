@@ -21,6 +21,7 @@
 import { URL } from 'node:url';
 import {
   ArgumentError,
+  redirectedToSignIn,
   selectPageTarget,
   targetHost,
   waitForPageLoad,
@@ -419,6 +420,12 @@ export function createCloudConnector({
       checkLogError(`✗ No active ${pageHost} target found on the Browserless browser at ${host}.`);
       checkLogError('  Found targets:');
       for (const target of pages) checkLogError(`  - [${target.type}] ${targetHost(target)}`);
+      if (redirectedToSignIn(pages, pageHost)) {
+        checkLogError(
+          `✗ The ${pageHost} page is on accounts.google.com: Google sent it to sign in.`,
+        );
+        return { transportError: 'auth-expired' };
+      }
       return { transportError: noTargetReason };
     }
 

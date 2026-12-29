@@ -539,6 +539,48 @@ describe('a CDP transport', () => {
     expect(output.lines.join('\n')).not.toContain('burner@example.com');
   });
 
+  it('reports a calendar page Google sent to sign in as an expired session, not a broken feed', async () => {
+    vi.stubGlobal('fetch', async () => ({
+      json: async () => [
+        {
+          type: 'page',
+          title: 'Sign in - burner@example.com - Google Accounts',
+          url: 'https://accounts.google.com/v3/signin/identifier?continue=https%3A%2F%2Fcalendar.google.com%2Fcalendar%2Fr',
+        },
+      ],
+    }));
+    const output = collector();
+
+    const result = await createCdpTransport({})({ ...output });
+
+    expect(result).toEqual({ ok: false, status: 0, transportError: 'auth-expired' });
+    expect(output.lines.join('\n')).toContain('Google sent it to sign in');
+    expect(output.lines.join('\n')).toContain('[page] accounts.google.com');
+    expect(output.lines.join('\n')).not.toContain('burner@example.com');
+    expect(output.lines.join('\n')).not.toContain('no-calendar-target');
+  });
+
+  it('attaches to the calendar page when a sign-in page naming it is also open', async () => {
+    vi.stubGlobal('fetch', async () => ({
+      json: async () => [
+        {
+          type: 'page',
+          title: 'Sign in - Google Accounts',
+          url: 'https://accounts.google.com/ServiceLogin?continue=https://calendar.google.com/calendar/r',
+        },
+        calendarTarget,
+      ],
+    }));
+    vi.stubGlobal('WebSocket', FakeSocket);
+    const output = collector();
+
+    const result = await createCdpTransport({})({ ...output });
+
+    expect(result.ok).toBe(true);
+    expect(FakeSocket.last.url).toBe(calendarTarget.webSocketDebuggerUrl);
+    expect(output.lines).toContain('✓ Attached to page at calendar.google.com');
+  });
+
   it('reports a socket that will not open as a CDP failure rather than a broken feed', async () => {
     vi.stubGlobal('fetch', async () => ({ json: async () => [calendarTarget] }));
     class RefusingSocket {

@@ -29,6 +29,9 @@ export const DEFAULT_CDP_PORT = '9223';
 /** Days of events to ask for, counting from today. */
 export const DEFAULT_RANGE_DAYS = 14;
 
+/** The host Google redirects a signed-out page to, naming the page it will return to in its query. */
+const SIGN_IN_HOST = 'accounts.google.com';
+
 const noop = () => {};
 
 /**
@@ -364,18 +367,42 @@ export function targetHost(target) {
  * The page target a check reads its feed from, out of a browser's target list.
  *
  * A check attaches to a page on the host its feed belongs to, narrowed by `targetMatch` against
- * the page's title. A title carries the signed-in account's address, so it is matched and never
- * printed. Both a local browser's `/json/list` and the cloud browser's `Target.getTargets` answer
- * in this shape, so a driver that reaches either picks its page with this one rule.
+ * the page's title. The host is the page's URL host rather than a string found anywhere in the
+ * URL, because Google's sign-in page carries the page it will return to in its query: a page
+ * redirected to sign-in is not the page a check may read from. A title carries the signed-in
+ * account's address, so it is matched and never printed. Both a local browser's `/json/list` and
+ * the cloud browser's `Target.getTargets` answer in this shape, so a driver that reaches either
+ * picks its page with this one rule.
  */
 export function selectPageTarget(targets, { pageHost, targetMatch = '' }) {
   const hostPages = targets.filter(
-    (target) => target.type === 'page' && (target.url || '').includes(pageHost),
+    (target) => target.type === 'page' && targetHost(target) === pageHost,
   );
   if (!targetMatch) return hostPages[0];
   return hostPages.find((target) =>
     (target.title || '').toLowerCase().includes(targetMatch.toLowerCase()),
   );
+}
+
+/**
+ * Whether a browser's page list holds a page Google has sent to its sign-in screen in place of
+ * `pageHost`.
+ *
+ * A signed-out page on `calendar.google.com` or `mail.google.com` is redirected to
+ * `accounts.google.com`, whose URL still names the page it came from in its `continue` query. That
+ * is the same URL that makes a host comparison necessary in `selectPageTarget`. No check can read
+ * a feed from the sign-in page, and an answer fetched there would say nothing about the feed, so a
+ * driver reports `auth-expired` rather than a missing page or drift.
+ */
+export function redirectedToSignIn(targets, pageHost) {
+  return targets.some((target) => {
+    if (target.type !== 'page' || targetHost(target) !== SIGN_IN_HOST) return false;
+    try {
+      return decodeURIComponent(target.url || '').includes(pageHost);
+    } catch {
+      return (target.url || '').includes(pageHost);
+    }
+  });
 }
 
 /** How long a page socket may take to open before the run counts as unable to reach CDP. */
@@ -413,6 +440,7 @@ function openSocket(ws, timeoutMs = SOCKET_OPEN_TIMEOUT_MS) {
  * browser's targets, pick the page on `pageHost` (narrowed by `targetMatch` against its title),
  * and open its socket on the endpoint the list came from. A failure comes back as the
  * `transportError` the caller reports: `cdp-unreachable` when nothing answers the target list,
+ * `auth-expired` when a page Google redirected to sign-in names `pageHost` in its query,
  * `noTargetReason` when no page on `pageHost` is open, and `cdp-socket` when the socket will not
  * open. None of those is a verdict on the feed.
  *
@@ -449,6 +477,10 @@ export async function connectToPage({
   if (!candidate || !candidate.webSocketDebuggerUrl) {
     logError(`✗ No active ${pageHost} target found on ${where}. Found targets:`);
     for (const t of pages) logError(`  - [${t.type}] ${targetHost(t)}`);
+    if (redirectedToSignIn(pages, pageHost)) {
+      logError(`✗ The ${pageHost} page is on ${SIGN_IN_HOST}: Google sent it to sign in.`);
+      return { transportError: 'auth-expired' };
+    }
     return { transportError: noTargetReason };
   }
 
