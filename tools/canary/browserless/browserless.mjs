@@ -1,28 +1,9 @@
 /**
- * browserless.mjs
- *
- * The cloud path for the canary driver. Browserless provisions a browser per CDP connection and
- * hands it out at its own WebSocket endpoint: there is no `/json/list` to fetch and no page socket
- * to dial, so pages are reached through the browser-level socket instead. The driver lists the
- * browser's targets, attaches to the one a check needs as a flattened session, and sends that
- * page's commands down the same socket.
- *
- * One connection serves the whole run. Every connection provisions a fresh browser with its own
- * cookie jar and bills units on its own, so a second connection would not see the first one's
- * pages and would sign the burner in again.
- *
- * The browser is on Browserless's stealth route with a macOS identity, and the burner is signed
- * in fresh on each run through the 1Password service account connected to Browserless (see
- * `sign-in.mjs`). A saved cloud profile is not used: Google binds a session to the browser that
- * signed in, so cookies captured from another browser land on the account chooser. The stealth
- * route and the macOS identity are what stop Google refusing the sign-in as an insecure browser.
- *
- * The token signs in to the burner account's browser, so it stays inside the connection URL this
- * module builds: nothing here returns, logs or throws the URL, and `createRedactor` masks the
- * token, its URL-encoded form and any `token=` query value out of every line the driver prints.
- *
- * "Cloud browser" in `docs/developer-guidelines/canaries.md` covers the cloud path this module
- * implements, and "Signing in to a cloud run" the 1Password sign-in it needs.
+ * Browserless transport for the canary driver. A connection provisions one browser over a single
+ * socket, with no `/json/list`, so pages are reached through browser-level targets. The browser
+ * uses Browserless's stealth route with a macOS identity and signs the burner in fresh through the
+ * 1Password integration (`sign-in.mjs`). The token stays in the connection URL this module builds
+ * and is redacted from every line the driver prints.
  */
 import { URL } from 'node:url';
 import {
@@ -31,7 +12,7 @@ import {
   selectPageTarget,
   targetHost,
   waitForPageLoad,
-} from './checks/calendar-sync.mjs';
+} from '../checks/calendar-sync.mjs';
 import { SIGN_IN_ORIGIN, createPageClient, signInWithOnePassword } from './sign-in.mjs';
 
 const noop = () => {};

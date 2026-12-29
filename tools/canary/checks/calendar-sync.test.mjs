@@ -181,7 +181,11 @@ class FakeSocket {
     this.expressions.push(params.expression);
     const value =
       params.expression === DISCOVERY_EXPRESSION
-        ? { calendarCount: 2, ids: ['a@b.com', 'c@d.com'], accountIndex: '3' }
+        ? (FakeSocket.discovery ?? {
+            calendarCount: 2,
+            ids: ['a@b.com', 'c@d.com'],
+            accountIndex: '3',
+          })
         : { ok: true, status: 200, text: wire(feedPayload([liveTuple()])) };
     Promise.resolve().then(() =>
       this.emit('message', { data: JSON.stringify({ id, result: { result: { value } } }) }),
@@ -485,9 +489,28 @@ describe('a CDP transport', () => {
     expect(output.lines).toContain('  Account index: /u/3');
     expect(output.lines).toContain('  Discovered 2 subscribed calendar(s)');
     expect(output.lines).toContain('  Querying calendar sync feed (7 days range)...');
-    expect(FakeSocket.last.expressions[1]).toContain('/calendar/u/3/sync.prefetcheventrange');
-    expect(FakeSocket.last.expressions[1]).toContain('c@d.com');
+    expect(FakeSocket.last.expressions[2]).toContain('/calendar/u/3/sync.prefetcheventrange');
+    expect(FakeSocket.last.expressions[2]).toContain('c@d.com');
     expect(FakeSocket.last.closed).toBe(true);
+  });
+
+  it('treats a calendar page that loads but never populates as page-not-ready', async () => {
+    vi.stubGlobal('fetch', async () => ({ json: async () => [calendarTarget] }));
+    vi.stubGlobal('WebSocket', FakeSocket);
+    FakeSocket.discovery = { calendarCount: 0, ids: [], accountIndex: '0' };
+    const output = collector();
+
+    try {
+      const result = await createCdpTransport({
+        calendarDiscoveryTimeoutMs: 10,
+        calendarDiscoveryPollMs: 1,
+      })({ ...output });
+
+      expect(result).toEqual({ ok: false, status: 0, transportError: 'page-not-ready' });
+      expect(output.lines.join('\n')).toContain('listed no calendars');
+    } finally {
+      FakeSocket.discovery = undefined;
+    }
   });
 });
 

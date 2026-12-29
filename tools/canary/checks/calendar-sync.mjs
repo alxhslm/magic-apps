@@ -131,20 +131,6 @@ export const DISCOVERY_EXPRESSION = `(() => {
       }
     } catch {}
   }
-  if (ids.length === 0) {
-    try {
-      const data = JSON.parse(document.getElementById('initialdata')?.textContent || '');
-      const list = data?.[39]?.[1]?.[2]?.[1];
-      if (Array.isArray(list)) {
-        for (const item of list) {
-          const id = item?.[1]?.[0];
-          if (typeof id === 'string' && id.includes('@') && !ids.includes(id)) {
-            ids.push(id);
-          }
-        }
-      }
-    } catch {}
-  }
   const match = window.location.pathname.match(/\\/calendar\\/u\\/(\\d+)/);
   const accountIndex = match ? match[1] : '0';
   return { calendarCount: ids.length, ids, accountIndex };
@@ -480,6 +466,50 @@ export async function connectToPage({
   return { ws, host };
 }
 
+/** How long the calendar page may take to populate its calendar list after loading. */
+const CALENDAR_DISCOVERY_TIMEOUT_MS = 30_000;
+
+/** How often the wait asks the page for its calendar list. */
+const CALENDAR_DISCOVERY_POLL_MS = 500;
+
+/**
+ * Waits until the calendar page has populated its calendar list, so discovery sees the account's
+ * calendars instead of an empty page. The page's initial HTML carries an `initialdata` element
+ * before the calendar list arrives, so the list itself is what is polled.
+ */
+async function waitForCalendars(
+  socket,
+  { timeoutMs = CALENDAR_DISCOVERY_TIMEOUT_MS, pollMs = CALENDAR_DISCOVERY_POLL_MS } = {},
+) {
+  const deadline = Date.now() + timeoutMs;
+  let last;
+  for (;;) {
+    let reply;
+    try {
+      reply = await sendCdp(socket, 'Runtime.evaluate', {
+        expression: DISCOVERY_EXPRESSION,
+        returnByValue: true,
+      });
+    } catch (err) {
+      return { found: false, reason: 'cdp-socket', message: err.message };
+    }
+    const value = reply?.result?.result?.value || reply?.result?.value;
+    if (value && Array.isArray(value.ids) && value.ids.length > 0) {
+      return { found: true, discovery: value };
+    }
+    if (value) last = value;
+    if (Date.now() >= deadline) {
+      return {
+        found: false,
+        reason: 'page-not-ready',
+        message: `the calendar page listed no calendars within ${timeoutMs / 1000}s`,
+        discovery: last ?? { ids: [], accountIndex: '0', calendarCount: 0 },
+      };
+    }
+    await new Promise((resolve) => setTimeout(resolve, pollMs));
+  }
+}
+
 /** How long a page the driver opened may take to reach `complete`. */
 const PAGE_LOAD_TIMEOUT_MS = 45_000;
 
@@ -544,6 +574,8 @@ export function createCdpTransport({
   connector = connectToPage,
   calendarIds,
   accountIndex,
+  calendarDiscoveryTimeoutMs = CALENDAR_DISCOVERY_TIMEOUT_MS,
+  calendarDiscoveryPollMs = CALENDAR_DISCOVERY_POLL_MS,
 } = {}) {
   const base = endpoint || `http://127.0.0.1:${port}`;
   // A driver that names a port is answered in those terms; one that names an endpoint is answered
@@ -571,32 +603,29 @@ export function createCdpTransport({
     const { ws, host } = page;
 
     try {
-      // 1. Discover account details and calendar IDs directly within page context
+      // 1. Discover account details and calendar IDs directly within page context. The page must be
+      // foregrounded first: a background tab leaves the calendar list unrendered, and the list is
+      // what carries the ids. The wait polls until it has populated.
       let resolvedCalendarIds = calendarIds;
       let resolvedAccountIndex = accountIndex;
 
       if (!resolvedCalendarIds || resolvedAccountIndex === undefined) {
-        const discoveryRes = await sendCdp(ws, 'Runtime.evaluate', {
-          expression: DISCOVERY_EXPRESSION,
-          returnByValue: true,
-          awaitPromise: true,
+        await sendCdp(ws, 'Page.bringToFront').catch(() => {});
+        const found = await waitForCalendars(ws, {
+          timeoutMs: calendarDiscoveryTimeoutMs,
+          pollMs: calendarDiscoveryPollMs,
         });
-
-        if (discoveryRes?.result?.exceptionDetails) {
-          const exc = discoveryRes.result.exceptionDetails;
-          logError(`✗ Discovery exception: ${exc.exception?.description || exc.text}`);
+        if (!found.found) {
+          if (found.reason === 'cdp-socket') {
+            logError(`✗ The CDP evaluation on ${host} did not complete: ${found.message}`);
+          } else {
+            logError(`✗ Discovery failed: ${found.message}`);
+          }
+          return { ok: false, status: 0, transportError: found.reason };
         }
-
-        const discovery = discoveryRes?.result?.result?.value ||
-          discoveryRes?.result?.value || {
-            ids: [],
-            accountIndex: '0',
-            calendarCount: 0,
-          };
+        const discovery = found.discovery;
         resolvedAccountIndex = resolvedAccountIndex ?? discovery.accountIndex;
-        resolvedCalendarIds =
-          resolvedCalendarIds ??
-          (discovery.ids && discovery.ids.length > 0 ? discovery.ids : ['primary']);
+        resolvedCalendarIds = resolvedCalendarIds ?? discovery.ids;
 
         log(`  Account index: /u/${resolvedAccountIndex}`);
         log(`  Discovered ${discovery.calendarCount} subscribed calendar(s)`);

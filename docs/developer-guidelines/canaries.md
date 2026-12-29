@@ -37,7 +37,7 @@ The driver in `tools/canary/run.mjs` runs every check against one signed-in brow
 Browserless cloud session, signed in fresh as the test account on each run through 1Password, or a
 Chrome or Chromium on this machine that it is pointed at with `--endpoint`. The weekly GitHub
 Actions workflow uses the cloud session; a person runs the local one. The Browserless adapter is
-`tools/canary/browserless.mjs`, the cloud sign-in is `tools/canary/sign-in.mjs` and the local
+`tools/canary/browserless/browserless.mjs`, the cloud sign-in is `tools/canary/browserless/sign-in.mjs` and the local
 browser's is `tools/canary/local-browser.mjs`.
 
 A check reports rows, one per property it pins, and prints a table with a pass, skip or fail in each.
@@ -124,9 +124,9 @@ it. Exit 1 also opens an issue labelled `canary`, or comments on the open one, a
 run closes it; exit 2 opens no issue, so a lapsed session never looks like drift.
 
 A WebSocket connection to the vendor's stealth CDP endpoint (`/stealth` with `emulationOs=macos`
-and the 1Password `integrationId`) provisions one browser for the run. `tools/canary/browserless.mjs`
+and the 1Password `integrationId`) provisions one browser for the run. `tools/canary/browserless/browserless.mjs`
 is the only place that builds the connection URL, and no line the driver prints holds the vendor's
-token. The browser is signed in as the burner on every run by `tools/canary/sign-in.mjs`; no cloud
+token. The browser is signed in as the burner on every run by `tools/canary/browserless/sign-in.mjs`; no cloud
 profile is saved or restored.
 
 Three properties of that endpoint shape the cloud path:
@@ -159,7 +159,7 @@ to Browserless. A saved profile is not used. Google binds a session to the brows
 account chooser instead of opening the calendar or mail; the same is true for cookies saved from an
 earlier cloud session. Signing in inside the run's own browser is what keeps the session usable.
 
-The flow in `tools/canary/sign-in.mjs` runs in one page of the session:
+The flow in `tools/canary/browserless/sign-in.mjs` runs in one page of the session:
 
 1. Open `https://accounts.google.com/` and fill the email field with `Browserless.loadSecret`
    against `op://<Vault>/<Item>/username`.
@@ -259,7 +259,7 @@ Every check evaluates the live data **strictly in memory**:
   your own machine: never export it, commit it or copy it to another account. The cloud path stores
   no cookies on a runner: the 1Password service-account token stays in Browserless, the flow only
   names `op://` fields, and the TOTP code is derived inside the page.
-- **The vendor's token never prints.** `tools/canary/browserless.mjs` is the only place that spells
+- **The vendor's token never prints.** `tools/canary/browserless/browserless.mjs` is the only place that spells
   the connection URL holding it, and the driver redacts the token out of every line it prints, on
   the local path as well as the cloud one.
 

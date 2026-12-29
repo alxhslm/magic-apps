@@ -17,7 +17,7 @@
  * Nothing here returns, logs or throws a secret: the `op://` references name vault and item
  * fields, not values.
  */
-import { ArgumentError, sendCdp } from './checks/calendar-sync.mjs';
+import { ArgumentError, sendCdp } from '../checks/calendar-sync.mjs';
 
 const noop = () => {};
 

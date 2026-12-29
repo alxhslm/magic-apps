@@ -17,7 +17,7 @@ import {
   BROWSERLESS_TOKEN_ENV,
   CANARY_OP_ITEM_ENV,
   createCloudConnector,
-} from './browserless.mjs';
+} from './browserless/browserless.mjs';
 import { openLocalPages } from './local-browser.mjs';
 
 /**
@@ -169,7 +169,11 @@ const openStubCdp = async ({
   sockets?.on('connection', (socket) => {
     connections += 1;
     socket.on('message', (raw) => {
-      const { id, params } = JSON.parse(raw.toString());
+      const { id, method, params } = JSON.parse(raw.toString());
+      if (method === 'Page.bringToFront') {
+        socket.send(JSON.stringify({ id, result: {} }));
+        return;
+      }
       if (params?.expression === 'document.readyState') {
         const value =
           pendingReady.length > 1 ? pendingReady.shift() : (pendingReady[0] ?? 'complete');

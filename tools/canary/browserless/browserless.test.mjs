@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { URL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocketServer } from 'ws';
-import { ArgumentError, sendCdp } from './checks/calendar-sync.mjs';
+import { ArgumentError, sendCdp } from '../checks/calendar-sync.mjs';
 import {
   BROWSERLESS_TOKEN_ENV,
   DEFAULT_CLOUD_HOST,

@@ -6,7 +6,7 @@ import {
   opRefs,
   signInWithOnePassword,
 } from './sign-in.mjs';
-import { ArgumentError } from './checks/calendar-sync.mjs';
+import { ArgumentError } from '../checks/calendar-sync.mjs';
 
 /** A page that answers every step of the sign-in and records what the flow asked it to do. */
 function fakePage({ fillOk = true, landed = true } = {}) {

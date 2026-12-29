@@ -1,20 +1,8 @@
 #!/usr/bin/env node
 /**
- * run.mjs
- *
- * The live canary's entry point: it runs two checks against one signed-in browser: the calendar
- * wire check in `tools/canary/checks/calendar-sync.mjs` and the Gmail Atom feed check in
- * `tools/canary/checks/gmail-atom.mjs`. The browser is either a Browserless cloud session, which
- * signs the burner in fresh through 1Password on every run, or a local Chromium the caller
- * started and pointed `--endpoint` at. The checks and the verdicts belong to those modules; this
- * driver opens the browser, runs both, and turns what they returned into the next step to take
- * there.
- *
- * The feeds stay in memory and no credential is read here: the cloud sign-in resolves fields
- * inside Browserless and a local browser is signed in by the person who started it. A signed-out
- * or expired session is reported for a person to fix. "Cloud browser" and "Signing in to a cloud
- * run" in `docs/developer-guidelines/canaries.md` are the procedure, and `--open-pages` opens the
- * pages either browser is missing.
+ * The live canary driver: runs every check in `tools/canary/checks/` against one signed-in browser,
+ * either a Browserless cloud session or a local Chromium reached through `--endpoint`, and turns the
+ * results into an exit code and the next step for a person.
  */
 import { URL, pathToFileURL } from 'node:url';
 import {
@@ -35,7 +23,7 @@ import {
   createCloudConnector,
   createRedactor,
   redactingWriter,
-} from './browserless.mjs';
+} from './browserless/browserless.mjs';
 import { openLocalPages } from './local-browser.mjs';
 
 /** The loopback port a local Chromium publishes CDP on by default. */
@@ -250,6 +238,13 @@ function checkLines({ name, reason, checks = [] }, { cloud = false } = {}) {
       return [
         `✗ ${name} did not run: the CDP page socket never opened or stopped answering.`,
         ...steps.socket,
+      ];
+    case 'page-not-ready':
+      return [
+        `✗ ${name} did not run: the ${wording.pageHost} page loaded but never finished populating.`,
+        cloud
+          ? '  Re-run; if it persists, check the session in the Browserless dashboard.'
+          : `  Reload https://${wording.pageHost}/ in the browser, wait for it to populate, then re-run.`,
       ];
     case 'failed':
       return [
