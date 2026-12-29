@@ -1,10 +1,10 @@
-# Live canaries
+# The canaries
 
-Google can change an answer, a page or a stylesheet without telling anyone. A unit test uses a
-saved answer, so it keeps passing after Google moves. Only a run against the live services shows
-that this project's code no longer matches what Google sends.
+Google can change what it sends, or the pages and stylesheets it serves, without telling anyone. A
+unit test uses a saved copy, so it keeps passing after Google moves. Only a run against Google
+itself shows that this project's code no longer matches what Google sends back.
 
-The canaries run the apps' own production code against Google's live services, signed in as a test
+The canaries run the apps' own production code against Google itself, signed in as a test
 account. When Google breaks something this project relies on, a canary run fails and the project
 finds out before a user reports a bug.
 
@@ -16,7 +16,7 @@ flowchart LR
     C --> R["Pass, drift, or could not run"]
 ```
 
-| Check      | Module                                  | Runs the app's                                                      |
+| Check      | Module                                  | The app's code it runs                                              |
 | :--------- | :-------------------------------------- | :------------------------------------------------------------------ |
 | Calendar   | `tools/canary/checks/calendar-sync.mjs` | [`calendar-decoder.ts`](../../apps/magical/src/calendar-decoder.ts) |
 | Gmail Atom | `tools/canary/checks/gmail-atom.mjs`    | [`atom-poller.ts`](../../apps/magimail/src/atom-poller.ts)          |
@@ -27,8 +27,8 @@ Each check is a module under `tools/canary/checks/`, with its unit tests beside 
 plain Node. It loads the app's production parser from the app's build, with Electron stubbed. No
 app has to be running, and the parser under test is the code the app ships.
 
-The check fetches the live answer from inside a page already signed in to Google, over the Chrome
-DevTools Protocol, and passes the answer straight to the parser. A driver outside that folder
+The check fetches the what Google sends back from inside a page already signed in to Google, over the Chrome
+DevTools Protocol, and passes it straight to the same code the app uses to read it. A driver outside that folder
 decides which browser holds the page and how the fetch reaches it.
 
 A check prints a table with one row per property the app relies on, marked pass, skip or fail. The
@@ -82,10 +82,10 @@ signed-in page is 2 even when nothing failed.
 
 ## Privacy
 
-Every check evaluates live data **in memory**:
+Every check evaluates what Google sends back **in memory**:
 
 - **No disk writes and no caching.** No answer or parsed record is saved to disk or to a fixture,
-  and the payload is discarded once it has been read.
+  and the response is discarded once it has been read.
 - **No content in the output.** Nothing prints an event title, summary, description, attendee
   address or meeting link, or a message subject, sender, snippet or address. Only counts, array
   lengths, index positions, data types and field names are printed.
