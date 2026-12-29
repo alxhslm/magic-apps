@@ -4,17 +4,17 @@
  *
  * The live canary's entry point: it runs two checks against one signed-in browser: the calendar
  * wire check in `tools/canary/checks/calendar-sync.mjs` and the Gmail Atom feed check in
- * `tools/canary/checks/gmail-atom.mjs`. The browser is either a Browserless cloud session, restored from
- * an authenticated profile that holds the burner account's session, or a local Chromium the
- * caller started and pointed `--endpoint` at. The checks and the verdicts belong to those
- * modules; this driver opens the browser, runs both, and turns what they returned into the next
- * step to take there.
+ * `tools/canary/checks/gmail-atom.mjs`. The browser is either a Browserless cloud session, which
+ * signs the burner in fresh through 1Password on every run, or a local Chromium the caller
+ * started and pointed `--endpoint` at. The checks and the verdicts belong to those modules; this
+ * driver opens the browser, runs both, and turns what they returned into the next step to take
+ * there.
  *
- * The feeds stay in memory and nothing is signed in here. A signed-out or expired session is
- * reported for a person to fix: in the Browserless profile, or in the local browser.
- * "Cloud browser" and "Re-authenticating a cloud run" in
- * `docs/developer-guidelines/canaries.md` are the procedure, and `--open-pages` opens the pages
- * either browser is missing.
+ * The feeds stay in memory and no credential is read here: the cloud sign-in resolves fields
+ * inside Browserless and a local browser is signed in by the person who started it. A signed-out
+ * or expired session is reported for a person to fix. "Cloud browser" and "Signing in to a cloud
+ * run" in `docs/developer-guidelines/canaries.md` are the procedure, and `--open-pages` opens the
+ * pages either browser is missing.
  */
 import { URL, pathToFileURL } from 'node:url';
 import {
@@ -28,7 +28,9 @@ import {
 } from './checks/calendar-sync.mjs';
 import { createAtomTransport, loadAtomPoller, runAtomCanary } from './checks/gmail-atom.mjs';
 import {
+  BROWSERLESS_INTEGRATION_ENV,
   BROWSERLESS_TOKEN_ENV,
+  CANARY_OP_ITEM_ENV,
   buildCloudUrl,
   createCloudConnector,
   createRedactor,
@@ -66,7 +68,8 @@ Options:
   --endpoint <url>            CDP endpoint a local browser publishes (default: ${DEFAULT_ENDPOINT})
   --allow-remote-endpoint     Permit an endpoint that is not on this machine
   --cloud                     Use a Browserless cloud browser instead of a local browser
-  --cloud-profile <name>      Browserless authenticated profile to restore (with --cloud)
+  --cloud-integration <id>    1Password integration for the cloud sign-in (or ${BROWSERLESS_INTEGRATION_ENV})
+  --op-item <vault/item>      Burner's 1Password item for the cloud sign-in (or ${CANARY_OP_ITEM_ENV})
   --open-pages                Open the calendar and mail pages the browser does not have
   --target <match>            Filter the page target by a substring of its title
   --range <days>              Event range in days to fetch (default: ${DEFAULT_RANGE_DAYS})
@@ -76,7 +79,8 @@ const FLAGS = {
   endpoint: { key: 'endpoint' },
   'allow-remote-endpoint': { key: 'allowRemoteEndpoint', takesValue: false },
   cloud: { key: 'cloud', takesValue: false },
-  'cloud-profile': { key: 'cloudProfile' },
+  'cloud-integration': { key: 'cloudIntegration' },
+  'op-item': { key: 'opItem' },
   'open-pages': { key: 'openPages', takesValue: false },
   target: { key: 'targetMatch' },
   range: { key: 'rangeDays', read: parsePositiveInt },
@@ -88,14 +92,16 @@ const FLAGS = {
  * A CDP endpoint hands over the signed-in browser, so the driver opens one only where it runs
  * unless the caller passes `--allow-remote-endpoint`. `--cloud` reaches the Browserless browser
  * instead, which is remote by definition and authorised by its token, so it takes neither flag.
- * `--cloud-profile` belongs to that browser: a local browser is signed in by the person who started
- * it. `--open-pages` applies to both, since either may be missing a page a check attaches to.
+ * `--cloud-integration` and `--op-item` belong to that browser: a local browser is signed in by
+ * the person who started it. `--open-pages` applies to both, since either may be missing a page a
+ * check attaches to.
  */
 export function parseArgs(argv) {
   const options = readSharedArgs(argv, FLAGS);
 
   const cloud = options.cloud ?? false;
-  const cloudProfile = options.cloudProfile ?? '';
+  const cloudIntegration = options.cloudIntegration ?? '';
+  const opItem = options.opItem ?? '';
   const openPages = options.openPages ?? false;
 
   if (cloud && options.endpoint !== undefined) {
@@ -108,8 +114,13 @@ export function parseArgs(argv) {
       '--allow-remote-endpoint is for a CDP endpoint; --cloud reaches Browserless',
     );
   }
-  if (cloudProfile && !cloud) {
-    throw new ArgumentError('--cloud-profile names a Browserless profile: pass --cloud with it');
+  if (cloudIntegration && !cloud) {
+    throw new ArgumentError(
+      '--cloud-integration names a Browserless 1Password integration: pass --cloud with it',
+    );
+  }
+  if (opItem && !cloud) {
+    throw new ArgumentError('--op-item names a 1Password item: pass --cloud with it');
   }
   const endpoint = options.endpoint ?? DEFAULT_ENDPOINT;
   let parsed;
@@ -133,7 +144,8 @@ export function parseArgs(argv) {
     endpoint,
     allowRemoteEndpoint,
     cloud,
-    cloudProfile,
+    cloudIntegration,
+    opItem,
     openPages,
     targetMatch: options.targetMatch ?? '',
     rangeDays: options.rangeDays ?? DEFAULT_RANGE_DAYS,
@@ -164,31 +176,26 @@ export function combineResults(results) {
 /**
  * What a reader does about the browser a check could not use.
  *
- * A local Chromium is signed in by hand in that browser. A cloud session cannot be signed in at
- * all, so the same sign-in is made in a local browser and captured into the Browserless profile,
- * and the two runs therefore give different instructions for the same reason.
+ * A local Chromium is signed in by hand in that browser. A cloud session signs the burner in
+ * through 1Password on each run, so the same sign-out has a different next step: fix the
+ * service account or the login item and re-run.
  */
-function browserWording(cloud, profile) {
-  const refresh = profile
-    ? `browserless profile refresh --name ${profile}`
-    : 'browserless profile refresh --name <profile>';
+function browserWording(cloud) {
   return cloud
     ? {
         signIn: [
-          '  Sign in again as the burner in your local browser, then run:',
-          `    ${refresh}`,
+          '  The cloud run signs the burner in through 1Password on every run. Check that the',
+          '  1Password service account is connected in Browserless and that its login item has',
+          '  username, password and one-time-password fields, then re-run.',
         ],
         browser: 'the Browserless session',
         openPage: (pageHost) => [
           `  Pass --open-pages so the driver opens https://${pageHost}/ in the session, then re-run.`,
         ],
         unreachable: [
-          '  Check BROWSERLESS_TOKEN is current, the account has units left, and the profile exists.',
+          '  Check BROWSERLESS_TOKEN is current, the 1Password integration is connected, and the account has units left.',
         ],
-        socket: [
-          '  Check the session in the Browserless dashboard, then re-run.',
-          `  For a signed-out burner, sign in locally and run: ${refresh}`,
-        ],
+        socket: ['  Check the session in the Browserless dashboard, then re-run.'],
       }
     : {
         signIn: [],
@@ -208,16 +215,16 @@ function browserWording(cloud, profile) {
  * The lines for one check that did not pass: what it found, and the next step that answers it.
  * Only the driver knows which page a check needed or which app source owns it.
  */
-function checkLines({ name, reason, checks = [] }, { cloud = false, profile = '' } = {}) {
+function checkLines({ name, reason, checks = [] }, { cloud = false } = {}) {
   const wording = CHECK_WORDING[name] ?? { pageHost: name, source: name };
-  const steps = browserWording(cloud, profile);
+  const steps = browserWording(cloud);
   const failed = checks.filter((check) => check.status === 'fail').length;
 
   switch (reason) {
     case 'auth-expired':
       return cloud
         ? [
-            `✗ ${name} did not run: the burner session in the Browserless profile is signed out or expired.`,
+            `✗ ${name} did not run: Google sent the Browserless session to sign in.`,
             ...steps.signIn,
           ]
         : [
@@ -238,7 +245,6 @@ function checkLines({ name, reason, checks = [] }, { cloud = false, profile = ''
       return [
         `✗ ${name} did not run: the Browserless session ended before the check finished.`,
         '  The vendor ends long sessions; re-run, or check the session in the Browserless dashboard.',
-        ...steps.signIn,
       ];
     case 'cdp-socket':
       return [
@@ -267,9 +273,8 @@ function checkLines({ name, reason, checks = [] }, { cloud = false, profile = ''
  * check that did not pass gets its own lines, so one failing feed and one signed-out feed are
  * both named.
  *
- * `cloud` and `profile` say which browser the run used, because the same failure has a different
- * next step on each: a local Chromium is signed in in that browser, and the cloud profile in a
- * local browser.
+ * `cloud` says which browser the run used, because the same failure has a different next step on
+ * each: a local Chromium is signed in in that browser, and a cloud session through 1Password.
  */
 export function outcomeSummary({ exitCode, results = [] }, options = {}) {
   const counts = results
@@ -330,24 +335,25 @@ export function reportOutcome(result, { log = () => {}, logError = () => {}, ...
  *
  * Exported separately from `main` so tests can hand it a decoder, a poller and a stub endpoint
  * without built apps. `connector` reaches the browser a different way, which is how a cloud
- * session is driven, and `openPages` runs before the checks to open the pages the browser does not
- * have. `cloud` and `profile` only word the summary, naming the next step for the browser this run
- * used.
+ * session is driven, `signIn` runs before anything else so a cloud session starts signed in, and
+ * `openPages` runs before the checks to open the pages the browser does not have. `cloud` only
+ * words the summary, naming the next step for the browser this run used.
  */
 export async function runLiveChecks({
   endpoint,
   targetMatch = '',
   rangeDays = DEFAULT_RANGE_DAYS,
   connector,
+  signIn,
   openPages,
   sessionEnded,
   cloud = false,
-  profile = '',
   decoder,
   poller,
   log = () => {},
   logError = () => {},
 }) {
+  if (signIn) await signIn();
   if (openPages) await openPages();
 
   const calendarSync = await runWireCanary({
@@ -379,7 +385,7 @@ export async function runLiveChecks({
   }
 
   const result = combineResults(results);
-  reportOutcome(result, { log, logError, cloud, profile });
+  reportOutcome(result, { log, logError, cloud });
   return result;
 }
 
@@ -425,9 +431,24 @@ export async function main(
       );
       return 1;
     }
+    const integrationId = options.cloudIntegration || (env[BROWSERLESS_INTEGRATION_ENV] ?? '');
+    const opItem = options.opItem || (env[CANARY_OP_ITEM_ENV] ?? '');
+    if (!integrationId) {
+      logError(
+        `✗ ${BROWSERLESS_INTEGRATION_ENV} is not set. Name the 1Password integration with --cloud-integration or export ${BROWSERLESS_INTEGRATION_ENV}.`,
+      );
+      return 1;
+    }
+    if (!opItem) {
+      logError(
+        `✗ ${CANARY_OP_ITEM_ENV} is not set. Name the burner's 1Password item with --op-item or export ${CANARY_OP_ITEM_ENV}.`,
+      );
+      return 1;
+    }
     try {
       cloud = createCloudConnector({
-        url: buildCloudUrl({ token, profile: options.cloudProfile }),
+        url: buildCloudUrl({ token, integrationId }),
+        opItem,
         targetMatch: options.targetMatch,
         log,
         logError,
@@ -453,9 +474,9 @@ export async function main(
     const result = await runLiveChecks({
       ...options,
       connector: cloud?.connectToPage,
+      signIn: cloud ? () => cloud.signIn({ log, logError }) : undefined,
       openPages: openPagesFor({ cloud, options, log, logError }),
       sessionEnded: cloud?.sessionEnded,
-      profile: options.cloudProfile,
       decoder,
       poller,
       log,

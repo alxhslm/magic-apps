@@ -9,14 +9,20 @@
  *
  * One connection serves the whole run. Every connection provisions a fresh browser with its own
  * cookie jar and bills units on its own, so a second connection would not see the first one's
- * pages and would restore the profile again.
+ * pages and would sign the burner in again.
+ *
+ * The browser is on Browserless's stealth route with a macOS identity, and the burner is signed
+ * in fresh on each run through the 1Password service account connected to Browserless (see
+ * `sign-in.mjs`). A saved cloud profile is not used: Google binds a session to the browser that
+ * signed in, so cookies captured from another browser land on the account chooser. The stealth
+ * route and the macOS identity are what stop Google refusing the sign-in as an insecure browser.
  *
  * The token signs in to the burner account's browser, so it stays inside the connection URL this
  * module builds: nothing here returns, logs or throws the URL, and `createRedactor` masks the
  * token, its URL-encoded form and any `token=` query value out of every line the driver prints.
  *
  * "Cloud browser" in `docs/developer-guidelines/canaries.md` covers the cloud path this module
- * implements, and "Re-authenticating a cloud run" the profile refresh it needs.
+ * implements, and "Signing in to a cloud run" the 1Password sign-in it needs.
  */
 import { URL } from 'node:url';
 import {
@@ -26,17 +32,30 @@ import {
   targetHost,
   waitForPageLoad,
 } from './checks/calendar-sync.mjs';
+import { SIGN_IN_ORIGIN, createPageClient, signInWithOnePassword } from './sign-in.mjs';
 
 const noop = () => {};
-
-/** The environment variable the driver reads the Browserless API token from. */
-export const BROWSERLESS_TOKEN_ENV = 'BROWSERLESS_TOKEN';
 
 /** The shared-fleet host the driver connects to. Any region works with any account. */
 export const DEFAULT_CLOUD_HOST = 'production-sfo.browserless.io';
 
-/** The CDP path on that host: it hands a CDP connection back, and `/` or `/chrome` do the same. */
-export const CLOUD_BROWSER_PATH = '/chromium';
+/** The Browserless API token environment variable. */
+export const BROWSERLESS_TOKEN_ENV = 'BROWSERLESS_TOKEN';
+
+/** The connected 1Password service account the sign-in uses. */
+export const BROWSERLESS_INTEGRATION_ENV = 'BROWSERLESS_INTEGRATION_ID';
+
+/** The `Vault/Item` path of the burner's 1Password login item. */
+export const CANARY_OP_ITEM_ENV = 'CANARY_OP_ITEM';
+
+/**
+ * The CDP path on that host. `/stealth` hands back a hardened browser; the plain `/chromium` one is
+ * refused by Google's sign-in as an insecure browser.
+ */
+export const CLOUD_BROWSER_PATH = '/stealth';
+
+/** The OS identity the session presents, which Google's sign-in accepts where a Linux one is refused. */
+export const CLOUD_EMULATION_OS = 'macos';
 
 /** What a masked credential reads as. */
 export const REDACTED = '[redacted]';
@@ -58,22 +77,24 @@ const CLOSE_TIMEOUT_MS = 2_000;
 // ---------------------------------------------------------------------------
 
 /**
- * Builds the connection URL for one cloud browser, with the token and the profile it restores.
+ * Builds the connection URL for one cloud browser: the stealth route, the token, the 1Password
+ * integration and the macOS identity.
  *
- * `?profile=<name>` is what makes the session start signed in: the vendor restores that profile's
- * cookies and storage before the first page loads. Without it a session is a fresh browser with
- * no burner session in it. The URL is the only place the token is spelled; callers keep it out of
- * every message they print.
+ * `?integrationId=<id>` is what lets `Browserless.loadSecret` resolve the burner's login fields
+ * from 1Password, and `?emulationOs=macos` what keeps Google's sign-in from refusing the browser.
+ * `?profile=` is not used: Google rejects cookies restored from another browser. The URL is the
+ * only place the token is spelled; callers keep it out of every message they print.
  */
-export function buildCloudUrl({ token, profile = '', host = DEFAULT_CLOUD_HOST } = {}) {
+export function buildCloudUrl({ token, integrationId = '', host = DEFAULT_CLOUD_HOST } = {}) {
   if (!token) {
     throw new ArgumentError(
       `${BROWSERLESS_TOKEN_ENV} is not set. Export the Browserless API token before a cloud run.`,
     );
   }
-  const url = new URL(`${CLOUD_BROWSER_PATH}`, `wss://${host}`);
+  const url = new URL(CLOUD_BROWSER_PATH, `wss://${host}`);
   url.searchParams.set('token', token);
-  if (profile) url.searchParams.set('profile', profile);
+  if (integrationId) url.searchParams.set('integrationId', integrationId);
+  url.searchParams.set('emulationOs', CLOUD_EMULATION_OS);
   return url.toString();
 }
 
@@ -332,6 +353,11 @@ export function createCloudBrowser({
       return targetId;
     },
 
+    /** Closes one page, leaving the browser and every other page running. */
+    async closePage(targetId) {
+      await command('Target.closeTarget', { targetId });
+    },
+
     /** Runs one browser-level CDP command, which is what opening and listing pages needs. */
     command,
 
@@ -364,7 +390,7 @@ export function createCloudBrowser({
 /**
  * The cloud stand-in for the driver's local CDP connector.
  *
- * `url` is the connection URL `buildCloudUrl` built, profile and all, and it stays inside the
+ * `url` is the connection URL `buildCloudUrl` built, token and all, and it stays inside the
  * browser socket: every line here names `host`, never the URL. `connectToPage` answers what
  * `connectToPage` in `calendar-sync.mjs` answers, so the checks and the transports take it
  * without knowing which browser they reached: `{ ws, host }` for a page on the host a check asked
@@ -379,12 +405,46 @@ export function createCloudBrowser({
 export function createCloudConnector({
   url,
   targetMatch = '',
+  opItem = '',
+  signInTimeoutMs,
   log = noop,
   logError = noop,
   loadTimeoutMs = PAGE_LOAD_TIMEOUT_MS,
 } = {}) {
   const host = hostOf(url);
   const browser = createCloudBrowser({ url, host });
+
+  /**
+   * Signs the burner in through 1Password, in a page of this session.
+   *
+   * The sign-in page is opened, worked through and closed again, so the checks see only the
+   * calendar and mail pages. A failure is reported and returned rather than thrown: the checks
+   * then report Google's sign-in page as `auth-expired`, which is what a reader acts on.
+   */
+  async function signIn({
+    item = opItem,
+    log: runLog = log,
+    logError: runLogError = logError,
+  } = {}) {
+    let targetId;
+    let socket;
+    try {
+      targetId = await browser.openPage(SIGN_IN_ORIGIN);
+      socket = await browser.attach(targetId);
+      await signInWithOnePassword(createPageClient(socket), {
+        item,
+        log: runLog,
+        timeoutMs: signInTimeoutMs,
+      });
+      return { ok: true };
+    } catch (err) {
+      runLogError(`✗ The 1Password sign-in did not complete: ${err.message}`);
+      return { ok: false, error: err.message };
+    } finally {
+      socket?.close();
+      if (targetId) await browser.closePage(targetId).catch(() => {});
+    }
+  }
 
   /**
    * Why a browser-level command never answered.
@@ -496,6 +556,7 @@ export function createCloudConnector({
 
   return {
     host,
+    signIn,
     connectToPage,
     openPages,
     /** Whether a cloud session that was open has ended, which no re-run of a check can recover. */
