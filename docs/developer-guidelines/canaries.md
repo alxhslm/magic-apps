@@ -38,17 +38,16 @@ Neither canary gates a pull request. Google changes its side independently of an
 red run means Google moved. Run the checks after changing a parser, when sync health is in doubt,
 or on a schedule.
 
-`tools/wire-canary.mjs` is the driver for a running Magical. The
-[`running-the-canaries`](../../.agents/skills/running-the-canaries/SKILL.md) skill is the procedure
-for running the checks and seeding a calendar. The DOM drift canary in `tools/dom-drift.mjs` is a
-separate check over the apps' markup, covered in
+The [`running-the-canaries`](../../.agents/skills/running-the-canaries/SKILL.md) skill is the
+procedure for the check modules and their unit tests. The DOM drift canary in `tools/dom-drift.mjs`
+is a separate check over the apps' markup, covered in
 [`dom-labels.md`](../shared/dom-labels.md#drift-canary).
 
 ## What a failure means
 
 A failed row means Google's answer no longer matches what the app's parser expects. Fix the app,
-not the canary. The driver prints the app source that owns the parser beside the failing row. A row
-that reports the parser throwing names the same file.
+not the canary. Each module's header comment names the parser it loads, and the failing row names
+what moved.
 
 A skipped row is coverage, not drift. It means the window, the account or the page held nothing of
 that shape. A pass on an unseeded calendar or an empty inbox shows only that the feeds still
@@ -77,8 +76,8 @@ reports a reason such as `auth-expired` or a transport error instead of a failed
 | 2    | `cdp-unreachable` | Nothing answered CDP; the browser the driver points at is stopped or starting. |
 | 2    | `cdp-socket`      | A page socket never opened or stopped answering: the browser is stuck.         |
 
-The driver exits with the combined code: a failed check exits 1, and a run that never reached a
-signed-in page exits 2 unless another check failed.
+Each check returns a code with its reason: a failed row is 1, and a run that never reached a
+signed-in page is 2 even when nothing failed.
 
 ## Privacy
 
