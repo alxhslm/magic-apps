@@ -63,10 +63,10 @@ decode rather than that their features were exercised. A check that needs someth
 row's detail, and the skill says how to seed it.
 
 A run that never reached a signed-in session, or never reached Google, is not a verdict on the wire
-format. A signed-out or expired session is reported as `auth-expired`, a missing page as
-`no-calendar-target` or `no-mail-target`, and a browser that never answered as a transport reason,
-rather than as a failed row; the next step each reason prints says how to fix the one the driver
-found.
+format. A signed-out or expired session is reported as `auth-expired`, and so is a page Google has
+redirected to its sign-in screen; a missing page is reported as `no-calendar-target` or
+`no-mail-target`, and a browser that never answered as a transport reason, rather than as a failed
+row. The next step each reason prints says how to fix the one the driver found.
 
 Neither canary gates a pull request. Google changes its answers and its pages independently of any
 commit in this repository, so a red run means Google moved; run the checks when verifying sync

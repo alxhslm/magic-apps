@@ -957,7 +957,7 @@ describe('running against a Browserless cloud browser', () => {
     expect(printed).not.toContain('--remote-debugging-port');
   });
 
-  it('reports a session the vendor ended as its own reason, naming the two-minute cap', async () => {
+  it('reports a session the vendor ended as its own reason, without naming a plan limit', async () => {
     cloudStub = await openStubCloud();
     const output = collector();
     const cloud = connectorFor(cloudStub, { log: output.log, logError: output.logError });
@@ -985,7 +985,8 @@ describe('running against a Browserless cloud browser', () => {
     expect(result.reason).toBe('cloud-session-closed');
     const printed = output.lines.join('\n');
     expect(printed).toContain('the Browserless session ended before the check finished');
-    expect(printed).toContain('capped at 2 minutes');
+    expect(printed).toContain('The vendor ends long sessions');
+    expect(printed).not.toContain('free-plan');
     expect(printed).toContain('browserless profile refresh --name magic-apps');
   });
 
@@ -1012,6 +1013,44 @@ describe('running against a Browserless cloud browser', () => {
     expect(output.lines.join('\n')).toContain(
       'Connecting to the Browserless browser on 127.0.0.1:',
     );
+  });
+
+  it('reports pages Google sent to sign in as an expired session, not as drift', async () => {
+    cloudStub = await openStubCloud({
+      pages: [
+        {
+          type: 'page',
+          title: 'Sign in - Google Accounts',
+          url: 'https://accounts.google.com/v3/signin/identifier?continue=https%3A%2F%2Fcalendar.google.com%2Fcalendar%2Fr',
+        },
+        {
+          type: 'page',
+          title: 'Sign in - Google Accounts',
+          url: 'https://accounts.google.com/v3/signin/identifier?continue=https%3A%2F%2Fmail.google.com%2Fmail%2Fu%2F0%2F',
+        },
+      ],
+    });
+    const output = collector();
+    const cloud = connectorFor(cloudStub, { log: output.log, logError: output.logError });
+
+    const result = await runLiveChecks({
+      connector: cloud.connectToPage,
+      cloud: true,
+      profile: 'magic-apps',
+      decoder,
+      poller,
+      log: output.log,
+      logError: output.logError,
+    });
+    await cloud.close();
+
+    expect(result.exitCode).toBe(2);
+    expect(result.reason).toBe('auth-expired');
+    expect(result.results.map((check) => check.reason)).toEqual(['auth-expired', 'auth-expired']);
+    const printed = output.lines.join('\n');
+    expect(printed).toContain('browserless profile refresh --name magic-apps');
+    expect(printed).not.toContain('CANARY FAILED');
+    expect(printed).not.toContain('Sign in - Google Accounts');
   });
 
   it('reports a cloud browser with no calendar page as not judged, and says to open the pages', async () => {
