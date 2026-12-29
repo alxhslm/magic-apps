@@ -1,21 +1,6 @@
 /**
- * sign-in.mjs
- *
- * Signs the burner account in to Google inside a Browserless cloud session, so the cloud run
- * needs no saved profile: each run signs in fresh from the 1Password service account connected to
- * Browserless (`integrationId` on the connection URL).
- *
- * Three things about Google's sign-in page shape this flow. The account's default second factor
- * is a push prompt, so the flow picks "Get a verification code from the Google Authenticator app"
- * and fills a TOTP code instead. `Browserless.loadSecret` types a 1Password one-time-password
- * field as its raw otpauth value rather than a 6-digit code, so the code is derived in the page
- * from the value `loadSecret` filled and written back into the field; the script returns only
- * whether a code of the right shape was written, never the secret or the code. And a fill locks
- * the session's capture channels until `Browserless.clearSecrets`, so that is called once the
- * password field has left the page and the checks can read again.
- *
- * Nothing here returns, logs or throws a secret: the `op://` references name vault and item
- * fields, not values.
+ * Signs the burner in to Google inside a Browserless cloud session through the connected 1Password
+ * service account, with the TOTP derived in the page. No secret reaches the driver or a log.
  */
 import { ArgumentError, sendCdp } from '../checks/calendar-sync.mjs';
 
