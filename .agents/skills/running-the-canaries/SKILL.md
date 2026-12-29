@@ -7,8 +7,9 @@ description: Check that Google's live responses still pass each app's parsing lo
 
 [`docs/developer-guidelines/canaries.md`](../../../docs/developer-guidelines/canaries.md) is the
 reference: what each check verifies, what a failed or skipped row means, the driver's flags, the
-Browserless profile and its token, the exit codes, and the privacy properties that hold for every
-run. This skill is the procedure.
+exit codes, and the privacy properties that hold for every run. This skill is the procedure for
+running the checks on this machine; the Browserless cloud run is CI's, covered in
+`docs/developer-guidelines/ci.md`.
 
 ## Unit tests
 
@@ -16,7 +17,6 @@ run. This skill is the procedure.
 pnpm exec vitest run tools/canary/checks/calendar-sync.test.mjs
 pnpm exec vitest run tools/canary/checks/gmail-atom.test.mjs
 pnpm exec vitest run tools/canary/run.test.mjs
-pnpm exec vitest run tools/canary/browserless.test.mjs
 pnpm exec vitest run tools/canary/local-browser.test.mjs
 ```
 
@@ -33,19 +33,8 @@ pnpm --filter magical run build
 pnpm --filter magimail run build
 ```
 
-The weekly run, and any run by hand, uses a Browserless cloud session:
-
-```bash
-export BROWSERLESS_TOKEN=…
-node tools/canary/run.mjs --cloud --cloud-profile magic-apps --open-pages
-```
-
-`--cloud` opens one session per run, `--cloud-profile` restores the authenticated profile holding
-the burner's signed-in state, and `--open-pages` opens whichever of the calendar and mail pages the
-browser lacks, which a fresh cloud session lacks both of.
-
-To run the same checks against a Chrome on this machine, start it on its own profile directory, sign
-in as the burner at both pages, then point the driver at its port:
+Start a Chrome on this machine on its own profile directory, sign in as the burner at both pages,
+then point the driver at its port:
 
 ```bash
 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
@@ -61,13 +50,10 @@ has the Linux command and the sign-in detail.
 
 Each check prints its table, and the closing lines carry the combined outcome. `--endpoint`,
 `--target` and `--range` are in `canaries.md` § Running the driver; § Exit codes lists what each
-code and reason means, and § Cloud browser covers the weekly workflow, the token, the profile and
-the vendor's session limits.
+code and reason means.
 
-Neither the driver nor the profile signs in. A run that exits 2 with `auth-expired` needs the
-burner signed in again: in the local browser, sign in at the calendar and mail pages; for a cloud
-session, sign in locally as the burner and run `browserless profile refresh --name magic-apps`, as
-`canaries.md` § Re-authenticating a cloud run describes.
+Neither the driver nor the browser signs in. A run that exits 2 with `auth-expired` needs the
+burner signed in again at the calendar and mail pages in the local browser.
 
 Seed the scenarios below and leave unread mail in the burner inbox before reading a pass as
 coverage.
