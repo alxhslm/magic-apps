@@ -17,7 +17,7 @@ By default, the Magical toolbar contains:
   - <span class="sym sym-chevron-left" aria-hidden="true"></span> Moves back one period (previous day, week, or month depending on your active calendar view).
   - `Today`: Immediately centres the view on today's schedule.
   - <span class="sym sym-chevron-right" aria-hidden="true"></span> Moves forward one period into upcoming dates.
-- **Keep Accounts on the Same Date** (<span class="sym sym-lock-open" aria-hidden="true"></span> when off, <span class="sym sym-lock" aria-hidden="true"></span> when on): Moves every other loaded account to the active account's date and timeframe. See [Keeping Accounts on the Same Date](#keeping-accounts-on-the-same-date).
+- **Keep Accounts on the Same Date** (<span class="sym sym-lock-open" aria-hidden="true"></span> when off, <span class="sym sym-lock" aria-hidden="true"></span> when on): Keeps the visible range in sync across all accounts as you navigate. See [Keeping Accounts on the Same Date](#keeping-accounts-on-the-same-date).
 - <span class="sym sym-tray" aria-hidden="true"></span> <span class="sym sym-tray-full" aria-hidden="true"></span> **Invitations Tray**: Carries a count of the invitations awaiting your reply, and opens a menu listing them with 1-click **Accept**, **Maybe**, **Decline**, **Mark as Read** and **Open in Calendar**. See [Invitation Tray](/help/magical/invitation-tray/).
 - <span class="sym sym-circle-badge-plus" aria-hidden="true"></span> **New Task**: Opens Google Calendar's new-task field for the account the window is showing. See [Google Tasks](/help/magical/tasks/).
 - <span class="sym sym-calendar-badge-plus" aria-hidden="true"></span> **New Event**: Opens the event creation modal (<kbd>⌘N</kbd>).
@@ -30,16 +30,12 @@ The navigation control is dimmed while you are viewing Google Tasks, which have 
 
 ## Keeping Accounts on the Same Date
 
-The toolbar's lock button keeps every loaded account on the date and timeframe you move the active account to. Click the open lock to turn it on; click the closed lock to turn it off. The state is not saved, so Magical starts each launch unlocked.
+Click the open lock to turn the lock on; click the closed lock to turn it off. The state is not saved, so Magical starts each launch unlocked.
 
-While it is on:
+Once you apply the lock, all other accounts match the date range of the selected account. As you change account on any account from then on, the other accounts follow.
 
-- Moving the active account moves every other loaded account to the same date and timeframe. Turning the lock on moves them to the active account's current date straight away.
-- An account with an unsaved event draft is left alone and catches up on your next move.
-- An account that is not loaded stays unloaded and opens on the locked date the first time you show it.
-
-:::caution[Accounts must start their weeks on the same day]
-Weekly views can only line up when every account uses the same **Start of the week** setting in Google Calendar. If one account starts its week on Sunday and another on Monday, the weeks will be offset and the lock cannot make them match. Turning the lock on while loaded accounts disagree shows a warning that names each account's week start. Change **Start of the week** in [Google Calendar's settings](/help/magical/settings/#first-day-of-the-week-in-the-sidebar) to match if you want weekly views to align.
+:::caution[Set the same Start of the week on every account]
+Weekly views can only line up when every account uses the same **Start of the week** setting in Google Calendar. If one account starts its week on Sunday and another on Monday, the weeks will be offset and the lock cannot make them match. Set the same **Start of the week** on every account; if they differ, turning the lock on shows a warning.
 :::
 
 ## Sharing an event
