@@ -18,6 +18,7 @@ import { GCAL_VIEW_MODE_CHANNEL } from '../src/constants.js';
 const TEST_USER_DATA = vi.hoisted(() => `/tmp/magical-date-lock-${process.pid}-${Date.now()}`);
 const constructedViews = vi.hoisted(() => [] as ViewStub[]);
 const busyByPartition = vi.hoisted(() => new Map<string, boolean>());
+const pushBlockers = vi.hoisted(() => new Map<string, Promise<void>>());
 
 vi.mock('electron', async () => {
   const { makeElectronStub, makeWebContentsStub } = await import('./native-stubs.js');
@@ -35,8 +36,12 @@ vi.mock('electron', async () => {
           return Promise.resolve(busyByPartition.get(partition) ?? false);
         if (script.includes('pushState')) {
           const pushed = /history\.pushState\(\{\}, '', "([^"]+)"\)/.exec(script)?.[1];
-          if (pushed) stub.setUrl(`https://calendar.google.com${pushed}`);
-          return Promise.resolve(true);
+          const blocker = pushBlockers.get(partition);
+          const apply = () => {
+            if (pushed) stub.setUrl(`https://calendar.google.com${pushed}`);
+            return true;
+          };
+          return blocker ? blocker.then(apply) : Promise.resolve(apply());
         }
         if (script.includes('location.pathname + location.search')) {
           return Promise.resolve(new URL(wc.getURL()).pathname + new URL(wc.getURL()).search);
@@ -70,7 +75,10 @@ function pushedPaths(view: ViewStub): string[] {
     .filter((p): p is string => Boolean(p));
 }
 
-function report(view: ViewStub, payload: { timeframe?: string; dateStr?: string }): void {
+function report(
+  view: ViewStub,
+  payload: { timeframe?: string; dateStr?: string; firstWeekday?: number },
+): void {
   const handler = vi
     .mocked(ipcMain.on)
     .mock.calls.filter(([channel]) => channel === GCAL_VIEW_MODE_CHANNEL)
@@ -96,6 +104,7 @@ describe('keeping accounts on the same date', () => {
   beforeEach(() => {
     constructedViews.length = 0;
     busyByPartition.clear();
+    pushBlockers.clear();
     manager = new AccountsManager(new BaseWindow(), '/preload.js', twoAccounts());
   });
 
@@ -142,6 +151,55 @@ describe('keeping accounts on the same date', () => {
     await flush();
 
     expect(pushedPaths(viewB)).toEqual(['/calendar/u/0/r/week/2026/9/17']);
+  });
+
+  it('syncs to the newly active account when switched on after changing accounts', async () => {
+    const { viewA, viewB } = loadBoth();
+    manager.switchAccount(ACCOUNT_B);
+    expect(viewB.webContents.getURL()).toBe(
+      'https://calendar.google.com/calendar/u/0/r/day/2026/9/1',
+    );
+
+    expect(manager.toggleKeepAccountsOnSameDate()).toBe(true);
+    await flush();
+
+    expect(pushedPaths(viewA)).toEqual(['/calendar/u/0/r/day/2026/9/1']);
+    expect(pushedPaths(viewB)).toEqual([]);
+  });
+
+  it('reports loaded accounts whose week starts on a different day', () => {
+    const { viewA, viewB } = loadBoth();
+    report(viewA, { timeframe: 'week', dateStr: '2026-09-14', firstWeekday: 2 });
+    manager.switchAccount(ACCOUNT_B);
+    report(viewB, { timeframe: 'week', dateStr: '2026-09-13', firstWeekday: 1 });
+    manager.switchAccount(ACCOUNT_A);
+
+    expect(manager.dateLockWeekdayMismatch()).toEqual({
+      activeAccountName: 'Personal',
+      activeFirstWeekday: 2,
+      others: [{ accountName: 'Work', firstWeekday: 1 }],
+    });
+  });
+
+  it('coalesces rapid moves to the latest date while a move is in flight', async () => {
+    manager.setKeepAccountsOnSameDate(true);
+    const { viewA, viewB } = loadBoth();
+    let release!: () => void;
+    pushBlockers.set(
+      'persist:magical_work',
+      new Promise<void>((resolve) => {
+        release = resolve;
+      }),
+    );
+
+    report(viewA, { timeframe: 'week', dateStr: '2026-09-17' });
+    await flush();
+    report(viewA, { timeframe: 'week', dateStr: '2026-09-24' });
+    report(viewA, { timeframe: 'week', dateStr: '2026-10-01' });
+    release();
+
+    await vi.waitFor(() => expect(pushedPaths(viewB)).toContain('/calendar/u/0/r/week/2026/10/1'));
+    expect(pushedPaths(viewB)).not.toContain('/calendar/u/0/r/week/2026/9/24');
   });
 
   it("lets only the active account's report drive the lock, so a catch-up cannot drag it back", async () => {

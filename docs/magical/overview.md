@@ -167,8 +167,14 @@ active one back.
 
 Each loaded account is routed through its own DOM driver to the reported timeframe and date, keeping
 its account prefix. An account holding an unsaved draft is skipped rather than navigated, and the next
-move tries again. An account that is not loaded is left unloaded; when it is first shown it loads the
-last reported active date and timeframe instead of the date it was last on.
+move tries again. Rapid moves coalesce to the latest route, so a background account jumps straight
+to the newest date instead of replaying intermediate periods. An account that is not loaded is left
+unloaded; when it is first shown it loads the last reported active date and timeframe instead of the
+date it was last on.
+
+Weekly views can only show the same seven dates when every account uses the same Google Start of the
+week setting. Turning the lock on while loaded accounts disagree shows a warning that explains the
+offset and points at Google Calendar's setting.
 
 ## Native toolbar
 

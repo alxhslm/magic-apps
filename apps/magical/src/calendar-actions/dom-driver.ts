@@ -491,7 +491,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
       log.info('Skipped the account date lock: the view is busy editing');
       return false;
     }
-    return this.routeTo(view, path);
+    return this.routeTo(view, path, false);
   }
 
   /**
@@ -1028,7 +1028,11 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
    * 254 ms (day to day) and 488 ms (month to day), with the longest gap *within* one
    * transition at 190 ms; an idle page mutates not at all.
    */
-  private async routeTo(view: WebContentsView, path: string): Promise<boolean> {
+  private async routeTo(
+    view: WebContentsView,
+    path: string,
+    waitForRender = true,
+  ): Promise<boolean> {
     const wc = view.webContents;
     if (wc.isDestroyed()) return false;
     if (pathnameOf(wc.getURL()) === path) return true;
@@ -1039,7 +1043,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
         (() => {
           history.pushState({}, '', ${JSON.stringify(path)});
           window.dispatchEvent(new PopStateEvent('popstate', { state: history.state }));
-          return waitUntil(() => true, { quietMs: 250, timeoutMs: 5000 });
+          ${waitForRender ? 'return waitUntil(() => true, { quietMs: 250, timeoutMs: 5000 });' : 'return true;'}
         })();
       `);
       if (!arrived) log.warn(`Routed to ${path} but Calendar kept redrawing`);

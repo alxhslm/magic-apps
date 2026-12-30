@@ -152,6 +152,10 @@ export class AccountsManager {
   private injectedCss = new WeakMap<WebContentsView, string>();
   /** Serialisation queues for background actions per account, avoiding overlapping DOM mutations. */
   private actionQueues = new Map<string, Promise<unknown>>();
+  /** Latest pending date-lock route per account, so rapid moves coalesce to the newest. */
+  private pendingDateLockPaths = new Map<AccountId, string>();
+  /** Accounts whose date-lock worker is already draining their pending route. */
+  private dateLockWorkers = new Set<AccountId>();
   /**
    * Serialises the panel actions that put an account on screen: one window shows one
    * account, so concurrent actions would switch it out from under each other.
@@ -174,6 +178,8 @@ export class AccountsManager {
   private lastChipTimeframes = new Map<string, string>();
   /** The active account's last reported timeframe and date, for accounts that load later. */
   private activeViewRoute: { timeframe: string; dateStr: string } | undefined;
+  /** Each account's Start of the week as Apple's weekday number, once it has reported one. */
+  private firstWeekdays = new Map<AccountId, number>();
   /**
    * Whether moving the active account moves every other loaded account to the same
    * timeframe and date. Ephemeral: toggled from the toolbar and off on every launch.
@@ -670,19 +676,64 @@ export class AccountsManager {
     if (this.keepAccountsOnSameDate === enabled) return;
     this.keepAccountsOnSameDate = enabled;
     log.info(`Account date lock ${enabled ? 'on' : 'off'}`);
-    if (enabled && this.activeViewRoute && this.activeAccountId) {
-      this.syncAccountsToActiveRoute(
-        this.activeAccountId,
-        this.activeViewRoute.timeframe,
-        this.activeViewRoute.dateStr,
-      );
+    if (!enabled || !this.activeAccountId) return;
+    const route = this.currentActiveRoute();
+    if (route) {
+      this.syncAccountsToActiveRoute(this.activeAccountId, route.timeframe, route.dateStr);
     }
+  }
+
+  /** The active view's route, falling back to its URL before the page has reported one. */
+  private currentActiveRoute(): { timeframe: string; dateStr: string } | undefined {
+    if (this.activeViewRoute) return this.activeViewRoute;
+    const activeId = this.activeAccountId;
+    const view = activeId ? this.pool.view(activeId) : undefined;
+    if (viewIsAlive(view)) {
+      const route = parseCalendarRoute(view.webContents.getURL());
+      if (route?.dateStr) return { timeframe: route.timeframe, dateStr: route.dateStr };
+    }
+    return undefined;
   }
 
   /** Flips the date lock and returns its new state for the toolbar button. */
   public toggleKeepAccountsOnSameDate(): boolean {
     this.setKeepAccountsOnSameDate(!this.keepAccountsOnSameDate);
     return this.keepAccountsOnSameDate;
+  }
+
+  /**
+   * Loaded accounts whose week starts on a different day from the active account's.
+   *
+   * Weekly views cannot show the same seven dates when their Start of the week settings
+   * differ, so the toolbar warns when switching the lock on in that case.
+   */
+  public dateLockWeekdayMismatch():
+    | {
+        activeAccountName: string;
+        activeFirstWeekday: number;
+        others: { accountName: string; firstWeekday: number }[];
+      }
+    | undefined {
+    const activeId = this.activeAccountId;
+    if (!activeId) return undefined;
+    const stored = loadSettings().firstWeekdayByAccount ?? {};
+    const activeFirstWeekday = this.firstWeekdays.get(activeId) ?? stored[activeId];
+    if (activeFirstWeekday === undefined) return undefined;
+    const others: { accountName: string; firstWeekday: number }[] = [];
+    for (const [accountId] of this.pool.entries()) {
+      if (accountId === activeId || !this.pool.isAccountLoaded(accountId)) continue;
+      const firstWeekday = this.firstWeekdays.get(accountId) ?? stored[accountId];
+      if (firstWeekday === undefined || firstWeekday === activeFirstWeekday) continue;
+      const account = this.accounts.find((a) => a.id === accountId);
+      others.push({ accountName: account?.name ?? accountId, firstWeekday });
+    }
+    if (others.length === 0) return undefined;
+    const active = this.accounts.find((a) => a.id === activeId);
+    return {
+      activeAccountName: active?.name ?? activeId,
+      activeFirstWeekday,
+      others,
+    };
   }
 
   /**
@@ -1091,6 +1142,7 @@ export class AccountsManager {
   private navigateAccount(accountId: AccountId, timeframe: string, dateStr: string): void {
     const view = this.pool.view(accountId);
     if (!this.pool.isAccountLoaded(accountId) || !viewIsAlive(view)) {
+      this.pendingDateLockPaths.delete(accountId);
       log.info(`Date lock: ${accountId} is not loaded; it will open on the locked date when shown`);
       return;
     }
@@ -1103,25 +1155,39 @@ export class AccountsManager {
       return;
     }
 
+    this.pendingDateLockPaths.set(accountId, path);
+    if (this.dateLockWorkers.has(accountId)) return;
+    this.dateLockWorkers.add(accountId);
+
     void this.withAccountActionLock(accountId, 'date-lock', async () => {
-      const current = this.pool.view(accountId);
-      if (!this.pool.isAccountLoaded(accountId) || !viewIsAlive(current)) {
-        log.info(
-          `Date lock: ${accountId} unloaded before it could move; it will catch up when shown`,
-        );
-        return;
-      }
-      if (pathnameOf(current.webContents.getURL()) === path) {
-        log.info(`Date lock: ${accountId} is already on ${path}`);
-        return;
-      }
-      const moved = await this.dom.navigateIfIdle(current, path);
-      if (moved) {
-        log.info(`Date lock: moved ${accountId} to ${path}`);
-      } else {
-        log.info(
-          `Date lock: left ${accountId} on ${pathnameOf(current.webContents.getURL()) ?? 'an unknown route'} (busy or route failed)`,
-        );
+      try {
+        while (true) {
+          const target = this.pendingDateLockPaths.get(accountId);
+          if (!target) break;
+          this.pendingDateLockPaths.delete(accountId);
+
+          const current = this.pool.view(accountId);
+          if (!this.pool.isAccountLoaded(accountId) || !viewIsAlive(current)) {
+            log.info(
+              `Date lock: ${accountId} unloaded before it could move; it will catch up when shown`,
+            );
+            break;
+          }
+          if (pathnameOf(current.webContents.getURL()) === target) {
+            log.info(`Date lock: ${accountId} is already on ${target}`);
+            continue;
+          }
+          const moved = await this.dom.navigateIfIdle(current, target);
+          if (moved) {
+            log.info(`Date lock: moved ${accountId} to ${target}`);
+          } else {
+            log.info(
+              `Date lock: left ${accountId} on ${pathnameOf(current.webContents.getURL()) ?? 'an unknown route'} (busy or route failed)`,
+            );
+          }
+        }
+      } finally {
+        this.dateLockWorkers.delete(accountId);
       }
     }).catch((err) => {
       log.warn(`Could not move account ${accountId} to the active account's date:`, err);
@@ -1295,13 +1361,16 @@ export class AccountsManager {
    * the default a surface starts on. Only the account on screen is announced: the mode a
    * background account is in changes nothing the user can see.
    */
-  private updateViewMode(accountId: AccountId, url: string): void {
+  private updateViewMode(accountId: AccountId, url: string, rememberActiveRoute = true): void {
     const routeInfo = parseCalendarRoute(url);
     if (routeInfo) {
       if (isChipTimeframe(routeInfo.timeframe)) {
         this.lastChipTimeframes.set(accountId, routeInfo.timeframe);
       }
       if (accountId === this.activeAccountId) {
+        if (rememberActiveRoute && routeInfo.dateStr) {
+          this.activeViewRoute = { timeframe: routeInfo.timeframe, dateStr: routeInfo.dateStr };
+        }
         this.onTimeframeChanged?.(routeInfo.timeframe, routeInfo.dateStr);
       }
     }
@@ -1562,15 +1631,14 @@ export class AccountsManager {
 
     this.updateLayout();
 
-    const currentUrl = activeView.webContents.getURL();
-    if (currentUrl) {
-      this.updateViewMode(resolvedAccountId, currentUrl);
-    }
-
     // Load URL only after view is attached and has full window bounds. A
     // resumed account returns to where it was rather than to the default view,
     // or straight to the target day when woken for a reveal link.
     const firstLoad = this.pool.firstLoadUrl(resolvedAccountId, CALENDAR_LOGIN_URL);
+    const currentUrl = activeView.webContents.getURL();
+    if (currentUrl) {
+      this.updateViewMode(resolvedAccountId, currentUrl, !firstLoad);
+    }
     if (firstLoad) {
       activeView.webContents.loadURL(
         this.resolveResumeUrl(resolvedAccountId, firstLoad, destinationDate),
@@ -1626,6 +1694,8 @@ export class AccountsManager {
     this.panelEids.delete(accountId);
     this.editorEids.delete(accountId);
     this.lastChipTimeframes.delete(accountId);
+    this.firstWeekdays.delete(accountId);
+    this.pendingDateLockPaths.delete(accountId);
     // The partition and its cookies stay on disk deliberately, but the observer does not:
     // it belongs to a record that no longer exists.
     this.calendarObservers.get(accountId)?.();
@@ -1751,6 +1821,13 @@ export class AccountsManager {
         );
         if (!entry) return;
         const [accountId] = entry;
+        if (
+          typeof payload?.firstWeekday === 'number' &&
+          payload.firstWeekday >= 1 &&
+          payload.firstWeekday <= 7
+        ) {
+          this.firstWeekdays.set(accountId, payload.firstWeekday);
+        }
         if (isChipTimeframe(payload?.timeframe)) {
           this.lastChipTimeframes.set(accountId, payload.timeframe);
         }
