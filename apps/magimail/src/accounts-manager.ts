@@ -526,22 +526,27 @@ export class AccountsManager {
   public async getLatestVerificationCode(maxAgeMs?: number): Promise<VerificationCodeItem | null> {
     const sources = [...this.mailboxSources.values()];
     const results = await Promise.all(sources.map((s) => s.getLatestVerificationCode(maxAgeMs)));
-    const valid = results.filter((r): r is VerificationCodeItem => r !== null);
-    if (valid.length === 0) {
-      const candidates = sources
-        .map((s) => s.getVerificationCodeCandidate?.(maxAgeMs) ?? null)
-        .filter((candidate): candidate is VerificationCodeCandidate => candidate !== null)
-        .sort((a, b) => b.receivedAt - a.receivedAt);
-      const candidate = candidates[0];
-      if (!candidate) return null;
+    const valid = results
+      .filter((r): r is VerificationCodeItem => r !== null)
+      .sort((a, b) => b.receivedAt - a.receivedAt);
+    const candidates = sources
+      .map((s) => s.getVerificationCodeCandidate?.(maxAgeMs) ?? null)
+      .filter((candidate): candidate is VerificationCodeCandidate => candidate !== null)
+      .sort((a, b) => b.receivedAt - a.receivedAt);
+    const newestFast = valid[0];
+    const newestCandidate = candidates[0];
+
+    // A newer verification-looking message may have no code in its snippet while an
+    // older message already did. Ask Gmail about the newer one first; only fall back
+    // to the older fast code if that lookup finds nothing.
+    if (newestCandidate && (!newestFast || newestCandidate.receivedAt > newestFast.receivedAt)) {
       const code = await this.mailboxSources
-        .get(candidate.accountId)
-        ?.lookupVerificationCode?.(candidate.messageId, candidate.threadId);
-      if (!code) return null;
-      return { ...candidate, code };
+        .get(newestCandidate.accountId)
+        ?.lookupVerificationCode?.(newestCandidate.messageId, newestCandidate.threadId);
+      if (code) return { ...newestCandidate, code };
     }
-    valid.sort((a, b) => b.receivedAt - a.receivedAt);
-    return valid[0];
+
+    return newestFast ?? null;
   }
 
   public setPollIntervals(acSeconds: number, batterySeconds: number): void {
