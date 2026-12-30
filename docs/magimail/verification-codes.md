@@ -45,12 +45,11 @@ The code is read from the card Gmail displays, never by pressing Copy code or to
 
 A thread can hold codes for several messages, so the card is matched to the message being announced
 or shown, not just to the thread. If the message cannot be identified and more than one card is
-present, the reader refuses to choose rather than returning another message's code. Gmail can also
-render more than one node for a card, with only one carrying the code, so the reader looks for the
-node that actually holds it.
+present, the reader refuses to choose rather than returning another message's code.
 
 The lookup waits for Gmail to render the card rather than sleeping for a fixed time. One deadline
-covers the whole lookup. If Gmail shows no code or the deadline passes, the current result is kept.
+covers the whole lookup, and the notification holds its banner for up to 10 seconds. If Gmail shows
+no code or the deadline passes, the current result is kept.
 
 ### Leaving the message unread
 
@@ -74,6 +73,3 @@ Lookups are cached per message so the notification hold, hero band and later pol
 - **Hero band.** The popover shows the newest recent unread verification code. A newer
   verification-looking message is looked up before falling back to an older message's fast-path
   code. See [`menu-bar.md`](menu-bar.md#verification-code-hero-band).
-- **Drift canary.** The Gmail OTP hook is checked through read verification threads without opening
-  unread mail or pressing Copy code. See
-  [`../shared/dom-labels.md`](../shared/dom-labels.md#drift-canary).
