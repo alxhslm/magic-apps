@@ -150,7 +150,8 @@ The subject and snippet are read first. When the newest recent unread message re
 verification email but neither field carries a code, the mailbox source asks Gmail for its own
 displayed code: it wakes the account's view if needed, routes to the thread, reads the OTP card's
 code attribute, and restores the route. Gmail marks the thread read on open, so the row is protected
-while the lookup runs and marked unread again through the direct write afterwards. The code is
+while the lookup runs and Gmail's own Mark as unread control is clicked before the route is
+restored, with the direct write as the fallback. The code is
 cached per message, so the poll and the banner hold share one lookup and a message Gmail shows no
 card for is not woken for repeatedly.
 

@@ -169,7 +169,8 @@ export class HybridFeedSource implements MailboxSource {
             threadId: string,
             messageIds: readonly string[],
             timeoutMs: number,
-          ) => reader.read(accountId, threadId, messageIds, timeoutMs)
+            options?: { restoreUnread?: boolean },
+          ) => reader.read(accountId, threadId, messageIds, timeoutMs, options)
         : async (): Promise<GmailVerificationCodeReadResult> => ({
             code: null,
             reason: 'unavailable',
@@ -181,8 +182,16 @@ export class HybridFeedSource implements MailboxSource {
         const wasUnread = this.ledger.isMessageUnread(ids);
         const release = wasUnread ? this.ledger.protectUnread(ids) : () => {};
         try {
-          const result = await baseRead(accountId, threadId, messageIds, timeoutMs);
-          if (result.routed && wasUnread && this.ledger.isMessageUnread(ids)) {
+          const restoreUnread = wasUnread && this.ledger.isMessageUnread(ids);
+          const result = await baseRead(accountId, threadId, messageIds, timeoutMs, {
+            restoreUnread,
+          });
+          if (
+            result.routed &&
+            restoreUnread &&
+            !result.unreadRestored &&
+            this.ledger.isMessageUnread(ids)
+          ) {
             await this.restoreUnreadAfterLookup(accountId, threadId, result);
           }
           return result;

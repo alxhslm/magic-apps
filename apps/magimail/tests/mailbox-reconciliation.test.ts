@@ -3424,6 +3424,7 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
         'th-otp-fallback',
         ['msg-otp-fallback', 'th-otp-fallback'],
         expect.any(Number),
+        { restoreUnread: true },
       );
 
       await expect(

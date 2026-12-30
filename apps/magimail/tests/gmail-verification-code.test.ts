@@ -160,6 +160,9 @@ describe('GmailVerificationCodeReader', () => {
         }
         if (script.includes("label: 'thread-route'")) return title;
         if (script.includes("label: 'thread-dom'")) return true;
+        if (script.includes("label: 'thread-control'")) {
+          return { ok: true, reason: 'settled', selector: 'act=2', elapsedMs: 1 };
+        }
         if (script.includes("label: 'gmail-otp-code'")) {
           if (options.throwOnRead) throw new Error('page gone');
           if (script.includes('if (0 <= 0)')) {
@@ -213,6 +216,30 @@ describe('GmailVerificationCodeReader', () => {
     expect(scripts.some((s) => s.includes("label: 'thread-dom'"))).toBe(true);
     expect(scripts.some((s) => s.includes('delete window.__magimailPrevHash'))).toBe(true);
     expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses Gmail mark unread on the open thread before restoring the route', async () => {
+    const { view, scripts } = fakeView({
+      wait: { status: 'found', labels: ['1 2 3 4 5 6'] },
+    });
+    const reader = new GmailVerificationCodeReader({
+      wake: async () => ({ view, release: vi.fn() }),
+    });
+
+    const result = await reader.read(ACCOUNT, THREAD_HEX, [THREAD_HEX], 5000, {
+      restoreUnread: true,
+    });
+
+    expect(result).toMatchObject({
+      code: '123456',
+      reason: 'found',
+      routed: true,
+      unreadRestored: true,
+    });
+    const control = scripts.findIndex((s) => s.includes("label: 'thread-control'"));
+    const restore = scripts.findIndex((s) => s.includes('delete window.__magimailPrevHash'));
+    expect(control).toBeGreaterThan(-1);
+    expect(restore).toBeGreaterThan(control);
   });
 
   it('reports unavailable when the view refuses to route over unsaved work', async () => {

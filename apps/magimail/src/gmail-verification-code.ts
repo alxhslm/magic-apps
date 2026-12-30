@@ -9,6 +9,7 @@ import {
 } from './thread-actions/navigation.js';
 import { toThreadReference } from './thread-actions/sync-driver.js';
 import { normalizeDisplayedVerificationCode } from './verification-code.js';
+import { clickThreadControl } from './thread-actions/dom-driver.js';
 
 /** Gmail's own OTP card. The suffix names the card kind, not a localised label. */
 export const GMAIL_OTP_CARD_SELECTOR = '[data-card-id$=":otp"]';
@@ -36,6 +37,8 @@ export interface GmailVerificationCodeReadResult {
   gmailThreadId?: string;
   /** The card's `msg-f:` message reference, when one was read. */
   messageRef?: string;
+  /** Whether the reader already restored unread through Gmail's own control. */
+  unreadRestored?: boolean;
 }
 
 /** The wake contract shared with the triage DOM driver. */
@@ -160,6 +163,7 @@ export class GmailVerificationCodeReader {
     threadId: string,
     messageIds: readonly string[],
     timeoutMs = OTP_CARD_WAIT_MS,
+    options: { restoreUnread?: boolean } = {},
   ): Promise<GmailVerificationCodeReadResult> {
     const startedAt = Date.now();
     const done = (result: GmailVerificationCodeReadResult): GmailVerificationCodeReadResult => {
@@ -206,12 +210,21 @@ export class GmailVerificationCodeReader {
 
       try {
         const result = await this.readLabels(view, expectedRefs, timeoutMs);
+        let unreadRestored = false;
+        if (routed && options.restoreUnread) {
+          unreadRestored = await clickThreadControl(view, 'markUnread');
+          log.info(
+            `Gmail mark unread after code read for ${accountId}: ${unreadRestored ? 'confirmed' : 'failed'}`,
+          );
+        }
+        const restoredFlag = unreadRestored ? { unreadRestored: true } : {};
         if (result === null) {
-          return done({ code: null, reason: 'unavailable', routed });
+          return done({ code: null, reason: 'unavailable', routed, ...restoredFlag });
         }
         const refs = {
           ...(result.threadLegacy ? { gmailThreadId: result.threadLegacy } : {}),
           ...(result.cardRef ? { messageRef: result.cardRef } : {}),
+          ...restoredFlag,
         };
         if (result.status === 'timeout') {
           log.warn(`Gmail verification code card not found for ${accountId} before the deadline`);
