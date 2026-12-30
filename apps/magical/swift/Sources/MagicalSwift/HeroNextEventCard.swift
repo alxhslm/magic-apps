@@ -3,9 +3,11 @@ import SwiftUI
 
 /// The meeting that is running or about to, at the top of the popover.
 ///
-/// Drawn as a full-width header band on the popover's own material. Its inset status surface
-/// carries the RSVP state the way an agenda card's fill and border do, so the two surfaces
-/// agree without the band becoming a card.
+/// Drawn as a full-width header band on the popover's own material, not as a card. It was a card
+/// once, with the same rounded rectangle, neutral fill, hairline border and leading accent bar as
+/// an agenda row, and a title half a point larger; it read as a large agenda row rather than as
+/// something of a different kind. A band above the divider is a different sort of object from an
+/// inset card below it, so the two cannot be confused whatever the type does.
 public struct HeroNextEventCard: View {
     public let event: TrayEvent
     public let minutesUntil: Int
@@ -103,8 +105,8 @@ public struct HeroNextEventCard: View {
                         )
                     }
 
-                    // The fill and outline carry the state; the chip names it in words so the
-                    // band does not depend on the pattern alone.
+                    // The band stands alone, with no filled card beside it to read an outline
+                    // against, so it says where the invitation stands in words.
                     switch event.responseState {
                     case .needsReply:
                         rsvpChip("Reply needed")
@@ -160,20 +162,7 @@ public struct HeroNextEventCard: View {
                     .padding(.vertical, 4)
             }
             .contentShape(Rectangle())
-            .background {
-                EventStatusSurface(
-                    style: EventStatusStyle(
-                        state: event.responseState,
-                        calendarColor: calendarColor,
-                        borderWidth: 1,
-                        stripeSpacing: 6,
-                        highlighted: isHovering
-                    ),
-                    shape: RoundedRectangle(cornerRadius: 8)
-                )
-                .padding(.horizontal, 4)
-                .padding(.vertical, 3)
-            }
+            .background(Color.primary.opacity(isHovering ? 0.05 : 0))
         }
         .buttonStyle(.plain)
         .onHover { isHovering = $0 }
