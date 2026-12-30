@@ -6,10 +6,11 @@
  *
  * Gmail and Calendar change without warning, and a hook that once named a control
  * can survive as a selector that now resolves to nothing or to the wrong node. The
- * canary resolves every hook with the same page-side `findAction` the apps use and
+ * canary resolves control hooks with the same page-side `findAction` the apps use and
  * compares the control it lands on against the English accessible name, read off a
  * signed-in English account. The English label is the test oracle only; no matcher
- * reads it, and the locale map stays out of this tool.
+ * reads it, and the locale map stays out of this tool. A structural hook is checked
+ * directly rather than through its label.
  *
  * Launch the app under test with its debug port first, then point the canary at it:
  *
@@ -46,6 +47,9 @@ const APPS = {
   magical: { port: '9223', host: 'calendar.google.com' },
 };
 
+/** Gmail's own OTP card, identified by its authored card-id suffix. */
+const GMAIL_OTP_CARD_SELECTOR = '[data-card-id$=":otp"]';
+
 const argv = process.argv.slice(2);
 let app = 'magimail';
 let port = '';
@@ -74,10 +78,15 @@ function loadPreamble() {
   const require = createRequire(import.meta.url);
   const Module = require('node:module');
   const realLoad = Module._load;
-  // @magic-apps/core's entry imports electron at load, which a plain-Node tool cannot
-  // resolve; only DOM_DRIVE_PREAMBLE is read, so electron is stubbed for the require.
+  // @magic-apps/core's entry imports electron at load, and through the logger it
+  // imports electron-log's main entry, whose preload expects a renderer. Only
+  // DOM_DRIVE_PREAMBLE is read, so both are replaced with an inert stub for the require.
+  const inert = new Proxy(function inert() {}, {
+    get: (_target, prop) => (prop === 'then' || prop === '__esModule' ? undefined : inert),
+    apply: () => inert,
+  });
   Module._load = function (request, ...rest) {
-    if (request === 'electron') return new Proxy({}, { get: () => function electronStub() {} });
+    if (request === 'electron' || request.startsWith('electron-log')) return inert;
     return realLoad.call(this, request, ...rest);
   };
   try {
@@ -350,11 +359,119 @@ async function runCheck(check) {
   return judge(check, await resolve(check.action));
 }
 
-// Gmail's list toolbar only lays out while a thread is selected, and it shows either
-// "Mark as read" or "Mark as unread" depending on the selected thread — a read thread
-// lays out `div[act="2"]`, so "Mark as read" only appears on an unread one. Select
-// every row in turn, record each hook the first time it lays out, and deselect as it
-// goes so the inbox is left as it was found.
+/** Reads whether Gmail's OTP card and its code label are laid out, without printing the code. */
+async function inspectGmailOtpHook() {
+  return evaluate(`
+    (() => {
+      const card = document.querySelector(${JSON.stringify(GMAIL_OTP_CARD_SELECTOR)});
+      if (!card) return { card: false };
+      const cardId = card.getAttribute('data-card-id') || '';
+      const idShape = /:msg-f:\\d+:otp$/.test(cardId);
+      const labels = Array.from(card.querySelectorAll('[aria-label]'))
+        .map((el) => (el.getAttribute('aria-label') || '').trim())
+        .map((value) => value.replace(/[\\s\\u200B-\\u200D\\uFEFF\\u00AD\\u034F]/g, ''))
+        .filter(Boolean);
+      const code = labels.find((value) =>
+        /^[0-9]{4,8}$/.test(value) || /^[A-Za-z]{1,3}-[0-9]{4,8}$/.test(value),
+      );
+      return { card: true, idShape, hasCodeLabel: Boolean(code) };
+    })()
+  `);
+}
+
+function judgeGmailOtpHook(result) {
+  const hook = GMAIL_OTP_CARD_SELECTOR;
+  if (!result?.card) {
+    return {
+      name: 'verification code card',
+      hook,
+      status: 'skip',
+      observed: 'no verification code card rendered',
+    };
+  }
+  if (!result.idShape) {
+    return {
+      name: 'verification code card',
+      hook,
+      status: 'fail',
+      observed: 'card id no longer matches :msg-f:<decimal>:otp',
+    };
+  }
+  if (!result.hasCodeLabel) {
+    return {
+      name: 'verification code card',
+      hook,
+      status: 'fail',
+      observed: 'card resolved but no code aria-label beside the button',
+    };
+  }
+  return {
+    name: 'verification code card',
+    hook,
+    status: 'pass',
+    observed: 'card resolved and its code aria-label read without pressing Copy code',
+  };
+}
+
+/**
+ * Checks the OTP card hook. It prefers a card already in the current view, then opens
+ * read verification threads from search, never unread ones, and restores the route.
+ */
+async function checkGmailVerificationCard() {
+  const current = await inspectGmailOtpHook();
+  if (current?.card) return judgeGmailOtpHook(current);
+
+  const originalHash = await evaluate('location.hash');
+  let found = null;
+  try {
+    await evaluate(
+      `location.hash = '#search/' + encodeURIComponent('is:read verification code'); true`,
+    );
+    for (let i = 0; i < 20; i++) {
+      await sleep(250);
+      const rows = await evaluate(`document.querySelectorAll('tr.zA').length`);
+      if (rows > 0) break;
+    }
+    const ids = await evaluate(`
+      (() => {
+        const rows = Array.from(document.querySelectorAll('tr.zA'));
+        const out = [];
+        for (const row of rows) {
+          const text = row.innerText || '';
+          if (!/(verification|security|sign[- ]?in|one[- ]time|passcode|your code|access code)/i.test(text)) {
+            continue;
+          }
+          const id = row
+            .querySelector('[data-legacy-thread-id]')
+            ?.getAttribute('data-legacy-thread-id');
+          if (id) out.push(id);
+          if (out.length >= 8) break;
+        }
+        return out;
+      })()
+    `);
+    for (const id of ids || []) {
+      await evaluate(`location.hash = '#inbox/' + ${JSON.stringify(id)}; true`);
+      await sleep(400);
+      for (let attempt = 0; attempt < 12; attempt++) {
+        const result = await inspectGmailOtpHook();
+        if (result?.card) {
+          found = result;
+          break;
+        }
+        await sleep(250);
+      }
+      if (found) break;
+    }
+  } finally {
+    await evaluate(`location.hash = ${JSON.stringify(originalHash || '#inbox')}; true`).catch(
+      () => {},
+    );
+    await sleep(400);
+  }
+  return judgeGmailOtpHook(found ?? { card: false });
+}
+
 async function checkGmail() {
   // Gmail lays the list toolbar out only from a real selection, and a checkbox click in a
   // background window does not select — the same frontmost requirement the Calendar chip
@@ -401,6 +518,11 @@ async function checkGmail() {
   ];
 
   const found = new Map();
+  // Gmail's list toolbar only lays out while a thread is selected, and it shows either
+  // "Mark as read" or "Mark as unread" depending on the selected thread — a read thread
+  // lays out `div[act="2"]`, so "Mark as read" only appears on an unread one. Select
+  // every row in turn, record each hook the first time it lays out, and deselect as it
+  // goes so the inbox is left as it was found.
   const rows = await evaluate('document.querySelectorAll(\'tr[role="row"]\').length');
   for (let i = 0; i < rows; i++) {
     const selected = await evaluate(`
@@ -439,6 +561,7 @@ async function checkGmail() {
       },
     );
   }
+  results.push(await checkGmailVerificationCard());
   return results;
 }
 

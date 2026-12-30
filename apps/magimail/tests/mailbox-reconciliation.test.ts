@@ -14,6 +14,8 @@ import type { WebContentsView } from 'electron';
 import { HybridFeedSource } from '../src/mailbox/hybrid-feed-source.js';
 import type { AtomFeedPoller, AtomPollCallback } from '../src/atom-poller.js';
 import type { TriageAction } from '../src/thread-actions/types.js';
+import type { GmailVerificationCodeReadResult } from '../src/gmail-verification-code.js';
+import { setGmailSyncStateForTest } from '../src/gmail-sync-state.js';
 import * as syncDriverModule from '../src/thread-actions/sync-driver.js';
 
 const { logInfo, logWarn } = vi.hoisted(() => ({ logInfo: vi.fn(), logWarn: vi.fn() }));
@@ -1647,6 +1649,13 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
         action: TriageAction,
       ) => Promise<boolean>;
       notificationSettings?: Record<string, string>;
+      readGmailVerificationCode?: (
+        accountId: AccountId,
+        threadId: string,
+        messageIds: readonly string[],
+        timeoutMs: number,
+      ) => Promise<GmailVerificationCodeReadResult>;
+      fetchImpl?: (partition: string, url: string, init: RequestInit) => Promise<Response>;
     } = {},
   ) {
     let currentCachePayload: {
@@ -1692,6 +1701,8 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
     const source = new HybridFeedSource(accountId, {
       partition: `persist:${accountId}`,
       notificationSettings: options.notificationSettings,
+      readGmailVerificationCode: options.readGmailVerificationCode,
+      fetchImpl: options.fetchImpl,
       getView: () => mockView,
       threadActionDriver: {
         perform: options.threadDriverPerform ?? (async () => true),
@@ -3365,6 +3376,250 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
       const codeExpiredCheck = await h.source.getLatestVerificationCode(30 * 60 * 1000);
       expect(codeExpiredCheck?.code).toBe('G-771122');
 
+      h.cleanup();
+    });
+  });
+
+  describe('Scenario 9: Gmail displayed-code fallback', () => {
+    it('reads Gmail’s card for a verification-looking message and caches the code', async () => {
+      const read = vi.fn(async (): Promise<GmailVerificationCodeReadResult> => ({
+        code: '654321',
+        reason: 'found',
+        routed: false,
+      }));
+      const h = createHarness('acc-otp-fallback' as AccountId, {
+        readGmailVerificationCode: read,
+      });
+      const now = Date.now();
+      const msg: AtomMessage = {
+        id: 'msg-otp-fallback',
+        threadId: 'th-otp-fallback',
+        from: 'Sainsbury’s <noreply@example.com>',
+        subject: 'Your login code',
+        snippet: 'We sent a code to your device. It expires shortly.',
+        link: 'https://mail.google.com/mail/u/0/#inbox/th-otp-fallback',
+        issued: new Date(now).toISOString(),
+        modified: new Date(now).toISOString(),
+        category: 'primary',
+      };
+      h.setPollerState([msg], 1);
+      h.triggerPoll([msg], 1);
+
+      expect(await h.source.getLatestVerificationCode()).toBeNull();
+      const candidate = h.source.getVerificationCodeCandidate();
+      expect(candidate).toEqual(
+        expect.objectContaining({
+          subject: 'Your login code',
+          messageId: 'msg-otp-fallback',
+          threadId: 'th-otp-fallback',
+          accountId: 'acc-otp-fallback',
+        }),
+      );
+
+      await expect(
+        h.source.lookupVerificationCode(candidate!.messageId, candidate!.threadId),
+      ).resolves.toBe('654321');
+      expect(read).toHaveBeenCalledWith(
+        'acc-otp-fallback',
+        'th-otp-fallback',
+        ['msg-otp-fallback', 'th-otp-fallback'],
+        expect.any(Number),
+        { restoreUnread: true },
+      );
+
+      await expect(
+        h.source.lookupVerificationCode(candidate!.messageId, candidate!.threadId),
+      ).resolves.toBe('654321');
+      expect(read).toHaveBeenCalledTimes(1);
+
+      h.cleanup();
+    });
+
+    it('does not offer a message whose code the snippet extractor already found', () => {
+      const h = createHarness('acc-otp-fast' as AccountId);
+      const now = Date.now();
+      const msg: AtomMessage = {
+        id: 'msg-otp-fast',
+        threadId: 'th-otp-fast',
+        from: 'GitHub <noreply@github.com>',
+        subject: '849201 is your GitHub verification code',
+        snippet: 'Use this code to verify.',
+        link: 'https://mail.google.com/mail/u/0/#inbox/th-otp-fast',
+        issued: new Date(now).toISOString(),
+        modified: new Date(now).toISOString(),
+        category: 'primary',
+      };
+      h.setPollerState([msg], 1);
+      h.triggerPoll([msg], 1);
+
+      expect(h.source.getVerificationCodeCandidate()).toBeNull();
+      h.cleanup();
+    });
+
+    it('restores unread with the direct write after a lookup routes to the thread', async () => {
+      const press = vi.spyOn(syncDriverModule, 'pressRefreshControl').mockResolvedValue(true);
+      const partition = 'persist:acc-otp-restore';
+      setGmailSyncStateForTest(partition, {
+        accountIndex: '0',
+        headers: { 'X-Framework-Xsrf-Token': 'token' },
+        capturedAt: Date.now(),
+      });
+      const fetchImpl = vi.fn(
+        async (_partition: string, _url: string, _init: RequestInit) =>
+          new Response('[]', { status: 200 }),
+      );
+      const read = vi.fn(async (): Promise<GmailVerificationCodeReadResult> => ({
+        code: '654321',
+        reason: 'found',
+        routed: true,
+        gmailThreadId: '1a00000000000002',
+        messageRef: 'msg-f:1873497444986126339',
+      }));
+      const h = createHarness('acc-otp-restore' as AccountId, {
+        readGmailVerificationCode: read,
+        fetchImpl,
+      });
+      const now = Date.now();
+      const threadId = '1a00000000000003';
+      const msg: AtomMessage = {
+        id: threadId,
+        threadId,
+        from: 'Sainsbury’s <noreply@example.com>',
+        subject: 'Your login code',
+        snippet: 'We sent a code to your device.',
+        link: `https://mail.google.com/mail/u/0/#inbox/${threadId}`,
+        issued: new Date(now).toISOString(),
+        modified: new Date(now).toISOString(),
+        category: 'primary',
+      };
+      h.setPollerState([msg], 1);
+      h.triggerPoll([msg], 1);
+
+      await expect(h.source.lookupVerificationCode(msg.id, msg.threadId)).resolves.toBe('654321');
+
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      const [sentPartition, url, init] = fetchImpl.mock.calls[0];
+      expect(sentPartition).toBe(partition);
+      expect(url).toContain('/sync/u/0/i/s');
+      expect(String(init.body)).toContain('thread-f:1873497444986126338');
+      expect(String(init.body)).toContain('msg-f:1873497444986126339');
+      expect(String(init.body)).toContain('^u');
+      expect(h.source.isMessageUnread(msg.id, msg.threadId)).toBe(true);
+
+      press.mockRestore();
+      setGmailSyncStateForTest(partition, undefined);
+      h.cleanup();
+    });
+
+    it('skips the direct restore when the reader already marked the thread unread', async () => {
+      const partition = 'persist:acc-otp-dom-restore';
+      setGmailSyncStateForTest(partition, {
+        accountIndex: '0',
+        headers: { 'X-Framework-Xsrf-Token': 'token' },
+        capturedAt: Date.now(),
+      });
+      const fetchImpl = vi.fn(
+        async (_partition: string, _url: string, _init: RequestInit) =>
+          new Response('[]', { status: 200 }),
+      );
+      const read = vi.fn(async (): Promise<GmailVerificationCodeReadResult> => ({
+        code: '654321',
+        reason: 'found',
+        routed: true,
+        unreadRestored: true,
+      }));
+      const h = createHarness('acc-otp-dom-restore' as AccountId, {
+        readGmailVerificationCode: read,
+        fetchImpl,
+      });
+      const now = Date.now();
+      const threadId = '1a00000000000004';
+      const msg: AtomMessage = {
+        id: threadId,
+        threadId,
+        from: 'Sainsbury’s <noreply@example.com>',
+        subject: 'Your login code',
+        snippet: 'We sent a code to your device.',
+        link: `https://mail.google.com/mail/u/0/#inbox/${threadId}`,
+        issued: new Date(now).toISOString(),
+        modified: new Date(now).toISOString(),
+        category: 'primary',
+      };
+      h.setPollerState([msg], 1);
+      h.triggerPoll([msg], 1);
+
+      await expect(h.source.lookupVerificationCode(msg.id, msg.threadId)).resolves.toBe('654321');
+      expect(fetchImpl).not.toHaveBeenCalled();
+      expect(h.source.isMessageUnread(msg.id, msg.threadId)).toBe(true);
+
+      setGmailSyncStateForTest(partition, undefined);
+      h.cleanup();
+    });
+
+    it('leaves local triage winning while a lookup holds the row unread', async () => {
+      const now = Date.now();
+      const ledger = new UnreadLedger();
+      const msg: AtomMessage = {
+        id: 'msg-protected',
+        threadId: 'msg-protected',
+        from: 'Sainsbury’s <noreply@example.com>',
+        subject: 'Your login code',
+        snippet: 'We sent a code to your device.',
+        link: 'https://mail.google.com/mail/u/0/#inbox/msg-protected',
+        issued: new Date(now).toISOString(),
+        modified: new Date(now).toISOString(),
+        category: 'primary',
+      };
+      ledger.reconcileWithAtom([msg], 1, now);
+      const release = ledger.protectUnread([msg.id, msg.threadId]);
+
+      ledger.reconcileWithAtom([], 0, now + 10_000);
+      expect(ledger.isMessageUnread([msg.id, msg.threadId])).toBe(true);
+      ledger.reconcileWithCache(
+        [
+          {
+            id: msg.id,
+            threadId: msg.threadId,
+            from: msg.from,
+            subject: msg.subject,
+            snippet: msg.snippet,
+            category: 'primary',
+            unread: false,
+            modified: new Date(now + 1000),
+          },
+        ],
+        now + 20_000,
+        now + 20_000,
+      );
+      expect(ledger.isMessageUnread([msg.id, msg.threadId])).toBe(true);
+
+      ledger.recordLocalTriage(msg.id, msg.threadId, 'trash', 'primary', now + 25_000);
+      expect(ledger.isMessageUnread([msg.id, msg.threadId])).toBe(false);
+      release();
+      expect(ledger.isMessageUnread([msg.id, msg.threadId])).toBe(false);
+    });
+
+    it('drops a message from the unread check once the ledger sees it read', () => {
+      const h = createHarness('acc-otp-unread' as AccountId);
+      const now = Date.now();
+      const msg: AtomMessage = {
+        id: 'msg-otp-unread',
+        threadId: 'th-otp-unread',
+        from: 'Sainsbury’s <noreply@example.com>',
+        subject: 'Your login code',
+        snippet: 'We sent a code to your device.',
+        link: 'https://mail.google.com/mail/u/0/#inbox/th-otp-unread',
+        issued: new Date(now).toISOString(),
+        modified: new Date(now).toISOString(),
+        category: 'primary',
+      };
+      h.setPollerState([msg], 1);
+      h.triggerPoll([msg], 1);
+      expect(h.source.isMessageUnread('msg-otp-unread', 'th-otp-unread')).toBe(true);
+
+      h.setPollerState([], 0);
+      h.triggerPoll([], 0, now + 10_000);
+      expect(h.source.isMessageUnread('msg-otp-unread', 'th-otp-unread')).toBe(false);
       h.cleanup();
     });
   });
