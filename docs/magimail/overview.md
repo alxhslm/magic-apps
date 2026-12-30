@@ -81,8 +81,8 @@ Only the active account view is attached; others are detached but keep their ses
 state. The configured accounts and their live unread counts live in the process-wide
 `AccountStore` in `main.ts`, not in the window's `AccountsManager`. The mailbox sources and their
 Atom pollers, together with the dock's arrival counts, live in the process-lifetime
-`MailboxSources` owner in `main.ts`; the window's manager supplies views and wake callbacks
-dynamically while it exists. See
+`MailboxSources` owner in `main.ts`; the window's manager supplies the `MailboxWindowHost`
+callbacks (views, wake, held actions, cache and poll updates) dynamically while it exists. See
 [`../shared/window-lifecycle.md`](../shared/window-lifecycle.md#account-configuration-and-mailbox-sources-outlive-the-window). There is no drag `WebContentsView`: the `NSToolbar` sits over the titlebar and consumes those
 events itself, so AppKit drags the window from the toolbar's empty space.
 

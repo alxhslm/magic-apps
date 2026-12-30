@@ -22,6 +22,7 @@ const log = createLogger('Diagnostics');
 export async function collectMagimailDiagnostics(
   accountsManager?: AccountsManager | null,
   configuredAccounts: readonly AccountConfig[] = accountsManager?.getAccounts() ?? [],
+  pollersCount: number = accountsManager?.getMailboxSources().size ?? 0,
 ): Promise<DiagnosticBundleResult> {
   const dir = logDirectory();
   syncExtensionLogs(dir);
@@ -38,7 +39,7 @@ export async function collectMagimailDiagnostics(
       accountCount: accounts.length,
       activeAccountIndex: activeIndex !== -1 ? activeIndex : null,
       trayCreated: isTrayCreated(),
-      pollersCount: accountsManager?.getMailboxSources().size ?? 0,
+      pollersCount,
     },
   });
 }
@@ -89,9 +90,14 @@ export async function handleCollectDiagnostics(
   parentWindow?: BaseWindow | null,
   accountsManager?: AccountsManager | null,
   configuredAccounts?: readonly AccountConfig[],
+  pollersCount?: number,
 ): Promise<void> {
   try {
-    const result = await collectMagimailDiagnostics(accountsManager, configuredAccounts);
+    const result = await collectMagimailDiagnostics(
+      accountsManager,
+      configuredAccounts,
+      pollersCount,
+    );
     await presentDiagnosticsDialog(parentWindow, result);
   } catch (error) {
     log.error('Failed to collect diagnostics:', error);

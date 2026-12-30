@@ -406,11 +406,6 @@ function trayEvents(method: string, params: Record<string, unknown>): void {
   handleTrayEvent(method, params, trayEventDeps());
 }
 
-function setAccountAuthRequired(accountId: AccountId, needsAuth: boolean): void {
-  if (accountsManager) accountsManager.setAccountAuthRequired(accountId, needsAuth);
-  else mailboxSources?.setAccountAuthRequired(accountId, needsAuth);
-}
-
 function handleUnreadChanged(accounts: AccountConfig[], totalUnread: number): void {
   updateTrayData(accounts, totalUnread, { isRestricted: restrictedAccounts.size > 0 });
   refreshWidgetCache(accounts, totalUnread);
@@ -420,7 +415,7 @@ function handleUnreadChanged(accounts: AccountConfig[], totalUnread: number): vo
 function handlePollResult(result: MailboxPollEvent): void {
   if (result.status === 'auth_required') {
     restrictedAccounts.delete(result.accountId);
-    setAccountAuthRequired(result.accountId, true);
+    mailboxSources?.setAccountAuthRequired(result.accountId, true);
     const accounts = focusedAccounts();
     updateTrayData(accounts, calculateAggregateUnread(accounts), {
       isRestricted: restrictedAccounts.size > 0,
@@ -431,7 +426,7 @@ function handlePollResult(result: MailboxPollEvent): void {
   // so it gets its own tray state and clears any stale sign-in flag.
   if (result.status === 'restricted') {
     restrictedAccounts.add(result.accountId);
-    setAccountAuthRequired(result.accountId, false);
+    mailboxSources?.setAccountAuthRequired(result.accountId, false);
     const accounts = focusedAccounts();
     updateTrayData(accounts, calculateAggregateUnread(accounts), {
       isRestricted: true,
@@ -600,7 +595,12 @@ function updateApplicationMenu(preloadPath: string, isThreadSelected?: boolean):
     },
     onRemoveAllData,
     onCollectDiagnostics: () => {
-      void handleCollectDiagnostics(mainWindow, accountsManager, getAccountStore().list());
+      void handleCollectDiagnostics(
+        mainWindow,
+        accountsManager,
+        getAccountStore().list(),
+        mailboxSources?.getMailboxSources().size ?? 0,
+      );
     },
     onRevealLogs: () => {
       const dir = logDirectory();
@@ -1520,9 +1520,7 @@ if (!hasLock) {
 
     prepareNotifications();
 
-    // The mailbox sources outlive every window. Constructed once here, they poll and
-    // post notifications while the main window is closed, and a rebuilt window only
-    // supplies fresh views and wake callbacks.
+    // Constructed once here, so the sources outlive every window.
     mailboxSources = new MailboxSources(
       getAccountStore(),
       { loadSettings },
@@ -1545,7 +1543,12 @@ if (!hasLock) {
           themeManager?.setTheme(value as 'system' | 'light' | 'dark');
           updateApplicationMenu(preloadPath);
         } else if (key === 'collectDiagnostics') {
-          void handleCollectDiagnostics(mainWindow, accountsManager, getAccountStore().list());
+          void handleCollectDiagnostics(
+            mainWindow,
+            accountsManager,
+            getAccountStore().list(),
+            mailboxSources?.getMailboxSources().size ?? 0,
+          );
         } else {
           saveSetting(key, value);
           // Trigger side effects for specific settings

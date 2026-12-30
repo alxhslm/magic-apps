@@ -995,7 +995,7 @@ export class AccountsManager {
       this.chrome.clearFailedUrl(account.id, url);
       if (url.startsWith('https://mail.google.com/mail/') && !this.signInDetected.has(account.id)) {
         this.signInDetected.add(account.id);
-        this.setAccountAuthRequired(account.id, false);
+        this.mailboxes?.setAccountAuthRequired(account.id, false);
         this.onGmailSignIn?.(account.id);
       }
       if (account.id === this.activeAccountId) {
@@ -1860,18 +1860,6 @@ export class AccountsManager {
       browser: settings.openLinksIn,
       account,
     };
-  }
-
-  public setAccountAuthRequired(accountId: AccountId, needsAuth: boolean): void {
-    const acc = this.accounts.find((a) => a.id === accountId);
-    if (!acc || Boolean(acc.needsAuth) === needsAuth) return;
-
-    this.store.update(accountId, (current) => {
-      current.needsAuth = needsAuth;
-    });
-    const focused = this.getFocusedAccounts();
-    const total = calculateAggregateUnread(focused);
-    this.onUnreadChanged?.(focused, total);
   }
 
   /** Reloads the active account's failed URL when the network returns. */

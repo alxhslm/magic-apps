@@ -146,9 +146,10 @@ includes; the toolbar switcher shows every account's own total, which is the unf
 The mailbox source keeps the counts between launches in `unread-counts.json`, encrypted, so a launch
 draws the tray from the last known number rather than from zero. See
 [`sessions-and-security.md`](../shared/sessions-and-security.md#which-files-are-sealed).
-Account removal stops the account's source and purges its entry in `unread-counts.json`, its
-`atom-state/` file and its delivered-banner record via `forgetMailboxAccount()`, even when no main
-window is open, and startup sweeps any orphaned state via `sweepOrphanedMailboxState()`.
+Account removal stops the account's source through `MailboxSources.forgetAccount()` and purges its
+entry in `unread-counts.json`, its `atom-state/` file and its delivered-banner record, even when no
+main window is open. `forgetMailboxAccount()` is the fallback when no source exists. Startup sweeps
+any orphaned state via `sweepOrphanedMailboxState()`.
 
 ## Categories
 

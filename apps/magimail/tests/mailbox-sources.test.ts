@@ -129,6 +129,7 @@ describe('process-lifetime mailbox sources', () => {
     );
     first.initialize();
     const source = mailboxes.getMailboxSource(ACCOUNT)!;
+    expect(first.getMailboxSource(ACCOUNT)).toBe(source);
     const poller = pollerFor(source)!;
     const stop = vi.spyOn(source, 'stop');
 
@@ -206,6 +207,95 @@ describe('process-lifetime mailbox sources', () => {
     expect(mailboxes.getFocusedArrivals()).toEqual({ count: 0, incomplete: false });
     expect(updateDockBadge).toHaveBeenLastCalledWith(0, { count: 0, incomplete: false });
 
+    mailboxes.dispose();
+  });
+
+  it('ignores a poll that finishes after its account was removed', async () => {
+    const store = makeAccountStore();
+    const settings = makeFakeSettingsStore();
+    const onPollResult = vi.fn();
+    const mailboxes = new MailboxSources(store, settings, { onPollResult });
+    const source = mailboxes.getMailboxSource(ACCOUNT)!;
+    const poller = pollerFor(source)!;
+    const ses = session.fromPartition(PARTITION) as unknown as { fetch: Mock };
+    let release!: (value: unknown) => void;
+    let firstFetch = true;
+    ses.fetch = vi.fn(() => {
+      if (firstFetch) {
+        firstFetch = false;
+        return new Promise((resolve) => {
+          release = resolve;
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        text: async () => EMPTY_FEED,
+      });
+    });
+
+    const poll = poller.pollNow();
+    await vi.waitFor(() => expect(release).toBeDefined());
+    store.remove(ACCOUNT);
+    release({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      text: async () => EMPTY_FEED,
+    });
+    await Promise.allSettled([poll]);
+
+    expect(onPollResult).not.toHaveBeenCalled();
+    expect(mailboxes.getMailboxSource(ACCOUNT)).toBeUndefined();
+    expect(mailboxes.getFocusedArrivals()).toEqual({ count: 0, incomplete: false });
+    mailboxes.dispose();
+  });
+
+  it('creates a source when an account is added and seeds its saved arrival count', () => {
+    const store = makeAccountStore([]);
+    const settings = makeFakeSettingsStore();
+    const stateFile = path.join(TEST_USER_DATA, 'atom-state', `${ACCOUNT}.json`);
+    fs.mkdirSync(path.dirname(stateFile), { recursive: true });
+    fs.writeFileSync(
+      stateFile,
+      JSON.stringify({ seenIds: [], activeArrivals: ['old-arrival-1', 'old-arrival-2'] }),
+    );
+    const mailboxes = new MailboxSources(store, settings);
+
+    expect(mailboxes.getMailboxSource(ACCOUNT)).toBeUndefined();
+    store.add({
+      id: ACCOUNT,
+      name: 'Personal',
+      partition: PARTITION,
+      color: '#a855f7',
+      unreadCount: 0,
+    });
+
+    const source = mailboxes.getMailboxSource(ACCOUNT)!;
+    expect(source).toBeDefined();
+    expect((source as HybridFeedSource).getArrivalCount()).toBe(2);
+    expect(mailboxes.getFocusedArrivals()).toEqual({ count: 2, incomplete: false });
+
+    mailboxes.stopMailboxSources();
+    mailboxes.dispose();
+  });
+
+  it('passes poll-interval and notification changes to a source with no window', () => {
+    const store = makeAccountStore();
+    const settings = makeFakeSettingsStore();
+    const mailboxes = new MailboxSources(store, settings);
+    const source = mailboxes.getMailboxSource(ACCOUNT)!;
+    const intervals = vi.spyOn(source, 'setPollIntervals');
+    const notifications = vi.spyOn(source, 'updateNotificationSettings');
+
+    mailboxes.setPollIntervals(30, 90);
+    mailboxes.updateNotificationSettings({ primary: 'off' });
+
+    expect(intervals).toHaveBeenCalledWith(30, 90);
+    expect(notifications).toHaveBeenCalledWith({ primary: 'off' });
+
+    mailboxes.stopMailboxSources();
     mailboxes.dispose();
   });
 

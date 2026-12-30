@@ -78,7 +78,7 @@ export class MailboxSources {
    * Unhandled new arrivals per account, as last reported by its poller.
    *
    * Only the feed can answer this, so unlike the unread count it is never
-   * blended with the sidebar observer — the DOM knows what is unread, not what
+   * blended with the sidebar observer; the DOM knows what is unread, not what
    * arrived. That costs the `newArrivals` badge mode the observer's instant
    * update, but a mailbox change hint re-polls within a second of the click.
    */
@@ -86,7 +86,7 @@ export class MailboxSources {
   /**
    * Accounts whose last feed response was cut short, so their arrival count may
    * be short too. One such account makes the whole badge a floor rather than a
-   * total — the number spans every focused account, and a "+" on any part of it
+   * total; the number spans every focused account, and a "+" on any part of it
    * is a "+" on the sum.
    */
   private readonly arrivalsIncompleteByAccount = new Set<AccountId>();
