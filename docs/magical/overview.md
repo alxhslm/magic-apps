@@ -155,6 +155,18 @@ A task being written when the route happens is not lost, so the guard needs no f
 it leaves: measured on a live account, Tasks persists an uncommitted draft as it is typed, and the
 draft survives leaving the mode and coming back.
 
+## Keeping accounts on the same date
+
+**Keep accounts on the same date** is off by default. While it is on, moving the active account's
+view moves every other loaded account to the same date and timeframe. The active account's report over
+`GCAL_VIEW_MODE_CHANNEL` drives the lock; a background account's own report never does, or moving an
+account to catch up would drag the active one back.
+
+Each loaded account is routed through its own DOM driver to the reported timeframe and date, keeping
+its account prefix. An account holding an unsaved draft is skipped rather than navigated, and the next
+move tries again. An account that is not loaded is left unloaded; when it is first shown it loads the
+last reported active date and timeframe instead of the date it was last on.
+
 ## Native toolbar
 
 The toolbar's mechanism, and the rules every native toolbar item follows, are in

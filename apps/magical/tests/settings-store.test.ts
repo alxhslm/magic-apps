@@ -44,6 +44,12 @@ describe('mergeSettings', () => {
     expect(mergeSettings({}).hideSidebar).toBe(false);
   });
 
+  it('keeps accounts on their own dates by default', () => {
+    expect(mergeSettings({}).keepAccountsOnSameDate).toBe(false);
+    expect(mergeSettings({ keepAccountsOnSameDate: true }).keepAccountsOnSameDate).toBe(true);
+    expect(mergeSettings({ keepAccountsOnSameDate: 'yes' }).keepAccountsOnSameDate).toBe(false);
+  });
+
   it('defaults inactiveAccountSuspendMinutes to 5', () => {
     expect(mergeSettings({}).inactiveAccountSuspendMinutes).toBe(5);
   });

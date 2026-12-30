@@ -70,6 +70,7 @@ import {
 } from './calendar-actions/index.js';
 import {
   calendarDatePath,
+  calendarPathForDate,
   eventIdFromRoute,
   isChipTimeframe,
   pathnameOf,
@@ -171,6 +172,8 @@ export class AccountsManager {
    */
   private viewModes = new Map<string, ViewMode>();
   private lastChipTimeframes = new Map<string, string>();
+  /** The active account's last reported timeframe and date, for accounts that load later. */
+  private activeViewRoute: { timeframe: string; dateStr: string } | undefined;
   /**
    * The event each account's view is showing, as the page named it.
    *
@@ -1013,13 +1016,56 @@ export class AccountsManager {
   }
 
   private resolveResumeUrl(accountId: AccountId, url: string, destinationDate?: Date): string {
-    if (!destinationDate || !url.startsWith(`${CALENDAR_BASE_URL}/calendar/`)) return url;
-    const targetPath = calendarDatePath(
-      pathnameOf(url),
-      destinationDate,
-      this.lastChipTimeframes.get(accountId),
+    if (destinationDate) {
+      if (!url.startsWith(`${CALENDAR_BASE_URL}/calendar/`)) return url;
+      const targetPath = calendarDatePath(
+        pathnameOf(url),
+        destinationDate,
+        this.lastChipTimeframes.get(accountId),
+      );
+      return `${CALENDAR_BASE_URL}${targetPath}`;
+    }
+
+    if (!loadSettings().keepAccountsOnSameDate || !this.activeViewRoute) return url;
+    const currentPath = url.startsWith(`${CALENDAR_BASE_URL}/calendar/`)
+      ? pathnameOf(url)
+      : '/calendar/u/0/r';
+    const targetPath = calendarPathForDate(
+      currentPath,
+      this.activeViewRoute.timeframe,
+      this.activeViewRoute.dateStr,
     );
-    return `${CALENDAR_BASE_URL}${targetPath}`;
+    return targetPath ? `${CALENDAR_BASE_URL}${targetPath}` : url;
+  }
+
+  /**
+   * Moves one loaded background account to the active account's timeframe and date.
+   *
+   * Skipped while the account holds an unsaved draft; the next active move tries again.
+   * Serialised with that account's other background actions so a route cannot interleave
+   * with an RSVP or delete.
+   */
+  private navigateAccount(accountId: AccountId, timeframe: string, dateStr: string): void {
+    const view = this.pool.view(accountId);
+    if (!this.pool.isAccountLoaded(accountId) || !viewIsAlive(view)) return;
+    const path = calendarPathForDate(pathnameOf(view.webContents.getURL()), timeframe, dateStr);
+    if (!path) return;
+
+    void this.withAccountActionLock(accountId, 'date-lock', async () => {
+      const current = this.pool.view(accountId);
+      if (!this.pool.isAccountLoaded(accountId) || !viewIsAlive(current)) return;
+      await this.dom.navigateIfIdle(current, path);
+    }).catch((err) => {
+      log.warn(`Could not move account ${accountId} to the active account's date:`, err);
+    });
+  }
+
+  /** Applies the active account's report to every other loaded account. */
+  private syncAccountsToActiveRoute(sourceId: AccountId, timeframe: string, dateStr: string): void {
+    for (const [accountId] of this.pool.entries()) {
+      if (accountId === sourceId) continue;
+      this.navigateAccount(accountId, timeframe, dateStr);
+    }
   }
 
   /**
@@ -1653,6 +1699,12 @@ export class AccountsManager {
             `Received GCAL_VIEW_MODE_CHANNEL: ${payload.timeframe} (date: ${payload.dateStr}, first weekday: ${payload.firstWeekday})`,
           );
           this.onTimeframeChanged?.(payload.timeframe, payload.dateStr, payload.firstWeekday);
+          if (payload.dateStr) {
+            this.activeViewRoute = { timeframe: payload.timeframe, dateStr: payload.dateStr };
+            if (loadSettings().keepAccountsOnSameDate) {
+              this.syncAccountsToActiveRoute(accountId, payload.timeframe, payload.dateStr);
+            }
+          }
         }
       },
     );

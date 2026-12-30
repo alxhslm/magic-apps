@@ -480,6 +480,21 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
   }
 
   /**
+   * Routes a view to a calendar path unless it holds unsaved work.
+   *
+   * The date lock moves background accounts without the user asking for this account to
+   * move, so a draft there is left alone and the next active move tries again.
+   */
+  public async navigateIfIdle(view: WebContentsView, path: string): Promise<boolean> {
+    if (pathnameOf(view.webContents.getURL()) === path) return true;
+    if (await this.isBusyEditing(view)) {
+      log.info('Skipped the account date lock: the view is busy editing');
+      return false;
+    }
+    return this.routeTo(view, path);
+  }
+
+  /**
    * The raw `data-viewkey` Calendar reports, or null when it reports none.
    */
   private async viewKey(view: WebContentsView): Promise<string | null> {

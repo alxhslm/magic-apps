@@ -1,0 +1,200 @@
+import type { AccountId } from '@magic-apps/core';
+/**
+ * Keeping every account on the active account's date.
+ *
+ * The lock rides on the active view's `GCAL_VIEW_MODE_CHANNEL` report. These cases pin
+ * down what moves, what is left alone and why a background account's own report cannot
+ * drive the lock back.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest';
+import fs from 'node:fs';
+import { BaseWindow, ipcMain } from 'electron';
+import { AccountsManager } from '../src/accounts-manager.js';
+import type { CalendarAccount } from '../src/accounts.js';
+import { makeFakeAccounts } from './helpers/fake-accounts.js';
+import type { ViewStub } from './native-stubs.js';
+import { GCAL_VIEW_MODE_CHANNEL } from '../src/constants.js';
+import { saveSetting } from '../src/settings-store.js';
+
+const TEST_USER_DATA = vi.hoisted(() => `/tmp/magical-date-lock-${process.pid}-${Date.now()}`);
+const constructedViews = vi.hoisted(() => [] as ViewStub[]);
+const busyByPartition = vi.hoisted(() => new Map<string, boolean>());
+
+vi.mock('electron', async () => {
+  const { makeElectronStub, makeWebContentsStub } = await import('./native-stubs.js');
+  const electron = makeElectronStub({
+    views: constructedViews,
+    makeWebContents: ({ partition }) => {
+      const wc = makeWebContentsStub({
+        partition,
+        url: 'https://calendar.google.com/calendar/u/0/r/week/2026/9/14',
+        overrides: { getTitle: vi.fn(() => 'Calendar') },
+      });
+      const stub = wc as unknown as ViewStub['webContents'] & { setUrl: (url: string) => void };
+      vi.mocked(wc.executeJavaScript).mockImplementation((script: string) => {
+        if (script.includes('eventedit'))
+          return Promise.resolve(busyByPartition.get(partition) ?? false);
+        if (script.includes('pushState')) {
+          const pushed = /history\.pushState\(\{\}, '', "([^"]+)"\)/.exec(script)?.[1];
+          if (pushed) stub.setUrl(`https://calendar.google.com${pushed}`);
+          return Promise.resolve(true);
+        }
+        if (script.includes('location.pathname + location.search')) {
+          return Promise.resolve(new URL(wc.getURL()).pathname + new URL(wc.getURL()).search);
+        }
+        return Promise.resolve(true);
+      });
+      return wc;
+    },
+  });
+  vi.mocked(electron.app.getPath).mockReturnValue(TEST_USER_DATA);
+  return electron;
+});
+
+const ACCOUNT_A = 'account_a' as AccountId;
+const ACCOUNT_B = 'account_b' as AccountId;
+
+const twoAccounts = (): CalendarAccount[] =>
+  makeFakeAccounts([
+    { id: ACCOUNT_A, name: 'Personal', partition: 'persist:magical_personal', color: '#a855f7' },
+    { id: ACCOUNT_B, name: 'Work', partition: 'persist:magical_work', color: '#3b82f6' },
+  ]);
+
+function viewFor(partition: string): ViewStub | undefined {
+  return constructedViews.find((v) => v.webContents.partition === partition);
+}
+
+function pushedPaths(view: ViewStub): string[] {
+  return vi
+    .mocked(view.webContents.executeJavaScript)
+    .mock.calls.map(([script]) => /history\.pushState\(\{\}, '', "([^"]+)"\)/.exec(script)?.[1])
+    .filter((p): p is string => Boolean(p));
+}
+
+function report(view: ViewStub, payload: { timeframe?: string; dateStr?: string }): void {
+  const handler = vi
+    .mocked(ipcMain.on)
+    .mock.calls.filter(([channel]) => channel === GCAL_VIEW_MODE_CHANNEL)
+    .pop()?.[1] as (event: { sender: unknown }, payload: unknown) => void;
+  expect(handler).toBeTypeOf('function');
+  handler({ sender: view.webContents }, payload);
+}
+
+async function flush(): Promise<void> {
+  await vi.waitFor(() => Promise.resolve());
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+}
+
+describe('keeping accounts on the same date', () => {
+  let manager: AccountsManager;
+
+  afterAll(() => {
+    fs.rmSync(TEST_USER_DATA, { recursive: true, force: true });
+  });
+
+  beforeEach(() => {
+    constructedViews.length = 0;
+    busyByPartition.clear();
+    saveSetting('lastActiveAccountId', '');
+    saveSetting('keepAccountsOnSameDate', false);
+    manager = new AccountsManager(new BaseWindow(), '/preload.js', twoAccounts());
+  });
+
+  afterEach(() => {
+    saveSetting('keepAccountsOnSameDate', false);
+  });
+
+  /** Loads B as well as A, then puts A back on screen. */
+  function loadBoth(): { viewA: ViewStub; viewB: ViewStub } {
+    manager.switchAccount(ACCOUNT_B);
+    manager.switchAccount(ACCOUNT_A);
+    const viewA = viewFor('persist:magical_personal')!;
+    const viewB = viewFor('persist:magical_work')!;
+    viewA.webContents.setUrl('https://calendar.google.com/calendar/u/0/r/week/2026/9/14');
+    viewB.webContents.setUrl('https://calendar.google.com/calendar/u/0/r/day/2026/9/1');
+    return { viewA, viewB };
+  }
+
+  it('leaves the other accounts alone while the setting is off', async () => {
+    const { viewA, viewB } = loadBoth();
+
+    report(viewA, { timeframe: 'week', dateStr: '2026-09-17' });
+    await flush();
+
+    expect(pushedPaths(viewB)).toEqual([]);
+    expect(viewB.webContents.getURL()).toBe(
+      'https://calendar.google.com/calendar/u/0/r/day/2026/9/1',
+    );
+  });
+
+  it('moves every other loaded account to the reported timeframe and date', async () => {
+    saveSetting('keepAccountsOnSameDate', true);
+    const { viewA, viewB } = loadBoth();
+
+    report(viewA, { timeframe: 'week', dateStr: '2026-09-17' });
+    await flush();
+
+    expect(pushedPaths(viewB)).toEqual(['/calendar/u/0/r/week/2026/9/17']);
+  });
+
+  it("lets only the active account's report drive the lock, so a catch-up cannot drag it back", async () => {
+    saveSetting('keepAccountsOnSameDate', true);
+    const { viewA, viewB } = loadBoth();
+    report(viewA, { timeframe: 'week', dateStr: '2026-09-17' });
+    await flush();
+
+    report(viewB, { timeframe: 'month', dateStr: '2026-10-01' });
+    await flush();
+
+    expect(pushedPaths(viewA)).toEqual([]);
+    expect(viewA.webContents.getURL()).toBe(
+      'https://calendar.google.com/calendar/u/0/r/week/2026/9/14',
+    );
+  });
+
+  it('skips an account with an unsaved draft and catches it up on the next move', async () => {
+    saveSetting('keepAccountsOnSameDate', true);
+    const { viewA, viewB } = loadBoth();
+    busyByPartition.set('persist:magical_work', true);
+
+    report(viewA, { timeframe: 'day', dateStr: '2026-09-17' });
+    await flush();
+    expect(pushedPaths(viewB)).toEqual([]);
+
+    busyByPartition.set('persist:magical_work', false);
+    report(viewA, { timeframe: 'day', dateStr: '2026-09-18' });
+    await flush();
+
+    expect(pushedPaths(viewB)).toEqual(['/calendar/u/0/r/day/2026/9/18']);
+  });
+
+  it('keeps an unloaded account unloaded and opens it on the locked date when first shown', async () => {
+    saveSetting('keepAccountsOnSameDate', true);
+    const viewA = viewFor('persist:magical_personal')!;
+
+    report(viewA, { timeframe: 'week', dateStr: '2026-09-17' });
+    await flush();
+
+    expect(viewFor('persist:magical_work')).toBeUndefined();
+    expect(manager.isAccountLoaded(ACCOUNT_B)).toBe(false);
+
+    manager.switchAccount(ACCOUNT_B);
+    const viewB = viewFor('persist:magical_work')!;
+    expect(viewB.webContents.loadURL).toHaveBeenCalledWith(
+      'https://calendar.google.com/calendar/u/0/r/week/2026/9/17',
+    );
+  });
+
+  it('keeps the target account prefix when routing another loaded account', async () => {
+    saveSetting('keepAccountsOnSameDate', true);
+    const { viewA, viewB } = loadBoth();
+    viewB.webContents.setUrl('https://calendar.google.com/calendar/u/1/r/day/2026/9/1');
+
+    report(viewA, { timeframe: 'month', dateStr: '2026-09-17' });
+    await flush();
+
+    expect(pushedPaths(viewB)).toEqual(['/calendar/u/1/r/month/2026/9/17']);
+  });
+});

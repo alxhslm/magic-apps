@@ -29,6 +29,10 @@ public final class SettingsModel: ObservableObject {
         didSet { emit("addEventAccountPicker", addEventAccountPicker) }
     }
 
+    @Published public var keepAccountsOnSameDate: Bool = false {
+        didSet { emit("keepAccountsOnSameDate", keepAccountsOnSameDate) }
+    }
+
     @Published public var inactiveAccountSuspendMinutes: Int = 5 {
         didSet { emit("inactiveAccountSuspendMinutes", inactiveAccountSuspendMinutes) }
     }
@@ -292,6 +296,9 @@ public final class SettingsModel: ObservableObject {
         }
         if let v = dict["addEventAccountPicker"] as? String {
             addEventAccountPicker = v
+        }
+        if let v = dict["keepAccountsOnSameDate"] as? Bool {
+            keepAccountsOnSameDate = v
         }
         if let v = dict["inactiveAccountSuspendMinutes"] as? Int {
             inactiveAccountSuspendMinutes = v
