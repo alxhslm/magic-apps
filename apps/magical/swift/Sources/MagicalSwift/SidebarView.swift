@@ -1180,6 +1180,7 @@ public struct SidebarRootView: View {
                 // `selectedDate` back without asking for another scroll.
                 requestedScrollDate: model.requestedScrollDate,
                 scrollRequestToken: model.scrollRequestToken,
+                feedRevision: model.trayModel.feedRevision,
                 source: "Sidebar",
                 onSelectEvent: { event in model.onAction?("sidebarOpenEvent", "\(event.accountId):\(event.eventId)") },
                 onJoinCall: { url, accountId in model.onAction?("sidebarJoinCall", "\(accountId)|\(url)") },
@@ -1195,11 +1196,14 @@ public struct SidebarRootView: View {
                     model.hoverScheduleDate(date)
                 },
                 onScrolledNearStart: { date in
+                    guard model.isScheduleTimeframe else { return }
                     model.requestMoreEvents(around: date.addingTimeInterval(-90 * 86400))
                 },
                 onScrolledNearEnd: { date in
                     // Schedule keeps its continuous feed, so reaching the end asks for the
-                    // next page the way the menu bar's agenda does.
+                    // next page the way the menu bar's agenda does. Month and Year are
+                    // bounded; paging past their range only reloads the feed at the edge.
+                    guard model.isScheduleTimeframe else { return }
                     model.requestMoreEvents(around: date.addingTimeInterval(90 * 86400))
                 },
                 isExplainedElsewhere: false

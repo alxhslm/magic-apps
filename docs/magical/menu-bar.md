@@ -182,23 +182,28 @@ where the morning's finished meetings are. The arrows on the right call `previou
 
 ### Agenda
 
-`ScheduleAgendaView` renders `TrayModel.scheduleFeedItems` in a `LazyVStack`: the day groups, the month
-headers and the empty-period dividers. On today, a red rule marks the current time, placed as the view
-renders rather than on a timer, with the meeting under way above it.
+`ScheduleAgendaView` hosts an AppKit `NSScrollView` and `NSTableView`: the day groups, month headers and
+empty-period dividers are table rows, and the table reuses a small pool of row views instead of SwiftUI
+building a card view graph per visible row. `AgendaTableLayout` measures each row from the same card
+metrics `EventCardView` uses, so row heights are known before scrolling. Each card is an AppKit view
+whose content and status surface are separate layers: hover repaints only the surface, and one tracking
+area over the scroll view handles card hover, day hover and the Meet and location buttons. On today, a
+red rule marks the current time, drawn with the card content rather than on a timer, with the meeting
+under way above it.
 
-Topmost visible item detection uses `TopmostItemPreferenceKey` to drive the mini-calendar date
-selection as the user scrolls. A day is topmost while its block spans the top edge of the scroll
-view, not while its midpoint passes it. During feed updates or programmatic jumps, scroll-tracking
-callbacks (`onDayScrolledIntoView`) are suppressed so background refreshes do not drag
-`displayedMonthDate` away from the month currently in view.
+Topmost visible day detection reads the table row under the top edge anchor to drive the mini-calendar
+date selection as the user scrolls. A day is topmost while its block spans the top edge of the scroll
+view, not while its midpoint passes it. The sticky date gutter is one overlay above the table while a
+day spans the top edge; row gutters stay still with their cells. During feed updates or programmatic
+jumps, scroll-tracking callbacks (`onDayScrolledIntoView`) are suppressed so background refreshes do
+not drag `displayedMonthDate` away from the month currently in view.
 
-A programmatic jump to a row the `LazyVStack` has not realised can land on estimated heights. The
-agenda checks the target row's frame after each pass and walks towards it until it sits at the top,
-keeping an animated jump animated so the correction reads as the same movement. Date jumps
-top-align; centring is reserved for the now rule when today has a day row. An empty today has no now rule and top-aligns its gap divider like any other date. The popover
-also clears the agenda's per-appearance scroll state on close and always requests today when it
-opens, so reopening returns to today even when the previous request already named today. The sidebar renders the same view and
-scroll logic, and its log lines carry `source=Sidebar`.
+A programmatic jump uses the target row's exact rectangle rather than estimated heights. Date jumps
+top-align; centring is reserved for the now rule when today has a day row. An empty today has no now
+rule and top-aligns its gap divider like any other date. The popover clears the agenda's per-appearance
+scroll state on close and always requests today when it opens, so reopening returns to today even when
+the previous request already named today. The sidebar renders the same view and scroll logic, and its
+log lines carry `source=Sidebar`.
 
 Each card's context menu carries **Edit in New Window**, which opens the event's editor in a window rather
 than in the account's view. It is not offered on a task. The full gesture set is in
@@ -305,7 +310,7 @@ and a dead network look identical from the agenda.
 1. **Opening the popover must not wait on the network.** The addon renders from the state
    `tray.update` last pushed, and `tray.popoverOpened` may trigger a poll whose result arrives after
    the popover is already on screen.
-2. **The agenda is lazy.** `ScheduleAgendaView` uses `LazyVStack`, so a feed spanning months across
-   several accounts still scrolls smoothly.
+2. **The agenda reuses rows.** `ScheduleAgendaView` uses an AppKit `NSTableView` with `AgendaRowCellView`
+   rows, so a feed spanning months across several accounts still scrolls smoothly.
 3. **No web views.** The popover is AppKit and SwiftUI throughout. It is drawn in the app process,
    but a `WebContentsView` must never be embedded in it.

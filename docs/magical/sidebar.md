@@ -79,12 +79,11 @@ the selection but not the scroll request, and hovering sets neither. Merging the
 back into itself and the highlight stops following the agenda.
 
 Every explicit scroll request bumps `scrollRequestToken`, including asking for the date already
-requested, so the month title returns to today even after scrolling away from it. A jump to a lazy
-row walks towards it until its frame reaches the top, and an animated jump keeps its retries
-animated so the correction reads as one movement. Date jumps top-align; only a today with a day row
-centres the now rule. The sidebar and the menu bar popover both render `ScheduleAgendaView`, so the
-scroll and
-topmost-day rules are shared; their logs are distinguished by `source=Sidebar` and `source=Tray`.
+requested, so the month title returns to today even after scrolling away from it. A jump uses the
+table's exact row heights instead of walking towards an unrealised lazy row, so it settles in one
+movement. Date jumps top-align; only a today with a day row centres the now rule. The sidebar and the
+menu bar popover both render `ScheduleAgendaView`'s AppKit table, so the scroll and topmost-day rules
+are shared; their logs are distinguished by `source=Sidebar` and `source=Tray`.
 
 Event actions are in [`actions.md`](actions.md).
 
@@ -134,8 +133,11 @@ In Schedule that widening stops at the days Google loaded. Its feed is one list 
 scrolls through, so it cannot reach past either end, and widening beyond them would serialise days
 the agenda can never show. The bound is cleared when the user leaves the view.
 
-The agenda asks for nothing in Month view. The month on screen was already read and covered when the
-view changed, because that is the month the grid draws.
+At the scroll ends only Schedule asks for another page. Month and Year are bounded, so reaching their
+first or last row does not widen the range past the view; the table also skips reloading when a model
+push leaves its visible rows unchanged. Year still reads around the topmost day as it scrolls. The
+Month agenda asks for nothing because the month on screen was already read and covered when the view
+changed, because that is the month the grid draws.
 
 Two numbers are tied. A loaded day counts as stale after five minutes, the mains poll interval, so a
 slower poll moves that threshold with it. The 30-day dedupe has to stay well under the distance
