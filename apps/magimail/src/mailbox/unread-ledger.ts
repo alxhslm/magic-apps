@@ -1,6 +1,10 @@
 import type { AccountId } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
-import { extractVerificationCode } from '../verification-code.js';
+import {
+  extractServiceName,
+  extractVerificationCode,
+  looksLikeVerificationEmail,
+} from '../verification-code.js';
 import type {
   AtomMessage,
   NotificationCategory,
@@ -9,6 +13,7 @@ import type {
   TriagedRecord,
   UnreadBreakdown,
   UnreadLedgerItem,
+  VerificationCodeCandidate,
   VerificationCodeItem,
 } from './types.js';
 
@@ -83,6 +88,8 @@ function parseModifiedMs(modified?: string | Date): number | undefined {
 
 export class UnreadLedger {
   private recent = new Map<string, UnreadLedgerItem>();
+  /** Message/thread ids whose read state a Gmail code lookup must not change yet. */
+  private protectedUnread = new Map<string, number>();
   private recentlyTriaged = new Map<string, TriagedRecord>();
   private recentlyMarkedUnread = new Map<string, MarkedUnreadRecord>();
   /** Raw <fullcount> from the last feed. */
@@ -461,6 +468,7 @@ export class UnreadLedger {
       for (const [key, item] of this.recent.entries()) {
         if (!item.unread) continue;
         if (this.markedUnreadFor(key, item.threadId)) continue;
+        if (this.isProtectedUnread(key, item.id, item.threadId)) continue;
         if (feedIds.has(key) || feedThreadIds.has(item.threadId)) continue;
         if (item.sourceAsOf !== undefined && atomAsOf < item.sourceAsOf) continue;
         item.unread = false;
@@ -570,6 +578,14 @@ export class UnreadLedger {
 
       const found = this.findRecent(msg.id, msg.threadId);
       if (found?.item.localIntent === 'removed') {
+        this.enrichFromCache(found.item, msg);
+        continue;
+      }
+      if (
+        found &&
+        found.item.localIntent === undefined &&
+        this.isProtectedUnread(msg.id, msg.threadId, found.item.id, found.item.threadId)
+      ) {
         this.enrichFromCache(found.item, msg);
         continue;
       }
@@ -825,6 +841,76 @@ export class UnreadLedger {
         category: item.category,
         unread: item.unread,
       }));
+  }
+
+  /**
+   * Keeps source reconciliation from treating a message as read while a fallback
+   * lookup opens its Gmail thread, which marks it read as a side effect.
+   *
+   * Local triage still applies; the release removes the protection.
+   */
+  public protectUnread(identifiers: readonly string[]): () => void {
+    const ids = [...new Set(identifiers.filter(Boolean))];
+    for (const id of ids) {
+      this.protectedUnread.set(id, (this.protectedUnread.get(id) ?? 0) + 1);
+    }
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      for (const id of ids) {
+        const count = (this.protectedUnread.get(id) ?? 1) - 1;
+        if (count > 0) this.protectedUnread.set(id, count);
+        else this.protectedUnread.delete(id);
+      }
+    };
+  }
+
+  private isProtectedUnread(...identifiers: Array<string | undefined>): boolean {
+    return identifiers.some((id) => Boolean(id) && this.protectedUnread.has(id!));
+  }
+
+  /** Whether a tracked message matching any of the identifiers is still unread. */
+  public isMessageUnread(identifiers: readonly string[]): boolean {
+    const wanted = new Set(identifiers.filter(Boolean));
+    if (wanted.size === 0) return false;
+    for (const item of this.recent.values()) {
+      if (item.localIntent === 'removed') continue;
+      if (!wanted.has(item.id) && !wanted.has(item.threadId)) continue;
+      return item.unread;
+    }
+    return false;
+  }
+
+  /**
+   * The newest recent verification-looking message whose code the subject and snippet
+   * did not contain, for the fallback that reads Gmail's own OTP card.
+   */
+  public getVerificationCodeCandidate(
+    accountId: AccountId,
+    maxAgeMs = 15 * 60 * 1000,
+    now = Date.now(),
+  ): VerificationCodeCandidate | null {
+    const candidates = [...this.recent.values()]
+      .filter((item) => item.localIntent !== 'removed')
+      .sort((a, b) => (b.timestampMs ?? b.observedAt) - (a.timestampMs ?? a.observedAt));
+
+    for (const item of candidates) {
+      const time = item.timestampMs ?? item.observedAt;
+      if (now - time > maxAgeMs) continue;
+      if (extractVerificationCode(item.subject, item.snippet, item.from)) continue;
+      if (!looksLikeVerificationEmail(item.subject, item.snippet)) continue;
+      return {
+        service: extractServiceName(item.from),
+        subject: item.subject ?? '',
+        from: item.from ?? '',
+        messageId: item.id,
+        threadId: item.threadId,
+        accountId,
+        receivedAt: time,
+      };
+    }
+    return null;
   }
 
   /**

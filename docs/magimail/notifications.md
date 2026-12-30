@@ -128,10 +128,16 @@ promotions can be cleared without disturbing the rest.
 
 ### One-time verification codes
 
-When a new unread email contains a one-time verification code, the notification uses the
-`magimail.message.verification` category. This adds a **Copy Code** button in addition to Mark Read
-and Archive. Clicking **Copy Code** writes the code to the clipboard from main without bringing the
-app forward.
+When a new unread email contains a one-time verification code, the notification adds a **Copy Code**
+button in addition to Mark Read and Archive. Clicking **Copy Code** writes the code to the clipboard
+from main without bringing the app forward.
+
+How Magimail finds the code, from the subject and snippet fast path to Gmail's own OTP card, is in
+[`verification-codes.md`](verification-codes.md). Only the banner timing lives here: a message whose
+code is in its subject or snippet, and any ordinary message, posts immediately. A verification-looking
+message with no code in those fields holds its banner until the lookup finishes or the deadline
+passes, then posts once with whatever it found. Other mail never waits behind it, a message read or
+triaged meanwhile is dropped, and the banner is never posted twice.
 
 ## Which category a thread is in
 

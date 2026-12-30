@@ -17,6 +17,7 @@ authenticated feed and local cache rather than an API.
 | [`process-model-and-ipc.md`](process-model-and-ipc.md) | Magimail's channels on top of the shared process model                    |
 | [`unread-counts.md`](unread-counts.md)                 | The unread count, its inputs, and how the badge total is composed         |
 | [`notifications.md`](notifications.md)                 | Notification dispatch, categories, and the dock badge                     |
+| [`verification-codes.md`](verification-codes.md)       | Verification code extraction, Gmail OTP fallback, cache and read restore  |
 | [`actions.md`](actions.md)                             | Acting on a message or thread, the two dispatch paths, and read state     |
 | [`widgets.md`](widgets.md)                             | WidgetKit families, the snapshot cache, and the timeline reloader         |
 | [`dark-mode.md`](dark-mode.md)                         | The page-invert filter and every selector it exempts                      |

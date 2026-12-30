@@ -188,9 +188,8 @@ there.
 ## Routing an account's view to a thread
 
 `open` loads the thread URL directly for a fresh launch or a suspended account, and otherwise sets
-`location.hash` and lets Gmail render. Only `DomThreadActionDriver` waits for arrival and a quiet DOM
-through `routeToThread`, because it has to click a toolbar control and then restore the previous
-hash.
+`location.hash` and lets Gmail render. The thread actions and the verification-code lookup share the
+navigation helpers, because both route the view and restore the previous hash.
 
 ### Navigating by hash
 
@@ -213,7 +212,7 @@ list is still on screen and the toolbar is still laid out, so a visible Archive 
 the right thread is up, and acting on button visibility alone archives or deletes whatever the view
 was showing before.
 
-Before `DomThreadActionDriver` runs `routeToThread` on a woken view, `wakeAccountForAction` waits for
+Before a background route runs `routeToThread` on a woken view, `wakeAccountForAction` waits for
 Gmail's chrome (`[role="main"]` or `[gh="cm"]`). Arrival is a thread route plus a title that has
 moved, checked against the `webContents` in the main process so it reuses `isThreadUrl` rather than
 restating that pattern in injected script. `routeToThread` sets the hash and waits inside the page for
@@ -233,8 +232,8 @@ window would drive a view that was never attached and never loaded a page.
 
 Every background entry point that drives a view goes through `wakeAccountForAction`. It gives the
 pool Magimail's own sign-in page, waits for Gmail's chrome (`[role="main"]` or `[gh="cm"]`), and
-re-arms the inactivity timer when the view is released. A `triggerMailAction`, a read toggle, a
-search focus and a compose pop-out wake that way. `reloadActiveViewOnResume` and a suspended `open`
+re-arms the inactivity timer when the view is released. A `triggerMailAction`, a read toggle, a search focus, a compose pop-out and the verification-code
+lookup wake that way. `reloadActiveViewOnResume` and a suspended `open`
 skip the wait for Gmail, because they load a page rather than reuse one. An already-loaded `open`
 switches the account on screen first, and waits for Gmail only if the view is not yet on
 `mail.google.com`.
@@ -278,7 +277,7 @@ its row; the DOM only counts when the view is on a thread route to begin with.
 
 ### Refusing to route over unsaved work
 
-Both `assignThreadHash` (for `open`) and `DomThreadActionDriver`'s `routeToThread` verify that the
+Both `assignThreadHash` (for `open`) and `routeToThread` verify that the
 view is not holding unsaved work before mutating the hash. Each refuses to route if the URL is in
 settings (`location.hash.startsWith('#settings')`), if a modal dialog is open (`[role="dialog"]`), or
 if any input, textarea, or contenteditable element has focus or holds text.
@@ -286,7 +285,8 @@ if any input, textarea, or contenteditable element has focus or holds text.
 Routing is refused whenever the view holds something a route would interrupt, and an open compose is
 the common case rather than the exception, so a dropped press would make triage silently do nothing
 whenever the user happens to be writing. `performThreadAction` queues the refused action instead,
-retries every 5 seconds once the view is free, and gives up after 15 minutes. Opening is deliberately not held: it asks to look at something now, and raising the
+retries every 5 seconds once the view is free, and gives up after 15 minutes. A verification-code
+lookup cannot queue; it treats the refusal as an unreadable view and keeps the current result. Opening is deliberately not held: it asks to look at something now, and raising the
 window five minutes later over whatever the user moved on to is worse than not moving at all.
 
 The guard only applies to routing. An action on the thread already displayed clicks its toolbar
