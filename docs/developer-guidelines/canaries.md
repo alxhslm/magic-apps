@@ -256,9 +256,10 @@ skip can be traced to the check or rule group that earned it.
 ## DOM drift
 
 `tools/dom-drift.mjs` is a separate canary for the strong DOM hooks the apps drive Google's controls
-through. It resolves each hook with the same page-side resolver the apps use and compares the
+through. It resolves control hooks with the same page-side resolver the apps use and compares the
 control it lands on with the English accessible name, read off a signed-in English account. English
-is the oracle only; no matcher reads it, and the tool does not consult the app's label map.
+is the oracle only; no matcher reads it, and the tool does not consult the app's label map. A
+structural hook is checked directly, because it is not a control with an accessible name.
 
 Unlike the checks above, this canary needs a running app with its debug port open, not a signed-in
 browser endpoint. It is manual or CI-local and never runs in the weekly job:

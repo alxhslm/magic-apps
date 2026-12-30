@@ -66,6 +66,9 @@ Everything below is load-bearing:
   exception: unauthenticated it reaches a login page and every check fails, so confirm it is signed
   in before believing a run.
 
+- **A read verification email in the account.** The OTP card check looks for a card already in the
+  view or opens read verification threads from search; without one that row is a skip.
+
 ## 2. Run it
 
 ```bash

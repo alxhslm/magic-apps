@@ -6,10 +6,11 @@
  *
  * Gmail and Calendar change without warning, and a hook that once named a control
  * can survive as a selector that now resolves to nothing or to the wrong node. The
- * canary resolves every hook with the same page-side `findAction` the apps use and
+ * canary resolves control hooks with the same page-side `findAction` the apps use and
  * compares the control it lands on against the English accessible name, read off a
  * signed-in English account. The English label is the test oracle only; no matcher
- * reads it, and the locale map stays out of this tool.
+ * reads it, and the locale map stays out of this tool. A structural hook is checked
+ * directly rather than through its label.
  *
  * Launch the app under test with its debug port first, then point the canary at it:
  *
@@ -358,17 +359,14 @@ async function runCheck(check) {
   return judge(check, await resolve(check.action));
 }
 
-// Gmail's list toolbar only lays out while a thread is selected, and it shows either
-// "Mark as read" or "Mark as unread" depending on the selected thread — a read thread
-// lays out `div[act="2"]`, so "Mark as read" only appears on an unread one. Select
-// every row in turn, record each hook the first time it lays out, and deselect as it
-// goes so the inbox is left as it was found.
 /** Reads whether Gmail's OTP card and its code label are laid out, without printing the code. */
 async function inspectGmailOtpHook() {
   return evaluate(`
     (() => {
       const card = document.querySelector(${JSON.stringify(GMAIL_OTP_CARD_SELECTOR)});
       if (!card) return { card: false };
+      const cardId = card.getAttribute('data-card-id') || '';
+      const idShape = /:msg-f:\\d+:otp$/.test(cardId);
       const labels = Array.from(card.querySelectorAll('[aria-label]'))
         .map((el) => (el.getAttribute('aria-label') || '').trim())
         .map((value) => value.replace(/[\\s\\u200B-\\u200D\\uFEFF\\u00AD\\u034F]/g, ''))
@@ -376,7 +374,7 @@ async function inspectGmailOtpHook() {
       const code = labels.find((value) =>
         /^[0-9]{4,8}$/.test(value) || /^[A-Za-z]{1,3}-[0-9]{4,8}$/.test(value),
       );
-      return { card: true, hasCodeLabel: Boolean(code) };
+      return { card: true, idShape, hasCodeLabel: Boolean(code) };
     })()
   `);
 }
@@ -389,6 +387,14 @@ function judgeGmailOtpHook(result) {
       hook,
       status: 'skip',
       observed: 'no verification code card rendered',
+    };
+  }
+  if (!result.idShape) {
+    return {
+      name: 'verification code card',
+      hook,
+      status: 'fail',
+      observed: 'card id no longer matches :msg-f:<decimal>:otp',
     };
   }
   if (!result.hasCodeLabel) {
@@ -512,6 +518,11 @@ async function checkGmail() {
   ];
 
   const found = new Map();
+  // Gmail's list toolbar only lays out while a thread is selected, and it shows either
+  // "Mark as read" or "Mark as unread" depending on the selected thread — a read thread
+  // lays out `div[act="2"]`, so "Mark as read" only appears on an unread one. Select
+  // every row in turn, record each hook the first time it lays out, and deselect as it
+  // goes so the inbox is left as it was found.
   const rows = await evaluate('document.querySelectorAll(\'tr[role="row"]\').length');
   for (let i = 0; i < rows; i++) {
     const selected = await evaluate(`
