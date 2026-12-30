@@ -9,7 +9,7 @@ import {
   THREAD_ACTIONS,
   TRIAGE_ACTIONS,
 } from '../src/accounts-manager.js';
-import { sweepOrphanedMailboxState } from '../src/mailbox/index.js';
+import { MailboxSources, sweepOrphanedMailboxState } from '../src/mailbox/index.js';
 import {
   loadUnreadCounts,
   saveUnreadCounts,
@@ -117,6 +117,7 @@ function lastToolbarState(mock: Mock, itemId: string): boolean | undefined {
 
 describe('AccountsManager', () => {
   let accountsManager: AccountsManager;
+  let mailboxes: MailboxSources;
   let mockWin: BaseWindow;
   let settingsStore: ReturnType<typeof makeFakeSettingsStore>;
   let store: ReturnType<typeof makeAccountStore>;
@@ -132,8 +133,24 @@ describe('AccountsManager', () => {
     mockWin = new BaseWindow();
     settingsStore = makeFakeSettingsStore();
     store = makeAccountStore();
-    accountsManager = new AccountsManager(mockWin, '/path/to/preload.js', settingsStore, store);
+    mailboxes = new MailboxSources(store, settingsStore, {
+      onUnreadChanged: (accounts, total) => accountsManager?.onUnreadChanged?.(accounts, total),
+    });
+    accountsManager = new AccountsManager(
+      mockWin,
+      '/path/to/preload.js',
+      settingsStore,
+      store,
+      undefined,
+      mailboxes,
+    );
     accountsManager.initialize();
+  });
+
+  afterEach(() => {
+    mailboxes.stopMailboxSources();
+    mailboxes.dispose();
+    accountsManager.dispose();
   });
 
   it('initializes with default Personal account', () => {
@@ -1351,17 +1368,17 @@ describe('AccountsManager', () => {
     expect(accountsManager.getAccounts()[0].needsAuth).toBeFalsy();
 
     // Set auth required to true
-    accountsManager.setAccountAuthRequired('account_personal' as AccountId, true);
+    mailboxes.setAccountAuthRequired('account_personal' as AccountId, true);
     expect(accountsManager.getAccounts()[0].needsAuth).toBe(true);
     expect(onChanged).toHaveBeenCalledTimes(1);
     expect(onUnreadChanged).toHaveBeenCalledTimes(1);
 
     // Setting same state does not trigger redundant notifications
-    accountsManager.setAccountAuthRequired('account_personal' as AccountId, true);
+    mailboxes.setAccountAuthRequired('account_personal' as AccountId, true);
     expect(onChanged).toHaveBeenCalledTimes(1);
 
     // Clear auth required
-    accountsManager.setAccountAuthRequired('account_personal' as AccountId, false);
+    mailboxes.setAccountAuthRequired('account_personal' as AccountId, false);
     expect(accountsManager.getAccounts()[0].needsAuth).toBe(false);
     expect(onChanged).toHaveBeenCalledTimes(2);
   });
@@ -1432,17 +1449,30 @@ describe('the verdict performThreadAction reports', () => {
    * `routeAcrossWindow` reads this verdict to decide whether the window it built for a triage
    * action actually served it, so the manager has to pass the driver's answer out.
    */
+  const createdMailboxes: MailboxSources[] = [];
+
+  afterEach(() => {
+    for (const mailboxes of createdMailboxes.splice(0)) {
+      mailboxes.stopMailboxSources();
+      mailboxes.dispose();
+    }
+  });
+
   function withDriver(landed: boolean): { manager: AccountsManager; perform: Mock } {
     const perform = vi.fn().mockResolvedValue(landed);
+    const settings = makeFakeSettingsStore();
+    const store = makeAccountStore();
+    const mailboxes = new MailboxSources(store, settings, {
+      threadActionDriver: { perform } as unknown as ThreadActionDriver,
+    });
+    createdMailboxes.push(mailboxes);
     const manager = new AccountsManager(
       new BaseWindow(),
       '/path/to/preload.js',
-      makeFakeSettingsStore(),
-      makeAccountStore(),
+      settings,
+      store,
       undefined,
-      {
-        perform,
-      } as unknown as ThreadActionDriver,
+      mailboxes,
     );
     manager.initialize();
     return { manager, perform };
@@ -1753,15 +1783,27 @@ describe('thread actions', () => {
 
 describe('holding triage while the view is busy', () => {
   let manager: AccountsManager;
+  let mailboxes: MailboxSources;
 
   beforeEach(() => {
+    const settings = makeFakeSettingsStore();
+    const store = makeAccountStore();
+    mailboxes = new MailboxSources(store, settings);
     manager = new AccountsManager(
       new BaseWindow(),
       '/path/to/preload.js',
-      makeFakeSettingsStore(),
-      makeAccountStore(),
+      settings,
+      store,
+      undefined,
+      mailboxes,
     );
     manager.initialize();
+  });
+
+  afterEach(() => {
+    mailboxes.stopMailboxSources();
+    mailboxes.dispose();
+    manager.dispose();
   });
 
   /** The script `routeToThread` sends, which is the one that is retried. */
@@ -2071,22 +2113,31 @@ describe('calendar event source resolution', () => {
 
 describe('withdrawing delivered banners when a thread opens', () => {
   let manager: AccountsManager;
+  let mailboxes: MailboxSources;
 
   beforeEach(() => {
     for (const spy of Object.values(deliveredBanners)) {
       if (typeof spy === 'function' && 'mockClear' in spy) spy.mockClear();
     }
+    const settings = makeFakeSettingsStore();
+    const store = makeAccountStore();
+    mailboxes = new MailboxSources(store, settings);
     manager = new AccountsManager(
       new BaseWindow(),
       '/path/to/preload.js',
-      makeFakeSettingsStore(),
-      makeAccountStore(),
+      settings,
+      store,
+      undefined,
+      mailboxes,
     );
     manager.initialize();
   });
 
   afterEach(() => {
+    mailboxes.stopMailboxSources();
+    mailboxes.dispose();
     manager.suspendAllAccounts();
+    manager.dispose();
   });
 
   function activeWebContents() {

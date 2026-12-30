@@ -79,8 +79,11 @@ graph TD
 
 Only the active account view is attached; others are detached but keep their session and unread
 state. The configured accounts and their live unread counts live in the process-wide
-`AccountStore` in `main.ts`, not in the window's `AccountsManager`; see
-[`../shared/window-lifecycle.md`](../shared/window-lifecycle.md#account-configuration-outlives-the-window). There is no drag `WebContentsView`: the `NSToolbar` sits over the titlebar and consumes those
+`AccountStore` in `main.ts`, not in the window's `AccountsManager`. The mailbox sources and their
+Atom pollers, together with the dock's arrival counts, live in the process-lifetime
+`MailboxSources` owner in `main.ts`; the window's manager supplies the `MailboxWindowHost`
+callbacks (views, wake, held actions, cache and poll updates) dynamically while it exists. See
+[`../shared/window-lifecycle.md`](../shared/window-lifecycle.md#account-configuration-and-mailbox-sources-outlive-the-window). There is no drag `WebContentsView`: the `NSToolbar` sits over the titlebar and consumes those
 events itself, so AppKit drags the window from the toolbar's empty space.
 
 The menu bar popover is a native `NSPopover` created by the addon inside the app process, not an
@@ -145,8 +148,9 @@ Three actions take data back, and each sits where the scope it clears is visible
 - **Reset Session…** in **Settings → Accounts** signs the selected account out of Google and clears
   its cookies and storage. The account, its caches and the app's settings stay.
 - **Remove Account…** beside it drops the selected account's record, clears the stored data and
-  cache of its Chromium session, and deletes the account's persisted poller state, so no
-  seen-message record outlives the mailbox it describes. Other accounts and the global settings stay.
+  cache of its Chromium session, stops its mailbox source and deletes its persisted poller state,
+  so no seen-message record outlives the mailbox it describes. That works with the main window
+  closed too. Other accounts and the global settings stay.
 - **Remove All App Data and Quit…**, on its own above Quit in the app menu, removes everything the
   install wrote and then quits. It is the only one of the three that leaves nothing behind, and the
   only cleanup that can run at all: macOS runs no code when a bundle is deleted and never clears its

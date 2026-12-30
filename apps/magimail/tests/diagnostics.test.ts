@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { DiagnosticBundleResult } from '@magic-apps/core';
+import type { AccountId, DiagnosticBundleResult } from '@magic-apps/core';
 
 const { showMessageBox } = vi.hoisted(() => ({
   showMessageBox: vi.fn(),
@@ -111,6 +111,36 @@ describe('Magimail Diagnostics', () => {
             activeAccountIndex: 0,
             trayCreated: true,
             pollersCount: 1,
+          },
+        }),
+      );
+      expect(result).toBe(fakeResult);
+    });
+
+    it('counts process-lifetime pollers when no main window exists', async () => {
+      collectDiagnosticBundle.mockResolvedValueOnce(fakeResult);
+
+      const result = await collectMagimailDiagnostics(
+        null,
+        [
+          {
+            id: 'acc_1' as AccountId,
+            name: 'Work',
+            partition: 'persist:acc_1',
+            color: '#111111',
+            unreadCount: 0,
+          },
+        ],
+        2,
+      );
+
+      expect(collectDiagnosticBundle).toHaveBeenCalledWith(
+        expect.objectContaining({
+          state: {
+            accountCount: 1,
+            activeAccountIndex: null,
+            trayCreated: true,
+            pollersCount: 2,
           },
         }),
       );
