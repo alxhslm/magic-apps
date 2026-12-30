@@ -1675,7 +1675,9 @@ if (!hasLock) {
         const accountId = parseAccountOrLog(params.accountId, 'account.resetSession');
         if (accountId) {
           if (accountsManager) {
-            void accountsManager.resetSession(accountId);
+            void accountsManager.resetSession(accountId).catch((err: unknown) => {
+              log.warn(`Could not reset the session for ${accountId}:`, err);
+            });
           } else {
             // Clearing a partition needs no window; the Settings window outlives it.
             const account = getAccountStore().get(accountId);

@@ -92,8 +92,7 @@ const log = createLogger('Accounts');
 
 /** Clears one account's cookies and site storage. Needs no view, so it works with no window. */
 export async function clearAccountSession(account: AccountConfig): Promise<void> {
-  // Everything above this line in the log describes an account whose cookies
-  // have since been wiped. Without the line, the reader cannot tell.
+  // Log before the wipe so the line marks the account whose cookies are gone.
   log.warn(`Resetting the session for ${account.id} (${account.partition})`);
   await session.fromPartition(account.partition).clearStorageData();
 }
@@ -500,18 +499,9 @@ export class AccountsManager {
     for (const key of [...this.mailActionQueue.keys()]) {
       if (key.startsWith(`${accountId}:`)) this.mailActionQueue.delete(key);
     }
-    const removedActive = this.activeAccountId === accountId;
-    if (removedActive) {
-      const fallback = this.accounts.find((a) => a.id !== accountId);
-      if (fallback) this.switchAccount(fallback.id, { bypassHold: true });
-      else this.activeAccountId = undefined;
-    }
-    if (removedActive || this.settingsStore.loadSettings().lastActiveAccountId === accountId) {
-      this.settingsStore.saveSetting('lastActiveAccountId', this.activeAccountId ?? '');
-    }
   }
 
-  /** Drops a removed account from the active Focus Filter, before any surface redraws. */
+  /** Drops a removed account from the active Focus Filter. */
   private pruneFocusFilterForAccount(accountId: AccountId): void {
     const filter = getActiveFocusFilter();
     if (!filter?.activeAccountIds.includes(accountId)) return;

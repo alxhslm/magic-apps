@@ -990,7 +990,9 @@ function handleSettingsEvent(method: string, params: Record<string, unknown>): v
       const accountId = parseAccountOrLog(params.accountId, 'account.resetSession');
       if (accountId) {
         if (manager) {
-          void manager.resetSession(accountId);
+          void manager.resetSession(accountId).catch((err: unknown) => {
+            log.warn(`Could not reset the session for ${accountId}:`, err);
+          });
         } else {
           // Clearing a partition needs no window; the Settings window outlives it.
           const account = store.get(accountId);

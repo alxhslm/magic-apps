@@ -6,6 +6,7 @@ import { BaseWindow, session, shell } from 'electron';
 import {
   AccountsManager,
   asThreadAction,
+  clearAccountSession,
   THREAD_ACTIONS,
   TRIAGE_ACTIONS,
 } from '../src/accounts-manager.js';
@@ -482,12 +483,17 @@ describe('AccountsManager', () => {
     (accountsManager as unknown as { routeHoldAccountId: AccountId | null }).routeHoldAccountId =
       work.id;
 
-    const seen: Array<{ active: AccountId | undefined; ids: AccountId[] }> = [];
+    const seen: Array<{
+      active: AccountId | undefined;
+      ids: AccountId[];
+      remembered: string;
+    }> = [];
     store.onChanged((change) => {
       if (change.type === 'removed') {
         seen.push({
           active: accountsManager.getActiveAccountId(),
           ids: store.list().map((a) => a.id),
+          remembered: settingsStore.loadSettings().lastActiveAccountId,
         });
       }
     });
@@ -496,7 +502,33 @@ describe('AccountsManager', () => {
 
     expect(accountsManager.getActiveAccountId()).toBe('account_personal');
     expect(settingsStore.loadSettings().lastActiveAccountId).toBe('account_personal');
-    expect(seen).toEqual([{ active: 'account_personal', ids: ['account_personal', work.id] }]);
+    expect(seen).toEqual([
+      {
+        active: 'account_personal',
+        ids: ['account_personal', work.id],
+        remembered: 'account_personal',
+      },
+    ]);
+  });
+
+  it('clears a partition session without a manager or view', async () => {
+    const account = {
+      id: 'account_work' as AccountId,
+      name: 'Work',
+      partition: 'persist:magimail_work',
+      color: '#3b82f6',
+      unreadCount: 0,
+    };
+    const fromPartition = vi.mocked(session.fromPartition);
+    fromPartition.mockClear();
+
+    await clearAccountSession(account);
+
+    expect(fromPartition).toHaveBeenCalledWith(account.partition);
+    const ses = fromPartition.mock.results[0]?.value as unknown as {
+      clearStorageData: Mock;
+    };
+    expect(ses.clearStorageData).toHaveBeenCalledTimes(1);
   });
 
   it('resets the session for the account named, not the one on screen', async () => {
