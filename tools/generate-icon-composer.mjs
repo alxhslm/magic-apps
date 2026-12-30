@@ -100,6 +100,28 @@ function layerSvg(source, layer) {
   return stripLayers(root, layer).replace(/\sclip-path="url\(#macSquircle(?:Cal)?\)"/g, '');
 }
 
+// Applies the SVG's dark-appearance overrides: any gradient with a `-dark`
+// sibling is swapped in, and flat fills and strokes named by `data-dark-fill`
+// and `data-dark-stroke` replace the light ones.
+function darken(svg) {
+  const gradientIds = [...svg.matchAll(/<(?:linear|radial)Gradient id="([^"]+)-dark"/g)].map(
+    (match) => match[1],
+  );
+  let out = svg;
+  for (const id of gradientIds) {
+    out = out.replaceAll(`url(#${id})`, `url(#${id}-dark)`);
+  }
+
+  return out.replace(/<[a-zA-Z][^>]*>/g, (tag) => {
+    const darkFill = /\sdata-dark-fill="([^"]+)"/.exec(tag);
+    const darkStroke = /\sdata-dark-stroke="([^"]+)"/.exec(tag);
+    let result = tag;
+    if (darkFill) result = result.replace(/\sfill="[^"]*"/, ` fill="${darkFill[1]}"`);
+    if (darkStroke) result = result.replace(/\sstroke="[^"]*"/, ` stroke="${darkStroke[1]}"`);
+    return result;
+  });
+}
+
 const appDir = join(REPO_ROOT, 'apps', APP);
 const svgPath = join(appDir, 'build', 'icon.svg');
 const iconDir = join(appDir, 'build', 'AppIcon.icon');
@@ -109,23 +131,27 @@ const source = readFileSync(svgPath, 'utf8');
 rmSync(iconDir, { recursive: true, force: true });
 mkdirSync(assetsDir, { recursive: true });
 
-const layers = ['backdrop', 'mark'];
-for (const layer of layers) {
-  const svg = layerSvg(source, layer);
-  const svgFile = join(assetsDir, `${layer}.svg`);
+function renderLayer(svg, fileName) {
+  const svgFile = join(assetsDir, `${fileName}.svg`);
   writeFileSync(svgFile, svg);
   execFileSync(
     'swift',
     [
       join(REPO_ROOT, 'tools', 'render-icon-layer.swift'),
       svgFile,
-      join(assetsDir, `${layer}.png`),
+      join(assetsDir, `${fileName}.png`),
       String(LAYER_SIZE),
     ],
     { stdio: 'inherit' },
   );
   rmSync(svgFile);
 }
+
+renderLayer(layerSvg(source, 'backdrop'), 'backdrop');
+
+const markSvg = layerSvg(source, 'mark');
+renderLayer(markSvg, 'mark');
+renderLayer(darken(markSvg), 'mark-dark');
 
 const document = {
   'fill-specializations': [
@@ -142,7 +168,16 @@ const document = {
     },
     {
       name: 'Mark',
-      layers: [{ name: 'Mark', 'image-name': 'mark.png', glass: false }],
+      layers: [
+        {
+          name: 'Mark',
+          'image-name-specializations': [
+            { value: 'mark.png' },
+            { appearance: 'dark', value: 'mark-dark.png' },
+          ],
+          glass: false,
+        },
+      ],
       shadow: { kind: 'neutral', opacity: 0.35 },
       specular: true,
       translucency: { enabled: false, value: 0.5 },

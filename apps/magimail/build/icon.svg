@@ -93,6 +93,47 @@
       <stop offset="100%" stop-color="#E2E4EC" />
     </linearGradient>
 
+    <!-- Dark appearance: the paper drops to slate so the icon reads dark, the
+         outline stays warm enough to separate from it, and the star keeps its
+         light. tools/generate-icon-composer.mjs swaps these in for the dark
+         layer; nothing here changes the light icon. -->
+    <linearGradient id="hatBody-dark" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#2A2846" />
+      <stop offset="35%" stop-color="#1D1B33" />
+      <stop offset="100%" stop-color="#151326" />
+    </linearGradient>
+    <linearGradient id="hatBrim-dark" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#383452" />
+      <stop offset="40%" stop-color="#242140" />
+      <stop offset="100%" stop-color="#151326" />
+    </linearGradient>
+    <linearGradient id="hatBand-dark" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#7E2FD0" />
+      <stop offset="50%" stop-color="#A877E8" />
+      <stop offset="100%" stop-color="#6A1DB0" />
+    </linearGradient>
+    <linearGradient id="crimson-dark" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#B85A50" />
+      <stop offset="100%" stop-color="#8F3F36" />
+    </linearGradient>
+    <linearGradient id="slabEdge-dark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#5A2620" />
+      <stop offset="100%" stop-color="#3E1A16" />
+    </linearGradient>
+    <linearGradient id="paperPocket-dark" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#3C4257" />
+      <stop offset="55%" stop-color="#2F3548" />
+      <stop offset="100%" stop-color="#242938" />
+    </linearGradient>
+    <linearGradient id="flapUnder-dark" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#262B3C" />
+      <stop offset="100%" stop-color="#1C2030" />
+    </linearGradient>
+    <linearGradient id="paperFlap-dark" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#4C546E" />
+      <stop offset="100%" stop-color="#3C4358" />
+    </linearGradient>
+
     <linearGradient id="goldStarGrad" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#FFFBEB" />
       <stop offset="25%" stop-color="#FDE047" />
