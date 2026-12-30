@@ -46,4 +46,4 @@ is the split Magical uses: one decision point, at the moment of posting.
 
 The filter lives in `focus-filter-manager.ts` rather than in the account manager, which belongs to the
 window. It is read at launch, which can be before the first window, and a window built afterwards
-takes the copy at construction instead of starting unfiltered.
+reads the active filter instead of starting unfiltered.

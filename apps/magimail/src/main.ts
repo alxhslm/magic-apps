@@ -1498,6 +1498,7 @@ if (!hasLock) {
     // time the decision is made.
     onFocusFilterChanged((filter) => {
       accountsManager?.setFocusFilter(filter);
+      if (!accountsManager) refreshAccountSurfaces();
       pushFocusFilterState();
     });
     getAccountStore().onChanged(handleAccountStoreChange);

@@ -17,6 +17,7 @@ import {
   UnreadCountStore,
 } from '../src/mailbox/unread-count-store.js';
 import { makeFakeSettingsStore } from './helpers/fake-settings-store.js';
+import { setFocusFilter } from '../src/focus-filter-manager.js';
 import { makeAccountStore } from './helpers/fake-accounts.js';
 import { GMAIL_LOGIN_URL, type NotificationCategory } from '../src/constants.js';
 import type { ThreadActionDriver } from '../src/thread-actions/index.js';
@@ -127,6 +128,7 @@ describe('AccountsManager', () => {
   beforeEach(() => {
     logInfo.mockClear();
     logWarn.mockClear();
+    setFocusFilter(null);
     mockWin = new BaseWindow();
     settingsStore = makeFakeSettingsStore();
     store = makeAccountStore();

@@ -79,7 +79,14 @@ import {
 } from './thread-url.js';
 import { withdrawDeliveredBannersForThread } from './delivered-banners.js';
 import { observeGmailSyncState } from './gmail-sync-state.js';
-import { type FocusFilterState, filterAccountsByFocus } from './focus-filter-manager.js';
+import {
+  filterAccountsByFocus,
+  getActiveFocusFilter,
+  isAccountDisabledByFocus,
+  isAccountExcludedByFocus,
+  setFocusFilter as setActiveFocusFilter,
+  type FocusFilterState,
+} from './focus-filter-manager.js';
 import { createLogger, redactUrl } from '@magic-apps/core/logger';
 import { type ThreadActionDriver, type TriageAction } from './thread-actions/index.js';
 
@@ -302,7 +309,6 @@ export class AccountsManager {
   private earlyCssKeys: Map<WebContentsView, string> = new Map();
   private signInDetected: Set<string> = new Set();
   private pendingComposeResolve: ((win: import('electron').BrowserWindow) => void) | null = null;
-  private focusFilter: FocusFilterState | null = null;
   /** Actions queued while an active editor or compose window is busy. */
   private mailActionQueue: Map<string, QueuedMailAction> = new Map();
   private mailActionTimer: ReturnType<typeof setInterval> | null = null;
@@ -488,10 +494,12 @@ export class AccountsManager {
     } else {
       forgetMailboxAccount(accountId);
     }
-    if (this.focusFilter?.activeAccountIds.includes(accountId)) {
-      const remaining = this.focusFilter.activeAccountIds.filter((id) => id !== accountId);
-      this.focusFilter =
-        remaining.length > 0 ? { ...this.focusFilter, activeAccountIds: remaining } : null;
+    const filter = getActiveFocusFilter();
+    if (filter?.activeAccountIds.includes(accountId)) {
+      const remaining = filter.activeAccountIds.filter((id) => id !== accountId);
+      setActiveFocusFilter(
+        remaining.length > 0 ? { ...filter, activeAccountIds: remaining } : null,
+      );
     }
     this.pool.removeView(accountId);
     this.arrivalsByAccount.delete(accountId);
@@ -703,34 +711,25 @@ export class AccountsManager {
   }
 
   public getFocusedAccounts(): AccountConfig[] {
-    return filterAccountsByFocus(this.accounts, this.focusFilter);
+    return filterAccountsByFocus(this.accounts, getActiveFocusFilter());
   }
 
   /** Whether the active Focus Filter excludes this account. */
   public isExcludedByFocus(accountId: AccountId): boolean {
-    if (!this.focusFilter || this.focusFilter.activeAccountIds.length === 0) return false;
-    return !this.focusFilter.activeAccountIds.includes(accountId);
+    return isAccountExcludedByFocus(accountId);
   }
 
   /** Whether this account is excluded *and* the filter disables rather than de-emphasises. */
   public isDisabledByFocus(accountId: AccountId): boolean {
-    if (!this.focusFilter?.disableExcludedAccounts) return false;
-    return this.isExcludedByFocus(accountId);
+    return isAccountDisabledByFocus(accountId);
   }
 
   public getFocusFilter(): FocusFilterState | null {
-    return this.focusFilter ? { ...this.focusFilter } : null;
+    return getActiveFocusFilter();
   }
 
   public setFocusFilter(filter: FocusFilterState | null): void {
-    this.focusFilter =
-      filter && filter.activeAccountIds.length > 0
-        ? {
-            activeAccountIds: [...filter.activeAccountIds],
-            disableExcludedAccounts: Boolean(filter.disableExcludedAccounts),
-            isFilterActive: true,
-          }
-        : null;
+    setActiveFocusFilter(filter);
 
     // Only a *disabled* account forces a move. Being merely de-emphasised must
     // never yank the window out from under someone mid-read, which is what

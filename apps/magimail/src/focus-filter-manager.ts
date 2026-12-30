@@ -163,15 +163,16 @@ export function getActiveFocusFilter(): FocusFilterState | null {
  * Update the active Focus Filter state. Setting activeAccountIds to empty clears the filter.
  */
 export function setFocusFilter(filter: FocusFilterState | null): void {
-  if (filter && filter.activeAccountIds.length > 0) {
-    currentFilter = {
-      activeAccountIds: [...filter.activeAccountIds],
-      disableExcludedAccounts: Boolean(filter.disableExcludedAccounts),
-      isFilterActive: true,
-    };
-  } else {
-    currentFilter = null;
-  }
+  const next =
+    filter && filter.activeAccountIds.length > 0
+      ? {
+          activeAccountIds: [...filter.activeAccountIds],
+          disableExcludedAccounts: Boolean(filter.disableExcludedAccounts),
+          isFilterActive: true,
+        }
+      : null;
+  if (sameFilter(next, currentFilter)) return;
+  currentFilter = next;
 
   // The report is "notifications stopped for my work account", and until this
   // line nothing on either side of Magimail said a filter was on at all.

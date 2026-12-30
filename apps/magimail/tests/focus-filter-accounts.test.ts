@@ -6,7 +6,7 @@ import { makeFakeSettingsStore } from './helpers/fake-settings-store.js';
 import { makeAccountStore } from './helpers/fake-accounts.js';
 import { updateNativeToolbarAccounts } from '../src/native-toolbar.js';
 import { updateDockBadge } from '../src/dock.js';
-import { filterAccountsByFocus } from '../src/focus-filter-manager.js';
+import { filterAccountsByFocus, setFocusFilter } from '../src/focus-filter-manager.js';
 
 vi.mock('../src/native-toolbar.js', () => ({
   attachNativeToolbar: vi.fn(),
@@ -48,6 +48,7 @@ describe('AccountsManager Focus Filter Integration', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    setFocusFilter(null);
     mockWindow = new BaseWindow();
     accountsManager = new AccountsManager(
       mockWindow,
@@ -87,6 +88,19 @@ describe('AccountsManager Focus Filter Integration', () => {
     // Even disabled, an excluded account keeps its place: removing it would
     // leave no way back to that mailbox.
     expect(accountsManager.getVisibleAccounts()).toEqual(all);
+  });
+
+  it('reads the process-wide filter even from a manager whose window has gone', () => {
+    const all = accountsManager.getAccounts();
+    const oldManager = accountsManager;
+    oldManager.dispose();
+
+    setFocusFilter({
+      activeAccountIds: [all[1].id],
+      disableExcludedAccounts: false,
+    });
+
+    expect(oldManager.getFocusedAccounts().map((account) => account.id)).toEqual([all[1].id]);
   });
 
   it('filters a store list the same way when no manager is built', () => {
