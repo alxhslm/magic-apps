@@ -709,12 +709,21 @@ function applyWindowTransparency(transparent: boolean): void {
 }
 
 /**
+ * The configured accounts, from the manager while the window exists and from disk once it has
+ * closed. Surfaces that outlive the window read this rather than `accounts`, which is cleared
+ * when the window closes while the menu bar and alerts keep running.
+ */
+function currentAccounts(): CalendarAccount[] {
+  return accounts?.getAccounts() ?? loadAccounts();
+}
+
+/**
  * The direct `sync.sync` writes, built here rather than in `AccountsManager` so they outlive the
- * window. Each account comes from the manager while there is one, and from disk when there is not.
+ * window.
  */
 const directActions = new SyncCalendarActionDriver({
   getAccountContext: (accountId) => {
-    const account = (accounts?.getAccounts() ?? loadAccounts()).find((a) => a.id === accountId);
+    const account = currentAccounts().find((a) => a.id === accountId);
     if (!account) return undefined;
     return {
       id: account.id,
@@ -761,7 +770,7 @@ function startCalendarService(): void {
   calendarService = new CalendarService(
     loadSettings,
     (url, account) => openExternalUrl(url, account),
-    () => accounts?.getAccounts() ?? [],
+    currentAccounts,
     (accountId, url) => {
       accounts?.openInAccount(accountId, url);
       app.focus({ steal: true });
@@ -855,17 +864,6 @@ function startCalendarService(): void {
     // it has closed must still show its dialog.
     () => mainWindow,
   );
-
-  // Calendars are learned from each account's own view, so a first-run account starts
-  // with none; rebuild the pollers the moment they are discovered.
-  accounts.onCalendarIdsChanged = () => {
-    calendarService?.syncPollers();
-    if (accounts) {
-      pushCalendarsToSettings(accounts, calendarService?.getEvents());
-      menuBarManager?.updateAccounts(accounts.getAccounts());
-      sidebarManager?.updateAccounts(accounts.getAccounts());
-    }
-  };
 
   calendarService.onEventsUpdated = (events) => {
     menuBarManager?.updateEvents(events);
@@ -1822,6 +1820,7 @@ function createWindow(
   // switching between apps does not turn into a request per switch.
   mainWindow.on('focus', () => calendarService?.pollOnFocus());
 
+  let unsubscribeFocusFilter: (() => void) | undefined;
   mainWindow.on('closed', () => {
     log.info('Main window closed');
     // Nothing is drawing a range any more, so a poll has no view to keep current.
@@ -1841,6 +1840,8 @@ function createWindow(
       accounts.onHistoryChanged = undefined;
       accounts.onCalendarIdsChanged = undefined;
     }
+    unsubscribeFocusFilter?.();
+    unsubscribeFocusFilter = undefined;
     findInPageController?.destroy();
     findInPageController = null;
     mainWindow = null;
@@ -1853,11 +1854,22 @@ function createWindow(
   });
   forgetAccountSettings(new Set(accounts.getAccounts().map((a) => a.id)));
 
+  // Calendars are learned from each account's own view, so a first-run account starts
+  // with none; rebuild the pollers the moment they are discovered.
+  accounts.onCalendarIdsChanged = () => {
+    calendarService?.syncPollers();
+    if (accounts) {
+      pushCalendarsToSettings(accounts, calendarService?.getEvents());
+      menuBarManager?.updateAccounts(accounts.getAccounts());
+      sidebarManager?.updateAccounts(accounts.getAccounts());
+    }
+  };
+
   // Read before the tray is created, because the popover is told what a Focus silences and a
   // filter that was already on when the app started posts no notification of its own. It is
   // read here because this is what decides whether to post a banner, and a reader behind
   // anything else hands over a filter that is already stale by the time the decision is made.
-  onFocusFilterChanged(() => {
+  unsubscribeFocusFilter = onFocusFilterChanged(() => {
     calendarService?.applyFocusFilter();
     // The switcher's dots and the Accounts menu carry the filter as emphasis, so both are
     // redrawn here rather than waiting for the next poll or account change.
@@ -1953,6 +1965,12 @@ function createWindow(
       openSettingsFromMenuBar,
       openAppFromMenuBar,
       (query, accountId) => handleSearch(query, accountId),
+      (accountId, eid) => {
+        openWindowForAction(windowActionTarget, accountId, { show: false })?.editEventInWindow(
+          accountId,
+          eid,
+        );
+      },
     );
   }
   menuBarManager.onHiddenCalendarsChanged = pushFilterStateToSurfaces;

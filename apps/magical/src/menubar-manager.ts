@@ -98,6 +98,7 @@ export class MenuBarManager {
     private onOpenSettings: () => void,
     private onOpenApp?: (accountId?: AccountId) => void,
     private onSearch?: (query: string, accountId?: AccountId) => void,
+    private onPopOutEvent?: (accountId: AccountId, eid: string) => void,
   ) {}
 
   public createTray(): void {
@@ -356,9 +357,15 @@ export class MenuBarManager {
           service.openDeepLink(buildEventLink(event, accountId));
         } else if (accountId) {
           // Nothing cached to name, so there is no event to reveal. Showing the account is
-          // still closer to the ask than doing nothing.
+          // still closer to the ask than doing nothing, and with no window the only way to
+          // show it is to build one.
           log.warn(`No cached event ${eventId} on ${accountId}; showing the account instead`);
-          this.getAccountsManager()?.switchAccount(accountId);
+          const manager = this.getAccountsManager();
+          if (!manager) {
+            this.onOpenApp?.(accountId);
+            return true;
+          }
+          manager.switchAccount(accountId);
         }
 
         // `show()` and `focus()` raise the window within Magical; they do not take focus
@@ -380,10 +387,15 @@ export class MenuBarManager {
         const event = accountId ? service?.findEvent(accountId, eventId) : undefined;
         if (accountId && event) {
           log.info(`Popping ${eventId} out from ${accountId}`);
-          this.getAccountsManager()?.editEventInWindow(
-            accountId,
-            extractEid(event) ?? event.chipEid ?? event.id,
-          );
+          const eid = extractEid(event) ?? event.chipEid ?? event.id;
+          const manager = this.getAccountsManager();
+          if (manager) {
+            manager.editEventInWindow(accountId, eid);
+          } else {
+            // The editor runs through a manager, so build a background window for one when
+            // the last window has closed. The editor window is what the user sees.
+            this.onPopOutEvent?.(accountId, eid);
+          }
         }
         return true;
       }
