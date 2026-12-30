@@ -878,6 +878,55 @@ describe('Scenario 7: Ledger-owned rows and source ordering', () => {
     expect(row.unread).toBe(true);
   });
 
+  it('keeps the cache newest snippet when a later Atom poll carries the older summary', () => {
+    const ledger = new UnreadLedger();
+    const feed = {
+      ...atomEntry('m1', 't1'),
+      subject: 'Your verification code',
+      from: 'Service <no-reply@example.com>',
+      snippet: 'code 111111',
+      modified: new Date(20000).toISOString(),
+    };
+
+    ledger.reconcileWithAtom([feed], 1, 20000);
+    ledger.reconcileWithCache(
+      [
+        {
+          ...cacheRow('m1', 't1', true),
+          subject: 'Your verification code',
+          from: 'Service <no-reply@example.com>',
+          snippet: 'code 222222',
+          modified: new Date(19000),
+        },
+      ],
+      21000,
+      20000,
+    );
+
+    ledger.reconcileWithAtom([feed], 1, 22000);
+
+    expect(ledger.getRecentMessages(5)[0].snippet).toBe('code 222222');
+  });
+
+  it('updates the snippet from a cache row whose watermark predates the Atom row', () => {
+    const ledger = new UnreadLedger();
+    ledger.reconcileWithAtom([atomEntry('m1', 't1')], 1, 15000, undefined, 15000);
+
+    ledger.reconcileWithCache(
+      [
+        {
+          ...cacheRow('m1', 't1', true),
+          snippet: 'newest code',
+          modified: new Date(20000),
+        },
+      ],
+      16000,
+      5000,
+    );
+
+    expect(ledger.getRecentMessages(5)[0].snippet).toBe('newest code');
+  });
+
   it('does not let an older cache row overwrite a newer Atom row', () => {
     const ledger = new UnreadLedger();
     ledger.reconcileWithAtom([atomEntry('m1', 't1')], 1, 15000, undefined, 15000);

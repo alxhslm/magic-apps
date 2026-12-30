@@ -418,7 +418,10 @@ export class UnreadLedger {
         found.item.category = entry.category ?? found.item.category;
         found.item.subject = entry.subject || found.item.subject;
         found.item.from = entry.from || found.item.from;
-        found.item.snippet = entry.snippet || found.item.snippet;
+        // The feed's summary is the oldest unread message's snippet, so it only
+        // fills an empty row. Overwriting an existing row would replace the
+        // cache's newest snippet with the older one on every poll.
+        if (!found.item.snippet) found.item.snippet = entry.snippet;
         const modifiedMs = parseModifiedMs(entry.modified);
         if (modifiedMs !== undefined) found.item.timestampMs = modifiedMs;
       } else {
@@ -596,6 +599,14 @@ export class UnreadLedger {
           found.item.localIntent = undefined;
           found.item.localIntentAt = undefined;
         }
+        // Metadata is the cache row's newest message even when its sync
+        // watermark is older than the feed's state; only the read state below is
+        // gated on that watermark. A stale watermark must not stop the newest
+        // snippet reaching the row.
+        found.item.category = parseCategory(msg.category) ?? found.item.category;
+        found.item.subject = msg.subject || found.item.subject;
+        found.item.from = msg.from || found.item.from;
+        found.item.snippet = msg.snippet || found.item.snippet;
         // Measured on a live account: a Gmail-UI triage appeared in the rows at
         // 53.6s, the watermark advanced at 55.1s, and the badge did not move until
         // the feed answered at 55.0s. The row was right for 1.37s and this gate
@@ -611,10 +622,6 @@ export class UnreadLedger {
           // win. The watermark is trustworthy in this direction only.
           continue;
         }
-        found.item.category = parseCategory(msg.category) ?? found.item.category;
-        found.item.subject = msg.subject || found.item.subject;
-        found.item.from = msg.from || found.item.from;
-        found.item.snippet = msg.snippet || found.item.snippet;
         const modifiedMs = parseModifiedMs(msg.modified);
         if (modifiedMs !== undefined) found.item.timestampMs = modifiedMs;
         // Applied even without a watermark. A schema that does not expose
