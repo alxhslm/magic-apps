@@ -67,20 +67,19 @@ The pool owns the views, their timers, the remembered URL and the window's visib
 
 The app-specific parts arrive through `AccountChromeSpec`, as with the pool:
 
-| Spec member              | What the app supplies                                                        |
-| :----------------------- | :--------------------------------------------------------------------------- |
-| `window`                 | The window whose destruction makes detaching a view meaningless.             |
-| `accounts`               | The app's account store, and how a learned address is saved back to it.      |
-| `settings`               | The settings holding `lastActiveAccountId`.                                  |
-| `activeAccountId`        | The account on screen, or undefined; its failed load a reconnect retries.    |
-| `viewFor`                | The view for an account, or undefined when it has none.                      |
-| `appName`, `serviceName` | The names the offline page uses for what cannot reach what.                  |
-| `isDark`                 | Whether the app is painting dark, for the offline page's colours.            |
-| `translate`              | The app's string translator for the offline page.                            |
-| `signedInUrlPrefix`      | The prefix of the URL that is the signed-in page able to name the account.   |
-| `injectSubframeCss`      | Injects the app's stylesheet into one subframe.                              |
-| `onEmailCaptured`        | Called after a learned address is saved, so the app refreshes its own views. |
-| `log`                    | The app's logger, so the chrome's lines keep that app's scope.               |
+| Spec member              | What the app supplies                                                      |
+| :----------------------- | :------------------------------------------------------------------------- |
+| `window`                 | The window whose destruction makes detaching a view meaningless.           |
+| `accounts`               | The app's account store, and how a learned address is saved back to it.    |
+| `settings`               | The settings holding `lastActiveAccountId`.                                |
+| `activeAccountId`        | The account on screen, or undefined; its failed load a reconnect retries.  |
+| `viewFor`                | The view for an account, or undefined when it has none.                    |
+| `appName`, `serviceName` | The names the offline page uses for what cannot reach what.                |
+| `isDark`                 | Whether the app is painting dark, for the offline page's colours.          |
+| `translate`              | The app's string translator for the offline page.                          |
+| `signedInUrlPrefix`      | The prefix of the URL that is the signed-in page able to name the account. |
+| `injectSubframeCss`      | Injects the app's stylesheet into one subframe.                            |
+| `log`                    | The app's logger, so the chrome's lines keep that app's scope.             |
 
 The chrome depends on two interfaces in `packages/core/src/stores.ts` rather than on store modules: `SettingsStore`, which reads settings and writes `lastActiveAccountId`, and `AccountStore`, whose accounts carry a branded `AccountId` and are saved back through the app. The interfaces declare only the members the chrome uses; each app keeps its own settings schema, account record, storage paths and migration rules. The account file is the one both apps already share, `accounts.json` in the App Group container.
 

@@ -75,6 +75,7 @@ function emitWindowEvent(event: 'hide' | 'show'): void {
 
 describe('AccountsManager in Magical', () => {
   let manager: AccountsManager;
+  let store: ReturnType<typeof makeAccountStore>;
   let win: InstanceType<typeof BaseWindow>;
   let hideWindow: Mock<(reason: string) => void>;
 
@@ -94,7 +95,8 @@ describe('AccountsManager in Magical', () => {
       void reason;
       win.hide();
     });
-    manager = new AccountsManager(win, '/preload.js', twoAccounts(), { hideWindow });
+    store = twoAccounts();
+    manager = new AccountsManager(win, '/preload.js', store, { hideWindow });
   });
 
   afterEach(() => {
@@ -324,21 +326,24 @@ describe('AccountsManager in Magical', () => {
   });
 
   describe('account configuration across windows', () => {
-    it('keeps the store intact when a window closes and a new manager reads it', () => {
-      const store = makeAccountStore();
-      const first = new AccountsManager(win, '/preload.js', store, { hideWindow });
-
+    it('reads live configuration and stops following the store after dispose', () => {
+      const shared = makeAccountStore();
+      const first = new AccountsManager(win, '/preload.js', shared, { hideWindow });
+      const changed = vi.fn();
+      first.onAccountsChanged = changed;
       first.dispose();
-      store.add({
+
+      const second = new AccountsManager(new BaseWindow(), '/preload.js', shared, { hideWindow });
+      shared.add({
         id: ACCOUNT_B,
         name: 'Work',
         partition: 'persist:magical_work',
         color: '#3b82f6',
       });
 
-      const second = new AccountsManager(new BaseWindow(), '/preload.js', store, { hideWindow });
+      expect(changed).not.toHaveBeenCalled();
       expect(second.getAccounts().map((a) => a.id)).toEqual(['account_personal', ACCOUNT_B]);
-      expect(store.list().map((a) => a.id)).toEqual(['account_personal', ACCOUNT_B]);
+      expect(shared.list().map((a) => a.id)).toEqual(['account_personal', ACCOUNT_B]);
     });
   });
 
@@ -347,7 +352,7 @@ describe('AccountsManager in Magical', () => {
       const changed = vi.fn();
       manager.onAccountsChanged = changed;
 
-      manager.reorderAccounts([ACCOUNT_B, ACCOUNT_A]);
+      expect(store.reorder([ACCOUNT_B, ACCOUNT_A])).toBe(true);
       expect(manager.getAccounts().map((a) => a.id)).toEqual([ACCOUNT_B, ACCOUNT_A]);
       expect(changed).toHaveBeenCalledTimes(1);
     });
@@ -356,11 +361,11 @@ describe('AccountsManager in Magical', () => {
       const changed = vi.fn();
       manager.onAccountsChanged = changed;
 
-      manager.reorderAccounts([ACCOUNT_B]);
+      expect(store.reorder([ACCOUNT_B])).toBe(false);
       expect(manager.getAccounts().map((a) => a.id)).toEqual([ACCOUNT_A, ACCOUNT_B]);
       expect(changed).not.toHaveBeenCalled();
 
-      manager.reorderAccounts(['unknown_1' as AccountId, 'unknown_2' as AccountId]);
+      expect(store.reorder(['unknown_1' as AccountId, 'unknown_2' as AccountId])).toBe(false);
       expect(manager.getAccounts().map((a) => a.id)).toEqual([ACCOUNT_A, ACCOUNT_B]);
       expect(changed).not.toHaveBeenCalled();
     });

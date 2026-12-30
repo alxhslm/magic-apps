@@ -86,7 +86,6 @@ function makeChrome(
   const views = new Map<string, FakeView>();
   let activeAccountId: AccountId = options.activeAccountId ?? ACCOUNT_A;
   let windowDestroyed = options.windowDestroyed ?? false;
-  let emailCaptured = 0;
 
   const chrome = new AccountChrome<FakeAccount>({
     window: () => ({ isDestroyed: () => windowDestroyed }) as unknown as BaseWindow,
@@ -116,9 +115,6 @@ function makeChrome(
         throw new Error('frame navigated away');
       }
     },
-    onEmailCaptured: () => {
-      emailCaptured += 1;
-    },
   });
 
   return {
@@ -136,7 +132,6 @@ function makeChrome(
     destroyWindow: () => {
       windowDestroyed = true;
     },
-    emailCaptures: () => emailCaptured,
   };
 }
 
@@ -352,13 +347,12 @@ describe('AccountChrome.captureAccountEmail', () => {
 
     expect(ctx.savedAccounts).toHaveLength(1);
     expect(ctx.savedAccounts[0][0].email).toBe('someone@example.test');
-    expect(ctx.emailCaptures()).toBe(1);
 
     // A second settle on the same page does not ask again.
     ctx.chrome.captureAccountEmail(ACCOUNT_A, view.webContents as unknown as WebContents);
     await Promise.resolve();
     expect(view.webContents.executeJavaScript).toHaveBeenCalledTimes(1);
-    expect(ctx.emailCaptures()).toBe(1);
+    expect(ctx.savedAccounts).toHaveLength(1);
   });
 
   it('does not ask a page that is not the app’s signed-in surface', async () => {

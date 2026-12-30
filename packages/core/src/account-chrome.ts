@@ -55,9 +55,6 @@ export interface AccountChromeSpec<T extends { id: AccountId; email?: string }> 
   /** Injects the app's stylesheet into one subframe. */
   injectSubframeCss: (frame: WebFrameMain) => Promise<void>;
 
-  /** Called after a learned address is saved. */
-  onEmailCaptured?: () => void;
-
   /** The app's logger. Absent means the chrome reports nothing. */
   log?: AccountChromeLogger;
 }
@@ -202,7 +199,6 @@ export class AccountChrome<T extends { id: AccountId; email?: string }> {
       this.spec.accounts.save(this.spec.accounts.list());
       // The address is account data, so the log carries only the id.
       this.log.info(`Recorded the signed-in address for account ${accountId}`);
-      this.spec.onEmailCaptured?.();
     });
   }
 

@@ -2090,24 +2090,6 @@ export class AccountsManager {
     }
   }
 
-  public updateAccount(
-    accountId: AccountId,
-    fields: { name?: string; color?: string; browserProfile?: string },
-  ): void {
-    if (!this.store.get(accountId)) return;
-
-    this.store.update(accountId, (account) => {
-      const name = fields.name?.trim();
-      if (name) account.name = name;
-      if (fields.color) account.color = fields.color;
-      if (fields.browserProfile !== undefined) account.browserProfile = fields.browserProfile;
-    });
-  }
-
-  public reorderAccounts(accountIds: AccountId[]): void {
-    this.store.reorder(accountIds);
-  }
-
   /** Clears one partition's cookies and storage without touching the others. */
   public async resetSession(accountId: AccountId): Promise<void> {
     const account = this.accounts.find((a) => a.id === accountId);

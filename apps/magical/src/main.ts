@@ -757,6 +757,9 @@ function handleAccountStoreChange(change: AccountChange): void {
       log.warn(`Could not clear the session for the removed account ${change.account.id}:`, err);
     });
     void ses.clearCache().catch(() => {});
+    if (!accounts && loadSettings().lastActiveAccountId === change.account.id) {
+      saveSetting('lastActiveAccountId', '');
+    }
   }
 
   menuBarManager?.updateAccounts(list);
