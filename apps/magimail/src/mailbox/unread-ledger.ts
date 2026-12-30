@@ -356,6 +356,11 @@ export class UnreadLedger {
 
     const feedIds = new Set<string>();
     const feedThreadIds = new Set<string>();
+    const feedEntryKeys = new Set<string>();
+    for (const entry of entries) {
+      if (entry.id) feedEntryKeys.add(entry.id);
+      if (entry.threadId) feedEntryKeys.add(entry.threadId);
+    }
 
     for (const entry of entries) {
       if (!entry.id) continue;
@@ -378,20 +383,33 @@ export class UnreadLedger {
         continue;
       }
 
-      const found = this.findRecent(entry.id, entry.threadId);
+      let found = this.findRecent(entry.id, entry.threadId);
+      let carriedFrom: string | undefined;
+      if (!found) {
+        const carried = this.findSupersededThreadRow(entry, feedEntryKeys);
+        if (carried) {
+          found = carried;
+          carriedFrom = carried.key;
+        }
+      }
       if (found) {
         if (found.key !== entry.id) {
           this.recent.delete(found.key);
           found.item.id = entry.id;
+          found.item.threadId = entry.threadId || found.item.threadId || entry.id;
           this.recent.set(entry.id, found.item);
         }
         if (found.item.sourceAsOf !== undefined && atomAsOf < found.item.sourceAsOf) {
           // A newer cache row already set this row's state.
           continue;
         }
-        if (!found.item.unread) {
+        if (!found.item.unread || carriedFrom !== undefined) {
           added.push(entry.id);
-          log.info(`Feed set unread id=${entry.id}`);
+          log.info(
+            carriedFrom !== undefined
+              ? `Feed moved unread row id=${carriedFrom} -> ${entry.id}`
+              : `Feed set unread id=${entry.id}`,
+          );
         }
         found.item.unread = true;
         found.item.sourceAsOf = atomAsOf;
@@ -400,7 +418,10 @@ export class UnreadLedger {
         found.item.category = entry.category ?? found.item.category;
         found.item.subject = entry.subject || found.item.subject;
         found.item.from = entry.from || found.item.from;
-        found.item.snippet = entry.snippet || found.item.snippet;
+        // The feed's summary is the oldest unread message's snippet, so it only
+        // fills an empty row. Overwriting an existing row would replace the
+        // cache's newest snippet with the older one on every poll.
+        if (!found.item.snippet) found.item.snippet = entry.snippet;
         const modifiedMs = parseModifiedMs(entry.modified);
         if (modifiedMs !== undefined) found.item.timestampMs = modifiedMs;
       } else {
@@ -578,6 +599,14 @@ export class UnreadLedger {
           found.item.localIntent = undefined;
           found.item.localIntentAt = undefined;
         }
+        // Metadata is the cache row's newest message even when its sync
+        // watermark is older than the feed's state; only the read state below is
+        // gated on that watermark. A stale watermark must not stop the newest
+        // snippet reaching the row.
+        found.item.category = parseCategory(msg.category) ?? found.item.category;
+        found.item.subject = msg.subject || found.item.subject;
+        found.item.from = msg.from || found.item.from;
+        found.item.snippet = msg.snippet || found.item.snippet;
         // Measured on a live account: a Gmail-UI triage appeared in the rows at
         // 53.6s, the watermark advanced at 55.1s, and the badge did not move until
         // the feed answered at 55.0s. The row was right for 1.37s and this gate
@@ -593,10 +622,6 @@ export class UnreadLedger {
           // win. The watermark is trustworthy in this direction only.
           continue;
         }
-        found.item.category = parseCategory(msg.category) ?? found.item.category;
-        found.item.subject = msg.subject || found.item.subject;
-        found.item.from = msg.from || found.item.from;
-        found.item.snippet = msg.snippet || found.item.snippet;
         const modifiedMs = parseModifiedMs(msg.modified);
         if (modifiedMs !== undefined) found.item.timestampMs = modifiedMs;
         // Applied even without a watermark. A schema that does not expose
@@ -986,6 +1011,51 @@ export class UnreadLedger {
       if (feedIds.has(key) || feedThreadIds.has(key)) return true;
     }
     return false;
+  }
+
+  /**
+   * Finds the existing row for a thread whose feed entry id moved to a newer
+   * message.
+   *
+   * Gmail's Atom entry id is the newest message id, so a reply changes the id
+   * while the thread's subject and sender stay the same. The feed carries no
+   * thread id to join on, so the match uses those fields and only considers
+   * rows absent from the current feed, preferring one the previous feed listed.
+   * Without this, each new message adds an unread row and leaves the old one
+   * read, and with no cache read to prune it the popover accumulates one row per
+   * message.
+   */
+  private findSupersededThreadRow(
+    entry: AtomMessage,
+    feedEntryKeys: ReadonlySet<string>,
+  ): { key: string; item: UnreadLedgerItem } | undefined {
+    const subject = entry.subject.trim();
+    const from = entry.from.trim();
+    if (!subject || !from) return undefined;
+
+    const candidates: Array<{ key: string; item: UnreadLedgerItem }> = [];
+    for (const [key, item] of this.recent.entries()) {
+      if (feedEntryKeys.has(key) || feedEntryKeys.has(item.id)) continue;
+      if (item.threadId && feedEntryKeys.has(item.threadId)) continue;
+      if (item.localIntent === 'removed') continue;
+      if ((item.subject ?? '').trim() !== subject) continue;
+      if ((item.from ?? '').trim() !== from) continue;
+      const wasInLastFeed =
+        this.lastFeedIds.has(key) ||
+        this.lastFeedIds.has(item.id) ||
+        (item.threadId ? this.lastFeedIds.has(item.threadId) : false);
+      if (!item.unread && !wasInLastFeed) continue;
+      candidates.push({ key, item });
+    }
+    if (candidates.length === 0) return undefined;
+
+    candidates.sort(
+      (a, b) =>
+        (b.item.timestampMs ?? b.item.observedAt) - (a.item.timestampMs ?? a.item.observedAt),
+    );
+    const [newest, ...duplicates] = candidates;
+    for (const duplicate of duplicates) this.recent.delete(duplicate.key);
+    return newest;
   }
 
   /** Finds a recent row by message id, then by thread id. */
