@@ -3,9 +3,9 @@ import SwiftUI
 
 /// The meeting that is running or about to, at the top of the popover.
 ///
-/// Drawn as a full-width header band on the popover's own material. Its inset status surface
-/// carries the RSVP state the way an agenda card's fill and border do, so the two surfaces
-/// agree without the band becoming a card.
+/// Drawn as a full-width header band on the popover's own material, not as a card. A rounded
+/// rectangle with a fill, hairline border and leading accent bar reads as an agenda row, and the
+/// band is a different kind of object from the cards below the divider.
 public struct HeroNextEventCard: View {
     public let event: TrayEvent
     public let minutesUntil: Int
@@ -103,8 +103,8 @@ public struct HeroNextEventCard: View {
                         )
                     }
 
-                    // The fill and outline carry the state; the chip names it in words so the
-                    // band does not depend on the pattern alone.
+                    // No fill or outline carries the state on the band, so the chip names it in
+                    // words.
                     switch event.responseState {
                     case .needsReply:
                         rsvpChip("Reply needed")
@@ -160,20 +160,7 @@ public struct HeroNextEventCard: View {
                     .padding(.vertical, 4)
             }
             .contentShape(Rectangle())
-            .background {
-                EventStatusSurface(
-                    style: EventStatusStyle(
-                        state: event.responseState,
-                        calendarColor: calendarColor,
-                        borderWidth: 1,
-                        stripeSpacing: 6,
-                        highlighted: isHovering
-                    ),
-                    shape: RoundedRectangle(cornerRadius: 8)
-                )
-                .padding(.horizontal, 4)
-                .padding(.vertical, 3)
-            }
+            .background(Color.primary.opacity(isHovering ? 0.05 : 0))
         }
         .buttonStyle(.plain)
         .onHover { isHovering = $0 }
