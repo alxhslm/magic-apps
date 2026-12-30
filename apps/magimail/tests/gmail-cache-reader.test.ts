@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import type { WebContents } from 'electron';
+import type { AccountId } from '@magic-apps/core';
+import { UnreadLedger } from '../src/mailbox/unread-ledger.js';
 
 vi.mock('@magic-apps/core/logger', async () => {
   const { makeLoggerStub } = await import('./native-stubs.js');
@@ -251,20 +253,44 @@ describe('injected Gmail cache decoder', () => {
   const str = (s: string) => Array.from(new TextEncoder().encode(s));
 
   function record(options: { labels?: string[]; atomId?: string } = {}): Uint8Array {
-    const labels = options.labels ?? ['^all', '^i', '^u'];
-    const thread = [...bytesField(2, str('Subject')), ...varintField(4, 1_790_000_000_000)];
-    const sender = [...bytesField(2, str('a@b.com')), ...bytesField(3, str('Sender'))];
-    const message = [
+    return threadRecord([{ labels: options.labels, atomId: options.atomId }]);
+  }
+
+  interface MessageSpec {
+    atomId?: string;
+    from?: { name: string; email: string };
+    snippet?: string;
+    timestampMs?: number;
+    labels?: string[];
+  }
+
+  function messageField(spec: MessageSpec): number[] {
+    const labels = spec.labels ?? ['^all', '^i', '^u'];
+    const sender = [
+      ...bytesField(2, str(spec.from?.email ?? 'a@b.com')),
+      ...bytesField(3, str(spec.from?.name ?? 'Sender')),
+    ];
+    return [
       ...bytesField(1, str('msg-f:123')),
       ...bytesField(2, sender),
-      ...varintField(3, 1_790_000_000_000),
+      ...varintField(3, spec.timestampMs ?? 1_790_000_000_000),
       ...labels.flatMap((label) => bytesField(4, str(label))),
       // The field that used to abort the parse, before the Atom id.
       ...fixed64Field(7, 12_345),
-      ...bytesField(11, str('snippet')),
-      ...bytesField(28, str(options.atomId ?? '0123456789abcdef')),
+      ...bytesField(11, str(spec.snippet ?? 'snippet')),
+      ...bytesField(28, str(spec.atomId ?? '0123456789abcdef')),
     ];
-    return new Uint8Array([...bytesField(1, thread), ...bytesField(2, message)]);
+  }
+
+  /** One cache row: a thread's metadata and its messages, oldest first. */
+  function threadRecord(
+    messages: MessageSpec[],
+    threadTimestampMs = 1_790_000_000_000,
+  ): Uint8Array {
+    return new Uint8Array([
+      ...bytesField(1, [...bytesField(2, str('Subject')), ...varintField(4, threadTimestampMs)]),
+      ...messages.flatMap((message) => bytesField(2, messageField(message))),
+    ]);
   }
 
   function runScript(rows: Array<{ d: Uint8Array }>) {
@@ -373,5 +399,160 @@ describe('injected Gmail cache decoder', () => {
     expect(result.stats.reason).toBe('no-db');
     expect(result.stats.foundDbs).toEqual(['some_other_storage']);
     expect(result.messages).toEqual([]);
+  });
+
+  /**
+   * A cache row is one thread, and the Atom feed names a thread by its newest
+   * message. A row named by any other message is a second thread to the ledger,
+   * and the thread's latest time on an older message's snippet sorts ahead of the
+   * code the thread actually arrived with.
+   */
+  describe('a thread with more than one message', () => {
+    const FIRST = 1_790_000_000_000;
+    const SECOND = FIRST + 22_000;
+
+    const firstMessage: MessageSpec = {
+      atomId: '1a00000000000001',
+      from: { name: 'GitHub', email: 'noreply@github.com' },
+      snippet: 'Use code 111111 to verify your email.',
+      timestampMs: FIRST,
+    };
+    const secondMessage: MessageSpec = {
+      atomId: '1a00000000000002',
+      from: { name: 'GitHub', email: 'noreply@github.com' },
+      snippet: 'Use code 222222 to verify your email.',
+      timestampMs: SECOND,
+    };
+
+    it('describes the row by the newest message, not the first', async () => {
+      const result = await runScript([{ d: threadRecord([firstMessage, secondMessage], SECOND) }]);
+
+      expect(result.messages).toHaveLength(1);
+      expect(result.messages[0]).toMatchObject({
+        id: '1a00000000000002',
+        threadId: '1a00000000000002',
+        snippet: 'Use code 222222 to verify your email.',
+        from: 'GitHub <noreply@github.com>',
+        timestampMs: SECOND,
+      });
+    });
+
+    it('times the row by that message, not by the thread moving on after it', async () => {
+      // A draft or a label change moves the thread on without adding a message.
+      const result = await runScript([
+        { d: threadRecord([firstMessage, secondMessage], SECOND + 600_000) },
+      ]);
+
+      expect(result.messages[0]).toMatchObject({
+        id: '1a00000000000002',
+        snippet: 'Use code 222222 to verify your email.',
+        timestampMs: SECOND,
+      });
+    });
+
+    it('keeps the thread unread while an older message is, showing the newest one', async () => {
+      const result = await runScript([
+        {
+          d: threadRecord(
+            // The second message has been read; the first has not.
+            [firstMessage, { ...secondMessage, labels: ['^all', '^i'] }],
+            SECOND,
+          ),
+        },
+      ]);
+
+      expect(result.messages[0]).toMatchObject({
+        id: '1a00000000000002',
+        snippet: 'Use code 222222 to verify your email.',
+        unread: true,
+      });
+      expect((result as unknown as { inboxUnreadTotal: number }).inboxUnreadTotal).toBe(1);
+    });
+
+    it('falls back to the thread time and the last message when no message carries a time', async () => {
+      const result = await runScript([
+        {
+          d: threadRecord(
+            [
+              { ...firstMessage, timestampMs: 0 },
+              { ...secondMessage, timestampMs: 0 },
+            ],
+            SECOND,
+          ),
+        },
+      ]);
+
+      expect(result.messages[0]).toMatchObject({
+        id: '1a00000000000002',
+        snippet: 'Use code 222222 to verify your email.',
+        timestampMs: SECOND,
+      });
+    });
+
+    it('keeps one ledger row for the thread and shows its newest code', async () => {
+      const ledger = new UnreadLedger();
+      const readRows = async (messages: MessageSpec[], threadTimestampMs: number) => {
+        const snapshot = await readCachedInboxData(
+          fakeContents({
+            run: () => runScript([{ d: threadRecord(messages, threadTimestampMs) }]),
+          }),
+          20,
+        );
+        return snapshot!.messages;
+      };
+
+      // The feed names a thread by its newest message, in the decimal form the
+      // entry carries; the cache names it in the hex form Gmail's URLs use, which
+      // is what `toGmailUrlId` gives for that same decimal id.
+      const feedEntry = (id: string, threadId: string, at: number, snippet: string) => ({
+        id,
+        threadId,
+        from: 'GitHub <noreply@github.com>',
+        subject: 'Your GitHub verification code',
+        snippet,
+        link: '',
+        issued: new Date(at).toISOString(),
+        modified: new Date(at).toISOString(),
+        category: 'primary' as const,
+      });
+
+      // 1. The thread's first message arrives.
+      ledger.reconcileWithAtom(
+        [feedEntry('1873497444986126337', '1a00000000000001', FIRST, firstMessage.snippet!)],
+        1,
+        FIRST + 60_000,
+      );
+      // 2. The popover pulls rows while the thread still holds that one message.
+      ledger.reconcileWithCache(
+        await readRows([firstMessage], FIRST),
+        FIRST + 61_000,
+        FIRST + 61_000,
+      );
+      expect(ledger.getBreakdown().total).toBe(1);
+
+      // 3. A second message lands in the thread: the feed now names it by that one.
+      ledger.reconcileWithAtom(
+        [feedEntry('1873497444986126338', '1a00000000000002', SECOND, secondMessage.snippet!)],
+        1,
+        SECOND + 60_000,
+      );
+      // 4. The next cache read describes the thread by its newest message.
+      ledger.reconcileWithCache(
+        await readRows([firstMessage, secondMessage], SECOND),
+        SECOND + 61_000,
+        SECOND + 61_000,
+      );
+
+      // The thread is counted once, listed once as unread, and the code on show
+      // is the second one.
+      expect(ledger.getBreakdown().total).toBe(1);
+      const unread = ledger.getRecentMessages(20).filter((row) => row.unread);
+      expect(unread).toHaveLength(1);
+      expect(unread[0]).toMatchObject({ snippet: secondMessage.snippet });
+      expect((unread[0].modified as Date).getTime()).toBe(SECOND);
+      expect(
+        ledger.getLatestVerificationCode('acc-1' as AccountId, 15 * 60 * 1000, SECOND + 61_000),
+      ).toMatchObject({ code: '222222', messageId: '1873497444986126338' });
+    });
   });
 });

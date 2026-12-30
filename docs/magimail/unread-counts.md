@@ -21,6 +21,11 @@ The feed is Gmail's unread endpoint, fetched with `ses.fetch` on the account's p
 lists only unread mail, so an id leaving it was read, archived or deleted; the feed cannot say
 which.
 
+An entry names its thread by the thread's newest message: the entry id, and the id the row is
+keyed on, is that message's. A thread that gains a second message therefore leaves the feed under
+the older id and comes back under the newer one, which the ledger can only read as one thread
+leaving and another arriving unless the cache row for it names the same message.
+
 A complete feed has a `fullcount` no larger than its entry count, so a thread missing from the
 entries is not unread. A truncated feed has a larger `fullcount`, so the entries are only the newest
 slice. A thread missing from a truncated feed may simply be outside the window.
@@ -50,6 +55,15 @@ Gmail's local cache supplies the read state the feed lacks. The reader runs in t
 renderer, decodes Inbox rows that are not in Trash, and returns the newest ones with their real read
 flag, category, subject, sender, snippet and time. It also returns the cache's last item-sync time
 as `CachedInboxSnapshot.asOf`.
+
+A cache row is a whole thread, and Gmail stores every message of it in the row. The row is
+described by the thread's **newest** message: its Atom id, its sender, its snippet and its own time.
+Read flag, category and inbox membership come from the thread's messages together, because a thread
+shows unread while any message in it is unread. That newest message is what joins the row to the
+feed's entry for the same thread, whose id is a message id too. Keyed on the thread's first message
+instead, the row names a message the feed has stopped listing: the ledger sees two threads, the
+cache re-marks the older id unread, and the thread's latest time lands on the older message's
+snippet, which sorts an outdated verification code ahead of the newest one.
 
 For a row the ledger already has, only a snapshot with a sync time can change its unread flag; a
 snapshot without one fills in metadata only. A thread the ledger has not seen is added with the

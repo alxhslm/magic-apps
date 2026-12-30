@@ -20,12 +20,13 @@ const lastLoggedCacheSummary = new Map<string, string>();
  * - Field 1 (length-delimited): thread metadata
  *   - Field 1: thread reference string (`thread-f:…`)
  *   - Field 2: subject string
- *   - Field 4: epoch ms timestamp (varint)
- * - Field 2 (length-delimited): message details
+ *   - Field 4: epoch ms timestamp of the thread's latest activity (varint)
+ * - Field 2 (length-delimited, repeated): message details, one per message in the thread
  *   - Field 1: message reference string (`msg-f:…`)
  *   - Field 2 (length-delimited): sender sub-message
  *     - Field 2: email address
  *     - Field 3: display name
+ *   - Field 3: epoch ms timestamp of this message (varint)
  *   - Field 4: repeated label strings (`^i` inbox, `^u` unread, `^k` trash, …)
  *   - Field 11: snippet string
  *   - Field 28: 16-hex Atom message ID (used for deep links)
@@ -114,19 +115,13 @@ export function buildInjectedScript(maxResults: number): string {
       try { return new TextDecoder().decode(bytes); } catch { return ''; }
     }
 
-    function decodeRow(bytes) {
-      const top = readFields(bytes, 0, bytes.length);
-      // Field 1: thread metadata
-      const threadBytes = top[1]?.[0];
-      if (!threadBytes) return null;
-      const thread = readFields(threadBytes, 0, threadBytes.length);
-      const subject = decodeString(thread[2]?.[0] ?? new Uint8Array());
-      const timestampMs = thread[4]?.[0] ? Number(thread[4][0]) : 0;
+    function epochMs(fields, fieldNumber) {
+      const value = fields[fieldNumber]?.[0];
+      return typeof value === 'bigint' ? Number(value) : 0;
+    }
 
-      // Field 2: message details (take the first / most recent)
-      const msgBytes = top[2]?.[0];
-      if (!msgBytes) return null;
-      const msg = readFields(msgBytes, 0, msgBytes.length);
+    function decodeMessage(bytes) {
+      const msg = readFields(bytes, 0, bytes.length);
 
       // Field 2 within msg: sender sub-message
       const senderBytes = msg[2]?.[0];
@@ -138,16 +133,64 @@ export function buildInjectedScript(maxResults: number): string {
         from = name && email ? name + ' <' + email + '>' : email || name;
       }
 
-      // Field 4: repeated label strings
-      const labels = (msg[4] ?? []).map(decodeString);
+      return {
+        from,
+        // Field 4: repeated label strings
+        labels: (msg[4] ?? []).map(decodeString),
+        // Field 11: snippet
+        snippet: decodeString(msg[11]?.[0] ?? new Uint8Array()),
+        // Field 28: 16-hex Atom message id
+        atomId: decodeString(msg[28]?.[0] ?? new Uint8Array()),
+        // Field 3: this message's own time
+        timestampMs: epochMs(msg, 3),
+      };
+    }
 
-      // Field 11: snippet
-      const snippet = decodeString(msg[11]?.[0] ?? new Uint8Array());
+    /**
+     * Decodes one cache row, which stands for a whole thread and carries every
+     * message in it.
+     *
+     * The row is described by the thread's newest message, because that is the
+     * message the Atom feed names the thread by. Keyed on any other id the row
+     * is a second thread to the ledger: listed and counted twice, and re-marked
+     * unread by the cache after the feed has moved on to the newer message. Its
+     * time is that message's own for the same reason: the thread's latest time
+     * on an older message's snippet sorts an outdated verification code ahead of
+     * the newest one.
+     */
+    function decodeRow(bytes) {
+      const top = readFields(bytes, 0, bytes.length);
+      // Field 1: thread metadata
+      const threadBytes = top[1]?.[0];
+      if (!threadBytes) return null;
+      const thread = readFields(threadBytes, 0, threadBytes.length);
+      const subject = decodeString(thread[2]?.[0] ?? new Uint8Array());
 
-      // Field 28: 16-hex Atom message id
-      const atomId = decodeString(msg[28]?.[0] ?? new Uint8Array());
+      // Field 2 repeats per message in the thread. The newest is the one whose
+      // own time is latest; the later entry wins a tie or a row where no
+      // message carries a time, which is the order Gmail appends in.
+      const messages = (top[2] ?? []).map(decodeMessage);
+      if (messages.length === 0) return null;
+      let newest = messages[0];
+      const labels = [];
+      for (const message of messages) {
+        labels.push(...message.labels);
+        if (message.timestampMs >= newest.timestampMs) newest = message;
+      }
 
-      return { subject, timestampMs, from, labels, snippet, atomId };
+      return {
+        subject,
+        // The thread's own time is only the fallback: the row is the newest
+        // message, so its content and its time have to come from that message.
+        timestampMs: newest.timestampMs || epochMs(thread, 4),
+        from: newest.from,
+        // Read state, category and inbox membership are the thread's, and a
+        // thread shows unread while any message in it is unread, so the row
+        // carries every message's labels rather than the newest one's alone.
+        labels,
+        snippet: newest.snippet,
+        atomId: newest.atomId,
+      };
     }
 
     const CATEGORY_LABELS = ${JSON.stringify(CATEGORY_LABELS)};
@@ -254,6 +297,9 @@ export function buildInjectedScript(maxResults: number): string {
 
         messages.push({
           id: decoded.atomId,
+          // The newest message's Atom id, not the thread's thread-f reference: it
+          // is what the Atom feed names the thread by, and what the ledger joins
+          // this row to the feed's entry on.
           threadId: decoded.atomId,
           subject: decoded.subject,
           from: decoded.from,
