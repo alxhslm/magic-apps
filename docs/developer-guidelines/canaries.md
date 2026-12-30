@@ -274,18 +274,10 @@ node tools/dom-drift.mjs --app magical
 `--port` overrides the app's default port, and `--target <title substring>` names the account when
 more than one view is awake. A control that is not rendered in the current view is reported `skip`,
 not `fail`, because reaching a state is not a check: the canary drives the page into the state each
-hook needs and then resolves the hook. It selects Gmail rows until the list toolbar's hooks have laid
-out and deselects them after, opens read verification threads from search to resolve Gmail's OTP
-card hook and displayed code without pressing Copy code, opens and closes the Calendar event chips
-that lay out to check the delete hook, scans those chips for an invitation to check the RSVP hooks,
-and opens Calendar search to check `Go back`.
+hook needs and then resolves the hook. It never activates a control it is checking, never creates or
+edits an event and never changes mail. A state the page does not offer stays a skip.
 
-It never activates a control it is checking, never creates or edits an event and never changes mail.
-A state the page does not offer, such as no event chip, no invitation among the chips, or no
-verification card in the read threads, is reported as a `skip`. It checks the Calendar day arrows in
-day and week view, routing the view itself, because their names change with the view and a check in
-one view says nothing about the other. It needs `pnpm --filter @magic-apps/core run build` for the
-shared preamble.
+It needs `pnpm --filter @magic-apps/core run build` for the shared preamble.
 
 A red run means Google moved something a person has to look at. It is not a merge gate.
 
