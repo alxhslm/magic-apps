@@ -15,6 +15,10 @@ import { FallbackThreadActionDriver } from '../thread-actions/fallback-driver.js
 import { pressRefreshControl, SyncThreadActionDriver } from '../thread-actions/sync-driver.js';
 import type { ThreadActionDriver } from '../thread-actions/types.js';
 import { extractVerificationCode } from '../verification-code.js';
+import {
+  VerificationCodeFallback,
+  type GmailVerificationCodeReadResult,
+} from '../gmail-verification-code.js';
 import type {
   MailboxChangeEvent,
   MailboxPollEvent,
@@ -22,6 +26,7 @@ import type {
   TrayMessageItem,
   TriageAction,
   UnreadBreakdown,
+  VerificationCodeCandidate,
   VerificationCodeItem,
 } from './types.js';
 import { UnreadLedger } from './unread-ledger.js';
@@ -71,6 +76,13 @@ export interface HybridFeedSourceOptions {
     accountId: AccountId,
     options?: { initialUrl?: string },
   ) => Promise<{ view: WebContentsView; release: () => void } | undefined>;
+  /** Overrides Gmail's displayed-code reader, used by tests. */
+  readGmailVerificationCode?: (
+    accountId: AccountId,
+    threadId: string,
+    messageIds: readonly string[],
+    timeoutMs: number,
+  ) => Promise<GmailVerificationCodeReadResult>;
   /** A press the view refused, to retry once the editor is free. */
   onActionHeld?: (accountId: AccountId, threadId: string, action: TriageAction) => void;
   /** Reports whether the account has a usable offline cache. */
@@ -100,6 +112,7 @@ export class HybridFeedSource implements MailboxSource {
   private readonly ledger: UnreadLedger;
   private readonly poller: AtomFeedPoller;
   private readonly threadDriver: ThreadActionDriver;
+  private readonly verificationFallback: VerificationCodeFallback;
   private readonly changeListeners = new Set<(event: MailboxChangeEvent) => void>();
   /** One re-read loop per account, so a burst of hints cannot stack them. */
   private hintReadInFlight = false;
@@ -139,6 +152,10 @@ export class HybridFeedSource implements MailboxSource {
     });
     this.threadDriver =
       this.options.threadActionDriver ?? new FallbackThreadActionDriver(syncDriver, domDriver);
+    this.verificationFallback = new VerificationCodeFallback({
+      wake: this.options.wake,
+      read: this.options.readGmailVerificationCode,
+    });
 
     if (options.pollerFactory) {
       this.poller = options.pollerFactory(accountId, partition, (res) =>
@@ -230,6 +247,28 @@ export class HybridFeedSource implements MailboxSource {
       }
     }
     return null;
+  }
+
+  public getVerificationCodeCandidate(maxAgeMs?: number): VerificationCodeCandidate | null {
+    return this.ledger.getVerificationCodeCandidate(this.accountId, maxAgeMs);
+  }
+
+  public async lookupVerificationCode(
+    messageId: string,
+    threadId: string,
+    timeoutMs?: number,
+  ): Promise<string | null> {
+    return this.verificationFallback.lookup(
+      this.accountId,
+      threadId,
+      [messageId, threadId],
+      timeoutMs,
+    );
+  }
+
+  public isMessageUnread(messageId: string, threadId: string): boolean {
+    if (!this.ledger.getBreakdown().hasState) return true;
+    return this.ledger.isMessageUnread([messageId, threadId]);
   }
 
   public async triageThread(threadId: string, action: TriageAction): Promise<boolean> {

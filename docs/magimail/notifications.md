@@ -133,6 +133,17 @@ When a new unread email contains a one-time verification code, the notification 
 and Archive. Clicking **Copy Code** writes the code to the clipboard from main without bringing the
 app forward.
 
+The subject and snippet are the fast path, and a message that carries its code there posts at once.
+A message that reads like a verification email but has no code in those fields starts a lookup in
+the account's Gmail view and holds its banner for up to 10 seconds. The lookup wakes the account if
+it is asleep, routes to the thread, and reads Gmail's own OTP card from its `data-card-id` suffix
+and the code's `aria-label`; it never presses Copy code or touches the clipboard. If a code is found
+the banner posts once with Copy Code, and if Gmail shows none or the timeout passes it posts with
+the ordinary actions. Ordinary messages never wait behind it, and a message read or triaged while
+its banner is held is dropped rather than posted. The lookup is cached per message, so later polls
+do not wake Gmail again for the same mail; a message Gmail shows no card for stays cached as a miss
+for five minutes.
+
 ## Which category a thread is in
 
 Category resolution, the primary residue and the failed-fetch fallback are in

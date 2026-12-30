@@ -55,6 +55,7 @@ import {
   type MailboxSource,
   type MailboxChangeEvent,
   type MailboxPollEvent,
+  type VerificationCodeCandidate,
   type VerificationCodeItem,
   HybridFeedSource,
   forgetMailboxAccount,
@@ -523,11 +524,22 @@ export class AccountsManager {
   }
 
   public async getLatestVerificationCode(maxAgeMs?: number): Promise<VerificationCodeItem | null> {
-    const results = await Promise.all(
-      [...this.mailboxSources.values()].map((s) => s.getLatestVerificationCode(maxAgeMs)),
-    );
+    const sources = [...this.mailboxSources.values()];
+    const results = await Promise.all(sources.map((s) => s.getLatestVerificationCode(maxAgeMs)));
     const valid = results.filter((r): r is VerificationCodeItem => r !== null);
-    if (valid.length === 0) return null;
+    if (valid.length === 0) {
+      const candidates = sources
+        .map((s) => s.getVerificationCodeCandidate?.(maxAgeMs) ?? null)
+        .filter((candidate): candidate is VerificationCodeCandidate => candidate !== null)
+        .sort((a, b) => b.receivedAt - a.receivedAt);
+      const candidate = candidates[0];
+      if (!candidate) return null;
+      const code = await this.mailboxSources
+        .get(candidate.accountId)
+        ?.lookupVerificationCode?.(candidate.messageId, candidate.threadId);
+      if (!code) return null;
+      return { ...candidate, code };
+    }
     valid.sort((a, b) => b.receivedAt - a.receivedAt);
     return valid[0];
   }

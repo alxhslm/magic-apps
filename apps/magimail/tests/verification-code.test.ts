@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { extractServiceName, extractVerificationCode } from '../src/verification-code.js';
+import {
+  extractServiceName,
+  extractVerificationCode,
+  looksLikeVerificationEmail,
+  normalizeDisplayedVerificationCode,
+} from '../src/verification-code.js';
 
 describe('extractServiceName', () => {
   it('extracts name from display name with quotes or angle brackets', () => {
@@ -211,5 +216,34 @@ describe('extractVerificationCode', () => {
         'Support <help@example.com>',
       ),
     ).toBeNull();
+  });
+});
+
+describe('looksLikeVerificationEmail', () => {
+  it('recognises verification context with no code present yet', () => {
+    expect(looksLikeVerificationEmail('Your login code', 'We sent a code to your device.')).toBe(
+      true,
+    );
+    expect(looksLikeVerificationEmail('Security alert', 'Your one-time passcode is below.')).toBe(
+      true,
+    );
+  });
+
+  it('rejects ordinary mail and zero-width variants still count when context is present', () => {
+    expect(looksLikeVerificationEmail('Lunch tomorrow', 'See you at noon.')).toBe(false);
+    expect(looksLikeVerificationEmail('Your veri\u200Bfication code', '')).toBe(true);
+  });
+});
+
+describe('normalizeDisplayedVerificationCode', () => {
+  it('removes the spaces Gmail puts between displayed digits', () => {
+    expect(normalizeDisplayedVerificationCode('1 2 3 4 5 6')).toBe('123456');
+    expect(normalizeDisplayedVerificationCode('G- 123456')).toBe('G-123456');
+  });
+
+  it('rejects labels that are not code shapes', () => {
+    expect(normalizeDisplayedVerificationCode('Code requested')).toBeNull();
+    expect(normalizeDisplayedVerificationCode('')).toBeNull();
+    expect(normalizeDisplayedVerificationCode('12')).toBeNull();
   });
 });

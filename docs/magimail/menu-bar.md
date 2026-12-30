@@ -146,6 +146,12 @@ places the code on `NSPasteboard.general` and shows "Copied" for two seconds; cl
 opens the thread in Magimail. Triaging the message or reaching the expiration duration removes
 the band immediately.
 
+The subject and snippet are read first. When the newest recent unread message reads like a
+verification email but neither field carries a code, the mailbox source asks Gmail for its own
+displayed code: it wakes the account's view if needed, routes to the thread, reads the OTP card's
+code attribute, and restores the route. The code is cached per message, so the poll and the banner
+hold share one lookup and a message Gmail shows no card for is not woken for repeatedly.
+
 ## Getting a newer list
 
 The mailbox poller runs on its configured interval (see [`unread-counts.md`](unread-counts.md)), so what

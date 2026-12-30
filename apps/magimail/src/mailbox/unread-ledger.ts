@@ -1,6 +1,10 @@
 import type { AccountId } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
-import { extractVerificationCode } from '../verification-code.js';
+import {
+  extractServiceName,
+  extractVerificationCode,
+  looksLikeVerificationEmail,
+} from '../verification-code.js';
 import type {
   AtomMessage,
   NotificationCategory,
@@ -9,6 +13,7 @@ import type {
   TriagedRecord,
   UnreadBreakdown,
   UnreadLedgerItem,
+  VerificationCodeCandidate,
   VerificationCodeItem,
 } from './types.js';
 
@@ -825,6 +830,49 @@ export class UnreadLedger {
         category: item.category,
         unread: item.unread,
       }));
+  }
+
+  /** Whether a tracked message matching any of the identifiers is still unread. */
+  public isMessageUnread(identifiers: readonly string[]): boolean {
+    const wanted = new Set(identifiers.filter(Boolean));
+    if (wanted.size === 0) return false;
+    for (const item of this.recent.values()) {
+      if (item.localIntent === 'removed') continue;
+      if (!wanted.has(item.id) && !wanted.has(item.threadId)) continue;
+      return item.unread;
+    }
+    return false;
+  }
+
+  /**
+   * The newest recent verification-looking message whose code the subject and snippet
+   * did not contain, for the fallback that reads Gmail's own OTP card.
+   */
+  public getVerificationCodeCandidate(
+    accountId: AccountId,
+    maxAgeMs = 15 * 60 * 1000,
+    now = Date.now(),
+  ): VerificationCodeCandidate | null {
+    const candidates = [...this.recent.values()]
+      .filter((item) => item.localIntent !== 'removed')
+      .sort((a, b) => (b.timestampMs ?? b.observedAt) - (a.timestampMs ?? a.observedAt));
+
+    for (const item of candidates) {
+      const time = item.timestampMs ?? item.observedAt;
+      if (now - time > maxAgeMs) continue;
+      if (extractVerificationCode(item.subject, item.snippet, item.from)) continue;
+      if (!looksLikeVerificationEmail(item.subject, item.snippet)) continue;
+      return {
+        service: extractServiceName(item.from),
+        subject: item.subject ?? '',
+        from: item.from ?? '',
+        messageId: item.id,
+        threadId: item.threadId,
+        accountId,
+        receivedAt: time,
+      };
+    }
+    return null;
   }
 
   /**

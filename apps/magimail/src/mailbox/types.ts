@@ -118,6 +118,9 @@ export interface VerificationCodeItem {
   receivedAt: number;
 }
 
+/** A verification-looking message whose code has not been extracted from its snippet. */
+export type VerificationCodeCandidate = Omit<VerificationCodeItem, 'code'>;
+
 /**
  * Clean contract between AccountsManager/main.ts and a mailbox provider.
  */
@@ -143,6 +146,22 @@ export interface MailboxSource {
    * Returns the latest one-time verification code from recent unread messages, if any.
    */
   getLatestVerificationCode(maxAgeMs?: number): Promise<VerificationCodeItem | null>;
+
+  /**
+   * The newest recent verification-looking message whose code is not in its subject
+   * or snippet, for the Gmail displayed-code fallback.
+   */
+  getVerificationCodeCandidate?(maxAgeMs?: number): VerificationCodeCandidate | null;
+
+  /** Reads Gmail's own displayed code for one message, with the source's cache. */
+  lookupVerificationCode?(
+    messageId: string,
+    threadId: string,
+    timeoutMs?: number,
+  ): Promise<string | null>;
+
+  /** Whether a message is still unread in the ledger, for a delayed banner. */
+  isMessageUnread?(messageId: string, threadId: string): boolean;
 
   /**
    * Triages a thread via direct sync mutation.

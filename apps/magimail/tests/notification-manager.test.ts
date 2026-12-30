@@ -2,13 +2,15 @@ import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   dispatchNotifications,
+  NOTIFICATION_CODE_WAIT_MS,
   setNotificationClickHandler,
   setNotificationActionHandler,
   setNotificationSettingsStore,
+  setVerificationCodeFallback,
 } from '../src/notification-manager.js';
 import { postNotification } from '@magic-apps/core/notifications';
 import { setFocusFilter } from '../src/focus-filter-manager.js';
-import { extractVerificationCode } from '../src/verification-code.js';
+import { extractVerificationCode, looksLikeVerificationEmail } from '../src/verification-code.js';
 import { clipboard } from 'electron';
 import { type AtomMessage } from '../src/atom-poller.js';
 import { trackDeliveredBanners } from '../src/delivered-banners.js';
@@ -30,6 +32,7 @@ vi.mock('../src/delivered-banners.js', () => ({
 
 vi.mock('../src/verification-code.js', () => ({
   extractVerificationCode: vi.fn(),
+  looksLikeVerificationEmail: vi.fn(),
 }));
 
 // Reassigned per test to override single keys.
@@ -73,6 +76,8 @@ beforeEach(() => {
     },
   };
   vi.mocked(extractVerificationCode).mockReturnValue(null);
+  vi.mocked(looksLikeVerificationEmail).mockReturnValue(false);
+  setVerificationCodeFallback(null);
 });
 
 describe('dispatchNotifications', () => {
@@ -222,5 +227,142 @@ describe('banner presses', () => {
       action: 'copyCode',
       code: '123456',
     });
+  });
+});
+
+describe('held verification banners', () => {
+  it('waits for the fallback code and posts once with Copy Code', async () => {
+    settings = { ...settings, menuBarVerificationCodes: true };
+    vi.mocked(looksLikeVerificationEmail).mockReturnValue(true);
+    let resolveCode: (code: string | null) => void = () => {};
+    const resolve = vi.fn(
+      () =>
+        new Promise<string | null>((r) => {
+          resolveCode = r;
+        }),
+    );
+    setVerificationCodeFallback({ resolveCode: resolve });
+
+    const pending = dispatchNotifications('account_work' as AccountId, [message('msg_hold_1')]);
+    expect(postNotification).not.toHaveBeenCalled();
+    expect(resolve).toHaveBeenCalledWith(
+      'account_work',
+      expect.objectContaining({ id: 'msg_hold_1' }),
+      NOTIFICATION_CODE_WAIT_MS,
+    );
+
+    resolveCode('654321');
+    await pending;
+
+    expect(postNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'magimail.msg_hold_1',
+        actions: [
+          { text: 'Copy Code', kind: 'copyCode' },
+          { text: 'Mark Read', kind: 'markRead' },
+          { text: 'Archive', kind: 'archive' },
+        ],
+      }),
+    );
+  });
+
+  it('posts without Copy Code when the lookup finds nothing', async () => {
+    settings = { ...settings, menuBarVerificationCodes: true };
+    vi.mocked(looksLikeVerificationEmail).mockReturnValue(true);
+    setVerificationCodeFallback({ resolveCode: vi.fn().mockResolvedValue(null) });
+
+    await dispatchNotifications('account_work' as AccountId, [message('msg_hold_2')]);
+
+    expect(postNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'magimail.msg_hold_2',
+        actions: [
+          { text: 'Archive', kind: 'archive' },
+          { text: 'Mark Read', kind: 'markRead' },
+          { text: 'Delete', kind: 'trash' },
+        ],
+      }),
+    );
+  });
+
+  it('posts the held banner without Copy Code when the wait times out', async () => {
+    vi.useFakeTimers();
+    try {
+      settings = { ...settings, menuBarVerificationCodes: true };
+      vi.mocked(looksLikeVerificationEmail).mockReturnValue(true);
+      setVerificationCodeFallback({
+        resolveCode: () => new Promise<string | null>(() => {}),
+      });
+
+      const pending = dispatchNotifications('account_work' as AccountId, [message('msg_hold_3')]);
+      expect(postNotification).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(NOTIFICATION_CODE_WAIT_MS);
+      await pending;
+
+      expect(postNotification).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'magimail.msg_hold_3' }),
+      );
+      const options = vi.mocked(postNotification).mock.calls[0][0];
+      expect(options.actions?.some((a) => a.kind === 'copyCode')).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not post a held banner if the message was read while waiting', async () => {
+    settings = { ...settings, menuBarVerificationCodes: true };
+    vi.mocked(looksLikeVerificationEmail).mockReturnValue(true);
+    setVerificationCodeFallback({
+      resolveCode: vi.fn().mockResolvedValue('123456'),
+      isStillUnread: vi.fn().mockReturnValue(false),
+    });
+
+    await dispatchNotifications('account_work' as AccountId, [message('msg_hold_4')]);
+
+    expect(postNotification).not.toHaveBeenCalled();
+  });
+
+  it('posts ordinary messages straight away while a verification banner waits', async () => {
+    settings = { ...settings, menuBarVerificationCodes: true };
+    vi.mocked(looksLikeVerificationEmail).mockImplementation(
+      (subject) => subject === 'Verification code',
+    );
+    let resolveCode: (code: string | null) => void = () => {};
+    setVerificationCodeFallback({
+      resolveCode: () =>
+        new Promise<string | null>((r) => {
+          resolveCode = r;
+        }),
+    });
+
+    const pending = dispatchNotifications('account_work' as AccountId, [
+      message('msg_hold_5', { subject: 'Verification code' }),
+      message('msg_normal_5', { subject: 'Lunch tomorrow' }),
+    ]);
+
+    expect(postNotification).toHaveBeenCalledTimes(1);
+    expect(postNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'magimail.msg_normal_5' }),
+    );
+
+    resolveCode('999999');
+    await pending;
+    expect(postNotification).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not hold a message with a fast-path code or a silences category', async () => {
+    settings = { ...settings, menuBarVerificationCodes: true };
+    vi.mocked(looksLikeVerificationEmail).mockReturnValue(true);
+    vi.mocked(extractVerificationCode).mockReturnValue({ code: '111222' } as never);
+    const resolveCode = vi.fn().mockResolvedValue('333444');
+    setVerificationCodeFallback({ resolveCode });
+
+    dispatchNotifications('account_work' as AccountId, [message('msg_hold_6')]);
+    dispatchNotifications('account_work' as AccountId, [
+      message('msg_hold_7', { category: 'promotions' }),
+    ]);
+
+    expect(resolveCode).not.toHaveBeenCalled();
+    expect(postNotification).toHaveBeenCalledTimes(1);
   });
 });

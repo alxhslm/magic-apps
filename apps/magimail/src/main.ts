@@ -212,6 +212,7 @@ import {
   setNotificationClickHandler,
   setNotificationActionHandler,
   setNotificationSettingsStore,
+  setVerificationCodeFallback,
 } from './notification-manager.js';
 import {
   createTray,
@@ -1419,6 +1420,15 @@ if (!hasLock) {
     // them can run.
     setLinksSettingsStore({ loadSettings });
     setNotificationSettingsStore({ loadSettings });
+    setVerificationCodeFallback({
+      resolveCode: (accountId, msg, timeoutMs) =>
+        accountsManager
+          ?.getMailboxSource(accountId)
+          ?.lookupVerificationCode?.(msg.id, msg.threadId, timeoutMs) ?? Promise.resolve(null),
+      isStillUnread: (accountId, msg) =>
+        accountsManager?.getMailboxSource(accountId)?.isMessageUnread?.(msg.id, msg.threadId) ??
+        true,
+    });
     setDockSettingsStore({ loadSettings });
     setAccountPickerSettingsStore({ loadSettings });
     setComposeSettingsStore({ loadSettings });

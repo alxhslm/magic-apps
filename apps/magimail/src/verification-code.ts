@@ -77,6 +77,35 @@ export function extractServiceName(from?: string): string | undefined {
   return undefined;
 }
 
+/** Strips the zero-width characters senders and Gmail insert into code text. */
+function cleanCodeText(value?: string): string {
+  return (value ?? '').replace(/[\u200B-\u200D\uFEFF\u00AD]|\u034F/g, '');
+}
+
+/** Whether the subject or snippet reads like a verification email, with or without a code. */
+export function looksLikeVerificationEmail(subject?: string, snippet?: string): boolean {
+  const combined = `${cleanCodeText(subject)} ${cleanCodeText(snippet)}`.trim();
+  return VERIFICATION_CONTEXT_REGEX.test(combined);
+}
+
+/**
+ * Normalises the code text Gmail displays in its OTP card.
+ *
+ * Gmail separates the displayed digits with spaces in the card's accessible name,
+ * so this removes whitespace before matching the same code shapes as the extractor.
+ */
+export function normalizeDisplayedVerificationCode(raw: string): string | null {
+  const cleaned = String(raw ?? '').replace(/[\s\u200B-\u200D\uFEFF\u00AD]|\u034F/g, '');
+  if (!cleaned) return null;
+  if (/^[A-Z]{1,3}-[0-9]{4,8}$/i.test(cleaned)) return cleaned.toUpperCase();
+  if (/^[0-9]{4,8}$/.test(cleaned)) return cleaned;
+  if (/^[A-Z0-9]{5,8}$/i.test(cleaned)) {
+    const upper = cleaned.toUpperCase();
+    if (/[0-9]/.test(upper) && /[A-Z]/.test(upper)) return upper;
+  }
+  return null;
+}
+
 function cleanCandidateCode(raw: string): string | null {
   const cleaned = raw.trim();
 
@@ -183,8 +212,8 @@ export function extractVerificationCode(
   snippet?: string,
   from?: string,
 ): ExtractedVerificationCode | null {
-  const subj = (subject ?? '').replace(/[\u200B-\u200D\uFEFF\u00AD]|\u034F/g, '');
-  const snip = (snippet ?? '').replace(/[\u200B-\u200D\uFEFF\u00AD]|\u034F/g, '');
+  const subj = cleanCodeText(subject);
+  const snip = cleanCodeText(snippet);
   const combined = `${subj} ${snip}`.trim();
 
   // Guard: email must contain verification context
