@@ -176,8 +176,12 @@ export class AccountsManager {
    */
   private viewModes = new Map<string, ViewMode>();
   private lastChipTimeframes = new Map<string, string>();
-  /** The active account's last reported timeframe and date, for accounts that load later. */
-  private activeViewRoute: { timeframe: string; dateStr: string } | undefined;
+  /**
+   * The active account's last reported timeframe and date, for accounts that load later.
+   * The account id keeps a switch to an unloaded account from reusing the previous
+   * account's date before the new one has reported.
+   */
+  private activeViewRoute: { accountId: AccountId; timeframe: string; dateStr: string } | undefined;
   /** Each account's Start of the week as Apple's weekday number, once it has reported one. */
   private firstWeekdays = new Map<AccountId, number>();
   /**
@@ -546,7 +550,22 @@ export class AccountsManager {
       // route names. Calendar fires an in-page navigation when a panel *opens*, so anything
       // that cleared the panel here would clear one already on screen.
       this.updateViewMode(account.id, url);
-      if (account.id === this.activeAccountId) this.onHistoryChanged?.();
+      if (account.id === this.activeAccountId) {
+        this.onHistoryChanged?.();
+        // Sync straight from the in-page URL rather than waiting for the preload's
+        // debounced report; the background account then starts its route sooner.
+        if (this.keepAccountsOnSameDate) {
+          const route = parseCalendarRoute(url);
+          if (route?.dateStr) {
+            this.activeViewRoute = {
+              accountId: account.id,
+              timeframe: route.timeframe,
+              dateStr: route.dateStr,
+            };
+            this.syncAccountsToActiveRoute(account.id, route.timeframe, route.dateStr);
+          }
+        }
+      }
     });
 
     // The calendar settles here after sign-in, which is when its account chip exists.
@@ -683,14 +702,17 @@ export class AccountsManager {
     }
   }
 
-  /** The active view's route, falling back to its URL before the page has reported one. */
+  /** The active view's route, preferring the URL on screen over the last report. */
   private currentActiveRoute(): { timeframe: string; dateStr: string } | undefined {
-    if (this.activeViewRoute) return this.activeViewRoute;
     const activeId = this.activeAccountId;
     const view = activeId ? this.pool.view(activeId) : undefined;
     if (viewIsAlive(view)) {
       const route = parseCalendarRoute(view.webContents.getURL());
       if (route?.dateStr) return { timeframe: route.timeframe, dateStr: route.dateStr };
+    }
+    const reported = this.activeViewRoute;
+    if (reported && reported.accountId === activeId) {
+      return { timeframe: reported.timeframe, dateStr: reported.dateStr };
     }
     return undefined;
   }
@@ -1369,7 +1391,11 @@ export class AccountsManager {
       }
       if (accountId === this.activeAccountId) {
         if (rememberActiveRoute && routeInfo.dateStr) {
-          this.activeViewRoute = { timeframe: routeInfo.timeframe, dateStr: routeInfo.dateStr };
+          this.activeViewRoute = {
+            accountId,
+            timeframe: routeInfo.timeframe,
+            dateStr: routeInfo.dateStr,
+          };
         }
         this.onTimeframeChanged?.(routeInfo.timeframe, routeInfo.dateStr);
       }
@@ -1850,7 +1876,11 @@ export class AccountsManager {
           );
           this.onTimeframeChanged?.(payload.timeframe, payload.dateStr, payload.firstWeekday);
           if (payload.dateStr) {
-            this.activeViewRoute = { timeframe: payload.timeframe, dateStr: payload.dateStr };
+            this.activeViewRoute = {
+              accountId,
+              timeframe: payload.timeframe,
+              dateStr: payload.dateStr,
+            };
             if (this.keepAccountsOnSameDate) {
               this.syncAccountsToActiveRoute(accountId, payload.timeframe, payload.dateStr);
             }

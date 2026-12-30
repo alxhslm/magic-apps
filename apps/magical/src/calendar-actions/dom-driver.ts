@@ -487,11 +487,28 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
    */
   public async navigateIfIdle(view: WebContentsView, path: string): Promise<boolean> {
     if (pathnameOf(view.webContents.getURL()) === path) return true;
-    if (await this.isBusyEditing(view)) {
-      log.info('Skipped the account date lock: the view is busy editing');
+    try {
+      const outcome = await view.webContents.executeJavaScript(`
+        ${DOM_DRIVE_PREAMBLE}
+        (() => {
+          if (/\\/r\\/eventedit/.test(location.pathname)) return 'busy';
+          if (document.querySelector('[role="alertdialog"]')) return 'busy';
+          if (Array.from(document.querySelectorAll('[role="dialog"]')).some(
+            (d) => d.querySelector('input,textarea,[contenteditable="true"]') !== null,
+          )) return 'busy';
+          history.pushState({}, '', ${JSON.stringify(path)});
+          window.dispatchEvent(new PopStateEvent('popstate', { state: history.state }));
+          return 'moved';
+        })();
+      `);
+      if (outcome === 'busy') {
+        log.info('Skipped the account date lock: the view is busy editing');
+        return false;
+      }
+      return outcome === 'moved';
+    } catch {
       return false;
     }
-    return this.routeTo(view, path, false);
   }
 
   /**
@@ -1028,11 +1045,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
    * 254 ms (day to day) and 488 ms (month to day), with the longest gap *within* one
    * transition at 190 ms; an idle page mutates not at all.
    */
-  private async routeTo(
-    view: WebContentsView,
-    path: string,
-    waitForRender = true,
-  ): Promise<boolean> {
+  private async routeTo(view: WebContentsView, path: string): Promise<boolean> {
     const wc = view.webContents;
     if (wc.isDestroyed()) return false;
     if (pathnameOf(wc.getURL()) === path) return true;
@@ -1043,7 +1056,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
         (() => {
           history.pushState({}, '', ${JSON.stringify(path)});
           window.dispatchEvent(new PopStateEvent('popstate', { state: history.state }));
-          ${waitForRender ? 'return waitUntil(() => true, { quietMs: 250, timeoutMs: 5000 });' : 'return true;'}
+          return waitUntil(() => true, { quietMs: 250, timeoutMs: 5000 });
         })();
       `);
       if (!arrived) log.warn(`Routed to ${path} but Calendar kept redrawing`);

@@ -19,6 +19,7 @@ const TEST_USER_DATA = vi.hoisted(() => `/tmp/magical-date-lock-${process.pid}-$
 const constructedViews = vi.hoisted(() => [] as ViewStub[]);
 const busyByPartition = vi.hoisted(() => new Map<string, boolean>());
 const pushBlockers = vi.hoisted(() => new Map<string, Promise<void>>());
+const pushedByPartition = vi.hoisted(() => new Map<string, string[]>());
 
 vi.mock('electron', async () => {
   const { makeElectronStub, makeWebContentsStub } = await import('./native-stubs.js');
@@ -32,17 +33,26 @@ vi.mock('electron', async () => {
       });
       const stub = wc as unknown as ViewStub['webContents'] & { setUrl: (url: string) => void };
       vi.mocked(wc.executeJavaScript).mockImplementation((script: string) => {
-        if (script.includes('eventedit'))
-          return Promise.resolve(busyByPartition.get(partition) ?? false);
         if (script.includes('pushState')) {
+          if (script.includes('eventedit') && (busyByPartition.get(partition) ?? false)) {
+            return Promise.resolve('busy');
+          }
           const pushed = /history\.pushState\(\{\}, '', "([^"]+)"\)/.exec(script)?.[1];
           const blocker = pushBlockers.get(partition);
           const apply = () => {
-            if (pushed) stub.setUrl(`https://calendar.google.com${pushed}`);
-            return true;
+            if (pushed) {
+              stub.setUrl(`https://calendar.google.com${pushed}`);
+              pushedByPartition.set(partition, [
+                ...(pushedByPartition.get(partition) ?? []),
+                pushed,
+              ]);
+            }
+            return 'moved';
           };
           return blocker ? blocker.then(apply) : Promise.resolve(apply());
         }
+        if (script.includes('eventedit'))
+          return Promise.resolve(busyByPartition.get(partition) ?? false);
         if (script.includes('location.pathname + location.search')) {
           return Promise.resolve(new URL(wc.getURL()).pathname + new URL(wc.getURL()).search);
         }
@@ -69,10 +79,7 @@ function viewFor(partition: string): ViewStub | undefined {
 }
 
 function pushedPaths(view: ViewStub): string[] {
-  return vi
-    .mocked(view.webContents.executeJavaScript)
-    .mock.calls.map(([script]) => /history\.pushState\(\{\}, '', "([^"]+)"\)/.exec(script)?.[1])
-    .filter((p): p is string => Boolean(p));
+  return pushedByPartition.get(view.webContents.partition) ?? [];
 }
 
 function report(
@@ -105,6 +112,7 @@ describe('keeping accounts on the same date', () => {
     constructedViews.length = 0;
     busyByPartition.clear();
     pushBlockers.clear();
+    pushedByPartition.clear();
     manager = new AccountsManager(new BaseWindow(), '/preload.js', twoAccounts());
   });
 
@@ -143,6 +151,7 @@ describe('keeping accounts on the same date', () => {
 
   it('moves loaded accounts immediately when the lock is switched on', async () => {
     const { viewA, viewB } = loadBoth();
+    viewA.webContents.setUrl('https://calendar.google.com/calendar/u/0/r/week/2026/9/17');
     report(viewA, { timeframe: 'week', dateStr: '2026-09-17' });
     await flush();
     expect(pushedPaths(viewB)).toEqual([]);
@@ -151,6 +160,18 @@ describe('keeping accounts on the same date', () => {
     await flush();
 
     expect(pushedPaths(viewB)).toEqual(['/calendar/u/0/r/week/2026/9/17']);
+  });
+
+  it("uses the view URL when the active account's last report is stale", async () => {
+    const { viewA, viewB } = loadBoth();
+    report(viewA, { timeframe: 'week', dateStr: '2026-09-17' });
+    viewA.webContents.setUrl('https://calendar.google.com/calendar/u/0/r/week/2026/9/24');
+    await flush();
+
+    expect(manager.toggleKeepAccountsOnSameDate()).toBe(true);
+    await flush();
+
+    expect(pushedPaths(viewB)).toEqual(['/calendar/u/0/r/week/2026/9/24']);
   });
 
   it('syncs to the newly active account when switched on after changing accounts', async () => {
