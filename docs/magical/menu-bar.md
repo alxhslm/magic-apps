@@ -182,28 +182,21 @@ where the morning's finished meetings are. The arrows on the right call `previou
 
 ### Agenda
 
-`ScheduleAgendaView` hosts an AppKit `NSScrollView` and `NSTableView`: the day groups, month headers and
-empty-period dividers are table rows, and the table reuses a small pool of row views instead of SwiftUI
-building a card view graph per visible row. `AgendaTableLayout` measures each row from the same card
-metrics `EventCardView` uses, so row heights are known before scrolling. Each card is an AppKit view
-whose content and status surface are separate layers: hover repaints only the surface, and one tracking
-area over the scroll view handles card hover, day hover and the Meet and location buttons. On today, a
-red rule marks the current time, drawn with the card content rather than on a timer, with the meeting
-under way above it.
+The agenda is an AppKit table of native cards rather than a SwiftUI lazy list. A SwiftUI card is a
+view tree that has to be laid out whenever it scrolls into view, and that per-card cost made fast
+scrolling stutter. AppKit reuses a small pool of row views and keeps the card contents in cached
+layers, so scrolling moves what is already drawn. The cards keep the same measurements, typography and
+RSVP styling as the shared event card so the agenda and the day grid still look alike.
 
-Topmost visible day detection reads the table row under the top edge anchor to drive the mini-calendar
-date selection as the user scrolls. A day is topmost while its block spans the top edge of the scroll
-view, not while its midpoint passes it. The sticky date gutter is one overlay above the table while a
-day spans the top edge; row gutters stay still with their cells. During feed updates or programmatic
-jumps, scroll-tracking callbacks (`onDayScrolledIntoView`) are suppressed so background refreshes do
-not drag `displayedMonthDate` away from the month currently in view.
+On today, a red rule marks the current time, placed as the view renders rather than on a timer, with
+the meeting under way above it. The selected day follows the topmost visible day, which is the day
+block spanning the top edge of the scroll view rather than the block whose midpoint has passed it.
+Background feed updates and programmatic jumps suppress that tracking so they do not pull the month
+away from what the user is looking at.
 
-A programmatic jump uses the target row's exact rectangle rather than estimated heights. Date jumps
-top-align; centring is reserved for the now rule when today has a day row. An empty today has no now
-rule and top-aligns its gap divider like any other date. The popover clears the agenda's per-appearance
-scroll state on close and always requests today when it opens, so reopening returns to today even when
-the previous request already named today. The sidebar renders the same view and scroll logic, and its
-log lines carry `source=Sidebar`.
+Programmatic jumps top-align the target day. Centring is reserved for the now rule when today has a day
+row; an empty today has no now rule and top-aligns its gap divider like any other date. Closing and
+reopening the popover always returns it to today. The sidebar shares the same agenda and scroll rules.
 
 Each card's context menu carries **Edit in New Window**, which opens the event's editor in a window rather
 than in the account's view. It is not offered on a task. The full gesture set is in
@@ -310,7 +303,7 @@ and a dead network look identical from the agenda.
 1. **Opening the popover must not wait on the network.** The addon renders from the state
    `tray.update` last pushed, and `tray.popoverOpened` may trigger a poll whose result arrives after
    the popover is already on screen.
-2. **The agenda reuses rows.** `ScheduleAgendaView` uses an AppKit `NSTableView` with `AgendaRowCellView`
-   rows, so a feed spanning months across several accounts still scrolls smoothly.
+2. **The agenda reuses row views.** A feed spanning months across several accounts still scrolls
+   smoothly because the agenda reuses AppKit rows instead of rebuilding a SwiftUI view graph per row.
 3. **No web views.** The popover is AppKit and SwiftUI throughout. It is drawn in the app process,
    but a `WebContentsView` must never be embedded in it.

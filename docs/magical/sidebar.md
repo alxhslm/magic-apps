@@ -78,12 +78,9 @@ is what the pointer is over, and `requestedScrollDate` is what the agenda scroll
 the selection but not the scroll request, and hovering sets neither. Merging them feeds the scroll
 back into itself and the highlight stops following the agenda.
 
-Every explicit scroll request bumps `scrollRequestToken`, including asking for the date already
-requested, so the month title returns to today even after scrolling away from it. A jump uses the
-table's exact row heights instead of walking towards an unrealised lazy row, so it settles in one
-movement. Date jumps top-align; only a today with a day row centres the now rule. The sidebar and the
-menu bar popover both render `ScheduleAgendaView`'s AppKit table, so the scroll and topmost-day rules
-are shared; their logs are distinguished by `source=Sidebar` and `source=Tray`.
+A scroll request bumps the token even when it names the date already requested, so the month title
+returns to today after scrolling away. The sidebar and menu bar popover share the same agenda and
+scroll rules; see [`menu-bar.md`](menu-bar.md#agenda).
 
 Event actions are in [`actions.md`](actions.md).
 
@@ -134,10 +131,9 @@ scrolls through, so it cannot reach past either end, and widening beyond them wo
 the agenda can never show. The bound is cleared when the user leaves the view.
 
 At the scroll ends only Schedule asks for another page. Month and Year are bounded, so reaching their
-first or last row does not widen the range past the view; the table also skips reloading when a model
-push leaves its visible rows unchanged. Year still reads around the topmost day as it scrolls. The
-Month agenda asks for nothing because the month on screen was already read and covered when the view
-changed, because that is the month the grid draws.
+first or last row must not widen the range past the view. Year still reads around the topmost day as
+it scrolls. The Month agenda asks for nothing because the month on screen was already read and covered
+when the view changed, because that is the month the grid draws.
 
 Two numbers are tied. A loaded day counts as stale after five minutes, the mains poll interval, so a
 slower poll moves that threshold with it. The 30-day dedupe has to stay well under the distance
