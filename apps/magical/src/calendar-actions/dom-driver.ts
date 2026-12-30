@@ -21,6 +21,15 @@ import type {
 
 const log = createLogger('Accounts');
 
+/** The unsaved-work test shared by every page action, including the date lock. */
+const BUSY_EDITING_EXPRESSION = `
+  /\\/r\\/eventedit/.test(location.pathname) ||
+  document.querySelector('[role="alertdialog"]') !== null ||
+  Array.from(document.querySelectorAll('[role="dialog"]')).some(
+    (d) => d.querySelector('input,textarea,[contenteditable="true"]') !== null,
+  )
+`;
+
 /**
  * What the driver needs from the window that owns the views.
  *
@@ -477,6 +486,36 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
     const targetMode = mode ?? (await this.currentViewMode(view)) ?? 'day';
     const path = `${calendarRoot(current)}/${targetMode}/${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`;
     return this.routeTo(view, path);
+  }
+
+  /**
+   * Routes a view to a calendar path unless it holds unsaved work.
+   *
+   * The date lock moves background accounts without the user asking for this account to
+   * move, so a draft there is left alone and the next active move tries again.
+   */
+  public async navigateIfIdle(view: WebContentsView, path: string): Promise<boolean> {
+    if (pathnameOf(view.webContents.getURL()) === path) return true;
+    try {
+      // One renderer call for both the guard and the push, and no routeTo quiet-wait:
+      // a background account needs no settle, and the coalescing loop must not block on one.
+      const outcome = await view.webContents.executeJavaScript(`
+        ${DOM_DRIVE_PREAMBLE}
+        (() => {
+          if (${BUSY_EDITING_EXPRESSION}) return 'busy';
+          history.pushState({}, '', ${JSON.stringify(path)});
+          window.dispatchEvent(new PopStateEvent('popstate', { state: history.state }));
+          return 'moved';
+        })();
+      `);
+      if (outcome === 'busy') {
+        log.info('Skipped the account date lock: the view is busy editing');
+        return false;
+      }
+      return outcome === 'moved';
+    } catch {
+      return false;
+    }
   }
 
   /**
@@ -962,13 +1001,7 @@ export class DomCalendarActionDriver implements CalendarActionDriver {
   private async isBusyEditing(view: WebContentsView): Promise<boolean> {
     try {
       return await view.webContents.executeJavaScript(`
-        (() => {
-          if (/\\/r\\/eventedit/.test(location.pathname)) return true;
-          if (document.querySelector('[role="alertdialog"]')) return true;
-          return Array.from(document.querySelectorAll('[role="dialog"]')).some(
-            (d) => d.querySelector('input,textarea,[contenteditable="true"]') !== null,
-          );
-        })();
+        (() => Boolean(${BUSY_EDITING_EXPRESSION}))()
       `);
     } catch {
       // Unreadable means unknown, and acting on unknown is what this guard prevents.

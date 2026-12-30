@@ -4,6 +4,7 @@ import { TOOLBAR_HEIGHT } from '@magic-apps/core';
 import {
   attachNativeToolbar,
   onNativeToolbarAction,
+  setNativeToolbarDateLock,
   setNativeToolbarMode,
 } from '../src/native-toolbar.js';
 import { loadAddon, setActionHandler, toolbarManager } from '../src/native-addon.js';
@@ -53,6 +54,17 @@ describe('magical native toolbar', () => {
     const handler = vi.fn();
     onNativeToolbarAction(handler);
     expect(setActionHandler).toHaveBeenCalledWith(handler);
+  });
+
+  it('reflects the account date lock on the toolbar button', () => {
+    const setDateLock = vi.mocked(loadAddon().setDateLock!);
+
+    setNativeToolbarDateLock(true);
+    expect(setDateLock).toHaveBeenCalledWith(true);
+
+    setDateLock.mockClear();
+    setNativeToolbarDateLock(false);
+    expect(setDateLock).toHaveBeenCalledWith(false);
   });
 
   it('dims the grid items in Tasks mode and re-enables them in Calendar mode', () => {

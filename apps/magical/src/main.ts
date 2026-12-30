@@ -53,6 +53,7 @@ import {
   attachNativeToolbar,
   onNativeToolbarAction,
   runToolbarCustomization,
+  setNativeToolbarDateLock,
   setNativeToolbarMode,
   setNativeToolbarItemEnabled,
   setNativeToolbarShareUrl,
@@ -1677,6 +1678,33 @@ function handleSearch(query?: string, accountId?: AccountId): void {
   }
 }
 
+function weekdayName(weekday: number): string {
+  return new Intl.DateTimeFormat(app.getLocale() || 'en', {
+    weekday: 'long',
+    timeZone: 'UTC',
+  }).format(new Date(Date.UTC(2023, 0, 1 + (weekday - 1))));
+}
+
+/** Warns when switching the date lock on cannot make weekly views line up. */
+function maybeWarnDateLockWeekdayMismatch(manager: AccountsManager): void {
+  const mismatch = manager.dateLockWeekdayMismatch();
+  if (!mismatch) return;
+  const accounts = [
+    `${mismatch.activeAccountName}: ${weekdayName(mismatch.activeFirstWeekday)}`,
+    ...mismatch.others.map((other) => `${other.accountName}: ${weekdayName(other.firstWeekday)}`),
+  ].join('\n');
+  const options = {
+    type: 'warning' as const,
+    buttons: [uiString('dialog.ok')],
+    defaultId: 0,
+    title: uiString('dialog.dateLockWeekday.title'),
+    message: uiString('dialog.dateLockWeekday.message'),
+    detail: uiString('dialog.dateLockWeekday.detail', { accounts }),
+  };
+  const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+  void (parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options));
+}
+
 function handleToolbarAction(action: string, value: string): void {
   const manager = accounts;
   if (!manager) return;
@@ -1704,6 +1732,13 @@ function handleToolbarAction(action: string, value: string): void {
 
     case 'navNext':
       void manager.triggerCalendarAction('navNext');
+      break;
+
+    case 'toggleDateLock':
+      setNativeToolbarDateLock(manager.toggleKeepAccountsOnSameDate());
+      if (manager.isKeepingAccountsOnSameDate()) {
+        maybeWarnDateLockWeekdayMismatch(manager);
+      }
       break;
 
     case 'goBack':
@@ -1867,6 +1902,7 @@ function createWindow(
     initialAccountId,
     hideWindow: hideMainWindow,
   });
+  setNativeToolbarDateLock(accounts.isKeepingAccountsOnSameDate());
   forgetAccountSettings(new Set(accounts.getAccounts().map((a) => a.id)));
 
   // Calendars are learned from each account's own view, so a first-run account starts

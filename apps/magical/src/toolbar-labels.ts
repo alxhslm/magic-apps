@@ -43,6 +43,9 @@ export function toolbarLabels(): Record<string, string> {
     'toolbar.nav.today.toolTip': uiString('toolbar.nav.today.toolTip'),
     'toolbar.nav.next': uiString('toolbar.nav.next'),
     'toolbar.toggleSidebar': uiString('toolbar.toggleSidebar'),
+    'toolbar.dateLock': uiString('toolbar.dateLock'),
+    'toolbar.dateLock.toolTip.on': uiString('toolbar.dateLock.toolTip.on'),
+    'toolbar.dateLock.toolTip.off': uiString('toolbar.dateLock.toolTip.off'),
     'toolbar.share': uiString('toolbar.share'),
     'toolbar.share.toolTip': uiString('toolbar.share.toolTip'),
   };

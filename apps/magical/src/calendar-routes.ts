@@ -114,6 +114,43 @@ export function calendarViewFromLink(raw: string | null): CalendarView | undefin
   return raw && CALENDAR_VIEWS.has(raw) ? (raw as CalendarView) : undefined;
 }
 
+const CALENDAR_TIMEFRAMES: ReadonlySet<string> = new Set<string>([
+  'day',
+  'week',
+  'month',
+  'year',
+  'customday',
+  'customweek',
+  'agenda',
+  'schedule',
+]);
+
+/**
+ * The route path for a timeframe and anchor date, under `currentPath`'s account prefix.
+ *
+ * Unlike `calendarDatePath`, this keeps the timeframe even when it draws no event chips,
+ * because the date lock moves accounts to the same view as the active one rather than to a
+ * view that can reveal an event. Year and agenda take no day in Google's routes.
+ */
+export function calendarPathForDate(
+  currentPath: string | null,
+  timeframe: string,
+  dateStr: string,
+): string | null {
+  if (!CALENDAR_TIMEFRAMES.has(timeframe)) return null;
+  const match = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(dateStr);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+
+  const root = calendarRoot(currentPath);
+  if (timeframe === 'year') return `${root}/year/${year}`;
+  if (timeframe === 'agenda') return `${root}/agenda/${year}/${month}`;
+  return `${root}/${timeframe}/${year}/${month}/${day}`;
+}
+
 export interface CalendarRouteInfo {
   timeframe: CalendarTimeframe;
   dateStr?: string; // YYYY-MM-DD

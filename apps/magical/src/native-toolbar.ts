@@ -77,6 +77,15 @@ export function runToolbarCustomization(): void {
   loadedAddon()?.runCustomization();
 }
 
+/** Reflects the ephemeral account date lock on the toolbar button. */
+export function setNativeToolbarDateLock(enabled: boolean): void {
+  try {
+    loadAddon().setDateLock?.(enabled);
+  } catch (err) {
+    log.warn('setDateLock unavailable:', err);
+  }
+}
+
 export function setNativeToolbarItemEnabled(itemId: string, enabled: boolean): void {
   try {
     const a = loadAddon();

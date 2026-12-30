@@ -223,6 +223,12 @@ header.header {
 .sym-sidebar-right {
   --sym: url('/assets/sym/sidebar-right.png');
 }
+.sym-lock {
+  --sym: url('/assets/sym/lock.png');
+}
+.sym-lock-open {
+  --sym: url('/assets/sym/lock-open.png');
+}
 
 /* The three menu bar readings, drawn rather than screenshotted so the example
    shows the real marks at any screen density and in either theme. The glyph is

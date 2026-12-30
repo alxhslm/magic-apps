@@ -59,6 +59,8 @@ export interface MagicalNativeAddon extends NativeToolbarAddon {
   setSettingsCallback?: (callback: (method: string, paramsJson: string) => void) => void;
   settingsShow?: (json: string) => void;
   settingsUpdate?: (json: string) => void;
+  /** Updates the toolbar date-lock button's symbol and tooltip. */
+  setDateLock?: (enabled: boolean) => void;
   sidebarSetScrollPosition?: (
     hour: number,
     hourHeight: number,

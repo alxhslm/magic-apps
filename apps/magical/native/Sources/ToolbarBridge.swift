@@ -78,6 +78,13 @@ public func toolbarSetItemEnabled(_ itemIdPtr: UnsafePointer<CChar>, _ enabled: 
     }
 }
 
+@_cdecl("toolbar_set_date_lock")
+public func toolbarSetDateLock(_ enabled: Bool) {
+    DispatchQueue.main.async {
+        ToolbarManager.shared.setDateLockEnabled(enabled)
+    }
+}
+
 // MARK: - Calendar Navigation Segmented Control
 
 /// A toolbar item whose control follows the item's validated enabled state.
@@ -197,6 +204,8 @@ final class ToolbarManager: ToolbarManagerBase {
     private static let invitesID = NSToolbarItem.Identifier("invites")
     private static let shareID = NSToolbarItem.Identifier("share")
     private static let toggleSidebarID = NSToolbarItem.Identifier("toggleSidebar")
+    private static let dateLockID = NSToolbarItem.Identifier("dateLock")
+    private var dateLockEnabled = false
 
     /// The share picker asks for its items synchronously, so the link has to be here
     /// before the user clicks rather than resolved on demand.
@@ -259,6 +268,16 @@ final class ToolbarManager: ToolbarManagerBase {
                 action: "toggleSidebar"
             )
 
+        case Self.dateLockID:
+            let item = ToolbarBuilder.makeButton(
+                itemIdentifier,
+                symbol: dateLockEnabled ? "lock.fill" : "lock.open",
+                label: labels["toolbar.dateLock"],
+                action: "toggleDateLock"
+            )
+            configureDateLockItem(item)
+            return item
+
         case Self.searchID:
             return ToolbarBuilder.makeSearchItem(itemIdentifier, placeholder: labels[ToolbarLabelKey.search])
 
@@ -272,6 +291,7 @@ final class ToolbarManager: ToolbarManagerBase {
             Self.accountsID,
             .flexibleSpace,
             Self.navGroupID,
+            Self.dateLockID,
             .flexibleSpace,
             Self.invitesID,
             Self.shareID,
@@ -291,6 +311,7 @@ final class ToolbarManager: ToolbarManagerBase {
             .flexibleSpace,
             .space,
             Self.navGroupID,
+            Self.dateLockID,
             Self.invitesID,
             Self.shareID,
             Self.addTaskID,
@@ -298,6 +319,28 @@ final class ToolbarManager: ToolbarManagerBase {
             Self.toggleSidebarID,
             Self.searchID,
         ]
+    }
+
+    // MARK: - Account date lock
+
+    /// Updates the toolbar button to show whether accounts follow the active date.
+    func setDateLockEnabled(_ enabled: Bool) {
+        guard dateLockEnabled != enabled else { return }
+        dateLockEnabled = enabled
+        guard let item = toolbar?.items.first(where: { $0.itemIdentifier == Self.dateLockID }) else {
+            return
+        }
+        configureDateLockItem(item)
+    }
+
+    private func configureDateLockItem(_ item: NSToolbarItem) {
+        let label = labels["toolbar.dateLock"]
+        item.label = label
+        item.image = NSImage(
+            systemSymbolName: dateLockEnabled ? "lock.fill" : "lock.open",
+            accessibilityDescription: label
+        )
+        item.toolTip = labels[dateLockEnabled ? "toolbar.dateLock.toolTip.on" : "toolbar.dateLock.toolTip.off"]
     }
 
     // MARK: - Sharing
