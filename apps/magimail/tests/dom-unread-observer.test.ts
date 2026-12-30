@@ -1,8 +1,9 @@
 import type { AccountId } from '@magic-apps/core';
-import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest';
 import fs from 'node:fs';
 import { BaseWindow } from 'electron';
 import { AccountsManager } from '../src/accounts-manager.js';
+import { MailboxSources } from '../src/mailbox/index.js';
 import { AtomFeedPoller, type NotificationCategory } from '../src/atom-poller.js';
 import { makeFakeSettingsStore } from './helpers/fake-settings-store.js';
 import { makeAccountStore } from './helpers/fake-accounts.js';
@@ -56,20 +57,31 @@ function makeObserverSettingsStore() {
 describe('DOM unread observation and adaptive polling', () => {
   let mainWindow: BaseWindow;
   let accountsManager: AccountsManager;
+  let mailboxes: MailboxSources;
   let settingsStore: ReturnType<typeof makeObserverSettingsStore>;
 
   beforeEach(() => {
     settingsStore = makeObserverSettingsStore();
+    const store = makeAccountStore();
+    mailboxes = new MailboxSources(store, settingsStore);
 
     mainWindow = new BaseWindow();
     accountsManager = new AccountsManager(
       mainWindow,
       '/mock/preload.js',
       settingsStore,
-      makeAccountStore(),
+      store,
+      undefined,
+      mailboxes,
     );
     accountsManager.bannerSettleDelayMs = 0;
     accountsManager.initialize();
+  });
+
+  afterEach(() => {
+    mailboxes.stopMailboxSources();
+    mailboxes.dispose();
+    accountsManager.dispose();
   });
 
   afterAll(() => {
@@ -331,6 +343,7 @@ describe('DOM unread observation and adaptive polling', () => {
 describe('a sidebar count off screen', () => {
   let mainWindow: BaseWindow;
   let accountsManager: AccountsManager;
+  let mailboxes: MailboxSources;
   const settingsStore = makeObserverSettingsStore();
 
   const cacheReport = (primary: number) =>
@@ -343,30 +356,40 @@ describe('a sidebar count off screen', () => {
     ]);
 
   beforeEach(() => {
+    const store = makeAccountStore([
+      {
+        id: 'account_personal' as AccountId,
+        name: 'Personal',
+        partition: 'persist:magimail_personal',
+        color: '#4285f4',
+        unreadCount: 0,
+      },
+      {
+        id: 'account_work' as AccountId,
+        name: 'Work',
+        partition: 'persist:magimail_work',
+        color: '#db4437',
+        unreadCount: 0,
+      },
+    ]);
+    mailboxes = new MailboxSources(store, settingsStore);
     mainWindow = new BaseWindow();
     accountsManager = new AccountsManager(
       mainWindow,
       '/mock/preload.js',
       settingsStore,
-      makeAccountStore([
-        {
-          id: 'account_personal' as AccountId,
-          name: 'Personal',
-          partition: 'persist:magimail_personal',
-          color: '#4285f4',
-          unreadCount: 0,
-        },
-        {
-          id: 'account_work' as AccountId,
-          name: 'Work',
-          partition: 'persist:magimail_work',
-          color: '#db4437',
-          unreadCount: 0,
-        },
-      ]),
+      store,
+      undefined,
+      mailboxes,
     );
     accountsManager.bannerSettleDelayMs = 0;
     accountsManager.initialize();
+  });
+
+  afterEach(() => {
+    mailboxes.stopMailboxSources();
+    mailboxes.dispose();
+    accountsManager.dispose();
   });
 
   it('counts a hidden window the same as one on screen', () => {

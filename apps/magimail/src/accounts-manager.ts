@@ -51,12 +51,9 @@ import type { AppSettings } from './settings-store.js';
 import { pressRefreshControl, viewHoldsWork } from './thread-actions/sync-driver.js';
 import {
   type MailboxSource,
-  type MailboxChangeEvent,
-  type MailboxPollEvent,
-  type VerificationCodeCandidate,
   type VerificationCodeItem,
-  HybridFeedSource,
-  forgetMailboxAccount,
+  MailboxSources,
+  type MailboxWindowHost,
   sweepOrphanedMailboxState,
 } from './mailbox/index.js';
 import {
@@ -88,7 +85,7 @@ import {
   type FocusFilterState,
 } from './focus-filter-manager.js';
 import { createLogger, redactUrl } from '@magic-apps/core/logger';
-import { type ThreadActionDriver, type TriageAction } from './thread-actions/index.js';
+import { type TriageAction } from './thread-actions/index.js';
 
 const composeLog = createLogger('Compose');
 const log = createLogger('Accounts');
@@ -152,21 +149,6 @@ const READ_TOGGLE_ACTIONS = ['markUnread', 'markRead'] as const;
 
 /** The segmented Reply/Reply to all/Forward group, enabled if any member is. */
 const REPLY_GROUP_TOOLBAR_ITEM = 'replyGroup';
-
-/**
- * The categories a display surface counts, given the notification settings.
- *
- * The mailbox source reports per-category facts and answers a query; which
- * categories a surface includes is decided here, because this class owns both the
- * settings and the accounts. `off` means "do not pull attention", which for the
- * dock badge means "do not count"; the menu bar and widgets ask for everything.
- */
-function countedCategories(
-  notifications: Record<string, string> | undefined,
-): Set<NotificationCategory> {
-  const all: NotificationCategory[] = ['primary', 'updates', 'promotions', 'social', 'forums'];
-  return new Set(all.filter((cat) => notifications?.[cat] !== 'off'));
-}
 
 function setThreadOnlyItemsEnabled(enabled: boolean): void {
   for (const id of THREAD_ONLY_TOOLBAR_ITEMS) {
@@ -333,30 +315,15 @@ export class AccountsManager {
   private currentBannerType: 'categories' | 'offlineMail' = 'offlineMail';
   private domReports: Map<string, DomUnreadReport> = new Map();
   private openThreadBannerTimers: Map<AccountId, ReturnType<typeof setTimeout>> = new Map();
-  private mailboxSources: Map<AccountId, MailboxSource> = new Map();
-  public onPollResult?: (event: MailboxPollEvent) => void;
+  /** The process-lifetime owner of the mailbox sources; this window supplies its views. */
+  private readonly mailboxes?: MailboxSources;
+  private readonly mailboxHost?: MailboxWindowHost;
   /**
    * The latest count seen for each category, from the sidebar or the feed,
    * whichever reported it last. Neither covers all five on its own, so a
    * category missing from both reads as its last count rather than as zero.
    */
   private lastKnownCategoryCounts: Map<string, Map<NotificationCategory, number>> = new Map();
-  /**
-   * Unhandled new arrivals per account, as last reported by its poller.
-   *
-   * Only the feed can answer this, so unlike the unread count it is never
-   * blended with the sidebar observer — the DOM knows what is unread, not what
-   * arrived. That costs the `newArrivals` badge mode the observer's instant
-   * update, but a mailbox change hint re-polls within a second of the click.
-   */
-  private arrivalsByAccount: Map<string, number> = new Map();
-  /**
-   * Accounts whose last feed response was cut short, so their arrival count may
-   * be short too. One such account makes the whole badge a floor rather than a
-   * total — the number spans every focused account, and a "+" on any part of it
-   * is a "+" on the sum.
-   */
-  private arrivalsIncompleteByAccount: Set<string> = new Set();
   private missingCategoriesByAccount: Map<string, NotificationCategory[]> = new Map();
   private isWindowFocused = true;
   /** Stops an older reply-control scan from overwriting a newer one. */
@@ -366,7 +333,6 @@ export class AccountsManager {
 
   public onThreadStateChanged?: (isThread: boolean) => void;
   public onHistoryChanged?: () => void;
-  private readonly threadActionDriver?: ThreadActionDriver;
 
   constructor(
     mainWindow: BaseWindow,
@@ -374,7 +340,7 @@ export class AccountsManager {
     settingsStore: AccountsSettingsStore,
     store: AccountStore,
     themeManager?: import('./theme-manager.js').ThemeManager,
-    threadActionDriver?: ThreadActionDriver,
+    mailboxes?: MailboxSources,
   ) {
     this.mainWindow = mainWindow;
     this.preloadPath = preloadPath;
@@ -382,7 +348,7 @@ export class AccountsManager {
     this.store = store;
     this.activeAccountId = this.accounts[0]?.id;
     this.themeManager = themeManager;
-    this.threadActionDriver = threadActionDriver;
+    this.mailboxes = mailboxes;
 
     this.pool = new RendererPool<AccountConfig, WebContentsView>(
       {
@@ -447,8 +413,27 @@ export class AccountsManager {
       log,
     });
 
-    for (const account of this.accounts) {
-      this.mailboxSources.set(account.id, this.createMailboxSource(account));
+    if (mailboxes) {
+      this.mailboxHost = {
+        getView: (accountId) => this.getWebContentsViewForAccount(accountId),
+        wake: (accountId, options) => this.wakeAccountForAction(accountId, true, options),
+        holdMailAction: (accountId, threadId, action) => {
+          this.queueMailAction({
+            accountId,
+            messageId: threadId,
+            action,
+            queuedAt: Date.now(),
+          });
+        },
+        handleOfflineCacheStatus: (accountId, hasCache) =>
+          this.handleOfflineCacheStatus(accountId, hasCache),
+        handleCacheCategoryCounts: (accountId, counts) =>
+          this.handleCacheCategoryCounts(accountId, counts),
+        recordPollCategoryCounts: (accountId, counts) =>
+          this.recordCategoryCounts(accountId, counts),
+        handleMailboxChanged: () => this.notifyToolbar(),
+      };
+      mailboxes.setWindowHost(this.mailboxHost);
     }
     this.unsubscribeStore = this.store.onChanged((change) => this.handleStoreChange(change));
   }
@@ -458,15 +443,17 @@ export class AccountsManager {
     return this.store.list();
   }
 
-  /** Stops following the account store once this window is gone. */
+  /** Stops following the account store and detaches this window from the sources. */
   public dispose(): void {
     this.unsubscribeStore();
+    if (this.mailboxes && this.mailboxHost) {
+      this.mailboxes.detachWindowHost(this.mailboxHost);
+    }
   }
 
   private handleStoreChange(change: AccountChange): void {
     if (change.type === 'added') {
       configureGoogleSession(session.fromPartition(change.account.partition));
-      this.mailboxSources.set(change.account.id, this.createMailboxSource(change.account));
     } else if (change.type === 'removed') {
       this.dropAccountView(change.account.id);
     }
@@ -487,13 +474,6 @@ export class AccountsManager {
       clearTimeout(bannerTimer);
       this.openThreadBannerTimers.delete(accountId);
     }
-    const source = this.mailboxSources.get(accountId);
-    if (source) {
-      source.forget();
-      this.mailboxSources.delete(accountId);
-    } else {
-      forgetMailboxAccount(accountId);
-    }
     const filter = getActiveFocusFilter();
     if (filter?.activeAccountIds.includes(accountId)) {
       const remaining = filter.activeAccountIds.filter((id) => id !== accountId);
@@ -502,8 +482,6 @@ export class AccountsManager {
       );
     }
     this.pool.removeView(accountId);
-    this.arrivalsByAccount.delete(accountId);
-    this.arrivalsIncompleteByAccount.delete(accountId);
     // Everything else keyed by the account goes with it. None of it is wiped by the
     // account being gone, so a stale entry stays in memory for the life of the process and,
     // for the queued action, is still drained against a view that no longer exists.
@@ -531,53 +509,6 @@ export class AccountsManager {
     }
   }
 
-  private createMailboxSource(account: AccountConfig): MailboxSource {
-    const settings = this.settingsStore.loadSettings();
-    const source = new HybridFeedSource(account.id, {
-      getView: (accId) => this.pool.view(accId),
-      getAccountContext: (accId) => {
-        const acc = this.accounts.find((a) => a.id === accId);
-        return acc ? { partition: acc.partition } : undefined;
-      },
-      partition: account.partition,
-      notificationSettings: settings.notifications || {},
-      pollIntervalSeconds: settings.pollIntervalSeconds,
-      pollIntervalBatterySeconds: settings.pollIntervalBatterySeconds,
-      threadActionDriver: this.threadActionDriver,
-      wake: (accId, options) => this.wakeAccountForAction(accId, true, options),
-      onActionHeld: (accId, threadId, action) => {
-        this.queueMailAction({
-          accountId: accId,
-          messageId: threadId,
-          action,
-          queuedAt: Date.now(),
-        });
-      },
-      onCacheStatus: (accId, hasCache) => this.handleOfflineCacheStatus(accId, hasCache),
-      onCacheCategoryCounts: (accId, counts) => this.handleCacheCategoryCounts(accId, counts),
-      onPollResult: (result) => {
-        if (result.status === 'ok') {
-          this.setAccountAuthRequired(result.accountId, false);
-          this.handlePollMetadata(
-            result.accountId,
-            result.categoryCounts,
-            result.newArrivalCount,
-            result.arrivalsIncomplete,
-          );
-        } else if (result.status === 'auth_required') {
-          this.setAccountAuthRequired(result.accountId, true);
-        }
-        this.onPollResult?.(result);
-      },
-    });
-
-    source.onChanged((event) => {
-      this.handleMailboxChange(event);
-    });
-
-    return source;
-  }
-
   private setUnread(
     accountId: AccountId,
     unreadCount: number,
@@ -589,77 +520,28 @@ export class AccountsManager {
     });
   }
 
-  private handleMailboxChange(event: MailboxChangeEvent): void {
-    // The source emits only when the mailbox changed. Do not second-guess it with
-    // a count comparison: a row can change while the total stays the same.
-    const badgeTotal =
-      this.getMailboxSource(event.accountId)?.getUnreadCountFor(
-        countedCategories(this.settingsStore.loadSettings().notifications),
-      ) ?? event.unread.total;
-    this.setUnread(event.accountId, event.unread.total, badgeTotal);
-    const focused = this.getFocusedAccounts();
-    const total = calculateAggregateUnread(focused);
-    updateDockBadge(calculateAggregateBadge(focused), this.getFocusedArrivals());
-    this.notifyToolbar();
-    this.onUnreadChanged?.(focused, total);
-  }
-
   public getMailboxSource(accountId: AccountId): MailboxSource | undefined {
-    return this.mailboxSources.get(accountId);
+    return this.mailboxes?.getMailboxSource(accountId);
   }
 
   public getMailboxSources(): Map<AccountId, MailboxSource> {
-    return this.mailboxSources;
+    return this.mailboxes?.getMailboxSources() ?? new Map();
   }
 
   public async getLatestVerificationCode(maxAgeMs?: number): Promise<VerificationCodeItem | null> {
-    const sources = [...this.mailboxSources.values()];
-    const results = await Promise.all(sources.map((s) => s.getLatestVerificationCode(maxAgeMs)));
-    const valid = results
-      .filter((r): r is VerificationCodeItem => r !== null)
-      .sort((a, b) => b.receivedAt - a.receivedAt);
-    const candidates = sources
-      .map((s) => s.getVerificationCodeCandidate?.(maxAgeMs) ?? null)
-      .filter((candidate): candidate is VerificationCodeCandidate => candidate !== null)
-      .sort((a, b) => b.receivedAt - a.receivedAt);
-    const newestFast = valid[0];
-    const newestCandidate = candidates[0];
-
-    // A newer verification-looking message may have no code in its snippet while an
-    // older message already did. Ask Gmail about the newer one first; only fall back
-    // to the older fast code if that lookup finds nothing.
-    if (newestCandidate && (!newestFast || newestCandidate.receivedAt > newestFast.receivedAt)) {
-      const code = await this.mailboxSources
-        .get(newestCandidate.accountId)
-        ?.lookupVerificationCode?.(newestCandidate.messageId, newestCandidate.threadId);
-      if (code) return { ...newestCandidate, code };
-    }
-
-    return newestFast ?? null;
+    return this.mailboxes?.getLatestVerificationCode(maxAgeMs) ?? null;
   }
 
   public setPollIntervals(acSeconds: number, batterySeconds: number): void {
-    for (const source of this.mailboxSources.values()) {
-      source.setPollIntervals(acSeconds, batterySeconds);
-    }
+    this.mailboxes?.setPollIntervals(acSeconds, batterySeconds);
   }
 
   public requestImmediatePoll(): void {
-    for (const source of this.mailboxSources.values()) {
-      source.requestImmediatePoll();
-    }
-  }
-
-  public stopMailboxSources(): void {
-    for (const source of this.mailboxSources.values()) {
-      source.stop();
-    }
+    this.mailboxes?.requestImmediatePoll();
   }
 
   public updateNotificationSettings(settings: Record<string, string>): void {
-    for (const source of this.mailboxSources.values()) {
-      source.updateNotificationSettings(settings);
-    }
+    this.mailboxes?.updateNotificationSettings(settings);
   }
 
   public getAccounts(): AccountConfig[] {
@@ -687,27 +569,9 @@ export class AccountsManager {
    * Focus Filter, and none of them is a way to reach a mailbox, so dropping a
    * row costs nothing.
    */
-  /**
-   * Adopt an account's arrival count from its poller's saved state.
-   *
-   * Called as the poller is constructed, before it has fetched anything, so the
-   * dock badge starts from the number on disk instead of from zero.
-   */
-  public seedArrivalCount(accountId: AccountId, count: number): void {
-    this.arrivalsByAccount.set(accountId, count);
-    const focused = this.getFocusedAccounts();
-    updateDockBadge(calculateAggregateBadge(focused), this.getFocusedArrivals());
-  }
-
   /** New arrivals across the accounts the Focus Filter includes, and whether the sum may be short. */
   public getFocusedArrivals(): ArrivalBadgeState {
-    let count = 0;
-    let incomplete = false;
-    for (const account of this.getFocusedAccounts()) {
-      count += this.arrivalsByAccount.get(account.id) ?? 0;
-      if (this.arrivalsIncompleteByAccount.has(account.id)) incomplete = true;
-    }
-    return { count, incomplete };
+    return this.mailboxes?.getFocusedArrivals() ?? { count: 0, incomplete: false };
   }
 
   public getFocusedAccounts(): AccountConfig[] {
@@ -1382,7 +1246,7 @@ export class AccountsManager {
   }
 
   public getEffectiveUnreadForAccount(accountId: AccountId): number {
-    const source = this.mailboxSources.get(accountId);
+    const source = this.getMailboxSource(accountId);
     if (source) {
       const counts = source.getUnreadCounts();
       if (counts.hasState) return counts.total;
@@ -1441,7 +1305,7 @@ export class AccountsManager {
 
     // The ledger owns the count once it has any state. This method is now only a
     // category-count fallback for a cache read that has not reached the ledger yet.
-    const source = this.mailboxSources.get(accountId);
+    const source = this.getMailboxSource(accountId);
     if (source?.getUnreadCounts().hasState) return;
 
     const notifSettings = this.settingsStore.loadSettings().notifications || {};
@@ -1938,13 +1802,7 @@ export class AccountsManager {
     if (categoryCounts) {
       this.recordCategoryCounts(accountId, categoryCounts);
     }
-    if (newArrivalCount !== undefined) {
-      this.arrivalsByAccount.set(accountId, newArrivalCount);
-    }
-    if (arrivalsIncomplete !== undefined) {
-      if (arrivalsIncomplete) this.arrivalsIncompleteByAccount.add(accountId);
-      else this.arrivalsIncompleteByAccount.delete(accountId);
-    }
+    this.mailboxes?.recordArrivalMetadata(accountId, newArrivalCount, arrivalsIncomplete);
   }
 
   /**
@@ -1962,7 +1820,7 @@ export class AccountsManager {
   ): void {
     this.handlePollMetadata(accountId, categoryCounts, newArrivalCount, arrivalsIncomplete);
 
-    const source = this.mailboxSources.get(accountId);
+    const source = this.getMailboxSource(accountId);
     let unreadToApply = this.getEffectiveUnreadForAccount(accountId);
     if (categoryCounts && this.lastKnownCategoryCounts.has(accountId)) {
       const known = this.lastKnownCategoryCounts.get(accountId)!;
@@ -2439,7 +2297,7 @@ export class AccountsManager {
     }
 
     // Triage does not wake the account: the mailbox source owns the action.
-    const source = this.mailboxSources.get(resolvedAccountId);
+    const source = this.getMailboxSource(resolvedAccountId);
     if (source) {
       return source.triageThread(messageId, action as TriageAction);
     }
