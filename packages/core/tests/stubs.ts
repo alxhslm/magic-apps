@@ -575,6 +575,7 @@ export function makeElectronStub(overrides: ElectronStubOverrides = {}): Electro
       getAllDisplays: vi.fn(() => [display]),
       getCursorScreenPoint: vi.fn(() => ({ x: 0, y: 0 })),
       getDisplayNearestPoint: vi.fn(() => display),
+      getDisplayMatching: vi.fn(() => display),
     },
     globalShortcut: {
       register: vi.fn(() => true),

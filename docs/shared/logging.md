@@ -72,9 +72,19 @@ resolution is one of the few things that can cause it, so the record is what dat
 occurrence against the rest of the log. Those listeners are registered on ready, because `screen`
 throws before the app is ready and the module loads before then.
 
+Each line names the display by id, internal or external, and label. When the app supplies its main
+window, the line also carries the window's visibility, minimised and focused state, the display its
+bounds fall on, and `reason` when hidden: `system` for a hide the app did not request, or a named
+reason such as `panel-action` when the app hid it itself. The window's own `Main window shown` and
+`Main window hidden` lines carry the same description.
+
 `display-metrics-changed` fires hundreds of times while a display settles, so a burst logs its first
 event and its last, with a count and how long it spanned. A lone event keeps the single line.
 `workArea`-only changes (from Dock or menu bar animations) are logged at `debug` rather than `info`.
+
+After a display event settles for 1 second, a supplied window that was visible before the event and
+was hidden by the system is shown again, with focus restored only if it had focus before. A hide the
+app requested is left alone, because it was deliberate.
 
 A `clean-exit` reason is logged at `info`. Ordinary teardown must not read as a crash, or the level
 stops meaning anything.

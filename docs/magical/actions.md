@@ -229,9 +229,14 @@ readiness wait, a rendered chip or grid; the pool owns the rest (see
 The sync API is the normal path and never touches the window, so this fallback is rare. The DOM
 driver asks its host for `withAccountOnScreen` around RSVP, delete and task completion: the host
 switches to the target, shows a hidden window without focus, and restores the previous account and
-window state on release. Calendar animates the event panel in, and a hidden page runs no animation
-frames, so a background view's panel never finishes opening. One window has one account on screen,
-so the switch is serialised across accounts.
+window state on release. The hide it restores is logged with `reason=panel-action`, which keeps the
+display-change recovery from undoing it. Calendar animates the event panel in, and a hidden page
+runs no animation frames, so a background view's panel never finishes opening. One window has one
+account on screen, so the switch is serialised across accounts.
+
+Magical supplies its main window to the crash handlers, so a system hide during a display change is
+repaired once the display settles for 1 second if the window was visible before the change. Magimail
+does not, because a close-to-tray hide is deliberate.
 
 An action that does not need the event panel, such as the toolbar's New Event or New Task, still
 attaches the view for the length of the action. A background account is not sized by `updateLayout`, so
