@@ -409,8 +409,8 @@ function pushSelectedEventShare(): void {
 }
 
 function applyMenu(): void {
-  if (!accounts) return;
-  const manager = accounts;
+  const list = currentAccounts();
+  const activeAccountId = accounts?.getActiveAccountId();
 
   // Left off the menu entirely -- rather than disabled -- on a run that is not the
   // installed app: the item removes the install's own files, and a `--profile` or
@@ -419,25 +419,25 @@ function applyMenu(): void {
 
   Menu.setApplicationMenu(
     buildAppMenu({
-      accounts: manager.getAccounts().map((a) => ({
+      accounts: list.map((a) => ({
         id: a.id,
         name: a.name,
-        disabledByFocus: isAccountDisabledByFocus(a, manager.getActiveAccountId()),
+        disabledByFocus: isAccountDisabledByFocus(a, activeAccountId),
       })),
-      activeAccountId: manager.getActiveAccountId(),
-      onSwitchAccount: (index) => manager.switchToIndex(index),
+      activeAccountId,
+      onSwitchAccount: (index) => {
+        const target = list[index];
+        if (!target) return;
+        if (accounts) accounts.switchToIndex(index);
+        else openWindowForAction(windowActionTarget, target.id);
+      },
       onOpenSettings: () =>
-        openSettingsWindow(
-          currentAccounts(),
-          'general',
-          calendarService?.getEvents(),
-          accountsNeedingSignIn(),
-        ),
+        openSettingsWindow(list, 'general', calendarService?.getEvents(), accountsNeedingSignIn()),
       onReload: () => reloadCalendar(),
-      onGoBack: () => manager.goBack(),
-      onGoForward: () => manager.goForward(),
-      canGoBack: manager.canGoBack(),
-      canGoForward: manager.canGoForward(),
+      onGoBack: () => accounts?.goBack(),
+      onGoForward: () => accounts?.goForward(),
+      canGoBack: accounts?.canGoBack() ?? false,
+      canGoForward: accounts?.canGoForward() ?? false,
       onNewEvent: () => handleNewEvent(),
       onImportFile: () => void handleImportFile(),
       onSubscribeFeed: () => void handleSubscribeFeedMenu(),
@@ -457,8 +457,8 @@ function applyMenu(): void {
       onSearch: () => handleSearch(),
       onCustomizeToolbar: () => runToolbarCustomization(),
       onToggleSidebar: () => sidebarManager?.toggleSidebar(),
-      isEventSelected: Boolean(manager.getSelectedEventLink()),
-      hasEventAppLink: Boolean(manager.getSelectedEventAppLink()),
+      isEventSelected: Boolean(accounts?.getSelectedEventLink()),
+      hasEventAppLink: Boolean(accounts?.getSelectedEventAppLink()),
       onCopyEventLink: () => {
         accounts?.copySelectedEventLink();
       },
@@ -748,6 +748,12 @@ function currentAccounts(): CalendarAccount[] {
  */
 function handleAccountStoreChange(change: AccountChange): void {
   const list = currentAccounts();
+  const liveIds = list.map((a) => a.id);
+  forgetAccountSettings(new Set(liveIds));
+  // The stored Focus names accounts, so removing one leaves entries pointing at nothing,
+  // and a filter that named only that account would silence everything that remains.
+  // Prune before any surface redraws, so the tray is never pushed with the dead filter.
+  reloadFocusFilter(liveIds);
   if (change.type === 'removed') {
     calendarService?.forgetAccount(change.account.id);
     // The account id is never reused, so its partition never signs in again. Clearing
@@ -764,15 +770,12 @@ function handleAccountStoreChange(change: AccountChange): void {
 
   menuBarManager?.updateAccounts(list);
   sidebarManager?.updateAccounts(list);
-  forgetAccountSettings(new Set(list.map((a) => a.id)));
-  // The stored Focus names accounts, so removing one leaves entries pointing at nothing,
-  // and a filter that named only that account would silence everything that remains.
-  reloadFocusFilter(list.map((a) => a.id));
   // An account that was just removed has to take its poller and its cached events with
   // it, or the agenda keeps drawing a diary whose filter row no longer exists. Cheap
   // when nothing changed, and it runs the prune that `syncPollers` owns.
   calendarService?.syncPollers();
   pushAccountsToSettings(list, calendarService?.getEvents(), accountsNeedingSignIn());
+  applyMenu();
 }
 
 /**
@@ -1033,14 +1036,15 @@ function handleSettingsEvent(method: string, params: Record<string, unknown>): v
     // user can actually fix it.
     case 'account.signIn': {
       const accountId = parseAccountOrLog(params.accountId, 'account.signIn');
-      if (!accountId || !manager) break;
+      if (!accountId) break;
+      if (!accounts) createWindow(accountId);
       if (mainWindow) {
         if (mainWindow.isMinimized()) mainWindow.restore();
         mainWindow.show();
         mainWindow.focus();
       }
       app.focus({ steal: true });
-      manager.switchAccount(accountId);
+      accounts?.switchAccount(accountId);
       pushToolbarAccounts();
       break;
     }
@@ -1931,7 +1935,6 @@ function createWindow(
   // switching between apps does not turn into a request per switch.
   mainWindow.on('focus', () => calendarService?.pollOnFocus());
 
-  let unsubscribeFocusFilter: (() => void) | undefined;
   mainWindow.on('closed', () => {
     log.info('Main window closed');
     // Nothing is drawing a range any more, so a poll has no view to keep current.
@@ -1950,8 +1953,6 @@ function createWindow(
       accounts.onModeChanged = undefined;
       accounts.onHistoryChanged = undefined;
     }
-    unsubscribeFocusFilter?.();
-    unsubscribeFocusFilter = undefined;
     findInPageController?.destroy();
     findInPageController = null;
     mainWindow = null;
@@ -1966,19 +1967,6 @@ function createWindow(
   setNativeToolbarDateLock(accounts.isKeepingAccountsOnSameDate());
   forgetAccountSettings(new Set(currentAccounts().map((a) => a.id)));
 
-  // Read before the tray is created, because the popover is told what a Focus silences and a
-  // filter that was already on when the app started posts no notification of its own. It is
-  // read here because this is what decides whether to post a banner, and a reader behind
-  // anything else hands over a filter that is already stale by the time the decision is made.
-  unsubscribeFocusFilter = onFocusFilterChanged(() => {
-    calendarService?.applyFocusFilter();
-    // The switcher's dots and the Accounts menu carry the filter as emphasis, so both are
-    // redrawn here rather than waiting for the next poll or account change.
-    pushToolbarAccounts();
-    applyMenu();
-    menuBarManager?.applyFocusFilter();
-    pushSettingsToWindow();
-  });
   startFocusFilterWatcher(() => currentAccounts().map((a) => a.id));
 
   // The pair dates a blank window against the suspension before it; the display and
@@ -2160,6 +2148,19 @@ app.whenReady().then(async () => {
 
   // The account store outlives every window; app-lifetime hooks subscribe once here.
   getAccountStore().onChanged(handleAccountStoreChange);
+  // Read before the tray is created, because the popover is told what a Focus silences and a
+  // filter that was already on when the app started posts no notification of its own. It is
+  // read here because this is what decides whether to post a banner, and a reader behind
+  // anything else hands over a filter that is already stale by the time the decision is made.
+  onFocusFilterChanged(() => {
+    calendarService?.applyFocusFilter();
+    // The switcher's dots and the Accounts menu carry the filter as emphasis, so both are
+    // redrawn here rather than waiting for the next poll or account change.
+    pushToolbarAccounts();
+    applyMenu();
+    menuBarManager?.applyFocusFilter();
+    pushSettingsToWindow();
+  });
   createWindow(startupAccountId);
 
   // With no accounts there is no view to draw and nothing a Join or a link can resolve

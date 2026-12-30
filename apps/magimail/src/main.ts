@@ -238,6 +238,7 @@ import { canRemoveAllAppData, removeAllAppDataAndQuit } from './remove-all-data.
 import {
   filterAccountsByFocus,
   getActiveFocusFilter,
+  isAccountDisabledByFocus,
   onFocusFilterChanged,
   reloadFocusFilter,
   startFocusFilterWatcher,
@@ -508,7 +509,7 @@ function updateApplicationMenu(preloadPath: string, isThreadSelected?: boolean):
   const menu = buildAppMenu({
     accountNames: accounts.map((a) => a.name),
     disabledAccountIndices: accounts
-      .map((a, i) => (accountsManager?.isDisabledByFocus(a.id) ? i : -1))
+      .map((a, i) => (isAccountDisabledByFocus(a.id) ? i : -1))
       .filter((i) => i >= 0),
     activeAccountIndex: accounts.findIndex((a) => a.id === accountsManager?.getActiveAccountId()),
     onNewMessage: () => {
@@ -526,7 +527,10 @@ function updateApplicationMenu(preloadPath: string, isThreadSelected?: boolean):
     canGoBack: accountsManager?.canGoBack() ?? false,
     canGoForward: accountsManager?.canGoForward() ?? false,
     onSwitchAccount: (index: number) => {
-      accountsManager?.switchToIndex(index);
+      const target = accounts[index];
+      if (!target) return;
+      if (accountsManager) accountsManager.switchToIndex(index);
+      else openWindowForAction(windowActionTarget, target.id);
     },
     onReloadActive: () => {
       reloadMailbox();
