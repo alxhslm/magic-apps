@@ -78,9 +78,9 @@ is what the pointer is over, and `requestedScrollDate` is what the agenda scroll
 the selection but not the scroll request, and hovering sets neither. Merging them feeds the scroll
 back into itself and the highlight stops following the agenda.
 
-A scroll request bumps the token even when it names the date already requested, so the month title
-returns to today after scrolling away. The sidebar and menu bar popover share the same agenda and
-scroll rules; see [`menu-bar.md`](menu-bar.md#agenda).
+A scroll request bumps `scrollRequestToken` even when it names the date already requested, so the
+month title returns to today after scrolling away. The sidebar and menu bar popover share the same
+agenda and scroll rules; see [`menu-bar.md`](menu-bar.md#agenda).
 
 Event actions are in [`actions.md`](actions.md).
 

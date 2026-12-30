@@ -182,11 +182,12 @@ where the morning's finished meetings are. The arrows on the right call `previou
 
 ### Agenda
 
-The agenda is an AppKit table of native cards rather than a SwiftUI lazy list. A SwiftUI card is a
-view tree that has to be laid out whenever it scrolls into view, and that per-card cost made fast
-scrolling stutter. AppKit reuses a small pool of row views and keeps the card contents in cached
-layers, so scrolling moves what is already drawn. The cards keep the same measurements, typography and
-RSVP styling as the shared event card so the agenda and the day grid still look alike.
+`ScheduleAgendaView` draws the agenda as an AppKit table of native cards rather than a SwiftUI lazy
+list. A SwiftUI card is a view tree that has to be laid out whenever it scrolls into view, and that
+per-card cost made fast scrolling stutter. AppKit reuses a small pool of row views and keeps the card
+contents in cached layers, so scrolling moves what is already drawn. The cards use the same
+measurements, typography and RSVP styling as the shared `EventCardView`, so the agenda and the day grid
+still look alike.
 
 On today, a red rule marks the current time, placed as the view renders rather than on a timer, with
 the meeting under way above it. The selected day follows the topmost visible day, which is the day
