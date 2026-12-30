@@ -32,7 +32,8 @@ The entry's `<summary>`, however, is the oldest unread message's snippet even th
 `<modified>` time are the newest message's. The feed carries no newest snippet, so without the
 cache the row's snippet stays on the older message; the ledger can still keep one row per thread
 and give it the newest time. The hero band can still ask Gmail for the newest message's displayed
-verification code when the row looks like a verification email, as `notifications.md` describes.
+verification code when the row looks like a verification email, as
+[`verification-codes.md`](verification-codes.md) describes.
 When the cache is available its row names the newest message and carries its snippet, and a later
 feed poll only fills an empty snippet rather than overwriting that newest one with the older
 summary.

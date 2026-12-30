@@ -128,25 +128,16 @@ promotions can be cleared without disturbing the rest.
 
 ### One-time verification codes
 
-When a new unread email contains a one-time verification code, the notification uses the
-`magimail.message.verification` category. This adds a **Copy Code** button in addition to Mark Read
-and Archive. Clicking **Copy Code** writes the code to the clipboard from main without bringing the
-app forward.
+When a new unread email contains a one-time verification code, the notification adds a **Copy Code**
+button in addition to Mark Read and Archive. Clicking **Copy Code** writes the code to the clipboard
+from main without bringing the app forward.
 
-The subject and snippet are the fast path, and a message that carries its code there posts at once.
-A message that reads like a verification email but has no code in those fields starts a lookup in
-the account's Gmail view and holds its banner for up to 10 seconds. The lookup wakes the account if
-it is asleep, routes to the thread, and reads Gmail's own OTP card from its `data-card-id` suffix
-and the code's `aria-label`; it never presses Copy code or touches the clipboard. Opening the thread
-marks the message read in Gmail, so the mailbox source protects the row for the length of the
-lookup, clicks Gmail's own Mark as unread control before restoring the route, and falls back to the
-direct write if that click is refused. A message the user triages during the lookup keeps that
-triage. If a code is found the banner posts
-once with Copy Code, and if Gmail shows none or the timeout passes it posts with the ordinary
-actions. Ordinary messages never wait behind it, and a message read or triaged while its banner is
-held is dropped rather than posted. The lookup is cached per message, so later polls do not wake
-Gmail again for the same mail; a message Gmail shows no card for stays cached as a miss for five
-minutes.
+How Magimail finds the code, from the subject and snippet fast path to Gmail's own OTP card, is in
+[`verification-codes.md`](verification-codes.md). Only the banner timing lives here: a message whose
+code is in its subject or snippet, and any ordinary message, posts immediately. A verification-looking
+message with no code in those fields holds its banner until the lookup finishes or the deadline
+passes, then posts once with whatever it found. Other mail never waits behind it, a message read or
+triaged meanwhile is dropped, and the banner is never posted twice.
 
 ## Which category a thread is in
 

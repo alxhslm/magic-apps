@@ -146,14 +146,10 @@ places the code on `NSPasteboard.general` and shows "Copied" for two seconds; cl
 opens the thread in Magimail. Triaging the message or reaching the expiration duration removes
 the band immediately.
 
-The subject and snippet are read first. When the newest recent unread message reads like a
-verification email but neither field carries a code, the mailbox source asks Gmail for its own
-displayed code: it wakes the account's view if needed, routes to the thread, reads the OTP card's
-code attribute, and restores the route. Gmail marks the thread read on open, so the row is protected
-while the lookup runs and Gmail's own Mark as unread control is clicked before the route is
-restored, with the direct write as the fallback. The code is
-cached per message, so the poll and the banner hold share one lookup and a message Gmail shows no
-card for is not woken for repeatedly.
+How a code is found, including the Gmail OTP fallback and its cache, is in
+[`verification-codes.md`](verification-codes.md). The hero band takes the newest recent unread
+verification code; a newer verification-looking message is looked up before falling back to an older
+message's fast-path code.
 
 ## Getting a newer list
 
