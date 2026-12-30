@@ -3,11 +3,9 @@ import SwiftUI
 
 /// The meeting that is running or about to, at the top of the popover.
 ///
-/// Drawn as a full-width header band on the popover's own material, not as a card. It was a card
-/// once, with the same rounded rectangle, neutral fill, hairline border and leading accent bar as
-/// an agenda row, and a title half a point larger; it read as a large agenda row rather than as
-/// something of a different kind. A band above the divider is a different sort of object from an
-/// inset card below it, so the two cannot be confused whatever the type does.
+/// Drawn as a full-width header band on the popover's own material, not as a card. A rounded
+/// rectangle with a fill, hairline border and leading accent bar reads as an agenda row, and the
+/// band is a different kind of object from the cards below the divider.
 public struct HeroNextEventCard: View {
     public let event: TrayEvent
     public let minutesUntil: Int
@@ -105,8 +103,8 @@ public struct HeroNextEventCard: View {
                         )
                     }
 
-                    // The band stands alone, with no filled card beside it to read an outline
-                    // against, so it says where the invitation stands in words.
+                    // No fill or outline carries the state on the band, so the chip names it in
+                    // words.
                     switch event.responseState {
                     case .needsReply:
                         rsvpChip("Reply needed")
