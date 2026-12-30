@@ -347,18 +347,34 @@ export class SyncThreadActionDriver implements ThreadActionDriver {
     threadId: string,
     action: TriageAction,
   ): Promise<boolean> {
+    const refs = toThreadReference(threadId);
+    if (!refs) {
+      if (!this.forceDom) {
+        log.warn(`Cannot resolve thread reference for action ${action}`);
+      }
+      return false;
+    }
+    return this.performWithRefs(accountId, refs.threadRef, refs.msgRef, action);
+  }
+
+  /**
+   * Runs a mutation with the thread and message references named separately.
+   *
+   * A multi-message thread has different ids for the two, and passing the message id
+   * as the thread reference is accepted with HTTP 200 while changing nothing.
+   */
+  public async performWithRefs(
+    accountId: AccountId,
+    threadRef: string,
+    msgRef: string,
+    action: TriageAction,
+  ): Promise<boolean> {
     if (this.forceDom) {
       log.info(`--force-dom-actions: ${action} goes to the DOM driver`);
       return false;
     }
 
-    const refs = toThreadReference(threadId);
-    if (!refs) {
-      log.warn(`Cannot resolve thread reference for action ${action}`);
-      return false;
-    }
-
-    const payload = buildSyncPayload(action, refs.threadRef, refs.msgRef);
+    const payload = buildSyncPayload(action, threadRef, msgRef);
     if (!payload) {
       log.warn(`Unsupported triage action ${action}`);
       return false;

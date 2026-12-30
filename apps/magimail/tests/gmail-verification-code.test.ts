@@ -88,7 +88,7 @@ describe('buildOtpCodeReadScript', () => {
       card({ id: '0:msg-f:9:otp', labels: ['9 9 9 9 9 9'] }),
       card({ id: `0:msg-f:${THREAD_DECIMAL}:otp`, labels: ['1 2 3 4 5 6'] }),
     ]);
-    expect(result).toEqual({ status: 'found', labels: ['1 2 3 4 5 6'] });
+    expect(result).toMatchObject({ status: 'found', labels: ['1 2 3 4 5 6'] });
   });
 
   it('finds the label when a matching card wrapper without one follows it', async () => {
@@ -97,7 +97,7 @@ describe('buildOtpCodeReadScript', () => {
       card({ id: `0:msg-f:${THREAD_DECIMAL}:otp`, labels: ['1 2 3 4 5 6'] }),
       card({ id: `0:msg-f:${THREAD_DECIMAL}:otp`, labels: [] }),
     ]);
-    expect(result).toEqual({ status: 'found', labels: ['1 2 3 4 5 6'] });
+    expect(result).toMatchObject({ status: 'found', labels: ['1 2 3 4 5 6'] });
   });
 
   it('picks the matching card rather than another message in the same thread', async () => {
@@ -113,7 +113,7 @@ describe('buildOtpCodeReadScript', () => {
     const result = await runPageScript(script, [
       card({ id: '0:msg-f:123:otp', labels: ['1 1 1 1 1 1'] }),
     ]);
-    expect(result).toEqual({ status: 'found', labels: ['1 1 1 1 1 1'] });
+    expect(result).toMatchObject({ status: 'found', labels: ['1 1 1 1 1 1'] });
   });
 
   it('refuses to guess between multiple cards when no message reference is available', async () => {

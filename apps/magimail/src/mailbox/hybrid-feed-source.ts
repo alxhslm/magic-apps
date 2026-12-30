@@ -12,7 +12,11 @@ import {
 import { readCachedInboxData, type CachedInboxSnapshot } from '../gmail-cache-reader.js';
 import { DomThreadActionDriver } from '../thread-actions/dom-driver.js';
 import { FallbackThreadActionDriver } from '../thread-actions/fallback-driver.js';
-import { pressRefreshControl, SyncThreadActionDriver } from '../thread-actions/sync-driver.js';
+import {
+  pressRefreshControl,
+  SyncThreadActionDriver,
+  toThreadReference,
+} from '../thread-actions/sync-driver.js';
 import type { ThreadActionDriver } from '../thread-actions/types.js';
 import { extractVerificationCode } from '../verification-code.js';
 import {
@@ -179,7 +183,7 @@ export class HybridFeedSource implements MailboxSource {
         try {
           const result = await baseRead(accountId, threadId, messageIds, timeoutMs);
           if (result.routed && wasUnread && this.ledger.isMessageUnread(ids)) {
-            await this.restoreUnreadAfterLookup(accountId, threadId);
+            await this.restoreUnreadAfterLookup(accountId, threadId, result);
           }
           return result;
         } finally {
@@ -286,9 +290,27 @@ export class HybridFeedSource implements MailboxSource {
    * Uses the direct write so the view stays on the restored route; if the write
    * is refused the protection still ends, and the next poll reports Gmail's state.
    */
-  private async restoreUnreadAfterLookup(accountId: AccountId, threadId: string): Promise<void> {
+  private async restoreUnreadAfterLookup(
+    accountId: AccountId,
+    threadId: string,
+    result?: GmailVerificationCodeReadResult,
+  ): Promise<void> {
     try {
-      const restored = await this.syncDriver.perform(undefined, accountId, threadId, 'markUnread');
+      const fallbackRefs = toThreadReference(threadId);
+      const threadRef = result?.gmailThreadId
+        ? (toThreadReference(result.gmailThreadId)?.threadRef ?? fallbackRefs?.threadRef)
+        : fallbackRefs?.threadRef;
+      const msgRef = result?.messageRef ?? fallbackRefs?.msgRef;
+      if (!threadRef || !msgRef) {
+        log.warn(`Could not resolve message references to restore unread for ${this.accountId}`);
+        return;
+      }
+      const restored = await this.syncDriver.performWithRefs(
+        accountId,
+        threadRef,
+        msgRef,
+        'markUnread',
+      );
       if (restored) {
         log.info(`Restored unread after reading Gmail verification code for ${this.accountId}`);
       } else {

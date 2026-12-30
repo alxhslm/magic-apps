@@ -32,6 +32,10 @@ export interface GmailVerificationCodeReadResult {
   reason: 'found' | 'no-code' | 'unavailable';
   /** Whether this read routed an account view to the thread, which marks it read in Gmail. */
   routed: boolean;
+  /** Gmail's own legacy thread id from the open thread, for a correct mark-unread write. */
+  gmailThreadId?: string;
+  /** The card's `msg-f:` message reference, when one was read. */
+  messageRef?: string;
 }
 
 /** The wake contract shared with the triage DOM driver. */
@@ -81,6 +85,7 @@ export function buildOtpCodeReadScript(expectedRefs: readonly string[], timeoutM
           : node.offsetParent !== null ||
             (node.offsetWidth || 0) > 0 ||
             (node.offsetHeight || 0) > 0;
+      let cardRef = null;
       const readLabels = () => {
         const allCards = Array.from(
           document.querySelectorAll(${JSON.stringify(GMAIL_OTP_CARD_SELECTOR)}),
@@ -104,22 +109,44 @@ export function buildOtpCodeReadScript(expectedRefs: readonly string[], timeoutM
           const labels = Array.from(pool[i].querySelectorAll('[aria-label]'))
             .map((el) => (el.getAttribute('aria-label') || '').trim())
             .filter(Boolean);
-          if (labels.length > 0) return labels;
+          if (labels.length > 0) {
+            const id = pool[i].getAttribute('data-card-id') || '';
+            const matched = refs.find((ref) => id.includes(':' + ref + ':otp'));
+            const decimal = id.match(/:msg-f:(\\d+):otp$/);
+            cardRef = matched || (decimal ? 'msg-f:' + decimal[1] : null);
+            return labels;
+          }
         }
         return null;
       };
+      const legacyThreadId = () => {
+        const heading = document.querySelector('h2[data-thread-perm-id]');
+        const direct = heading && heading.getAttribute('data-legacy-thread-id');
+        if (direct) return direct;
+        const el = document.querySelector('[data-legacy-thread-id]');
+        return (el && el.getAttribute('data-legacy-thread-id')) || '';
+      };
+      const result = (status, labels) => {
+        const threadLegacy = legacyThreadId();
+        return {
+          status,
+          labels,
+          ...(threadLegacy ? { threadLegacy } : {}),
+          ...(cardRef ? { cardRef } : {}),
+        };
+      };
 
       const immediate = readLabels();
-      if (immediate) return { status: 'found', labels: immediate };
-      if (${timeout} <= 0) return { status: 'none', labels: [] };
+      if (immediate) return result('found', immediate);
+      if (${timeout} <= 0) return result('none', []);
 
       const found = await waitUntil(readLabels, {
         quietMs: 0,
         timeoutMs: ${timeout},
         label: 'gmail-otp-code',
       });
-      if (found) return { status: 'found', labels: found };
-      return { status: 'timeout', labels: [] };
+      if (found) return result('found', found);
+      return result('timeout', []);
     })()
   `;
 }
@@ -162,7 +189,9 @@ export class GmailVerificationCodeReader {
         const current = await this.readLabels(view, expectedRefs, 0);
         const currentCode =
           current?.status === 'found' ? pickDisplayedVerificationCode(current.labels) : null;
-        if (currentCode) return done({ code: currentCode, reason: 'found', routed: false });
+        if (currentCode) {
+          return done({ code: currentCode, reason: 'found', routed: false });
+        }
       }
 
       const showing = await isShowingThread(view, threadId);
@@ -180,16 +209,22 @@ export class GmailVerificationCodeReader {
         if (result === null) {
           return done({ code: null, reason: 'unavailable', routed });
         }
+        const refs = {
+          ...(result.threadLegacy ? { gmailThreadId: result.threadLegacy } : {}),
+          ...(result.cardRef ? { messageRef: result.cardRef } : {}),
+        };
         if (result.status === 'timeout') {
           log.warn(`Gmail verification code card not found for ${accountId} before the deadline`);
-          return done({ code: null, reason: 'no-code', routed });
+          return done({ code: null, reason: 'no-code', routed, ...refs });
         }
         if (result.status === 'none' || result.labels.length === 0) {
-          return done({ code: null, reason: 'no-code', routed });
+          return done({ code: null, reason: 'no-code', routed, ...refs });
         }
         const code = pickDisplayedVerificationCode(result.labels);
         return done(
-          code ? { code, reason: 'found', routed } : { code: null, reason: 'no-code', routed },
+          code
+            ? { code, reason: 'found', routed, ...refs }
+            : { code: null, reason: 'no-code', routed, ...refs },
         );
       } finally {
         if (!showing) await restorePreviousRoute(view, threadId);
@@ -203,20 +238,39 @@ export class GmailVerificationCodeReader {
     view: WebContentsView,
     expectedRefs: readonly string[],
     timeoutMs: number,
-  ): Promise<{ status: 'found' | 'none' | 'timeout'; labels: string[] } | null> {
+  ): Promise<{
+    status: 'found' | 'none' | 'timeout';
+    labels: string[];
+    threadLegacy?: string;
+    cardRef?: string;
+  } | null> {
     try {
       const raw = await view.webContents.executeJavaScript(
         buildOtpCodeReadScript(expectedRefs, timeoutMs),
       );
       if (!raw || typeof raw !== 'object') return null;
-      const payload = raw as { status?: unknown; labels?: unknown };
+      const payload = raw as {
+        status?: unknown;
+        labels?: unknown;
+        threadLegacy?: unknown;
+        cardRef?: unknown;
+      };
       if (payload.status !== 'found' && payload.status !== 'none' && payload.status !== 'timeout') {
         return null;
       }
       const labels = Array.isArray(payload.labels)
         ? payload.labels.filter((value): value is string => typeof value === 'string')
         : [];
-      return { status: payload.status, labels };
+      return {
+        status: payload.status,
+        labels,
+        ...(typeof payload.threadLegacy === 'string' && payload.threadLegacy
+          ? { threadLegacy: payload.threadLegacy }
+          : {}),
+        ...(typeof payload.cardRef === 'string' && payload.cardRef
+          ? { cardRef: payload.cardRef }
+          : {}),
+      };
     } catch {
       return null;
     }

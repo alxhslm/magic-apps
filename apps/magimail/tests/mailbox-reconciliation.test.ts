@@ -3471,13 +3471,15 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
         code: '654321',
         reason: 'found',
         routed: true,
+        gmailThreadId: '1a00000000000002',
+        messageRef: 'msg-f:1873497444986126339',
       }));
       const h = createHarness('acc-otp-restore' as AccountId, {
         readGmailVerificationCode: read,
         fetchImpl,
       });
       const now = Date.now();
-      const threadId = '1a00000000000002';
+      const threadId = '1a00000000000003';
       const msg: AtomMessage = {
         id: threadId,
         threadId,
@@ -3498,6 +3500,8 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
       const [sentPartition, url, init] = fetchImpl.mock.calls[0];
       expect(sentPartition).toBe(partition);
       expect(url).toContain('/sync/u/0/i/s');
+      expect(String(init.body)).toContain('thread-f:1873497444986126338');
+      expect(String(init.body)).toContain('msg-f:1873497444986126339');
       expect(String(init.body)).toContain('^u');
       expect(h.source.isMessageUnread(msg.id, msg.threadId)).toBe(true);
 
