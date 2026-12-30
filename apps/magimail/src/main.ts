@@ -6,6 +6,7 @@ import {
   Menu,
   net,
   powerMonitor,
+  session,
   shell,
   type Rectangle,
 } from 'electron';
@@ -191,8 +192,9 @@ import { initCssOverride, watchCssOverride } from './css-override.js';
 import { handleMailtoUrl, pickAccount } from './mailto-handler.js';
 import { setComposeSettingsStore } from './compose.js';
 import { setLinksSettingsStore } from './links.js';
+import { AccountStore, type AccountChange } from './account-store.js';
+import { forgetMailboxAccount, withStoredUnreadCounts } from './mailbox/index.js';
 import { loadAccounts } from './account-store.js';
-import { withStoredUnreadCounts } from './mailbox/index.js';
 import { chooseComposeAccount, setAccountPickerSettingsStore } from './account-picker.js';
 import { handleShareUrl } from './share-handler.js';
 
@@ -274,6 +276,7 @@ const windowRebuilder = new WindowRebuilder<AccountsManager>({
  */
 let initialised = false;
 let accountsManager: AccountsManager | null = null;
+let accountStore: AccountStore | null = null;
 let themeManager: ThemeManager | null = null;
 let defaultClientManager: DefaultClientManager | null = null;
 let pendingMailtoUrl: string | null = null;
@@ -287,6 +290,17 @@ let pendingInitialThread: { threadId: string; url: string } | undefined;
  */
 const restrictedAccounts = new Set<AccountId>();
 const lastLoggedPollApplied = new Map<AccountId, number | undefined>();
+
+/**
+ * The account store, owned by main for the life of the process.
+ *
+ * Created lazily so an early link reader still finds one, and always before the first
+ * window. Surfaces that outlive the window read this rather than `accountsManager`.
+ */
+function getAccountStore(): AccountStore {
+  accountStore ??= new AccountStore(withStoredUnreadCounts(loadAccounts()));
+  return accountStore;
+}
 
 /** Magimail's window handles, for the shared action policy. */
 const windowActionTarget: WindowActionTarget<AccountsManager> = {
@@ -371,7 +385,7 @@ function trayEventDeps(): MenuBarEventHandlerDeps {
       // The settings pane is fed from the accounts, so a window is built for it when there
       // is none. In the background: opening Preferences does not ask to see the mail window.
       if (!accountsManager) openWindowForAction(windowActionTarget, undefined, { show: false });
-      openSettingsWindow(undefined, accountsManager?.getAccounts());
+      openSettingsWindow(undefined, getAccountStore().list());
     },
     quitApp: () => app.quit(),
   };
@@ -386,7 +400,7 @@ function handlePollResult(result: MailboxPollEvent): void {
   if (result.status === 'auth_required') {
     restrictedAccounts.delete(result.accountId);
     accountsManager?.setAccountAuthRequired(result.accountId, true);
-    const accounts = accountsManager?.getFocusedAccounts() || [];
+    const accounts = accountsManager?.getFocusedAccounts() ?? getAccountStore().list();
     updateTrayData(accounts, calculateAggregateUnread(accounts), {
       isRestricted: restrictedAccounts.size > 0,
     });
@@ -397,7 +411,7 @@ function handlePollResult(result: MailboxPollEvent): void {
   if (result.status === 'restricted') {
     restrictedAccounts.add(result.accountId);
     accountsManager?.setAccountAuthRequired(result.accountId, false);
-    const accounts = accountsManager?.getFocusedAccounts() || [];
+    const accounts = accountsManager?.getFocusedAccounts() ?? getAccountStore().list();
     updateTrayData(accounts, calculateAggregateUnread(accounts), {
       isRestricted: true,
     });
@@ -406,7 +420,7 @@ function handlePollResult(result: MailboxPollEvent): void {
   // A failed poll is the only offline signal once every view is suspended --
   // the renderer's `offline` event needs a live renderer to fire.
   if (result.status === 'network_error') {
-    const accounts = accountsManager?.getFocusedAccounts() || [];
+    const accounts = accountsManager?.getFocusedAccounts() ?? getAccountStore().list();
     updateTrayData(accounts, calculateAggregateUnread(accounts), {
       isOffline: !net.isOnline(),
       isRestricted: restrictedAccounts.size > 0,
@@ -476,7 +490,7 @@ async function refreshVerificationCode(): Promise<void> {
 
 function updateApplicationMenu(preloadPath: string, isThreadSelected?: boolean): void {
   const currentTheme = themeManager?.getTheme() || 'system';
-  const accounts = accountsManager?.getVisibleAccounts() || [];
+  const accounts = getAccountStore().list();
   const threadOpen = isThreadSelected ?? accountsManager?.isThreadOpenSync() ?? false;
 
   // Left off the menu entirely -- rather than disabled -- on a run that is not the
@@ -556,14 +570,14 @@ function updateApplicationMenu(preloadPath: string, isThreadSelected?: boolean):
       defaultClientManager?.promptSetAsDefault(mainWindow);
     },
     onOpenSettings: () => {
-      openSettingsWindow(undefined, accountsManager?.getAccounts());
+      openSettingsWindow(undefined, getAccountStore().list());
     },
     onCustomizeToolbar: () => {
       runToolbarCustomization();
     },
     onRemoveAllData,
     onCollectDiagnostics: () => {
-      void handleCollectDiagnostics(mainWindow, accountsManager);
+      void handleCollectDiagnostics(mainWindow, accountsManager, getAccountStore().list());
     },
     onRevealLogs: () => {
       const dir = logDirectory();
@@ -1047,10 +1061,60 @@ async function routeThreadAction(
   return 'failed';
 }
 
+/** Redraws the app-level surfaces that show the configured account list. */
+function refreshAccountSurfaces(): void {
+  const currentAccounts = getAccountStore().list();
+  const liveIds = new Set(currentAccounts.map((a) => a.id));
+  for (const id of restrictedAccounts) {
+    if (!liveIds.has(id)) restrictedAccounts.delete(id);
+  }
+  for (const id of lastWidgetMessages.keys()) {
+    if (!liveIds.has(id)) lastWidgetMessages.delete(id);
+  }
+
+  updateApplicationMenu(getPreloadPath());
+  // The Settings window keeps its own copy of the account list, taken when it
+  // opened, so it has to be told when one is added, removed, reordered or
+  // renamed — otherwise its Accounts pane goes stale while the toolbar
+  // switcher updates.
+  pushSettings({ accounts: currentAccounts });
+  // The stored Focus names accounts, so removing one leaves an entry pointing at nothing,
+  // and a filter that named only that account would silence everything that remains.
+  reloadFocusFilter([...liveIds]);
+  const focused = accountsManager?.getFocusedAccounts() ?? currentAccounts;
+  const total = calculateAggregateUnread(focused);
+  updateTrayData(focused, total, { isRestricted: restrictedAccounts.size > 0 });
+  // The menu bar and tray show everything; the dock badge is the attention
+  // surface and counts only categories the user has not silenced.
+  updateDockBadge(calculateAggregateBadge(focused), accountsManager?.getFocusedArrivals());
+}
+
+/**
+ * App-lifetime work when configured accounts change.
+ *
+ * Attached once to the store, not to a window's manager, so the tray and settings
+ * window stay in step while the main window is closed.
+ */
+function handleAccountStoreChange(change: AccountChange): void {
+  if (change.type === 'removed') {
+    // An account id is never reused, so the partition it used is never signed in to again:
+    // its cookies are a Google session left on disk for the life of the install. Clearing
+    // removes the credential now; the directory itself is swept on the next launch.
+    const ses = session.fromPartition(change.account.partition);
+    void ses.clearStorageData().catch((err: unknown) => {
+      log.warn(`Could not clear the session for the removed account ${change.account.id}:`, err);
+    });
+    void ses.clearCache().catch(() => {});
+    if (!accountsManager) forgetMailboxAccount(change.account.id);
+  }
+  if (!accountsManager) refreshAccountSurfaces();
+}
+
 function addAccount(name: string, color?: string): AccountConfig | undefined {
+  if (!accountsManager) openWindowForAction(windowActionTarget, undefined, { show: false });
   const newAcc = accountsManager?.addAccount(name, color);
   if (!newAcc) return undefined;
-  const accounts = accountsManager?.getAccounts() || [];
+  const accounts = getAccountStore().list();
   const total = accounts.reduce((sum, a) => sum + a.unreadCount, 0);
   updateTrayData(accounts, total);
   refreshWidgetCache(accounts, total);
@@ -1100,7 +1164,7 @@ function createMainWindow(
     win,
     preloadPath,
     { loadSettings, saveSetting },
-    withStoredUnreadCounts(loadAccounts()),
+    getAccountStore(),
     themeManager || undefined,
   );
 
@@ -1128,31 +1192,9 @@ function createMainWindow(
   accountsManager.onAccountSwitched = () => {
     findInPageController?.updateTarget();
   };
+  // Window-scoped redraws. App-lifetime reactions live on the store subscription below.
   accountsManager.onAccountsChanged = () => {
-    const currentAccounts = accountsManager?.getAccounts() ?? [];
-    const liveIds = new Set(currentAccounts.map((a) => a.id));
-    for (const id of restrictedAccounts) {
-      if (!liveIds.has(id)) restrictedAccounts.delete(id);
-    }
-    for (const id of lastWidgetMessages.keys()) {
-      if (!liveIds.has(id)) lastWidgetMessages.delete(id);
-    }
-
-    updateApplicationMenu(preloadPath);
-    // The Settings window keeps its own copy of the account list, taken when it
-    // opened, so it has to be told when one is added, removed, reordered or
-    // renamed — otherwise its Accounts pane goes stale while the toolbar
-    // switcher updates.
-    pushSettings({ accounts: currentAccounts });
-    // The stored Focus names accounts, so removing one leaves an entry pointing at nothing,
-    // and a filter that named only that account would silence everything that remains.
-    reloadFocusFilter([...liveIds]);
-    const focused = accountsManager?.getFocusedAccounts() ?? [];
-    const total = calculateAggregateUnread(focused);
-    updateTrayData(focused, total, { isRestricted: restrictedAccounts.size > 0 });
-    // The menu bar and tray show everything; the dock badge is the attention
-    // surface and counts only categories the user has not silenced.
-    updateDockBadge(calculateAggregateBadge(focused), accountsManager?.getFocusedArrivals());
+    refreshAccountSurfaces();
   };
   accountsManager.onThreadStateChanged = (isThread) => updateApplicationMenu(preloadPath, isThread);
   accountsManager.onHistoryChanged = () => updateApplicationMenu(preloadPath);
@@ -1312,6 +1354,7 @@ function createMainWindow(
     // this they hold a renderer each until quit, and their suspend timers fire a few
     // minutes later against a destroyed window.
     accountsManager?.suspendAllAccounts();
+    accountsManager?.dispose();
     // Release the native toolbar with the window it was attached to, so a
     // window recreated from the dock gets a fresh one.
     detachNativeToolbar();
@@ -1445,7 +1488,12 @@ if (!hasLock) {
       accountsManager?.setFocusFilter(filter);
       pushFocusFilterState();
     });
-    startFocusFilterWatcher(() => accountsManager?.getAccounts().map((a) => a.id) ?? []);
+    getAccountStore().onChanged(handleAccountStoreChange);
+    startFocusFilterWatcher(() =>
+      getAccountStore()
+        .list()
+        .map((a) => a.id),
+    );
 
     syncExtensionLogs(logDirectory());
 
@@ -1470,7 +1518,7 @@ if (!hasLock) {
           themeManager?.setTheme(value as 'system' | 'light' | 'dark');
           updateApplicationMenu(preloadPath);
         } else if (key === 'collectDiagnostics') {
-          void handleCollectDiagnostics(mainWindow, accountsManager);
+          void handleCollectDiagnostics(mainWindow, accountsManager, getAccountStore().list());
         } else {
           saveSetting(key, value);
           // Trigger side effects for specific settings
@@ -1494,7 +1542,7 @@ if (!hasLock) {
           if (key === 'showMenuBarTray') {
             if (value && !isTrayCreated()) {
               createTray(trayEvents, menuBarSettings);
-              const accounts = accountsManager?.getFocusedAccounts() || [];
+              const accounts = accountsManager?.getFocusedAccounts() ?? getAccountStore().list();
               const total = calculateAggregateUnread(accounts);
               updateTrayData(accounts, total);
             } else if (!value && isTrayCreated()) {
@@ -1505,7 +1553,7 @@ if (!hasLock) {
             refreshDockBadge();
           }
           if (key === 'menuBarUnreadDisplay' || key === 'menuBarUnreadOnly') {
-            const accounts = accountsManager?.getFocusedAccounts() || [];
+            const accounts = accountsManager?.getFocusedAccounts() ?? getAccountStore().list();
             const total = calculateAggregateUnread(accounts);
             updateTrayData(accounts, total);
           }
@@ -1547,8 +1595,11 @@ if (!hasLock) {
         );
       } else if (method === 'account.remove') {
         const accountId = parseAccountOrLog(params.accountId, 'account.remove');
-        if (accountId) accountsManager?.removeAccount(accountId);
-        const accounts = accountsManager?.getAccounts() || [];
+        if (accountId) {
+          if (accountsManager) accountsManager.removeAccount(accountId);
+          else if (getAccountStore().list().length > 1) getAccountStore().remove(accountId);
+        }
+        const accounts = getAccountStore().list();
         const total = accounts.reduce((sum, a) => sum + a.unreadCount, 0);
         updateTrayData(accounts, total);
         refreshWidgetCache(accounts, total);
@@ -1561,23 +1612,25 @@ if (!hasLock) {
           if (invalid > 0) {
             log.warn(`Dropping account.reorder: ${invalid} invalid account id(s)`);
           } else {
-            accountsManager?.reorderAccounts(accountIds);
+            getAccountStore().reorder(accountIds);
           }
         }
-        const accounts = accountsManager?.getAccounts() || [];
+        const accounts = getAccountStore().list();
         const total = accounts.reduce((sum, a) => sum + a.unreadCount, 0);
         updateTrayData(accounts, total);
         refreshWidgetCache(accounts, total);
       } else if (method === 'account.update') {
         const accountId = parseAccountOrLog(params.accountId, 'account.update');
         if (accountId) {
-          accountsManager?.updateAccountConfig(accountId, {
-            name: params.name as string | undefined,
-            color: params.color as string | undefined,
-            browserProfile: params.browserProfile as string | undefined,
+          getAccountStore().update(accountId, (account) => {
+            if (params.name !== undefined) account.name = params.name as string;
+            if (params.color !== undefined) account.color = params.color as string;
+            if (params.browserProfile !== undefined) {
+              account.browserProfile = params.browserProfile as string;
+            }
           });
         }
-        const accounts = accountsManager?.getAccounts() || [];
+        const accounts = getAccountStore().list();
         const total = accounts.reduce((sum, a) => sum + a.unreadCount, 0);
         updateTrayData(accounts, total);
         refreshWidgetCache(accounts, total);
@@ -1612,7 +1665,7 @@ if (!hasLock) {
     ipcMain.handle(IPC_CHANNELS.THEME_GET_STATE, () => themeManager?.isDark() || false);
 
     ipcMain.handle(IPC_CHANNELS.GET_ACCOUNTS, () => ({
-      accounts: accountsManager?.getAccounts() || [],
+      accounts: getAccountStore().list(),
       activeAccountId: accountsManager?.getActiveAccountId() || '',
     }));
 
@@ -1639,7 +1692,7 @@ if (!hasLock) {
         accountsManager?.handleNetworkStatusChange(true);
         accountsManager?.requestImmediatePoll();
       }
-      const accounts = accountsManager?.getFocusedAccounts() || [];
+      const accounts = accountsManager?.getFocusedAccounts() ?? getAccountStore().list();
       const total = calculateAggregateUnread(accounts);
       updateTrayData(accounts, total, {
         isOffline: !isOnline,
@@ -1711,7 +1764,7 @@ if (!hasLock) {
     });
 
     ipcMain.handle(IPC_CHANNELS.ACCOUNTS_GET_CONFIG, () => {
-      return accountsManager?.getAccounts() || [];
+      return getAccountStore().list();
     });
 
     ipcMain.handle(IPC_CHANNELS.ACCOUNTS_ADD, (_event, name: string, color?: string) => {
@@ -1720,8 +1773,14 @@ if (!hasLock) {
 
     ipcMain.handle(IPC_CHANNELS.ACCOUNTS_REMOVE, (_event, accountId: unknown) => {
       const parsed = parseAccountOrLog(accountId, 'accounts.remove IPC');
-      const res = parsed ? accountsManager?.removeAccount(parsed) : false;
-      const accounts = accountsManager?.getAccounts() || [];
+      let res = false;
+      if (parsed) {
+        if (accountsManager) res = accountsManager.removeAccount(parsed);
+        else if (getAccountStore().list().length > 1) {
+          res = Boolean(getAccountStore().remove(parsed));
+        }
+      }
+      const accounts = getAccountStore().list();
       const total = accounts.reduce((sum, a) => sum + a.unreadCount, 0);
       updateTrayData(accounts, total);
       refreshWidgetCache(accounts, total);
@@ -1732,8 +1791,13 @@ if (!hasLock) {
       IPC_CHANNELS.ACCOUNTS_UPDATE_CONFIG,
       (_event, accountId: unknown, updates: { name?: string; color?: string }) => {
         const parsed = parseAccountOrLog(accountId, 'accounts.updateConfig IPC');
-        const res = parsed ? accountsManager?.updateAccountConfig(parsed, updates) : undefined;
-        const accounts = accountsManager?.getAccounts() || [];
+        const res = parsed
+          ? getAccountStore().update(parsed, (account) => {
+              if (updates.name !== undefined) account.name = updates.name;
+              if (updates.color !== undefined) account.color = updates.color;
+            })
+          : undefined;
+        const accounts = getAccountStore().list();
         const total = accounts.reduce((sum, a) => sum + a.unreadCount, 0);
         updateTrayData(accounts, total);
         refreshWidgetCache(accounts, total);
@@ -1749,7 +1813,7 @@ if (!hasLock) {
         return true;
       }
       if (key === 'openSettingsPane') {
-        openSettingsWindow(value as string, accountsManager?.getAccounts());
+        openSettingsWindow(value as string, getAccountStore().list());
         return true;
       }
       saveSetting(key, value);
@@ -1767,7 +1831,7 @@ if (!hasLock) {
       if (key === 'showMenuBarTray') {
         if (value && !isTrayCreated()) {
           createTray(trayEvents, menuBarSettings);
-          const accounts = accountsManager?.getAccounts() || [];
+          const accounts = getAccountStore().list();
           const total = calculateAggregateUnread(accounts);
           updateTrayData(accounts, total);
         } else if (!value && isTrayCreated()) {
@@ -1778,7 +1842,7 @@ if (!hasLock) {
         refreshDockBadge();
       }
       if (key === 'menuBarUnreadDisplay' || key === 'menuBarUnreadOnly') {
-        const accounts = accountsManager?.getAccounts() || [];
+        const accounts = getAccountStore().list();
         const total = calculateAggregateUnread(accounts);
         updateTrayData(accounts, total);
       }
@@ -1839,9 +1903,9 @@ if (!hasLock) {
     });
 
     // With no accounts there is no inbox to draw, so open the only surface that can add one.
-    if (accountsManager && accountsManager.getAccounts().length === 0) {
+    if (getAccountStore().list().length === 0) {
       log.info('No accounts configured; opening Settings on the Accounts tab');
-      openSettingsWindow('accounts', accountsManager.getAccounts());
+      openSettingsWindow('accounts', getAccountStore().list());
     }
 
     // 4b. Hold ⌥⌘C if the setting says so. After the window, because the
@@ -1851,7 +1915,7 @@ if (!hasLock) {
     // 5. Create menu bar tray if enabled, and populate with initial account data
     {
       const settings = loadSettings();
-      const accounts = accountsManager?.getAccounts() || [];
+      const accounts = getAccountStore().list();
       const totalUnread = calculateAggregateUnread(accounts);
       if (settings.showMenuBarTray) {
         createTray(trayEvents, menuBarSettings);

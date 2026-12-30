@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { BaseWindow } from 'electron';
 import { AccountsManager } from '../src/accounts-manager.js';
 import { makeFakeSettingsStore } from './helpers/fake-settings-store.js';
-import { makeFakeAccounts } from './helpers/fake-accounts.js';
+import { makeAccountStore } from './helpers/fake-accounts.js';
 import { updateNativeToolbarAccounts } from '../src/native-toolbar.js';
 import { updateDockBadge } from '../src/dock.js';
 
@@ -52,7 +52,7 @@ describe('AccountsManager Focus Filter Integration', () => {
       mockWindow,
       '/mock/preload.js',
       makeFakeSettingsStore(),
-      makeFakeAccounts([
+      makeAccountStore([
         {
           id: 'account_personal' as AccountId,
           name: 'Personal',

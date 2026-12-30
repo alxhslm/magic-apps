@@ -31,7 +31,7 @@ import { BaseWindow, clipboard } from 'electron';
 import { AccountsManager } from '../src/accounts-manager.js';
 import { showNativeSharingPicker } from '../src/native-toolbar.js';
 import { makeFakeSettingsStore } from './helpers/fake-settings-store.js';
-import { makeFakeAccounts } from './helpers/fake-accounts.js';
+import { makeAccountStore } from './helpers/fake-accounts.js';
 
 /**
  * A share has to hand out a link that opens on the recipient's phone, so it is
@@ -49,14 +49,14 @@ const ADDRESS = 'me@work.com';
 const PERM_REF = 'thread-f:1876779786492597973';
 
 function makeManager(options: { accountEmail?: string } = {}): AccountsManager {
-  const accounts = makeFakeAccounts();
-  if (options.accountEmail !== undefined) accounts[0].email = options.accountEmail;
+  const store = makeAccountStore();
+  if (options.accountEmail !== undefined) store.list()[0].email = options.accountEmail;
 
   const manager = new AccountsManager(
     new BaseWindow(),
     '/mock/preload.js',
     makeFakeSettingsStore(),
-    accounts,
+    store,
   );
   manager.initialize();
   return manager;

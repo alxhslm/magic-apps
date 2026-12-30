@@ -51,7 +51,7 @@ vi.mock('electron', async () => {
 
 import { AccountsManager } from '../src/accounts-manager.js';
 import { makeFakeSettingsStore } from './helpers/fake-settings-store.js';
-import { makeFakeAccounts } from './helpers/fake-accounts.js';
+import { makeAccountStore } from './helpers/fake-accounts.js';
 import { setNativeToolbarItemEnabled, showNativeSharingPicker } from '../src/native-toolbar.js';
 import { BaseWindow, dialog, clipboard } from 'electron';
 
@@ -67,7 +67,7 @@ describe('Outbound Sharing & Authentic Print Logic', () => {
       mockWin,
       '/mock/preload.js',
       makeFakeSettingsStore(),
-      makeFakeAccounts(),
+      makeAccountStore(),
     );
     accountsManager.initialize();
   });

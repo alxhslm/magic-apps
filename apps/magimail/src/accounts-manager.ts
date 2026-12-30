@@ -20,8 +20,6 @@ import {
   TOOLBAR_HEIGHT,
   calculateAggregateBadge,
   calculateAggregateUnread,
-  updateAccountUnread,
-  updateAccountAuth,
   configureGoogleSession,
   isNetworkLoadFailure,
   DOM_DRIVE_PREAMBLE,
@@ -48,7 +46,7 @@ import { getCssOverride } from './css-override.js';
 import { uiString } from './strings.js';
 import { updateDockBadge, type ArrivalBadgeState } from './dock.js';
 import { openDetachedThreadWindow } from './compose.js';
-import { saveAccounts, createNewAccount } from './account-store.js';
+import { AccountStore, createNewAccount, type AccountChange } from './account-store.js';
 import type { AppSettings } from './settings-store.js';
 import { pressRefreshControl, viewHoldsWork } from './thread-actions/sync-driver.js';
 import {
@@ -272,7 +270,9 @@ export interface AccountsSettingsStore {
 }
 
 export class AccountsManager {
-  private accounts: AccountConfig[];
+  /** The app's configured accounts, owned by main and outliving this window. */
+  private readonly store: AccountStore;
+  private readonly unsubscribeStore: () => void;
   private activeAccountId: AccountId | undefined;
   /** The account a cold-launch link named, resolved in `initialize()`. */
   private requestedInitialAccountId?: AccountId;
@@ -366,16 +366,15 @@ export class AccountsManager {
     mainWindow: BaseWindow,
     preloadPath: string,
     settingsStore: AccountsSettingsStore,
-    /** The accounts to manage, injected so the manager never reads the accounts file. */
-    accounts: AccountConfig[],
+    store: AccountStore,
     themeManager?: import('./theme-manager.js').ThemeManager,
     threadActionDriver?: ThreadActionDriver,
   ) {
     this.mainWindow = mainWindow;
     this.preloadPath = preloadPath;
     this.settingsStore = settingsStore;
-    this.accounts = accounts;
-    this.activeAccountId = accounts[0]?.id;
+    this.store = store;
+    this.activeAccountId = this.accounts[0]?.id;
     this.themeManager = themeManager;
     this.threadActionDriver = threadActionDriver;
 
@@ -429,7 +428,7 @@ export class AccountsManager {
 
     this.chrome = new AccountChrome<AccountConfig>({
       window: () => this.mainWindow,
-      accounts: { list: () => this.accounts, save: (list) => saveAccounts(list) },
+      accounts: { list: () => this.store.list(), save: (list) => this.store.save(list) },
       settings: this.settingsStore,
       activeAccountId: () => this.activeAccountId,
       viewFor: (accountId) => this.pool.view(accountId),
@@ -439,12 +438,88 @@ export class AccountsManager {
       translate: uiString,
       signedInUrlPrefix: 'https://mail.google.com/mail/',
       injectSubframeCss: (frame) => this.injectSubframeCss(frame),
-      onEmailCaptured: () => this.onAccountsChanged?.(),
       log,
     });
 
     for (const account of this.accounts) {
       this.mailboxSources.set(account.id, this.createMailboxSource(account));
+    }
+    this.unsubscribeStore = this.store.onChanged((change) => this.handleStoreChange(change));
+  }
+
+  /** The app's canonical account list, read from the long-lived store. */
+  private get accounts(): AccountConfig[] {
+    return this.store.list();
+  }
+
+  /** Stops following the account store once this window is gone. */
+  public dispose(): void {
+    this.unsubscribeStore();
+  }
+
+  private handleStoreChange(change: AccountChange): void {
+    if (change.type === 'added') {
+      configureGoogleSession(session.fromPartition(change.account.partition));
+      this.mailboxSources.set(change.account.id, this.createMailboxSource(change.account));
+    } else if (change.type === 'removed') {
+      this.dropAccountView(change.account.id);
+    }
+    this.notifyToolbar();
+    this.onAccountsChanged?.();
+  }
+
+  /** Releases the window-side state for an account the store no longer has. */
+  private dropAccountView(accountId: AccountId): void {
+    if (this.pendingInitialThread?.accountId === accountId) {
+      this.pendingInitialThread = undefined;
+    }
+    if (this.pendingInitialUrl?.accountId === accountId) {
+      this.pendingInitialUrl = undefined;
+    }
+    const bannerTimer = this.openThreadBannerTimers.get(accountId);
+    if (bannerTimer) {
+      clearTimeout(bannerTimer);
+      this.openThreadBannerTimers.delete(accountId);
+    }
+    const source = this.mailboxSources.get(accountId);
+    if (source) {
+      source.forget();
+      this.mailboxSources.delete(accountId);
+    } else {
+      forgetMailboxAccount(accountId);
+    }
+    if (this.focusFilter?.activeAccountIds.includes(accountId)) {
+      const remaining = this.focusFilter.activeAccountIds.filter((id) => id !== accountId);
+      this.focusFilter =
+        remaining.length > 0 ? { ...this.focusFilter, activeAccountIds: remaining } : null;
+    }
+    this.pool.removeView(accountId);
+    this.arrivalsByAccount.delete(accountId);
+    this.arrivalsIncompleteByAccount.delete(accountId);
+    // Everything else keyed by the account goes with it. None of it is wiped by the
+    // account being gone, so a stale entry stays in memory for the life of the process and,
+    // for the queued action, is still drained against a view that no longer exists.
+    this.signInDetected.delete(accountId);
+    this.chrome.forgetAccount(accountId);
+    this.dismissedBannersThisSession.delete(accountId);
+    this.offlineCacheAvailableByAccount.delete(accountId);
+    this.domReports.delete(accountId);
+    this.lastKnownCategoryCounts.delete(accountId);
+    this.cacheDerivedCategories.delete(accountId);
+    this.missingCategoriesByAccount.delete(accountId);
+    if (this.routeHoldAccountId === accountId) this.routeHoldAccountId = null;
+    if (this.deferredSwitchAccountId === accountId) this.deferredSwitchAccountId = null;
+    for (const key of [...this.mailActionQueue.keys()]) {
+      if (key.startsWith(`${accountId}:`)) this.mailActionQueue.delete(key);
+    }
+    if (this.activeAccountId === accountId) {
+      const fallback = this.accounts[0];
+      if (fallback) {
+        this.switchAccount(fallback.id);
+        this.settingsStore.saveSetting('lastActiveAccountId', this.activeAccountId);
+      }
+    } else if (this.settingsStore.loadSettings().lastActiveAccountId === accountId) {
+      this.settingsStore.saveSetting('lastActiveAccountId', this.activeAccountId);
     }
   }
 
@@ -495,6 +570,17 @@ export class AccountsManager {
     return source;
   }
 
+  private setUnread(
+    accountId: AccountId,
+    unreadCount: number,
+    badgeUnreadCount = unreadCount,
+  ): void {
+    this.store.updateRuntime(accountId, (account) => {
+      account.unreadCount = Math.max(0, unreadCount);
+      account.badgeUnreadCount = Math.max(0, badgeUnreadCount);
+    });
+  }
+
   private handleMailboxChange(event: MailboxChangeEvent): void {
     // The source emits only when the mailbox changed. Do not second-guess it with
     // a count comparison: a row can change while the total stays the same.
@@ -502,12 +588,7 @@ export class AccountsManager {
       this.getMailboxSource(event.accountId)?.getUnreadCountFor(
         countedCategories(this.settingsStore.loadSettings().notifications),
       ) ?? event.unread.total;
-    this.accounts = updateAccountUnread(
-      this.accounts,
-      event.accountId,
-      event.unread.total,
-      badgeTotal,
-    );
+    this.setUnread(event.accountId, event.unread.total, badgeTotal);
     const focused = this.getFocusedAccounts();
     const total = calculateAggregateUnread(focused);
     updateDockBadge(calculateAggregateBadge(focused), this.getFocusedArrivals());
@@ -1221,7 +1302,7 @@ export class AccountsManager {
     this.notifyToolbar();
     this.updateToolbarActionState();
     const effective = this.getEffectiveUnreadForAccount(resolvedAccountId);
-    this.accounts = updateAccountUnread(this.accounts, resolvedAccountId, effective);
+    this.setUnread(resolvedAccountId, effective);
     const focused = this.getFocusedAccounts();
     const total = calculateAggregateUnread(focused);
     updateDockBadge(calculateAggregateBadge(focused), this.getFocusedArrivals());
@@ -1392,7 +1473,7 @@ export class AccountsManager {
     const currentUnread = this.accounts.find((a) => a.id === accountId)?.unreadCount ?? 0;
     if (effectiveUnread === currentUnread) return;
 
-    this.accounts = updateAccountUnread(this.accounts, accountId, effectiveUnread);
+    this.setUnread(accountId, effectiveUnread);
     const focused = this.getFocusedAccounts();
     const total = calculateAggregateUnread(focused);
     updateDockBadge(calculateAggregateBadge(focused), this.getFocusedArrivals());
@@ -1903,7 +1984,7 @@ export class AccountsManager {
       `(Accounts) handleExternalUnreadUpdate for ${accountId}: totalUnread=${totalUnread}, applied=${unreadToApply}`,
     );
 
-    this.accounts = updateAccountUnread(this.accounts, accountId, unreadToApply);
+    this.setUnread(accountId, unreadToApply);
     // The badge and the menu bar count what the filter includes; the switcher
     // still shows every account's own count, dimmed.
     const focused = this.getFocusedAccounts();
@@ -1931,10 +2012,9 @@ export class AccountsManager {
     const acc = this.accounts.find((a) => a.id === accountId);
     if (!acc || Boolean(acc.needsAuth) === needsAuth) return;
 
-    this.accounts = updateAccountAuth(this.accounts, accountId, needsAuth);
-    saveAccounts(this.accounts);
-    this.notifyToolbar();
-    this.onAccountsChanged?.();
+    this.store.update(accountId, (current) => {
+      current.needsAuth = needsAuth;
+    });
     const focused = this.getFocusedAccounts();
     const total = calculateAggregateUnread(focused);
     this.onUnreadChanged?.(focused, total);
@@ -2979,20 +3059,14 @@ export class AccountsManager {
   public addAccount(name: string, color?: string): AccountConfig {
     const account = createNewAccount(name, color ?? nextAccountColor(this.accounts));
     log.info(`Adding account ${account.id}`);
-    this.accounts.push(account);
-    saveAccounts(this.accounts);
+    this.store.add(account);
     // No view yet — a brand new account gets one when it is first switched to.
     // Its partition still needs configuring for the poller that main.ts starts
     // straight away; that poller reports 401 until the user signs in.
-    configureGoogleSession(session.fromPartition(account.partition));
-    this.mailboxSources.set(account.id, this.createMailboxSource(account));
     if (!this.activeAccountId) {
       // With no account on screen, the new one is the only thing to show and its
       // view is where the Google sign-in lives. switchAccount notifies the rest.
       this.switchAccount(account.id);
-    } else {
-      this.notifyToolbar();
-      this.onAccountsChanged?.();
     }
     return account;
   }
@@ -3003,72 +3077,7 @@ export class AccountsManager {
     if (index === -1) return false;
 
     log.info(`Removing account ${accountId}`);
-    if (this.pendingInitialThread?.accountId === accountId) {
-      this.pendingInitialThread = undefined;
-    }
-    if (this.pendingInitialUrl?.accountId === accountId) {
-      this.pendingInitialUrl = undefined;
-    }
-    const bannerTimer = this.openThreadBannerTimers.get(accountId);
-    if (bannerTimer) {
-      clearTimeout(bannerTimer);
-      this.openThreadBannerTimers.delete(accountId);
-    }
-    const source = this.mailboxSources.get(accountId);
-    if (source) {
-      source.forget();
-      this.mailboxSources.delete(accountId);
-    } else {
-      forgetMailboxAccount(accountId);
-    }
-    // A filter that still names the account would leave the switcher and the badge
-    // leaning on an id nothing can reach. `focus-filter.json` itself is left alone: the
-    // App Intents extension owns it, and an id it names that no longer exists is ignored.
-    if (this.focusFilter?.activeAccountIds.includes(accountId)) {
-      const remaining = this.focusFilter.activeAccountIds.filter((id) => id !== accountId);
-      this.focusFilter =
-        remaining.length > 0 ? { ...this.focusFilter, activeAccountIds: remaining } : null;
-    }
-    this.pool.removeView(accountId);
-    const removedPartition = this.accounts[index].partition;
-
-    this.accounts.splice(index, 1);
-    saveAccounts(this.accounts);
-    this.arrivalsByAccount.delete(accountId);
-    this.arrivalsIncompleteByAccount.delete(accountId);
-    // Everything else keyed by the account goes with it. None of it is wiped by the
-    // account being gone, so a stale entry stays in memory for the life of the process and,
-    // for the queued action, is still drained against a view that no longer exists.
-    this.signInDetected.delete(accountId);
-    this.chrome.forgetAccount(accountId);
-    this.dismissedBannersThisSession.delete(accountId);
-    this.offlineCacheAvailableByAccount.delete(accountId);
-    this.domReports.delete(accountId);
-    this.lastKnownCategoryCounts.delete(accountId);
-    this.cacheDerivedCategories.delete(accountId);
-    this.missingCategoriesByAccount.delete(accountId);
-    if (this.routeHoldAccountId === accountId) this.routeHoldAccountId = null;
-    if (this.deferredSwitchAccountId === accountId) this.deferredSwitchAccountId = null;
-    for (const key of [...this.mailActionQueue.keys()]) {
-      if (key.startsWith(`${accountId}:`)) this.mailActionQueue.delete(key);
-    }
-    // An account id is never reused, so the partition it used is never signed in to again:
-    // its cookies are a Google session left on disk for the life of the install. Clearing
-    // removes the credential now; the directory itself is swept on the next launch.
-    const ses = session.fromPartition(removedPartition);
-    void ses.clearStorageData().catch((err: unknown) => {
-      log.warn(`Could not clear the session for the removed account ${accountId}:`, err);
-    });
-    void ses.clearCache().catch(() => {});
-
-    if (this.activeAccountId === accountId) {
-      this.switchAccount(this.accounts[0].id);
-      this.settingsStore.saveSetting('lastActiveAccountId', this.activeAccountId);
-    } else if (this.settingsStore.loadSettings().lastActiveAccountId === accountId) {
-      this.settingsStore.saveSetting('lastActiveAccountId', this.activeAccountId);
-    }
-    this.notifyToolbar();
-    this.onAccountsChanged?.();
+    this.store.remove(accountId);
     return true;
   }
 
@@ -3076,27 +3085,17 @@ export class AccountsManager {
     accountId: AccountId,
     updates: { name?: string; color?: string; browserProfile?: string },
   ): boolean {
-    const account = this.accounts.find((a) => a.id === accountId);
-    if (!account) return false;
-    if (updates.name !== undefined) account.name = updates.name;
-    if (updates.color !== undefined) account.color = updates.color;
-    if (updates.browserProfile !== undefined) account.browserProfile = updates.browserProfile;
-    saveAccounts(this.accounts);
-    this.notifyToolbar();
-    // A rename has to reach the Accounts menu as well as the toolbar.
-    this.onAccountsChanged?.();
+    if (!this.store.get(accountId)) return false;
+    this.store.update(accountId, (account) => {
+      if (updates.name !== undefined) account.name = updates.name;
+      if (updates.color !== undefined) account.color = updates.color;
+      if (updates.browserProfile !== undefined) account.browserProfile = updates.browserProfile;
+    });
     return true;
   }
 
   public reorderAccounts(accountIds: AccountId[]): void {
-    const reordered = accountIds
-      .map((id) => this.accounts.find((a) => a.id === id))
-      .filter((a): a is AccountConfig => a !== undefined);
-    if (reordered.length !== this.accounts.length) return;
-    this.accounts = reordered;
-    saveAccounts(this.accounts);
-    this.notifyToolbar();
-    this.onAccountsChanged?.();
+    this.store.reorder(accountIds);
   }
 
   // MARK: - Outbound Sharing & Authentic Print / PDF
