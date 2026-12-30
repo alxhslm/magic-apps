@@ -356,6 +356,11 @@ export class UnreadLedger {
 
     const feedIds = new Set<string>();
     const feedThreadIds = new Set<string>();
+    const feedEntryKeys = new Set<string>();
+    for (const entry of entries) {
+      if (entry.id) feedEntryKeys.add(entry.id);
+      if (entry.threadId) feedEntryKeys.add(entry.threadId);
+    }
 
     for (const entry of entries) {
       if (!entry.id) continue;
@@ -378,20 +383,33 @@ export class UnreadLedger {
         continue;
       }
 
-      const found = this.findRecent(entry.id, entry.threadId);
+      let found = this.findRecent(entry.id, entry.threadId);
+      let carriedFrom: string | undefined;
+      if (!found) {
+        const carried = this.findSupersededThreadRow(entry, feedEntryKeys);
+        if (carried) {
+          found = carried;
+          carriedFrom = carried.key;
+        }
+      }
       if (found) {
         if (found.key !== entry.id) {
           this.recent.delete(found.key);
           found.item.id = entry.id;
+          found.item.threadId = entry.threadId || found.item.threadId || entry.id;
           this.recent.set(entry.id, found.item);
         }
         if (found.item.sourceAsOf !== undefined && atomAsOf < found.item.sourceAsOf) {
           // A newer cache row already set this row's state.
           continue;
         }
-        if (!found.item.unread) {
+        if (!found.item.unread || carriedFrom !== undefined) {
           added.push(entry.id);
-          log.info(`Feed set unread id=${entry.id}`);
+          log.info(
+            carriedFrom !== undefined
+              ? `Feed moved unread row id=${carriedFrom} -> ${entry.id}`
+              : `Feed set unread id=${entry.id}`,
+          );
         }
         found.item.unread = true;
         found.item.sourceAsOf = atomAsOf;
@@ -986,6 +1004,51 @@ export class UnreadLedger {
       if (feedIds.has(key) || feedThreadIds.has(key)) return true;
     }
     return false;
+  }
+
+  /**
+   * Finds the existing row for a thread whose feed entry id moved to a newer
+   * message.
+   *
+   * Gmail's Atom entry id is the newest message id, so a reply changes the id
+   * while the thread's subject and sender stay the same. The feed carries no
+   * thread id to join on, so the match uses those fields and only considers
+   * rows absent from the current feed, preferring one the previous feed listed.
+   * Without this, each new message adds an unread row and leaves the old one
+   * read, and with no cache read to prune it the popover accumulates one row per
+   * message.
+   */
+  private findSupersededThreadRow(
+    entry: AtomMessage,
+    feedEntryKeys: ReadonlySet<string>,
+  ): { key: string; item: UnreadLedgerItem } | undefined {
+    const subject = entry.subject.trim();
+    const from = entry.from.trim();
+    if (!subject || !from) return undefined;
+
+    const candidates: Array<{ key: string; item: UnreadLedgerItem }> = [];
+    for (const [key, item] of this.recent.entries()) {
+      if (feedEntryKeys.has(key) || feedEntryKeys.has(item.id)) continue;
+      if (item.threadId && feedEntryKeys.has(item.threadId)) continue;
+      if (item.localIntent === 'removed') continue;
+      if ((item.subject ?? '').trim() !== subject) continue;
+      if ((item.from ?? '').trim() !== from) continue;
+      const wasInLastFeed =
+        this.lastFeedIds.has(key) ||
+        this.lastFeedIds.has(item.id) ||
+        (item.threadId ? this.lastFeedIds.has(item.threadId) : false);
+      if (!item.unread && !wasInLastFeed) continue;
+      candidates.push({ key, item });
+    }
+    if (candidates.length === 0) return undefined;
+
+    candidates.sort(
+      (a, b) =>
+        (b.item.timestampMs ?? b.item.observedAt) - (a.item.timestampMs ?? a.item.observedAt),
+    );
+    const [newest, ...duplicates] = candidates;
+    for (const duplicate of duplicates) this.recent.delete(duplicate.key);
+    return newest;
   }
 
   /** Finds a recent row by message id, then by thread id. */

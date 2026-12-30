@@ -288,6 +288,91 @@ describe('Scenario 6: Preemptive Ledger Updates', () => {
     category: 'primary' as const,
   });
 
+  it('replaces the row when a thread entry id moves to its newest message', () => {
+    const ledger = new UnreadLedger();
+    const first = {
+      ...atomEntry('m1', 't1'),
+      subject: 'Your verification code',
+      from: 'Service <no-reply@example.com>',
+      snippet: 'code 111111',
+      modified: new Date(1000).toISOString(),
+    };
+    const second = {
+      ...first,
+      id: 'm2',
+      threadId: 't2',
+      snippet: 'code 222222',
+      modified: new Date(2000).toISOString(),
+    };
+    const third = {
+      ...first,
+      id: 'm3',
+      threadId: 't3',
+      snippet: 'code 333333',
+      modified: new Date(3000).toISOString(),
+    };
+
+    ledger.reconcileWithAtom([first], 1, 1000);
+    const delta = ledger.reconcileWithAtom([second], 1, 2000);
+    ledger.reconcileWithAtom([third], 1, 3000);
+
+    const rows = ledger.getRecentMessages(5);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].id).toBe('m3');
+    expect(rows[0].unread).toBe(true);
+    expect(new Date(rows[0].modified ?? 0).getTime()).toBe(3000);
+    expect(delta.added).toContain('m2');
+  });
+
+  it('keeps separate threads with the same subject and sender when both are listed', () => {
+    const ledger = new UnreadLedger();
+    const one = {
+      ...atomEntry('m1', 't1'),
+      subject: 'Your verification code',
+      from: 'Service <no-reply@example.com>',
+    };
+    const two = {
+      ...one,
+      id: 'm2',
+      threadId: 't2',
+      modified: new Date(2000).toISOString(),
+    };
+
+    ledger.reconcileWithAtom([one, two], 2, 2000);
+
+    expect(
+      ledger
+        .getRecentMessages(5)
+        .map((row) => row.id)
+        .sort(),
+    ).toEqual(['m1', 'm2']);
+  });
+
+  it('does not merge a thread whose sender differs even when the subject matches', () => {
+    const ledger = new UnreadLedger();
+    const first = {
+      ...atomEntry('m1', 't1'),
+      subject: 'Invoice',
+      from: 'One <one@example.com>',
+    };
+    const second = {
+      ...atomEntry('m2', 't2'),
+      subject: 'Invoice',
+      from: 'Two <two@example.com>',
+      modified: new Date(2000).toISOString(),
+    };
+
+    ledger.reconcileWithAtom([first], 1, 1000);
+    ledger.reconcileWithAtom([second], 1, 2000);
+
+    expect(
+      ledger
+        .getRecentMessages(5)
+        .map((row) => row.id)
+        .sort(),
+    ).toEqual(['m1', 'm2']);
+  });
+
   it('does not move the count when a read row is archived', () => {
     const ledger = new UnreadLedger();
     const unread = atomEntry('m1', 't1');

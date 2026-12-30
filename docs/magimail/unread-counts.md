@@ -23,8 +23,15 @@ which.
 
 An entry names its thread by the thread's newest message: the entry id, and the id the row is
 keyed on, is that message's. A thread that gains a second message therefore leaves the feed under
-the older id and comes back under the newer one, which the ledger can only read as one thread
-leaving and another arriving unless the cache row for it names the same message.
+the older id and comes back under the newer one. The ledger joins the new entry to the row for the
+old id by subject and sender when the old id is no longer listed, replacing that row rather than
+adding a second one and leaving the first read. The cache row names the same newest message, so
+when the cache is available the two agree on the id directly.
+
+The entry's `<summary>`, however, is the oldest unread message's snippet even though its id and
+`<modified>` time are the newest message's. The feed carries no newest snippet, so without the
+cache the row's snippet and verification code stay on the older message; the ledger can still keep
+one row per thread and give it the newest time.
 
 A complete feed has a `fullcount` no larger than its entry count, so a thread missing from the
 entries is not unread. A truncated feed has a larger `fullcount`, so the entries are only the newest
