@@ -311,25 +311,20 @@ public struct ScheduleAgendaView: View {
         let check = {
             guard generation == scrollState.generation else { return }
             let targetMinY = visibleRows.frames[targetId]?.minY
-            let bootstrapMinY = bootstrapId.flatMap { visibleRows.frames[$0]?.minY }
             // A row can stay in the lazy hierarchy after it has scrolled off screen, so
             // presence alone is not enough. It is settled when its top sits at the top of
             // the viewport, or when a clamped end row cannot get there.
-            let isSettled: (CGFloat?) -> Bool = { minY in
-                minY.map { $0 >= -8 && $0 <= 40 } ?? false
-            }
-            let isTargetSettled = isSettled(targetMinY)
-            let isBootstrapSettled = bootstrapId == nil || isSettled(bootstrapMinY)
-            if attempt < Self.maxScrollAttempts, !isBootstrapSettled || !isTargetSettled {
+            let isTargetSettled = targetMinY.map { $0 >= -8 && $0 <= 40 } ?? false
+            if attempt < Self.maxScrollAttempts, !isTargetSettled {
                 // A gap divider is a short row in a lazy stack and can be missed on a long
-                // upward jump. Walk to the neighbouring day first, then to the divider.
-                let retryId = isBootstrapSettled ? targetId : (bootstrapId ?? targetId)
-                let retryMinY = isBootstrapSettled ? targetMinY : bootstrapMinY
+                // upward jump. Walk to the neighbouring day only until the divider itself
+                // has a frame; insisting the neighbour stays settled would ping-pong.
+                let retryId = targetMinY == nil ? (bootstrapId ?? targetId) : targetId
                 AppLog.info(
                     "Agenda",
                     "Scroll retry: source=\(source) target=\(targetId) via=\(retryId) "
                         + "attempt=\(attempt + 1) "
-                        + "minY=\(retryMinY.map { String(format: "%.1f", $0) } ?? "nil") "
+                        + "minY=\(targetMinY.map { String(format: "%.1f", $0) } ?? "nil") "
                         + "rows=\(visibleRows.frames.count)"
                 )
                 holdScrollSuppression(for: Self.scrollRetryDelay + Self.scrollSuppressionDelay)
