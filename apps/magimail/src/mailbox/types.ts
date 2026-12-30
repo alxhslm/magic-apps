@@ -183,9 +183,6 @@ export interface MailboxSource {
   /** Asks for a poll now, without waiting for the next interval. */
   requestImmediatePoll(): void;
 
-  /** Unhandled new arrivals right now, readable before the first poll has run. */
-  getArrivalCount?(): number;
-
   /** Stops the source without clearing its persisted seen state. */
   stop(): void;
 

@@ -1,10 +1,8 @@
 # Unread counts
 
 Each account has one unread count and a list of recent rows. `MailboxSource` (`HybridFeedSource`)
-owns both, and lives for the life of the process in `MailboxSources` rather than the window's
-manager; closing or rebuilding the main window reuses it. `UnreadLedger` is the part that turns a
-feed or cache read into a change. The dock badge, menu bar, toolbar switcher, popover and widgets
-all read the source.
+owns both. `UnreadLedger` is the part that turns a feed or cache read into a change. The dock badge,
+menu bar, toolbar switcher, popover and widgets all read the source.
 
 ## What the ledger keeps
 
@@ -120,8 +118,8 @@ There are two: the raw unread count, and the same count filtered by the notifica
 - **Raw** counts every category. The menu bar, the tray and the widgets show it.
 - **Filtered** counts only categories whose setting is not `off`. The dock badge shows it.
 
-`MailboxSources` chooses which categories the filtered number includes, because it reads both the
-settings and the account list. The ledger reports `byCategory` and the raw total, and answers
+`AccountsManager` chooses which categories the filtered number includes, because it owns the
+settings. The ledger reports `byCategory` and the raw total, and answers
 `getUnreadCountFor(categories)`. The filtered number is asked for rather than stored because a
 backlog needs the feed's `fullcount` and the per-category sub-feed counts, which only the ledger
 holds.
@@ -146,9 +144,8 @@ includes; the toolbar switcher shows every account's own total, which is the unf
 The mailbox source keeps the counts between launches in `unread-counts.json`, encrypted, so a launch
 draws the tray from the last known number rather than from zero. See
 [`sessions-and-security.md`](../shared/sessions-and-security.md#which-files-are-sealed).
-Account removal stops the account's source and purges its entry in `unread-counts.json`, its
-`atom-state/` file and its delivered-banner record via `forgetMailboxAccount()`, even when no main
-window is open, and startup sweeps any orphaned state via `sweepOrphanedMailboxState()`.
+Account removal purges its entry in `unread-counts.json` and its delivered-banner record via
+`forgetMailboxAccount()`, and startup sweeps any orphaned state via `sweepOrphanedMailboxState()`.
 
 ## Categories
 

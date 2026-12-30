@@ -9,7 +9,7 @@ import {
   THREAD_ACTIONS,
   TRIAGE_ACTIONS,
 } from '../src/accounts-manager.js';
-import { MailboxSources, sweepOrphanedMailboxState } from '../src/mailbox/index.js';
+import { sweepOrphanedMailboxState } from '../src/mailbox/index.js';
 import {
   loadUnreadCounts,
   saveUnreadCounts,
@@ -117,7 +117,6 @@ function lastToolbarState(mock: Mock, itemId: string): boolean | undefined {
 
 describe('AccountsManager', () => {
   let accountsManager: AccountsManager;
-  let mailboxes: MailboxSources;
   let mockWin: BaseWindow;
   let settingsStore: ReturnType<typeof makeFakeSettingsStore>;
   let store: ReturnType<typeof makeAccountStore>;
@@ -133,22 +132,8 @@ describe('AccountsManager', () => {
     mockWin = new BaseWindow();
     settingsStore = makeFakeSettingsStore();
     store = makeAccountStore();
-    mailboxes = new MailboxSources(store, settingsStore);
-    accountsManager = new AccountsManager(
-      mockWin,
-      '/path/to/preload.js',
-      settingsStore,
-      store,
-      undefined,
-      mailboxes,
-    );
+    accountsManager = new AccountsManager(mockWin, '/path/to/preload.js', settingsStore, store);
     accountsManager.initialize();
-  });
-
-  afterEach(() => {
-    mailboxes.stopMailboxSources();
-    mailboxes.dispose();
-    accountsManager.dispose();
   });
 
   it('initializes with default Personal account', () => {
@@ -1449,18 +1434,15 @@ describe('the verdict performThreadAction reports', () => {
    */
   function withDriver(landed: boolean): { manager: AccountsManager; perform: Mock } {
     const perform = vi.fn().mockResolvedValue(landed);
-    const settings = makeFakeSettingsStore();
-    const store = makeAccountStore();
-    const mailboxes = new MailboxSources(store, settings, {
-      threadActionDriver: { perform } as unknown as ThreadActionDriver,
-    });
     const manager = new AccountsManager(
       new BaseWindow(),
       '/path/to/preload.js',
-      settings,
-      store,
+      makeFakeSettingsStore(),
+      makeAccountStore(),
       undefined,
-      mailboxes,
+      {
+        perform,
+      } as unknown as ThreadActionDriver,
     );
     manager.initialize();
     return { manager, perform };
@@ -1773,16 +1755,11 @@ describe('holding triage while the view is busy', () => {
   let manager: AccountsManager;
 
   beforeEach(() => {
-    const settings = makeFakeSettingsStore();
-    const store = makeAccountStore();
-    const mailboxes = new MailboxSources(store, settings);
     manager = new AccountsManager(
       new BaseWindow(),
       '/path/to/preload.js',
-      settings,
-      store,
-      undefined,
-      mailboxes,
+      makeFakeSettingsStore(),
+      makeAccountStore(),
     );
     manager.initialize();
   });
@@ -2099,16 +2076,11 @@ describe('withdrawing delivered banners when a thread opens', () => {
     for (const spy of Object.values(deliveredBanners)) {
       if (typeof spy === 'function' && 'mockClear' in spy) spy.mockClear();
     }
-    const settings = makeFakeSettingsStore();
-    const store = makeAccountStore();
-    const mailboxes = new MailboxSources(store, settings);
     manager = new AccountsManager(
       new BaseWindow(),
       '/path/to/preload.js',
-      settings,
-      store,
-      undefined,
-      mailboxes,
+      makeFakeSettingsStore(),
+      makeAccountStore(),
     );
     manager.initialize();
   });

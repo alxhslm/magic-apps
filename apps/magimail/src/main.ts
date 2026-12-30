@@ -193,7 +193,7 @@ import { handleMailtoUrl, pickAccount } from './mailto-handler.js';
 import { setComposeSettingsStore } from './compose.js';
 import { setLinksSettingsStore } from './links.js';
 import { AccountStore, type AccountChange } from './account-store.js';
-import { MailboxSources, withStoredUnreadCounts } from './mailbox/index.js';
+import { forgetMailboxAccount, withStoredUnreadCounts } from './mailbox/index.js';
 import { loadAccounts } from './account-store.js';
 import { chooseComposeAccount, setAccountPickerSettingsStore } from './account-picker.js';
 import { handleShareUrl } from './share-handler.js';
@@ -279,8 +279,6 @@ const windowRebuilder = new WindowRebuilder<AccountsManager>({
 let initialised = false;
 let accountsManager: AccountsManager | null = null;
 let accountStore: AccountStore | null = null;
-/** The process-lifetime owner of the mailbox sources; windows only supply views. */
-let mailboxSources: MailboxSources | null = null;
 let themeManager: ThemeManager | null = null;
 let defaultClientManager: DefaultClientManager | null = null;
 let pendingMailtoUrl: string | null = null;
@@ -337,7 +335,7 @@ const lastWidgetMessages = new Map<AccountId, TrayMessageItem[]>();
 async function refreshWidgetCache(accounts: AccountConfig[], totalUnread: number): Promise<void> {
   const messagesByAccount = new Map<AccountId, TrayMessageItem[]>();
   for (const account of accounts) {
-    const source = mailboxSources?.getMailboxSource(account.id);
+    const source = accountsManager?.getMailboxSource(account.id);
     const messages = source ? await source.getRecentMessages(5) : null;
     if (messages && messages.length > 0) {
       lastWidgetMessages.set(account.id, messages);
@@ -368,16 +366,16 @@ function trayEventDeps(): MenuBarEventHandlerDeps {
     composeWithoutAccount: () => composeWithoutAccount(),
     requestImmediatePoll: (accountId) => {
       if (accountId) {
-        void mailboxSources?.getMailboxSource(accountId)?.handleMailboxChangeHint();
+        void accountsManager?.getMailboxSource(accountId)?.handleMailboxChangeHint();
       } else {
-        for (const source of mailboxSources?.getMailboxSources().values() ?? []) {
+        for (const source of accountsManager?.getMailboxSources().values() ?? []) {
           void source.handleMailboxChangeHint();
         }
       }
     },
     pollAllNow: () => {
       void accountsManager?.pressGmailRefreshControl();
-      const sources = mailboxSources?.getMailboxSources();
+      const sources = accountsManager?.getMailboxSources();
       return Promise.allSettled(
         [...(sources?.values() ?? [])].map((source) => source.refresh()),
       ).then(() => {
@@ -406,21 +404,10 @@ function trayEvents(method: string, params: Record<string, unknown>): void {
   handleTrayEvent(method, params, trayEventDeps());
 }
 
-function setAccountAuthRequired(accountId: AccountId, needsAuth: boolean): void {
-  if (accountsManager) accountsManager.setAccountAuthRequired(accountId, needsAuth);
-  else mailboxSources?.setAccountAuthRequired(accountId, needsAuth);
-}
-
-function handleUnreadChanged(accounts: AccountConfig[], totalUnread: number): void {
-  updateTrayData(accounts, totalUnread, { isRestricted: restrictedAccounts.size > 0 });
-  refreshWidgetCache(accounts, totalUnread);
-  void refreshVerificationCode();
-}
-
 function handlePollResult(result: MailboxPollEvent): void {
   if (result.status === 'auth_required') {
     restrictedAccounts.delete(result.accountId);
-    setAccountAuthRequired(result.accountId, true);
+    accountsManager?.setAccountAuthRequired(result.accountId, true);
     const accounts = focusedAccounts();
     updateTrayData(accounts, calculateAggregateUnread(accounts), {
       isRestricted: restrictedAccounts.size > 0,
@@ -431,7 +418,7 @@ function handlePollResult(result: MailboxPollEvent): void {
   // so it gets its own tray state and clears any stale sign-in flag.
   if (result.status === 'restricted') {
     restrictedAccounts.add(result.accountId);
-    setAccountAuthRequired(result.accountId, false);
+    accountsManager?.setAccountAuthRequired(result.accountId, false);
     const accounts = focusedAccounts();
     updateTrayData(accounts, calculateAggregateUnread(accounts), {
       isRestricted: true,
@@ -450,35 +437,36 @@ function handlePollResult(result: MailboxPollEvent): void {
   }
 
   // The account's MailboxSource has already applied the ledger's count. This
-  // refreshes the surfaces that also show arrivals and message lists. It runs
-  // with no main window too, so background polls keep the tray and widgets current.
-  // The count belongs on the line. A poll that answers without one cannot be
-  // matched against the cache read or the tray update by anything reading the
-  // log, and it is the number every regression here has been measured against.
-  // It is the ledger's applied total rather than the feed's, because that is
-  // what the surfaces show.
-  const applied = mailboxSources?.getMailboxSource(result.accountId)?.getUnreadCounts().total;
-  const pollMsg = `(AtomPoller) Poll ok for ${result.accountId}: applied=${applied ?? 'unknown'}`;
-  if (
-    !lastLoggedPollApplied.has(result.accountId) ||
-    lastLoggedPollApplied.get(result.accountId) !== applied
-  ) {
-    lastLoggedPollApplied.set(result.accountId, applied);
-    log.info(pollMsg);
-  } else {
-    log.debug?.(pollMsg);
-  }
-  restrictedAccounts.delete(result.accountId);
+  // refreshes the surfaces that also show arrivals and message lists.
+  if (accountsManager) {
+    // The count belongs on the line. A poll that answers without one cannot be
+    // matched against the cache read or the tray update by anything reading the
+    // log, and it is the number every regression here has been measured against.
+    // It is the ledger's applied total rather than the feed's, because that is
+    // what the surfaces show.
+    const applied = accountsManager.getMailboxSource(result.accountId)?.getUnreadCounts().total;
+    const pollMsg = `(AtomPoller) Poll ok for ${result.accountId}: applied=${applied ?? 'unknown'}`;
+    if (
+      !lastLoggedPollApplied.has(result.accountId) ||
+      lastLoggedPollApplied.get(result.accountId) !== applied
+    ) {
+      lastLoggedPollApplied.set(result.accountId, applied);
+      log.info(pollMsg);
+    } else {
+      log.debug?.(pollMsg);
+    }
+    restrictedAccounts.delete(result.accountId);
 
-  // Menu bar and widgets show only what the Focus Filter includes -- their
-  // job is to pull attention, which is the thing a filter is suppressing.
-  const accounts = focusedAccounts();
-  const totalUnread = calculateAggregateUnread(accounts);
-  updateTrayData(accounts, totalUnread, {
-    isOffline: !net.isOnline(),
-    isRestricted: restrictedAccounts.size > 0,
-  });
-  refreshWidgetCache(accounts, totalUnread);
+    // Menu bar and widgets show only what the Focus Filter includes -- their
+    // job is to pull attention, which is the thing a filter is suppressing.
+    const accounts = focusedAccounts();
+    const totalUnread = calculateAggregateUnread(accounts);
+    updateTrayData(accounts, totalUnread, {
+      isOffline: !net.isOnline(),
+      isRestricted: restrictedAccounts.size > 0,
+    });
+    refreshWidgetCache(accounts, totalUnread);
+  }
 
   // Dispatch native notifications for new messages
   if (result.newMessages.length > 0) {
@@ -491,7 +479,7 @@ function handlePollResult(result: MailboxPollEvent): void {
  * Push one account's recent threads to the popover.
  */
 async function sendTrayMessages(accountId: AccountId): Promise<void> {
-  const source = mailboxSources?.getMailboxSource(accountId);
+  const source = accountsManager?.getMailboxSource(accountId);
   if (!source) return;
   const messages = await source.getRecentMessages(RECENT_TRAY_MESSAGES);
   pushTrayMessages(accountId, messages);
@@ -504,7 +492,7 @@ async function refreshVerificationCode(): Promise<void> {
     return;
   }
   const maxAgeMs = (settings.verificationCodeDurationMinutes || 15) * 60 * 1000;
-  const latest = await mailboxSources?.getLatestVerificationCode(maxAgeMs);
+  const latest = await accountsManager?.getLatestVerificationCode(maxAgeMs);
   updateVerificationCode(latest ?? null);
 }
 
@@ -1072,9 +1060,11 @@ async function routeThreadAction(
   threadId: string,
   action: TriageAction,
 ): Promise<ThreadActionOutcome> {
-  const targetAccount = findAccountByIdOrEmail(getAccountStore().list(), accountId);
+  const targetAccount = accountsManager
+    ? findAccountByIdOrEmail(accountsManager.getAccounts(), accountId)
+    : undefined;
   const resolvedAccountId = targetAccount ? targetAccount.id : accountId;
-  const source = mailboxSources?.getMailboxSource(resolvedAccountId);
+  const source = accountsManager?.getMailboxSource(resolvedAccountId);
   if (source) {
     const ok = await source.triageThread(threadId, action);
     return ok ? 'ok' : 'failed';
@@ -1107,7 +1097,7 @@ function refreshAccountSurfaces(): void {
   updateTrayData(focused, total, { isRestricted: restrictedAccounts.size > 0 });
   // The menu bar and tray show everything; the dock badge is the attention
   // surface and counts only categories the user has not silenced.
-  updateDockBadge(calculateAggregateBadge(focused), mailboxSources?.getFocusedArrivals());
+  updateDockBadge(calculateAggregateBadge(focused), accountsManager?.getFocusedArrivals());
 }
 
 /**
@@ -1126,8 +1116,11 @@ function handleAccountStoreChange(change: AccountChange): void {
       log.warn(`Could not clear the session for the removed account ${change.account.id}:`, err);
     });
     void ses.clearCache().catch(() => {});
-    if (!accountsManager && loadSettings().lastActiveAccountId === change.account.id) {
-      saveSetting('lastActiveAccountId', '');
+    if (!accountsManager) {
+      if (loadSettings().lastActiveAccountId === change.account.id) {
+        saveSetting('lastActiveAccountId', '');
+      }
+      forgetMailboxAccount(change.account.id);
     }
   }
   if (!accountsManager) refreshAccountSurfaces();
@@ -1189,7 +1182,6 @@ function createMainWindow(
     { loadSettings, saveSetting },
     getAccountStore(),
     themeManager || undefined,
-    mailboxSources ?? undefined,
   );
 
   // The pair dates a blank window against the suspension before it; visibility and
@@ -1223,9 +1215,16 @@ function createMainWindow(
   accountsManager.onThreadStateChanged = (isThread) => updateApplicationMenu(preloadPath, isThread);
   accountsManager.onHistoryChanged = () => updateApplicationMenu(preloadPath);
   accountsManager.onGmailSignIn = (accountId) => {
-    void mailboxSources?.getMailboxSource(accountId)?.refresh();
+    void accountsManager?.getMailboxSource(accountId)?.refresh();
   };
-  accountsManager.onUnreadChanged = handleUnreadChanged;
+  accountsManager.onPollResult = (result) => {
+    handlePollResult(result);
+  };
+  accountsManager.onUnreadChanged = (accounts, total) => {
+    updateTrayData(accounts, total, { isRestricted: restrictedAccounts.size > 0 });
+    refreshWidgetCache(accounts, total);
+    void refreshVerificationCode();
+  };
   const syncActiveAccountFocus = () => {
     const isWindowActive = Boolean(
       mainWindow && mainWindow.isFocused() && !mainWindow.isMinimized() && mainWindow.isVisible(),
@@ -1233,7 +1232,7 @@ function createMainWindow(
     accountsManager?.setWindowFocused(isWindowActive);
     const activeId = accountsManager?.getActiveAccountId();
 
-    for (const [id, source] of mailboxSources?.getMailboxSources().entries() ?? []) {
+    for (const [id, source] of accountsManager?.getMailboxSources().entries() ?? []) {
       const isThisAccountFocused = isWindowActive && id === activeId;
       const absent = accountsManager?.getAbsentCategoriesForAccount(id) || [];
       source.setFocusAndMissingCategories(isThisAccountFocused, absent);
@@ -1247,7 +1246,7 @@ function createMainWindow(
     syncActiveAccountFocus();
   };
   accountsManager.onAbsentCategoriesChanged = (accountId, absent) => {
-    const source = mailboxSources?.getMailboxSource(accountId);
+    const source = accountsManager?.getMailboxSource(accountId);
     if (source) {
       const isWindowActive = Boolean(
         mainWindow && mainWindow.isFocused() && !mainWindow.isMinimized() && mainWindow.isVisible(),
@@ -1274,7 +1273,7 @@ function createMainWindow(
   if (process.env.DEBUG || process.env.NODE_ENV !== 'production') {
     (globalThis as unknown as { __accountsManager: unknown }).__accountsManager = accountsManager;
     (globalThis as unknown as { __mailboxSources: unknown }).__mailboxSources =
-      mailboxSources?.getMailboxSources();
+      accountsManager?.getMailboxSources();
   }
 
   // Handle actions from the native SwiftUI toolbar
@@ -1482,11 +1481,11 @@ if (!hasLock) {
     setNotificationSettingsStore({ loadSettings });
     setVerificationCodeFallback({
       resolveCode: (accountId, msg, timeoutMs) =>
-        mailboxSources
+        accountsManager
           ?.getMailboxSource(accountId)
           ?.lookupVerificationCode?.(msg.id, msg.threadId, timeoutMs) ?? Promise.resolve(null),
       isStillUnread: (accountId, msg) =>
-        mailboxSources?.getMailboxSource(accountId)?.isMessageUnread?.(msg.id, msg.threadId) ??
+        accountsManager?.getMailboxSource(accountId)?.isMessageUnread?.(msg.id, msg.threadId) ??
         true,
     });
     setDockSettingsStore({ loadSettings });
@@ -1520,15 +1519,6 @@ if (!hasLock) {
 
     prepareNotifications();
 
-    // The mailbox sources outlive every window. Constructed once here, they poll and
-    // post notifications while the main window is closed, and a rebuilt window only
-    // supplies fresh views and wake callbacks.
-    mailboxSources = new MailboxSources(
-      getAccountStore(),
-      { loadSettings },
-      { onPollResult: handlePollResult, onUnreadChanged: handleUnreadChanged },
-    );
-
     function handleSettingsEvent(method: string, params: Record<string, unknown>): void {
       if (method === 'settings.changed') {
         const key = params.key as string;
@@ -1551,11 +1541,11 @@ if (!hasLock) {
           // Trigger side effects for specific settings
           if (key === 'pollIntervalSeconds' && typeof value === 'number') {
             const current = loadSettings();
-            mailboxSources?.setPollIntervals(value, current.pollIntervalBatterySeconds);
+            accountsManager?.setPollIntervals(value, current.pollIntervalBatterySeconds);
           }
           if (key === 'pollIntervalBatterySeconds' && typeof value === 'number') {
             const current = loadSettings();
-            mailboxSources?.setPollIntervals(current.pollIntervalSeconds, value);
+            accountsManager?.setPollIntervals(current.pollIntervalSeconds, value);
           }
           if (key === 'inactiveAccountSuspendMinutes' && typeof value === 'number') {
             accountsManager?.setSuspendDelayMinutes(value);
@@ -1606,8 +1596,8 @@ if (!hasLock) {
           if (key.startsWith('notifications.')) {
             accountsManager?.recalculateMissingCategories();
             const updatedNotifications = loadSettings().notifications;
-            mailboxSources?.updateNotificationSettings(updatedNotifications);
-            mailboxSources?.requestImmediatePoll();
+            accountsManager?.updateNotificationSettings(updatedNotifications);
+            accountsManager?.requestImmediatePoll();
           }
           if (key === 'menuBarVerificationCodes' || key === 'verificationCodeDurationMinutes') {
             void refreshVerificationCode();
@@ -1703,7 +1693,7 @@ if (!hasLock) {
     ipcMain.on(IPC_CHANNELS.MAILBOX_CHANGE_HINT, (event) => {
       const accountId = accountsManager?.getAccountIdForWebContentsId(event.sender.id);
       if (accountId) {
-        void mailboxSources?.getMailboxSource(accountId)?.handleMailboxChangeHint();
+        void accountsManager?.getMailboxSource(accountId)?.handleMailboxChangeHint();
       }
     });
 
@@ -1717,7 +1707,7 @@ if (!hasLock) {
     ipcMain.on(IPC_CHANNELS.NETWORK_STATUS_CHANGED, (_event, isOnline: boolean) => {
       if (isOnline) {
         accountsManager?.handleNetworkStatusChange(true);
-        mailboxSources?.requestImmediatePoll();
+        accountsManager?.requestImmediatePoll();
       }
       const accounts = focusedAccounts();
       const total = calculateAggregateUnread(accounts);
@@ -1739,7 +1729,7 @@ if (!hasLock) {
     const nudgeActivePoller = () => {
       const activeId = accountsManager?.getActiveAccountId();
       if (activeId) {
-        void mailboxSources?.getMailboxSource(activeId)?.handleMailboxChangeHint();
+        void accountsManager?.getMailboxSource(activeId)?.handleMailboxChangeHint();
       }
     };
 
@@ -1846,11 +1836,11 @@ if (!hasLock) {
       saveSetting(key, value);
       if (key === 'pollIntervalSeconds' && typeof value === 'number') {
         const current = loadSettings();
-        mailboxSources?.setPollIntervals(value, current.pollIntervalBatterySeconds);
+        accountsManager?.setPollIntervals(value, current.pollIntervalBatterySeconds);
       }
       if (key === 'pollIntervalBatterySeconds' && typeof value === 'number') {
         const current = loadSettings();
-        mailboxSources?.setPollIntervals(current.pollIntervalSeconds, value);
+        accountsManager?.setPollIntervals(current.pollIntervalSeconds, value);
       }
       if (key === 'inactiveAccountSuspendMinutes' && typeof value === 'number') {
         accountsManager?.setSuspendDelayMinutes(value);
@@ -1896,8 +1886,8 @@ if (!hasLock) {
       if (key.startsWith('notifications.')) {
         accountsManager?.recalculateMissingCategories();
         const updatedNotifications = loadSettings().notifications;
-        mailboxSources?.updateNotificationSettings(updatedNotifications);
-        mailboxSources?.requestImmediatePoll();
+        accountsManager?.updateNotificationSettings(updatedNotifications);
+        accountsManager?.requestImmediatePoll();
       }
       if (key === 'menuBarVerificationCodes' || key === 'verificationCodeDurationMinutes') {
         void refreshVerificationCode();
@@ -1998,7 +1988,7 @@ if (!hasLock) {
     powerMonitor.on('resume', () => {
       log.info('System resumed from sleep, reloading active view and refreshing mailbox sources');
       accountsManager?.reloadActiveViewOnResume();
-      for (const source of mailboxSources?.getMailboxSources().values() ?? []) {
+      for (const source of accountsManager?.getMailboxSources().values() ?? []) {
         void source.handleWindowWakeOrUnhide();
       }
     });
@@ -2016,8 +2006,7 @@ if (!hasLock) {
       isQuitting = true;
       releaseQuickComposeShortcut();
       destroyTray();
-      mailboxSources?.stopMailboxSources();
-      mailboxSources?.dispose();
+      accountsManager?.stopMailboxSources();
       accountsManager?.persistActiveAccount();
       accountsManager?.suspendAllAccounts();
       accountsManager?.flushAccountSessions();

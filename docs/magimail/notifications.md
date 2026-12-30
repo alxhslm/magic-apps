@@ -199,11 +199,9 @@ the count settles; [`unread-counts.md`](unread-counts.md#what-survives-a-restart
 ### Poll cadence
 
 `newArrivals` cannot use the sidebar DOM observer, which knows what is unread, not what arrived, so
-the count comes from the mailbox source and moves at poll cadence. The count is held by the
-process-lifetime `MailboxSources` owner alongside the poller, so closing the main window neither
-resets it nor starts another poller. A mailbox change hint re-polls within about a second of the
-click, so reading a new message clears it promptly. The poll intervals are in
-[`unread-counts.md`](unread-counts.md#feed).
+the count comes from the mailbox source and moves at poll cadence. A mailbox change hint re-polls
+within about a second of the click, so reading a new message clears it promptly. The poll intervals
+are in [`unread-counts.md`](unread-counts.md#feed).
 
 ## Process identity
 

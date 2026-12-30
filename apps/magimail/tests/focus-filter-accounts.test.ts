@@ -1,8 +1,7 @@
 import type { AccountId } from '@magic-apps/core';
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { BaseWindow } from 'electron';
 import { AccountsManager } from '../src/accounts-manager.js';
-import { MailboxSources } from '../src/mailbox/index.js';
 import { makeFakeSettingsStore } from './helpers/fake-settings-store.js';
 import { makeAccountStore } from './helpers/fake-accounts.js';
 import { updateNativeToolbarAccounts } from '../src/native-toolbar.js';
@@ -45,46 +44,34 @@ vi.mock('electron', async () => {
 
 describe('AccountsManager Focus Filter Integration', () => {
   let accountsManager: AccountsManager;
-  let mailboxes: MailboxSources;
   let mockWindow: BaseWindow;
 
   beforeEach(() => {
     vi.clearAllMocks();
     setFocusFilter(null);
-    const settings = makeFakeSettingsStore();
-    const store = makeAccountStore([
-      {
-        id: 'account_personal' as AccountId,
-        name: 'Personal',
-        partition: 'persist:magimail_personal',
-        color: '#a855f7',
-        unreadCount: 0,
-      },
-      {
-        id: 'account_work' as AccountId,
-        name: 'Work',
-        partition: 'persist:magimail_work',
-        color: '#3b82f6',
-        unreadCount: 0,
-      },
-    ]);
-    mailboxes = new MailboxSources(store, settings);
     mockWindow = new BaseWindow();
     accountsManager = new AccountsManager(
       mockWindow,
       '/mock/preload.js',
-      settings,
-      store,
-      undefined,
-      mailboxes,
+      makeFakeSettingsStore(),
+      makeAccountStore([
+        {
+          id: 'account_personal' as AccountId,
+          name: 'Personal',
+          partition: 'persist:magimail_personal',
+          color: '#a855f7',
+          unreadCount: 0,
+        },
+        {
+          id: 'account_work' as AccountId,
+          name: 'Work',
+          partition: 'persist:magimail_work',
+          color: '#3b82f6',
+          unreadCount: 0,
+        },
+      ]),
     );
     accountsManager.initialize();
-  });
-
-  afterEach(() => {
-    mailboxes.stopMailboxSources();
-    mailboxes.dispose();
-    accountsManager.dispose();
   });
 
   it('keeps every account in the switcher, with and without a filter', () => {

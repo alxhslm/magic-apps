@@ -129,9 +129,8 @@ Triage is routed to the account's `HybridFeedSource` for a notification button, 
 first, which needs no view, so a triage that lands costs one POST and nothing appears. A write the
 direct driver cannot do, because the partition has no captured `/sync/` headers or Gmail refused the
 mutation, wakes the account's view through the renderer pool (`wakeAccountForAction`) and drives the
-DOM while a window exists, so the page can be driven without being looked at. With no window there
-is no view to wake, so the action fails rather than raising one; a view that never becomes ready
-also fails the action rather than being raised.
+DOM, so the page can be driven without being looked at. A view that never becomes ready fails the
+action rather than being raised.
 
 Triage never raises one. `performThreadAction` raises the window itself for `open`, and everything
 that asks to look at something — an open, an account row, a compose, a search, a triage link that
