@@ -182,6 +182,34 @@ describe('AccountsManager', () => {
     expect(lookup).toHaveBeenCalledWith('new', 'new');
   });
 
+  it('falls back to the older fast code when the newer lookup finds nothing', async () => {
+    const source = accountsManager.getMailboxSource('account_personal' as AccountId)!;
+    vi.spyOn(source, 'getLatestVerificationCode').mockResolvedValue({
+      code: '111111',
+      service: 'Old',
+      subject: 'Old',
+      from: 'Old <old@example.com>',
+      messageId: 'old',
+      threadId: 'old',
+      accountId: 'account_personal' as AccountId,
+      receivedAt: 1000,
+    });
+    vi.spyOn(source, 'getVerificationCodeCandidate').mockReturnValue({
+      service: 'New',
+      subject: 'New',
+      from: 'New <new@example.com>',
+      messageId: 'new',
+      threadId: 'new',
+      accountId: 'account_personal' as AccountId,
+      receivedAt: 2000,
+    });
+    vi.spyOn(source, 'lookupVerificationCode').mockResolvedValue(null);
+
+    const result = await accountsManager.getLatestVerificationCode();
+
+    expect(result?.code).toBe('111111');
+  });
+
   it('does not wake Gmail for a candidate older than the newest fast code', async () => {
     const source = accountsManager.getMailboxSource('account_personal' as AccountId)!;
     vi.spyOn(source, 'getLatestVerificationCode').mockResolvedValue({

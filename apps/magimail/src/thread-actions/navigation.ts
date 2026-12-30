@@ -31,7 +31,11 @@ export async function isShowingThread(view: WebContentsView, id: string): Promis
  * Returns false when settings, a dialog, or unsaved work refuses the route, so the
  * caller can leave the action for later rather than overwrite what the user is writing.
  */
-export async function routeToThread(view: WebContentsView, threadId: string): Promise<boolean> {
+export async function routeToThread(
+  view: WebContentsView,
+  threadId: string,
+  timeoutMs = 5000,
+): Promise<boolean> {
   const wc = view.webContents;
   const beforeTitle = wc.getTitle();
 
@@ -68,7 +72,7 @@ export async function routeToThread(view: WebContentsView, threadId: string): Pr
     return false;
   }
 
-  const deadline = Date.now() + 5000;
+  const deadline = Date.now() + Math.max(0, timeoutMs);
   let baseline = beforeTitle;
   while (!wc.isDestroyed()) {
     const remaining = deadline - Date.now();

@@ -233,6 +233,18 @@ describe('looksLikeVerificationEmail', () => {
     expect(looksLikeVerificationEmail('Lunch tomorrow', 'See you at noon.')).toBe(false);
     expect(looksLikeVerificationEmail('Your veri\u200Bfication code', '')).toBe(true);
   });
+
+  it('rejects promo, invoice, address and notice mail that merely uses the word code or pin', () => {
+    for (const [subject, snippet] of [
+      ['Use your promo code at checkout', 'Save 20% this week.'],
+      ['Your invoice', 'Please quote the reference code on your payment.'],
+      ['Network notice', 'The area code is now 020.'],
+      ['Receipt', 'Your order code is on the receipt.'],
+      ['Notice board', 'Please pin the notice to the board.'],
+    ]) {
+      expect(looksLikeVerificationEmail(subject, snippet), `${subject} / ${snippet}`).toBe(false);
+    }
+  });
 });
 
 describe('normalizeDisplayedVerificationCode', () => {

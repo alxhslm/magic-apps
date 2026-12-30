@@ -13,6 +13,16 @@ export interface ExtractedVerificationCode {
 const VERIFICATION_CONTEXT_REGEX =
   /\b(?:(?:verification|security|confirmation|login|sign[- ]in|auth(?:entication)?)\s+(?:code|token)|access\s+code|one[- ]time\s+(?:passcode|password|code|token)|passcode|otp|pin|guard\s+code|verify\s+your\s+(?:account|identity|email)|to\s+verify\s+your|(?:use|enter)\s+(?:this\s+)?(?:code|token)|your\s+(?:code|token)\s+is|(?:is\s+your|your|here\s+is\s+the|the)\s+(?:[A-Za-z0-9-]+\s+)?code|(?:is\s+your|here\s+is\s+the)\s+(?:[A-Za-z0-9-]+\s+)?token)\b/i;
 
+/**
+ * Narrower terms for deciding whether a message is worth a Gmail OTP lookup.
+ *
+ * The extractor's context check is broad so it can catch varied wording when a
+ * code is already present; using it to trigger a Gmail route also matches promo
+ * codes, order codes and bare PINs. The fallback needs a code-specific phrase.
+ */
+const FALLBACK_VERIFICATION_CONTEXT_REGEX =
+  /\b(?:(?:verification|security|confirmation|login|sign[- ]in|authentication|auth)\s+(?:code|token|passcode|pin)|access\s+code|one[- ]time\s+(?:passcode|password|code|token)|passcode|otp|guard\s+code|verify\s+your\s+(?:account|identity|email)|to\s+verify\s+your|use\s+this\s+(?:code|token)|enter\s+this\s+(?:code|token)|your\s+(?:verification|security|login|sign[- ]in|confirmation|one[- ]time|access)\s+(?:code|token|passcode|pin)|your\s+code\s+is)\b/i;
+
 const CODE_TRIGGER_PHRASE =
   '\\b(?:(?:verification|security|confirmation|login|sign[- ]in|auth(?:entication)?)\\s+(?:code|token)|access\\s+code|one[- ]time\\s+(?:passcode|password|code|token)|passcode|otp|pin|(?:your|enter\\s+(?:this\\s+)?)\\s*(?:code|token)|code|token)';
 
@@ -85,7 +95,7 @@ function cleanCodeText(value?: string): string {
 /** Whether the subject or snippet reads like a verification email, with or without a code. */
 export function looksLikeVerificationEmail(subject?: string, snippet?: string): boolean {
   const combined = `${cleanCodeText(subject)} ${cleanCodeText(snippet)}`.trim();
-  return VERIFICATION_CONTEXT_REGEX.test(combined);
+  return FALLBACK_VERIFICATION_CONTEXT_REGEX.test(combined);
 }
 
 /**

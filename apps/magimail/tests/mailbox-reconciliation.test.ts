@@ -3511,6 +3511,51 @@ describe('Local and Remote Read State Changes under Edge-Cache Lag (Primary & Pr
       h.cleanup();
     });
 
+    it('skips the direct restore when the reader already marked the thread unread', async () => {
+      const partition = 'persist:acc-otp-dom-restore';
+      setGmailSyncStateForTest(partition, {
+        accountIndex: '0',
+        headers: { 'X-Framework-Xsrf-Token': 'token' },
+        capturedAt: Date.now(),
+      });
+      const fetchImpl = vi.fn(
+        async (_partition: string, _url: string, _init: RequestInit) =>
+          new Response('[]', { status: 200 }),
+      );
+      const read = vi.fn(async (): Promise<GmailVerificationCodeReadResult> => ({
+        code: '654321',
+        reason: 'found',
+        routed: true,
+        unreadRestored: true,
+      }));
+      const h = createHarness('acc-otp-dom-restore' as AccountId, {
+        readGmailVerificationCode: read,
+        fetchImpl,
+      });
+      const now = Date.now();
+      const threadId = '1a00000000000004';
+      const msg: AtomMessage = {
+        id: threadId,
+        threadId,
+        from: 'Sainsbury’s <noreply@example.com>',
+        subject: 'Your login code',
+        snippet: 'We sent a code to your device.',
+        link: `https://mail.google.com/mail/u/0/#inbox/${threadId}`,
+        issued: new Date(now).toISOString(),
+        modified: new Date(now).toISOString(),
+        category: 'primary',
+      };
+      h.setPollerState([msg], 1);
+      h.triggerPoll([msg], 1);
+
+      await expect(h.source.lookupVerificationCode(msg.id, msg.threadId)).resolves.toBe('654321');
+      expect(fetchImpl).not.toHaveBeenCalled();
+      expect(h.source.isMessageUnread(msg.id, msg.threadId)).toBe(true);
+
+      setGmailSyncStateForTest(partition, undefined);
+      h.cleanup();
+    });
+
     it('leaves local triage winning while a lookup holds the row unread', async () => {
       const now = Date.now();
       const ledger = new UnreadLedger();

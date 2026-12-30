@@ -100,6 +100,14 @@ describe('buildOtpCodeReadScript', () => {
     expect(result).toMatchObject({ status: 'found', labels: ['1 2 3 4 5 6'] });
   });
 
+  it('ignores a label that is not a code and keeps waiting for the code label', async () => {
+    const script = buildOtpCodeReadScript([`msg-f:${THREAD_DECIMAL}`], 0);
+    const result = await runPageScript(script, [
+      card({ id: `0:msg-f:${THREAD_DECIMAL}:otp`, labels: ['Copy code', '1 2 3 4 5 6'] }),
+    ]);
+    expect(result).toMatchObject({ status: 'found', labels: ['1 2 3 4 5 6'] });
+  });
+
   it('picks the matching card rather than another message in the same thread', async () => {
     const script = buildOtpCodeReadScript([`msg-f:${THREAD_DECIMAL}`], 0);
     const result = await runPageScript(script, [
@@ -240,6 +248,26 @@ describe('GmailVerificationCodeReader', () => {
     const restore = scripts.findIndex((s) => s.includes('delete window.__magimailPrevHash'));
     expect(control).toBeGreaterThan(-1);
     expect(restore).toBeGreaterThan(control);
+  });
+
+  it('bounds the wake with the lookup deadline', async () => {
+    vi.useFakeTimers();
+    try {
+      const release = vi.fn();
+      const reader = new GmailVerificationCodeReader({
+        wake: () => new Promise(() => {}),
+      });
+      const pending = reader.read(ACCOUNT, THREAD_HEX, [THREAD_HEX], 100);
+      await vi.advanceTimersByTimeAsync(100);
+      await expect(pending).resolves.toEqual({
+        code: null,
+        reason: 'unavailable',
+        routed: false,
+      });
+      expect(release).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('reports unavailable when the view refuses to route over unsaved work', async () => {

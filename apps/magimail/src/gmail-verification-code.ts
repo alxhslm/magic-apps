@@ -88,6 +88,18 @@ export function buildOtpCodeReadScript(expectedRefs: readonly string[], timeoutM
           : node.offsetParent !== null ||
             (node.offsetWidth || 0) > 0 ||
             (node.offsetHeight || 0) > 0;
+      const isCodeLabel = (label) => {
+        const compact = label.replace(/[\\s\\u200B-\\u200D\\uFEFF\\u00AD\\u034F]/g, '');
+        if (/^[0-9]{4,8}$/.test(compact)) return true;
+        if (/^[A-Z]{1,3}-[0-9]{4,8}$/i.test(compact)) return true;
+        return (
+          compact.length >= 5 &&
+          compact.length <= 8 &&
+          /^[A-Z0-9]+$/i.test(compact) &&
+          /[0-9]/.test(compact) &&
+          /[A-Za-z]/.test(compact)
+        );
+      };
       let cardRef = null;
       const readLabels = () => {
         const allCards = Array.from(
@@ -111,7 +123,7 @@ export function buildOtpCodeReadScript(expectedRefs: readonly string[], timeoutM
         for (let i = pool.length - 1; i >= 0; i--) {
           const labels = Array.from(pool[i].querySelectorAll('[aria-label]'))
             .map((el) => (el.getAttribute('aria-label') || '').trim())
-            .filter(Boolean);
+            .filter((label) => label && isCodeLabel(label));
           if (labels.length > 0) {
             const id = pool[i].getAttribute('data-card-id') || '';
             const matched = refs.find((ref) => id.includes(':' + ref + ':otp'));
@@ -166,6 +178,8 @@ export class GmailVerificationCodeReader {
     options: { restoreUnread?: boolean } = {},
   ): Promise<GmailVerificationCodeReadResult> {
     const startedAt = Date.now();
+    const deadline = startedAt + Math.max(0, timeoutMs);
+    const remaining = () => Math.max(0, deadline - Date.now());
     const done = (result: GmailVerificationCodeReadResult): GmailVerificationCodeReadResult => {
       const message =
         `Gmail verification code lookup for ${accountId}: ${result.reason} ` +
@@ -176,14 +190,28 @@ export class GmailVerificationCodeReader {
     };
     const expectedRefs = expectedOtpMessageRefs([...messageIds, threadId]);
     let woken: { view: WebContentsView; release: () => void } | undefined;
+    let wakeTimer: ReturnType<typeof setTimeout> | undefined;
+    // No forced thread URL: the reader routes and restores itself, so a woken
+    // background view returns to the route it remembered rather than staying here.
+    const wakePromise = this.host.wake(accountId);
     try {
-      // No forced thread URL: the reader routes and restores itself, so a woken
-      // background view returns to the route it remembered rather than staying here.
-      woken = await this.host.wake(accountId);
+      woken = await Promise.race([
+        wakePromise,
+        new Promise<undefined>((resolve) => {
+          wakeTimer = setTimeout(() => resolve(undefined), remaining());
+          (wakeTimer as { unref?: () => void }).unref?.();
+        }),
+      ]);
     } catch {
+      if (wakeTimer) clearTimeout(wakeTimer);
       return done({ code: null, reason: 'unavailable', routed: false });
     }
-    if (!woken) return done({ code: null, reason: 'unavailable', routed: false });
+    if (wakeTimer) clearTimeout(wakeTimer);
+    if (!woken) {
+      // If the deadline beat the wake, release any view that arrives later.
+      wakePromise.then((late) => late?.release()).catch(() => {});
+      return done({ code: null, reason: 'unavailable', routed: false });
+    }
 
     const { view, release } = woken;
     try {
@@ -201,7 +229,7 @@ export class GmailVerificationCodeReader {
       const showing = await isShowingThread(view, threadId);
       let routed = false;
       if (!showing) {
-        routed = await routeToThread(view, threadId);
+        routed = await routeToThread(view, threadId, remaining());
         if (!routed) {
           await restorePreviousRoute(view, threadId);
           return done({ code: null, reason: 'unavailable', routed: false });
@@ -209,7 +237,9 @@ export class GmailVerificationCodeReader {
       }
 
       try {
-        const result = await this.readLabels(view, expectedRefs, timeoutMs);
+        const cardTimeout = remaining();
+        const result =
+          cardTimeout > 0 ? await this.readLabels(view, expectedRefs, cardTimeout) : null;
         let unreadRestored = false;
         if (routed && options.restoreUnread) {
           unreadRestored = await clickThreadControl(view, 'markUnread');
@@ -291,11 +321,7 @@ export class GmailVerificationCodeReader {
 }
 
 export interface VerificationCodeFallbackOptions {
-  wake?: (
-    accountId: AccountId,
-    options?: { initialUrl?: string },
-  ) => Promise<{ view: WebContentsView; release: () => void } | undefined>;
-  /** Overrides the reader, used by tests. */
+  /** Reads Gmail's displayed code; tests override it. */
   read?: (
     accountId: AccountId,
     threadId: string,
@@ -327,15 +353,8 @@ export class VerificationCodeFallback {
     this.now = options.now ?? Date.now;
     this.negativeTtlMs = options.negativeTtlMs ?? OTP_NEGATIVE_CACHE_MS;
     this.maxEntries = options.maxEntries ?? MAX_CACHE_ENTRIES;
-    if (options.read) {
-      this.read = options.read;
-    } else if (options.wake) {
-      const reader = new GmailVerificationCodeReader({ wake: options.wake });
-      this.read = (accountId, threadId, messageIds, timeoutMs) =>
-        reader.read(accountId, threadId, messageIds, timeoutMs);
-    } else {
-      this.read = async () => ({ code: null, reason: 'unavailable', routed: false });
-    }
+    this.read =
+      options.read ?? (async () => ({ code: null, reason: 'unavailable', routed: false }));
   }
 
   public lookup(
