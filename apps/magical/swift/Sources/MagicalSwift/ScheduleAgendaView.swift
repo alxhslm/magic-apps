@@ -67,6 +67,9 @@ public struct ScheduleAgendaView: View {
     /// Upper bound on those passes. Each pass realises rows closer to the target, so a jump
     /// across several months normally settles in two or three.
     private static let maxScrollAttempts: Int = 12
+    /// Animated corrections are slower, so they get fewer passes before settling for the last
+    /// known position.
+    private static let maxAnimatedScrollAttempts: Int = 4
 
     public init(
         feedItems: [TrayModel.ScheduleFeedItem],
@@ -278,15 +281,14 @@ public struct ScheduleAgendaView: View {
         scrollState.generation &+= 1
         let generation = scrollState.generation
         let firstDelay = isAnimated ? Self.scrollAnimationDuration : 0
-        let bootstrapId = bootstrapTargetId(for: targetId)
         tracksRowFrames = true
         holdScrollSuppression(for: firstDelay + Self.scrollSuppressionDelay)
 
-        move(animated: isAnimated) { proxy.scrollTo(bootstrapId ?? targetId, anchor: .top) }
+        move(animated: isAnimated) { proxy.scrollTo(targetId, anchor: .top) }
 
         scheduleScrollCheck(
             targetId: targetId,
-            bootstrapId: bootstrapId,
+            isAnimated: isAnimated,
             isToday: isToday,
             hasTodayRow: hasTodayRow,
             proxy: proxy,
@@ -300,7 +302,7 @@ public struct ScheduleAgendaView: View {
     /// lazy jump landed on estimated heights instead of the row itself.
     private func scheduleScrollCheck(
         targetId: String,
-        bootstrapId: String?,
+        isAnimated: Bool,
         isToday: Bool,
         hasTodayRow: Bool,
         proxy: ScrollViewProxy,
@@ -315,33 +317,32 @@ public struct ScheduleAgendaView: View {
             // presence alone is not enough. It is settled when its top sits at the top of
             // the viewport, or when a clamped end row cannot get there.
             let isTargetSettled = targetMinY.map { $0 >= -8 && $0 <= 40 } ?? false
-            if attempt < Self.maxScrollAttempts, !isTargetSettled {
-                // A gap divider is a short row in a lazy stack and can be missed on a long
-                // upward jump. Walk to the neighbouring day only until the divider itself
-                // has a frame; insisting the neighbour stays settled would ping-pong.
-                let retryId = targetMinY == nil ? (bootstrapId ?? targetId) : targetId
+            let maxAttempts = isAnimated ? Self.maxAnimatedScrollAttempts : Self.maxScrollAttempts
+            if attempt < maxAttempts, !isTargetSettled {
                 AppLog.info(
                     "Agenda",
-                    "Scroll retry: source=\(source) target=\(targetId) via=\(retryId) "
+                    "Scroll retry: source=\(source) target=\(targetId) "
                         + "attempt=\(attempt + 1) "
                         + "minY=\(targetMinY.map { String(format: "%.1f", $0) } ?? "nil") "
                         + "rows=\(visibleRows.frames.count)"
                 )
-                holdScrollSuppression(for: Self.scrollRetryDelay + Self.scrollSuppressionDelay)
-                proxy.scrollTo(retryId, anchor: .top)
+                let retryDelay = isAnimated ? Self.scrollAnimationDuration : Self.scrollRetryDelay
+                holdScrollSuppression(for: retryDelay + Self.scrollSuppressionDelay)
+                // Keep an animated jump animated so a lazy correction reads as part of the
+                // same movement rather than a snap after it.
+                move(animated: isAnimated) { proxy.scrollTo(targetId, anchor: .top) }
                 scheduleScrollCheck(
                     targetId: targetId,
-                    bootstrapId: bootstrapId,
+                    isAnimated: isAnimated,
                     isToday: isToday,
                     hasTodayRow: hasTodayRow,
                     proxy: proxy,
                     generation: generation,
                     attempt: attempt + 1,
-                    delay: Self.scrollRetryDelay
+                    delay: retryDelay
                 )
                 return
             }
-            // The row is realised, so its height is known and this pass lands exactly.
             AppLog.info(
                 "Agenda",
                 "Scroll landed: source=\(source) target=\(targetId) attempt=\(attempt) "
@@ -351,9 +352,10 @@ public struct ScheduleAgendaView: View {
             )
             tracksRowFrames = false
             holdScrollSuppression(for: Self.scrollSuppressionDelay)
-            // Date jumps top-align. Centring is reserved for the now rule, when today
-            // has a day row to hold it; an empty today has no now rule to centre.
-            proxy.scrollTo(targetId, anchor: .top)
+            if !isTargetSettled {
+                // Only clamp the final pass when retries ran out without settling.
+                move(animated: isAnimated) { proxy.scrollTo(targetId, anchor: .top) }
+            }
             guard isToday, hasTodayRow else { return }
             DispatchQueue.main.async {
                 guard generation == scrollState.generation else { return }
@@ -386,23 +388,6 @@ public struct ScheduleAgendaView: View {
         } else {
             body()
         }
-    }
-
-    /// A neighbouring day row to reach first when the target is an empty-period divider.
-    private func bootstrapTargetId(for targetId: String) -> String? {
-        guard let index = feedItems.firstIndex(where: { $0.id == targetId }),
-              case .emptyPeriod = feedItems[index] else { return nil }
-        for item in feedItems[(index + 1)...] {
-            if case .day = item {
-                return item.id
-            }
-        }
-        for item in feedItems[..<index].reversed() {
-            if case .day = item {
-                return item.id
-            }
-        }
-        return nil
     }
 
     /// Finds the best feed item ID to scroll to for a given date.

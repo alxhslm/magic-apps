@@ -692,9 +692,7 @@ public struct WeekScrubberView: View {
                 // otherwise it is a label, because there is nowhere for a click to go.
                 if let today = model.todayInStrip {
                     Button(action: {
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            model.selectDate(today)
-                        }
+                        model.selectDate(today)
                     }) {
                         Text(weekRangeText)
                             .font(.system(size: HeaderTitleStyle.size, weight: .bold))
@@ -1107,9 +1105,7 @@ public struct SidebarRootView: View {
                     // label rather than a control.
                     if model.canReturnToAnchor {
                         Button(action: {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                model.returnToAnchor()
-                            }
+                            model.returnToAnchor()
                         }) {
                             monthTitleLabel
                         }
@@ -1127,9 +1123,7 @@ public struct SidebarRootView: View {
                     // the range Google Calendar is showing, so their title is a label.
                     if model.canStepMonth {
                         Button(action: {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                model.previousMonth()
-                            }
+                            model.previousMonth()
                         }) {
                             Image(systemName: "chevron.left")
                                 .font(.system(size: 11, weight: .semibold))
@@ -1141,9 +1135,7 @@ public struct SidebarRootView: View {
                         .help("Previous Month")
 
                         Button(action: {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                model.nextMonth()
-                            }
+                            model.nextMonth()
                         }) {
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 11, weight: .semibold))

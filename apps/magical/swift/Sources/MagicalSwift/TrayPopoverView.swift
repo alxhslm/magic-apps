@@ -312,9 +312,7 @@ public struct TrayPopoverView: View {
                     // The popover matches the Mac's first day of the week.
                     firstWeekday: Calendar.current.firstWeekday,
                     onSelectDate: { date in
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            model.requestScrollTo(date: date)
-                        }
+                        model.requestScrollTo(date: date)
                     }
                 )
                 .padding(.horizontal, 12)
@@ -389,9 +387,7 @@ public struct TrayPopoverView: View {
                 .help(model.isCalendarCollapsed ? "Expand Calendar" : "Collapse Calendar")
 
                 Button(action: {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        model.jumpToToday()
-                    }
+                    model.jumpToToday()
                 }) {
                     Text(model.displayedMonthTitle)
                         .font(.system(size: HeaderTitleStyle.size, weight: .bold))
@@ -406,9 +402,7 @@ public struct TrayPopoverView: View {
             // Month Navigation Arrows
             HStack(spacing: 4) {
                 Button(action: {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        model.previousMonth()
-                    }
+                    model.previousMonth()
                 }) {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 11, weight: .semibold))
@@ -418,9 +412,7 @@ public struct TrayPopoverView: View {
                 .help("Previous Month")
 
                 Button(action: {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        model.nextMonth()
-                    }
+                    model.nextMonth()
                 }) {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 11, weight: .semibold))
