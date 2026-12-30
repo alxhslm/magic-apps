@@ -473,6 +473,32 @@ describe('AccountsManager', () => {
     expect(accountsManager.getFocusFilter()?.activeAccountIds).toEqual(['account_personal']);
   });
 
+  it('switches off a removed active account even while a route hold is open', () => {
+    const work = accountsManager.addAccount('Work', '#3b82f6');
+    const other = accountsManager.addAccount('Other', '#22c55e');
+    accountsManager.switchAccount(other.id);
+    settingsStore.saveSetting('lastActiveAccountId', other.id);
+    // Another account's thread open is holding the window; its switch has not landed.
+    (accountsManager as unknown as { routeHoldAccountId: AccountId | null }).routeHoldAccountId =
+      work.id;
+
+    const seen: Array<{ active: AccountId | undefined; ids: AccountId[] }> = [];
+    store.onChanged((change) => {
+      if (change.type === 'removed') {
+        seen.push({
+          active: accountsManager.getActiveAccountId(),
+          ids: store.list().map((a) => a.id),
+        });
+      }
+    });
+
+    expect(accountsManager.removeAccount(other.id)).toBe(true);
+
+    expect(accountsManager.getActiveAccountId()).toBe('account_personal');
+    expect(settingsStore.loadSettings().lastActiveAccountId).toBe('account_personal');
+    expect(seen).toEqual([{ active: 'account_personal', ids: ['account_personal', work.id] }]);
+  });
+
   it('resets the session for the account named, not the one on screen', async () => {
     const added = accountsManager.addAccount('Work', '#ef4444');
     const { session } = await import('electron');

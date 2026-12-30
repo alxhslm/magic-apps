@@ -33,7 +33,7 @@ import {
   type AccountId,
 } from '@magic-apps/core';
 import { closeNativeLog, localCacheKey, setSettingsEventHandler } from './native-addon.js';
-import { AccountsManager, calendarPreloadPath } from './accounts-manager.js';
+import { AccountsManager, calendarPreloadPath, clearAccountSession } from './accounts-manager.js';
 import { loadSettings, saveSetting, type MagicalSettings } from './settings-store.js';
 import { buildWidgetCache, writeWidgetCache } from './widget-cache.js';
 import { appGroupContainerPath, reloadNativeWidgets } from './native-widgets.js';
@@ -988,7 +988,19 @@ function handleSettingsEvent(method: string, params: Record<string, unknown>): v
       // Settings → Accounts on the account selected in its list, which is not
       // necessarily the one on screen, so the id travels with the event.
       const accountId = parseAccountOrLog(params.accountId, 'account.resetSession');
-      if (accountId && manager) void manager.resetSession(accountId);
+      if (accountId) {
+        if (manager) {
+          void manager.resetSession(accountId);
+        } else {
+          // Clearing a partition needs no window; the Settings window outlives it.
+          const account = store.get(accountId);
+          if (account) {
+            void clearAccountSession(account).catch((err: unknown) => {
+              log.warn(`Could not reset the session for ${account.id}:`, err);
+            });
+          }
+        }
+      }
       break;
     }
 

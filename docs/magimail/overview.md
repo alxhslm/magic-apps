@@ -146,7 +146,8 @@ Two details are Magimail's own:
 Three actions take data back, and each sits where the scope it clears is visible.
 
 - **Reset Session…** in **Settings → Accounts** signs the selected account out of Google and clears
-  its cookies and storage. The account, its caches and the app's settings stay.
+  its cookies and storage. The account, its caches and the app's settings stay. It works with the
+  main window closed too.
 - **Remove Account…** beside it drops the selected account's record, clears the stored data and
   cache of its Chromium session, stops its mailbox source and deletes its persisted poller state,
   so no seen-message record outlives the mailbox it describes. That works with the main window

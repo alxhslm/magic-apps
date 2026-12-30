@@ -323,6 +323,34 @@ describe('AccountsManager in Magical', () => {
       expect(removed).toEqual([ACCOUNT_B]);
       expect(managerWithStore.getAccounts().map((a) => a.id)).toEqual([ACCOUNT_A]);
     });
+
+    it('switches off the active account before announcing its removal', () => {
+      const store = makeAccountStore([
+        {
+          id: ACCOUNT_A,
+          name: 'Personal',
+          partition: 'persist:magical_personal',
+          color: '#a855f7',
+        },
+        { id: ACCOUNT_B, name: 'Work', partition: 'persist:magical_work', color: '#3b82f6' },
+      ]);
+      const managerWithStore = new AccountsManager(win, '/preload.js', store, { hideWindow });
+      const seen: Array<{ active: AccountId | undefined; ids: AccountId[] }> = [];
+      store.onChanged((change) => {
+        if (change.type === 'removed') {
+          seen.push({
+            active: managerWithStore.getActiveAccountId(),
+            ids: store.list().map((a) => a.id),
+          });
+        }
+      });
+
+      expect(managerWithStore.removeAccount(ACCOUNT_A)).toBe(true);
+
+      expect(seen).toEqual([{ active: ACCOUNT_B, ids: [ACCOUNT_B] }]);
+      expect(managerWithStore.getActiveAccountId()).toBe(ACCOUNT_B);
+      expect(loadSettings().lastActiveAccountId).toBe(ACCOUNT_B);
+    });
   });
 
   describe('account configuration across windows', () => {

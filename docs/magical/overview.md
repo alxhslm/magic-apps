@@ -223,7 +223,7 @@ palette, banners, widget reloads, Focus filter and default claims share the same
 Three actions take data back, each scoped where the user can see it:
 
 - **Reset Session…** in Settings → Accounts signs the selected account out and clears its cookies and
-  storage. The account and settings stay.
+  storage. The account and settings stay. It works with the main window closed too.
 - **Remove Account…** deletes the account record, clears its Chromium partition data and cache on the
   next launch's orphan sweep, and purges its cached events, alert suppression and delivered banners
   from the cache and alert log. Other accounts and global settings stay.
