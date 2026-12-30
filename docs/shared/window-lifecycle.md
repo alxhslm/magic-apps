@@ -16,6 +16,8 @@ flowchart TD
 
 `createMainWindowOptions` in `packages/core/src/window.ts` builds a hidden `BaseWindow` with `titleBarStyle: 'hiddenInset'` and sidebar vibrancy. It has no web engine of its own, so the shell starts no renderer where a `BrowserWindow` would.
 
+Closing the window closes it in both apps; the app stays running in the menu bar and Dock. It does not hide to the menu bar tray, so closing releases the window and its account views.
+
 Each account's page is a `WebContentsView` on that account's partition. Only the account on screen is attached, because a view is transparent until it paints. Both apps leave `backgroundThrottling` at its default, and that is deliberate. Turning it off is what leaves a view blank: `setBackgroundThrottling(false)` on a view whose window is hidden calls `RenderWidgetHostImpl::WasShown()` directly, bypassing the view, so `BrowserCompositorMac`/`DelegatedFrameHost` never embed the surface the renderer is submitting to ([#42378](https://github.com/electron/electron/issues/42378), fixed upstream in [#52844](https://github.com/electron/electron/pull/52844), regression-tested by `capturePage` rejecting with "Current display surface not available for capture"). The cost of the default is throttled timers in a view that is off screen or covered, which the pool only keeps for the five minutes before it releases them; the view on screen is never throttled.
 
 ## Account renderer lifetime
@@ -24,7 +26,9 @@ The pool builds a view when an account is first switched to. When an account lea
 
 `SUSPEND_NEVER` (`0`, the Settings "Never") arms no timer. `suspendAllAccounts` releases every view; it runs on quit, and when the main window closes, so a closed window leaves no renderer per account behind and no timer to fire against a destroyed window.
 
-The account on screen is spared the timer only while the window is visible, so a hidden or tray-only app holds no renderer. A window built hidden fires no `hide`, so the app calls `handleWindowHidden` itself.
+The account on screen is spared the timer only while the window is visible, so a hidden or closed window holds no renderer. A window built hidden fires no `hide`, so the app calls `handleWindowHidden` itself.
+
+Display changes can hide the main window without the app asking. When display events stop for 1 second, both apps show the window again if it was visible before the change. A hide the app requested itself, or hiding the app with Cmd+H, is left alone.
 
 ### When an account view stops presenting
 
@@ -32,7 +36,7 @@ A `WebContentsView` on macOS can occasionally stop presenting frames to its wind
 
 Tearing down the dead `WebContents` and constructing a replacement through `RendererPool.rebuildView` (which removes the view with `rememberUrl: true` and calls `attachOnly`) rebuilds the view on a fresh compositor surface while preserving the route the user was on. Both apps call it (`reloadActiveView()` in Magimail, `reloadActive()` in Magical) from the Settings toggles that change Google's own layout and from the wake-from-sleep handler.
 
-A reload request is different, and in both apps it rebuilds the whole window: `reloadCalendar` in `apps/magical/src/main.ts`, `reloadMailbox` in `apps/magimail/src/main.ts`. The log shows why the cheaper view rebuild is not enough on its own: on 29 October twenty of them ran in twenty seconds, each detaching, creating, attaching and navigating, and the window stayed blank until it was closed and rebuilt. A reload request is a user asking for their calendar or mail back, so it does the repair that works, at the cost of a page load and a blink of the window. Both apps remove the old window with `close()` rather than `destroy()`, so its `close` handlers still run; Magimail's tray handler checks `isRebuilding()` and lets the close through, because otherwise it turns the close into a hide and the hidden window keeps the blank page.
+A reload request (Cmd+R or Reload in the View menu) rebuilds the whole window in both apps: `reloadCalendar` in `apps/magical/src/main.ts` and `reloadMailbox` in `apps/magimail/src/main.ts`. Rebuilding only the account view did not reliably recover a blank window, so the whole window is replaced instead. It costs a page load and a brief blink of the window. Both apps close the old window with `close()` rather than `destroy()`, so its `close` handlers still run.
 
 Neither app watches for this in the background. Detecting it means capturing the view's compositor on a timer, about 17 MB of frame every ten seconds, and a wrong verdict rebuilds a window that was fine in a way that looks exactly like the fault; every other Electron app leaves it to the user, and so do these two. The repair is the reload request, and the diagnostics that make the next occurrence legible are logged instead: window shown and hidden, `child-process-gone`, and display changes ([logging.md](logging.md#crash-capture)).
 

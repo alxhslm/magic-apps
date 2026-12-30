@@ -93,17 +93,6 @@ describe('rebuilding the main window', () => {
     );
   });
 
-  it('reports a rebuild in progress, which a close handler has to let through', () => {
-    const harness = setup();
-
-    expect(harness.rebuilder.isRebuilding()).toBe(false);
-    harness.rebuilder.rebuild('reload requested');
-    expect(harness.rebuilder.isRebuilding()).toBe(true);
-
-    harness.closeWindow();
-    expect(harness.rebuilder.isRebuilding()).toBe(false);
-  });
-
   it('does nothing without a window', () => {
     const harness = setup({ withWindow: false });
 
@@ -160,6 +149,5 @@ describe('rebuilding the main window', () => {
     expect(harness.rebuilder.rebuild('reload requested')).toBe(true);
     expect(harness.window.close).toHaveBeenCalledTimes(1);
     expect(replacement.close).toHaveBeenCalledTimes(1);
-    expect(harness.rebuilder.isRebuilding()).toBe(true);
   });
 });

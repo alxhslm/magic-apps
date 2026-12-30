@@ -120,10 +120,9 @@ decides whether a window is needed at all.
 ### With no window open
 
 Every one of the four arrives from outside the window, and the window may not exist: a banner outlives
-the window that scheduled it, and with the menu bar tray off, closing the window really closes it
-(`accountsManager = null`) rather than hiding it. Each entry point therefore serves itself instead of
-returning early on the null — a press that silently did nothing is the same class of failure as an
-alert that never fires.
+the window that scheduled it, and closing the window really closes it (`accountsManager = null`)
+rather than hiding it. Each entry point therefore serves itself instead of returning early on the
+null; a press that silently did nothing is the same class of failure as an alert that never fires.
 
 Triage is routed to the account's `HybridFeedSource` for a notification button, a
 `magimail://thread/` triage link and `tray.threadAction`. Its driver tries the direct `/sync/` write
@@ -229,7 +228,7 @@ and restores the previous hash.
 
 Hiding the window releases the account on screen too (see
 [`window-lifecycle.md`'s Account renderer lifetime](../shared/window-lifecycle.md#account-renderer-lifetime)).
-Without that, a toolbar button or a menu command after `inactiveAccountSuspendMinutes` of a tray-only
+Without that, a toolbar button or a menu command after `inactiveAccountSuspendMinutes` of a hidden
 window would drive a view that was never attached and never loaded a page.
 
 Every background entry point that drives a view goes through `wakeAccountForAction`. It gives the

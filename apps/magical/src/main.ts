@@ -67,6 +67,7 @@ import { syncExtensionLogs } from './extension-logs.js';
 import { handleCollectDiagnostics } from './diagnostics.js';
 import {
   createLogger,
+  describeWindow,
   initLogging,
   installCrashHandlers,
   logDirectory,
@@ -194,6 +195,8 @@ initLogging({ isPackaged: app.isPackaged });
 logStartupBanner('Magical', app.getVersion());
 installCrashHandlers({
   describeRenderer: (id) => accounts?.getAccountIdForWebContentsId(id),
+  window: () => mainWindow,
+  hiddenReason: () => currentHiddenReason ?? (app.isHidden() ? 'user' : undefined),
 });
 const log = createLogger('Main');
 
@@ -323,6 +326,8 @@ app.on('second-instance', (_event, argv) => {
 });
 
 let mainWindow: BaseWindow | null = null;
+let pendingHideReason: string | undefined;
+let currentHiddenReason: string | undefined;
 let findInPageController: FindInPageController | null = null;
 let calendarService: CalendarService | null = null;
 let accounts: AccountsManager | null = null;
@@ -357,6 +362,13 @@ function pushFilterStateToSurfaces(): void {
   // it rides behind the filter rather than in front of it.
   setTimeout(() => menuBarManager?.pushUpdate(), 0);
 }
+/** Hides the main window with a reason the visibility log can name. */
+function hideMainWindow(reason: string): void {
+  if (!mainWindow) return;
+  pendingHideReason = reason;
+  mainWindow.hide();
+}
+
 /** Set before quitting, so the window being torn down is not rebuilt afterwards. */
 let quitting = false;
 /**
@@ -1779,6 +1791,8 @@ function createWindow(
   options: { show?: boolean; bounds?: Rectangle } = {},
 ): void {
   log.info('Creating main window');
+  pendingHideReason = undefined;
+  currentHiddenReason = undefined;
   // Built opaque from the start when transparency is off, rather than made
   // vibrant and corrected a frame later. Mirrors Magimail's createMainWindow.
   const settings = loadSettings();
@@ -1851,6 +1865,7 @@ function createWindow(
 
   accounts = new AccountsManager(mainWindow, calendarPreloadPath(), loadAccounts(), {
     initialAccountId,
+    hideWindow: hideMainWindow,
   });
   forgetAccountSettings(new Set(accounts.getAccounts().map((a) => a.id)));
 
@@ -1880,10 +1895,19 @@ function createWindow(
   });
   startFocusFilterWatcher(() => accounts?.getAccounts().map((a) => a.id) ?? []);
 
-  // Coming back to the window is when a blank one is most likely to be seen, so the
-  // pair is logged: it dates the failure against the suspension that preceded it.
-  mainWindow.on('show', () => log.info('Main window shown'));
-  mainWindow.on('hide', () => log.info('Main window hidden'));
+  // The pair dates a blank window against the suspension before it; the display and
+  // reason separate a system hide from the panel action's own.
+  mainWindow.on('show', () => {
+    pendingHideReason = undefined;
+    currentHiddenReason = undefined;
+    log.info(`Main window shown ${describeWindow(mainWindow)}`);
+  });
+  mainWindow.on('hide', () => {
+    const reason = pendingHideReason ?? (app.isHidden() ? 'user' : 'system');
+    pendingHideReason = undefined;
+    currentHiddenReason = reason;
+    log.info(`Main window hidden ${describeWindow(mainWindow, { hiddenReason: reason })}`);
+  });
   findInPageController = new FindInPageController(
     mainWindow,
     () => accounts?.getActiveView()?.webContents,

@@ -252,7 +252,11 @@ export class AccountsManager {
     private preloadPath: string,
     /** The accounts to start from, injected so the manager never reads the accounts file itself. */
     accounts: CalendarAccount[],
-    options: { initialAccountId?: AccountId } = {},
+    private readonly options: {
+      initialAccountId?: AccountId;
+      /** Hides the window with a reason the visibility log can name. */
+      hideWindow?: (reason: string) => void;
+    } = {},
   ) {
     this.accounts = accounts;
 
@@ -922,7 +926,8 @@ export class AccountsManager {
           this.switchAccount(previousAccountId);
         }
         if (!windowWasVisible && !userMovedOn && this.pool.isWindowVisible()) {
-          this.mainWindow.hide();
+          if (this.options.hideWindow) this.options.hideWindow('panel-action');
+          else this.mainWindow.hide();
         }
       } finally {
         releaseQueue();

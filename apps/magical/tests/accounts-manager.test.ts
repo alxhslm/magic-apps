@@ -6,7 +6,7 @@ import type { AccountId } from '@magic-apps/core';
  * views — is in `lazy-accounts.test.ts`, which is where a change to the pool shows
  * up. Everything here starts from an action or from the account list.
  */
-import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, afterAll, type Mock } from 'vitest';
 import fs from 'node:fs';
 import { BaseWindow, session } from 'electron';
 import { AccountsManager } from '../src/accounts-manager.js';
@@ -77,6 +77,7 @@ function emitWindowEvent(event: 'hide' | 'show'): void {
 describe('AccountsManager in Magical', () => {
   let manager: AccountsManager;
   let win: InstanceType<typeof BaseWindow>;
+  let hideWindow: Mock<(reason: string) => void>;
 
   afterAll(() => {
     fs.rmSync(TEST_USER_DATA, { recursive: true, force: true });
@@ -90,7 +91,11 @@ describe('AccountsManager in Magical', () => {
     saveSetting('lastActiveAccountId', '');
     win = new BaseWindow();
     win.contentView.children.length = 0;
-    manager = new AccountsManager(win, '/preload.js', twoAccounts());
+    hideWindow = vi.fn((reason: string) => {
+      void reason;
+      win.hide();
+    });
+    manager = new AccountsManager(win, '/preload.js', twoAccounts(), { hideWindow });
   });
 
   afterEach(() => {
@@ -235,6 +240,7 @@ describe('AccountsManager in Magical', () => {
       // hides it again.
       expect(win.showInactive).toHaveBeenCalled();
       expect(win.hide).toHaveBeenCalled();
+      expect(hideWindow).toHaveBeenCalledWith('panel-action');
 
       vi.advanceTimersByTime(60 * 1000);
       expect(viewA.webContents.close).toHaveBeenCalled();
