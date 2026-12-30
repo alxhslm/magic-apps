@@ -1,5 +1,6 @@
 import type { AccountId } from '@magic-apps/core';
 import { DOM_DRIVE_PREAMBLE } from '@magic-apps/core';
+import { createLogger } from '@magic-apps/core/logger';
 import type { WebContentsView } from 'electron';
 import {
   isShowingThread,
@@ -13,7 +14,12 @@ import { normalizeDisplayedVerificationCode } from './verification-code.js';
 export const GMAIL_OTP_CARD_SELECTOR = '[data-card-id$=":otp"]';
 
 /** How long the page is given to render Gmail's OTP card once the view is there. */
-export const OTP_CARD_WAIT_MS = 5000;
+export const OTP_CARD_WAIT_MS = 3000;
+
+/** How long an expected message id may fail to match before the last card is used. */
+const OTP_CARD_REF_FALLBACK_MS = 1200;
+
+const log = createLogger('GmailVerificationCode');
 
 /** How long a negative result stops the same message waking Gmail again. */
 export const OTP_NEGATIVE_CACHE_MS = 5 * 60 * 1000;
@@ -72,6 +78,7 @@ export function buildOtpCodeReadScript(expectedRefs: readonly string[], timeoutM
     ${DOM_DRIVE_PREAMBLE}
     (async () => {
       const refs = ${JSON.stringify(expectedRefs)};
+      const startedAt = Date.now();
       const isVisible = (node) =>
         typeof node.checkVisibility === 'function'
           ? node.checkVisibility()
@@ -79,13 +86,22 @@ export function buildOtpCodeReadScript(expectedRefs: readonly string[], timeoutM
             (node.offsetWidth || 0) > 0 ||
             (node.offsetHeight || 0) > 0;
       const readLabels = () => {
-        const cards = Array.from(
+        const allCards = Array.from(
           document.querySelectorAll(${JSON.stringify(GMAIL_OTP_CARD_SELECTOR)}),
-        ).filter((card) => {
-          if (refs.length === 0) return true;
-          const id = card.getAttribute('data-card-id') || '';
-          return refs.some((ref) => id.includes(':' + ref + ':otp'));
-        });
+        );
+        let cards = refs.length === 0
+          ? allCards
+          : allCards.filter((card) => {
+              const id = card.getAttribute('data-card-id') || '';
+              return refs.some((ref) => id.includes(':' + ref + ':otp'));
+            });
+        if (
+          cards.length === 0 &&
+          allCards.length > 0 &&
+          Date.now() - startedAt >= ${OTP_CARD_REF_FALLBACK_MS}
+        ) {
+          cards = allCards;
+        }
         if (cards.length === 0) return null;
         const visible = cards.filter(isVisible);
         const pool = visible.length > 0 ? visible : cards;
@@ -120,6 +136,14 @@ export class GmailVerificationCodeReader {
     messageIds: readonly string[],
     timeoutMs = OTP_CARD_WAIT_MS,
   ): Promise<GmailVerificationCodeReadResult> {
+    const startedAt = Date.now();
+    const done = (result: GmailVerificationCodeReadResult): GmailVerificationCodeReadResult => {
+      log.info(
+        `Gmail verification code lookup for ${accountId}: ${result.reason} ` +
+          `routed=${result.routed} elapsed=${Date.now() - startedAt}ms`,
+      );
+      return result;
+    };
     const expectedRefs = expectedOtpMessageRefs([...messageIds, threadId]);
     let woken: { view: WebContentsView; release: () => void } | undefined;
     try {
@@ -127,9 +151,9 @@ export class GmailVerificationCodeReader {
       // background view returns to the route it remembered rather than staying here.
       woken = await this.host.wake(accountId);
     } catch {
-      return { code: null, reason: 'unavailable', routed: false };
+      return done({ code: null, reason: 'unavailable', routed: false });
     }
-    if (!woken) return { code: null, reason: 'unavailable', routed: false };
+    if (!woken) return done({ code: null, reason: 'unavailable', routed: false });
 
     const { view, release } = woken;
     try {
@@ -138,7 +162,7 @@ export class GmailVerificationCodeReader {
       if (expectedRefs.length > 0) {
         const current = await this.readLabels(view, expectedRefs, 0);
         const currentCode = current ? pickDisplayedVerificationCode(current) : null;
-        if (currentCode) return { code: currentCode, reason: 'found', routed: false };
+        if (currentCode) return done({ code: currentCode, reason: 'found', routed: false });
       }
 
       const showing = await isShowingThread(view, threadId);
@@ -147,14 +171,14 @@ export class GmailVerificationCodeReader {
         routed = await routeToThread(view, threadId);
         if (!routed) {
           await restorePreviousRoute(view, threadId);
-          return { code: null, reason: 'unavailable', routed: false };
+          return done({ code: null, reason: 'unavailable', routed: false });
         }
       }
 
       try {
         const labels = await this.readLabels(view, expectedRefs, timeoutMs);
-        if (labels === null) return { code: null, reason: 'unavailable', routed };
-        if (labels.length === 0) return { code: null, reason: 'no-code', routed };
+        if (labels === null) return done({ code: null, reason: 'unavailable', routed });
+        if (labels.length === 0) return done({ code: null, reason: 'no-code', routed });
         const code = pickDisplayedVerificationCode(labels);
         return code ? { code, reason: 'found', routed } : { code: null, reason: 'no-code', routed };
       } finally {

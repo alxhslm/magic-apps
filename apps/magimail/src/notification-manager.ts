@@ -228,6 +228,7 @@ function postHeldBanner(
   level: string,
   fallback: VerificationCodeFallback,
 ): Promise<void> {
+  log.info(`Holding verification banner for ${accountId} while Gmail's code is read`);
   let lookup: Promise<string | null>;
   try {
     lookup = fallback.resolveCode(accountId, msg, NOTIFICATION_CODE_WAIT_MS);
@@ -239,6 +240,7 @@ function postHeldBanner(
       log.info(`Dropped held banner for ${accountId}: the message is no longer unread`);
       return;
     }
+    log.info(`Held banner for ${accountId} resolved: ${code ? 'code found' : 'no code'}`);
     try {
       postBanner(accountId, msg, category, level, code);
     } catch (err) {
