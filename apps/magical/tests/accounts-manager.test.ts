@@ -10,8 +10,7 @@ import { describe, it, expect, vi, beforeEach, afterEach, afterAll, type Mock } 
 import fs from 'node:fs';
 import { BaseWindow, session } from 'electron';
 import { AccountsManager } from '../src/accounts-manager.js';
-import type { CalendarAccount } from '../src/accounts.js';
-import { makeFakeAccounts } from './helpers/fake-accounts.js';
+import { makeAccountStore } from './helpers/fake-accounts.js';
 import type { ViewStub } from './native-stubs.js';
 import { loadSettings, saveSetting } from '../src/settings-store.js';
 
@@ -58,8 +57,8 @@ const ACCOUNT_A = 'account_a' as AccountId;
 const ACCOUNT_B = 'account_b' as AccountId;
 
 /** The two accounts the manager is built against, injected so it never reads the file. */
-const twoAccounts = (): CalendarAccount[] =>
-  makeFakeAccounts([
+const twoAccounts = () =>
+  makeAccountStore([
     { id: ACCOUNT_A, name: 'Personal', partition: 'persist:magical_personal', color: '#a855f7' },
     { id: ACCOUNT_B, name: 'Work', partition: 'persist:magical_work', color: '#3b82f6' },
   ]);
@@ -301,21 +300,45 @@ describe('AccountsManager in Magical', () => {
   });
 
   describe('removing an account', () => {
-    it('announces the removal before the account record is dropped', () => {
-      const seen: { accountId: string; stillConfigured: boolean }[] = [];
-      manager.onAccountRemoving = (accountId) => {
-        seen.push({
-          accountId,
-          stillConfigured: manager.getAccounts().some((a) => a.id === accountId),
-        });
-      };
+    it('announces the removed account through the store', () => {
+      const store = makeAccountStore([
+        {
+          id: ACCOUNT_A,
+          name: 'Personal',
+          partition: 'persist:magical_personal',
+          color: '#a855f7',
+        },
+        { id: ACCOUNT_B, name: 'Work', partition: 'persist:magical_work', color: '#3b82f6' },
+      ]);
+      const managerWithStore = new AccountsManager(win, '/preload.js', store, { hideWindow });
+      const removed: string[] = [];
+      store.onChanged((change) => {
+        if (change.type === 'removed') removed.push(change.account.id);
+      });
 
-      expect(manager.removeAccount(ACCOUNT_B)).toBe(true);
+      expect(managerWithStore.removeAccount(ACCOUNT_B)).toBe(true);
 
-      // The caches keyed by the id are purged from this callback, so it has to run while
-      // the account is still the one being removed rather than one already gone.
-      expect(seen).toEqual([{ accountId: ACCOUNT_B, stillConfigured: true }]);
-      expect(manager.getAccounts().map((a) => a.id)).toEqual([ACCOUNT_A]);
+      expect(removed).toEqual([ACCOUNT_B]);
+      expect(managerWithStore.getAccounts().map((a) => a.id)).toEqual([ACCOUNT_A]);
+    });
+  });
+
+  describe('account configuration across windows', () => {
+    it('keeps the store intact when a window closes and a new manager reads it', () => {
+      const store = makeAccountStore();
+      const first = new AccountsManager(win, '/preload.js', store, { hideWindow });
+
+      first.dispose();
+      store.add({
+        id: ACCOUNT_B,
+        name: 'Work',
+        partition: 'persist:magical_work',
+        color: '#3b82f6',
+      });
+
+      const second = new AccountsManager(new BaseWindow(), '/preload.js', store, { hideWindow });
+      expect(second.getAccounts().map((a) => a.id)).toEqual(['account_personal', ACCOUNT_B]);
+      expect(store.list().map((a) => a.id)).toEqual(['account_personal', ACCOUNT_B]);
     });
   });
 

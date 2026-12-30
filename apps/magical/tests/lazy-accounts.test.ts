@@ -13,8 +13,7 @@ import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vites
 import fs from 'node:fs';
 import { BaseWindow, session } from 'electron';
 import { AccountsManager, SUSPEND_NEVER } from '../src/accounts-manager.js';
-import type { CalendarAccount } from '../src/accounts.js';
-import { makeFakeAccounts } from './helpers/fake-accounts.js';
+import { makeAccountStore } from './helpers/fake-accounts.js';
 import type { ViewStub } from './native-stubs.js';
 import { saveSetting } from '../src/settings-store.js';
 
@@ -47,8 +46,8 @@ vi.mock('electron', async () => {
 const ACCOUNT_A = 'account_a' as AccountId;
 const ACCOUNT_B = 'account_b' as AccountId;
 
-function seedTwoAccounts(): CalendarAccount[] {
-  return makeFakeAccounts([
+function seedTwoAccounts() {
+  return makeAccountStore([
     { id: ACCOUNT_A, name: 'Personal', partition: 'persist:magical_personal', color: '#a855f7' },
     { id: ACCOUNT_B, name: 'Work', partition: 'persist:magical_work', color: '#3b82f6' },
   ]);

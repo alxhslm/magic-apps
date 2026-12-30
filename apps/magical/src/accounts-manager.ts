@@ -49,7 +49,8 @@ import type { NormalizedCalendarEvent } from './calendar-decoder.js';
 import { showNativeSharingPicker } from './native-toolbar.js';
 import { isEditableEid, openEventEditWindow } from './event-edit-window.js';
 import { isInternalUrl, openExternalUrl, withoutQuery } from './links.js';
-import { createAccount, saveAccounts, type CalendarAccount } from './accounts.js';
+import { createAccount, type CalendarAccount } from './accounts.js';
+import { AccountStore, type AccountChange } from './account-store.js';
 import { DOMCalendarMetadataProvider } from './calendar-provider.js';
 import { observeCalendarIds } from './calendar-identity.js';
 import { observeSyncState } from './calendar-sync-state.js';
@@ -141,8 +142,9 @@ function pruneOrphanPartitions(partitions: readonly string[]): void {
  * to keep memory footprint minimal, matching Magimail's architecture.
  */
 export class AccountsManager {
-  /** The accounts the manager owns, seeded from the constructor argument. */
-  private accounts: CalendarAccount[];
+  /** The app's configured accounts, owned by main and outliving this window. */
+  private readonly store: AccountStore;
+  private readonly unsubscribeStore: () => void;
   private activeAccountId: AccountId | undefined;
   private readonly pool: RendererPool<CalendarAccount, WebContentsView>;
   /** The shared chrome around each account view. */
@@ -206,14 +208,6 @@ export class AccountsManager {
   public onAccountsChanged?: () => void;
   public onAccountSwitched?: (accountId: AccountId) => void;
   /**
-   * Fired as an account is removed, before its record is dropped.
-   *
-   * Before, because the caches that have to be purged are keyed by the id: the calendar
-   * service sweeps what is no longer configured, and a purge asked for afterwards has
-   * nothing left to tell it which account went.
-   */
-  public onAccountRemoving?: (accountId: AccountId) => void;
-  /**
    * Fired when the account on screen crosses between Calendar and Tasks, so a native
    * surface can reconfigure itself without polling the view. Never fired for a background
    * account: the mode that matters is the one in the window.
@@ -268,15 +262,14 @@ export class AccountsManager {
   constructor(
     private mainWindow: BaseWindow,
     private preloadPath: string,
-    /** The accounts to start from, injected so the manager never reads the accounts file itself. */
-    accounts: CalendarAccount[],
+    store: AccountStore,
     private readonly options: {
       initialAccountId?: AccountId;
       /** Hides the window with a reason the visibility log can name. */
       hideWindow?: (reason: string) => void;
     } = {},
   ) {
-    this.accounts = accounts;
+    this.store = store;
 
     this.pool = new RendererPool<CalendarAccount, WebContentsView>(
       {
@@ -327,7 +320,7 @@ export class AccountsManager {
 
     this.chrome = new AccountChrome<CalendarAccount>({
       window: () => this.mainWindow,
-      accounts: { list: () => this.accounts, save: (list) => saveAccounts(list) },
+      accounts: { list: () => this.store.list(), save: (list) => this.store.save(list) },
       settings: chromeSettings,
       activeAccountId: () => this.activeAccountId,
       viewFor: (accountId) => this.pool.view(accountId),
@@ -337,7 +330,6 @@ export class AccountsManager {
       translate: uiString,
       signedInUrlPrefix: 'https://calendar.google.com/',
       injectSubframeCss: (frame) => this.injectSubframeCss(frame),
-      onEmailCaptured: () => this.onAccountsChanged?.(),
       log,
     });
 
@@ -393,6 +385,7 @@ export class AccountsManager {
       configureGoogleSession(session.fromPartition(account.partition));
       this.observeCalendars(account);
     }
+    this.unsubscribeStore = this.store.onChanged((change) => this.handleStoreChange(change));
     this.receiveCalendarLists();
     this.receivePopoutRequests();
 
@@ -630,6 +623,48 @@ export class AccountsManager {
     });
 
     return view;
+  }
+
+  /** The app's canonical account list, read from the long-lived store. */
+  private get accounts(): CalendarAccount[] {
+    return this.store.list();
+  }
+
+  /** Stops following the account store once this window is gone. */
+  public dispose(): void {
+    this.unsubscribeStore();
+    for (const dispose of this.calendarObservers.values()) dispose();
+    this.calendarObservers.clear();
+  }
+
+  private handleStoreChange(change: AccountChange): void {
+    if (change.type === 'added') {
+      configureGoogleSession(session.fromPartition(change.account.partition));
+      this.observeCalendars(change.account);
+    } else if (change.type === 'removed') {
+      this.dropAccountView(change.account.id);
+    }
+    this.onAccountsChanged?.();
+  }
+
+  /** Releases the window-side state for an account the store no longer has. */
+  private dropAccountView(accountId: AccountId): void {
+    this.pool.removeView(accountId);
+    this.chrome.forgetAccount(accountId);
+    this.actionQueues.delete(accountId);
+    // A mode belongs to the account record; an entry left behind would be read back if
+    // the same id were ever reused.
+    this.viewModes.delete(accountId);
+    this.panelEids.delete(accountId);
+    this.editorEids.delete(accountId);
+    this.lastChipTimeframes.delete(accountId);
+    this.firstWeekdays.delete(accountId);
+    this.pendingDateLockPaths.delete(accountId);
+    this.metadataSyncsInFlight.delete(accountId);
+    // The partition and its cookies stay on disk deliberately, but the observer does not:
+    // it belongs to a record that no longer exists.
+    this.calendarObservers.get(accountId)?.();
+    this.calendarObservers.delete(accountId);
   }
 
   /** Reloads the active account's failed URL when the network returns. */
@@ -1705,16 +1740,12 @@ export class AccountsManager {
     if (color) account.color = color;
 
     log.info(`Adding account ${account.id}`);
-    this.accounts.push(account);
-    saveAccounts(this.accounts);
-    configureGoogleSession(session.fromPartition(account.partition));
-    this.observeCalendars(account);
+    this.store.add(account);
 
     // Switched to immediately: a new account's entire purpose is the sign-in
     // sitting behind it, and leaving it in the background makes adding one look
     // like it did nothing.
     this.switchAccount(account.id);
-    this.onAccountsChanged?.();
     return account;
   }
 
@@ -1725,36 +1756,7 @@ export class AccountsManager {
     if (index === -1) return false;
 
     log.info(`Removing account ${accountId}`);
-    this.onAccountRemoving?.(accountId);
-    this.pool.removeView(accountId);
-    this.chrome.forgetAccount(accountId);
-    this.actionQueues.delete(accountId);
-    // A mode belongs to the account record; an entry left behind would be read back if
-    // the same id were ever reused.
-    this.viewModes.delete(accountId);
-    this.panelEids.delete(accountId);
-    this.editorEids.delete(accountId);
-    this.lastChipTimeframes.delete(accountId);
-    this.firstWeekdays.delete(accountId);
-    this.pendingDateLockPaths.delete(accountId);
-    // The partition and its cookies stay on disk deliberately, but the observer does not:
-    // it belongs to a record that no longer exists.
-    this.calendarObservers.get(accountId)?.();
-    this.calendarObservers.delete(accountId);
-    const removedPartition = this.accounts[index].partition;
-
-    this.accounts.splice(index, 1);
-    saveAccounts(this.accounts);
-
-    // The account id is a timestamp, so this partition is never signed in to again: its
-    // cookies are a Google session left on disk for the life of the install, and a re-add
-    // gets a new id and a new partition. Clearing removes the credential now; the
-    // directory itself is swept on the next launch. Nothing is recoverable by keeping it.
-    const ses = session.fromPartition(removedPartition);
-    void ses.clearStorageData().catch((err) => {
-      log.warn(`Could not clear the session for the removed account ${accountId}:`, err);
-    });
-    void ses.clearCache().catch(() => {});
+    this.store.remove(accountId);
 
     if (this.activeAccountId === accountId) {
       this.switchAccount(this.accounts[Math.min(index, this.accounts.length - 1)].id);
@@ -1762,7 +1764,6 @@ export class AccountsManager {
     } else if (loadSettings().lastActiveAccountId === accountId && this.activeAccountId) {
       saveSetting('lastActiveAccountId', this.activeAccountId);
     }
-    this.onAccountsChanged?.();
     return true;
   }
 
@@ -1783,9 +1784,9 @@ export class AccountsManager {
       for (const id of calendarIds) if (!merged.includes(id)) merged.push(id);
       if (merged.length === known.length) return;
 
-      account.calendarIds = merged;
-      saveAccounts(this.accounts);
-      this.onCalendarIdsChanged?.(account.id, merged);
+      this.store.update(account.id, (current) => {
+        current.calendarIds = merged;
+      });
     });
 
     // The same view's `sync.sync` traffic carries the sync state a direct write reuses;
@@ -1952,16 +1953,13 @@ export class AccountsManager {
         if (!account) return;
 
         let changed = false;
+        const nextGaiaId = gaiaId && account.gaiaId !== gaiaId ? gaiaId : account.gaiaId;
+        const nextApiKey = apiKey && account.apiKey !== apiKey ? apiKey : account.apiKey;
+        let nextCalendars = account.calendars;
+        let nextCalendarIds = account.calendarIds;
 
-        if (gaiaId && account.gaiaId !== gaiaId) {
-          account.gaiaId = gaiaId;
-          changed = true;
-        }
-
-        if (apiKey && account.apiKey !== apiKey) {
-          account.apiKey = apiKey;
-          changed = true;
-        }
+        if (nextGaiaId !== account.gaiaId) changed = true;
+        if (nextApiKey !== account.apiKey) changed = true;
 
         if (Array.isArray(raw) && raw.length > 0) {
           const calendars = mergeCalendarList(
@@ -1971,18 +1969,22 @@ export class AccountsManager {
           );
 
           if (JSON.stringify(account.calendars ?? []) !== JSON.stringify(calendars)) {
-            account.calendars = calendars;
+            nextCalendars = calendars;
             const knownIds = new Set(account.calendarIds ?? []);
             for (const cal of calendars) knownIds.add(cal.id);
-            account.calendarIds = [...knownIds];
+            nextCalendarIds = [...knownIds];
             changed = true;
           }
         }
 
         if (changed) {
-          saveAccounts(this.accounts);
+          this.store.update(accountId, (current) => {
+            current.gaiaId = nextGaiaId;
+            current.apiKey = nextApiKey;
+            current.calendars = nextCalendars;
+            current.calendarIds = nextCalendarIds;
+          });
           log.info(`Account ${accountId} updated calendars/identity from its own view`);
-          this.onAccountsChanged?.();
         }
       },
     );
@@ -2036,15 +2038,15 @@ export class AccountsManager {
       }
 
       if (hasChanges || !account.calendars) {
-        account.calendars = Array.from(updatedMap.values());
+        const calendars = Array.from(updatedMap.values());
         const knownIds = new Set(account.calendarIds ?? []);
-        for (const cal of account.calendars) {
+        for (const cal of calendars) {
           knownIds.add(cal.id);
         }
-        account.calendarIds = Array.from(knownIds);
-
-        saveAccounts(this.accounts);
-        this.onAccountsChanged?.();
+        this.store.update(accountId, (current) => {
+          current.calendars = calendars;
+          current.calendarIds = Array.from(knownIds);
+        });
       }
       return true;
     } catch (e) {
@@ -2088,33 +2090,22 @@ export class AccountsManager {
     }
   }
 
-  /** Fired when an account's calendar set grows, so a running poller can pick it up. */
-  public onCalendarIdsChanged?: (accountId: AccountId, calendarIds: string[]) => void;
-
   public updateAccount(
     accountId: AccountId,
     fields: { name?: string; color?: string; browserProfile?: string },
   ): void {
-    const account = this.accounts.find((a) => a.id === accountId);
-    if (!account) return;
+    if (!this.store.get(accountId)) return;
 
-    const name = fields.name?.trim();
-    if (name) account.name = name;
-    if (fields.color) account.color = fields.color;
-    if (fields.browserProfile !== undefined) account.browserProfile = fields.browserProfile;
-
-    saveAccounts(this.accounts);
-    this.onAccountsChanged?.();
+    this.store.update(accountId, (account) => {
+      const name = fields.name?.trim();
+      if (name) account.name = name;
+      if (fields.color) account.color = fields.color;
+      if (fields.browserProfile !== undefined) account.browserProfile = fields.browserProfile;
+    });
   }
 
   public reorderAccounts(accountIds: AccountId[]): void {
-    const reordered = accountIds
-      .map((id) => this.accounts.find((a) => a.id === id))
-      .filter((a): a is CalendarAccount => a !== undefined);
-    if (reordered.length !== this.accounts.length) return;
-    this.accounts = reordered;
-    saveAccounts(this.accounts);
-    this.onAccountsChanged?.();
+    this.store.reorder(accountIds);
   }
 
   /** Clears one partition's cookies and storage without touching the others. */

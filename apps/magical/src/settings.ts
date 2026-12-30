@@ -14,7 +14,7 @@ const CHOOSABLE_BROWSERS = SUPPORTED_BROWSERS.filter((b) => b.id !== 'system').m
 }));
 import { buildSerializedCalendars } from './calendars.js';
 import { getActiveFocusFilter } from './focus-filter-manager.js';
-import type { AccountsManager } from './accounts-manager.js';
+import type { CalendarAccount } from './accounts.js';
 import type { EventsByAccount } from './calendar-cache.js';
 
 const log = createLogger('Settings');
@@ -25,12 +25,12 @@ const log = createLogger('Settings');
  * one that takes a moment.
  */
 export function openSettingsWindow(
-  accounts: AccountsManager,
+  accounts: CalendarAccount[],
   pane?: string,
   events?: EventsByAccount,
   needsSignIn?: ReadonlySet<string>,
 ): void {
-  const { calendars } = buildSerializedCalendars(accounts.getAccounts(), events);
+  const { calendars } = buildSerializedCalendars(accounts, events);
   const shown = showSettings({
     pane,
     // `handlesDefaultReader` is not a stored setting: it is Electron's answer to a question the
@@ -49,12 +49,12 @@ export function openSettingsWindow(
 
 /** Pushes the account list and their calendars to an already-open settings window. */
 export function pushAccountsToSettings(
-  accounts: AccountsManager,
+  accounts: CalendarAccount[],
   events?: EventsByAccount,
   needsSignIn?: ReadonlySet<string>,
 ): void {
-  log.info(`Pushing ${accounts.getAccounts().length} account(s) to settings`);
-  const { calendars } = buildSerializedCalendars(accounts.getAccounts(), events);
+  log.info(`Pushing ${accounts.length} account(s) to settings`);
+  const { calendars } = buildSerializedCalendars(accounts, events);
   pushSettings({
     accounts: accountPayload(accounts, needsSignIn),
     browserProfiles: getAllChromiumProfiles(),
@@ -63,8 +63,11 @@ export function pushAccountsToSettings(
 }
 
 /** Pushes updated calendar metadata to an already-open settings window. */
-export function pushCalendarsToSettings(accounts: AccountsManager, events?: EventsByAccount): void {
-  const { calendars } = buildSerializedCalendars(accounts.getAccounts(), events);
+export function pushCalendarsToSettings(
+  accounts: CalendarAccount[],
+  events?: EventsByAccount,
+): void {
+  const { calendars } = buildSerializedCalendars(accounts, events);
   pushSettings({ calendars });
 }
 
@@ -105,8 +108,8 @@ function focusFilterSummary(): {
  * stopped working; a row that says nothing leaves them editing the colour of an account
  * that cannot read anything.
  */
-function accountPayload(accounts: AccountsManager, needsSignIn?: ReadonlySet<string>) {
-  return accounts.getAccounts().map((a) => ({
+function accountPayload(accounts: CalendarAccount[], needsSignIn?: ReadonlySet<string>) {
+  return accounts.map((a) => ({
     id: a.id,
     name: a.name,
     color: a.color,

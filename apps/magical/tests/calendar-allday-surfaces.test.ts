@@ -66,7 +66,7 @@ const { postNotification } = await import('@magic-apps/core/notifications');
 const { dispatchInvite } = await import('../src/notification-manager.js');
 const { CalendarCache } = await import('../src/calendar-cache.js');
 const { AccountsManager } = await import('../src/accounts-manager.js');
-const { makeFakeAccounts } = await import('./helpers/fake-accounts.js');
+const { makeAccountStore } = await import('./helpers/fake-accounts.js');
 
 const DAY_MS = 86_400_000;
 
@@ -271,7 +271,7 @@ const mockWindow = {
 } as never;
 
 function revealHarness(currentPath = '/calendar/u/0/r/week/2026/9/14') {
-  const manager = new AccountsManager(mockWindow, '/fake/preload.js', makeFakeAccounts());
+  const manager = new AccountsManager(mockWindow, '/fake/preload.js', makeAccountStore());
   const view = manager.getActiveView();
   const scripts: string[] = [];
   let livePath = currentPath;

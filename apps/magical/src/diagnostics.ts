@@ -8,7 +8,7 @@ import {
 } from '@magic-apps/core';
 import { logDirectory, createLogger } from '@magic-apps/core/logger';
 import { syncExtensionLogs } from './extension-logs.js';
-import type { AccountsManager } from './accounts-manager.js';
+import type { CalendarAccount } from './accounts.js';
 import { uiString } from './strings.js';
 
 const log = createLogger('Diagnostics');
@@ -18,12 +18,10 @@ const log = createLogger('Diagnostics');
  * system environment info, and non-sensitive state metrics.
  */
 export async function collectMagicalDiagnostics(
-  accountsManager?: AccountsManager | null,
+  accounts: readonly CalendarAccount[] = [],
 ): Promise<DiagnosticBundleResult> {
   const dir = logDirectory();
   syncExtensionLogs(dir);
-
-  const accounts = accountsManager?.getAccounts() ?? [];
 
   return collectDiagnosticBundle({
     appName: 'Magical',
@@ -79,10 +77,10 @@ export async function presentDiagnosticsDialog(
  */
 export async function handleCollectDiagnostics(
   parentWindow?: BaseWindow | null,
-  accountsManager?: AccountsManager | null,
+  accounts: readonly CalendarAccount[] = [],
 ): Promise<void> {
   try {
-    const result = await collectMagicalDiagnostics(accountsManager);
+    const result = await collectMagicalDiagnostics(accounts);
     await presentDiagnosticsDialog(parentWindow, result);
   } catch (error) {
     log.error('Failed to collect diagnostics:', error);

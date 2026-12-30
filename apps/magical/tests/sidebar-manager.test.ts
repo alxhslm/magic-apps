@@ -38,8 +38,8 @@ const settingsStore = {
   loadSettings: mockLoadSettings,
   saveSetting: mockSaveSetting,
 };
-/** The fallback account reader, injected so the sidebar never touches the accounts file. */
-const noAccountsFallback: CalendarAccount[] = [];
+/** The configured-account reader, injected so the sidebar never touches the accounts file. */
+const noAccountsFallback = (): CalendarAccount[] => [];
 
 describe('SidebarManager', () => {
   let sidebarAttach: ReturnType<typeof vi.fn>;
@@ -107,7 +107,7 @@ describe('SidebarManager', () => {
     expect(mockMainWindow.setMinimumSize).toHaveBeenCalledWith(1320, 600);
   });
 
-  it('falls back to the injected account reader when the manager holds none', () => {
+  it('falls back to the configured account reader when the manager holds none', () => {
     const emptyManager = {
       ...mockAccountsManager,
       getAccounts: () => [],
@@ -119,7 +119,7 @@ describe('SidebarManager', () => {
       () => mockMainWindow,
       () => emptyManager,
       settingsStore,
-      fallback,
+      () => fallback,
     );
 
     expect(manager.getAccounts()).toEqual(fallback);

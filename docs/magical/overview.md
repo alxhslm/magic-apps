@@ -70,8 +70,10 @@ with the traffic lights. With `hiddenInset`, the traffic lights draw over the wi
 area also holds the native toolbar (see [Native toolbar](#native-toolbar)).
 
 Accounts are created late and released after `inactiveAccountSuspendMinutes`, through the shared
-pool in [`../shared/window-lifecycle.md`](../shared/window-lifecycle.md). Magical supplies the
-remembered Calendar URL and the calendar surfaces released with a view; see
+pool in [`../shared/window-lifecycle.md`](../shared/window-lifecycle.md). Account configuration
+belongs to the process-wide `AccountStore` in `main.ts`, so closing the window releases the views
+while the accounts, menu bar hooks and cached calendars keep their configuration. Magical supplies
+the remembered Calendar URL and the calendar surfaces released with a view; see
 [`calendar-sync.md`](calendar-sync.md#suspending-an-inactive-account).
 
 Only one instance may run, because Chromium requires an exclusive filesystem lock on partition cookie

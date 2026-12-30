@@ -9,8 +9,7 @@ import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
 import fs from 'node:fs';
 import { BaseWindow, ipcMain } from 'electron';
 import { AccountsManager } from '../src/accounts-manager.js';
-import type { CalendarAccount } from '../src/accounts.js';
-import { makeFakeAccounts } from './helpers/fake-accounts.js';
+import { makeAccountStore } from './helpers/fake-accounts.js';
 import type { ViewStub } from './native-stubs.js';
 import { GCAL_VIEW_MODE_CHANNEL } from '../src/constants.js';
 
@@ -67,8 +66,8 @@ vi.mock('electron', async () => {
 const ACCOUNT_A = 'account_a' as AccountId;
 const ACCOUNT_B = 'account_b' as AccountId;
 
-const twoAccounts = (): CalendarAccount[] =>
-  makeFakeAccounts([
+const twoAccounts = () =>
+  makeAccountStore([
     { id: ACCOUNT_A, name: 'Personal', partition: 'persist:magical_personal', color: '#a855f7' },
     { id: ACCOUNT_B, name: 'Work', partition: 'persist:magical_work', color: '#3b82f6' },
   ]);
