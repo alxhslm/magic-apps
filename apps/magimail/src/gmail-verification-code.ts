@@ -13,11 +13,8 @@ import { normalizeDisplayedVerificationCode } from './verification-code.js';
 /** Gmail's own OTP card. The suffix names the card kind, not a localised label. */
 export const GMAIL_OTP_CARD_SELECTOR = '[data-card-id$=":otp"]';
 
-/** How long the page is given to render Gmail's OTP card once the view is there. */
-export const OTP_CARD_WAIT_MS = 3000;
-
-/** How long an expected message id may fail to match before the last card is used. */
-const OTP_CARD_REF_FALLBACK_MS = 1200;
+/** The single deadline for a whole Gmail code lookup, including rendering the thread. */
+export const OTP_CARD_WAIT_MS = 10_000;
 
 const log = createLogger('GmailVerificationCode');
 
@@ -78,7 +75,6 @@ export function buildOtpCodeReadScript(expectedRefs: readonly string[], timeoutM
     ${DOM_DRIVE_PREAMBLE}
     (async () => {
       const refs = ${JSON.stringify(expectedRefs)};
-      const startedAt = Date.now();
       const isVisible = (node) =>
         typeof node.checkVisibility === 'function'
           ? node.checkVisibility()
@@ -89,18 +85,15 @@ export function buildOtpCodeReadScript(expectedRefs: readonly string[], timeoutM
         const allCards = Array.from(
           document.querySelectorAll(${JSON.stringify(GMAIL_OTP_CARD_SELECTOR)}),
         );
-        let cards = refs.length === 0
-          ? allCards
-          : allCards.filter((card) => {
-              const id = card.getAttribute('data-card-id') || '';
-              return refs.some((ref) => id.includes(':' + ref + ':otp'));
-            });
-        if (
-          cards.length === 0 &&
-          allCards.length > 0 &&
-          Date.now() - startedAt >= ${OTP_CARD_REF_FALLBACK_MS}
-        ) {
-          cards = allCards;
+        let cards = allCards;
+        if (refs.length > 0) {
+          cards = allCards.filter((card) => {
+            const id = card.getAttribute('data-card-id') || '';
+            return refs.some((ref) => id.includes(':' + ref + ':otp'));
+          });
+        } else if (allCards.length !== 1) {
+          // With no message reference, one card is unambiguous; more than one is not.
+          cards = [];
         }
         if (cards.length === 0) return null;
         const visible = cards.filter(isVisible);
@@ -113,15 +106,16 @@ export function buildOtpCodeReadScript(expectedRefs: readonly string[], timeoutM
       };
 
       const immediate = readLabels();
-      if (immediate) return immediate;
-      if (${timeout} <= 0) return [];
+      if (immediate) return { status: 'found', labels: immediate };
+      if (${timeout} <= 0) return { status: 'none', labels: [] };
 
       const found = await waitUntil(readLabels, {
         quietMs: 0,
         timeoutMs: ${timeout},
         label: 'gmail-otp-code',
       });
-      return found || [];
+      if (found) return { status: 'found', labels: found };
+      return { status: 'timeout', labels: [] };
     })()
   `;
 }
@@ -138,10 +132,11 @@ export class GmailVerificationCodeReader {
   ): Promise<GmailVerificationCodeReadResult> {
     const startedAt = Date.now();
     const done = (result: GmailVerificationCodeReadResult): GmailVerificationCodeReadResult => {
-      log.info(
+      const message =
         `Gmail verification code lookup for ${accountId}: ${result.reason} ` +
-          `routed=${result.routed} elapsed=${Date.now() - startedAt}ms`,
-      );
+        `routed=${result.routed} elapsed=${Date.now() - startedAt}ms`;
+      if (result.reason === 'unavailable') log.warn(message);
+      else log.info(message);
       return result;
     };
     const expectedRefs = expectedOtpMessageRefs([...messageIds, threadId]);
@@ -161,7 +156,8 @@ export class GmailVerificationCodeReader {
       // out above the list as well as one in an already-open thread.
       if (expectedRefs.length > 0) {
         const current = await this.readLabels(view, expectedRefs, 0);
-        const currentCode = current ? pickDisplayedVerificationCode(current) : null;
+        const currentCode =
+          current?.status === 'found' ? pickDisplayedVerificationCode(current.labels) : null;
         if (currentCode) return done({ code: currentCode, reason: 'found', routed: false });
       }
 
@@ -176,11 +172,17 @@ export class GmailVerificationCodeReader {
       }
 
       try {
-        const labels = await this.readLabels(view, expectedRefs, timeoutMs);
-        if (labels === null) return done({ code: null, reason: 'unavailable', routed });
-        if (labels.length === 0) return done({ code: null, reason: 'no-code', routed });
-        const code = pickDisplayedVerificationCode(labels);
-        return code ? { code, reason: 'found', routed } : { code: null, reason: 'no-code', routed };
+        const result = await this.readLabels(view, expectedRefs, timeoutMs);
+        if (result === null || result.status === 'timeout') {
+          return done({ code: null, reason: 'unavailable', routed });
+        }
+        if (result.status === 'none' || result.labels.length === 0) {
+          return done({ code: null, reason: 'no-code', routed });
+        }
+        const code = pickDisplayedVerificationCode(result.labels);
+        return done(
+          code ? { code, reason: 'found', routed } : { code: null, reason: 'no-code', routed },
+        );
       } finally {
         if (!showing) await restorePreviousRoute(view, threadId);
       }
@@ -193,13 +195,20 @@ export class GmailVerificationCodeReader {
     view: WebContentsView,
     expectedRefs: readonly string[],
     timeoutMs: number,
-  ): Promise<string[] | null> {
+  ): Promise<{ status: 'found' | 'none' | 'timeout'; labels: string[] } | null> {
     try {
       const raw = await view.webContents.executeJavaScript(
         buildOtpCodeReadScript(expectedRefs, timeoutMs),
       );
-      if (!Array.isArray(raw)) return null;
-      return raw.filter((value): value is string => typeof value === 'string');
+      if (!raw || typeof raw !== 'object') return null;
+      const payload = raw as { status?: unknown; labels?: unknown };
+      if (payload.status !== 'found' && payload.status !== 'none' && payload.status !== 'timeout') {
+        return null;
+      }
+      const labels = Array.isArray(payload.labels)
+        ? payload.labels.filter((value): value is string => typeof value === 'string')
+        : [];
+      return { status: payload.status, labels };
     } catch {
       return null;
     }

@@ -55,7 +55,7 @@ function runPageScript(script: string, cards: unknown[]) {
     },
   };
   win.window = win;
-  return vm.runInNewContext(script, win) as Promise<string[]>;
+  return vm.runInNewContext(script, win) as Promise<{ status: string; labels: string[] }>;
 }
 
 describe('expectedOtpMessageRefs', () => {
@@ -84,29 +84,36 @@ describe('pickDisplayedVerificationCode', () => {
 describe('buildOtpCodeReadScript', () => {
   it('returns card labels when the matching message card is already in the document', async () => {
     const script = buildOtpCodeReadScript([`msg-f:${THREAD_DECIMAL}`], 0);
-    const labels = await runPageScript(script, [
+    const result = await runPageScript(script, [
       card({ id: '0:msg-f:9:otp', labels: ['9 9 9 9 9 9'] }),
       card({ id: `0:msg-f:${THREAD_DECIMAL}:otp`, labels: ['1 2 3 4 5 6'] }),
     ]);
-    expect(labels).toEqual(['1 2 3 4 5 6']);
+    expect(result).toEqual({ status: 'found', labels: ['1 2 3 4 5 6'] });
   });
 
   it('picks the matching card rather than another message in the same thread', async () => {
     const script = buildOtpCodeReadScript([`msg-f:${THREAD_DECIMAL}`], 0);
-    const labels = await runPageScript(script, [
+    const result = await runPageScript(script, [
       card({ id: '0:msg-f:123:otp', labels: ['1 1 1 1 1 1'] }),
     ]);
-    expect(labels).toEqual([]);
+    expect(result).toEqual({ status: 'none', labels: [] });
   });
 
-  it('uses the last visible card when no message reference is available', async () => {
+  it('reads the only card when no message reference is available', async () => {
     const script = buildOtpCodeReadScript([], 0);
-    const labels = await runPageScript(script, [
-      card({ id: '0:msg-f:123:otp', labels: ['1 1 1 1 1 1'], visible: false }),
-      card({ id: '0:msg-f:456:otp', labels: ['2 2 2 2 2 2'], visible: true }),
-      card({ id: '0:msg-f:789:otp', labels: ['3 3 3 3 3 3'], visible: true }),
+    const result = await runPageScript(script, [
+      card({ id: '0:msg-f:123:otp', labels: ['1 1 1 1 1 1'] }),
     ]);
-    expect(labels).toEqual(['3 3 3 3 3 3']);
+    expect(result).toEqual({ status: 'found', labels: ['1 1 1 1 1 1'] });
+  });
+
+  it('refuses to guess between multiple cards when no message reference is available', async () => {
+    const script = buildOtpCodeReadScript([], 0);
+    const result = await runPageScript(script, [
+      card({ id: '0:msg-f:456:otp', labels: ['2 2 2 2 2 2'] }),
+      card({ id: '0:msg-f:789:otp', labels: ['3 3 3 3 3 3'] }),
+    ]);
+    expect(result).toEqual({ status: 'none', labels: [] });
   });
 
   it('reads the card by its hook and accessible name, not the English button label', () => {
@@ -122,8 +129,8 @@ describe('GmailVerificationCodeReader', () => {
   function fakeView(
     options: {
       routeGuardAllows?: boolean;
-      precheck?: string[];
-      wait?: string[] | null;
+      precheck?: { status: 'found' | 'none' | 'timeout'; labels: string[] };
+      wait?: { status: 'found' | 'none' | 'timeout'; labels: string[] };
       throwOnRead?: boolean;
     } = {},
   ) {
@@ -146,8 +153,10 @@ describe('GmailVerificationCodeReader', () => {
         if (script.includes("label: 'thread-dom'")) return true;
         if (script.includes("label: 'gmail-otp-code'")) {
           if (options.throwOnRead) throw new Error('page gone');
-          if (script.includes('if (0 <= 0)')) return options.precheck ?? [];
-          return options.wait ?? [];
+          if (script.includes('if (0 <= 0)')) {
+            return options.precheck ?? { status: 'none', labels: [] };
+          }
+          return options.wait ?? { status: 'timeout', labels: [] };
         }
         if (script.includes('delete window.__magimailPrevHash')) {
           url = 'https://mail.google.com/mail/u/0/#inbox';
@@ -164,7 +173,9 @@ describe('GmailVerificationCodeReader', () => {
   }
 
   it('reads a card already in the current view without routing or restoring', async () => {
-    const { view, scripts } = fakeView({ precheck: ['6 5 4 3 2 1'] });
+    const { view, scripts } = fakeView({
+      precheck: { status: 'found', labels: ['6 5 4 3 2 1'] },
+    });
     const release = vi.fn();
     const reader = new GmailVerificationCodeReader({
       wake: async () => ({ view, release }),
@@ -179,7 +190,9 @@ describe('GmailVerificationCodeReader', () => {
   });
 
   it('routes, waits for the card, reads the code, and restores the previous route', async () => {
-    const { view, scripts } = fakeView({ wait: ['1 2 3 4 5 6'] });
+    const { view, scripts } = fakeView({
+      wait: { status: 'found', labels: ['1 2 3 4 5 6'] },
+    });
     const release = vi.fn();
     const reader = new GmailVerificationCodeReader({
       wake: async () => ({ view, release }),
@@ -206,8 +219,8 @@ describe('GmailVerificationCodeReader', () => {
     expect(release).toHaveBeenCalledTimes(1);
   });
 
-  it('reports no-code when Gmail renders no card for the message', async () => {
-    const { view } = fakeView({ wait: [] });
+  it('reports no-code when the card exists but carries no usable code', async () => {
+    const { view } = fakeView({ wait: { status: 'found', labels: ['Copy code'] } });
     const reader = new GmailVerificationCodeReader({
       wake: async () => ({ view, release: vi.fn() }),
     });
@@ -215,6 +228,19 @@ describe('GmailVerificationCodeReader', () => {
     await expect(reader.read(ACCOUNT, THREAD_HEX, [THREAD_HEX])).resolves.toEqual({
       code: null,
       reason: 'no-code',
+      routed: true,
+    });
+  });
+
+  it('reports unavailable when the card wait hits the deadline', async () => {
+    const { view } = fakeView({ wait: { status: 'timeout', labels: [] } });
+    const reader = new GmailVerificationCodeReader({
+      wake: async () => ({ view, release: vi.fn() }),
+    });
+
+    await expect(reader.read(ACCOUNT, THREAD_HEX, [THREAD_HEX])).resolves.toEqual({
+      code: null,
+      reason: 'unavailable',
       routed: true,
     });
   });

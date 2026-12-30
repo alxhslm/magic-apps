@@ -8,6 +8,7 @@ import type { AppSettings } from './settings-store.js';
 import { type AtomMessage } from './atom-poller.js';
 import { createLogger } from '@magic-apps/core/logger';
 import { extractVerificationCode, looksLikeVerificationEmail } from './verification-code.js';
+import { OTP_CARD_WAIT_MS } from './gmail-verification-code.js';
 import { uiString } from './strings.js';
 import { isAccountMutedByFocus } from './focus-filter-manager.js';
 
@@ -24,7 +25,7 @@ export type NotificationClickCallback = (action: NotificationAction) => void;
 export type NotificationActionCallback = (action: NotificationAction) => void;
 
 /** How long a verification-looking banner waits for Gmail's displayed code. */
-export const NOTIFICATION_CODE_WAIT_MS = 10_000;
+export const NOTIFICATION_CODE_WAIT_MS = OTP_CARD_WAIT_MS;
 
 export interface VerificationCodeFallback {
   resolveCode: (
