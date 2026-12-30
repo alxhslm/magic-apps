@@ -248,7 +248,8 @@ public struct TrayPopoverView: View {
     // MARK: - Content
 
     private var content: some View {
-        VStack(spacing: 8) {
+        let hero = model.heroNextEvent
+        return VStack(spacing: 8) {
             searchField
                 .padding(.horizontal, 12)
                 .padding(.top, 4)
@@ -256,7 +257,7 @@ public struct TrayPopoverView: View {
             // The meeting you are about to be late for comes first. Below the month grid it sat
             // 35 day cells down the popover, so the Join button was the last thing on screen for
             // the one state where it is the only thing you opened the popover for.
-            if let hero = model.heroNextEvent {
+            if let hero {
                 // Zero spacing, so the band sits flush between the dividers.
                 // A gap either side would draw it as a card again.
                 VStack(spacing: 0) {
@@ -282,7 +283,7 @@ public struct TrayPopoverView: View {
             // Row directly underneath: month name and navigation arrows
             monthHeader
                 .padding(.horizontal, 12)
-                .padding(.top, model.heroNextEvent == nil ? 4 : 0)
+                .padding(.top, hero == nil ? 4 : 0)
 
             // One band at most, in order of what the user can do about it. Offline
             // explains every account at once, so it wins; sign-in names the one account
@@ -338,9 +339,7 @@ public struct TrayPopoverView: View {
                 onCompleteTask: onCompleteTask,
                 onPopOut: onPopOut,
                 onDayScrolledIntoView: { date in
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        model.selectDate(date)
-                    }
+                    model.selectDate(date)
                 },
                 onHoverDate: { date in
                     model.hoverScheduleDate(date)

@@ -29,21 +29,15 @@ public struct ScheduleAgendaView: View {
     /// Magimail withholds "All caught up" on the same condition, and for the same reason.
     public let isExplainedElsewhere: Bool
 
-    /// Tracks which item is topmost in the scroll view, driving the
-    /// mini-calendar selection and month advancement as the user scrolls.
-    @State private var topmostItemKey: String = ""
-    @State private var hasInitialScrolled: Bool = false
-    /// A date the feed was asked to show and may not have reached yet, because its month's
-    /// events were still being fetched when the scroll ran.
-    @State private var pendingScrollDate: Date?
-    @State private var isSuppressingScrollTracking: Bool = false
-    /// Current frames of rows the lazy stack holds, kept in a reference so scrolling does
-    /// not invalidate the view on every layout pass.
+    /// Callback-shared scroll state. A reference holder stays live in escaping callbacks
+    /// without invalidating the agenda's body on every day crossing the top edge.
+    @State private var scrollState = AgendaScrollState()
+    /// Current frames of rows the lazy stack holds while a programmatic scroll runs,
+    /// kept in a reference so measuring does not invalidate the view on every pass.
     @State private var visibleRows = ScrollRowFrames()
-    /// Invalidates scheduled scroll passes when a newer request replaces them.
-    @State private var scrollGeneration: Int = 0
-    /// Invalidates delayed suppression releases so an older timer cannot end a newer scroll.
-    @State private var suppressionToken: Int = 0
+    /// Row frames are only needed to settle programmatic jumps. Measuring every visible
+    /// row during ordinary scrolling adds work to every scroll frame.
+    @State private var tracksRowFrames = false
 
     private static let keyFormatter: DateFormatter = {
         let df = DateFormatter()
@@ -134,17 +128,19 @@ public struct ScheduleAgendaView: View {
                             feedItemRow(item)
                                 .id(item.id)
                                 .background {
-                                    GeometryReader { geo in
-                                        let frame = geo.frame(in: .named(scrollSpace))
-                                        Color.clear.preference(
-                                            key: RowFramePreferenceKey.self,
-                                            value: [item.id: frame]
-                                        )
+                                    if tracksRowFrames {
+                                        GeometryReader { geo in
+                                            let frame = geo.frame(in: .named(scrollSpace))
+                                            Color.clear.preference(
+                                                key: RowFramePreferenceKey.self,
+                                                value: [item.id: frame]
+                                            )
+                                        }
+                                        .allowsHitTesting(false)
                                     }
-                                    .allowsHitTesting(false)
                                 }
                                 .onAppear {
-                                    guard hasInitialScrolled else { return }
+                                    guard scrollState.hasInitialScrolled else { return }
                                     if item.id == feedItems.last?.id {
                                         onScrolledNearEnd?(item.date)
                                     } else if item.id == feedItems.first?.id {
@@ -163,9 +159,7 @@ public struct ScheduleAgendaView: View {
             }
             .coordinateSpace(name: scrollSpace)
             .onPreferenceChange(TopmostItemPreferenceKey.self) { candidate in
-                if !candidate.isEmpty, candidate != topmostItemKey {
-                    topmostItemKey = candidate
-                }
+                updateTopmost(candidate)
             }
             .onPreferenceChange(RowFramePreferenceKey.self) { frames in
                 visibleRows.frames = frames
@@ -173,7 +167,7 @@ public struct ScheduleAgendaView: View {
             // Programmatic scrolling requested by user (e.g. clicking a date or the month title)
             .onChange(of: scrollRequestToken) { _, _ in
                 guard let newDate = requestedScrollDate else { return }
-                pendingScrollDate = newDate
+                scrollState.pendingScrollDate = newDate
                 scroll(to: newDate, proxy: proxy, animated: true)
             }
             // Initial scroll to Today on appear
@@ -186,49 +180,55 @@ public struct ScheduleAgendaView: View {
                     // A step to a month whose events had not arrived landed wherever the feed
                     // happened to end. Now they are here, so try again; `pendingScrollDate` is
                     // cleared once the feed actually contains that month.
-                    if let pending = pendingScrollDate {
+                    if let pending = scrollState.pendingScrollDate {
                         scroll(to: pending, proxy: proxy, animated: true)
                     }
                 }
             }
             .onChange(of: feedItems.count) { _, count in
-                if !hasInitialScrolled, count > 0 {
+                if !scrollState.hasInitialScrolled, count > 0 {
                     performInitialScroll(proxy: proxy)
                 }
-            }
-        }
-        // When the topmost visible item changes as the user scrolls, update parent
-        .onChange(of: topmostItemKey) { _, key in
-            guard !key.isEmpty else { return }
-            AppLog.info(
-                "Agenda",
-                "Topmost item: source=\(source) id=\(key) suppressed=\(isSuppressingScrollTracking)"
-            )
-            guard hasInitialScrolled, !isSuppressingScrollTracking else { return }
-            // A request that never landed would otherwise re-run on a poll minutes later and pull
-            // the user away from what they had moved on to. Any real scroll retires it.
-            pendingScrollDate = nil
-            if let item = feedItems.first(where: { $0.id == key }) {
-                onDayScrolledIntoView?(item.date)
             }
         }
         .onDisappear {
             // The popover keeps this view alive between openings. Drop the per-appearance
             // state so the next opening scrolls back to today instead of keeping the old
             // scroll position and treating itself as already initialised.
-            scrollGeneration &+= 1
-            suppressionToken &+= 1
-            hasInitialScrolled = false
-            isSuppressingScrollTracking = false
-            pendingScrollDate = nil
-            topmostItemKey = ""
+            scrollState.generation &+= 1
+            scrollState.suppressionToken &+= 1
+            scrollState.hasInitialScrolled = false
+            scrollState.isSuppressing = false
+            scrollState.pendingScrollDate = nil
+            scrollState.topmostKey = ""
             visibleRows.frames.removeAll()
+            tracksRowFrames = false
             onHoverDate?(nil)
         }
     }
 
+    /// Records a new topmost row and feeds selection changes to the parent as the user scrolls.
+    private func updateTopmost(_ candidate: String) {
+        guard !candidate.isEmpty, candidate != scrollState.topmostKey else { return }
+        scrollState.topmostKey = candidate
+        if scrollState.isSuppressing {
+            AppLog.info(
+                "Agenda",
+                "Topmost item: source=\(source) id=\(candidate) suppressed=true"
+            )
+            return
+        }
+        guard scrollState.hasInitialScrolled else { return }
+        // A request that never landed would otherwise re-run on a poll minutes later and pull
+        // the user away from what they had moved on to. Any real scroll retires it.
+        scrollState.pendingScrollDate = nil
+        if let item = feedItems.first(where: { $0.id == candidate }) {
+            onDayScrolledIntoView?(item.date)
+        }
+    }
+
     private func performInitialScroll(proxy: ScrollViewProxy) {
-        guard !hasInitialScrolled, !feedItems.isEmpty else { return }
+        guard !scrollState.hasInitialScrolled, !feedItems.isEmpty else { return }
         // Unanimated: the popover is arriving, and a list that scrolls itself as it appears
         // reads as the view still settling rather than as a deliberate move.
         //
@@ -237,7 +237,7 @@ public struct ScheduleAgendaView: View {
         // The tray resets the selection to today as it is presented, so it still lands on now.
         scroll(to: selectedDate, proxy: proxy, animated: false)
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.scrollSuppressionDelay) {
-            hasInitialScrolled = true
+            scrollState.hasInitialScrolled = true
         }
     }
 
@@ -262,7 +262,7 @@ public struct ScheduleAgendaView: View {
         if feedItems.contains(where: {
             Calendar.current.isDate($0.date, equalTo: date, toGranularity: .month)
         }) {
-            pendingScrollDate = nil
+            scrollState.pendingScrollDate = nil
         }
         let isToday = Calendar.current.isDateInToday(date)
         let isAnimated = animated && !isToday
@@ -272,13 +272,14 @@ public struct ScheduleAgendaView: View {
             "Agenda",
             "Scroll requested: source=\(source) date=\(Self.keyFormatter.string(from: date)) "
                 + "target=\(targetId) animated=\(isAnimated) today=\(isToday) "
-                + "todayRow=\(hasTodayRow) pending=\(pendingScrollDate != nil)"
+                + "todayRow=\(hasTodayRow) pending=\(scrollState.pendingScrollDate != nil)"
         )
 
-        scrollGeneration &+= 1
-        let generation = scrollGeneration
+        scrollState.generation &+= 1
+        let generation = scrollState.generation
         let firstDelay = isAnimated ? Self.scrollAnimationDuration : 0
         let bootstrapId = bootstrapTargetId(for: targetId)
+        tracksRowFrames = true
         holdScrollSuppression(for: firstDelay + Self.scrollSuppressionDelay)
 
         move(animated: isAnimated) { proxy.scrollTo(bootstrapId ?? targetId, anchor: .top) }
@@ -308,7 +309,7 @@ public struct ScheduleAgendaView: View {
         delay: TimeInterval
     ) {
         let check = {
-            guard generation == scrollGeneration else { return }
+            guard generation == scrollState.generation else { return }
             let targetMinY = visibleRows.frames[targetId]?.minY
             let bootstrapMinY = bootstrapId.flatMap { visibleRows.frames[$0]?.minY }
             // A row can stay in the lazy hierarchy after it has scrolled off screen, so
@@ -351,15 +352,16 @@ public struct ScheduleAgendaView: View {
                 "Scroll landed: source=\(source) target=\(targetId) attempt=\(attempt) "
                     + "today=\(isToday) todayRow=\(hasTodayRow) minY="
                     + "\(targetMinY.map { String(format: "%.1f", $0) } ?? "nil") "
-                    + "topmost=\(topmostItemKey)"
+                    + "topmost=\(scrollState.topmostKey)"
             )
+            tracksRowFrames = false
             holdScrollSuppression(for: Self.scrollSuppressionDelay)
             // Date jumps top-align. Centring is reserved for the now rule, when today
             // has a day row to hold it; an empty today has no now rule to centre.
             proxy.scrollTo(targetId, anchor: .top)
             guard isToday, hasTodayRow else { return }
             DispatchQueue.main.async {
-                guard generation == scrollGeneration else { return }
+                guard generation == scrollState.generation else { return }
                 proxy.scrollTo(Self.nowAnchorId, anchor: .center)
             }
         }
@@ -372,12 +374,13 @@ public struct ScheduleAgendaView: View {
 
     @discardableResult
     private func holdScrollSuppression(for duration: TimeInterval) -> Int {
-        suppressionToken &+= 1
-        let token = suppressionToken
-        isSuppressingScrollTracking = true
+        scrollState.suppressionToken &+= 1
+        let token = scrollState.suppressionToken
+        scrollState.isSuppressing = true
+        let state = scrollState
         DispatchQueue.main.asyncAfter(deadline: .now() + duration) {
-            guard token == suppressionToken else { return }
-            isSuppressingScrollTracking = false
+            guard token == state.suppressionToken else { return }
+            state.isSuppressing = false
         }
         return token
     }
@@ -649,6 +652,17 @@ public struct ScheduleAgendaView: View {
 /// out of `@State` means scrolling does not invalidate the agenda on every layout pass.
 private final class ScrollRowFrames {
     var frames: [String: CGRect] = [:]
+}
+
+/// State shared with escaping scroll callbacks. Reading and writing a reference stays live
+/// without making the agenda body depend on it.
+private final class AgendaScrollState {
+    var topmostKey: String = ""
+    var hasInitialScrolled = false
+    var pendingScrollDate: Date?
+    var isSuppressing = false
+    var generation: Int = 0
+    var suppressionToken: Int = 0
 }
 
 private struct RowFramePreferenceKey: PreferenceKey {
