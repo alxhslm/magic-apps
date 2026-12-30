@@ -72,9 +72,10 @@ public struct EventStatusAppearance: Equatable, Sendable {
     }
 }
 
-/// The one place an RSVP state chooses its fill and border.
+/// The SwiftUI card's fill and border for a state.
 ///
-/// Every card style uses this so the pattern never changes with density.
+/// Every card style uses this, built from the shared `EventStatusAppearance` values so the
+/// SwiftUI and AppKit renderers stay in step.
 public struct EventStatusStyle: Equatable {
     public let fill: EventStatusFill
     public let border: Color

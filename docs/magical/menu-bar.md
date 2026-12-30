@@ -189,9 +189,10 @@ contents in cached layers, so scrolling moves what is already drawn. The cards u
 measurements, typography and RSVP styling as the shared `EventCardView`, so the agenda and the day grid
 still look alike.
 
-On today, a red rule marks the current time, placed as the view renders rather than on a timer, with
-the meeting under way above it. The selected day follows the topmost visible day, which is the day
-block spanning the top edge of the scroll view rather than the block whose midpoint has passed it.
+On today, a red rule marks the current time, with the meeting under way above it. The cached day
+layout refreshes when the minute or day changes so the rule does not stay at an old time or place.
+The selected day follows the topmost visible day, which is the day block spanning the top edge of the
+scroll view rather than the block whose midpoint has passed it.
 Background feed updates and programmatic jumps suppress that tracking so they do not pull the month
 away from what the user is looking at.
 
@@ -204,7 +205,7 @@ than in the account's view. It is not offered on a task. The full gesture set is
 [`actions.md`](actions.md#editing-an-event-in-its-own-window).
 
 Each card carries the event's times, title, calendar and location. The card and the hero band draw the
-RSVP state through `EventStatusStyle` as
+RSVP state through `EventStatusStyle` and `EventStatusAppearance` as
 [`../shared/design.md`](../shared/design.md#account-colour-language-across-surfaces) defines; the hero
 names the state in a chip. Every time and date here, in the
 hero and on the now rule, follows the Mac's clock and locale through `TimeDisplay`; the rule, the

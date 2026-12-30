@@ -421,6 +421,9 @@ public final class TrayModel: ObservableObject {
 
     public let agenda = TrayAgendaState()
 
+    /// Forwarding accessors for callers that read or set agenda selection without observing it.
+    /// Views that need to redraw on selection changes observe `agenda` instead; these do not
+    /// publish through `TrayModel`.
     public var selectedDate: Date {
         get { agenda.selectedDate }
         set { agenda.selectedDate = newValue }
@@ -444,8 +447,8 @@ public final class TrayModel: ObservableObject {
         set { agenda.requestedScrollDate = newValue }
     }
 
-    /// Bumped on every scroll request so a repeat of the same date still fires. See the
-    /// sidebar's copy for why `onChange` on the date alone is not enough.
+    /// Bumped on every scroll request so a repeat of the same date still fires; the agenda
+    /// reads the token rather than the date alone.
     public var scrollRequestToken: Int {
         get { agenda.scrollRequestToken }
         set { agenda.scrollRequestToken = newValue }
@@ -1069,35 +1072,7 @@ public final class TrayModel: ObservableObject {
 
     /// What the popover's hero card shows.
     public var heroNextEvent: (event: TrayEvent, minutesUntil: Int)? {
-        let now = Date()
-        let endOfToday = Calendar.current.date(bySettingHour: 23, minute: 59, second: 59, of: now) ?? now
-        var active: TrayEvent?
-        var upcoming: TrayEvent?
-        for event in filteredEvents where !event.isAllDay && !event.isCompleted {
-            if event.startTime <= now, event.endTime > now {
-                if let current = active {
-                    if event.startTime > current.startTime {
-                        active = event
-                    }
-                } else {
-                    active = event
-                }
-            } else if event.startTime > now, event.startTime <= endOfToday {
-                if let current = upcoming {
-                    if event.startTime < current.startTime {
-                        upcoming = event
-                    }
-                } else {
-                    upcoming = event
-                }
-            }
-        }
-        if let active {
-            return (active, 0)
-        }
-        guard let upcoming else { return nil }
-        let minutesUntil = Int(upcoming.startTime.timeIntervalSince(now) / 60)
-        return minutesUntil <= 240 ? (upcoming, minutesUntil) : nil
+        nextEvent(within: 240)
     }
 
     /// Next event used for status item countdown text
@@ -1203,6 +1178,5 @@ public final class TrayModel: ObservableObject {
         // the last request still said today, so comparing the requested date skipped the
         // scroll and reopening left the feed where the user had left it.
         requestScroll(to: today)
-        AppLog.info("Tray", "Prepared agenda for presentation: scrollToken=\(scrollRequestToken)")
     }
 }

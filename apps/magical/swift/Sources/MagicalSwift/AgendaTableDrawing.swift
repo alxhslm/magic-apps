@@ -425,6 +425,7 @@ final class AgendaCardDrawView: NSView {
     ) {
         self.layout = layout
         self.highlighted = highlighted
+        alphaValue = layout.event.isCompleted ? 0.6 : 1.0
         frame = layout.frame.offsetBy(dx: 0, dy: originY)
         contentView.frame = bounds
         contentView.layout = layout

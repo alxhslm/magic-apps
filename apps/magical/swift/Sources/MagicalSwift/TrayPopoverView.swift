@@ -713,6 +713,8 @@ private struct TrayAgendaContent: View {
             },
             isExplainedElsewhere: isDegraded
         )
+        // The callbacks capture the same model instance, so skipping updates with an equal
+        // agenda does not freeze any changing state a closure might carry.
         .equatable()
         .padding(.leading, 12)
         .padding(.trailing, 2)

@@ -115,6 +115,7 @@ final class AgendaTableCoordinator: NSObject, NSTableViewDataSource, NSTableView
     private var wasFirstVisible = false
     private var wasLastVisible = false
     private var boundsObserver: NSObjectProtocol?
+    private var clockTimer: Timer?
 
     private static let keyFormatter: DateFormatter = {
         let df = DateFormatter()
@@ -132,6 +133,7 @@ final class AgendaTableCoordinator: NSObject, NSTableViewDataSource, NSTableView
         if let boundsObserver {
             NotificationCenter.default.removeObserver(boundsObserver)
         }
+        clockTimer?.invalidate()
     }
 
     func attach(to scrollView: AgendaScrollView) {
@@ -170,6 +172,7 @@ final class AgendaTableCoordinator: NSObject, NSTableViewDataSource, NSTableView
         scrollView.onMouseExited = { [weak self] in self?.updateHover(windowPoint: nil) }
         scrollView.onWindowChanged = { [weak self] visible in
             if visible {
+                self?.refreshLayoutIfNeeded()
                 self?.performInitialScrollIfNeeded()
             } else {
                 self?.resetForDisappearance()
@@ -177,6 +180,13 @@ final class AgendaTableCoordinator: NSObject, NSTableViewDataSource, NSTableView
         }
 
         scrollView.contentView.postsBoundsChangedNotifications = true
+        let timer = Timer(timeInterval: 30, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                self?.refreshLayoutIfNeeded()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        clockTimer = timer
         boundsObserver = NotificationCenter.default.addObserver(
             forName: NSView.boundsDidChangeNotification,
             object: scrollView.contentView,
@@ -375,6 +385,54 @@ final class AgendaTableCoordinator: NSObject, NSTableViewDataSource, NSTableView
 
     // MARK: - Window appearance and scroll
 
+    /// Rebuilds day layouts when the minute or day has moved. Cached layouts place the now
+    /// rule and mark today, so they go stale if the popover reopens later or the sidebar stays
+    /// open across lunch or midnight.
+    private func refreshLayoutIfNeeded() {
+        guard let scrollView, scrollView.window != nil else { return }
+        let now = Date()
+        guard !Calendar.current.isDate(layoutNow, equalTo: now, toGranularity: .minute) else { return }
+        layoutNow = now
+        guard !rows.isEmpty, tableWidth > 0 else { return }
+        let oldHeights = contentHeights
+        let oldOrigin = scrollView.contentView.bounds.origin
+        recomputeHeights()
+        if oldHeights == contentHeights {
+            let range = table.rows(in: table.visibleRect)
+            if range.length > 0 {
+                for row in range.location ..< min(range.location + range.length, rows.count) {
+                    guard let cell = table.view(atColumn: 0, row: row, makeIfNecessary: false) as? AgendaRowCellView
+                    else { continue }
+                    cell.configure(
+                        item: rows[row],
+                        width: max(1, tableWidth),
+                        topInset: AgendaTableLayout.rowTopInset(row: row),
+                        dayLayout: rowLayouts[row]
+                    )
+                    cell.setGutterHidden(row == stickyGutterRow)
+                }
+            }
+            hoveredRowIndex = nil
+            hoveredEventID = nil
+            hoveredButton = nil
+            if let window = scrollView.window {
+                updateHover(windowPoint: window.mouseLocationOutsideOfEventStream)
+            }
+            updateVisibleCells()
+        } else {
+            table.reloadData()
+            syncTableFrame()
+            let clip = scrollView.contentView
+            let maxY = max(0, table.frame.height - clip.bounds.height)
+            let y = min(max(0, oldOrigin.y), maxY)
+            if abs(clip.bounds.origin.y - y) > 0.5 {
+                clip.setBoundsOrigin(NSPoint(x: oldOrigin.x, y: y))
+                scrollView.reflectScrolledClipView(clip)
+            }
+            updateVisibleCells()
+        }
+    }
+
     private func resetForDisappearance() {
         initialScrollStarted = false
         hasInitialScrolled = false
@@ -398,6 +456,7 @@ final class AgendaTableCoordinator: NSObject, NSTableViewDataSource, NSTableView
     private func performInitialScrollIfNeeded() {
         guard !initialScrollStarted, !rows.isEmpty, tableWidth > 0, table.frame.height > 0 else { return }
         initialScrollStarted = true
+        refreshLayoutIfNeeded()
         scroll(to: selectedDate, animated: false)
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.scrollSuppressionDelay) { [weak self] in
             self?.hasInitialScrolled = true
@@ -497,14 +556,6 @@ final class AgendaTableCoordinator: NSObject, NSTableViewDataSource, NSTableView
         let candidate = group.id
         guard candidate != topmostKey else { return }
         topmostKey = candidate
-        if isSuppressing {
-            AppLog.info(
-                "Agenda",
-                "Topmost item: source=\(source) id=\(candidate) suppressed=true"
-            )
-            return
-        }
-        guard hasInitialScrolled else { return }
         pendingScrollDate = nil
         reportSelection(group.date)
     }
@@ -660,11 +711,14 @@ final class AgendaTableCoordinator: NSObject, NSTableViewDataSource, NSTableView
     }
 
     private func scroll(to date: Date, animated: Bool) {
+        refreshLayoutIfNeeded()
         guard let scrollView, let targetId = targetItemId(for: date),
               let row = rows.firstIndex(where: { $0.id == targetId })
         else { return }
         if rows.contains(where: { Calendar.current.isDate($0.date, equalTo: date, toGranularity: .month) }) {
             pendingScrollDate = nil
+        } else {
+            pendingScrollDate = date
         }
         let calendar = Calendar.current
         let isToday = calendar.isDateInToday(date)
@@ -700,12 +754,17 @@ final class AgendaTableCoordinator: NSObject, NSTableViewDataSource, NSTableView
             scrollView.reflectScrolledClipView(clipView)
         }
 
-        DispatchQueue.main.async { [weak self] in
+        let landedDelay = isAnimated ? Self.scrollAnimationDuration : 0
+        DispatchQueue.main.asyncAfter(deadline: .now() + landedDelay) { [weak self] in
             guard let self else { return }
+            let minY = table.rect(ofRow: row).minY
+                + AgendaTableLayout.rowTopInset(row: row)
+                - clipView.bounds.origin.y
             AppLog.info(
                 "Agenda",
-                "Scroll landed: source=\(source) target=\(targetId) attempt=0 "
-                    + "today=\(isToday) todayRow=\(hasTodayRow) minY=0.0 topmost=\(topmostKey)"
+                "Scroll landed: source=\(source) target=\(targetId) "
+                    + "today=\(isToday) todayRow=\(hasTodayRow) "
+                    + "minY=\(String(format: "%.1f", minY)) topmost=\(topmostKey)"
             )
         }
     }
@@ -759,6 +818,9 @@ final class AgendaTableCoordinator: NSObject, NSTableViewDataSource, NSTableView
         menu.addItem(item)
     }
 
+    /// Mirrors the SwiftUI context menu. **Edit in New Window** and **Copy Event Link** are
+    /// withheld from tasks: a task carries the `ttb_` id the grid chip uses, and Google answers
+    /// it with an HTTP 500 rather than an editor. The same measured limit applies to the link.
     func menu(for event: TrayEvent) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false

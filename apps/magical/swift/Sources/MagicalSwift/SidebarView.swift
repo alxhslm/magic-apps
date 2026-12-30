@@ -60,9 +60,9 @@ public final class SidebarModel: ObservableObject {
     @Published public var requestedScrollDate: Date? = nil
     /// Bumped on every scroll request so a repeat of the same date still fires.
     ///
-    /// `ScheduleAgendaView` observes `requestedScrollDate` with `onChange`, which compares by
-    /// value. After scrolling away from today the stored request is still today, so asking for
-    /// today again wrote the same value and the view did nothing.
+    /// The agenda compares this token, not the date alone. After scrolling away from today the
+    /// stored request is still today, so asking for today again would write the same value and
+    /// do nothing.
     @Published public var scrollRequestToken: Int = 0
     /// The day under the pointer in the agenda, shown as the grid's selection while it is
     /// there. Kept apart from `selectedDate` so hovering cannot trigger a scroll.
@@ -288,6 +288,13 @@ public final class SidebarModel: ObservableObject {
         }
         lastEnsuredRangeDate = date
         onEnsureRange?(date)
+    }
+
+    /// Asks for the next page when the agenda reaches an end. Only Schedule has a continuous
+    /// feed; Month and Year are bounded, so their ends must not widen the range past the view.
+    func requestPageAtScrollEnd(around date: Date, days: Int) {
+        guard isScheduleTimeframe else { return }
+        requestMoreEvents(around: date.addingTimeInterval(TimeInterval(days) * 86400))
     }
 
     /// Schedule has no bounded range of its own, so its selector may step anywhere.
@@ -1196,15 +1203,10 @@ public struct SidebarRootView: View {
                     model.hoverScheduleDate(date)
                 },
                 onScrolledNearStart: { date in
-                    guard model.isScheduleTimeframe else { return }
-                    model.requestMoreEvents(around: date.addingTimeInterval(-90 * 86400))
+                    model.requestPageAtScrollEnd(around: date, days: -90)
                 },
                 onScrolledNearEnd: { date in
-                    // Schedule keeps its continuous feed, so reaching the end asks for the
-                    // next page the way the menu bar's agenda does. Month and Year are
-                    // bounded; paging past their range only reloads the feed at the edge.
-                    guard model.isScheduleTimeframe else { return }
-                    model.requestMoreEvents(around: date.addingTimeInterval(90 * 86400))
+                    model.requestPageAtScrollEnd(around: date, days: 90)
                 },
                 isExplainedElsewhere: false
             )
