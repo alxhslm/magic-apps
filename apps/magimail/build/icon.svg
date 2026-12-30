@@ -119,23 +119,25 @@
 
   <!-- Outer squircle -->
   <g filter="url(#macShadow)">
-    <rect x="32" y="32" width="448" height="448" rx="100" ry="100" fill="url(#bgGradient)" />
+    <rect data-layer="background" x="32" y="32" width="448" height="448" rx="100" ry="100" fill="url(#bgGradient)" />
   </g>
 
   <g clip-path="url(#macSquircle)">
-    <!-- Ambient stars -->
-    <circle cx="85"  cy="85"  r="2.0" fill="#FFFFFF" opacity="0.35" />
-    <circle cx="430" cy="115" r="2.5" fill="#FFE57F" opacity="0.5" />
-    <circle cx="110" cy="425" r="1.5" fill="#FFFFFF" opacity="0.25" />
-    <circle cx="410" cy="410" r="1.8" fill="#FFFFFF" opacity="0.25" />
-    <circle cx="190" cy="65"  r="1.5" fill="#FFFFFF" opacity="0.2" />
-    <circle cx="390" cy="445" r="1.5" fill="#FFFFFF" opacity="0.2" />
+    <g data-layer="backdrop">
+      <!-- Ambient stars -->
+      <circle cx="85"  cy="85"  r="2.0" fill="#FFFFFF" opacity="0.35" />
+      <circle cx="430" cy="115" r="2.5" fill="#FFE57F" opacity="0.5" />
+      <circle cx="110" cy="425" r="1.5" fill="#FFFFFF" opacity="0.25" />
+      <circle cx="410" cy="410" r="1.8" fill="#FFFFFF" opacity="0.25" />
+      <circle cx="190" cy="65"  r="1.5" fill="#FFFFFF" opacity="0.2" />
+      <circle cx="390" cy="445" r="1.5" fill="#FFFFFF" opacity="0.2" />
 
-    <!-- Ambient Stage Glow -->
-    <ellipse cx="256" cy="425" rx="220" ry="95" fill="url(#hatBacklight)" />
+      <!-- Ambient Stage Glow -->
+      <ellipse cx="256" cy="425" rx="220" ry="95" fill="url(#hatBacklight)" />
+    </g>
 
     <!-- Magician's top hat -->
-    <g>
+    <g data-layer="mark">
       <path d="M 148 375 L 140 520 L 372 520 L 364 375" fill="url(#hatBody)" />
       <rect x="155" y="378" width="24" height="135" rx="12" fill="#FFFFFF" opacity="0.03" />
 
@@ -150,12 +152,14 @@
       <ellipse cx="256" cy="368" rx="118" ry="26" fill="none" stroke="#1A1730" stroke-width="1.5" />
     </g>
 
-    <!-- Contact shadow: the envelope reads as hovering out of the hat, not pasted on -->
-    <ellipse cx="256" cy="372" rx="152" ry="30" fill="#04030A" opacity="0.30" filter="url(#softBlur)" />
-    <ellipse cx="256" cy="366" rx="112" ry="21" fill="#000000" opacity="0.45" filter="url(#softBlur)" />
+    <g data-layer="mark">
+      <!-- Contact shadow: the envelope reads as hovering out of the hat, not pasted on -->
+      <ellipse cx="256" cy="372" rx="152" ry="30" fill="#04030A" opacity="0.30" filter="url(#softBlur)" />
+      <ellipse cx="256" cy="366" rx="112" ry="21" fill="#000000" opacity="0.45" filter="url(#softBlur)" />
+    </g>
 
     <!-- ENVELOPE — generic postal fold structure -->
-    <g transform="translate(256, 222) rotate(-3.5) translate(-148, -102)">
+    <g data-layer="mark" transform="translate(256, 222) rotate(-3.5) translate(-148, -102)">
 
       <!-- Extruded slab edge, offset down-left: gives the envelope real thickness -->
       <g filter="url(#envDropShadow)">
@@ -191,7 +195,7 @@
     </g>
 
     <!-- Magic star, outside the envelope's shadow filter so its halo bleeds freely -->
-    <g transform="translate(256, 222) rotate(-3.5) translate(-148, -102)">
+    <g data-layer="mark" transform="translate(256, 222) rotate(-3.5) translate(-148, -102)">
       <circle cx="14" cy="10" r="128" fill="url(#starHalo)" />
       <g transform="translate(14, 10)">
         <path d="M 0 -56 Q 0 0 56 0 Q 0 0 0 56 Q 0 0 -56 0 Q 0 0 0 -56 Z"
@@ -205,7 +209,7 @@
     </g>
 
     <!-- Ambient sparkles -->
-    <g filter="url(#sparkleGlow)">
+    <g data-layer="backdrop" filter="url(#sparkleGlow)">
       <g transform="translate(66, 185)">
         <line x1="0" y1="-10" x2="0" y2="10" stroke="#FBBF24" stroke-width="2.5" stroke-linecap="round" />
         <line x1="-10" y1="0" x2="10" y2="0" stroke="#FBBF24" stroke-width="2.5" stroke-linecap="round" />

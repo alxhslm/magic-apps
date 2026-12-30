@@ -111,7 +111,7 @@
 
   <!-- Outer squircle with macOS drop shadow, identical to Magimail -->
   <g filter="url(#macShadow)">
-    <rect x="32" y="32" width="448" height="448" rx="100" ry="100" fill="url(#bgGrad)"/>
+    <rect data-layer="background" x="32" y="32" width="448" height="448" rx="100" ry="100" fill="url(#bgGrad)"/>
   </g>
 
   <g clip-path="url(#macSquircleCal)">
@@ -119,19 +119,21 @@
          448 body, so the composition is untouched by the inset. -->
     <g transform="translate(32,32) scale(0.875)">
     <!-- Background -->
-    <rect width="512" height="512" fill="url(#bgGrad)"/>
+    <rect data-layer="background" width="512" height="512" fill="url(#bgGrad)"/>
 
-    <!-- Ambient stars -->
-    <circle cx="85"  cy="85"  r="2.0" fill="#FFFFFF" opacity="0.35"/>
-    <circle cx="430" cy="115" r="2.5" fill="#FFE57F" opacity="0.5"/>
-    <circle cx="110" cy="425" r="1.5" fill="#FFFFFF" opacity="0.25"/>
-    <circle cx="410" cy="410" r="1.8" fill="#FFFFFF" opacity="0.25"/>
-    <circle cx="190" cy="65"  r="1.5" fill="#FFFFFF" opacity="0.2"/>
-    <circle cx="390" cy="445" r="1.5" fill="#FFFFFF" opacity="0.2"/>
+    <g data-layer="backdrop">
+      <!-- Ambient stars -->
+      <circle cx="85"  cy="85"  r="2.0" fill="#FFFFFF" opacity="0.35"/>
+      <circle cx="430" cy="115" r="2.5" fill="#FFE57F" opacity="0.5"/>
+      <circle cx="110" cy="425" r="1.5" fill="#FFFFFF" opacity="0.25"/>
+      <circle cx="410" cy="410" r="1.8" fill="#FFFFFF" opacity="0.25"/>
+      <circle cx="190" cy="65"  r="1.5" fill="#FFFFFF" opacity="0.2"/>
+      <circle cx="390" cy="445" r="1.5" fill="#FFFFFF" opacity="0.2"/>
+    </g>
 
     <!-- Ambient sparkles. Same glyph, weights and colours as Magimail's, placed to
          clear the card and the wand. Background decoration: the app icon only. -->
-    <g filter="url(#sparkleGlow)">
+    <g data-layer="backdrop" filter="url(#sparkleGlow)">
       <g transform="translate(448, 300)">
         <line x1="0" y1="-8" x2="0" y2="8" stroke="#FBBF24" stroke-width="2.5" stroke-linecap="round"/>
         <line x1="-8" y1="0" x2="8" y2="0" stroke="#FBBF24" stroke-width="2.5" stroke-linecap="round"/>
@@ -151,13 +153,15 @@
     </g>
 
     <!-- Ambient stage glow, pooling under the card -->
-    <ellipse cx="256" cy="425" rx="220" ry="95" fill="url(#stageGlow)"/>
+    <g data-layer="backdrop">
+      <ellipse cx="256" cy="425" rx="220" ry="95" fill="url(#stageGlow)"/>
+    </g>
 
     <!-- Calendar card — centred -->
     <!-- Card and its burst scale as one unit about the canvas centre, which is the
          card's own centre, so the burst stays pinned to the card's corner. Shrunk to
          leave the wand room to read. -->
-    <g transform="translate(256, 256) scale(0.96) translate(-256, -256)">
+    <g data-layer="mark" transform="translate(256, 256) scale(0.96) translate(-256, -256)">
     <!-- Rotated a touch off-plane about its own centre, as the Magimail envelope is,
          so the card reads as an object in space rather than a flat sticker. -->
     <g transform="translate(256, 256) rotate(-2.5) translate(-170, -175)">
@@ -214,13 +218,13 @@
     </g>
 
     <!-- Delicate rim glow along shaft -->
-    <g transform="translate(-2, 270) rotate(-60)" filter="url(#shaftSoftAura)">
+    <g data-layer="mark" transform="translate(-2, 270) rotate(-60)" filter="url(#shaftSoftAura)">
       <rect x="-213" y="-10" width="362" height="20" rx="10" fill="#818CF8" opacity="0.45"/>
     </g>
 
     <!-- Magic Wand — rising from the bottom-left corner, tip stopping short of the
          calendar bevel so the shaft never crosses the face. -->
-    <g transform="translate(-2, 270) rotate(-60)" filter="url(#wandShadow)">
+    <g data-layer="mark" transform="translate(-2, 270) rotate(-60)" filter="url(#wandShadow)">
       <!-- Wand shaft — long, extends well off left edge -->
       <rect x="-210" y="-7" width="356" height="14" rx="7" fill="url(#wandBody)" stroke="#B4C6FC" stroke-width="1.0"/>
       <!-- Shaft highlight -->
@@ -233,7 +237,7 @@
     <!-- The burst is painted after the wand so the stars sit in front of the tip
          rather than behind it. Same scale as the card, so its position relative to
          the card is unchanged. -->
-    <g transform="translate(256, 256) scale(0.96) translate(-256, -256)">
+    <g data-layer="mark" transform="translate(256, 256) scale(0.96) translate(-256, -256)">
       <!-- Wand-tip burst. Magimail's concave four-point star, so the two icons share a
            motif and the burst is distinct from the ambient plus-shaped dust. Part of the
            calendar mark, so it appears in the standalone art too. -->

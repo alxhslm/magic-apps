@@ -16,6 +16,10 @@
   "files": ["dist/**/*", "node_modules/**/*", "package.json"],
   "extraResources": [
     {
+      "from": "build/Assets.car",
+      "to": "Assets.car"
+    },
+    {
       "from": "build/category-icons",
       "to": "category-icons"
     },
@@ -78,6 +82,7 @@
     "extendInfo": {
       "CFBundleName": "Magimail",
       "CFBundleDisplayName": "Magimail",
+      "CFBundleIconName": "AppIcon",
       "CFBundleDevelopmentRegion": "en",
       "CFBundleLocalizations": ["en", "en-GB"],
       "NSUserNotificationAlertStyle": "alert",

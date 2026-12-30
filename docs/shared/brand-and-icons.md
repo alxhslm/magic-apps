@@ -96,6 +96,16 @@ sharp one.
   compiles `build/icon.icns` from it with `iconutil`. Both `build-app.sh` scripts and the screenshot
   pipeline call it, so the icon in a bundle always matches the SVG beside it. Running
   `pnpm --filter <app> icons` by hand does the same.
+- **macOS 26 icon styles**: the same SVG also becomes an Icon Composer document.
+  `tools/generate-icon-composer.mjs` cuts the groups tagged `data-layer="backdrop"` and
+  `data-layer="mark"` out of `icon.svg`, renders each full-bleed at 1024 through
+  `tools/render-icon-layer.swift`, and writes `build/AppIcon.icon`. The background is a document
+  fill with its own Dark gradient, so macOS 26 darkens the backdrop without darkening the artwork;
+  Clear and Tinted are derived from the layers. `actool` from Xcode 26 compiles the document to
+  `build/Assets.car`, which ships beside `icon.icns`, and `CFBundleIconName` points the bundle at
+  it. A legacy `.icns` alone only gives the Default look, so the catalog is what makes the Dark,
+  Clear and Tinted styles apply. Sonoma and Sequoia ignore the catalog and keep drawing the
+  `.icns`.
 
 - **The generator puts the artwork on Apple's icon grid and casts the template shadow.** Since Big
   Sur a macOS app icon body occupies 824 of a 1024 canvas and the remaining margin holds the shadow,

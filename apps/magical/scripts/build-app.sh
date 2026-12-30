@@ -229,6 +229,7 @@ REQUIRED=(
     "dist/main.js"
     "dist/calendar-preload.js"
     "build/icon.icns"
+    "build/Assets.car"
     "swift/build/Compiled/en.lproj/Localizable.strings"
     "swift/build/Compiled/en-GB.lproj/Localizable.strings"
     "native/.build/release/libMagicalNative.dylib"
@@ -274,6 +275,7 @@ BUNDLED=(
     "Contents/Resources/en-GB.lproj/Localizable.strings"
     "Contents/Resources/libMagicalNative.dylib"
     "Contents/Resources/magical_addon.node"
+    "Contents/Resources/Assets.car"
     # The dylib reads this beside itself for the Dock tile artwork, so it has to land
     # in Contents/Resources and nowhere else.
     "Contents/Resources/icon.svg"
