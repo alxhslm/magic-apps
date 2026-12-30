@@ -17,7 +17,8 @@ import {
   UnreadCountStore,
 } from '../src/mailbox/unread-count-store.js';
 import { makeFakeSettingsStore } from './helpers/fake-settings-store.js';
-import { makeFakeAccounts } from './helpers/fake-accounts.js';
+import { setFocusFilter } from '../src/focus-filter-manager.js';
+import { makeAccountStore } from './helpers/fake-accounts.js';
 import { GMAIL_LOGIN_URL, type NotificationCategory } from '../src/constants.js';
 import type { ThreadActionDriver } from '../src/thread-actions/index.js';
 import type { ViewStub } from './native-stubs.js';
@@ -118,6 +119,7 @@ describe('AccountsManager', () => {
   let accountsManager: AccountsManager;
   let mockWin: BaseWindow;
   let settingsStore: ReturnType<typeof makeFakeSettingsStore>;
+  let store: ReturnType<typeof makeAccountStore>;
 
   afterAll(() => {
     fs.rmSync(TEST_USER_DATA, { recursive: true, force: true });
@@ -126,14 +128,11 @@ describe('AccountsManager', () => {
   beforeEach(() => {
     logInfo.mockClear();
     logWarn.mockClear();
+    setFocusFilter(null);
     mockWin = new BaseWindow();
     settingsStore = makeFakeSettingsStore();
-    accountsManager = new AccountsManager(
-      mockWin,
-      '/path/to/preload.js',
-      settingsStore,
-      makeFakeAccounts(),
-    );
+    store = makeAccountStore();
+    accountsManager = new AccountsManager(mockWin, '/path/to/preload.js', settingsStore, store);
     accountsManager.initialize();
   });
 
@@ -244,7 +243,7 @@ describe('AccountsManager', () => {
       mockWin,
       '/path/to/preload.js',
       makeFakeSettingsStore(),
-      makeFakeAccounts([]),
+      makeAccountStore([]),
     );
     fresh.initialize();
     expect(fresh.getActiveAccountId()).toBeUndefined();
@@ -281,9 +280,9 @@ describe('AccountsManager', () => {
     expect(onChanged).toHaveBeenCalledTimes(1);
 
     // 2. Update account config (rename & recolor)
-    const updated = accountsManager.updateAccountConfig(added.id, {
-      name: 'Work Email',
-      color: '#22c55e',
+    const updated = store.update(added.id, (account) => {
+      account.name = 'Work Email';
+      account.color = '#22c55e';
     });
     expect(updated).toBe(true);
     expect(onChanged).toHaveBeenCalledTimes(2);
@@ -299,9 +298,45 @@ describe('AccountsManager', () => {
     expect(onChanged).toHaveBeenCalledTimes(3);
   });
 
+  it('reads live configuration and stops following the store after dispose', () => {
+    const shared = makeAccountStore();
+    const first = new AccountsManager(
+      mockWin,
+      '/path/to/preload.js',
+      makeFakeSettingsStore(),
+      shared,
+    );
+    first.initialize();
+    const changed = vi.fn();
+    first.onAccountsChanged = changed;
+    first.dispose();
+
+    const second = new AccountsManager(
+      new BaseWindow(),
+      '/preload.js',
+      makeFakeSettingsStore(),
+      shared,
+    );
+    second.initialize();
+
+    shared.add({
+      id: 'account_work' as AccountId,
+      name: 'Work',
+      partition: 'persist:magimail_work',
+      color: '#3b82f6',
+      unreadCount: 0,
+    });
+
+    expect(changed).not.toHaveBeenCalled();
+    expect(second.getAccounts().map((a) => a.id)).toEqual(['account_personal', 'account_work']);
+    expect(shared.list().map((a) => a.id)).toEqual(['account_personal', 'account_work']);
+  });
+
   it('updates and persists the profile an account opens links in', () => {
     const added = accountsManager.addAccount('Work', '#ef4444');
-    accountsManager.updateAccountConfig(added.id, { browserProfile: 'Profile 1' });
+    store.update(added.id, (account) => {
+      account.browserProfile = 'Profile 1';
+    });
     const updated = accountsManager.getAccounts().find((a) => a.id === added.id);
     expect(updated?.browserProfile).toBe('Profile 1');
   });
@@ -331,7 +366,7 @@ describe('AccountsManager', () => {
       mockWin,
       '/path/to/preload.js',
       makeFakeSettingsStore(),
-      makeFakeAccounts(),
+      makeAccountStore(),
     );
     manager.initialize();
 
@@ -399,7 +434,7 @@ describe('AccountsManager', () => {
       new BaseWindow(),
       '/preload.js',
       settingsStore,
-      makeFakeAccounts(),
+      makeAccountStore(),
     );
     freshManager.initialize();
     // The stale id is cleared, not rewritten to whichever account happens to be first.
@@ -640,7 +675,7 @@ describe('AccountsManager', () => {
       new BaseWindow(),
       '/path/to/preload.js',
       makeFakeSettingsStore(),
-      makeFakeAccounts(),
+      makeAccountStore(),
     );
     coldManager.setInitialAccountId('account_personal' as AccountId, {
       threadId: 'msg_cold_1',
@@ -670,7 +705,7 @@ describe('AccountsManager', () => {
       new BaseWindow(),
       '/path/to/preload.js',
       makeFakeSettingsStore(),
-      makeFakeAccounts(),
+      makeAccountStore(),
     );
     coldManager.setInitialAccountId('account_personal' as AccountId, {
       threadId: 'msg_cold_1',
@@ -698,7 +733,7 @@ describe('AccountsManager', () => {
       new BaseWindow(),
       '/path/to/preload.js',
       makeFakeSettingsStore(),
-      makeFakeAccounts(),
+      makeAccountStore(),
     );
     coldManager.setInitialAccountId('account_deleted' as AccountId, {
       threadId: 'msg_cold_1',
@@ -1403,7 +1438,7 @@ describe('the verdict performThreadAction reports', () => {
       new BaseWindow(),
       '/path/to/preload.js',
       makeFakeSettingsStore(),
-      makeFakeAccounts(),
+      makeAccountStore(),
       undefined,
       {
         perform,
@@ -1454,7 +1489,7 @@ describe('action diagnostics', () => {
       new BaseWindow(),
       '/path/to/preload.js',
       makeFakeSettingsStore(),
-      makeFakeAccounts(),
+      makeAccountStore(),
     );
     manager.initialize();
   });
@@ -1724,7 +1759,7 @@ describe('holding triage while the view is busy', () => {
       new BaseWindow(),
       '/path/to/preload.js',
       makeFakeSettingsStore(),
-      makeFakeAccounts(),
+      makeAccountStore(),
     );
     manager.initialize();
   });
@@ -1873,7 +1908,7 @@ describe('releasing account views on teardown', () => {
       win,
       '/path/to/preload.js',
       makeFakeSettingsStore(),
-      makeFakeAccounts(),
+      makeAccountStore(),
     );
     manager.initialize();
     const wc = manager.getActiveWebContentsView()!.webContents;
@@ -1896,7 +1931,7 @@ describe('calendar event source resolution', () => {
       win,
       '/path/to/preload.js',
       makeFakeSettingsStore(),
-      makeFakeAccounts(),
+      makeAccountStore(),
     );
     manager.initialize();
   });
@@ -2045,7 +2080,7 @@ describe('withdrawing delivered banners when a thread opens', () => {
       new BaseWindow(),
       '/path/to/preload.js',
       makeFakeSettingsStore(),
-      makeFakeAccounts(),
+      makeAccountStore(),
     );
     manager.initialize();
   });

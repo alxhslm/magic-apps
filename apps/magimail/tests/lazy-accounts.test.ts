@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import { BaseWindow, session } from 'electron';
 import { AccountsManager, SUSPEND_NEVER } from '../src/accounts-manager.js';
 import { makeFakeSettingsStore } from './helpers/fake-settings-store.js';
+import { makeAccountStore } from './helpers/fake-accounts.js';
 import type { ViewStub } from './native-stubs.js';
 
 /** The default `inactiveAccountSuspendMinutes`, in milliseconds. */
@@ -58,10 +59,11 @@ const ACCOUNT_A = 'account_a' as AccountId;
 const ACCOUNT_B = 'account_b' as AccountId;
 
 /** The two accounts every lazy-view scenario starts from. */
-const TWO_ACCOUNTS = [
-  { id: ACCOUNT_A, name: 'A', partition: 'persist:a', color: '#111111', unreadCount: 0 },
-  { id: ACCOUNT_B, name: 'B', partition: 'persist:b', color: '#222222', unreadCount: 0 },
-];
+const makeTwoAccounts = () =>
+  makeAccountStore([
+    { id: ACCOUNT_A, name: 'A', partition: 'persist:a', color: '#111111', unreadCount: 0 },
+    { id: ACCOUNT_B, name: 'B', partition: 'persist:b', color: '#222222', unreadCount: 0 },
+  ]);
 
 /** The view the manager built for a partition, or undefined if it never built one. */
 function viewFor(partition: string): ViewStub | undefined {
@@ -89,7 +91,7 @@ describe('lazy account views', () => {
     settingsStore = makeFakeSettingsStore();
     const win = new BaseWindow();
     win.contentView.children.length = 0;
-    manager = new AccountsManager(win, '/preload.js', settingsStore, TWO_ACCOUNTS);
+    manager = new AccountsManager(win, '/preload.js', settingsStore, makeTwoAccounts());
     manager.initialize();
   });
 
@@ -386,7 +388,7 @@ describe('lazy account views', () => {
         new BaseWindow(),
         '/preload.js',
         makeFakeSettingsStore(),
-        TWO_ACCOUNTS,
+        makeTwoAccounts(),
       );
       linked.setInitialAccountId(ACCOUNT_B);
       linked.initialize();
@@ -402,7 +404,12 @@ describe('lazy account views', () => {
       settings.saveSetting('lastActiveAccountId', ACCOUNT_B);
       constructedViews.length = 0;
 
-      const restored = new AccountsManager(new BaseWindow(), '/preload.js', settings, TWO_ACCOUNTS);
+      const restored = new AccountsManager(
+        new BaseWindow(),
+        '/preload.js',
+        settings,
+        makeTwoAccounts(),
+      );
       restored.initialize();
 
       expect(restored.getActiveAccountId()).toBe(ACCOUNT_B);
@@ -416,7 +423,7 @@ describe('lazy account views', () => {
         new BaseWindow(),
         '/preload.js',
         makeFakeSettingsStore(),
-        TWO_ACCOUNTS,
+        makeTwoAccounts(),
       );
       linked.setInitialAccountId('account_removed' as AccountId);
       linked.initialize();

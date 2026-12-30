@@ -33,7 +33,7 @@ vi.mock('@magic-apps/core/logger', async () => {
 });
 
 import { AccountsManager } from '../src/accounts-manager.js';
-import { makeFakeAccounts } from './helpers/fake-accounts.js';
+import { makeAccountStore, makeFakeAccounts } from './helpers/fake-accounts.js';
 import type { NormalizedCalendarEvent } from '../src/calendar-decoder.js';
 import type { ViewStub, WebContentsStub } from './native-stubs.js';
 import { GCAL_EVENT_SELECTION_CHANNEL } from '../src/constants.js';
@@ -79,7 +79,7 @@ function contents(manager: AccountsManager): WebContentsStub {
 }
 
 function makeManager(cached: NormalizedCalendarEvent[] = []): AccountsManager {
-  const manager = new AccountsManager(new BaseWindow(), '/mock/preload.js', makeFakeAccounts());
+  const manager = new AccountsManager(new BaseWindow(), '/mock/preload.js', makeAccountStore());
   // The cache belongs to CalendarService; this manager only reads it.
   manager.eventsForAccount = () => cached;
   return manager;

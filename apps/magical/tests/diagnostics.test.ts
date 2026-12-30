@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { DiagnosticBundleResult } from '@magic-apps/core';
+import type { AccountId, DiagnosticBundleResult } from '@magic-apps/core';
 
 const { showMessageBox } = vi.hoisted(() => ({
   showMessageBox: vi.fn(),
@@ -87,11 +87,14 @@ describe('Magical Diagnostics', () => {
     it('syncs extension logs and invokes collectDiagnosticBundle with state', async () => {
       collectDiagnosticBundle.mockResolvedValueOnce(fakeResult);
 
-      const fakeAccountsManager = {
-        getAccounts: () => [{ id: 'cal_1', name: 'Work Calendar' }],
-      } as unknown as Parameters<typeof collectMagicalDiagnostics>[0];
-
-      const result = await collectMagicalDiagnostics(fakeAccountsManager);
+      const result = await collectMagicalDiagnostics([
+        {
+          id: 'cal_1' as AccountId,
+          name: 'Work Calendar',
+          partition: 'persist:cal_1',
+          color: '#123456',
+        },
+      ]);
 
       expect(syncExtensionLogs).toHaveBeenCalledWith('/fake/logs');
       expect(collectDiagnosticBundle).toHaveBeenCalledWith(

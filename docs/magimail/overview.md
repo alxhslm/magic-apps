@@ -78,7 +78,9 @@ graph TD
 ```
 
 Only the active account view is attached; others are detached but keep their session and unread
-state. There is no drag `WebContentsView`: the `NSToolbar` sits over the titlebar and consumes those
+state. The configured accounts and their live unread counts live in the process-wide
+`AccountStore` in `main.ts`, not in the window's `AccountsManager`; see
+[`../shared/window-lifecycle.md`](../shared/window-lifecycle.md#account-configuration-outlives-the-window). There is no drag `WebContentsView`: the `NSToolbar` sits over the titlebar and consumes those
 events itself, so AppKit drags the window from the toolbar's empty space.
 
 The menu bar popover is a native `NSPopover` created by the addon inside the app process, not an

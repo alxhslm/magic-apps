@@ -1,7 +1,7 @@
 import { app } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-import { type AccountConfig, newAccountId, parseAccountId } from '@magic-apps/core';
+import { type AccountConfig, type AccountId, newAccountId, parseAccountId } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
 import { appGroupContainerPath } from './native-widgets.js';
 
@@ -154,4 +154,105 @@ export function createNewAccount(name: string, color: string): AccountConfig {
     color,
     unreadCount: 0,
   };
+}
+
+/** What changed in the configured account list. */
+export type AccountChange =
+  | { type: 'added'; account: AccountConfig }
+  | { type: 'removed'; account: AccountConfig }
+  | { type: 'updated'; accountId?: AccountId }
+  | { type: 'reordered' };
+
+type AccountChangeListener = (change: AccountChange) => void;
+
+/**
+ * The app's configured accounts and the only writer of `accounts.json`.
+ *
+ * Owned by main for the life of the process, not by the main window. Unread counts
+ * live on the same records so a window rebuilt from the dock starts from the current
+ * count rather than re-reading the file; they are runtime state, so `updateRuntime`
+ * changes them without persisting or announcing a configuration change.
+ */
+export class AccountStore {
+  private accounts: AccountConfig[];
+  private readonly listeners = new Set<AccountChangeListener>();
+
+  constructor(accounts: AccountConfig[] = loadAccounts()) {
+    this.accounts = accounts;
+  }
+
+  /** The canonical array, not a copy; mutations go through the methods below. */
+  list(): AccountConfig[] {
+    return this.accounts;
+  }
+
+  get(accountId: AccountId): AccountConfig | undefined {
+    return this.accounts.find((a) => a.id === accountId);
+  }
+
+  add(account: AccountConfig): void {
+    this.accounts.push(account);
+    this.persist();
+    this.emit({ type: 'added', account });
+  }
+
+  remove(accountId: AccountId): AccountConfig | undefined {
+    const index = this.accounts.findIndex((a) => a.id === accountId);
+    if (index === -1) return undefined;
+    const [account] = this.accounts.splice(index, 1);
+    this.persist();
+    this.emit({ type: 'removed', account });
+    return account;
+  }
+
+  /** Applies one configuration change, persists it and announces it. */
+  update(accountId: AccountId, change: (account: AccountConfig) => void): boolean {
+    const account = this.get(accountId);
+    if (!account) return false;
+    change(account);
+    this.persist();
+    this.emit({ type: 'updated', accountId });
+    return true;
+  }
+
+  /** Changes process-local state on an account without writing or announcing it. */
+  updateRuntime(accountId: AccountId, change: (account: AccountConfig) => void): void {
+    const account = this.get(accountId);
+    if (account) change(account);
+  }
+
+  reorder(accountIds: AccountId[]): boolean {
+    const reordered = accountIds
+      .map((id) => this.get(id))
+      .filter((a): a is AccountConfig => a !== undefined);
+    if (reordered.length !== this.accounts.length) return false;
+    this.accounts = reordered;
+    this.persist();
+    this.emit({ type: 'reordered' });
+    return true;
+  }
+
+  /**
+   * Writes the list back after a caller mutated the canonical array in place.
+   *
+   * This is the seam `AccountChrome` uses to save a learned address.
+   */
+  save(accounts: AccountConfig[]): void {
+    if (accounts !== this.accounts) this.accounts = accounts;
+    this.persist();
+    this.emit({ type: 'updated' });
+  }
+
+  onChanged(listener: AccountChangeListener): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  private persist(): void {
+    saveAccounts(this.accounts);
+  }
+
+  private emit(change: AccountChange): void {
+    for (const listener of this.listeners) listener(change);
+  }
 }

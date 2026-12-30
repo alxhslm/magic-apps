@@ -3,9 +3,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { BaseWindow } from 'electron';
 import { AccountsManager } from '../src/accounts-manager.js';
 import { makeFakeSettingsStore } from './helpers/fake-settings-store.js';
-import { makeFakeAccounts } from './helpers/fake-accounts.js';
+import { makeAccountStore } from './helpers/fake-accounts.js';
 import { updateNativeToolbarAccounts } from '../src/native-toolbar.js';
 import { updateDockBadge } from '../src/dock.js';
+import { filterAccountsByFocus, setFocusFilter } from '../src/focus-filter-manager.js';
 
 vi.mock('../src/native-toolbar.js', () => ({
   attachNativeToolbar: vi.fn(),
@@ -47,12 +48,13 @@ describe('AccountsManager Focus Filter Integration', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    setFocusFilter(null);
     mockWindow = new BaseWindow();
     accountsManager = new AccountsManager(
       mockWindow,
       '/mock/preload.js',
       makeFakeSettingsStore(),
-      makeFakeAccounts([
+      makeAccountStore([
         {
           id: 'account_personal' as AccountId,
           name: 'Personal',
@@ -86,6 +88,30 @@ describe('AccountsManager Focus Filter Integration', () => {
     // Even disabled, an excluded account keeps its place: removing it would
     // leave no way back to that mailbox.
     expect(accountsManager.getVisibleAccounts()).toEqual(all);
+  });
+
+  it('reads the process-wide filter even from a manager whose window has gone', () => {
+    const all = accountsManager.getAccounts();
+    const oldManager = accountsManager;
+    oldManager.dispose();
+
+    setFocusFilter({
+      activeAccountIds: [all[1].id],
+      disableExcludedAccounts: false,
+    });
+
+    expect(oldManager.getFocusedAccounts().map((account) => account.id)).toEqual([all[1].id]);
+  });
+
+  it('filters a store list the same way when no manager is built', () => {
+    const all = accountsManager.getAccounts();
+    expect(filterAccountsByFocus(all, null)).toEqual(all);
+    expect(
+      filterAccountsByFocus(all, {
+        activeAccountIds: [all[1].id],
+        disableExcludedAccounts: false,
+      }).map((account) => account.id),
+    ).toEqual([all[1].id]);
   });
 
   it('narrows the focused list to the accounts the filter includes', () => {

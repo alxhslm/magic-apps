@@ -5,7 +5,7 @@ import { BaseWindow } from 'electron';
 import { AccountsManager } from '../src/accounts-manager.js';
 import { AtomFeedPoller, type NotificationCategory } from '../src/atom-poller.js';
 import { makeFakeSettingsStore } from './helpers/fake-settings-store.js';
-import { makeFakeAccounts } from './helpers/fake-accounts.js';
+import { makeAccountStore } from './helpers/fake-accounts.js';
 
 const TEST_USER_DATA = vi.hoisted(
   () => `/tmp/magimail-dom-unread-test-${process.pid}-${Date.now()}`,
@@ -66,7 +66,7 @@ describe('DOM unread observation and adaptive polling', () => {
       mainWindow,
       '/mock/preload.js',
       settingsStore,
-      makeFakeAccounts(),
+      makeAccountStore(),
     );
     accountsManager.bannerSettleDelayMs = 0;
     accountsManager.initialize();
@@ -191,7 +191,7 @@ describe('DOM unread observation and adaptive polling', () => {
       mainWindow,
       '/mock/preload.js',
       legacyStore,
-      makeFakeAccounts(),
+      makeAccountStore(),
     );
     newMgr.initialize();
 
@@ -348,7 +348,7 @@ describe('a sidebar count off screen', () => {
       mainWindow,
       '/mock/preload.js',
       settingsStore,
-      makeFakeAccounts([
+      makeAccountStore([
         {
           id: 'account_personal' as AccountId,
           name: 'Personal',

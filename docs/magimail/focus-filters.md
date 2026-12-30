@@ -24,8 +24,8 @@ is to pull attention. It stays on the surfaces you navigate with, every time.
 cannot be selected. It stays listed either way.
 
 In code that is two lists, not one. `getFocusedAccounts()` holds what the filter includes, and feeds
-the glanceable surfaces. `getVisibleAccounts()` holds every account, always, and feeds the switcher
-and the menu. Focus state reaches the navigation surfaces as emphasis instead, through
+the glanceable surfaces. The account store holds every account, always, and feeds the switcher and
+the application menu. Focus state reaches the navigation surfaces as emphasis instead, through
 `isExcludedByFocus` and `isDisabledByFocus`.
 
 Why an excluded account is never removed from the switcher, and why the excluded state is a dimmed
@@ -46,4 +46,4 @@ is the split Magical uses: one decision point, at the moment of posting.
 
 The filter lives in `focus-filter-manager.ts` rather than in the account manager, which belongs to the
 window. It is read at launch, which can be before the first window, and a window built afterwards
-takes the copy at construction instead of starting unfiltered.
+reads the active filter instead of starting unfiltered.

@@ -41,6 +41,15 @@ export interface FocusFilterState {
 
 export type FocusFilterChangeCallback = (filter: FocusFilterState | null) => void;
 
+/** The accounts a Focus Filter includes, or every account when no filter is active. */
+export function filterAccountsByFocus<T extends { id: AccountId }>(
+  accounts: readonly T[],
+  filter: FocusFilterState | null,
+): T[] {
+  if (!filter || filter.activeAccountIds.length === 0) return [...accounts];
+  return accounts.filter((account) => filter.activeAccountIds.includes(account.id));
+}
+
 let currentFilter: FocusFilterState | null = null;
 const listeners = new Set<FocusFilterChangeCallback>();
 
@@ -154,15 +163,16 @@ export function getActiveFocusFilter(): FocusFilterState | null {
  * Update the active Focus Filter state. Setting activeAccountIds to empty clears the filter.
  */
 export function setFocusFilter(filter: FocusFilterState | null): void {
-  if (filter && filter.activeAccountIds.length > 0) {
-    currentFilter = {
-      activeAccountIds: [...filter.activeAccountIds],
-      disableExcludedAccounts: Boolean(filter.disableExcludedAccounts),
-      isFilterActive: true,
-    };
-  } else {
-    currentFilter = null;
-  }
+  const next =
+    filter && filter.activeAccountIds.length > 0
+      ? {
+          activeAccountIds: [...filter.activeAccountIds],
+          disableExcludedAccounts: Boolean(filter.disableExcludedAccounts),
+          isFilterActive: true,
+        }
+      : null;
+  if (sameFilter(next, currentFilter)) return;
+  currentFilter = next;
 
   // The report is "notifications stopped for my work account", and until this
   // line nothing on either side of Magimail said a filter was on at all.

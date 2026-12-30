@@ -10,6 +10,7 @@ import { logDirectory, createLogger } from '@magic-apps/core/logger';
 import { syncExtensionLogs } from './extension-logs.js';
 import { isTrayCreated } from './menubar-manager.js';
 import type { AccountsManager } from './accounts-manager.js';
+import type { AccountConfig } from '@magic-apps/core';
 import { uiString } from './strings.js';
 
 const log = createLogger('Diagnostics');
@@ -20,11 +21,12 @@ const log = createLogger('Diagnostics');
  */
 export async function collectMagimailDiagnostics(
   accountsManager?: AccountsManager | null,
+  configuredAccounts: readonly AccountConfig[] = accountsManager?.getAccounts() ?? [],
 ): Promise<DiagnosticBundleResult> {
   const dir = logDirectory();
   syncExtensionLogs(dir);
 
-  const accounts = accountsManager?.getAccounts() ?? [];
+  const accounts = configuredAccounts;
   const activeAccount = accountsManager?.getActiveAccount();
   const activeIndex = activeAccount ? accounts.findIndex((a) => a.id === activeAccount.id) : null;
 
@@ -86,9 +88,10 @@ export async function presentDiagnosticsDialog(
 export async function handleCollectDiagnostics(
   parentWindow?: BaseWindow | null,
   accountsManager?: AccountsManager | null,
+  configuredAccounts?: readonly AccountConfig[],
 ): Promise<void> {
   try {
-    const result = await collectMagimailDiagnostics(accountsManager);
+    const result = await collectMagimailDiagnostics(accountsManager, configuredAccounts);
     await presentDiagnosticsDialog(parentWindow, result);
   } catch (error) {
     log.error('Failed to collect diagnostics:', error);

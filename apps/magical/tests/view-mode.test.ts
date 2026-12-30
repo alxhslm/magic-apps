@@ -11,8 +11,7 @@ import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
 import fs from 'node:fs';
 import { BaseWindow } from 'electron';
 import { AccountsManager } from '../src/accounts-manager.js';
-import type { CalendarAccount } from '../src/accounts.js';
-import { makeFakeAccounts } from './helpers/fake-accounts.js';
+import { makeAccountStore } from './helpers/fake-accounts.js';
 import type { ViewStub } from './native-stubs.js';
 
 const TEST_USER_DATA = vi.hoisted(() => `/tmp/magical-view-mode-${process.pid}-${Date.now()}`);
@@ -41,8 +40,8 @@ vi.mock('electron', async () => {
 const ACCOUNT_A = 'account_a' as AccountId;
 const ACCOUNT_B = 'account_b' as AccountId;
 
-function seedTwoAccounts(): CalendarAccount[] {
-  return makeFakeAccounts([
+function seedTwoAccounts() {
+  return makeAccountStore([
     { id: ACCOUNT_A, name: 'Personal', partition: 'persist:magical_personal', color: '#a855f7' },
     { id: ACCOUNT_B, name: 'Work', partition: 'persist:magical_work', color: '#3b82f6' },
   ]);
