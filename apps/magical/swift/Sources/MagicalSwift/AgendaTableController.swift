@@ -430,8 +430,8 @@ final class AgendaTableCoordinator: NSObject, NSTableViewDataSource, NSTableView
         }
 
         // The pinned gutter is one overlay view, not a frame update on every visible cell.
-        // Moving a cell's subview during scrolling invalidates its whole row layer, which was
-        // the same cost as redrawing the cards.
+        // Moving a cell's subview during scrolling invalidates its whole row layer, so the
+        // overlay keeps the row layers cached.
         let anchorY = visible.minY + 1
         let candidateRow = table.row(at: NSPoint(x: AgendaMetrics.outerLeading + 4, y: anchorY))
         var overlayRow: Int?

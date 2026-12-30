@@ -4,9 +4,9 @@ import Foundation
 
 /// Fonts, measurements and hit-target rects for the AppKit agenda.
 ///
-/// The agenda moved from SwiftUI's `LazyVStack` to an `NSTableView` because SwiftUI's per-card
-/// view graph was the cost during scrolling. The card measurements here follow
-/// `EventCardView` so the two surfaces keep the same density and typography.
+/// The agenda uses an `NSTableView` because SwiftUI's per-card view graph made scrolling
+/// expensive. The card measurements follow `EventCardView` so the two surfaces keep the same
+/// density and typography.
 @MainActor
 enum AgendaMetrics {
     static let outerLeading: CGFloat = 2
@@ -21,19 +21,19 @@ enum AgendaMetrics {
     static let stickyInset: CGFloat = 2
     static let nowAnchorOffset: CGFloat = 12
 
-    static let agendaBarWidth: CGFloat = 3.5
-    static let agendaLeading: CGFloat = 6
-    static let agendaTrailing: CGFloat = 8
-    static let agendaStackSpacing: CGFloat = 8
-    static let agendaVerticalInset: CGFloat = 7
-    static let agendaContentSpacing: CGFloat = 3
+    static let agendaBarWidth = EventCardMetrics.barWidth(.agenda)
+    static let agendaLeading = EventCardMetrics.leadingInset(.agenda)
+    static let agendaTrailing = EventCardMetrics.trailingInset(.agenda)
+    static let agendaStackSpacing = EventCardMetrics.stackSpacing(.agenda)
+    static let agendaVerticalInset = EventCardMetrics.verticalInset(.agenda)
+    static let agendaContentSpacing = EventCardMetrics.contentSpacing(.agenda)
 
-    static let compactBarWidth: CGFloat = 3
-    static let compactLeading: CGFloat = 5
-    static let compactTrailing: CGFloat = 3
-    static let compactStackSpacing: CGFloat = 5
-    static let compactVerticalInset: CGFloat = 5
-    static let compactContentSpacing: CGFloat = 2
+    static let compactBarWidth = EventCardMetrics.barWidth(.compact)
+    static let compactLeading = EventCardMetrics.leadingInset(.compact)
+    static let compactTrailing = EventCardMetrics.trailingInset(.compact)
+    static let compactStackSpacing = EventCardMetrics.stackSpacing(.compact)
+    static let compactVerticalInset = EventCardMetrics.verticalInset(.compact)
+    static let compactContentSpacing = EventCardMetrics.contentSpacing(.compact)
 
     static let cardTitleFont = NSFont.systemFont(ofSize: 12, weight: .semibold)
     static let cardMetaFont = roundedMonospaced(size: 11)
@@ -116,24 +116,24 @@ enum AgendaCardKind {
     case compact
     case allDay
 
-    var cornerRadius: CGFloat {
+    var style: EventCardStyle {
         switch self {
-        case .agenda: 8
-        case .compact: 7
-        case .allDay: 5
+        case .agenda: .agenda
+        case .compact: .compact
+        case .allDay: .allDay
         }
+    }
+
+    var cornerRadius: CGFloat {
+        EventCardMetrics.cornerRadius(style)
     }
 
     var borderWidth: CGFloat {
-        self == .allDay ? 0.9 : 1
+        EventCardMetrics.statusBorderWidth(style)
     }
 
     var stripeSpacing: CGFloat {
-        switch self {
-        case .agenda: 6
-        case .compact: 5
-        case .allDay: 4
-        }
+        EventCardMetrics.stripeSpacing(style)
     }
 }
 

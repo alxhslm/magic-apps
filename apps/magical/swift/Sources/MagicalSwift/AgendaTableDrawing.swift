@@ -94,23 +94,22 @@ enum AgendaDrawing {
         path.fill()
 
         let color = NSColor(hex: event.colorHex)
-        let borderWidth = kind.borderWidth
-        let stripeSpacing = kind.stripeSpacing
+        let appearance = EventStatusAppearance(
+            state: event.responseState,
+            borderWidth: kind.borderWidth,
+            stripeSpacing: kind.stripeSpacing,
+            highlighted: highlighted
+        )
 
-        switch event.responseState {
-        case .accepted:
-            color.withAlphaComponent(highlighted ? 0.24 : 0.18).setFill()
+        if let fillAlpha = appearance.fillAlpha {
+            color.withAlphaComponent(fillAlpha).setFill()
             path.fill()
-            color.withAlphaComponent(highlighted ? 0.6 : 0.5).setStroke()
-            path.lineWidth = borderWidth
-            path.stroke()
-        case .tentative:
-            color.withAlphaComponent(highlighted ? 0.1 : 0.06).setFill()
-            path.fill()
+        }
+        if let stripeAlpha = appearance.stripeAlpha {
             NSGraphicsContext.saveGraphicsState()
             path.addClip()
             let stripes = NSBezierPath()
-            let step = max(stripeSpacing, 1)
+            let step = max(appearance.stripeSpacing, 1)
             var x = rect.minX - rect.height
             while x < rect.maxX {
                 stripes.move(to: CGPoint(x: x, y: rect.maxY))
@@ -118,27 +117,19 @@ enum AgendaDrawing {
                 x += step
             }
             stripes.lineWidth = 1
-            color.withAlphaComponent(highlighted ? 0.38 : 0.3).setStroke()
+            color.withAlphaComponent(stripeAlpha).setStroke()
             stripes.stroke()
             NSGraphicsContext.restoreGraphicsState()
-            color.withAlphaComponent(highlighted ? 0.6 : 0.5).setStroke()
-            path.lineWidth = borderWidth
-            path.stroke()
-        case .needsReply:
-            color.withAlphaComponent(highlighted ? 0.9 : 0.75).setStroke()
-            path.lineWidth = borderWidth
+        }
+        color.withAlphaComponent(appearance.borderAlpha).setStroke()
+        path.lineWidth = appearance.borderWidth
+        if appearance.dashed {
             let dash: [CGFloat] = [2, 2]
             dash.withUnsafeBufferPointer { buffer in
                 path.setLineDash(buffer.baseAddress, count: 2, phase: 0)
             }
-            path.stroke()
-        case .declined:
-            color.withAlphaComponent(highlighted ? 0.12 : 0.06).setFill()
-            path.fill()
-            color.withAlphaComponent(highlighted ? 0.35 : 0.22).setStroke()
-            path.lineWidth = borderWidth
-            path.stroke()
         }
+        path.stroke()
     }
 
     static func card(
@@ -156,7 +147,7 @@ enum AgendaDrawing {
         cardContent(layout, hoveredButton: hoveredButton)
     }
 
-    /// The accent, labels and buttons inside a card. Hover only repaints the surface behind
+    /// The accent, labels and buttons inside a card. Hover repaints only the surface behind
     /// them, so this content stays cached in its own layer while the pointer crosses cards.
     static func cardContent(
         _ layout: AgendaEventCardLayout,

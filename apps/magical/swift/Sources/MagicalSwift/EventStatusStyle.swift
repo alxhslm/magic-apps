@@ -27,6 +27,51 @@ public enum EventStatusFill: Equatable {
     case striped(base: Color, stripe: Color, spacing: CGFloat)
 }
 
+/// The alpha values, stripe spacing and line style an RSVP state uses.
+///
+/// Both the SwiftUI cards and the AppKit agenda read these so the two renderers cannot
+/// drift apart on what each state looks like.
+public struct EventStatusAppearance: Equatable, Sendable {
+    public let fillAlpha: CGFloat?
+    public let stripeAlpha: CGFloat?
+    public let stripeSpacing: CGFloat
+    public let borderAlpha: CGFloat
+    public let borderWidth: CGFloat
+    public let dashed: Bool
+
+    public init(
+        state: EventResponseState,
+        borderWidth: CGFloat,
+        stripeSpacing: CGFloat,
+        highlighted: Bool = false
+    ) {
+        self.borderWidth = borderWidth
+        self.stripeSpacing = stripeSpacing
+        switch state {
+        case .accepted:
+            fillAlpha = highlighted ? 0.24 : 0.18
+            stripeAlpha = nil
+            borderAlpha = highlighted ? 0.6 : 0.5
+            dashed = false
+        case .tentative:
+            fillAlpha = highlighted ? 0.1 : 0.06
+            stripeAlpha = highlighted ? 0.38 : 0.3
+            borderAlpha = highlighted ? 0.6 : 0.5
+            dashed = false
+        case .needsReply:
+            fillAlpha = nil
+            stripeAlpha = nil
+            borderAlpha = highlighted ? 0.9 : 0.75
+            dashed = true
+        case .declined:
+            fillAlpha = highlighted ? 0.12 : 0.06
+            stripeAlpha = nil
+            borderAlpha = highlighted ? 0.35 : 0.22
+            dashed = false
+        }
+    }
+}
+
 /// The one place an RSVP state chooses its fill and border.
 ///
 /// Every card style uses this so the pattern never changes with density.
@@ -42,28 +87,28 @@ public struct EventStatusStyle: Equatable {
         stripeSpacing: CGFloat,
         highlighted: Bool = false
     ) {
-        switch state {
-        case .accepted:
-            fill = .solid(calendarColor.opacity(highlighted ? 0.24 : 0.18))
-            border = calendarColor.opacity(highlighted ? 0.6 : 0.5)
-            borderStyle = StrokeStyle(lineWidth: borderWidth)
-        case .tentative:
+        let appearance = EventStatusAppearance(
+            state: state,
+            borderWidth: borderWidth,
+            stripeSpacing: stripeSpacing,
+            highlighted: highlighted
+        )
+        if let fillAlpha = appearance.fillAlpha, let stripeAlpha = appearance.stripeAlpha {
             fill = .striped(
-                base: calendarColor.opacity(highlighted ? 0.1 : 0.06),
-                stripe: calendarColor.opacity(highlighted ? 0.38 : 0.3),
-                spacing: stripeSpacing
+                base: calendarColor.opacity(fillAlpha),
+                stripe: calendarColor.opacity(stripeAlpha),
+                spacing: appearance.stripeSpacing
             )
-            border = calendarColor.opacity(highlighted ? 0.6 : 0.5)
-            borderStyle = StrokeStyle(lineWidth: borderWidth)
-        case .needsReply:
+        } else if let fillAlpha = appearance.fillAlpha {
+            fill = .solid(calendarColor.opacity(fillAlpha))
+        } else {
             fill = .none
-            border = calendarColor.opacity(highlighted ? 0.9 : 0.75)
-            borderStyle = StrokeStyle(lineWidth: borderWidth, dash: [2, 2])
-        case .declined:
-            fill = .solid(calendarColor.opacity(highlighted ? 0.12 : 0.06))
-            border = calendarColor.opacity(highlighted ? 0.35 : 0.22)
-            borderStyle = StrokeStyle(lineWidth: borderWidth)
         }
+        border = calendarColor.opacity(appearance.borderAlpha)
+        borderStyle = StrokeStyle(
+            lineWidth: appearance.borderWidth,
+            dash: appearance.dashed ? [2, 2] : []
+        )
     }
 }
 
