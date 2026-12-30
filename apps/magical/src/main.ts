@@ -709,12 +709,21 @@ function applyWindowTransparency(transparent: boolean): void {
 }
 
 /**
+ * The configured accounts, from the manager while the window exists and from disk once it has
+ * closed. Surfaces that outlive the window read this rather than `accounts`, which is cleared
+ * when the window closes while the menu bar and alerts keep running.
+ */
+function currentAccounts(): CalendarAccount[] {
+  return accounts?.getAccounts() ?? loadAccounts();
+}
+
+/**
  * The direct `sync.sync` writes, built here rather than in `AccountsManager` so they outlive the
- * window. Each account comes from the manager while there is one, and from disk when there is not.
+ * window.
  */
 const directActions = new SyncCalendarActionDriver({
   getAccountContext: (accountId) => {
-    const account = (accounts?.getAccounts() ?? loadAccounts()).find((a) => a.id === accountId);
+    const account = currentAccounts().find((a) => a.id === accountId);
     if (!account) return undefined;
     return {
       id: account.id,
@@ -761,7 +770,7 @@ function startCalendarService(): void {
   calendarService = new CalendarService(
     loadSettings,
     (url, account) => openExternalUrl(url, account),
-    () => accounts?.getAccounts() ?? [],
+    currentAccounts,
     (accountId, url) => {
       accounts?.openInAccount(accountId, url);
       app.focus({ steal: true });
