@@ -354,14 +354,10 @@ public struct ScheduleAgendaView: View {
                     + "topmost=\(topmostItemKey)"
             )
             holdScrollSuppression(for: Self.scrollSuppressionDelay)
-            if isToday, !hasTodayRow {
-                // No day row or now rule exists for today. Centre its gap or nearest row
-                // instead, so an empty today lands the same way as a day with events.
-                proxy.scrollTo(targetId, anchor: .center)
-                return
-            }
+            // Date jumps top-align. Centring is reserved for the now rule, when today
+            // has a day row to hold it; an empty today has no now rule to centre.
             proxy.scrollTo(targetId, anchor: .top)
-            guard isToday else { return }
+            guard isToday, hasTodayRow else { return }
             DispatchQueue.main.async {
                 guard generation == scrollGeneration else { return }
                 proxy.scrollTo(Self.nowAnchorId, anchor: .center)
