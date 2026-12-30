@@ -3,7 +3,7 @@ import CoreGraphics
 /// The spacing and size rules shared by the SwiftUI event cards and the AppKit agenda cards.
 ///
 /// The agenda draws its own cards for scroll performance; keeping the geometry here means the
-/// agenda, day grid and widgets cannot slowly drift apart.
+/// agenda and the SwiftUI cards cannot slowly drift apart.
 enum EventCardMetrics {
     static func cornerRadius(_ style: EventCardStyle) -> CGFloat {
         switch style {

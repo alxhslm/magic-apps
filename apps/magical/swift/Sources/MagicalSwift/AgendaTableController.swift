@@ -289,6 +289,11 @@ final class AgendaTableCoordinator: NSObject, NSTableViewDataSource, NSTableView
             }
             return nil
         }
+        recomputeHeightsFromLayouts()
+    }
+
+    private func recomputeHeightsFromLayouts() {
+        let width = max(1, tableWidth)
         contentHeights = rows.enumerated().map { row, item in
             if let layout = rowLayouts[row] {
                 return layout.contentHeight
@@ -392,11 +397,22 @@ final class AgendaTableCoordinator: NSObject, NSTableViewDataSource, NSTableView
         guard let scrollView, scrollView.window != nil else { return }
         let now = Date()
         guard !Calendar.current.isDate(layoutNow, equalTo: now, toGranularity: .minute) else { return }
+        let oldLayouts = rowLayouts
         layoutNow = now
         guard !rows.isEmpty, tableWidth > 0 else { return }
         let oldHeights = contentHeights
         let oldOrigin = scrollView.contentView.bounds.origin
-        recomputeHeights()
+        let width = max(1, tableWidth)
+        rowLayouts = rows.enumerated().map { row, item in
+            guard case let .day(group) = item else { return nil }
+            if let old = oldLayouts[row], old.nowRule == nil,
+               !Calendar.current.isDate(group.date, inSameDayAs: now)
+            {
+                return old
+            }
+            return AgendaTableLayout.dayLayout(group: group, tableWidth: width, now: now)
+        }
+        recomputeHeightsFromLayouts()
         if oldHeights == contentHeights {
             let range = table.rows(in: table.visibleRect)
             if range.length > 0 {
@@ -752,6 +768,17 @@ final class AgendaTableCoordinator: NSObject, NSTableViewDataSource, NSTableView
         } else {
             clipView.setBoundsOrigin(NSPoint(x: 0, y: targetY))
             scrollView.reflectScrolledClipView(clipView)
+        }
+        // Record where the jump landed so the next scroll tick does not read the fallback
+        // scroll as a user move and clear a pending jump to an unloaded month.
+        let landedAnchor = table.row(at: NSPoint(
+            x: AgendaMetrics.outerLeading + 4,
+            y: targetY + AgendaMetrics.nowAnchorOffset
+        ))
+        if landedAnchor >= 0, landedAnchor < rows.count,
+           case let .day(group) = rows[landedAnchor]
+        {
+            topmostKey = group.id
         }
 
         let landedDelay = isAnimated ? Self.scrollAnimationDuration : 0

@@ -3,10 +3,10 @@ import SwiftUI
 
 /// The continuous agenda shared by the menu bar popover and the companion sidebar.
 ///
-/// Rows are drawn by an AppKit `NSTableView` with native cells. SwiftUI's `LazyVStack` paid a
-/// per-card view-graph and layout cost while scrolling, which the AppKit table avoids by reusing
-/// a small pool of row views. The table still reports the same scroll, hover and selection
-/// callbacks, so both hosts keep their existing models and scroll rules.
+/// Rows are drawn by an AppKit `NSTableView` with native cells. The table reuses a small pool of
+/// row and card views so scrolling moves cached layers instead of rebuilding a view graph per
+/// card. It still reports the same scroll, hover and selection callbacks, so both hosts keep
+/// their existing models and scroll rules.
 public struct ScheduleAgendaView: View {
     public let feedItems: [TrayModel.ScheduleFeedItem]
     public let selectedDate: Date
