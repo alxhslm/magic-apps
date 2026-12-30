@@ -91,6 +91,15 @@ describe('buildOtpCodeReadScript', () => {
     expect(result).toEqual({ status: 'found', labels: ['1 2 3 4 5 6'] });
   });
 
+  it('finds the label when a matching card wrapper without one follows it', async () => {
+    const script = buildOtpCodeReadScript([`msg-f:${THREAD_DECIMAL}`], 0);
+    const result = await runPageScript(script, [
+      card({ id: `0:msg-f:${THREAD_DECIMAL}:otp`, labels: ['1 2 3 4 5 6'] }),
+      card({ id: `0:msg-f:${THREAD_DECIMAL}:otp`, labels: [] }),
+    ]);
+    expect(result).toEqual({ status: 'found', labels: ['1 2 3 4 5 6'] });
+  });
+
   it('picks the matching card rather than another message in the same thread', async () => {
     const script = buildOtpCodeReadScript([`msg-f:${THREAD_DECIMAL}`], 0);
     const result = await runPageScript(script, [
@@ -232,7 +241,7 @@ describe('GmailVerificationCodeReader', () => {
     });
   });
 
-  it('reports unavailable when the card wait hits the deadline', async () => {
+  it('reports no-code when the card wait hits the deadline, so the miss is cached', async () => {
     const { view } = fakeView({ wait: { status: 'timeout', labels: [] } });
     const reader = new GmailVerificationCodeReader({
       wake: async () => ({ view, release: vi.fn() }),
@@ -240,7 +249,7 @@ describe('GmailVerificationCodeReader', () => {
 
     await expect(reader.read(ACCOUNT, THREAD_HEX, [THREAD_HEX])).resolves.toEqual({
       code: null,
-      reason: 'unavailable',
+      reason: 'no-code',
       routed: true,
     });
   });

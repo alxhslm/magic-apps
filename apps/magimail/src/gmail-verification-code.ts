@@ -98,11 +98,15 @@ export function buildOtpCodeReadScript(expectedRefs: readonly string[], timeoutM
         if (cards.length === 0) return null;
         const visible = cards.filter(isVisible);
         const pool = visible.length > 0 ? visible : cards;
-        const card = pool[pool.length - 1];
-        const labels = Array.from(card.querySelectorAll('[aria-label]'))
-          .map((el) => (el.getAttribute('aria-label') || '').trim())
-          .filter(Boolean);
-        return labels.length > 0 ? labels : null;
+        // A card can have a wrapper carrying the same id without the code label,
+        // so scan from the newest card back for the node that actually holds it.
+        for (let i = pool.length - 1; i >= 0; i--) {
+          const labels = Array.from(pool[i].querySelectorAll('[aria-label]'))
+            .map((el) => (el.getAttribute('aria-label') || '').trim())
+            .filter(Boolean);
+          if (labels.length > 0) return labels;
+        }
+        return null;
       };
 
       const immediate = readLabels();
@@ -173,8 +177,12 @@ export class GmailVerificationCodeReader {
 
       try {
         const result = await this.readLabels(view, expectedRefs, timeoutMs);
-        if (result === null || result.status === 'timeout') {
+        if (result === null) {
           return done({ code: null, reason: 'unavailable', routed });
+        }
+        if (result.status === 'timeout') {
+          log.warn(`Gmail verification code card not found for ${accountId} before the deadline`);
+          return done({ code: null, reason: 'no-code', routed });
         }
         if (result.status === 'none' || result.labels.length === 0) {
           return done({ code: null, reason: 'no-code', routed });
