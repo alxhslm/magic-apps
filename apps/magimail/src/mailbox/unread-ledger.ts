@@ -88,6 +88,8 @@ function parseModifiedMs(modified?: string | Date): number | undefined {
 
 export class UnreadLedger {
   private recent = new Map<string, UnreadLedgerItem>();
+  /** Message/thread ids whose read state a Gmail code lookup must not change yet. */
+  private protectedUnread = new Map<string, number>();
   private recentlyTriaged = new Map<string, TriagedRecord>();
   private recentlyMarkedUnread = new Map<string, MarkedUnreadRecord>();
   /** Raw <fullcount> from the last feed. */
@@ -466,6 +468,7 @@ export class UnreadLedger {
       for (const [key, item] of this.recent.entries()) {
         if (!item.unread) continue;
         if (this.markedUnreadFor(key, item.threadId)) continue;
+        if (this.isProtectedUnread(key, item.id, item.threadId)) continue;
         if (feedIds.has(key) || feedThreadIds.has(item.threadId)) continue;
         if (item.sourceAsOf !== undefined && atomAsOf < item.sourceAsOf) continue;
         item.unread = false;
@@ -575,6 +578,14 @@ export class UnreadLedger {
 
       const found = this.findRecent(msg.id, msg.threadId);
       if (found?.item.localIntent === 'removed') {
+        this.enrichFromCache(found.item, msg);
+        continue;
+      }
+      if (
+        found &&
+        found.item.localIntent === undefined &&
+        this.isProtectedUnread(msg.id, msg.threadId, found.item.id, found.item.threadId)
+      ) {
         this.enrichFromCache(found.item, msg);
         continue;
       }
@@ -830,6 +841,33 @@ export class UnreadLedger {
         category: item.category,
         unread: item.unread,
       }));
+  }
+
+  /**
+   * Keeps source reconciliation from treating a message as read while a fallback
+   * lookup opens its Gmail thread, which marks it read as a side effect.
+   *
+   * Local triage still applies; the release removes the protection.
+   */
+  public protectUnread(identifiers: readonly string[]): () => void {
+    const ids = [...new Set(identifiers.filter(Boolean))];
+    for (const id of ids) {
+      this.protectedUnread.set(id, (this.protectedUnread.get(id) ?? 0) + 1);
+    }
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      for (const id of ids) {
+        const count = (this.protectedUnread.get(id) ?? 1) - 1;
+        if (count > 0) this.protectedUnread.set(id, count);
+        else this.protectedUnread.delete(id);
+      }
+    };
+  }
+
+  private isProtectedUnread(...identifiers: Array<string | undefined>): boolean {
+    return identifiers.some((id) => Boolean(id) && this.protectedUnread.has(id!));
   }
 
   /** Whether a tracked message matching any of the identifiers is still unread. */

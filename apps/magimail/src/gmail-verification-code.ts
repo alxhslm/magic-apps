@@ -27,6 +27,8 @@ export interface GmailVerificationCodeReadResult {
    * means the view could not be read, so the caller should not cache a miss.
    */
   reason: 'found' | 'no-code' | 'unavailable';
+  /** Whether this read routed an account view to the thread, which marks it read in Gmail. */
+  routed: boolean;
 }
 
 /** The wake contract shared with the triage DOM driver. */
@@ -125,9 +127,9 @@ export class GmailVerificationCodeReader {
       // background view returns to the route it remembered rather than staying here.
       woken = await this.host.wake(accountId);
     } catch {
-      return { code: null, reason: 'unavailable' };
+      return { code: null, reason: 'unavailable', routed: false };
     }
-    if (!woken) return { code: null, reason: 'unavailable' };
+    if (!woken) return { code: null, reason: 'unavailable', routed: false };
 
     const { view, release } = woken;
     try {
@@ -136,25 +138,25 @@ export class GmailVerificationCodeReader {
       if (expectedRefs.length > 0) {
         const current = await this.readLabels(view, expectedRefs, 0);
         const currentCode = current ? pickDisplayedVerificationCode(current) : null;
-        if (currentCode) return { code: currentCode, reason: 'found' };
+        if (currentCode) return { code: currentCode, reason: 'found', routed: false };
       }
 
       const showing = await isShowingThread(view, threadId);
-      let routed = showing;
+      let routed = false;
       if (!showing) {
         routed = await routeToThread(view, threadId);
         if (!routed) {
           await restorePreviousRoute(view, threadId);
-          return { code: null, reason: 'unavailable' };
+          return { code: null, reason: 'unavailable', routed: false };
         }
       }
 
       try {
         const labels = await this.readLabels(view, expectedRefs, timeoutMs);
-        if (labels === null) return { code: null, reason: 'unavailable' };
-        if (labels.length === 0) return { code: null, reason: 'no-code' };
+        if (labels === null) return { code: null, reason: 'unavailable', routed };
+        if (labels.length === 0) return { code: null, reason: 'no-code', routed };
         const code = pickDisplayedVerificationCode(labels);
-        return code ? { code, reason: 'found' } : { code: null, reason: 'no-code' };
+        return code ? { code, reason: 'found', routed } : { code: null, reason: 'no-code', routed };
       } finally {
         if (!showing) await restorePreviousRoute(view, threadId);
       }
@@ -224,7 +226,7 @@ export class VerificationCodeFallback {
       this.read = (accountId, threadId, messageIds, timeoutMs) =>
         reader.read(accountId, threadId, messageIds, timeoutMs);
     } else {
-      this.read = async () => ({ code: null, reason: 'unavailable' });
+      this.read = async () => ({ code: null, reason: 'unavailable', routed: false });
     }
   }
 

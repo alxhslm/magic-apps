@@ -16,6 +16,7 @@ import { pressRefreshControl, SyncThreadActionDriver } from '../thread-actions/s
 import type { ThreadActionDriver } from '../thread-actions/types.js';
 import { extractVerificationCode } from '../verification-code.js';
 import {
+  GmailVerificationCodeReader,
   VerificationCodeFallback,
   type GmailVerificationCodeReadResult,
 } from '../gmail-verification-code.js';
@@ -112,6 +113,7 @@ export class HybridFeedSource implements MailboxSource {
   private readonly ledger: UnreadLedger;
   private readonly poller: AtomFeedPoller;
   private readonly threadDriver: ThreadActionDriver;
+  private readonly syncDriver: SyncThreadActionDriver;
   private readonly verificationFallback: VerificationCodeFallback;
   private readonly changeListeners = new Set<(event: MailboxChangeEvent) => void>();
   /** One re-read loop per account, so a burst of hints cannot stack them. */
@@ -133,7 +135,7 @@ export class HybridFeedSource implements MailboxSource {
       options.getAccountContext?.(accountId)?.partition ??
       `persist:magimail_account_${accountId}`;
 
-    const syncDriver = new SyncThreadActionDriver({
+    this.syncDriver = new SyncThreadActionDriver({
       getAccountContext: (accId) =>
         this.options.getAccountContext?.(accId) ??
         (this.options.partition ? { partition: this.options.partition } : undefined),
@@ -151,10 +153,39 @@ export class HybridFeedSource implements MailboxSource {
       onActionHeld: this.options.onActionHeld,
     });
     this.threadDriver =
-      this.options.threadActionDriver ?? new FallbackThreadActionDriver(syncDriver, domDriver);
+      this.options.threadActionDriver ?? new FallbackThreadActionDriver(this.syncDriver, domDriver);
+    const reader = this.options.wake
+      ? new GmailVerificationCodeReader({ wake: this.options.wake })
+      : null;
+    const baseRead =
+      this.options.readGmailVerificationCode ??
+      (reader
+        ? (
+            accountId: AccountId,
+            threadId: string,
+            messageIds: readonly string[],
+            timeoutMs: number,
+          ) => reader.read(accountId, threadId, messageIds, timeoutMs)
+        : async (): Promise<GmailVerificationCodeReadResult> => ({
+            code: null,
+            reason: 'unavailable',
+            routed: false,
+          }));
     this.verificationFallback = new VerificationCodeFallback({
-      wake: this.options.wake,
-      read: this.options.readGmailVerificationCode,
+      read: async (accountId, threadId, messageIds, timeoutMs) => {
+        const ids = [...new Set([...messageIds, threadId].filter(Boolean))];
+        const wasUnread = this.ledger.isMessageUnread(ids);
+        const release = wasUnread ? this.ledger.protectUnread(ids) : () => {};
+        try {
+          const result = await baseRead(accountId, threadId, messageIds, timeoutMs);
+          if (result.routed && wasUnread && this.ledger.isMessageUnread(ids)) {
+            await this.restoreUnreadAfterLookup(accountId, threadId);
+          }
+          return result;
+        } finally {
+          release();
+        }
+      },
     });
 
     if (options.pollerFactory) {
@@ -247,6 +278,30 @@ export class HybridFeedSource implements MailboxSource {
       }
     }
     return null;
+  }
+
+  /**
+   * Undoes the read state Gmail applied when the lookup opened the thread.
+   *
+   * Uses the direct write so the view stays on the restored route; if the write
+   * is refused the protection still ends, and the next poll reports Gmail's state.
+   */
+  private async restoreUnreadAfterLookup(accountId: AccountId, threadId: string): Promise<void> {
+    try {
+      const restored = await this.syncDriver.perform(undefined, accountId, threadId, 'markUnread');
+      if (restored) {
+        log.info(`Restored unread after reading Gmail verification code for ${this.accountId}`);
+      } else {
+        log.warn(
+          `Could not restore unread after reading Gmail verification code for ${this.accountId}`,
+        );
+      }
+    } catch (err) {
+      log.warn(
+        `Could not restore unread after reading Gmail verification code for ${this.accountId}:`,
+        err,
+      );
+    }
   }
 
   public getVerificationCodeCandidate(maxAgeMs?: number): VerificationCodeCandidate | null {

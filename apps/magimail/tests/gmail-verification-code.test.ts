@@ -172,7 +172,7 @@ describe('GmailVerificationCodeReader', () => {
 
     const result = await reader.read(ACCOUNT, THREAD_HEX, [THREAD_HEX]);
 
-    expect(result).toEqual({ code: '654321', reason: 'found' });
+    expect(result).toEqual({ code: '654321', reason: 'found', routed: false });
     expect(scripts.some((s) => s.includes("label: 'thread-route'"))).toBe(false);
     expect(scripts.some((s) => s.includes('delete window.__magimailPrevHash'))).toBe(false);
     expect(release).toHaveBeenCalledTimes(1);
@@ -187,7 +187,7 @@ describe('GmailVerificationCodeReader', () => {
 
     const result = await reader.read(ACCOUNT, THREAD_HEX, [THREAD_HEX]);
 
-    expect(result).toEqual({ code: '123456', reason: 'found' });
+    expect(result).toEqual({ code: '123456', reason: 'found', routed: true });
     expect(scripts.some((s) => s.includes("label: 'thread-dom'"))).toBe(true);
     expect(scripts.some((s) => s.includes('delete window.__magimailPrevHash'))).toBe(true);
     expect(release).toHaveBeenCalledTimes(1);
@@ -202,7 +202,7 @@ describe('GmailVerificationCodeReader', () => {
 
     const result = await reader.read(ACCOUNT, THREAD_HEX, [THREAD_HEX]);
 
-    expect(result).toEqual({ code: null, reason: 'unavailable' });
+    expect(result).toEqual({ code: null, reason: 'unavailable', routed: false });
     expect(release).toHaveBeenCalledTimes(1);
   });
 
@@ -215,6 +215,7 @@ describe('GmailVerificationCodeReader', () => {
     await expect(reader.read(ACCOUNT, THREAD_HEX, [THREAD_HEX])).resolves.toEqual({
       code: null,
       reason: 'no-code',
+      routed: true,
     });
   });
 
@@ -227,14 +228,20 @@ describe('GmailVerificationCodeReader', () => {
     await expect(reader.read(ACCOUNT, THREAD_HEX, [THREAD_HEX])).resolves.toEqual({
       code: null,
       reason: 'unavailable',
+      routed: true,
     });
   });
 });
 
 describe('VerificationCodeFallback', () => {
-  const result = (code: string | null, reason: GmailVerificationCodeReadResult['reason']) => ({
+  const result = (
+    code: string | null,
+    reason: GmailVerificationCodeReadResult['reason'],
+    routed = false,
+  ) => ({
     code,
     reason,
+    routed,
   });
 
   it('caches a found code so the message does not wake Gmail again', async () => {
