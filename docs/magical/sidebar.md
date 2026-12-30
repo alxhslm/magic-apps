@@ -20,11 +20,13 @@ Google Calendar changes period without loading a page, so the preload watches th
 
 ### Anchor date
 
-The URL does not say which month is on screen. A month grid fills its first and last weeks with days
-from the neighbouring months, so `/r/month` can be showing any month. The preload reads the
-`data-datekey` cells and takes the month holding the most of them. A route date is used when it
-falls inside that month, which keeps the clicked day selected; otherwise the grid's month wins, and
-today is the fallback when nothing is drawn.
+The URL does not say which month or week is on screen. A month grid fills its first and last weeks
+with days from the neighbouring months, so `/r/month` can be showing any month. The preload reads
+the `data-datekey` cells and takes the month holding the most of them. A route date is used when it
+falls among the drawn days, which keeps the clicked day selected and ignores a route that lags the
+grid on startup. For a month the route date must fall inside the displayed month; otherwise the
+grid's month wins, or the earliest drawn day in other views, and today is the fallback when nothing
+is drawn.
 
 The same read produces the span of dates the grid drew. In Schedule that span is the sidebar's
 window, because the feed is one list of days Google built; in every other view it goes to

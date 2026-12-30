@@ -243,7 +243,27 @@ describe('resolveAnchorDate', () => {
     ).toBe('2026-11-21');
   });
 
-  it('uses the route date for day and week views', () => {
+  it('keeps the route date when it falls among the drawn days', () => {
+    expect(
+      resolveAnchorDate({
+        timeframe: 'week',
+        routeDateStr: '2026-11-21',
+        dateKeys: novemberGrid,
+        todayISO: '2027-02-14',
+      }),
+    ).toBe('2026-11-21');
+
+    expect(
+      resolveAnchorDate({
+        timeframe: 'day',
+        routeDateStr: '2026-11-04',
+        dateKeys: [dateKey(2026, 11, 4)],
+        todayISO: '2027-02-14',
+      }),
+    ).toBe('2026-11-04');
+  });
+
+  it('follows the drawn week when the route date is stale', () => {
     expect(
       resolveAnchorDate({
         timeframe: 'week',
@@ -251,7 +271,16 @@ describe('resolveAnchorDate', () => {
         dateKeys: novemberGrid,
         todayISO: '2027-02-14',
       }),
-    ).toBe('2026-12-07');
+    ).toBe('2026-10-30');
+
+    expect(
+      resolveAnchorDate({
+        timeframe: 'day',
+        routeDateStr: '2026-12-07',
+        dateKeys: [dateKey(2026, 11, 4)],
+        todayISO: '2027-02-14',
+      }),
+    ).toBe('2026-11-04');
   });
 
   it('falls back to the first rendered day, then today, when the route has none', () => {
