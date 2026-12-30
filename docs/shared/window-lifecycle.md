@@ -70,7 +70,7 @@ The app-specific parts arrive through `AccountChromeSpec`, as with the pool:
 | Spec member              | What the app supplies                                                        |
 | :----------------------- | :--------------------------------------------------------------------------- |
 | `window`                 | The window whose destruction makes detaching a view meaningless.             |
-| `accounts`               | The app's account list, and how a learned address is saved back to it.       |
+| `accounts`               | The app's account store, and how a learned address is saved back to it.      |
 | `settings`               | The settings holding `lastActiveAccountId`.                                  |
 | `activeAccountId`        | The account on screen, or undefined; its failed load a reconnect retries.    |
 | `viewFor`                | The view for an account, or undefined when it has none.                      |
@@ -83,6 +83,14 @@ The app-specific parts arrive through `AccountChromeSpec`, as with the pool:
 | `log`                    | The app's logger, so the chrome's lines keep that app's scope.               |
 
 The chrome depends on two interfaces in `packages/core/src/stores.ts` rather than on store modules: `SettingsStore`, which reads settings and writes `lastActiveAccountId`, and `AccountStore`, whose accounts carry a branded `AccountId` and are saved back through the app. The interfaces declare only the members the chrome uses; each app keeps its own settings schema, account record, storage paths and migration rules. The account file is the one both apps already share, `accounts.json` in the App Group container.
+
+## Account configuration outlives the window
+
+Each app's `main.ts` owns one `AccountStore` for the life of the process. It loads `accounts.json` once, is the only writer of that file, and announces additions, removals, updates and reorders. `AccountsManager` owns only the window's views and reads configuration from the store; it never reads the accounts file itself.
+
+Hooks that must outlive the main window subscribe to the store once in `main.ts`, not to a window's manager. That covers the menu bar, the Settings window's account list, Focus Filter pruning, the poller sweep and the account caches. Removing an account clears its partition session there too, so a removal made while the main window is closed has the same effect as one made while it is open.
+
+Magimail keeps its unread counts on the same records, so a window rebuilt from the dock starts from the current counts rather than re-reading the file. Count updates are runtime state and use the store without persisting or announcing a configuration change.
 
 Two rules the chrome settles for both apps. Each subframe's injection is started independently and its rejection swallowed, because a frame can navigate away between the event and the call and the walk must still reach its siblings. A reconnect reloads only the active account's failed URL, logs the redacted URL, and logs a reload that fails; the remembered URL is cleared when the page navigates to something that loaded, with a `data:` navigation left alone because that is the offline page itself, and when the reconnect reload starts.
 
