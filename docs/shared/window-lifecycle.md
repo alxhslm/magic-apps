@@ -16,6 +16,8 @@ flowchart TD
 
 `createMainWindowOptions` in `packages/core/src/window.ts` builds a hidden `BaseWindow` with `titleBarStyle: 'hiddenInset'` and sidebar vibrancy. It has no web engine of its own, so the shell starts no renderer where a `BrowserWindow` would.
 
+Closing the window closes it in both apps; the app stays running in the menu bar and Dock. It does not hide to the menu bar tray, so closing releases the window and its account views.
+
 Each account's page is a `WebContentsView` on that account's partition. Only the account on screen is attached, because a view is transparent until it paints. Both apps leave `backgroundThrottling` at its default, and that is deliberate. Turning it off is what leaves a view blank: `setBackgroundThrottling(false)` on a view whose window is hidden calls `RenderWidgetHostImpl::WasShown()` directly, bypassing the view, so `BrowserCompositorMac`/`DelegatedFrameHost` never embed the surface the renderer is submitting to ([#42378](https://github.com/electron/electron/issues/42378), fixed upstream in [#52844](https://github.com/electron/electron/pull/52844), regression-tested by `capturePage` rejecting with "Current display surface not available for capture"). The cost of the default is throttled timers in a view that is off screen or covered, which the pool only keeps for the five minutes before it releases them; the view on screen is never throttled.
 
 ## Account renderer lifetime
@@ -24,7 +26,7 @@ The pool builds a view when an account is first switched to. When an account lea
 
 `SUSPEND_NEVER` (`0`, the Settings "Never") arms no timer. `suspendAllAccounts` releases every view; it runs on quit, and when the main window closes, so a closed window leaves no renderer per account behind and no timer to fire against a destroyed window.
 
-The account on screen is spared the timer only while the window is visible, so a hidden or tray-only app holds no renderer. A window built hidden fires no `hide`, so the app calls `handleWindowHidden` itself.
+The account on screen is spared the timer only while the window is visible, so a hidden or closed window holds no renderer. A window built hidden fires no `hide`, so the app calls `handleWindowHidden` itself.
 
 Display changes can hide the main window without the app asking. When display events stop for 1 second, both apps show the window again if it was visible before the change. A hide the app requested itself is left alone.
 

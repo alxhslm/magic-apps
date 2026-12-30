@@ -91,6 +91,7 @@ export function installCrashHandlers(options: CrashHandlerOptions = {}): void {
       const window = state.window;
       if (options.window?.() !== window) return;
       if (read(() => window.isDestroyed(), false)) return;
+      if (read(() => window.isMinimized(), false)) return;
       if (read(() => window.isVisible(), false)) return;
       const hiddenReason = options.hiddenReason?.() ?? 'system';
       if (hiddenReason !== 'system') return;

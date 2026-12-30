@@ -97,17 +97,6 @@ export class WindowRebuilder<Manager> {
 
   constructor(private readonly options: WindowRebuildOptions<Manager>) {}
 
-  /**
-   * Whether a replacement is being built.
-   *
-   * A `close` handler that would otherwise intercept the close — Magimail's tray turns
-   * it into a hide — has to let it through, or the old window never goes and the
-   * replacement is never built.
-   */
-  public isRebuilding(): boolean {
-    return this.rebuilding;
-  }
-
   /** Returns false when there is nothing to rebuild, or a rebuild is already running. */
   public rebuild(reason: string, detail?: string): boolean {
     const window = this.options.window();

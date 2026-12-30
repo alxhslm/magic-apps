@@ -8,9 +8,6 @@ export function describeDisplay(display: Partial<Display> | null | undefined): s
   if (typeof display.internal === 'boolean') {
     parts.push(display.internal ? 'internal' : 'external');
   }
-  if (typeof display.label === 'string' && display.label.length > 0) {
-    parts.push(`label=${JSON.stringify(display.label)}`);
-  }
   return parts.length > 0 ? `display(${parts.join(', ')})` : 'display(unknown)';
 }
 
@@ -30,7 +27,7 @@ export function describeWindow(
   const focused = read(() => window.isFocused(), false);
   const parts = [`visible=${visible}`, `minimized=${minimized}`, `focused=${focused}`];
   const bounds = read(() => window.getBounds(), undefined);
-  if (bounds && typeof screen.getDisplayMatching === 'function') {
+  if (bounds && typeof screen?.getDisplayMatching === 'function') {
     const display = read(() => screen.getDisplayMatching(bounds), undefined);
     if (display && typeof display.id === 'number') parts.push(`onDisplay=${display.id}`);
   }

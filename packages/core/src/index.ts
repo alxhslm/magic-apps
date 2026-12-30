@@ -3,7 +3,6 @@ export * from './types.js';
 export * from './session.js';
 export * from './browser-identity.js';
 export * from './window.js';
-export * from './window-diagnostics.js';
 export * from './unread.js';
 export * from './account.js';
 export * from './browser-router.js';

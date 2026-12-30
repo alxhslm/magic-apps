@@ -228,7 +228,7 @@ and restores the previous hash.
 
 Hiding the window releases the account on screen too (see
 [`window-lifecycle.md`'s Account renderer lifetime](../shared/window-lifecycle.md#account-renderer-lifetime)).
-Without that, a toolbar button or a menu command after `inactiveAccountSuspendMinutes` of a tray-only
+Without that, a toolbar button or a menu command after `inactiveAccountSuspendMinutes` of a hidden
 window would drive a view that was never attached and never loaded a page.
 
 Every background entry point that drives a view goes through `wakeAccountForAction`. It gives the

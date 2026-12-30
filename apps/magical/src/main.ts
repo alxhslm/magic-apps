@@ -15,7 +15,6 @@ import {
   prereleaseBuildExpiredMessage,
   configureSecretFiles,
   createMainWindowOptions,
-  describeWindow,
   FindInPageController,
   getGoogleSurfaceColor,
   isDemoMode,
@@ -68,6 +67,7 @@ import { syncExtensionLogs } from './extension-logs.js';
 import { handleCollectDiagnostics } from './diagnostics.js';
 import {
   createLogger,
+  describeWindow,
   initLogging,
   installCrashHandlers,
   logDirectory,

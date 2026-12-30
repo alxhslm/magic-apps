@@ -20,7 +20,6 @@ import {
   configureSecretFiles,
   createMainWindowOptions,
   DEFAULT_CLEAN_USER_AGENT,
-  describeWindow,
   FindInPageController,
   getGoogleSurfaceColor,
   isPrereleaseBuildExpired,
@@ -40,6 +39,7 @@ import {
 import { IPC_CHANNELS } from './constants.js';
 import {
   createLogger,
+  describeWindow,
   initLogging,
   installCrashHandlers,
   logDirectory,

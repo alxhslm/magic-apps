@@ -56,9 +56,12 @@ interface WindowHarness {
   focus: ReturnType<typeof vi.fn>;
 }
 
-function makeWindow(options: { visible?: boolean; focused?: boolean } = {}): WindowHarness {
+function makeWindow(
+  options: { visible?: boolean; focused?: boolean; minimized?: boolean } = {},
+): WindowHarness {
   let visible = options.visible ?? true;
   let focused = options.focused ?? true;
+  const minimized = options.minimized ?? false;
   const show = vi.fn(() => {
     visible = true;
     focused = true;
@@ -71,7 +74,7 @@ function makeWindow(options: { visible?: boolean; focused?: boolean } = {}): Win
   });
   const window = {
     isVisible: vi.fn(() => visible),
-    isMinimized: vi.fn(() => false),
+    isMinimized: vi.fn(() => minimized),
     isFocused: vi.fn(() => focused),
     isDestroyed: vi.fn(() => false),
     getBounds: vi.fn(() => ({ x: 0, y: 0, width: 1200, height: 800 })),
@@ -167,14 +170,10 @@ describe('display changes', () => {
       handler({}, DISPLAY, ['bounds', 'workArea']);
     }
 
+    expect(logInfo).toHaveBeenCalledWith('Display added display(id=2, external)');
+    expect(logInfo).toHaveBeenCalledWith('Display removed display(id=2, external)');
     expect(logInfo).toHaveBeenCalledWith(
-      'Display added display(id=2, external, label="Studio Display")',
-    );
-    expect(logInfo).toHaveBeenCalledWith(
-      'Display removed display(id=2, external, label="Studio Display")',
-    );
-    expect(logInfo).toHaveBeenCalledWith(
-      'Display metrics changed: metrics=bounds,workArea display(id=2, external, label="Studio Display")',
+      'Display metrics changed: metrics=bounds,workArea display(id=2, external)',
     );
   });
 
@@ -187,7 +186,7 @@ describe('display changes', () => {
 
     handler({}, DISPLAY, ['bounds']);
     expect(logInfo).toHaveBeenCalledWith(
-      'Display metrics changed: metrics=bounds display(id=2, external, label="Studio Display") ' +
+      'Display metrics changed: metrics=bounds display(id=2, external) ' +
         'window(visible=true, minimized=false, focused=true, onDisplay=1)',
     );
 
@@ -196,7 +195,7 @@ describe('display changes', () => {
     handler({}, DISPLAY, ['bounds']);
     await vi.advanceTimersByTimeAsync(1000);
     expect(logInfo).toHaveBeenCalledWith(
-      'Display metrics changed ×2 over 0ms: metrics=bounds display(id=2, external, label="Studio Display") ' +
+      'Display metrics changed ×2 over 0ms: metrics=bounds display(id=2, external) ' +
         'window(visible=false, minimized=false, focused=true, onDisplay=1, reason=system)',
     );
   });
@@ -221,7 +220,7 @@ describe('display changes', () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(logInfo).toHaveBeenCalledTimes(2);
     expect(logInfo).toHaveBeenLastCalledWith(
-      'Display metrics changed ×100 over 4950ms: metrics=bounds display(id=2, external, label="Studio Display")',
+      'Display metrics changed ×100 over 4950ms: metrics=bounds display(id=2, external)',
     );
   });
 
@@ -236,7 +235,7 @@ describe('display changes', () => {
 
     expect(logInfo).toHaveBeenCalledTimes(1);
     expect(logInfo).toHaveBeenCalledWith(
-      'Display metrics changed: metrics=bounds display(id=2, external, label="Studio Display")',
+      'Display metrics changed: metrics=bounds display(id=2, external)',
     );
   });
 
@@ -250,7 +249,7 @@ describe('display changes', () => {
 
     handler({}, DISPLAY, ['workArea', 'bounds']);
     expect(logInfo).toHaveBeenCalledWith(
-      'Display metrics changed: metrics=workArea,bounds display(id=2, external, label="Studio Display")',
+      'Display metrics changed: metrics=workArea,bounds display(id=2, external)',
     );
   });
 });
@@ -343,5 +342,35 @@ describe('display-change recovery', () => {
 
     expect(logInfo).not.toHaveBeenCalledWith(expect.stringContaining('Display metrics changed'));
     expect(harness.show).toHaveBeenCalledTimes(1);
+  });
+
+  it('recovers after a display is added or removed', async () => {
+    for (const event of ['display-added', 'display-removed']) {
+      vi.useFakeTimers();
+      const harness = makeWindow({ visible: true, focused: true });
+      await installWithWindow(harness, () => 'system');
+      const handler = displayHandlers.get(event);
+      if (!handler) throw new Error(`no display handler registered for ${event}`);
+
+      handler({}, DISPLAY);
+      harness.setVisible(false);
+      await vi.advanceTimersByTimeAsync(1000);
+
+      expect(harness.show).toHaveBeenCalledTimes(1);
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not restore a window that was minimised', async () => {
+    vi.useFakeTimers();
+    const harness = makeWindow({ visible: true, focused: true, minimized: true });
+    const handler = await fireMetrics(harness, () => 'system');
+
+    handler({}, DISPLAY, ['bounds']);
+    harness.setVisible(false);
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(harness.show).not.toHaveBeenCalled();
+    expect(harness.showInactive).not.toHaveBeenCalled();
   });
 });

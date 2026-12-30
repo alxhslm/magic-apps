@@ -72,11 +72,11 @@ resolution is one of the few things that can cause it, so the record is what dat
 occurrence against the rest of the log. Those listeners are registered on ready, because `screen`
 throws before the app is ready and the module loads before then.
 
-Each line names the display by id, internal or external, and label. The line also carries the main
-window's visibility, minimised and focused state, the display its bounds fall on, and `reason` when
-hidden: `system` for a hide the app did not request, or a named reason such as `panel-action` when
-the app hid it itself. The window's own `Main window shown` and `Main window hidden` lines carry the
-same description.
+`Display added` and `Display removed` name the display by id and whether it is internal or external.
+`Display metrics changed` adds the changed metric names and the main window's visibility, minimised
+and focused state, the display its bounds fall on, and `reason` when hidden: `system` for a hide the
+app did not request, or a named reason such as `panel-action` when the app hid it itself. `Main
+window shown` and `Main window hidden` carry the window state and its display id.
 
 `display-metrics-changed` fires hundreds of times while a display settles, so a burst logs its first
 event and its last, with a count and how long it spanned. A lone event keeps the single line.
