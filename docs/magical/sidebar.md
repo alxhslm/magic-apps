@@ -78,6 +78,11 @@ is what the pointer is over, and `requestedScrollDate` is what the agenda scroll
 the selection but not the scroll request, and hovering sets neither. Merging them feeds the scroll
 back into itself and the highlight stops following the agenda.
 
+Every explicit scroll request bumps `scrollRequestToken`, including asking for the date already
+requested, so the month title returns to today even after scrolling away from it. A jump to a lazy
+row walks towards it until the `LazyVStack` has realised the row, then makes the final pass against
+its known height.
+
 Event actions are in [`actions.md`](actions.md).
 
 ### Horizontal scroll

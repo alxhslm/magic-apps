@@ -1123,16 +1123,12 @@ public final class TrayModel: ObservableObject {
 
     public func prepareForPresentation() {
         let today = Date()
-        let cal = Calendar.current
         hoveredDate = nil
-        if !cal.isDateInToday(selectedDate) {
-            selectedDate = today
-        }
-        if !cal.isDate(displayedMonthDate, equalTo: today, toGranularity: .month) {
-            displayedMonthDate = today
-        }
-        if requestedScrollDate == nil || !cal.isDateInToday(requestedScrollDate!) {
-            requestScroll(to: today)
-        }
+        selectedDate = today
+        displayedMonthDate = today
+        // Always bump the token. The agenda may have been scrolled away from today while
+        // the last request still said today, so comparing the requested date skipped the
+        // scroll and reopening left the feed where the user had left it.
+        requestScroll(to: today)
     }
 }

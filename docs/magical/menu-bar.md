@@ -187,9 +187,16 @@ headers and the empty-period dividers. On today, a red rule marks the current ti
 renders rather than on a timer, with the meeting under way above it.
 
 Topmost visible item detection uses `TopmostItemPreferenceKey` to drive the mini-calendar date
-selection as the user scrolls. During feed updates or programmatic jumps, scroll-tracking callbacks
-(`onDayScrolledIntoView`) are suppressed so background refreshes do not drag `displayedMonthDate` away
-from the month currently in view.
+selection as the user scrolls. A day is topmost while its block spans the top edge of the scroll
+view, not while its midpoint passes it. During feed updates or programmatic jumps, scroll-tracking
+callbacks (`onDayScrolledIntoView`) are suppressed so background refreshes do not drag
+`displayedMonthDate` away from the month currently in view.
+
+A programmatic jump to a row the `LazyVStack` has not realised can land on estimated heights. The
+agenda checks whether the target row exists after a pass and walks towards it again until it does,
+then makes the final pass against the known row height. The popover also clears the agenda's
+per-appearance scroll state on close and always requests today when it opens, so reopening returns
+to today even when the previous request already named today.
 
 Each card's context menu carries **Edit in New Window**, which opens the event's editor in a window rather
 than in the account's view. It is not offered on a task. The full gesture set is in
