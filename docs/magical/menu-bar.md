@@ -204,10 +204,11 @@ Each card's context menu carries **Edit in New Window**, which opens the event's
 than in the account's view. It is not offered on a task. The full gesture set is in
 [`actions.md`](actions.md#editing-an-event-in-its-own-window).
 
-Each card carries the event's times, title, calendar and location. The card and the hero band draw the
-RSVP state through `EventStatusStyle` and `EventStatusAppearance` as
-[`../shared/design.md`](../shared/design.md#account-colour-language-across-surfaces) defines; the hero
-names the state in a chip. Every time and date here, in the
+Each card carries the event's times, title, calendar and location. The cards draw the RSVP state
+through `EventStatusStyle` and `EventStatusAppearance` as
+[`../shared/design.md`](../shared/design.md#account-colour-language-across-surfaces) defines. The hero
+band is flat on the popover material with a hover tint, and names the state in a chip. Every time
+and date here, in the
 hero and on the now rule, follows the Mac's clock and locale through `TimeDisplay`; the rule, the
 formatters and the zone are in
 [`time-and-locale.md`](time-and-locale.md). Completed tasks follow

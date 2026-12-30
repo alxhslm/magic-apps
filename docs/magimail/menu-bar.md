@@ -140,7 +140,7 @@ menu here.
 
 When a recent email received within the configured retention duration contains a one-time
 verification code, the popover draws a hero band directly below the header matching Magical's
-hero card. The band carries an accent pill in the account's colour, the sender or service name,
+hero band. The band carries an accent pill in the account's colour, the sender or service name,
 elapsed time, the code in large monospaced text, and a prominent "Copy" button. Clicking "Copy"
 places the code on `NSPasteboard.general` and shows "Copied" for two seconds; clicking the band
 opens the thread in Magimail. Triaging the message or reaching the expiration duration removes
