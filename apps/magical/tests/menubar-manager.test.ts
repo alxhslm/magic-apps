@@ -1061,6 +1061,59 @@ describe('MenuBarManager', () => {
     expect(mockWindow.show).toHaveBeenCalled();
   });
 
+  it('opens the window on the account when focusEvent arrives with no window', () => {
+    const mockOnOpenAppClosed = vi.fn();
+    const closedManager = new MenuBarManager(
+      () => null,
+      () => null,
+      () => null,
+      mockSettings,
+      mockWidgetCache,
+      mockOnNewEvent,
+      mockOnOpenSettings,
+      mockOnOpenAppClosed,
+    );
+
+    closedManager.handleEvent('tray.focusEvent', { accountId: 'acc_work', eventId: 'missing' });
+
+    expect(mockOnOpenAppClosed).toHaveBeenCalledWith('acc_work');
+  });
+
+  it('builds a window for a pop-out when none is open', () => {
+    const mockOnPopOut = vi.fn();
+    const closedManager = new MenuBarManager(
+      () => null,
+      () => null,
+      () => mockCalendarService as never,
+      mockSettings,
+      mockWidgetCache,
+      mockOnNewEvent,
+      mockOnOpenSettings,
+      mockOnOpenApp,
+      undefined,
+      mockOnPopOut,
+    );
+    const event: NormalizedCalendarEvent = {
+      id: 'event_pop',
+      calendarIds: ['cal_work'],
+      summary: 'Pop Out Me',
+      webUrl: 'https://calendar.google.com/calendar/event?eid=ABC_POP_123',
+      startTime: new Date('2026-09-17T12:00:00Z'),
+      endTime: new Date('2026-09-17T13:00:00Z'),
+      isAllDay: false,
+      myResponseStatus: 1,
+      created: null,
+      updated: null,
+      attendees: [],
+      eventType: 0,
+      reminders: 'unknown',
+    };
+    mockCalendarService.findEvent.mockReturnValue(event);
+
+    closedManager.handleEvent('tray.popOutEvent', { accountId: 'acc_work', eventId: 'event_pop' });
+
+    expect(mockOnPopOut).toHaveBeenCalledWith('acc_work', 'ABC_POP_123');
+  });
   describe('an event held by several calendars', () => {
     const RECRUITING = 'recruiting@group.calendar.google.com';
 
