@@ -70,6 +70,6 @@ Lookups are cached per message so the notification hold, hero band and later pol
 - **Notifications.** A verification-looking message with no fast-path code holds its banner until
   the lookup ends, then posts once with Copy Code if a code was found. Ordinary messages post
   immediately. See [`notifications.md`](notifications.md#one-time-verification-codes).
-- **Hero band.** The popover shows the newest recent unread verification code. A newer
+- **Hero band.** The popover shows the newest recent verification code. A newer
   verification-looking message is looked up before falling back to an older message's fast-path
   code. See [`menu-bar.md`](menu-bar.md#verification-code-hero-band).

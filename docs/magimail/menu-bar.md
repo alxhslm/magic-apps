@@ -138,7 +138,7 @@ menu here.
 
 ### Verification code hero band
 
-When an unread email received within the configured retention duration contains a one-time
+When a recent email received within the configured retention duration contains a one-time
 verification code, the popover draws a hero band directly below the header matching Magical's
 hero card. The band carries an accent pill in the account's colour, the sender or service name,
 elapsed time, the code in large monospaced text, and a prominent "Copy" button. Clicking "Copy"
@@ -147,8 +147,8 @@ opens the thread in Magimail. Triaging the message or reaching the expiration du
 the band immediately.
 
 How a code is found, including the Gmail OTP fallback and its cache, is in
-[`verification-codes.md`](verification-codes.md). The hero band takes the newest recent unread
-verification code; a newer verification-looking message is looked up before falling back to an older
+[`verification-codes.md`](verification-codes.md). The hero band takes the newest recent verification
+code; a newer verification-looking message is looked up before falling back to an older
 message's fast-path code.
 
 ## Getting a newer list
