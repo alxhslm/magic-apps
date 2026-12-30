@@ -1,3 +1,4 @@
+import AppRPC
 import SwiftUI
 
 public struct ScheduleAgendaView: View {
@@ -185,6 +186,11 @@ public struct ScheduleAgendaView: View {
         }
         // When the topmost visible item changes as the user scrolls, update parent
         .onChange(of: topmostItemKey) { _, key in
+            guard !key.isEmpty else { return }
+            AppLog.info(
+                "Agenda",
+                "Topmost item: id=\(key) suppressed=\(isSuppressingScrollTracking)"
+            )
             guard hasInitialScrolled, !isSuppressingScrollTracking else { return }
             // A request that never landed would otherwise re-run on a poll minutes later and pull
             // the user away from what they had moved on to. Any real scroll retires it.
@@ -248,6 +254,12 @@ public struct ScheduleAgendaView: View {
         let isToday = Calendar.current.isDateInToday(date)
         let isAnimated = animated && !isToday
 
+        AppLog.info(
+            "Agenda",
+            "Scroll requested: date=\(Self.keyFormatter.string(from: date)) target=\(targetId) "
+                + "animated=\(isAnimated) today=\(isToday) pending=\(pendingScrollDate != nil)"
+        )
+
         scrollGeneration &+= 1
         let generation = scrollGeneration
         let firstDelay = isAnimated ? Self.scrollAnimationDuration : 0
@@ -278,6 +290,11 @@ public struct ScheduleAgendaView: View {
         let check = {
             guard generation == scrollGeneration else { return }
             if !visibleRows.ids.contains(targetId), attempt < Self.maxScrollAttempts {
+                AppLog.info(
+                    "Agenda",
+                    "Scroll retry: target=\(targetId) attempt=\(attempt + 1) "
+                        + "visibleRows=\(visibleRows.ids.count)"
+                )
                 holdScrollSuppression(for: Self.scrollRetryDelay + Self.scrollSuppressionDelay)
                 proxy.scrollTo(targetId, anchor: .top)
                 scheduleScrollCheck(
@@ -291,6 +308,11 @@ public struct ScheduleAgendaView: View {
                 return
             }
             // The row is realised, so its height is known and this pass lands exactly.
+            AppLog.info(
+                "Agenda",
+                "Scroll landed: target=\(targetId) attempt=\(attempt) today=\(isToday) "
+                    + "topmost=\(topmostItemKey)"
+            )
             holdScrollSuppression(for: Self.scrollSuppressionDelay)
             proxy.scrollTo(targetId, anchor: .top)
             guard isToday else { return }

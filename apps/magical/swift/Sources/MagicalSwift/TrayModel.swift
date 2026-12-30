@@ -1130,5 +1130,6 @@ public final class TrayModel: ObservableObject {
         // the last request still said today, so comparing the requested date skipped the
         // scroll and reopening left the feed where the user had left it.
         requestScroll(to: today)
+        AppLog.info("Tray", "Prepared agenda for presentation: scrollToken=\(scrollRequestToken)")
     }
 }
