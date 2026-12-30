@@ -331,4 +331,17 @@ describe('display-change recovery', () => {
     expect(harness.show).not.toHaveBeenCalled();
     expect(harness.showInactive).not.toHaveBeenCalled();
   });
+
+  it('also recovers after a workArea-only display change, which is not logged at info', async () => {
+    vi.useFakeTimers();
+    const harness = makeWindow({ visible: true, focused: true });
+    const handler = await fireMetrics(harness, () => 'system');
+
+    handler({}, DISPLAY, ['workArea']);
+    harness.setVisible(false);
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(logInfo).not.toHaveBeenCalledWith(expect.stringContaining('Display metrics changed'));
+    expect(harness.show).toHaveBeenCalledTimes(1);
+  });
 });

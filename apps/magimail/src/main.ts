@@ -20,6 +20,7 @@ import {
   configureSecretFiles,
   createMainWindowOptions,
   DEFAULT_CLEAN_USER_AGENT,
+  describeWindow,
   FindInPageController,
   getGoogleSurfaceColor,
   isPrereleaseBuildExpired,
@@ -111,6 +112,8 @@ initLogging({ isPackaged: app.isPackaged });
 logStartupBanner('Magimail', app.getVersion());
 installCrashHandlers({
   describeRenderer: (id) => accountsManager?.getAccountIdForWebContentsId(id),
+  window: () => mainWindow,
+  hiddenReason: () => 'system',
 });
 const log = createLogger('Main');
 
@@ -1101,9 +1104,13 @@ function createMainWindow(
   );
 
   // Coming back to the window is when a blank one is most likely to be seen, so the
-  // pair is logged: it dates the failure against the suspension that preceded it.
-  win.on('show', () => log.info('Main window shown'));
-  win.on('hide', () => log.info('Main window hidden'));
+  // pair is logged: it dates the failure against the suspension that preceded it. The
+  // window's visibility and display separate a system hide during a display change from
+  // an ordinary close.
+  win.on('show', () => log.info(`Main window shown ${describeWindow(win)}`));
+  win.on('hide', () =>
+    log.info(`Main window hidden ${describeWindow(win, { hiddenReason: 'system' })}`),
+  );
   // The filter is read at launch, which can be before the first window and so before the
   // manager it is applied to. Without this a filter that arrived with the window closed
   // would be lost when the next window is built.
@@ -1296,17 +1303,6 @@ function createMainWindow(
     accountsManager?.handleWindowHidden();
   }
   accountsManager?.updateLayout();
-
-  // When tray is active, hide the window instead of closing — app stays in menu bar
-  win.on('close', (event) => {
-    // A rebuild closes the window on purpose, so it must not be turned into a hide: a
-    // hidden window still holds the blank page the rebuild exists to replace. Any
-    // handler added here has to let `isRebuilding()` through for the same reason.
-    if (isTrayCreated() && !isQuitting && !windowRebuilder.isRebuilding()) {
-      event.preventDefault();
-      win.hide();
-    }
-  });
 
   win.on('closed', () => {
     // Before the manager goes, so a relaunch restores the account that was last on
