@@ -367,6 +367,25 @@ public struct TrayEvent: Identifiable, Equatable {
 
 // MARK: - Tray Observable Model
 
+/// Selection state for the popover agenda and mini month.
+///
+/// Kept apart from `TrayModel` so scrolling the agenda does not publish through the whole
+/// popover and redraw its header, search field, hero band and footer.
+@MainActor
+public final class TrayAgendaState: ObservableObject {
+    @Published public var selectedDate: Date = .init()
+    /// The day under the pointer in the agenda, drawn as the mini month's selection while set.
+    @Published public var hoveredDate: Date? = nil
+    @Published public var displayedMonthDate: Date = .init()
+    @Published public var requestedScrollDate: Date? = nil
+    /// Bumped on every scroll request so asking for the same date twice still fires.
+    @Published public var scrollRequestToken: Int = 0
+
+    public var highlightedDate: Date {
+        hoveredDate ?? selectedDate
+    }
+}
+
 @MainActor
 public final class TrayModel: ObservableObject {
     public static let shared = TrayModel()
@@ -399,19 +418,41 @@ public final class TrayModel: ObservableObject {
     }
 
     @Published public var isCalendarCollapsed: Bool = false
-    @Published public var selectedDate: Date = .init()
+
+    public let agenda = TrayAgendaState()
+
+    public var selectedDate: Date {
+        get { agenda.selectedDate }
+        set { agenda.selectedDate = newValue }
+    }
+
     /// The day under the pointer in the agenda. The mini month draws this as its
     /// selection while it is set, so hovering an event highlights its date without
     /// moving the agenda.
-    @Published public var hoveredDate: Date? = nil
-    @Published public var displayedMonthDate: Date = .init()
-    @Published public var requestedScrollDate: Date? = nil
+    public var hoveredDate: Date? {
+        get { agenda.hoveredDate }
+        set { agenda.hoveredDate = newValue }
+    }
+
+    public var displayedMonthDate: Date {
+        get { agenda.displayedMonthDate }
+        set { agenda.displayedMonthDate = newValue }
+    }
+
+    public var requestedScrollDate: Date? {
+        get { agenda.requestedScrollDate }
+        set { agenda.requestedScrollDate = newValue }
+    }
+
     /// Bumped on every scroll request so a repeat of the same date still fires. See the
     /// sidebar's copy for why `onChange` on the date alone is not enough.
-    @Published public var scrollRequestToken: Int = 0
+    public var scrollRequestToken: Int {
+        get { agenda.scrollRequestToken }
+        set { agenda.scrollRequestToken = newValue }
+    }
 
     public var highlightedDate: Date {
-        hoveredDate ?? selectedDate
+        agenda.highlightedDate
     }
 
     @Published public var isOffline: Bool = false
@@ -443,8 +484,12 @@ public final class TrayModel: ObservableObject {
     private var cachedDensityDots: [String: [Color]]?
     private var cachedGroupedDays: [DayScheduleGroup]?
     private var cachedFeedItems: [ScheduleFeedItem]?
+    /// Changes whenever the derived feed can differ, so SwiftUI can skip rebuilding the
+    /// agenda body for selection-only updates.
+    public private(set) var feedRevision: Int = 0
 
     public func invalidateCaches() {
+        feedRevision &+= 1
         cachedFilteredEvents = nil
         cachedDensityDots = nil
         cachedGroupedDays = nil
@@ -1024,7 +1069,35 @@ public final class TrayModel: ObservableObject {
 
     /// What the popover's hero card shows.
     public var heroNextEvent: (event: TrayEvent, minutesUntil: Int)? {
-        nextEvent(within: 240)
+        let now = Date()
+        let endOfToday = Calendar.current.date(bySettingHour: 23, minute: 59, second: 59, of: now) ?? now
+        var active: TrayEvent?
+        var upcoming: TrayEvent?
+        for event in filteredEvents where !event.isAllDay && !event.isCompleted {
+            if event.startTime <= now, event.endTime > now {
+                if let current = active {
+                    if event.startTime > current.startTime {
+                        active = event
+                    }
+                } else {
+                    active = event
+                }
+            } else if event.startTime > now, event.startTime <= endOfToday {
+                if let current = upcoming {
+                    if event.startTime < current.startTime {
+                        upcoming = event
+                    }
+                } else {
+                    upcoming = event
+                }
+            }
+        }
+        if let active {
+            return (active, 0)
+        }
+        guard let upcoming else { return nil }
+        let minutesUntil = Int(upcoming.startTime.timeIntervalSince(now) / 60)
+        return minutesUntil <= 240 ? (upcoming, minutesUntil) : nil
     }
 
     /// Next event used for status item countdown text
