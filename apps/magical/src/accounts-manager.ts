@@ -1123,7 +1123,12 @@ export class AccountsManager {
     });
   }
 
-  private resolveResumeUrl(accountId: AccountId, url: string, destinationDate?: Date): string {
+  private resolveResumeUrl(
+    accountId: AccountId,
+    url: string,
+    destinationDate?: Date,
+    lockedRoute?: { timeframe: string; dateStr: string },
+  ): string {
     if (destinationDate) {
       if (!url.startsWith(`${CALENDAR_BASE_URL}/calendar/`)) return url;
       const targetPath = calendarDatePath(
@@ -1134,19 +1139,16 @@ export class AccountsManager {
       return `${CALENDAR_BASE_URL}${targetPath}`;
     }
 
-    if (!this.keepAccountsOnSameDate || !this.activeViewRoute) return url;
+    const route = lockedRoute ?? this.currentActiveRoute();
+    if (!this.keepAccountsOnSameDate || !route) return url;
     const currentPath = url.startsWith(`${CALENDAR_BASE_URL}/calendar/`)
       ? pathnameOf(url)
       : '/calendar/u/0/r';
-    const targetPath = calendarPathForDate(
-      currentPath,
-      this.activeViewRoute.timeframe,
-      this.activeViewRoute.dateStr,
-    );
+    const targetPath = calendarPathForDate(currentPath, route.timeframe, route.dateStr);
     if (!targetPath) {
       log.warn(
         `Date lock: cannot build a resume route for ${accountId} from ${url} ` +
-          `(${this.activeViewRoute.timeframe} ${this.activeViewRoute.dateStr})`,
+          `(${route.timeframe} ${route.dateStr})`,
       );
       return url;
     }
@@ -1169,6 +1171,10 @@ export class AccountsManager {
       return;
     }
     const currentPath = pathnameOf(view.webContents.getURL());
+    if (viewModeForPath(currentPath) === 'tasks' || !parseCalendarRoute(currentPath)) {
+      log.info(`Date lock: leaving ${accountId} alone on ${currentPath ?? 'an unknown route'}`);
+      return;
+    }
     const path = calendarPathForDate(currentPath, timeframe, dateStr);
     if (!path) {
       log.warn(
@@ -1650,6 +1656,7 @@ export class AccountsManager {
       return;
     }
 
+    const lockedRoute = this.keepAccountsOnSameDate ? this.currentActiveRoute() : undefined;
     log.info(`Switching active account to ${resolvedAccountId}`);
     this.activeAccountId = resolvedAccountId;
     const activeView = this.pool.attachOnly(resolvedAccountId);
@@ -1665,10 +1672,18 @@ export class AccountsManager {
     if (currentUrl) {
       this.updateViewMode(resolvedAccountId, currentUrl, !firstLoad);
     }
+    if (!firstLoad && currentUrl && !parseCalendarRoute(currentUrl)?.dateStr) {
+      this.activeViewRoute = undefined;
+    }
     if (firstLoad) {
       activeView.webContents.loadURL(
-        this.resolveResumeUrl(resolvedAccountId, firstLoad, destinationDate),
+        this.resolveResumeUrl(resolvedAccountId, firstLoad, destinationDate, lockedRoute),
       );
+    } else if (this.keepAccountsOnSameDate) {
+      const route = this.currentActiveRoute();
+      if (route) {
+        this.syncAccountsToActiveRoute(resolvedAccountId, route.timeframe, route.dateStr);
+      }
     }
 
     this.onAccountsChanged?.();

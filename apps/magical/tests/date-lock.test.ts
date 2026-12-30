@@ -1,11 +1,10 @@
-import type { AccountId } from '@magic-apps/core';
 /**
  * Keeping every account on the active account's date.
  *
- * The lock rides on the active view's `GCAL_VIEW_MODE_CHANNEL` report. These cases pin
- * down what moves, what is left alone and why a background account's own report cannot
- * drive the lock back.
+ * The lock rides on the active view's route and report. These cases pin down what moves,
+ * what is left alone and why a background account cannot drive the lock back.
  */
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
 import fs from 'node:fs';
 import { BaseWindow, ipcMain } from 'electron';
@@ -188,6 +187,34 @@ describe('keeping accounts on the same date', () => {
     expect(pushedPaths(viewB)).toEqual([]);
   });
 
+  it('syncs other accounts when switching to a loaded account while locked', async () => {
+    manager.setKeepAccountsOnSameDate(true);
+    const { viewA, viewB } = loadBoth();
+
+    manager.switchAccount(ACCOUNT_B);
+    await flush();
+
+    expect(viewB.webContents.getURL()).toBe(
+      'https://calendar.google.com/calendar/u/0/r/day/2026/9/1',
+    );
+    expect(pushedPaths(viewA)).toEqual(['/calendar/u/0/r/day/2026/9/1']);
+  });
+
+  it('leaves a background account in Tasks or search alone', async () => {
+    manager.setKeepAccountsOnSameDate(true);
+    const { viewA, viewB } = loadBoth();
+    viewB.webContents.setUrl('https://calendar.google.com/calendar/u/0/r/tasks');
+
+    report(viewA, { timeframe: 'week', dateStr: '2026-09-17' });
+    await flush();
+    expect(pushedPaths(viewB)).toEqual([]);
+
+    viewB.webContents.setUrl('https://calendar.google.com/calendar/u/0/r/search?q=test');
+    report(viewA, { timeframe: 'week', dateStr: '2026-09-24' });
+    await flush();
+    expect(pushedPaths(viewB)).toEqual([]);
+  });
+
   it('reports loaded accounts whose week starts on a different day', () => {
     const { viewA, viewB } = loadBoth();
     report(viewA, { timeframe: 'week', dateStr: '2026-09-14', firstWeekday: 2 });
@@ -257,6 +284,7 @@ describe('keeping accounts on the same date', () => {
   it('keeps an unloaded account unloaded and opens it on the locked date when first shown', async () => {
     manager.setKeepAccountsOnSameDate(true);
     const viewA = viewFor('persist:magical_personal')!;
+    viewA.webContents.setUrl('https://calendar.google.com/calendar/u/0/r/week/2026/9/17');
 
     report(viewA, { timeframe: 'week', dateStr: '2026-09-17' });
     await flush();

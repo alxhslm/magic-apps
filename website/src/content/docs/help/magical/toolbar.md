@@ -51,6 +51,7 @@ You can tailor which controls appear in the Magical window:
 2. The customisation sheet drops down with all available items:
    - **Account Switcher**: Pinned to the left (immovable).
    - **Navigation Group (`< Today >`)**: Date period switcher and Today jump.
+   - **Keep Accounts on the Same Date**: Lock button that keeps visible ranges in sync across accounts.
    - **Invitations Tray**: Live badge and RSVP dropdown.
    - **New Event Button**: Rapid calendar event composer.
    - **New Task Button**: Instant Google Task creation. See [Google Tasks](/help/magical/tasks/).

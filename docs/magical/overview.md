@@ -114,8 +114,10 @@ see [`actions.md`](actions.md).
 The toolbar's date-lock button (`lock.open` off, `lock.fill` on) keeps loaded accounts in step for
 the current run. It is ephemeral and starts off on every launch. While it is on, moving the active
 account routes every other loaded account to the same timeframe and date, preserving each account's
-route prefix. Only the active account's report over `GCAL_VIEW_MODE_CHANNEL` drives the lock, so a
-background catch-up cannot drag the active account back.
+route prefix. Switching accounts moves the others to the arriving account's date too. Only the
+active account drives the lock, from its URL and its report, so a background catch-up cannot drag
+the active account back. Accounts in Tasks, search or an editor are left alone because they have no
+dated grid.
 
 An account with an unsaved draft is skipped and catches up on the next move. Rapid moves coalesce to
 the latest route, so a background account jumps to the newest date instead of replaying intermediate

@@ -1685,7 +1685,7 @@ function weekdayName(weekday: number): string {
   }).format(new Date(Date.UTC(2023, 0, 1 + (weekday - 1))));
 }
 
-/** Warns once when switching the date lock on cannot make weekly views line up. */
+/** Warns when switching the date lock on cannot make weekly views line up. */
 function maybeWarnDateLockWeekdayMismatch(manager: AccountsManager): void {
   const mismatch = manager.dateLockWeekdayMismatch();
   if (!mismatch) return;
