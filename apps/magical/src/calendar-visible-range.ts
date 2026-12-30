@@ -196,8 +196,8 @@ export function visibleWeekStartWeekday(
 /**
  * The date the companion sidebar should anchor to.
  *
- * A route date wins when it falls in the month Calendar is showing, so clicking a day
- * inside the current month keeps that day selected. A stale or absent route date is
+ * A route date wins when it falls among the days Calendar has drawn, so clicking a day
+ * in the current week or month keeps that day selected. A stale or absent route date is
  * replaced by the grid: the sidebar follows the calendar on screen, never today.
  */
 export function resolveAnchorDate(input: {
@@ -217,6 +217,9 @@ export function resolveAnchorDate(input: {
     }
   }
 
-  if (routeDateStr) return routeDateStr;
-  return visibleStartDate(keys) ?? todayISO;
+  const range = visibleDateRange(keys);
+  if (routeDateStr && (!range || (routeDateStr >= range.start && routeDateStr <= range.end))) {
+    return routeDateStr;
+  }
+  return range?.start ?? todayISO;
 }
