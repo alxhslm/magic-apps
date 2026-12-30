@@ -14,7 +14,7 @@ It catches the failure the unit tests cannot see. A test can prove the map is we
 a test can tell you whether `div[act="7"]` is _still_ Gmail's Archive button. A hook Google moves does
 not stop matching — it resolves to the wrong control, and the app drives the wrong thing, silently.
 
-[`dom-labels.md`](../../../docs/shared/dom-labels.md#drift-canary) says what the tool is. This is how
+[`canaries.md`](../../../docs/developer-guidelines/canaries.md#dom-drift) says what the tool is. This is how
 to give it a page, read a red run, and reach the states it cannot reach itself.
 
 ## 1. Give it something to read

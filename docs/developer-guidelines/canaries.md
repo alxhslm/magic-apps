@@ -253,6 +253,42 @@ the browser the run used.
 The closing lines count what every check ran and skipped, and then the same counts per check, so a
 skip can be traced to the check or rule group that earned it.
 
+## DOM drift
+
+`tools/dom-drift.mjs` is a separate canary for the strong DOM hooks the apps drive Google's controls
+through. It resolves each hook with the same page-side resolver the apps use and compares the
+control it lands on with the English accessible name, read off a signed-in English account. English
+is the oracle only; no matcher reads it, and the tool does not consult the app's label map.
+
+Unlike the checks above, this canary needs a running app with its debug port open, not a signed-in
+browser endpoint. It is manual or CI-local and never runs in the weekly job:
+
+```bash
+pnpm run magimail:debug                  # CDP on 9222
+node tools/dom-drift.mjs --app magimail
+
+pnpm run magical:debug                   # CDP on 9223
+node tools/dom-drift.mjs --app magical
+```
+
+`--port` overrides the app's default port, and `--target <title substring>` names the account when
+more than one view is awake. A control that is not rendered in the current view is reported `skip`,
+not `fail`, because reaching a state is not a check: the canary drives the page into the state each
+hook needs and then resolves the hook. It selects Gmail rows until the list toolbar's hooks have laid
+out and deselects them after, opens read verification threads from search to resolve Gmail's OTP
+card hook and displayed code without pressing Copy code, opens and closes the Calendar event chips
+that lay out to check the delete hook, scans those chips for an invitation to check the RSVP hooks,
+and opens Calendar search to check `Go back`.
+
+It never activates a control it is checking, never creates or edits an event and never changes mail.
+A state the page does not offer, such as no event chip, no invitation among the chips, or no
+verification card in the read threads, is reported as a `skip`. It checks the Calendar day arrows in
+day and week view, routing the view itself, because their names change with the view and a check in
+one view says nothing about the other. It needs `pnpm --filter @magic-apps/core run build` for the
+shared preamble.
+
+A red run means Google moved something a person has to look at. It is not a merge gate.
+
 ## Privacy
 
 Every check evaluates what Google sends back **in memory**:
