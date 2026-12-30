@@ -75,7 +75,8 @@ throws before the app is ready and the module loads before then.
 `Display added` and `Display removed` name the display by id and whether it is internal or external.
 `Display metrics changed` adds the changed metric names and the main window's visibility, minimised
 and focused state, the display its bounds fall on, and `reason` when hidden: `system` for a hide the
-app did not request, or a named reason such as `panel-action` when the app hid it itself. `Main
+app did not request, `user` for Cmd+H, or a named reason such as `panel-action` when the app hid it
+itself. `Main
 window shown` and `Main window hidden` carry the window state and its display id.
 
 `display-metrics-changed` fires hundreds of times while a display settles, so a burst logs its first
@@ -84,7 +85,7 @@ event and its last, with a count and how long it spanned. A lone event keeps the
 
 After a display event settles for 1 second, both apps show their main window again if it was visible
 before the event and was hidden by the system, restoring focus only if it had focus before. A hide
-the app requested is left alone, because it was deliberate.
+the app requested is left alone, because it was deliberate, and so is an app hidden with Cmd+H.
 
 A `clean-exit` reason is logged at `info`. Ordinary teardown must not read as a crash, or the level
 stops meaning anything.

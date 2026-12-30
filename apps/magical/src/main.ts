@@ -196,7 +196,7 @@ logStartupBanner('Magical', app.getVersion());
 installCrashHandlers({
   describeRenderer: (id) => accounts?.getAccountIdForWebContentsId(id),
   window: () => mainWindow,
-  hiddenReason: () => currentHiddenReason,
+  hiddenReason: () => currentHiddenReason ?? (app.isHidden() ? 'user' : undefined),
 });
 const log = createLogger('Main');
 
@@ -1903,7 +1903,7 @@ function createWindow(
     log.info(`Main window shown ${describeWindow(mainWindow)}`);
   });
   mainWindow.on('hide', () => {
-    const reason = pendingHideReason ?? 'system';
+    const reason = pendingHideReason ?? (app.isHidden() ? 'user' : 'system');
     pendingHideReason = undefined;
     currentHiddenReason = reason;
     log.info(`Main window hidden ${describeWindow(mainWindow, { hiddenReason: reason })}`);

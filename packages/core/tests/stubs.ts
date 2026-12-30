@@ -451,6 +451,7 @@ export function makeElectronStub(overrides: ElectronStubOverrides = {}): Electro
     getAppPath: vi.fn(() => os.tmpdir()),
     isPackaged: false,
     isReady: vi.fn(() => true),
+    isHidden: vi.fn(() => false),
     whenReady: vi.fn(() => Promise.resolve()),
     quit: vi.fn(),
     exit: vi.fn(),

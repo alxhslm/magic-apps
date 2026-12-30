@@ -35,7 +35,7 @@ export interface CrashHandlerOptions {
   describeRenderer?: (webContentsId: number) => string | undefined;
   /** Main window for display diagnostics and recovery. */
   window?: () => BaseWindow | null;
-  /** Why the window is hidden: `system`, or a named app reason such as `panel-action`. */
+  /** Why the window is hidden: `system`, `user`, or a named app reason such as `panel-action`. */
   hiddenReason?: () => string | undefined;
 }
 
@@ -95,6 +95,7 @@ export function installCrashHandlers(options: CrashHandlerOptions = {}): void {
       if (read(() => window.isVisible(), false)) return;
       const hiddenReason = options.hiddenReason?.() ?? 'system';
       if (hiddenReason !== 'system') return;
+      if (read(() => app.isHidden(), false)) return;
       log.info(
         `Restoring main window after display change settled (wasFocused=${state.wasFocused})`,
       );

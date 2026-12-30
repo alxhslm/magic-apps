@@ -113,7 +113,7 @@ logStartupBanner('Magimail', app.getVersion());
 installCrashHandlers({
   describeRenderer: (id) => accountsManager?.getAccountIdForWebContentsId(id),
   window: () => mainWindow,
-  hiddenReason: () => 'system',
+  hiddenReason: () => (app.isHidden() ? 'user' : 'system'),
 });
 const log = createLogger('Main');
 
@@ -1106,9 +1106,10 @@ function createMainWindow(
   // The pair dates a blank window against the suspension before it; visibility and
   // display show a system hide during a display change.
   win.on('show', () => log.info(`Main window shown ${describeWindow(win)}`));
-  win.on('hide', () =>
-    log.info(`Main window hidden ${describeWindow(win, { hiddenReason: 'system' })}`),
-  );
+  win.on('hide', () => {
+    const reason = app.isHidden() ? 'user' : 'system';
+    log.info(`Main window hidden ${describeWindow(win, { hiddenReason: reason })}`);
+  });
   // The filter is read at launch, which can be before the first window and so before the
   // manager it is applied to. Without this a filter that arrived with the window closed
   // would be lost when the next window is built.

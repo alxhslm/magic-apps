@@ -44,6 +44,7 @@ beforeEach(async () => {
   vi.useRealTimers();
   installCrashHandlers();
   await Promise.resolve();
+  vi.mocked(app.isHidden).mockReturnValue(false);
 });
 
 const DISPLAY = { id: 2, label: 'Studio Display', internal: false };
@@ -365,6 +366,20 @@ describe('display-change recovery', () => {
     vi.useFakeTimers();
     const harness = makeWindow({ visible: true, focused: true, minimized: true });
     const handler = await fireMetrics(harness, () => 'system');
+
+    handler({}, DISPLAY, ['bounds']);
+    harness.setVisible(false);
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(harness.show).not.toHaveBeenCalled();
+    expect(harness.showInactive).not.toHaveBeenCalled();
+  });
+
+  it('does not restore the window when the app was hidden with Cmd+H', async () => {
+    vi.useFakeTimers();
+    const harness = makeWindow({ visible: true, focused: true });
+    const handler = await fireMetrics(harness, () => 'system');
+    vi.mocked(app.isHidden).mockReturnValue(true);
 
     handler({}, DISPLAY, ['bounds']);
     harness.setVisible(false);
