@@ -63,6 +63,7 @@ vi.mock('../src/native-toolbar.js', async () => {
     attachNativeToolbar: vi.fn(),
     onNativeToolbarAction: vi.fn(),
     runToolbarCustomization: vi.fn(),
+    setNativeToolbarDateLock: vi.fn(),
     setNativeToolbarMode: vi.fn(),
     updateNativeToolbarAccounts: vi.fn(),
     updateNativeToolbarInvites: vi.fn(),

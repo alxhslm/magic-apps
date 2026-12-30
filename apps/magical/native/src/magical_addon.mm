@@ -13,6 +13,7 @@ typedef void (*UpdateInvitesFn)(const char*);
 typedef void (*UpdateLabelsFn)(const char*);
 typedef void (*RunCustomizationFn)(void);
 typedef void (*SetItemEnabledFn)(const char*, bool);
+typedef void (*SetDateLockFn)(bool);
 typedef void (*SetShareUrlFn)(const char*);
 typedef void (*UpdateDockDateFn)(int, const char*, const char*);
 typedef void (*UpdateDockSvgFn)(const char*);
@@ -50,6 +51,7 @@ static UpdateInvitesFn fn_update_invites = nullptr;
 static UpdateLabelsFn fn_update_labels = nullptr;
 static RunCustomizationFn fn_run_customization = nullptr;
 static SetItemEnabledFn fn_set_item_enabled = nullptr;
+static SetDateLockFn fn_set_date_lock = nullptr;
 static SetShareUrlFn fn_set_share_url = nullptr;
 static UpdateDockDateFn fn_update_dock_date = nullptr;
 static UpdateDockSvgFn fn_update_dock_svg = nullptr;
@@ -185,6 +187,7 @@ static bool loadDylib(Napi::Env env, const std::string& path) {
   fn_update_labels = (UpdateLabelsFn)dlsym(dylibHandle, "toolbar_update_labels");
   fn_run_customization = (RunCustomizationFn)dlsym(dylibHandle, "toolbar_run_customization");
   fn_set_item_enabled = (SetItemEnabledFn)dlsym(dylibHandle, "toolbar_set_item_enabled");
+  fn_set_date_lock = (SetDateLockFn)dlsym(dylibHandle, "toolbar_set_date_lock");
   fn_set_share_url = (SetShareUrlFn)dlsym(dylibHandle, "toolbar_set_share_url");
   fn_update_dock_date = (UpdateDockDateFn)dlsym(dylibHandle, "dock_tile_update_date");
   fn_update_dock_svg = (UpdateDockSvgFn)dlsym(dylibHandle, "dock_tile_update_svg");
@@ -330,6 +333,20 @@ static Napi::Value UpdateLabels(const Napi::CallbackInfo& info) {
 static Napi::Value RunCustomization(const Napi::CallbackInfo& info) {
   if (fn_run_customization) fn_run_customization();
   return info.Env().Undefined();
+}
+
+// JS: setDateLock(enabled: boolean)
+static Napi::Value SetDateLock(const Napi::CallbackInfo& info) {
+  Napi::Env env = info.Env();
+
+  if (info.Length() < 1 || !info[0].IsBoolean()) {
+    Napi::TypeError::New(env, "Expected (enabled: boolean)")
+      .ThrowAsJavaScriptException();
+    return env.Undefined();
+  }
+
+  if (fn_set_date_lock) fn_set_date_lock(info[0].As<Napi::Boolean>().Value());
+  return env.Undefined();
 }
 
 // JS: setItemEnabled(itemId: string, enabled: boolean)
@@ -903,6 +920,7 @@ Napi::Object InitAll(Napi::Env env, Napi::Object exports) {
   exports.Set("updateLabels", Napi::Function::New(env, UpdateLabels));
   exports.Set("runCustomization", Napi::Function::New(env, RunCustomization));
   exports.Set("setItemEnabled", Napi::Function::New(env, SetItemEnabled));
+  exports.Set("setDateLock", Napi::Function::New(env, SetDateLock));
   exports.Set("setShareUrl", Napi::Function::New(env, SetShareUrl));
   exports.Set("showSharingPicker", Napi::Function::New(env, ShowSharingPicker));
   exports.Set("updateDockDate", Napi::Function::New(env, UpdateDockDate));

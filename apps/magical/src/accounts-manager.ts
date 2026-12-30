@@ -175,6 +175,11 @@ export class AccountsManager {
   /** The active account's last reported timeframe and date, for accounts that load later. */
   private activeViewRoute: { timeframe: string; dateStr: string } | undefined;
   /**
+   * Whether moving the active account moves every other loaded account to the same
+   * timeframe and date. Ephemeral: toggled from the toolbar and off on every launch.
+   */
+  private keepAccountsOnSameDate = false;
+  /**
    * The event each account's view is showing, as the page named it.
    *
    * Two sources, kept apart because they answer different questions. A detail panel names
@@ -650,6 +655,36 @@ export class AccountsManager {
     return this.pool.isAccountLoaded(accountId);
   }
 
+  /** Whether loaded accounts follow the active account's date and timeframe. */
+  public isKeepingAccountsOnSameDate(): boolean {
+    return this.keepAccountsOnSameDate;
+  }
+
+  /**
+   * Turns the account date lock on or off for this run.
+   *
+   * Turning it on moves the other loaded accounts straight to the active account's last
+   * reported route, since the user expects the lock to take effect where they are now.
+   */
+  public setKeepAccountsOnSameDate(enabled: boolean): void {
+    if (this.keepAccountsOnSameDate === enabled) return;
+    this.keepAccountsOnSameDate = enabled;
+    log.info(`Account date lock ${enabled ? 'on' : 'off'}`);
+    if (enabled && this.activeViewRoute && this.activeAccountId) {
+      this.syncAccountsToActiveRoute(
+        this.activeAccountId,
+        this.activeViewRoute.timeframe,
+        this.activeViewRoute.dateStr,
+      );
+    }
+  }
+
+  /** Flips the date lock and returns its new state for the toolbar button. */
+  public toggleKeepAccountsOnSameDate(): boolean {
+    this.setKeepAccountsOnSameDate(!this.keepAccountsOnSameDate);
+    return this.keepAccountsOnSameDate;
+  }
+
   /**
    * Injects the companion stylesheet into one child frame. Any http(s) frame is
    * fair game, so a new Google app or a third-party add-on is covered without a
@@ -1026,7 +1061,7 @@ export class AccountsManager {
       return `${CALENDAR_BASE_URL}${targetPath}`;
     }
 
-    if (!loadSettings().keepAccountsOnSameDate || !this.activeViewRoute) return url;
+    if (!this.keepAccountsOnSameDate || !this.activeViewRoute) return url;
     const currentPath = url.startsWith(`${CALENDAR_BASE_URL}/calendar/`)
       ? pathnameOf(url)
       : '/calendar/u/0/r';
@@ -1035,7 +1070,15 @@ export class AccountsManager {
       this.activeViewRoute.timeframe,
       this.activeViewRoute.dateStr,
     );
-    return targetPath ? `${CALENDAR_BASE_URL}${targetPath}` : url;
+    if (!targetPath) {
+      log.warn(
+        `Date lock: cannot build a resume route for ${accountId} from ${url} ` +
+          `(${this.activeViewRoute.timeframe} ${this.activeViewRoute.dateStr})`,
+      );
+      return url;
+    }
+    log.info(`Date lock: opening ${accountId} on ${targetPath}`);
+    return `${CALENDAR_BASE_URL}${targetPath}`;
   }
 
   /**
@@ -1047,14 +1090,39 @@ export class AccountsManager {
    */
   private navigateAccount(accountId: AccountId, timeframe: string, dateStr: string): void {
     const view = this.pool.view(accountId);
-    if (!this.pool.isAccountLoaded(accountId) || !viewIsAlive(view)) return;
-    const path = calendarPathForDate(pathnameOf(view.webContents.getURL()), timeframe, dateStr);
-    if (!path) return;
+    if (!this.pool.isAccountLoaded(accountId) || !viewIsAlive(view)) {
+      log.info(`Date lock: ${accountId} is not loaded; it will open on the locked date when shown`);
+      return;
+    }
+    const currentPath = pathnameOf(view.webContents.getURL());
+    const path = calendarPathForDate(currentPath, timeframe, dateStr);
+    if (!path) {
+      log.warn(
+        `Date lock: cannot route ${accountId} from ${currentPath} to ${timeframe} ${dateStr}`,
+      );
+      return;
+    }
 
     void this.withAccountActionLock(accountId, 'date-lock', async () => {
       const current = this.pool.view(accountId);
-      if (!this.pool.isAccountLoaded(accountId) || !viewIsAlive(current)) return;
-      await this.dom.navigateIfIdle(current, path);
+      if (!this.pool.isAccountLoaded(accountId) || !viewIsAlive(current)) {
+        log.info(
+          `Date lock: ${accountId} unloaded before it could move; it will catch up when shown`,
+        );
+        return;
+      }
+      if (pathnameOf(current.webContents.getURL()) === path) {
+        log.info(`Date lock: ${accountId} is already on ${path}`);
+        return;
+      }
+      const moved = await this.dom.navigateIfIdle(current, path);
+      if (moved) {
+        log.info(`Date lock: moved ${accountId} to ${path}`);
+      } else {
+        log.info(
+          `Date lock: left ${accountId} on ${pathnameOf(current.webContents.getURL()) ?? 'an unknown route'} (busy or route failed)`,
+        );
+      }
     }).catch((err) => {
       log.warn(`Could not move account ${accountId} to the active account's date:`, err);
     });
@@ -1062,10 +1130,15 @@ export class AccountsManager {
 
   /** Applies the active account's report to every other loaded account. */
   private syncAccountsToActiveRoute(sourceId: AccountId, timeframe: string, dateStr: string): void {
+    let others = 0;
     for (const [accountId] of this.pool.entries()) {
       if (accountId === sourceId) continue;
+      others += 1;
       this.navigateAccount(accountId, timeframe, dateStr);
     }
+    log.info(
+      `Date lock: ${sourceId} reported ${timeframe} ${dateStr}; ${others} other loaded account(s)`,
+    );
   }
 
   /**
@@ -1701,7 +1774,7 @@ export class AccountsManager {
           this.onTimeframeChanged?.(payload.timeframe, payload.dateStr, payload.firstWeekday);
           if (payload.dateStr) {
             this.activeViewRoute = { timeframe: payload.timeframe, dateStr: payload.dateStr };
-            if (loadSettings().keepAccountsOnSameDate) {
+            if (this.keepAccountsOnSameDate) {
               this.syncAccountsToActiveRoute(accountId, payload.timeframe, payload.dateStr);
             }
           }

@@ -43,15 +43,6 @@ export interface MagicalSettings {
   hideTasksTab: boolean;
   addEventAccountPicker: 'ask' | 'active';
   /**
-   * Whether moving the active account's view moves every other loaded account to the same
-   * date and timeframe.
-   *
-   * Off by default: accounts usually hold different diaries on different dates. An account
-   * with an unsaved draft is skipped, and one that is unloaded takes the date when it is
-   * first shown.
-   */
-  keepAccountsOnSameDate: boolean;
-  /**
    * Minutes an account may sit inactive before its renderer is released.
    * 0 keeps every visited account loaded for the lifetime of the app.
    */
@@ -175,7 +166,6 @@ const DEFAULT_SETTINGS: MagicalSettings = {
   hideSidebar: false,
   hideTasksTab: false,
   addEventAccountPicker: 'active',
-  keepAccountsOnSameDate: false,
   inactiveAccountSuspendMinutes: 5,
   meetingAlertsEnabled: true,
   meetingAlertLeadMinutes: 5,

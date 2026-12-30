@@ -37,6 +37,7 @@ function makeAddonObject() {
     setSettingsCallback: vi.fn(),
     settingsShow: vi.fn(),
     settingsUpdate: vi.fn(),
+    setDateLock: vi.fn(),
     updateDockDate: vi.fn(),
     updateDockSvg: vi.fn(),
     setDockBadge: vi.fn(),

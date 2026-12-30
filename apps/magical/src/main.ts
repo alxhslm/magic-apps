@@ -53,6 +53,7 @@ import {
   attachNativeToolbar,
   onNativeToolbarAction,
   runToolbarCustomization,
+  setNativeToolbarDateLock,
   setNativeToolbarMode,
   setNativeToolbarItemEnabled,
   setNativeToolbarShareUrl,
@@ -1706,6 +1707,10 @@ function handleToolbarAction(action: string, value: string): void {
       void manager.triggerCalendarAction('navNext');
       break;
 
+    case 'toggleDateLock':
+      setNativeToolbarDateLock(manager.toggleKeepAccountsOnSameDate());
+      break;
+
     case 'goBack':
       // Back navigates out of subviews (settings, search, editor) or traverses history.
       log.info('Back from mouse side button or navigation shortcut');
@@ -1867,6 +1872,7 @@ function createWindow(
     initialAccountId,
     hideWindow: hideMainWindow,
   });
+  setNativeToolbarDateLock(accounts.isKeepingAccountsOnSameDate());
   forgetAccountSettings(new Set(accounts.getAccounts().map((a) => a.id)));
 
   // Calendars are learned from each account's own view, so a first-run account starts

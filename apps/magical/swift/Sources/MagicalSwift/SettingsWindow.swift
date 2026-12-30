@@ -92,9 +92,6 @@ struct GeneralTab: View {
             }
             .help("Applies to the menu bar, widgets and links. Inside the app, the account on screen is always used.")
 
-            Toggle("Keep accounts on the same date", isOn: $model.keepAccountsOnSameDate)
-                .help("Moving the account on screen moves every other loaded account to the same date and view. Unsaved drafts are left alone.")
-
             Divider()
 
             LinksBrowserPicker(

@@ -157,10 +157,13 @@ draft survives leaving the mode and coming back.
 
 ## Keeping accounts on the same date
 
-**Keep accounts on the same date** is off by default. While it is on, moving the active account's
-view moves every other loaded account to the same date and timeframe. The active account's report over
-`GCAL_VIEW_MODE_CHANNEL` drives the lock; a background account's own report never does, or moving an
-account to catch up would drag the active one back.
+The toolbar's **Keep Accounts on the Same Date** lock button (`lock.open` when off, `lock.fill` when
+on) keeps loaded accounts in step for the current run. It is an ephemeral state, off on every launch,
+rather than a stored setting. While it is on, moving the active account's view moves every other
+loaded account to the same date and timeframe. Turning it on moves them straight to the active
+account's last reported route. The active account's report over `GCAL_VIEW_MODE_CHANNEL` drives the
+lock; a background account's own report never does, or moving an account to catch up would drag the
+active one back.
 
 Each loaded account is routed through its own DOM driver to the reported timeframe and date, keeping
 its account prefix. An account holding an unsaved draft is skipped rather than navigated, and the next
@@ -189,6 +192,7 @@ The toolbar's mechanism, and the rules every native toolbar item follows, are in
 - **`share`**: Share button (`square.and.arrow.up`), which opens the macOS share picker on a link to
   the event on screen. Dimmed unless an event is in view. See [`actions.md`](actions.md).
 - **`toggleSidebar`**: toggle button (`sidebar.right`) opening and closing the native companion sidebar.
+- **`dateLock`**: keep-accounts-on-the-same-date lock button (`lock.open` off, `lock.fill` on), moving loaded accounts with the active one until clicked off or the app quits.
 
 The switcher segments show account colour dots, focus dimming and authentication warning icons. A
 filled dot means invitations have arrived on that account and not been dealt with, which is the only

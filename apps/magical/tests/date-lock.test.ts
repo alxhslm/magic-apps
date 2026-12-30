@@ -6,7 +6,7 @@ import type { AccountId } from '@magic-apps/core';
  * down what moves, what is left alone and why a background account's own report cannot
  * drive the lock back.
  */
-import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
 import fs from 'node:fs';
 import { BaseWindow, ipcMain } from 'electron';
 import { AccountsManager } from '../src/accounts-manager.js';
@@ -14,7 +14,6 @@ import type { CalendarAccount } from '../src/accounts.js';
 import { makeFakeAccounts } from './helpers/fake-accounts.js';
 import type { ViewStub } from './native-stubs.js';
 import { GCAL_VIEW_MODE_CHANNEL } from '../src/constants.js';
-import { saveSetting } from '../src/settings-store.js';
 
 const TEST_USER_DATA = vi.hoisted(() => `/tmp/magical-date-lock-${process.pid}-${Date.now()}`);
 const constructedViews = vi.hoisted(() => [] as ViewStub[]);
@@ -97,13 +96,7 @@ describe('keeping accounts on the same date', () => {
   beforeEach(() => {
     constructedViews.length = 0;
     busyByPartition.clear();
-    saveSetting('lastActiveAccountId', '');
-    saveSetting('keepAccountsOnSameDate', false);
     manager = new AccountsManager(new BaseWindow(), '/preload.js', twoAccounts());
-  });
-
-  afterEach(() => {
-    saveSetting('keepAccountsOnSameDate', false);
   });
 
   /** Loads B as well as A, then puts A back on screen. */
@@ -130,7 +123,7 @@ describe('keeping accounts on the same date', () => {
   });
 
   it('moves every other loaded account to the reported timeframe and date', async () => {
-    saveSetting('keepAccountsOnSameDate', true);
+    manager.setKeepAccountsOnSameDate(true);
     const { viewA, viewB } = loadBoth();
 
     report(viewA, { timeframe: 'week', dateStr: '2026-09-17' });
@@ -139,8 +132,20 @@ describe('keeping accounts on the same date', () => {
     expect(pushedPaths(viewB)).toEqual(['/calendar/u/0/r/week/2026/9/17']);
   });
 
+  it('moves loaded accounts immediately when the lock is switched on', async () => {
+    const { viewA, viewB } = loadBoth();
+    report(viewA, { timeframe: 'week', dateStr: '2026-09-17' });
+    await flush();
+    expect(pushedPaths(viewB)).toEqual([]);
+
+    expect(manager.toggleKeepAccountsOnSameDate()).toBe(true);
+    await flush();
+
+    expect(pushedPaths(viewB)).toEqual(['/calendar/u/0/r/week/2026/9/17']);
+  });
+
   it("lets only the active account's report drive the lock, so a catch-up cannot drag it back", async () => {
-    saveSetting('keepAccountsOnSameDate', true);
+    manager.setKeepAccountsOnSameDate(true);
     const { viewA, viewB } = loadBoth();
     report(viewA, { timeframe: 'week', dateStr: '2026-09-17' });
     await flush();
@@ -155,7 +160,7 @@ describe('keeping accounts on the same date', () => {
   });
 
   it('skips an account with an unsaved draft and catches it up on the next move', async () => {
-    saveSetting('keepAccountsOnSameDate', true);
+    manager.setKeepAccountsOnSameDate(true);
     const { viewA, viewB } = loadBoth();
     busyByPartition.set('persist:magical_work', true);
 
@@ -171,7 +176,7 @@ describe('keeping accounts on the same date', () => {
   });
 
   it('keeps an unloaded account unloaded and opens it on the locked date when first shown', async () => {
-    saveSetting('keepAccountsOnSameDate', true);
+    manager.setKeepAccountsOnSameDate(true);
     const viewA = viewFor('persist:magical_personal')!;
 
     report(viewA, { timeframe: 'week', dateStr: '2026-09-17' });
@@ -188,7 +193,7 @@ describe('keeping accounts on the same date', () => {
   });
 
   it('keeps the target account prefix when routing another loaded account', async () => {
-    saveSetting('keepAccountsOnSameDate', true);
+    manager.setKeepAccountsOnSameDate(true);
     const { viewA, viewB } = loadBoth();
     viewB.webContents.setUrl('https://calendar.google.com/calendar/u/1/r/day/2026/9/1');
 

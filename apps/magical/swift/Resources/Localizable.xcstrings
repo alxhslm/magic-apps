@@ -299,9 +299,6 @@
     "Keep Google Calendar's own Appearance setting on \"Device\" and it will follow this.": {
       "extractionState": "manual"
     },
-    "Keep accounts on the same date": {
-      "extractionState": "manual"
-    },
     "LATER TODAY": {
       "extractionState": "manual"
     },
@@ -336,9 +333,6 @@
       "extractionState": "manual"
     },
     "Menu bar display:": {
-      "extractionState": "manual"
-    },
-    "Moving the account on screen moves every other loaded account to the same date and view. Unsaved drafts are left alone.": {
       "extractionState": "manual"
     },
     "Muted calendars do not raise upcoming meeting alerts or dock badge invitation counts.": {
