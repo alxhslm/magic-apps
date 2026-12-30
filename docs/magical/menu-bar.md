@@ -193,10 +193,13 @@ callbacks (`onDayScrolledIntoView`) are suppressed so background refreshes do no
 `displayedMonthDate` away from the month currently in view.
 
 A programmatic jump to a row the `LazyVStack` has not realised can land on estimated heights. The
-agenda checks whether the target row exists after a pass and walks towards it again until it does,
-then makes the final pass against the known row height. The popover also clears the agenda's
+agenda checks the target row's frame after each pass and walks towards it until it sits at the top,
+using the neighbouring day to reach an empty-period divider, then makes the final pass against the
+known row height. On today, a day with events centres the now rule and an empty today centres its
+gap divider, so both land at the same vertical position. The popover also clears the agenda's
 per-appearance scroll state on close and always requests today when it opens, so reopening returns
-to today even when the previous request already named today.
+to today even when the previous request already named today. The sidebar renders the same view and
+scroll logic, and its log lines carry `source=Sidebar`.
 
 Each card's context menu carries **Edit in New Window**, which opens the event's editor in a window rather
 than in the account's view. It is not offered on a task. The full gesture set is in

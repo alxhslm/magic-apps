@@ -80,8 +80,9 @@ back into itself and the highlight stops following the agenda.
 
 Every explicit scroll request bumps `scrollRequestToken`, including asking for the date already
 requested, so the month title returns to today even after scrolling away from it. A jump to a lazy
-row walks towards it until the `LazyVStack` has realised the row, then makes the final pass against
-its known height.
+row walks towards it until its frame reaches the top, then makes the final pass against its known
+height. The sidebar and the menu bar popover both render `ScheduleAgendaView`, so the scroll and
+topmost-day rules are shared; their logs are distinguished by `source=Sidebar` and `source=Tray`.
 
 Event actions are in [`actions.md`](actions.md).
 

@@ -7,6 +7,8 @@ public struct ScheduleAgendaView: View {
     public let requestedScrollDate: Date?
     /// Changes on every scroll request, so asking for the same date twice still scrolls.
     public let scrollRequestToken: Int
+    /// Which surface owns this agenda (`Tray` or `Sidebar`), so its log lines can be told apart.
+    public let source: String
     public let onSelectEvent: (TrayEvent) -> Void
     public let onJoinCall: (String, String) -> Void
     public let onOpenUrl: ((String, String) -> Void)?
@@ -35,9 +37,9 @@ public struct ScheduleAgendaView: View {
     /// events were still being fetched when the scroll ran.
     @State private var pendingScrollDate: Date?
     @State private var isSuppressingScrollTracking: Bool = false
-    /// Rows the `LazyVStack` currently holds, kept in a reference so scrolling does not
-    /// invalidate the view each time a row enters or leaves.
-    @State private var visibleRows = ScrollVisibleRows()
+    /// Current frames of rows the lazy stack holds, kept in a reference so scrolling does
+    /// not invalidate the view on every layout pass.
+    @State private var visibleRows = ScrollRowFrames()
     /// Invalidates scheduled scroll passes when a newer request replaces them.
     @State private var scrollGeneration: Int = 0
     /// Invalidates delayed suppression releases so an older timer cannot end a newer scroll.
@@ -77,6 +79,7 @@ public struct ScheduleAgendaView: View {
         selectedDate: Date,
         requestedScrollDate: Date? = nil,
         scrollRequestToken: Int = 0,
+        source: String = "Agenda",
         onSelectEvent: @escaping (TrayEvent) -> Void,
         onJoinCall: @escaping (String, String) -> Void,
         onOpenUrl: ((String, String) -> Void)? = nil,
@@ -94,6 +97,7 @@ public struct ScheduleAgendaView: View {
         self.selectedDate = selectedDate
         self.requestedScrollDate = requestedScrollDate
         self.scrollRequestToken = scrollRequestToken
+        self.source = source
         self.onSelectEvent = onSelectEvent
         self.onJoinCall = onJoinCall
         self.onOpenUrl = onOpenUrl
@@ -129,17 +133,23 @@ public struct ScheduleAgendaView: View {
                         ForEach(feedItems) { item in
                             feedItemRow(item)
                                 .id(item.id)
+                                .background {
+                                    GeometryReader { geo in
+                                        let frame = geo.frame(in: .named(scrollSpace))
+                                        Color.clear.preference(
+                                            key: RowFramePreferenceKey.self,
+                                            value: [item.id: frame]
+                                        )
+                                    }
+                                    .allowsHitTesting(false)
+                                }
                                 .onAppear {
-                                    visibleRows.ids.insert(item.id)
                                     guard hasInitialScrolled else { return }
                                     if item.id == feedItems.last?.id {
                                         onScrolledNearEnd?(item.date)
                                     } else if item.id == feedItems.first?.id {
                                         onScrolledNearStart?(item.date)
                                     }
-                                }
-                                .onDisappear {
-                                    visibleRows.ids.remove(item.id)
                                 }
                         }
                     }
@@ -156,6 +166,9 @@ public struct ScheduleAgendaView: View {
                 if !candidate.isEmpty, candidate != topmostItemKey {
                     topmostItemKey = candidate
                 }
+            }
+            .onPreferenceChange(RowFramePreferenceKey.self) { frames in
+                visibleRows.frames = frames
             }
             // Programmatic scrolling requested by user (e.g. clicking a date or the month title)
             .onChange(of: scrollRequestToken) { _, _ in
@@ -189,7 +202,7 @@ public struct ScheduleAgendaView: View {
             guard !key.isEmpty else { return }
             AppLog.info(
                 "Agenda",
-                "Topmost item: id=\(key) suppressed=\(isSuppressingScrollTracking)"
+                "Topmost item: source=\(source) id=\(key) suppressed=\(isSuppressingScrollTracking)"
             )
             guard hasInitialScrolled, !isSuppressingScrollTracking else { return }
             // A request that never landed would otherwise re-run on a poll minutes later and pull
@@ -209,7 +222,7 @@ public struct ScheduleAgendaView: View {
             isSuppressingScrollTracking = false
             pendingScrollDate = nil
             topmostItemKey = ""
-            visibleRows.ids.removeAll()
+            visibleRows.frames.removeAll()
             onHoverDate?(nil)
         }
     }
@@ -253,23 +266,28 @@ public struct ScheduleAgendaView: View {
         }
         let isToday = Calendar.current.isDateInToday(date)
         let isAnimated = animated && !isToday
+        let hasTodayRow = isToday && targetId == Self.keyFormatter.string(from: date)
 
         AppLog.info(
             "Agenda",
-            "Scroll requested: date=\(Self.keyFormatter.string(from: date)) target=\(targetId) "
-                + "animated=\(isAnimated) today=\(isToday) pending=\(pendingScrollDate != nil)"
+            "Scroll requested: source=\(source) date=\(Self.keyFormatter.string(from: date)) "
+                + "target=\(targetId) animated=\(isAnimated) today=\(isToday) "
+                + "todayRow=\(hasTodayRow) pending=\(pendingScrollDate != nil)"
         )
 
         scrollGeneration &+= 1
         let generation = scrollGeneration
         let firstDelay = isAnimated ? Self.scrollAnimationDuration : 0
+        let bootstrapId = bootstrapTargetId(for: targetId)
         holdScrollSuppression(for: firstDelay + Self.scrollSuppressionDelay)
 
-        move(animated: isAnimated) { proxy.scrollTo(targetId, anchor: .top) }
+        move(animated: isAnimated) { proxy.scrollTo(bootstrapId ?? targetId, anchor: .top) }
 
         scheduleScrollCheck(
             targetId: targetId,
+            bootstrapId: bootstrapId,
             isToday: isToday,
+            hasTodayRow: hasTodayRow,
             proxy: proxy,
             generation: generation,
             attempt: 0,
@@ -281,7 +299,9 @@ public struct ScheduleAgendaView: View {
     /// lazy jump landed on estimated heights instead of the row itself.
     private func scheduleScrollCheck(
         targetId: String,
+        bootstrapId: String?,
         isToday: Bool,
+        hasTodayRow: Bool,
         proxy: ScrollViewProxy,
         generation: Int,
         attempt: Int,
@@ -289,17 +309,35 @@ public struct ScheduleAgendaView: View {
     ) {
         let check = {
             guard generation == scrollGeneration else { return }
-            if !visibleRows.ids.contains(targetId), attempt < Self.maxScrollAttempts {
+            let targetMinY = visibleRows.frames[targetId]?.minY
+            let bootstrapMinY = bootstrapId.flatMap { visibleRows.frames[$0]?.minY }
+            // A row can stay in the lazy hierarchy after it has scrolled off screen, so
+            // presence alone is not enough. It is settled when its top sits at the top of
+            // the viewport, or when a clamped end row cannot get there.
+            let isSettled: (CGFloat?) -> Bool = { minY in
+                minY.map { $0 >= -8 && $0 <= 40 } ?? false
+            }
+            let isTargetSettled = isSettled(targetMinY)
+            let isBootstrapSettled = bootstrapId == nil || isSettled(bootstrapMinY)
+            if attempt < Self.maxScrollAttempts, !isBootstrapSettled || !isTargetSettled {
+                // A gap divider is a short row in a lazy stack and can be missed on a long
+                // upward jump. Walk to the neighbouring day first, then to the divider.
+                let retryId = isBootstrapSettled ? targetId : (bootstrapId ?? targetId)
+                let retryMinY = isBootstrapSettled ? targetMinY : bootstrapMinY
                 AppLog.info(
                     "Agenda",
-                    "Scroll retry: target=\(targetId) attempt=\(attempt + 1) "
-                        + "visibleRows=\(visibleRows.ids.count)"
+                    "Scroll retry: source=\(source) target=\(targetId) via=\(retryId) "
+                        + "attempt=\(attempt + 1) "
+                        + "minY=\(retryMinY.map { String(format: "%.1f", $0) } ?? "nil") "
+                        + "rows=\(visibleRows.frames.count)"
                 )
                 holdScrollSuppression(for: Self.scrollRetryDelay + Self.scrollSuppressionDelay)
-                proxy.scrollTo(targetId, anchor: .top)
+                proxy.scrollTo(retryId, anchor: .top)
                 scheduleScrollCheck(
                     targetId: targetId,
+                    bootstrapId: bootstrapId,
                     isToday: isToday,
+                    hasTodayRow: hasTodayRow,
                     proxy: proxy,
                     generation: generation,
                     attempt: attempt + 1,
@@ -310,10 +348,18 @@ public struct ScheduleAgendaView: View {
             // The row is realised, so its height is known and this pass lands exactly.
             AppLog.info(
                 "Agenda",
-                "Scroll landed: target=\(targetId) attempt=\(attempt) today=\(isToday) "
+                "Scroll landed: source=\(source) target=\(targetId) attempt=\(attempt) "
+                    + "today=\(isToday) todayRow=\(hasTodayRow) minY="
+                    + "\(targetMinY.map { String(format: "%.1f", $0) } ?? "nil") "
                     + "topmost=\(topmostItemKey)"
             )
             holdScrollSuppression(for: Self.scrollSuppressionDelay)
+            if isToday, !hasTodayRow {
+                // No day row or now rule exists for today. Centre its gap or nearest row
+                // instead, so an empty today lands the same way as a day with events.
+                proxy.scrollTo(targetId, anchor: .center)
+                return
+            }
             proxy.scrollTo(targetId, anchor: .top)
             guard isToday else { return }
             DispatchQueue.main.async {
@@ -346,6 +392,23 @@ public struct ScheduleAgendaView: View {
         } else {
             body()
         }
+    }
+
+    /// A neighbouring day row to reach first when the target is an empty-period divider.
+    private func bootstrapTargetId(for targetId: String) -> String? {
+        guard let index = feedItems.firstIndex(where: { $0.id == targetId }),
+              case .emptyPeriod = feedItems[index] else { return nil }
+        for item in feedItems[(index + 1)...] {
+            if case .day = item {
+                return item.id
+            }
+        }
+        for item in feedItems[..<index].reversed() {
+            if case .day = item {
+                return item.id
+            }
+        }
+        return nil
     }
 
     /// Finds the best feed item ID to scroll to for a given date.
@@ -586,10 +649,17 @@ public struct ScheduleAgendaView: View {
 
 // MARK: - Preference key for topmost-item coordination
 
-/// Reference holder for the rows the lazy stack has realised. Keeping it out of `@State`
-/// means row appearance does not invalidate the agenda while the user scrolls.
-private final class ScrollVisibleRows {
-    var ids: Set<String> = []
+/// Reference holder for the current row frames in the scroll coordinate space. Keeping it
+/// out of `@State` means scrolling does not invalidate the agenda on every layout pass.
+private final class ScrollRowFrames {
+    var frames: [String: CGRect] = [:]
+}
+
+private struct RowFramePreferenceKey: PreferenceKey {
+    static var defaultValue: [String: CGRect] = [:]
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    }
 }
 
 private struct TopmostItemPreferenceKey: PreferenceKey {

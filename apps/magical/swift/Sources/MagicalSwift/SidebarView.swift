@@ -1188,6 +1188,7 @@ public struct SidebarRootView: View {
                 // `selectedDate` back without asking for another scroll.
                 requestedScrollDate: model.requestedScrollDate,
                 scrollRequestToken: model.scrollRequestToken,
+                source: "Sidebar",
                 onSelectEvent: { event in model.onAction?("sidebarOpenEvent", "\(event.accountId):\(event.eventId)") },
                 onJoinCall: { url, accountId in model.onAction?("sidebarJoinCall", "\(accountId)|\(url)") },
                 onOpenUrl: { url, accountId in model.onAction?("sidebarOpenUrl", "\(accountId)|\(url)") },

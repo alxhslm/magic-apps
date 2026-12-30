@@ -329,6 +329,7 @@ public struct TrayPopoverView: View {
                 selectedDate: model.selectedDate,
                 requestedScrollDate: model.requestedScrollDate,
                 scrollRequestToken: model.scrollRequestToken,
+                source: "Tray",
                 onSelectEvent: onSelectEvent,
                 onJoinCall: onJoinCall,
                 onOpenUrl: onOpenUrl,
