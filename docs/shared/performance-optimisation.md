@@ -214,7 +214,7 @@ projected. "Idle" is after the inactive account has aged out (see
 | Gmail renderer, inactive | 414 MB       | **0 MB** (unloaded)                                                                                               |
 | **TOTAL**                | **~1.52 GB** | **~1.03 GB**                                                                                                      |
 
-With the window hidden (tray-only), the active account ages out too and the total falls to **~530
+With the window hidden, the active account ages out too and the total falls to **~530
 MB**: no Gmail renderers at all, with badges and notifications still arriving from the main-process
 Mailbox pollers.
 

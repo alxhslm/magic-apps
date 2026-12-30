@@ -10,6 +10,7 @@ import { systemVersion } from './diagnostics.js';
 // and to catch what would otherwise never be logged at all.
 export { redactUrl, redactText, redactValue } from './redact.js';
 export { installCrashHandlers } from './crash-handlers.js';
+export { describeWindow } from './window-diagnostics.js';
 
 /**
  * Structured file logging for the Main process.

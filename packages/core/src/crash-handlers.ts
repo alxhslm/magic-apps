@@ -1,5 +1,6 @@
-import { app, screen } from 'electron';
+import { app, screen, type BaseWindow, type Display } from 'electron';
 import { createLogger } from './logger.js';
+import { describeDisplay, describeWindow } from './window-diagnostics.js';
 
 /**
  * Captures the failures a user cannot describe.
@@ -32,6 +33,10 @@ export interface CrashHandlerOptions {
    * does not exist yet when the handlers are installed.
    */
   describeRenderer?: (webContentsId: number) => string | undefined;
+  /** Main window for display diagnostics and recovery. */
+  window?: () => BaseWindow | null;
+  /** Why the window is hidden: `system`, `user`, or a named app reason such as `panel-action`. */
+  hiddenReason?: () => string | undefined;
 }
 
 export function installCrashHandlers(options: CrashHandlerOptions = {}): void {
@@ -66,33 +71,98 @@ export function installCrashHandlers(options: CrashHandlerOptions = {}): void {
   // Deferred, because this runs at module load in both apps and `screen` throws
   // before the app is ready.
   void app.whenReady().then(() => {
-    screen.on('display-added', () => log.info('Display added'));
-    screen.on('display-removed', () => log.info('Display removed'));
+    const describeWindowNow = () => {
+      if (!options.window) return '';
+      const window = options.window();
+      const hiddenReason = options.hiddenReason?.();
+      return ` ${describeWindow(window, { hiddenReason })}`;
+    };
+
+    // Capture visibility before the display change; a settle restores only a system hide.
+    let restoreState:
+      { window: BaseWindow | null; wasVisible: boolean; wasFocused: boolean } | undefined;
+    let restoreTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const settleDisplayChange = () => {
+      restoreTimer = undefined;
+      const state = restoreState;
+      restoreState = undefined;
+      if (!state || !state.wasVisible || !state.window) return;
+      const window = state.window;
+      if (options.window?.() !== window) return;
+      if (read(() => window.isDestroyed(), false)) return;
+      if (read(() => window.isMinimized(), false)) return;
+      if (read(() => window.isVisible(), false)) return;
+      const hiddenReason = options.hiddenReason?.() ?? 'system';
+      if (hiddenReason !== 'system') return;
+      if (read(() => app.isHidden(), false)) return;
+      log.info(
+        `Restoring main window after display change settled (wasFocused=${state.wasFocused})`,
+      );
+      if (state.wasFocused) {
+        window.show();
+        window.focus();
+      } else if (typeof window.showInactive === 'function') {
+        window.showInactive();
+      } else {
+        window.show();
+      }
+    };
+
+    const noteDisplayChange = () => {
+      if (!options.window) return;
+      if (!restoreState) {
+        const window = options.window();
+        restoreState = {
+          window,
+          wasVisible: window ? read(() => window.isVisible(), false) : false,
+          wasFocused: window ? read(() => window.isFocused(), false) : false,
+        };
+      }
+      if (restoreTimer) clearTimeout(restoreTimer);
+      restoreTimer = setTimeout(settleDisplayChange, DISPLAY_SETTLE_QUIET_MS);
+      restoreTimer.unref?.();
+    };
+
+    screen.on('display-added', (_event?: unknown, display?: Display) => {
+      log.info(`Display added ${describeDisplay(display)}`);
+      noteDisplayChange();
+    });
+    screen.on('display-removed', (_event?: unknown, display?: Display) => {
+      log.info(`Display removed ${describeDisplay(display)}`);
+      noteDisplayChange();
+    });
 
     let burst:
-      | { count: number; startedAt: number; lastAt: number; timer?: ReturnType<typeof setTimeout> }
+      | {
+          count: number;
+          startedAt: number;
+          lastAt: number;
+          lastDetail: string;
+          timer?: ReturnType<typeof setTimeout>;
+        }
       | undefined;
 
     const endBurst = () => {
       if (!burst) return;
-      const { count, startedAt, lastAt } = burst;
+      const { count, startedAt, lastAt, lastDetail } = burst;
       burst = undefined;
       if (count > 1) {
-        log.info(`Display metrics changed ×${count} over ${lastAt - startedAt}ms`);
+        log.info(`Display metrics changed ×${count} over ${lastAt - startedAt}ms: ${lastDetail}`);
       }
     };
 
     screen.on(
       'display-metrics-changed',
-      (_event?: unknown, _display?: unknown, changedMetrics?: string[]) => {
+      (_event?: unknown, display?: Display, changedMetrics?: string[]) => {
+        const metrics =
+          Array.isArray(changedMetrics) && changedMetrics.length > 0 ? changedMetrics : ['unknown'];
+        const detail = `metrics=${metrics.join(',')} ${describeDisplay(display)}${describeWindowNow()}`;
+        noteDisplayChange();
         // Dock and menu bar animations fire bursts of workArea-only changes; keep
         // resolution, scale and bounds changes at info as the crash breadcrumb.
-        if (
-          Array.isArray(changedMetrics) &&
-          changedMetrics.length > 0 &&
-          changedMetrics.every((m) => m === 'workArea')
-        ) {
-          log.debug?.('Display workArea changed');
+        if (metrics.every((metric) => metric === 'workArea')) {
+          log.debug?.(`Display workArea changed: ${detail}`);
           return;
         }
         const now = Date.now();
@@ -100,9 +170,10 @@ export function installCrashHandlers(options: CrashHandlerOptions = {}): void {
           if (burst.timer) clearTimeout(burst.timer);
           burst.count += 1;
           burst.lastAt = now;
+          burst.lastDetail = detail;
         } else {
-          log.info('Display metrics changed');
-          burst = { count: 1, startedAt: now, lastAt: now };
+          log.info(`Display metrics changed: ${detail}`);
+          burst = { count: 1, startedAt: now, lastAt: now, lastDetail: detail };
         }
         burst.timer = setTimeout(endBurst, DISPLAY_SETTLE_QUIET_MS);
         // A pending summary must not hold the app open on quit.
@@ -110,4 +181,12 @@ export function installCrashHandlers(options: CrashHandlerOptions = {}): void {
       },
     );
   });
+}
+
+function read<T>(fn: () => T, fallback: T): T {
+  try {
+    return fn();
+  } catch {
+    return fallback;
+  }
 }

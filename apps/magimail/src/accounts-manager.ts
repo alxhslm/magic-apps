@@ -764,7 +764,7 @@ export class AccountsManager {
       this.updateLayout();
     });
 
-    // A hidden window (tray-only mode) means nothing on screen is worth a
+    // A hidden window means nothing on screen is worth a
     // renderer, so the active account starts ageing out too. Showing the window
     // again cancels that and resumes it.
     this.mainWindow.on('hide', () => this.handleWindowHidden());

@@ -22,8 +22,8 @@ in `apps/magimail/src/compose-fields.ts`.
 
 None of this needs an account's web view to be loaded, which matters because the hotkey exists for
 the times the app has been sitting in the background. It does need the account manager, and that
-belongs to the main window: with the window closed (tray off) the hotkey builds one **hidden**, so
-the compose window is what appears and the mail window does not come up behind it.
+belongs to the main window: with the window closed the hotkey builds one **hidden**, so the compose
+window is what appears and the mail window does not come up behind it.
 
 The chord is registered with Electron's `globalShortcut` rather than through the native dylib: it is
 the same Carbon `RegisterEventHotKey` underneath, and a hotkey has no appearance for a native surface
