@@ -41,6 +41,15 @@ export interface FocusFilterState {
 
 export type FocusFilterChangeCallback = (filter: FocusFilterState | null) => void;
 
+/** The accounts a Focus Filter includes, or every account when no filter is active. */
+export function filterAccountsByFocus<T extends { id: AccountId }>(
+  accounts: readonly T[],
+  filter: FocusFilterState | null,
+): T[] {
+  if (!filter || filter.activeAccountIds.length === 0) return [...accounts];
+  return accounts.filter((account) => filter.activeAccountIds.includes(account.id));
+}
+
 let currentFilter: FocusFilterState | null = null;
 const listeners = new Set<FocusFilterChangeCallback>();
 

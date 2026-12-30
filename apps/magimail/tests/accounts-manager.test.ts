@@ -118,6 +118,7 @@ describe('AccountsManager', () => {
   let accountsManager: AccountsManager;
   let mockWin: BaseWindow;
   let settingsStore: ReturnType<typeof makeFakeSettingsStore>;
+  let store: ReturnType<typeof makeAccountStore>;
 
   afterAll(() => {
     fs.rmSync(TEST_USER_DATA, { recursive: true, force: true });
@@ -128,12 +129,8 @@ describe('AccountsManager', () => {
     logWarn.mockClear();
     mockWin = new BaseWindow();
     settingsStore = makeFakeSettingsStore();
-    accountsManager = new AccountsManager(
-      mockWin,
-      '/path/to/preload.js',
-      settingsStore,
-      makeAccountStore(),
-    );
+    store = makeAccountStore();
+    accountsManager = new AccountsManager(mockWin, '/path/to/preload.js', settingsStore, store);
     accountsManager.initialize();
   });
 
@@ -281,9 +278,9 @@ describe('AccountsManager', () => {
     expect(onChanged).toHaveBeenCalledTimes(1);
 
     // 2. Update account config (rename & recolor)
-    const updated = accountsManager.updateAccountConfig(added.id, {
-      name: 'Work Email',
-      color: '#22c55e',
+    const updated = store.update(added.id, (account) => {
+      account.name = 'Work Email';
+      account.color = '#22c55e';
     });
     expect(updated).toBe(true);
     expect(onChanged).toHaveBeenCalledTimes(2);
@@ -299,18 +296,28 @@ describe('AccountsManager', () => {
     expect(onChanged).toHaveBeenCalledTimes(3);
   });
 
-  it('keeps account configuration when the window closes and a new manager reads it', () => {
-    const store = makeAccountStore();
+  it('reads live configuration and stops following the store after dispose', () => {
+    const shared = makeAccountStore();
     const first = new AccountsManager(
       mockWin,
       '/path/to/preload.js',
       makeFakeSettingsStore(),
-      store,
+      shared,
     );
     first.initialize();
+    const changed = vi.fn();
+    first.onAccountsChanged = changed;
     first.dispose();
 
-    store.add({
+    const second = new AccountsManager(
+      new BaseWindow(),
+      '/preload.js',
+      makeFakeSettingsStore(),
+      shared,
+    );
+    second.initialize();
+
+    shared.add({
       id: 'account_work' as AccountId,
       name: 'Work',
       partition: 'persist:magimail_work',
@@ -318,21 +325,16 @@ describe('AccountsManager', () => {
       unreadCount: 0,
     });
 
-    const second = new AccountsManager(
-      new BaseWindow(),
-      '/preload.js',
-      makeFakeSettingsStore(),
-      store,
-    );
-    second.initialize();
-
+    expect(changed).not.toHaveBeenCalled();
     expect(second.getAccounts().map((a) => a.id)).toEqual(['account_personal', 'account_work']);
-    expect(store.list().map((a) => a.id)).toEqual(['account_personal', 'account_work']);
+    expect(shared.list().map((a) => a.id)).toEqual(['account_personal', 'account_work']);
   });
 
   it('updates and persists the profile an account opens links in', () => {
     const added = accountsManager.addAccount('Work', '#ef4444');
-    accountsManager.updateAccountConfig(added.id, { browserProfile: 'Profile 1' });
+    store.update(added.id, (account) => {
+      account.browserProfile = 'Profile 1';
+    });
     const updated = accountsManager.getAccounts().find((a) => a.id === added.id);
     expect(updated?.browserProfile).toBe('Profile 1');
   });

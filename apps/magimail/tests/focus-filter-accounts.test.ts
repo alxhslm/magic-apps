@@ -6,6 +6,7 @@ import { makeFakeSettingsStore } from './helpers/fake-settings-store.js';
 import { makeAccountStore } from './helpers/fake-accounts.js';
 import { updateNativeToolbarAccounts } from '../src/native-toolbar.js';
 import { updateDockBadge } from '../src/dock.js';
+import { filterAccountsByFocus } from '../src/focus-filter-manager.js';
 
 vi.mock('../src/native-toolbar.js', () => ({
   attachNativeToolbar: vi.fn(),
@@ -86,6 +87,17 @@ describe('AccountsManager Focus Filter Integration', () => {
     // Even disabled, an excluded account keeps its place: removing it would
     // leave no way back to that mailbox.
     expect(accountsManager.getVisibleAccounts()).toEqual(all);
+  });
+
+  it('filters a store list the same way when no manager is built', () => {
+    const all = accountsManager.getAccounts();
+    expect(filterAccountsByFocus(all, null)).toEqual(all);
+    expect(
+      filterAccountsByFocus(all, {
+        activeAccountIds: [all[1].id],
+        disableExcludedAccounts: false,
+      }).map((account) => account.id),
+    ).toEqual([all[1].id]);
   });
 
   it('narrows the focused list to the accounts the filter includes', () => {

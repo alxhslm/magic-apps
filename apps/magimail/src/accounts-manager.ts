@@ -79,7 +79,7 @@ import {
 } from './thread-url.js';
 import { withdrawDeliveredBannersForThread } from './delivered-banners.js';
 import { observeGmailSyncState } from './gmail-sync-state.js';
-import { type FocusFilterState } from './focus-filter-manager.js';
+import { type FocusFilterState, filterAccountsByFocus } from './focus-filter-manager.js';
 import { createLogger, redactUrl } from '@magic-apps/core/logger';
 import { type ThreadActionDriver, type TriageAction } from './thread-actions/index.js';
 
@@ -703,10 +703,7 @@ export class AccountsManager {
   }
 
   public getFocusedAccounts(): AccountConfig[] {
-    if (this.focusFilter && this.focusFilter.activeAccountIds.length > 0) {
-      return this.accounts.filter((a) => this.focusFilter!.activeAccountIds.includes(a.id));
-    }
-    return [...this.accounts];
+    return filterAccountsByFocus(this.accounts, this.focusFilter);
   }
 
   /** Whether the active Focus Filter excludes this account. */
@@ -3079,23 +3076,6 @@ export class AccountsManager {
     log.info(`Removing account ${accountId}`);
     this.store.remove(accountId);
     return true;
-  }
-
-  public updateAccountConfig(
-    accountId: AccountId,
-    updates: { name?: string; color?: string; browserProfile?: string },
-  ): boolean {
-    if (!this.store.get(accountId)) return false;
-    this.store.update(accountId, (account) => {
-      if (updates.name !== undefined) account.name = updates.name;
-      if (updates.color !== undefined) account.color = updates.color;
-      if (updates.browserProfile !== undefined) account.browserProfile = updates.browserProfile;
-    });
-    return true;
-  }
-
-  public reorderAccounts(accountIds: AccountId[]): void {
-    this.store.reorder(accountIds);
   }
 
   // MARK: - Outbound Sharing & Authentic Print / PDF

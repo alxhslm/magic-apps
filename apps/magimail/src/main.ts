@@ -236,6 +236,7 @@ import {
 import { appGroupContainerPath, reloadNativeWidgets } from './native-widgets.js';
 import { canRemoveAllAppData, removeAllAppDataAndQuit } from './remove-all-data.js';
 import {
+  filterAccountsByFocus,
   getActiveFocusFilter,
   onFocusFilterChanged,
   reloadFocusFilter,
@@ -300,6 +301,12 @@ const lastLoggedPollApplied = new Map<AccountId, number | undefined>();
 function getAccountStore(): AccountStore {
   accountStore ??= new AccountStore(withStoredUnreadCounts(loadAccounts()));
   return accountStore;
+}
+
+/** The accounts the active Focus Filter includes, whether or not a window exists. */
+function focusedAccounts(): AccountConfig[] {
+  if (accountsManager) return accountsManager.getFocusedAccounts();
+  return filterAccountsByFocus(getAccountStore().list(), getActiveFocusFilter());
 }
 
 /** Magimail's window handles, for the shared action policy. */
@@ -400,7 +407,7 @@ function handlePollResult(result: MailboxPollEvent): void {
   if (result.status === 'auth_required') {
     restrictedAccounts.delete(result.accountId);
     accountsManager?.setAccountAuthRequired(result.accountId, true);
-    const accounts = accountsManager?.getFocusedAccounts() ?? getAccountStore().list();
+    const accounts = focusedAccounts();
     updateTrayData(accounts, calculateAggregateUnread(accounts), {
       isRestricted: restrictedAccounts.size > 0,
     });
@@ -411,7 +418,7 @@ function handlePollResult(result: MailboxPollEvent): void {
   if (result.status === 'restricted') {
     restrictedAccounts.add(result.accountId);
     accountsManager?.setAccountAuthRequired(result.accountId, false);
-    const accounts = accountsManager?.getFocusedAccounts() ?? getAccountStore().list();
+    const accounts = focusedAccounts();
     updateTrayData(accounts, calculateAggregateUnread(accounts), {
       isRestricted: true,
     });
@@ -420,7 +427,7 @@ function handlePollResult(result: MailboxPollEvent): void {
   // A failed poll is the only offline signal once every view is suspended --
   // the renderer's `offline` event needs a live renderer to fire.
   if (result.status === 'network_error') {
-    const accounts = accountsManager?.getFocusedAccounts() ?? getAccountStore().list();
+    const accounts = focusedAccounts();
     updateTrayData(accounts, calculateAggregateUnread(accounts), {
       isOffline: !net.isOnline(),
       isRestricted: restrictedAccounts.size > 0,
@@ -451,7 +458,7 @@ function handlePollResult(result: MailboxPollEvent): void {
 
     // Menu bar and widgets show only what the Focus Filter includes -- their
     // job is to pull attention, which is the thing a filter is suppressing.
-    const accounts = accountsManager.getFocusedAccounts();
+    const accounts = focusedAccounts();
     const totalUnread = calculateAggregateUnread(accounts);
     updateTrayData(accounts, totalUnread, {
       isOffline: !net.isOnline(),
@@ -1081,7 +1088,7 @@ function refreshAccountSurfaces(): void {
   // The stored Focus names accounts, so removing one leaves an entry pointing at nothing,
   // and a filter that named only that account would silence everything that remains.
   reloadFocusFilter([...liveIds]);
-  const focused = accountsManager?.getFocusedAccounts() ?? currentAccounts;
+  const focused = focusedAccounts();
   const total = calculateAggregateUnread(focused);
   updateTrayData(focused, total, { isRestricted: restrictedAccounts.size > 0 });
   // The menu bar and tray show everything; the dock badge is the attention
@@ -1105,7 +1112,12 @@ function handleAccountStoreChange(change: AccountChange): void {
       log.warn(`Could not clear the session for the removed account ${change.account.id}:`, err);
     });
     void ses.clearCache().catch(() => {});
-    if (!accountsManager) forgetMailboxAccount(change.account.id);
+    if (!accountsManager) {
+      if (loadSettings().lastActiveAccountId === change.account.id) {
+        saveSetting('lastActiveAccountId', '');
+      }
+      forgetMailboxAccount(change.account.id);
+    }
   }
   if (!accountsManager) refreshAccountSurfaces();
 }
@@ -1114,7 +1126,7 @@ function addAccount(name: string, color?: string): AccountConfig | undefined {
   if (!accountsManager) openWindowForAction(windowActionTarget, undefined, { show: false });
   const newAcc = accountsManager?.addAccount(name, color);
   if (!newAcc) return undefined;
-  const accounts = getAccountStore().list();
+  const accounts = focusedAccounts();
   const total = accounts.reduce((sum, a) => sum + a.unreadCount, 0);
   updateTrayData(accounts, total);
   refreshWidgetCache(accounts, total);
@@ -1542,7 +1554,7 @@ if (!hasLock) {
           if (key === 'showMenuBarTray') {
             if (value && !isTrayCreated()) {
               createTray(trayEvents, menuBarSettings);
-              const accounts = accountsManager?.getFocusedAccounts() ?? getAccountStore().list();
+              const accounts = focusedAccounts();
               const total = calculateAggregateUnread(accounts);
               updateTrayData(accounts, total);
             } else if (!value && isTrayCreated()) {
@@ -1553,7 +1565,7 @@ if (!hasLock) {
             refreshDockBadge();
           }
           if (key === 'menuBarUnreadDisplay' || key === 'menuBarUnreadOnly') {
-            const accounts = accountsManager?.getFocusedAccounts() ?? getAccountStore().list();
+            const accounts = focusedAccounts();
             const total = calculateAggregateUnread(accounts);
             updateTrayData(accounts, total);
           }
@@ -1599,7 +1611,7 @@ if (!hasLock) {
           if (accountsManager) accountsManager.removeAccount(accountId);
           else if (getAccountStore().list().length > 1) getAccountStore().remove(accountId);
         }
-        const accounts = getAccountStore().list();
+        const accounts = focusedAccounts();
         const total = accounts.reduce((sum, a) => sum + a.unreadCount, 0);
         updateTrayData(accounts, total);
         refreshWidgetCache(accounts, total);
@@ -1615,7 +1627,7 @@ if (!hasLock) {
             getAccountStore().reorder(accountIds);
           }
         }
-        const accounts = getAccountStore().list();
+        const accounts = focusedAccounts();
         const total = accounts.reduce((sum, a) => sum + a.unreadCount, 0);
         updateTrayData(accounts, total);
         refreshWidgetCache(accounts, total);
@@ -1630,7 +1642,7 @@ if (!hasLock) {
             }
           });
         }
-        const accounts = getAccountStore().list();
+        const accounts = focusedAccounts();
         const total = accounts.reduce((sum, a) => sum + a.unreadCount, 0);
         updateTrayData(accounts, total);
         refreshWidgetCache(accounts, total);
@@ -1692,7 +1704,7 @@ if (!hasLock) {
         accountsManager?.handleNetworkStatusChange(true);
         accountsManager?.requestImmediatePoll();
       }
-      const accounts = accountsManager?.getFocusedAccounts() ?? getAccountStore().list();
+      const accounts = focusedAccounts();
       const total = calculateAggregateUnread(accounts);
       updateTrayData(accounts, total, {
         isOffline: !isOnline,
@@ -1780,7 +1792,7 @@ if (!hasLock) {
           res = Boolean(getAccountStore().remove(parsed));
         }
       }
-      const accounts = getAccountStore().list();
+      const accounts = focusedAccounts();
       const total = accounts.reduce((sum, a) => sum + a.unreadCount, 0);
       updateTrayData(accounts, total);
       refreshWidgetCache(accounts, total);
@@ -1797,7 +1809,7 @@ if (!hasLock) {
               if (updates.color !== undefined) account.color = updates.color;
             })
           : undefined;
-        const accounts = getAccountStore().list();
+        const accounts = focusedAccounts();
         const total = accounts.reduce((sum, a) => sum + a.unreadCount, 0);
         updateTrayData(accounts, total);
         refreshWidgetCache(accounts, total);
@@ -1831,7 +1843,7 @@ if (!hasLock) {
       if (key === 'showMenuBarTray') {
         if (value && !isTrayCreated()) {
           createTray(trayEvents, menuBarSettings);
-          const accounts = getAccountStore().list();
+          const accounts = focusedAccounts();
           const total = calculateAggregateUnread(accounts);
           updateTrayData(accounts, total);
         } else if (!value && isTrayCreated()) {
@@ -1842,7 +1854,7 @@ if (!hasLock) {
         refreshDockBadge();
       }
       if (key === 'menuBarUnreadDisplay' || key === 'menuBarUnreadOnly') {
-        const accounts = getAccountStore().list();
+        const accounts = focusedAccounts();
         const total = calculateAggregateUnread(accounts);
         updateTrayData(accounts, total);
       }
@@ -1915,7 +1927,7 @@ if (!hasLock) {
     // 5. Create menu bar tray if enabled, and populate with initial account data
     {
       const settings = loadSettings();
-      const accounts = getAccountStore().list();
+      const accounts = focusedAccounts();
       const totalUnread = calculateAggregateUnread(accounts);
       if (settings.showMenuBarTray) {
         createTray(trayEvents, menuBarSettings);
