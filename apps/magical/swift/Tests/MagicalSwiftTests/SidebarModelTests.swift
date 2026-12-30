@@ -147,6 +147,26 @@ struct SidebarModelReturnToRangeTests {
         #expect(Calendar.current.isDate(other.selectedDate, inSameDayAs: janFirst))
     }
 
+    @Test func boundedViewsIgnoreScrollEndPaging() {
+        var asks: [Date] = []
+        let year = model(timeframe: "year", anchor: Date())
+        year.onEnsureRange = { asks.append($0) }
+        year.requestPageAtScrollEnd(around: Date(), days: -90)
+        year.requestPageAtScrollEnd(around: Date(), days: 90)
+
+        let month = model(timeframe: "month", anchor: Date())
+        month.onEnsureRange = { asks.append($0) }
+        month.requestPageAtScrollEnd(around: Date(), days: -90)
+        month.requestPageAtScrollEnd(around: Date(), days: 90)
+        #expect(asks.isEmpty)
+
+        let schedule = model(timeframe: "schedule", anchor: Date())
+        schedule.onEnsureRange = { asks.append($0) }
+        schedule.requestPageAtScrollEnd(around: Date(), days: 90)
+        schedule.requestPageAtScrollEnd(around: Date(), days: -90)
+        #expect(asks.count == 2)
+    }
+
     @Test func viewsThatCannotStepHaveNoButton() {
         #expect(!model(timeframe: "month", anchor: Date()).canReturnToAnchor)
         #expect(!model(timeframe: "day", anchor: Date()).canReturnToAnchor)

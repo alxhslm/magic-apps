@@ -367,6 +367,25 @@ public struct TrayEvent: Identifiable, Equatable {
 
 // MARK: - Tray Observable Model
 
+/// Selection state for the popover agenda and mini month.
+///
+/// Kept apart from `TrayModel` so scrolling the agenda does not publish through the whole
+/// popover and redraw its header, search field, hero band and footer.
+@MainActor
+public final class TrayAgendaState: ObservableObject {
+    @Published public var selectedDate: Date = .init()
+    /// The day under the pointer in the agenda, drawn as the mini month's selection while set.
+    @Published public var hoveredDate: Date? = nil
+    @Published public var displayedMonthDate: Date = .init()
+    @Published public var requestedScrollDate: Date? = nil
+    /// Bumped on every scroll request so asking for the same date twice still fires.
+    @Published public var scrollRequestToken: Int = 0
+
+    public var highlightedDate: Date {
+        hoveredDate ?? selectedDate
+    }
+}
+
 @MainActor
 public final class TrayModel: ObservableObject {
     public static let shared = TrayModel()
@@ -399,19 +418,44 @@ public final class TrayModel: ObservableObject {
     }
 
     @Published public var isCalendarCollapsed: Bool = false
-    @Published public var selectedDate: Date = .init()
+
+    public let agenda = TrayAgendaState()
+
+    /// Forwarding accessors for callers that read or set agenda selection without observing it.
+    /// Views that need to redraw on selection changes observe `agenda` instead; these do not
+    /// publish through `TrayModel`.
+    public var selectedDate: Date {
+        get { agenda.selectedDate }
+        set { agenda.selectedDate = newValue }
+    }
+
     /// The day under the pointer in the agenda. The mini month draws this as its
     /// selection while it is set, so hovering an event highlights its date without
     /// moving the agenda.
-    @Published public var hoveredDate: Date? = nil
-    @Published public var displayedMonthDate: Date = .init()
-    @Published public var requestedScrollDate: Date? = nil
-    /// Bumped on every scroll request so a repeat of the same date still fires. See the
-    /// sidebar's copy for why `onChange` on the date alone is not enough.
-    @Published public var scrollRequestToken: Int = 0
+    public var hoveredDate: Date? {
+        get { agenda.hoveredDate }
+        set { agenda.hoveredDate = newValue }
+    }
+
+    public var displayedMonthDate: Date {
+        get { agenda.displayedMonthDate }
+        set { agenda.displayedMonthDate = newValue }
+    }
+
+    public var requestedScrollDate: Date? {
+        get { agenda.requestedScrollDate }
+        set { agenda.requestedScrollDate = newValue }
+    }
+
+    /// Bumped on every scroll request so a repeat of the same date still fires; the agenda
+    /// reads the token rather than the date alone.
+    public var scrollRequestToken: Int {
+        get { agenda.scrollRequestToken }
+        set { agenda.scrollRequestToken = newValue }
+    }
 
     public var highlightedDate: Date {
-        hoveredDate ?? selectedDate
+        agenda.highlightedDate
     }
 
     @Published public var isOffline: Bool = false
@@ -443,8 +487,12 @@ public final class TrayModel: ObservableObject {
     private var cachedDensityDots: [String: [Color]]?
     private var cachedGroupedDays: [DayScheduleGroup]?
     private var cachedFeedItems: [ScheduleFeedItem]?
+    /// Changes whenever the derived feed can differ, so SwiftUI can skip rebuilding the
+    /// agenda body for selection-only updates.
+    public private(set) var feedRevision: Int = 0
 
     public func invalidateCaches() {
+        feedRevision &+= 1
         cachedFilteredEvents = nil
         cachedDensityDots = nil
         cachedGroupedDays = nil
@@ -1123,16 +1171,12 @@ public final class TrayModel: ObservableObject {
 
     public func prepareForPresentation() {
         let today = Date()
-        let cal = Calendar.current
         hoveredDate = nil
-        if !cal.isDateInToday(selectedDate) {
-            selectedDate = today
-        }
-        if !cal.isDate(displayedMonthDate, equalTo: today, toGranularity: .month) {
-            displayedMonthDate = today
-        }
-        if requestedScrollDate == nil || !cal.isDateInToday(requestedScrollDate!) {
-            requestScroll(to: today)
-        }
+        selectedDate = today
+        displayedMonthDate = today
+        // Always bump the token. The agenda may have been scrolled away from today while
+        // the last request still said today, so comparing the requested date skipped the
+        // scroll and reopening left the feed where the user had left it.
+        requestScroll(to: today)
     }
 }

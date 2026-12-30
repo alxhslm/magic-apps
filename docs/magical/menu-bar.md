@@ -182,21 +182,30 @@ where the morning's finished meetings are. The arrows on the right call `previou
 
 ### Agenda
 
-`ScheduleAgendaView` renders `TrayModel.scheduleFeedItems` in a `LazyVStack`: the day groups, the month
-headers and the empty-period dividers. On today, a red rule marks the current time, placed as the view
-renders rather than on a timer, with the meeting under way above it.
+`ScheduleAgendaView` draws the agenda as an AppKit table of native cards rather than a SwiftUI lazy
+list. A SwiftUI card is a view tree that has to be laid out whenever it scrolls into view, and that
+per-card cost made fast scrolling stutter. AppKit reuses a small pool of row views and keeps the card
+contents in cached layers, so scrolling moves what is already drawn. The cards use the same
+measurements, typography and RSVP styling as the shared `EventCardView`, so the agenda and the day grid
+still look alike.
 
-Topmost visible item detection uses `TopmostItemPreferenceKey` to drive the mini-calendar date
-selection as the user scrolls. During feed updates or programmatic jumps, scroll-tracking callbacks
-(`onDayScrolledIntoView`) are suppressed so background refreshes do not drag `displayedMonthDate` away
-from the month currently in view.
+On today, a red rule marks the current time, with the meeting under way above it. The cached day
+layout refreshes when the minute or day changes so the rule does not stay at an old time or place.
+The selected day follows the topmost visible day, which is the day block spanning the top edge of the
+scroll view rather than the block whose midpoint has passed it.
+Background feed updates and programmatic jumps suppress that tracking so they do not pull the month
+away from what the user is looking at.
+
+Programmatic jumps top-align the target day. Centring is reserved for the now rule when today has a day
+row; an empty today has no now rule and top-aligns its gap divider like any other date. Closing and
+reopening the popover always returns it to today. The sidebar shares the same agenda and scroll rules.
 
 Each card's context menu carries **Edit in New Window**, which opens the event's editor in a window rather
 than in the account's view. It is not offered on a task. The full gesture set is in
 [`actions.md`](actions.md#editing-an-event-in-its-own-window).
 
 Each card carries the event's times, title, calendar and location. The card and the hero band draw the
-RSVP state through `EventStatusStyle` as
+RSVP state through `EventStatusStyle` and `EventStatusAppearance` as
 [`../shared/design.md`](../shared/design.md#account-colour-language-across-surfaces) defines; the hero
 names the state in a chip. Every time and date here, in the
 hero and on the now rule, follows the Mac's clock and locale through `TimeDisplay`; the rule, the
@@ -296,7 +305,7 @@ and a dead network look identical from the agenda.
 1. **Opening the popover must not wait on the network.** The addon renders from the state
    `tray.update` last pushed, and `tray.popoverOpened` may trigger a poll whose result arrives after
    the popover is already on screen.
-2. **The agenda is lazy.** `ScheduleAgendaView` uses `LazyVStack`, so a feed spanning months across
-   several accounts still scrolls smoothly.
+2. **The agenda reuses row views.** A feed spanning months across several accounts still scrolls
+   smoothly because the agenda reuses AppKit rows instead of rebuilding a SwiftUI view graph per row.
 3. **No web views.** The popover is AppKit and SwiftUI throughout. It is drawn in the app process,
    but a `WebContentsView` must never be embedded in it.

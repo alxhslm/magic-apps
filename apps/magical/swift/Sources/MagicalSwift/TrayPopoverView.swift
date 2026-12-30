@@ -248,7 +248,8 @@ public struct TrayPopoverView: View {
     // MARK: - Content
 
     private var content: some View {
-        VStack(spacing: 8) {
+        let hero = model.heroNextEvent
+        return VStack(spacing: 8) {
             searchField
                 .padding(.horizontal, 12)
                 .padding(.top, 4)
@@ -256,7 +257,7 @@ public struct TrayPopoverView: View {
             // The meeting you are about to be late for comes first. Below the month grid it sat
             // 35 day cells down the popover, so the Join button was the last thing on screen for
             // the one state where it is the only thing you opened the popover for.
-            if let hero = model.heroNextEvent {
+            if let hero {
                 // Zero spacing, so the band sits flush between the dividers.
                 // A gap either side would draw it as a card again.
                 VStack(spacing: 0) {
@@ -280,9 +281,9 @@ public struct TrayPopoverView: View {
             }
 
             // Row directly underneath: month name and navigation arrows
-            monthHeader
+            TrayMonthHeader(model: model, agenda: model.agenda)
                 .padding(.horizontal, 12)
-                .padding(.top, model.heroNextEvent == nil ? 4 : 0)
+                .padding(.top, hero == nil ? 4 : 0)
 
             // One band at most, in order of what the user can do about it. Offline
             // explains every account at once, so it wins; sign-in names the one account
@@ -302,134 +303,21 @@ public struct TrayPopoverView: View {
                     .padding(.horizontal, 12)
             }
 
-            // Mini Calendar Grid (collapsible)
-            if !model.isCalendarCollapsed {
-                MiniMonthGridView(
-                    displayedMonth: model.displayedMonthDate,
-                    selectedDate: model.highlightedDate,
-                    densityDots: model.densityDotsByDay,
-                    // The popover matches the Mac's first day of the week.
-                    firstWeekday: Calendar.current.firstWeekday,
-                    onSelectDate: { date in
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            model.requestScrollTo(date: date)
-                        }
-                    }
-                )
-                .padding(.horizontal, 12)
-                .transition(.opacity.combined(with: .move(edge: .top)))
-
-                Divider()
-                    .padding(.horizontal, 12)
-            }
-
-            // Schedule Agenda View
-            ScheduleAgendaView(
-                feedItems: model.scheduleFeedItems,
-                selectedDate: model.selectedDate,
-                requestedScrollDate: model.requestedScrollDate,
-                scrollRequestToken: model.scrollRequestToken,
+            TrayAgendaContent(
+                model: model,
+                agenda: model.agenda,
+                isDegraded: isDegraded,
                 onSelectEvent: onSelectEvent,
                 onJoinCall: onJoinCall,
                 onOpenUrl: onOpenUrl,
                 onRsvp: onRsvp,
                 onDeleteEvent: onDeleteEvent,
                 onCompleteTask: onCompleteTask,
-                onPopOut: onPopOut,
-                onDayScrolledIntoView: { date in
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        model.selectDate(date)
-                    }
-                },
-                onHoverDate: { date in
-                    model.hoverScheduleDate(date)
-                },
-                onScrolledNearStart: { date in
-                    model.requestMoreEvents(around: date.addingTimeInterval(-90 * 86400))
-                },
-                onScrolledNearEnd: { date in
-                    model.requestMoreEvents(around: date.addingTimeInterval(90 * 86400))
-                },
-                isExplainedElsewhere: isDegraded
+                onPopOut: onPopOut
             )
-            // The scroll view runs out to the popover's trailing margin so the scroller sits in
-            // the margin; the cards keep their inset from inside the content (see
-            // `ScheduleAgendaView`), so they still line up with the month header above.
-            .padding(.leading, 12)
-            .padding(.trailing, 2)
-            // The agenda scrolls under whatever sits above it. Without the clip a row part-way
-            // off the top of the scroll view draws past its own bounds and reads as leaking out
-            // from beneath the divider.
-            .clipped()
-
             Spacer(minLength: 0)
         }
         .padding(.bottom, 4)
-    }
-
-    // MARK: - Month Header (Month Name on Left, Arrows on Right)
-
-    private var monthHeader: some View {
-        HStack {
-            // In-Place Toggle Chevron + Month Title (Click jumps to today)
-            HStack(spacing: 5) {
-                // Leading edge, pointing inward while the grid is hidden and down while it is
-                // showing. Trailing, a chevron.down reads as a pull-down menu rather than a
-                // disclosure of the grid below it.
-                Button(action: {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
-                        model.toggleCalendarCollapse()
-                    }
-                }) {
-                    Image(systemName: model.isCalendarCollapsed ? "chevron.right" : "chevron.down")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-                .help(model.isCalendarCollapsed ? "Expand Calendar" : "Collapse Calendar")
-
-                Button(action: {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        model.jumpToToday()
-                    }
-                }) {
-                    Text(model.displayedMonthTitle)
-                        .font(.system(size: HeaderTitleStyle.size, weight: .bold))
-                        .foregroundStyle(.primary)
-                }
-                .buttonStyle(.plain)
-                .help("Jump to Now")
-            }
-
-            Spacer()
-
-            // Month Navigation Arrows
-            HStack(spacing: 4) {
-                Button(action: {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        model.previousMonth()
-                    }
-                }) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                }
-                .modifier(TrayAccessoryButton())
-                .help("Previous Month")
-
-                Button(action: {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        model.nextMonth()
-                    }
-                }) {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                }
-                .modifier(TrayAccessoryButton())
-                .help("Next Month")
-            }
-        }
     }
 
     // MARK: - Banners
@@ -705,5 +593,131 @@ struct TraySearchField: NSViewRepresentable {
             }
             return true
         }
+    }
+}
+
+// MARK: - Agenda and month header
+
+private struct TrayMonthHeader: View {
+    @ObservedObject var model: TrayModel
+    @ObservedObject var agenda: TrayAgendaState
+
+    var body: some View {
+        HStack {
+            HStack(spacing: 5) {
+                Button(action: {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                        model.toggleCalendarCollapse()
+                    }
+                }) {
+                    Image(systemName: model.isCalendarCollapsed ? "chevron.right" : "chevron.down")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help(model.isCalendarCollapsed ? "Expand Calendar" : "Collapse Calendar")
+
+                Button(action: {
+                    model.jumpToToday()
+                }) {
+                    Text(model.displayedMonthTitle)
+                        .font(.system(size: HeaderTitleStyle.size, weight: .bold))
+                        .foregroundStyle(.primary)
+                }
+                .buttonStyle(.plain)
+                .help("Jump to Now")
+            }
+
+            Spacer()
+
+            HStack(spacing: 4) {
+                Button(action: {
+                    model.previousMonth()
+                }) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .modifier(TrayAccessoryButton())
+                .help("Previous Month")
+
+                Button(action: {
+                    model.nextMonth()
+                }) {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .modifier(TrayAccessoryButton())
+                .help("Next Month")
+            }
+        }
+    }
+}
+
+private struct TrayAgendaContent: View {
+    @ObservedObject var model: TrayModel
+    @ObservedObject var agenda: TrayAgendaState
+    let isDegraded: Bool
+    let onSelectEvent: (TrayEvent) -> Void
+    let onJoinCall: (String, String) -> Void
+    let onOpenUrl: ((String, String) -> Void)?
+    let onRsvp: (TrayEvent, String) -> Void
+    let onDeleteEvent: ((TrayEvent) -> Void)?
+    let onCompleteTask: ((TrayEvent, Bool) -> Void)?
+    let onPopOut: ((TrayEvent) -> Void)?
+
+    var body: some View {
+        if !model.isCalendarCollapsed {
+            MiniMonthGridView(
+                displayedMonth: agenda.displayedMonthDate,
+                selectedDate: agenda.highlightedDate,
+                densityDots: model.densityDotsByDay,
+                firstWeekday: Calendar.current.firstWeekday,
+                onSelectDate: { date in
+                    model.requestScrollTo(date: date)
+                }
+            )
+            .padding(.horizontal, 12)
+            .transition(.opacity.combined(with: .move(edge: .top)))
+
+            Divider()
+                .padding(.horizontal, 12)
+        }
+
+        ScheduleAgendaView(
+            feedItems: model.scheduleFeedItems,
+            selectedDate: agenda.requestedScrollDate ?? agenda.selectedDate,
+            requestedScrollDate: agenda.requestedScrollDate,
+            scrollRequestToken: agenda.scrollRequestToken,
+            feedRevision: model.feedRevision,
+            source: "Tray",
+            onSelectEvent: onSelectEvent,
+            onJoinCall: onJoinCall,
+            onOpenUrl: onOpenUrl,
+            onRsvp: onRsvp,
+            onDeleteEvent: onDeleteEvent,
+            onCompleteTask: onCompleteTask,
+            onPopOut: onPopOut,
+            onDayScrolledIntoView: { date in
+                model.selectDate(date)
+            },
+            onHoverDate: { date in
+                model.hoverScheduleDate(date)
+            },
+            onScrolledNearStart: { date in
+                model.requestMoreEvents(around: date.addingTimeInterval(-90 * 86400))
+            },
+            onScrolledNearEnd: { date in
+                model.requestMoreEvents(around: date.addingTimeInterval(90 * 86400))
+            },
+            isExplainedElsewhere: isDegraded
+        )
+        // The action closures capture the long-lived controller and model, so skipping updates
+        // with an equal view does not freeze any changing closure state.
+        .equatable()
+        .padding(.leading, 12)
+        .padding(.trailing, 2)
+        .clipped()
     }
 }
