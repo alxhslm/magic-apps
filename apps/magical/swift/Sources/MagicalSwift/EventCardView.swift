@@ -440,40 +440,35 @@ public struct EventCardView: View {
     }
 
     private var barWidth: CGFloat {
-        style == .agenda ? 3.5 : 3
+        EventCardMetrics.barWidth(style)
     }
 
     private var barInset: CGFloat {
-        style == .agenda ? 2 : (style == .grid ? 3 : 2)
+        EventCardMetrics.barInset(style)
     }
 
     private var stackSpacing: CGFloat {
-        style == .agenda ? 8 : (style == .grid ? 4 : 5)
+        EventCardMetrics.stackSpacing(style)
     }
 
     private var contentSpacing: CGFloat {
-        style == .agenda ? 3 : (style == .grid ? 1 : 2)
+        EventCardMetrics.contentSpacing(style)
     }
 
     private var leadingInset: CGFloat {
-        style == .agenda ? 6 : (style == .grid ? 4 : 5)
+        EventCardMetrics.leadingInset(style)
     }
 
     private var trailingInset: CGFloat {
-        style == .agenda ? 8 : (style == .grid ? 3 : 4)
+        EventCardMetrics.trailingInset(style)
     }
 
     private var verticalInset: CGFloat {
-        style == .agenda ? 7 : (style == .grid ? 3 : 5)
+        EventCardMetrics.verticalInset(style)
     }
 
     private var cornerRadius: CGFloat {
-        switch style {
-        case .agenda: 8
-        case .compact: 7
-        case .grid: 6
-        case .allDay: 5
-        }
+        EventCardMetrics.cornerRadius(style)
     }
 
     private var cardSurface: some View {
@@ -486,7 +481,7 @@ public struct EventCardView: View {
                 style: EventStatusStyle(
                     state: event.responseState,
                     calendarColor: Color(hex: event.colorHex),
-                    borderWidth: style == .allDay ? 0.9 : 1,
+                    borderWidth: EventCardMetrics.statusBorderWidth(style),
                     stripeSpacing: stripeSpacing,
                     highlighted: isHovering
                 ),
@@ -496,11 +491,7 @@ public struct EventCardView: View {
     }
 
     private var stripeSpacing: CGFloat {
-        switch style {
-        case .agenda: 6
-        case .compact, .grid: 5
-        case .allDay: 4
-        }
+        EventCardMetrics.stripeSpacing(style)
     }
 }
 

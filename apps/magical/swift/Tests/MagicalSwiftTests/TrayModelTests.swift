@@ -508,6 +508,15 @@ struct TrayModelScrollRequestTests {
         #expect(model.scrollRequestToken > firstToken)
     }
 
+    @Test func prepareForPresentationRequestsTodayEvenWhenItWasAlreadyRequested() {
+        let model = TrayModel()
+        model.prepareForPresentation()
+        let firstToken = model.scrollRequestToken
+        // The agenda can have scrolled away while the last requested date is still today.
+        model.prepareForPresentation()
+        #expect(model.scrollRequestToken > firstToken)
+    }
+
     @Test func updateDropsItemsWithoutAnAccountAndClearsAnUnknownSelection() {
         let model = TrayModel()
         model.selectedAccountId = "acc_gone"

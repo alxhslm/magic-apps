@@ -78,6 +78,10 @@ is what the pointer is over, and `requestedScrollDate` is what the agenda scroll
 the selection but not the scroll request, and hovering sets neither. Merging them feeds the scroll
 back into itself and the highlight stops following the agenda.
 
+A scroll request bumps `scrollRequestToken` even when it names the date already requested, so the
+month title returns to today after scrolling away. The sidebar and menu bar popover share the same
+agenda and scroll rules; see [`menu-bar.md`](menu-bar.md#agenda).
+
 Event actions are in [`actions.md`](actions.md).
 
 ### Horizontal scroll
@@ -126,8 +130,10 @@ In Schedule that widening stops at the days Google loaded. Its feed is one list 
 scrolls through, so it cannot reach past either end, and widening beyond them would serialise days
 the agenda can never show. The bound is cleared when the user leaves the view.
 
-The agenda asks for nothing in Month view. The month on screen was already read and covered when the
-view changed, because that is the month the grid draws.
+At the scroll ends only Schedule asks for another page. Month and Year are bounded, so reaching their
+first or last row must not widen the range past the view. Year still reads around the topmost day as
+it scrolls. The Month agenda asks for nothing because the month on screen was already read and covered
+when the view changed, because that is the month the grid draws.
 
 Two numbers are tied. A loaded day counts as stale after five minutes, the mains poll interval, so a
 slower poll moves that threshold with it. The 30-day dedupe has to stay well under the distance

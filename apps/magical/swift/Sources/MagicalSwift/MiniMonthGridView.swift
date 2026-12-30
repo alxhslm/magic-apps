@@ -42,12 +42,18 @@ public struct MiniMonthGridView: View {
     public let firstWeekday: Int
     public let onSelectDate: (Date) -> Void
 
+    @StateObject private var cache = MiniMonthGridCache()
+
     private var calendar: Calendar {
         MiniMonthLayout.calendar(firstWeekday: firstWeekday, locale: .current)
     }
 
     private var weekdaySymbols: [String] {
-        MiniMonthLayout.weekdaySymbols(firstWeekday: firstWeekday)
+        if cache.weekdayKey != firstWeekday {
+            cache.weekdayKey = firstWeekday
+            cache.weekdaySymbols = MiniMonthLayout.weekdaySymbols(firstWeekday: firstWeekday)
+        }
+        return cache.weekdaySymbols
     }
 
     public init(
@@ -84,8 +90,13 @@ public struct MiniMonthGridView: View {
                 ForEach(0 ..< rows.count, id: \.self) { rowIndex in
                     HStack(spacing: 0) {
                         ForEach(rows[rowIndex], id: \.date) { item in
-                            dayCell(item)
-                                .frame(maxWidth: .infinity)
+                            MiniMonthDayCell(
+                                item: item,
+                                dots: densityDots[item.dateKey] ?? [],
+                                onSelect: { onSelectDate(item.date) }
+                            )
+                            .equatable()
+                            .frame(maxWidth: .infinity)
                         }
                     }
                 }
@@ -94,7 +105,7 @@ public struct MiniMonthGridView: View {
         .padding(.horizontal, 4)
     }
 
-    private struct DayGridItem {
+    fileprivate struct DayGridItem: Equatable {
         let date: Date
         let isCurrentMonth: Bool
         let isToday: Bool
@@ -103,14 +114,110 @@ public struct MiniMonthGridView: View {
         let dayNumber: String
     }
 
-    private func dayCell(_ item: DayGridItem) -> some View {
-        Button(action: { onSelectDate(item.date) }) {
+    private func daysInMonthGrid() -> [DayGridItem] {
+        let calendar = calendar
+        let parts = calendar.dateComponents([.year, .month], from: displayedMonth)
+        let key = "\(parts.year ?? 0)-\(parts.month ?? 0)-\(firstWeekday)-\(calendar.firstWeekday)"
+        if cache.monthKey != key {
+            cache.monthKey = key
+            cache.baseDays = makeBaseDays(calendar: calendar)
+        }
+        let today = calendar.startOfDay(for: Date())
+        let selected = calendar.startOfDay(for: selectedDate)
+        return cache.baseDays.map { base in
+            DayGridItem(
+                date: base.date,
+                isCurrentMonth: base.isCurrentMonth,
+                isToday: base.date == today,
+                isSelected: base.date == selected,
+                dateKey: base.dateKey,
+                dayNumber: base.dayNumber
+            )
+        }
+    }
+
+    private func makeBaseDays(calendar: Calendar) -> [MiniMonthBaseDay] {
+        guard let monthInterval = calendar.dateInterval(of: .month, for: displayedMonth) else {
+            return []
+        }
+
+        let firstDayOfMonth = monthInterval.start
+        let leadDays = MiniMonthLayout.leadDays(of: firstDayOfMonth, firstWeekday: firstWeekday)
+        let df = TrayFormatters.dateFormatter
+        var items: [MiniMonthBaseDay] = []
+
+        if leadDays > 0 {
+            for offset in (1 ... leadDays).reversed() {
+                if let prevDate = calendar.date(byAdding: .day, value: -offset, to: firstDayOfMonth) {
+                    items.append(MiniMonthBaseDay(
+                        date: prevDate,
+                        isCurrentMonth: false,
+                        dateKey: df.string(from: prevDate),
+                        dayNumber: "\(calendar.component(.day, from: prevDate))"
+                    ))
+                }
+            }
+        }
+
+        let dayCount = calendar.range(of: .day, in: .month, for: displayedMonth)?.count ?? 30
+        for day in 0 ..< dayCount {
+            if let date = calendar.date(byAdding: .day, value: day, to: firstDayOfMonth) {
+                items.append(MiniMonthBaseDay(
+                    date: date,
+                    isCurrentMonth: true,
+                    dateKey: df.string(from: date),
+                    dayNumber: "\(calendar.component(.day, from: date))"
+                ))
+            }
+        }
+
+        let remaining = (7 - (items.count % 7)) % 7
+        if remaining > 0, let lastDate = items.last?.date {
+            for offset in 1 ... remaining {
+                if let nextDate = calendar.date(byAdding: .day, value: offset, to: lastDate) {
+                    items.append(MiniMonthBaseDay(
+                        date: nextDate,
+                        isCurrentMonth: false,
+                        dateKey: df.string(from: nextDate),
+                        dayNumber: "\(calendar.component(.day, from: nextDate))"
+                    ))
+                }
+            }
+        }
+
+        return items
+    }
+}
+
+private struct MiniMonthBaseDay {
+    let date: Date
+    let isCurrentMonth: Bool
+    let dateKey: String
+    let dayNumber: String
+}
+
+private final class MiniMonthGridCache: ObservableObject {
+    var weekdayKey: Int = -1
+    var weekdaySymbols: [String] = []
+    var monthKey: String = ""
+    var baseDays: [MiniMonthBaseDay] = []
+}
+
+private struct MiniMonthDayCell: View, Equatable {
+    let item: MiniMonthGridView.DayGridItem
+    let dots: [Color]
+    let onSelect: () -> Void
+
+    static func == (lhs: MiniMonthDayCell, rhs: MiniMonthDayCell) -> Bool {
+        lhs.item == rhs.item && lhs.dots == rhs.dots
+    }
+
+    var body: some View {
+        Button(action: onSelect) {
             VStack(spacing: 2) {
                 ZStack {
                     // Today is always the solid disc; the ring only ever marks the selection.
-                    // The two compose, so the day that is both wears the disc inside the ring
-                    // rather than losing one state to the other. Both diameters are fixed, so
-                    // neither state changes the height of a grid row.
+                    // The two compose, so the day that is both wears the disc inside the ring.
                     if item.isToday {
                         Circle()
                             .fill(Color.blue)
@@ -139,10 +246,6 @@ public struct MiniMonthGridView: View {
                 }
                 .frame(width: 26, height: 24)
 
-                // Density dots underneath
-                // A day with nothing on it still reserves the row, so a week of quiet days
-                // does not sit at a different height from a week of busy ones.
-                let dots = densityDots[item.dateKey] ?? []
                 HStack(spacing: 2) {
                     if dots.isEmpty {
                         Circle()
@@ -161,77 +264,6 @@ public struct MiniMonthGridView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-    }
-
-    private func daysInMonthGrid() -> [DayGridItem] {
-        guard let monthInterval = calendar.dateInterval(of: .month, for: displayedMonth) else {
-            return []
-        }
-
-        let firstDayOfMonth = monthInterval.start
-        let leadDays = MiniMonthLayout.leadDays(of: firstDayOfMonth, firstWeekday: firstWeekday)
-
-        var items: [DayGridItem] = []
-        let today = calendar.startOfDay(for: Date())
-        let selected = calendar.startOfDay(for: selectedDate)
-
-        let df = TrayFormatters.dateFormatter
-
-        // Lead days from previous month
-        if leadDays > 0 {
-            for offset in (1 ... leadDays).reversed() {
-                if let prevDate = calendar.date(byAdding: .day, value: -offset, to: firstDayOfMonth) {
-                    let dateKey = df.string(from: prevDate)
-                    let dayNum = "\(calendar.component(.day, from: prevDate))"
-                    items.append(DayGridItem(
-                        date: prevDate,
-                        isCurrentMonth: false,
-                        isToday: calendar.isDate(prevDate, inSameDayAs: today),
-                        isSelected: calendar.isDate(prevDate, inSameDayAs: selected),
-                        dateKey: dateKey,
-                        dayNumber: dayNum
-                    ))
-                }
-            }
-        }
-
-        // Days of current month
-        let dayCount = calendar.range(of: .day, in: .month, for: displayedMonth)?.count ?? 30
-        for day in 0 ..< dayCount {
-            if let date = calendar.date(byAdding: .day, value: day, to: firstDayOfMonth) {
-                let dateKey = df.string(from: date)
-                let dayNum = "\(calendar.component(.day, from: date))"
-                items.append(DayGridItem(
-                    date: date,
-                    isCurrentMonth: true,
-                    isToday: calendar.isDate(date, inSameDayAs: today),
-                    isSelected: calendar.isDate(date, inSameDayAs: selected),
-                    dateKey: dateKey,
-                    dayNumber: dayNum
-                ))
-            }
-        }
-
-        // Trailing days to fill the final week
-        let remaining = (7 - (items.count % 7)) % 7
-        if remaining > 0, let lastDate = items.last?.date {
-            for offset in 1 ... remaining {
-                if let nextDate = calendar.date(byAdding: .day, value: offset, to: lastDate) {
-                    let dateKey = df.string(from: nextDate)
-                    let dayNum = "\(calendar.component(.day, from: nextDate))"
-                    items.append(DayGridItem(
-                        date: nextDate,
-                        isCurrentMonth: false,
-                        isToday: calendar.isDate(nextDate, inSameDayAs: today),
-                        isSelected: calendar.isDate(nextDate, inSameDayAs: selected),
-                        dateKey: dateKey,
-                        dayNumber: dayNum
-                    ))
-                }
-            }
-        }
-
-        return items
     }
 }
 
