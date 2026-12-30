@@ -1,12 +1,6 @@
 import { screen, type BaseWindow, type Display } from 'electron';
 
-/**
- * Names the display a metrics event belongs to.
- *
- * The id alone changes between reconnects; the internal/external flag and label are
- * what tell a reader whether the event came from the built-in panel or an external
- * display being attached or rearranged.
- */
+/** Names the display a metrics event belongs to. */
 export function describeDisplay(display: Partial<Display> | null | undefined): string {
   if (!display || typeof display !== 'object') return 'display(unknown)';
   const parts: string[] = [];
@@ -25,13 +19,7 @@ export interface DescribeWindowOptions {
   hiddenReason?: string;
 }
 
-/**
- * Describes the main window's visibility and the display it belongs to.
- *
- * The display is read from the window's bounds rather than the event's display: a
- * hide that follows a metrics change is about the window, and a window on another
- * screen is the first thing to rule in or out.
- */
+/** Describes the main window's visibility and the display it belongs to. */
 export function describeWindow(
   window: BaseWindow | null | undefined,
   options: DescribeWindowOptions = {},

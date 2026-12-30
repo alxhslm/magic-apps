@@ -33,22 +33,9 @@ export interface CrashHandlerOptions {
    * does not exist yet when the handlers are installed.
    */
   describeRenderer?: (webContentsId: number) => string | undefined;
-  /**
-   * The main window, for display-change diagnostics and for restoring it after a
-   * display change settles.
-   *
-   * Absent in an app that leaves a system hide alone; when supplied, a window that was
-   * visible before a display change and is hidden by it is shown again once the display
-   * is quiet.
-   */
+  /** Main window for display diagnostics and recovery. */
   window?: () => BaseWindow | null;
-  /**
-   * Why the main window is currently hidden.
-   *
-   * `system` for a hide the app did not request, and a named reason such as
-   * `panel-action` when the app hid it itself. Only a system hide is undone by the
-   * display-change recovery.
-   */
+  /** Why the window is hidden: `system`, or a named app reason such as `panel-action`. */
   hiddenReason?: () => string | undefined;
 }
 
@@ -91,9 +78,7 @@ export function installCrashHandlers(options: CrashHandlerOptions = {}): void {
       return ` ${describeWindow(window, { hiddenReason })}`;
     };
 
-    // Any display event can leave a window hidden, so recovery watches all three and
-    // waits for the same quiet period the metrics burst uses. The window's state is
-    // captured on the first event, before the hide it is meant to undo.
+    // Capture visibility before the display change; a settle restores only a system hide.
     let restoreState:
       { window: BaseWindow | null; wasVisible: boolean; wasFocused: boolean } | undefined;
     let restoreTimer: ReturnType<typeof setTimeout> | undefined;

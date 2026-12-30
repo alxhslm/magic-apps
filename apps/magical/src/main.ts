@@ -1895,10 +1895,8 @@ function createWindow(
   });
   startFocusFilterWatcher(() => accounts?.getAccounts().map((a) => a.id) ?? []);
 
-  // Coming back to the window is when a blank one is most likely to be seen, so the
-  // pair is logged: it dates the failure against the suspension that preceded it. The
-  // window's visibility and display, and the reason a hide was requested, separate a
-  // system hide during a display change from the panel action's own hide.
+  // The pair dates a blank window against the suspension before it; the display and
+  // reason separate a system hide from the panel action's own.
   mainWindow.on('show', () => {
     pendingHideReason = undefined;
     currentHiddenReason = undefined;

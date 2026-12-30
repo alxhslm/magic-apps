@@ -26,7 +26,7 @@ The pool builds a view when an account is first switched to. When an account lea
 
 The account on screen is spared the timer only while the window is visible, so a hidden or tray-only app holds no renderer. A window built hidden fires no `hide`, so the app calls `handleWindowHidden` itself.
 
-A display change can leave the window hidden while the app is still running. Both apps pass their main window to the crash handlers, which shows it again once display events settle for 1 second if it was visible before the change and the system hid it. A hide the app requested itself is left alone.
+Display changes can hide the main window without the app asking. When display events stop for 1 second, both apps show the window again if it was visible before the change. A hide the app requested itself is left alone.
 
 ### When an account view stops presenting
 

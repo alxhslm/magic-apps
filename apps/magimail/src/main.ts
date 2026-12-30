@@ -1103,10 +1103,8 @@ function createMainWindow(
     themeManager || undefined,
   );
 
-  // Coming back to the window is when a blank one is most likely to be seen, so the
-  // pair is logged: it dates the failure against the suspension that preceded it. The
-  // window's visibility and display separate a system hide during a display change from
-  // an ordinary close.
+  // The pair dates a blank window against the suspension before it; visibility and
+  // display show a system hide during a display change.
   win.on('show', () => log.info(`Main window shown ${describeWindow(win)}`));
   win.on('hide', () =>
     log.info(`Main window hidden ${describeWindow(win, { hiddenReason: 'system' })}`),
