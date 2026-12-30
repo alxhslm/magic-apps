@@ -55,7 +55,7 @@ The first day of the week in the [companion sidebar](/help/magical/sidebar/) com
 2. Go to **Settings** → **General** → **Start of the week**.
 3. Choose **Sunday**, **Monday** or **Saturday**, or leave it on the locale default.
 
-The sidebar updates within a moment, without relaunching Magical.
+The sidebar updates within a moment, without relaunching Magical. The same setting decides whether different accounts' weeks can line up with the toolbar's [Keep Accounts on the Same Date](/help/magical/toolbar/#keeping-accounts-on-the-same-date) lock.
 
 ---
 
