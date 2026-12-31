@@ -73,10 +73,11 @@ describe('lib boundaries', () => {
     }
   });
 
-  it('allows type-only imports from main while shared types still live there', async () => {
-    await expectAllowed(
+  it('rejects type-only imports from main too, since shared types live in lib', async () => {
+    await expectRestricted(
       lib,
       "import type { AccountConfig } from '../main/owners/accounts/account-store.js';",
+      '@typescript-eslint/no-restricted-imports',
     );
   });
 
@@ -135,10 +136,11 @@ describe('preload boundaries', () => {
     }
   });
 
-  it('allows type-only imports from main while shared types still live there', async () => {
-    await expectAllowed(
+  it('rejects type-only imports from main too, since shared types live in lib', async () => {
+    await expectRestricted(
       preload,
       "import type { NotificationCategory } from '../main/owners/mailbox/atom-poller.js';",
+      '@typescript-eslint/no-restricted-imports',
     );
   });
 });
