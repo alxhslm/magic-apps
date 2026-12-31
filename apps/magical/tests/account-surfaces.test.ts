@@ -11,7 +11,21 @@ const focus = vi.hoisted(() => ({
 vi.mock('../src/focus-filter-manager.js', () => ({
   reloadFocusFilter: (liveAccountIds: readonly AccountId[]) => focus.reload(liveAccountIds),
 }));
+vi.mock('../src/account-settings.js', () => ({
+  forgetAccountSettings: vi.fn(),
+  clearRememberedActiveAccount: vi.fn(),
+}));
+vi.mock('../src/account-partition.js', () => ({ clearAccountPartition: vi.fn() }));
+vi.mock('../src/settings.js', () => ({
+  pushAccountsToSettings: vi.fn(),
+  pushSettingsToWindow: vi.fn(),
+}));
+vi.mock('../src/dock.js', () => ({ updateDockBadge: vi.fn() }));
 
+import { clearAccountPartition } from '../src/account-partition.js';
+import { clearRememberedActiveAccount, forgetAccountSettings } from '../src/account-settings.js';
+import { updateDockBadge } from '../src/dock.js';
+import { pushAccountsToSettings, pushSettingsToWindow } from '../src/settings.js';
 import {
   handleAccountStoreChange,
   handleFocusFilterChange,
@@ -26,44 +40,34 @@ function account(id: AccountId): CalendarAccount {
   return { id, name: id, partition: `persist:${id}`, color: '#111111' };
 }
 
-function makeContext(
-  accounts: CalendarAccount[],
-  { events, lastActiveAccountId = '' }: { events?: string[]; lastActiveAccountId?: string } = {},
-) {
+function makeContext(accounts: CalendarAccount[], { events }: { events?: string[] } = {}) {
+  const eventsMap = new Map();
   const calendar = {
     forgetAccount: vi.fn(() => events?.push('forgetCalendar')),
     syncPollers: vi.fn(() => events?.push('pollers')),
     applyFocusFilter: vi.fn(() => events?.push('calendar')),
+    getEvents: vi.fn(() => eventsMap),
   };
   const menuBar = { updateAccounts: vi.fn(() => events?.push('menuBar')) };
   const sidebar = { updateAccounts: vi.fn(() => events?.push('sidebar')) };
-  const settings = {
-    forgetAccountSettings: vi.fn(() => events?.push('forgetSettings')),
-    pushAccountsToSettings: vi.fn(() => events?.push('settings')),
-    pushSettings: vi.fn(() => events?.push('pushSettings')),
+  const health = {
+    forgetAccounts: vi.fn(() => events?.push('forgetHealth')),
+    needsSignIn: vi.fn(() => new Set(['needs-sign-in'])),
   };
   const menu = { apply: vi.fn(() => events?.push('menu')) };
-  const dock = { update: vi.fn(() => events?.push('dock')) };
-  const lifecycle = { clearAccountPartition: vi.fn(() => events?.push('clear')) };
-  const activeAccount = {
-    loadLastActiveAccountId: () => lastActiveAccountId,
-    saveLastActiveAccountId: vi.fn(() => events?.push('save')),
-  };
   const context: AccountSurfacesContext = {
     store: { list: () => accounts },
     calendar,
     menuBar,
     sidebar,
-    settings,
+    health,
     menu,
-    dock,
-    lifecycle,
-    activeAccount,
   };
-  return { context, calendar, menuBar, sidebar, settings, menu, dock, lifecycle, activeAccount };
+  return { context, calendar, menuBar, sidebar, health, menu, eventsMap };
 }
 
 beforeEach(() => {
+  vi.clearAllMocks();
   focus.reload.mockReset();
 });
 
@@ -73,64 +77,64 @@ describe('account surfaces in Magical', () => {
     const removed = account(ACCOUNT_B);
     const events: string[] = [];
     focus.reload.mockImplementation(() => events.push('reload'));
-    const { context, calendar, menuBar, sidebar, settings, lifecycle, activeAccount } = makeContext(
-      remaining,
-      {
-        events,
-        lastActiveAccountId: ACCOUNT_B,
-      },
-    );
+    vi.mocked(forgetAccountSettings).mockImplementation(() => events.push('forgetSettings'));
+    vi.mocked(clearAccountPartition).mockImplementation(() => events.push('clear'));
+    vi.mocked(clearRememberedActiveAccount).mockImplementation(() => events.push('clearActive'));
+    const { context, calendar, menuBar, sidebar, health, eventsMap } = makeContext(remaining, {
+      events,
+    });
 
     handleAccountStoreChange({ type: 'removed', account: removed }, context, false);
 
     expect(focus.reload).toHaveBeenCalledWith([ACCOUNT_A]);
-    expect(settings.forgetAccountSettings).toHaveBeenCalledWith(new Set([ACCOUNT_A]));
+    expect(forgetAccountSettings).toHaveBeenCalledWith(new Set([ACCOUNT_A]));
+    expect(health.forgetAccounts).toHaveBeenCalledWith(new Set([ACCOUNT_A]));
     expect(calendar.forgetAccount).toHaveBeenCalledWith(ACCOUNT_B);
-    expect(lifecycle.clearAccountPartition).toHaveBeenCalledWith(removed);
-    expect(activeAccount.saveLastActiveAccountId).toHaveBeenCalledWith('');
-    expect(settings.forgetAccountSettings).toHaveBeenCalledTimes(1);
+    expect(clearAccountPartition).toHaveBeenCalledWith(removed);
+    expect(clearRememberedActiveAccount).toHaveBeenCalledWith(ACCOUNT_B);
     expect(events).toContain('reload');
-    for (const redraw of ['menuBar', 'sidebar', 'pollers', 'settings', 'menu']) {
+    for (const redraw of ['menuBar', 'sidebar', 'pollers', 'menu']) {
       expect(events).toContain(redraw);
       expect(events.indexOf('reload')).toBeLessThan(events.indexOf(redraw));
     }
     expect(menuBar.updateAccounts).toHaveBeenCalledWith(remaining);
     expect(sidebar.updateAccounts).toHaveBeenCalledWith(remaining);
-    expect(settings.pushAccountsToSettings).toHaveBeenCalledWith(remaining);
+    expect(pushAccountsToSettings).toHaveBeenCalledWith(
+      remaining,
+      eventsMap,
+      new Set(['needs-sign-in']),
+    );
   });
 
   it('leaves the remembered account alone when an open window owns the switch', () => {
     const remaining = [account(ACCOUNT_A)];
     const removed = account(ACCOUNT_B);
-    const { context, lifecycle, activeAccount } = makeContext(remaining, {
-      lastActiveAccountId: ACCOUNT_B,
-    });
+    const { context } = makeContext(remaining);
 
     handleAccountStoreChange({ type: 'removed', account: removed }, context, true);
 
-    expect(activeAccount.saveLastActiveAccountId).not.toHaveBeenCalled();
-    expect(lifecycle.clearAccountPartition).toHaveBeenCalledWith(removed);
+    expect(clearRememberedActiveAccount).not.toHaveBeenCalled();
+    expect(clearAccountPartition).toHaveBeenCalledWith(removed);
   });
 
   it('applies a Focus change through the calendar service and redraws menu and settings', () => {
     const events: string[] = [];
-    const { context, calendar, menu, settings } = makeContext([account(ACCOUNT_A)], { events });
+    vi.mocked(pushSettingsToWindow).mockImplementation(() => events.push('pushSettings'));
+    const { context, calendar, menu } = makeContext([account(ACCOUNT_A)], { events });
 
     handleFocusFilterChange(context);
 
     expect(calendar.applyFocusFilter).toHaveBeenCalledTimes(1);
     expect(menu.apply).toHaveBeenCalledTimes(1);
-    expect(settings.pushSettings).toHaveBeenCalledTimes(1);
+    expect(pushSettingsToWindow).toHaveBeenCalledTimes(1);
     expect(events).toEqual(['calendar', 'menu', 'pushSettings']);
   });
 
-  it('writes the dock badge through the account surface owner', () => {
-    const { context, dock } = makeContext([account(ACCOUNT_A)]);
+  it('writes the dock badge through the dock owner', () => {
+    publishDockBadge(3);
 
-    publishDockBadge(context, 3);
-
-    expect(dock.update).toHaveBeenCalledWith(3);
-    expect(dock.update).toHaveBeenCalledTimes(1);
+    expect(updateDockBadge).toHaveBeenCalledWith(3);
+    expect(updateDockBadge).toHaveBeenCalledTimes(1);
   });
 });
 

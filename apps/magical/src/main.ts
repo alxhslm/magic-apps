@@ -6,7 +6,6 @@ import {
   Menu,
   nativeTheme,
   powerMonitor,
-  session,
   shell,
   type Rectangle,
 } from 'electron';
@@ -64,7 +63,7 @@ import { chooseEventAccount } from './account-picker.js';
 import { SidebarManager } from './sidebar-manager.js';
 import { CALENDAR_MIN_HEIGHT, windowMinWidth } from './window-layout.js';
 import { CALENDAR_BASE_URL } from './constants.js';
-import { initDock, updateDockBadge } from './dock.js';
+import { initDock } from './dock.js';
 import { syncExtensionLogs } from './extension-logs.js';
 import { handleCollectDiagnostics } from './diagnostics.js';
 import {
@@ -78,7 +77,8 @@ import {
   redactUrl,
 } from '@magic-apps/core/logger';
 import { CalendarService } from './calendar-service.js';
-import type { SourceHealth } from './calendar-poller.js';
+import { AccountHealth } from './account-health.js';
+import { forgetAccountSettings } from './account-settings.js';
 import { dispatchNotice } from './notification-manager.js';
 import {
   isAccountDisabledByFocus,
@@ -122,7 +122,6 @@ import {
   type AccountSurfacesContext,
 } from './account-surfaces.js';
 import { accountMenuAccounts, switchToMenuAccount } from './account-menu.js';
-import { canonicaliseCalendarId } from './calendars.js';
 
 // Replaced by tsup at build time with the Unix milliseconds the bundle was
 // compiled at; see `prerelease-build-expiry.ts` in @magic-apps/core.
@@ -432,7 +431,12 @@ function applyMenu(): void {
         );
       },
       onOpenSettings: () =>
-        openSettingsWindow(list, 'general', calendarService?.getEvents(), accountsNeedingSignIn()),
+        openSettingsWindow(
+          list,
+          'general',
+          calendarService?.getEvents(),
+          accountHealth.needsSignIn(),
+        ),
       onReload: () => reloadCalendar(),
       onGoBack: () => accounts?.goBack(),
       onGoForward: () => accounts?.goForward(),
@@ -522,59 +526,7 @@ function applyTheme(theme: MagicalSettings['theme']): void {
  * answering an invitation — and none of those is a poll. A map updated as the service
  * reports is readable at any of those moments; a getter would only be current at one.
  */
-const accountHealth = new Map<string, SourceHealth>();
-
-/** Accounts whose session has expired, which is the one failure the user can fix. */
-function accountsNeedingSignIn(): Set<string> {
-  const ids = new Set<string>();
-  for (const [id, health] of accountHealth) if (health === 'signed-out') ids.add(id);
-  return ids;
-}
-
-/**
- * Drops everything keyed by an account that has gone.
- *
- * The health map outlives the account it describes, and a calendar mute or a hidden
- * calendar names its account: an entry left behind is dead weight that would reappear if
- * the same account id were ever reused. They are the user's own choices, not caches, so
- * only entries naming a gone account are dropped.
- */
-function forgetAccountSettings(live: ReadonlySet<string>): void {
-  for (const id of [...accountHealth.keys()]) if (!live.has(id)) accountHealth.delete(id);
-
-  const hidden = loadSettings().hiddenCalendars ?? [];
-  const keptHidden = hidden
-    .filter((ref) => live.has(ref.accountId))
-    .map((ref) => ({
-      accountId: ref.accountId,
-      calendarId: canonicaliseCalendarId(ref.calendarId),
-    }));
-  if (
-    keptHidden.length !== hidden.length ||
-    JSON.stringify(keptHidden) !== JSON.stringify(hidden)
-  ) {
-    saveSetting('hiddenCalendars', keptHidden);
-  }
-
-  // A mute names `accountId|calendarId`; a bare calendar id is the older, account-wide
-  // shape and is left alone because no account can be read out of it.
-  const muted = loadSettings().disabledAlertCalendarIds ?? [];
-  const keptMuted = muted.filter((entry) => {
-    const sep = entry.indexOf('|');
-    return sep < 0 ? true : live.has(entry.slice(0, sep));
-  });
-  if (keptMuted.length !== muted.length) saveSetting('disabledAlertCalendarIds', keptMuted);
-
-  // Google's Start of the week is per Google account, so the remembered weekdays are keyed
-  // by one. A removed account's entry would come back into play if its id were ever reused.
-  const weekdays = loadSettings().firstWeekdayByAccount ?? {};
-  const keptWeekdays = Object.fromEntries(
-    Object.entries(weekdays).filter(([accountId]) => live.has(accountId)),
-  );
-  if (Object.keys(keptWeekdays).length !== Object.keys(weekdays).length) {
-    saveSetting('firstWeekdayByAccount', keptWeekdays);
-  }
-}
+const accountHealth = new AccountHealth();
 
 function pushToolbarAccounts(): void {
   const manager = accounts;
@@ -582,7 +534,7 @@ function pushToolbarAccounts(): void {
 
   const arrivals = calendarService?.newArrivalsByAccount() ?? new Map<string, number>();
   const activeAccountId = manager.getActiveAccountId();
-  const needsSignIn = accountsNeedingSignIn();
+  const needsSignIn = accountHealth.needsSignIn();
   updateNativeToolbarAccounts(
     manager.getAccounts().map((account) => ({
       ...account,
@@ -746,35 +698,14 @@ function accountSurfacesContext(): AccountSurfacesContext {
     calendar: calendarService,
     menuBar: menuBarManager,
     sidebar: sidebarManager,
-    settings: {
-      forgetAccountSettings: (liveIds) => forgetAccountSettings(liveIds),
-      pushAccountsToSettings: (list) =>
-        pushAccountsToSettings(list, calendarService?.getEvents(), accountsNeedingSignIn()),
-      pushSettings: pushSettingsToWindow,
-    },
+    health: accountHealth,
     menu: { apply: applyMenu },
-    dock: { update: updateDockBadge },
-    lifecycle: {
-      clearAccountPartition: (account) => {
-        // The account id is never reused, so its partition never signs in again. Clearing
-        // removes the credential now; the directory itself is swept on the next launch.
-        const ses = session.fromPartition(account.partition);
-        void ses.clearStorageData().catch((err) => {
-          log.warn(`Could not clear the session for the removed account ${account.id}:`, err);
-        });
-        void ses.clearCache().catch(() => {});
-      },
-    },
-    activeAccount: {
-      loadLastActiveAccountId: () => loadSettings().lastActiveAccountId,
-      saveLastActiveAccountId: (accountId) => saveSetting('lastActiveAccountId', accountId),
-    },
   };
 }
 
 /** Paints the dock badge reported by the calendar service through the account surface owner. */
 function handleDockBadgeChanged(count: number): void {
-  publishDockBadge(accountSurfacesContext(), count);
+  publishDockBadge(count);
 }
 
 /**
@@ -823,7 +754,7 @@ function openSettingsFromMenuBar(): void {
     currentAccounts(),
     'general',
     calendarService?.getEvents(),
-    accountsNeedingSignIn(),
+    accountHealth.needsSignIn(),
   );
 }
 
@@ -884,8 +815,7 @@ function startCalendarService(): void {
     // and last-synced banners come from. Without it a signed-out account draws an agenda
     // that has simply stopped moving.
     (accountId, health, lastSuccessfulReadAt) => {
-      const previous = accountHealth.get(accountId);
-      accountHealth.set(accountId, health);
+      const previous = accountHealth.set(accountId, health);
       menuBarManager?.setAccountHealth(accountId, health, lastSuccessfulReadAt);
       // A poll that succeeds after an outage is proof the network is back. The offline
       // page retries itself on the renderer's own `online` event, which is faster; this
@@ -901,7 +831,7 @@ function startCalendarService(): void {
         pushAccountsToSettings(
           currentAccounts(),
           calendarService?.getEvents(),
-          accountsNeedingSignIn(),
+          accountHealth.needsSignIn(),
         );
       }
     },
