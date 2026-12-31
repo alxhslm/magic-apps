@@ -15,18 +15,18 @@ vi.mock('../src/native-handlers.js', () => ({
 
 const alwaysJoinInBrowser = vi.fn(() => false);
 const openTodoistLinksInApp = vi.fn(() => true);
-setLinksSettingsStore({
+const settingsStore = {
   loadSettings: () => ({
     openLinksIn: 'system',
     alwaysJoinInBrowser: alwaysJoinInBrowser(),
     openTodoistLinksInApp: openTodoistLinksInApp(),
   }),
-});
+};
+const openUrl = (rawUrl: string) => openExternalUrl(rawUrl, settingsStore);
 
 import {
   isInternalUrl,
   openExternalUrl,
-  setLinksSettingsStore,
   toNativeMeetingUrl,
   toTodoistAppUrl,
   unwrapRedirectors,
@@ -152,7 +152,7 @@ describe('openExternalUrl', () => {
   });
 
   it('unwraps a redirector and opens a Todoist task in the app', async () => {
-    await openExternalUrl(
+    await openUrl(
       'https://www.google.com/url?q=https://app.todoist.com/app/task/6c33mFGQvgx4Qmmc&usd=123',
     );
     expect(openExternal).toHaveBeenCalledWith('todoist://task?id=6c33mFGQvgx4Qmmc');
@@ -160,12 +160,12 @@ describe('openExternalUrl', () => {
 
   it('falls back to the web URL when Todoist is not installed', async () => {
     hasApplicationForUrl.mockReturnValue(false);
-    await openExternalUrl('https://app.todoist.com/app/task/6c33mFGQvgx4Qmmc');
+    await openUrl('https://app.todoist.com/app/task/6c33mFGQvgx4Qmmc');
     expect(openExternal).toHaveBeenCalledWith('https://app.todoist.com/app/task/6c33mFGQvgx4Qmmc');
   });
 
   it('opens Zoom links in native app when available and enabled', async () => {
-    await openExternalUrl('https://zoom.us/j/1234567890?pwd=abc');
+    await openUrl('https://zoom.us/j/1234567890?pwd=abc');
     expect(hasApplicationForUrl).toHaveBeenCalledWith(
       'zoommtg://zoom.us/join?action=join&confno=1234567890&pwd=abc',
     );
@@ -176,13 +176,13 @@ describe('openExternalUrl', () => {
 
   it('falls back to unwrapped browser URL when meeting app is missing', async () => {
     hasApplicationForUrl.mockReturnValue(false);
-    await openExternalUrl('https://zoom.us/j/1234567890');
+    await openUrl('https://zoom.us/j/1234567890');
     expect(openExternal).toHaveBeenCalledWith('https://zoom.us/j/1234567890');
   });
 
   it('falls back to browser when native app throws on open', async () => {
     openExternal.mockRejectedValueOnce(new Error('Failed to open'));
-    await openExternalUrl('https://zoom.us/j/1234567890');
+    await openUrl('https://zoom.us/j/1234567890');
     expect(openExternal).toHaveBeenNthCalledWith(
       1,
       'zoommtg://zoom.us/join?action=join&confno=1234567890',
@@ -192,20 +192,20 @@ describe('openExternalUrl', () => {
 
   it('keeps Todoist links in the browser when the setting is off', async () => {
     openTodoistLinksInApp.mockReturnValue(false);
-    await openExternalUrl('https://app.todoist.com/app/task/6c33mFGQvgx4Qmmc');
+    await openUrl('https://app.todoist.com/app/task/6c33mFGQvgx4Qmmc');
     expect(hasApplicationForUrl).not.toHaveBeenCalled();
     expect(openExternal).toHaveBeenCalledWith('https://app.todoist.com/app/task/6c33mFGQvgx4Qmmc');
   });
 
   it('keeps meeting link in browser when alwaysJoinInBrowser is true', async () => {
     alwaysJoinInBrowser.mockReturnValue(true);
-    await openExternalUrl('https://zoom.us/j/1234567890');
+    await openUrl('https://zoom.us/j/1234567890');
     expect(hasApplicationForUrl).not.toHaveBeenCalled();
     expect(openExternal).toHaveBeenCalledWith('https://zoom.us/j/1234567890');
   });
 
   it('opens regular external link in browser', async () => {
-    await openExternalUrl('https://github.com/alxhslm/magic-apps');
+    await openUrl('https://github.com/alxhslm/magic-apps');
     expect(hasApplicationForUrl).not.toHaveBeenCalled();
     expect(openExternal).toHaveBeenCalledWith('https://github.com/alxhslm/magic-apps');
   });

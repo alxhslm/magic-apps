@@ -57,9 +57,8 @@ import {
   TRIAGE_ACTIONS,
 } from './accounts-manager.js';
 import {
-  updateDockBadge,
+  updateDockBadge as writeDockBadge,
   refreshDockBadge,
-  setDockSettingsStore,
   type ArrivalBadgeState,
 } from './dock.js';
 import {
@@ -200,8 +199,6 @@ if (isDomActionsForced()) {
 
 import { initCssOverride, watchCssOverride } from './css-override.js';
 import { handleMailtoUrl, pickAccount } from './mailto-handler.js';
-import { setComposeSettingsStore } from './compose.js';
-import { setLinksSettingsStore } from './links.js';
 import { AccountStore, type AccountChange } from './account-store.js';
 import {
   focusedAccounts as selectFocusedAccounts,
@@ -216,7 +213,7 @@ import {
 import { accountMenuAccounts, switchToMenuAccount } from './account-menu.js';
 import { MailboxSources, withStoredUnreadCounts } from './mailbox/index.js';
 import { loadAccounts } from './account-store.js';
-import { chooseComposeAccount, setAccountPickerSettingsStore } from './account-picker.js';
+import { chooseComposeAccount } from './account-picker.js';
 import { handleShareUrl } from './share-handler.js';
 
 import { ThemeManager } from './theme-manager.js';
@@ -234,7 +231,6 @@ import {
   dispatchNotifications,
   setNotificationClickHandler,
   setNotificationActionHandler,
-  setNotificationSettingsStore,
   setVerificationCodeFallback,
 } from './notification-manager.js';
 import {
@@ -496,7 +492,7 @@ function handlePollResult(result: MailboxPollEvent): void {
 
   // Dispatch native notifications for new messages
   if (result.newMessages.length > 0) {
-    dispatchNotifications(result.accountId, result.newMessages);
+    dispatchNotifications(result.accountId, result.newMessages, { loadSettings });
   }
   void refreshVerificationCode();
 }
@@ -663,10 +659,14 @@ for (const scheme of [MAGIMAIL_PROTOCOL, GOOGLE_GMAIL_PROTOCOL]) {
 async function composeFromMainWindow({ popout = false } = {}): Promise<void> {
   if (!accountsManager) return;
 
-  const account = await chooseComposeAccount(accountsManager, {
-    parentWindow: mainWindow,
-    fromMainWindow: true,
-  });
+  const account = await chooseComposeAccount(
+    accountsManager,
+    { loadSettings },
+    {
+      parentWindow: mainWindow,
+      fromMainWindow: true,
+    },
+  );
   if (!account) return;
 
   if (account.id !== accountsManager.getActiveAccountId()) {
@@ -691,6 +691,7 @@ async function composeWithoutAccount(fields?: string, popout = false): Promise<v
   const picked = await pickAccount(
     accountsManager,
     mainWindow,
+    { loadSettings },
     uiString('dialog.composeAccount.detail'),
   );
   if (!picked) return;
@@ -714,6 +715,7 @@ function syncQuickComposeShortcut(): void {
       accountsManager,
       preloadPath: getPreloadPath(),
       themeManager,
+      settingsStore: { loadSettings },
     });
   });
 }
@@ -826,12 +828,16 @@ async function handleCalendarSourceNavigation({
   if (!accountId) {
     const accounts = accountsManager.getAccounts();
     if (accounts.length > 1) {
-      const picked = await chooseComposeAccount(accountsManager, {
-        title: uiString('dialog.threadAccount.title'),
-        message: uiString('dialog.threadAccount.message'),
-        detail: uiString('dialog.threadAccount.detail'),
-        parentWindow,
-      });
+      const picked = await chooseComposeAccount(
+        accountsManager,
+        { loadSettings },
+        {
+          title: uiString('dialog.threadAccount.title'),
+          message: uiString('dialog.threadAccount.message'),
+          detail: uiString('dialog.threadAccount.detail'),
+          parentWindow,
+        },
+      );
       if (!picked) return;
       accountId = picked.id;
     } else {
@@ -856,7 +862,12 @@ export async function dispatchProtocolUrl(
     if (!manager) openWindowForAction(windowActionTarget, accountIdFromLink(url), { show: false });
     const activeManager = manager ?? accountsManager;
     if (!activeManager) return;
-    handleMailtoUrl({ url, accountsManager: activeManager, mainWindow: win });
+    handleMailtoUrl({
+      url,
+      accountsManager: activeManager,
+      mainWindow: win,
+      settingsStore: { loadSettings },
+    });
     return;
   }
 
@@ -898,7 +909,12 @@ export async function dispatchProtocolUrl(
   if (!activeManager) return;
 
   if (url.startsWith('magimail://share')) {
-    handleShareUrl({ url, accountsManager: activeManager, mainWindow: win });
+    handleShareUrl({
+      url,
+      accountsManager: activeManager,
+      mainWindow: win,
+      settingsStore: { loadSettings },
+    });
     return;
   }
 
@@ -1011,12 +1027,16 @@ export async function dispatchProtocolUrl(
         if (!accountId) {
           const accounts = activeManager.getAccounts();
           if (accounts.length > 1) {
-            const picked = await chooseComposeAccount(activeManager, {
-              title: uiString('dialog.threadAccount.title'),
-              message: uiString('dialog.threadAccount.message'),
-              detail: uiString('dialog.threadAccount.detail'),
-              parentWindow: win,
-            });
+            const picked = await chooseComposeAccount(
+              activeManager,
+              { loadSettings },
+              {
+                title: uiString('dialog.threadAccount.title'),
+                message: uiString('dialog.threadAccount.message'),
+                detail: uiString('dialog.threadAccount.detail'),
+                parentWindow: win,
+              },
+            );
             if (!picked) return;
             accountId = picked.id;
           } else {
@@ -1117,7 +1137,7 @@ function accountSurfacesContext(): AccountSurfacesContext {
         if (!mailboxSources) return;
         void refreshWidgetCache(accounts, total);
       },
-      updateDockBadge,
+      updateDockBadge: (count, arrivals) => writeDockBadge(count, { loadSettings }, arrivals),
       getFocusedArrivals: () => mailboxSources?.getFocusedArrivals(),
       calculateAggregateUnread,
       calculateAggregateBadge,
@@ -1489,11 +1509,6 @@ if (!hasLock) {
     defaultClientManager = new DefaultClientManager();
     setDefaultClientManager(defaultClientManager);
 
-    // The free-function modules read settings through an injected store rather
-    // than reaching for the file themselves; wired once here, before any of
-    // them can run.
-    setLinksSettingsStore({ loadSettings });
-    setNotificationSettingsStore({ loadSettings });
     setVerificationCodeFallback({
       resolveCode: (accountId, msg, timeoutMs) =>
         mailboxSources
@@ -1503,9 +1518,6 @@ if (!hasLock) {
         mailboxSources?.getMailboxSource(accountId)?.isMessageUnread?.(msg.id, msg.threadId) ??
         true,
     });
-    setDockSettingsStore({ loadSettings });
-    setAccountPickerSettingsStore({ loadSettings });
-    setComposeSettingsStore({ loadSettings });
 
     // Before the Settings window can open, so it is handed the reconciled value rather
     // than a stale one the user already changed in System Settings.
@@ -1601,7 +1613,7 @@ if (!hasLock) {
             }
           }
           if (key === 'dockBadgeMode') {
-            refreshDockBadge();
+            refreshDockBadge({ loadSettings });
           }
           if (key === 'menuBarUnreadDisplay' || key === 'menuBarUnreadOnly') {
             const accounts = focusedAccounts();
@@ -1911,7 +1923,7 @@ if (!hasLock) {
         }
       }
       if (key === 'dockBadgeMode') {
-        refreshDockBadge();
+        refreshDockBadge({ loadSettings });
       }
       if (key === 'menuBarUnreadDisplay' || key === 'menuBarUnreadOnly') {
         const accounts = focusedAccounts();

@@ -10,7 +10,6 @@ import {
 } from '../src/quick-compose.js';
 import { openDetachedComposeWindow } from '../src/compose.js';
 import { focusToField } from '../src/compose-fields.js';
-import { setAccountPickerSettingsStore } from '../src/account-picker.js';
 
 vi.mock('electron', async () => {
   const { makeElectronStub } = await import('./native-stubs.js');
@@ -19,9 +18,15 @@ vi.mock('electron', async () => {
 });
 
 const composeAccountPicker = { value: 'active' as 'active' | 'ask' };
-setAccountPickerSettingsStore({
-  loadSettings: () => ({ composeAccountPicker: composeAccountPicker.value }),
-});
+const settingsStore = {
+  loadSettings: () => ({
+    composeAccountPicker: composeAccountPicker.value,
+    openLinksIn: 'system',
+    alwaysJoinInBrowser: false,
+    hidePromotionAds: false,
+    hideSidebar: false,
+  }),
+};
 
 vi.mock('../src/compose.js', () => ({
   openDetachedComposeWindow: vi.fn(() => ({
@@ -57,7 +62,7 @@ beforeEach(() => {
 describe('chooseComposeAccount', () => {
   it('returns the active account without asking when only one exists', async () => {
     const mgr = mockAccountsManager([ACCOUNTS[0]]);
-    await expect(chooseComposeAccount(mgr)).resolves.toEqual(ACCOUNTS[0]);
+    await expect(chooseComposeAccount(mgr, settingsStore)).resolves.toEqual(ACCOUNTS[0]);
     expect(dialog.showMessageBox).not.toHaveBeenCalled();
   });
 
@@ -68,7 +73,7 @@ describe('chooseComposeAccount', () => {
       checkboxChecked: false,
     });
 
-    await expect(chooseComposeAccount(mgr)).resolves.toEqual(ACCOUNTS[1]);
+    await expect(chooseComposeAccount(mgr, settingsStore)).resolves.toEqual(ACCOUNTS[1]);
     expect(dialog.showMessageBox).toHaveBeenCalledTimes(1);
   });
 
@@ -79,7 +84,7 @@ describe('chooseComposeAccount', () => {
       checkboxChecked: false,
     });
 
-    await chooseComposeAccount(mgr);
+    await chooseComposeAccount(mgr, settingsStore);
 
     // Parentless alerts take the options object as the sole argument.
     expect(vi.mocked(dialog.showMessageBox).mock.calls[0]).toHaveLength(1);
@@ -90,7 +95,7 @@ describe('chooseComposeAccount', () => {
     const parent = { isDestroyed: () => false } as unknown as import('electron').BaseWindow;
 
     await expect(
-      chooseComposeAccount(mgr, { parentWindow: parent, fromMainWindow: true }),
+      chooseComposeAccount(mgr, settingsStore, { parentWindow: parent, fromMainWindow: true }),
     ).resolves.toEqual(ACCOUNTS[0]);
     expect(dialog.showMessageBox).not.toHaveBeenCalled();
   });
@@ -105,7 +110,7 @@ describe('chooseComposeAccount', () => {
     });
 
     await expect(
-      chooseComposeAccount(mgr, { parentWindow: parent, fromMainWindow: true }),
+      chooseComposeAccount(mgr, settingsStore, { parentWindow: parent, fromMainWindow: true }),
     ).resolves.toEqual(ACCOUNTS[1]);
   });
 
@@ -116,7 +121,7 @@ describe('chooseComposeAccount', () => {
       checkboxChecked: false,
     });
 
-    await chooseComposeAccount(mgr, {
+    await chooseComposeAccount(mgr, settingsStore, {
       title: 'Custom Title',
       message: 'Custom Message',
       detail: 'Custom Detail',
@@ -139,7 +144,7 @@ describe('chooseComposeAccount', () => {
       checkboxChecked: false,
     });
 
-    await expect(chooseComposeAccount(mgr)).resolves.toBeNull();
+    await expect(chooseComposeAccount(mgr, settingsStore)).resolves.toBeNull();
   });
 });
 
@@ -151,7 +156,11 @@ describe('openQuickCompose', () => {
       checkboxChecked: false,
     });
 
-    const win = await openQuickCompose({ accountsManager: mgr, preloadPath: '/preload.js' });
+    const win = await openQuickCompose({
+      accountsManager: mgr,
+      preloadPath: '/preload.js',
+      settingsStore,
+    });
 
     expect(win).not.toBeNull();
     expect(app.focus).toHaveBeenCalledWith({ steal: true });
@@ -159,6 +168,7 @@ describe('openQuickCompose', () => {
       '/preload.js',
       'persist:w',
       ACCOUNTS,
+      settingsStore,
       undefined,
       undefined,
     );
@@ -174,7 +184,7 @@ describe('openQuickCompose', () => {
     });
 
     await expect(
-      openQuickCompose({ accountsManager: mgr, preloadPath: '/preload.js' }),
+      openQuickCompose({ accountsManager: mgr, preloadPath: '/preload.js', settingsStore }),
     ).resolves.toBeNull();
     expect(openDetachedComposeWindow).not.toHaveBeenCalled();
   });

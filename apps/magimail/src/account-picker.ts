@@ -27,13 +27,6 @@ export interface AccountPickerSettingsStore {
   loadSettings: () => Pick<AppSettings, 'composeAccountPicker'>;
 }
 
-let settingsStore: AccountPickerSettingsStore | null = null;
-
-/** Set once at startup, before the first picker. */
-export function setAccountPickerSettingsStore(store: AccountPickerSettingsStore): void {
-  settingsStore = store;
-}
-
 /**
  * Asks which account to compose from. Returns the active account when there is
  * nothing to ask, and null when cancelled. Does not switch accounts — the caller
@@ -41,6 +34,7 @@ export function setAccountPickerSettingsStore(store: AccountPickerSettingsStore)
  */
 export async function chooseComposeAccount(
   accountsManager: AccountsManager,
+  settingsStore: AccountPickerSettingsStore,
   { title, message, detail, parentWindow, fromMainWindow = false }: ComposeAccountOptions = {},
 ): Promise<AccountConfig | null> {
   const accounts = accountsManager.getAccounts();
@@ -48,7 +42,7 @@ export async function chooseComposeAccount(
   const active = accounts.find((a) => a.id === activeAccountId) ?? null;
 
   if (accounts.length <= 1) return active;
-  if (fromMainWindow && settingsStore?.loadSettings().composeAccountPicker === 'active')
+  if (fromMainWindow && settingsStore.loadSettings().composeAccountPicker === 'active')
     return active;
 
   const parent = parentWindow && !parentWindow.isDestroyed() ? parentWindow : null;

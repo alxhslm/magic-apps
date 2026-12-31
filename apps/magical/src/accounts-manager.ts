@@ -591,14 +591,14 @@ export class AccountsManager {
     view.webContents.setWindowOpenHandler(({ url }) => {
       if (isInternalUrl(url)) return { action: 'allow' };
       log.info('Opening external URL from window.open:', redactUrl(url));
-      void openExternalUrl(url, account);
+      void openExternalUrl(url, { loadSettings }, account);
       return { action: 'deny' };
     });
     view.webContents.on('will-navigate', (event, url) => {
       if (isInternalUrl(url)) return;
       event.preventDefault();
       log.info('Redirecting navigation to external browser:', redactUrl(url));
-      void openExternalUrl(url, account);
+      void openExternalUrl(url, { loadSettings }, account);
     });
 
     // A companion app is a cross-origin document the top-frame stylesheet cannot
@@ -1358,6 +1358,7 @@ export class AccountsManager {
       accountIndex: index >= 0 ? index : 0,
       email: account.email,
       account,
+      settingsStore: { loadSettings },
       isAccountCurrent: () => this.accounts.some((a) => a.id === account.id),
     });
     return true;
@@ -1382,6 +1383,7 @@ export class AccountsManager {
       accountIndex: index >= 0 ? index : 0,
       email: account.email,
       account,
+      settingsStore: { loadSettings },
       isAccountCurrent: () => this.accounts.some((a) => a.id === account.id),
     });
     return true;
@@ -1849,6 +1851,7 @@ export class AccountsManager {
         accountIndex: index >= 0 ? index : 0,
         email: account.email,
         account,
+        settingsStore: { loadSettings },
       });
     });
 

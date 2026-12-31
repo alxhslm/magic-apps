@@ -22,6 +22,14 @@ vi.mock('../src/links.js', () => ({
   openExternalUrl: vi.fn(async () => undefined),
 }));
 
+const settingsStore = {
+  loadSettings: () => ({
+    openLinksIn: 'system',
+    alwaysJoinInBrowser: false,
+    openTodoistLinksInApp: true,
+  }),
+};
+
 const BASE = 'https://calendar.google.com';
 
 async function load() {
@@ -29,8 +37,9 @@ async function load() {
   const links = await import('../src/links.js');
   return {
     ...module,
-    openEventEditWindow: (options: Parameters<typeof module.openEventEditWindow>[0]) =>
-      module.openEventEditWindow(options) as unknown as WindowStub,
+    openEventEditWindow: (
+      options: Omit<Parameters<typeof module.openEventEditWindow>[0], 'settingsStore'>,
+    ) => module.openEventEditWindow({ settingsStore, ...options }) as unknown as WindowStub,
     openExternalUrl: links.openExternalUrl as ReturnType<typeof vi.fn>,
   };
 }
@@ -203,7 +212,11 @@ describe('openEventEditWindow', () => {
     const external = { preventDefault: vi.fn() };
     window.webContents._trigger('will-navigate', external, 'https://example.com/maps');
     expect(external.preventDefault).toHaveBeenCalled();
-    expect(openExternalUrl).toHaveBeenCalledWith('https://example.com/maps', undefined);
+    expect(openExternalUrl).toHaveBeenCalledWith(
+      'https://example.com/maps',
+      settingsStore,
+      undefined,
+    );
   });
 
   it('drops an external link once its account has been removed', async () => {
@@ -234,7 +247,11 @@ describe('openEventEditWindow', () => {
 
     expect(handler({ url: `${BASE}/calendar/u/0/r/week` })).toEqual({ action: 'allow' });
     expect(handler({ url: 'https://example.com/attachment' })).toEqual({ action: 'deny' });
-    expect(openExternalUrl).toHaveBeenCalledWith('https://example.com/attachment', undefined);
+    expect(openExternalUrl).toHaveBeenCalledWith(
+      'https://example.com/attachment',
+      settingsStore,
+      undefined,
+    );
   });
 
   it('repaints the window when the theme changes', async () => {

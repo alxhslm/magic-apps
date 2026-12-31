@@ -7,7 +7,11 @@ import { MailboxSources } from '../src/mailbox/index.js';
 import { makeFakeSettingsStore } from './helpers/fake-settings-store.js';
 import { makeAccountStore } from './helpers/fake-accounts.js';
 import { updateNativeToolbarAccounts } from '../src/native-toolbar.js';
-import { updateDockBadge } from '../src/dock.js';
+import { updateDockBadge, type ArrivalBadgeState } from '../src/dock.js';
+
+const dockStore = {
+  loadSettings: () => ({ dockBadgeMode: 'allUnread' as const }),
+};
 import { filterAccountsByFocus, setFocusFilter } from '../src/focus-filter-manager.js';
 import {
   publishAttentionSurfaces,
@@ -77,7 +81,8 @@ describe('AccountsManager Focus Filter Integration', () => {
       refreshWidgetCache: vi.fn(),
       clearAccountPartition: vi.fn(),
       saveSetting: vi.fn(),
-      updateDockBadge,
+      updateDockBadge: (count: number, arrivals?: ArrivalBadgeState) =>
+        updateDockBadge(count, dockStore, arrivals),
       getFocusedArrivals: () => mailboxes.getFocusedArrivals(),
       calculateAggregateUnread,
       calculateAggregateBadge,
@@ -263,7 +268,10 @@ describe('AccountsManager Focus Filter Integration', () => {
 
     accountsManager.handleExternalUnreadUpdate(acc1.id, 5);
     accountsManager.handleExternalUnreadUpdate(acc2.id, 10);
-    expect(updateDockBadge).toHaveBeenLastCalledWith(15, { count: 0, incomplete: false });
+    expect(updateDockBadge).toHaveBeenLastCalledWith(15, dockStore, {
+      count: 0,
+      incomplete: false,
+    });
 
     // Excluding acc2 drops it from the badge even though it stays in the UI,
     // and even though the filter only de-emphasises rather than disables.
@@ -271,13 +279,16 @@ describe('AccountsManager Focus Filter Integration', () => {
       activeAccountIds: [acc1.id],
       disableExcludedAccounts: false,
     });
-    expect(updateDockBadge).toHaveBeenLastCalledWith(5, { count: 0, incomplete: false });
+    expect(updateDockBadge).toHaveBeenLastCalledWith(5, dockStore, { count: 0, incomplete: false });
 
     accountsManager.handleExternalUnreadUpdate(acc2.id, 20);
-    expect(updateDockBadge).toHaveBeenLastCalledWith(5, { count: 0, incomplete: false });
+    expect(updateDockBadge).toHaveBeenLastCalledWith(5, dockStore, { count: 0, incomplete: false });
 
     accountsManager.setFocusFilter(null);
-    expect(updateDockBadge).toHaveBeenLastCalledWith(25, { count: 0, incomplete: false });
+    expect(updateDockBadge).toHaveBeenLastCalledWith(25, dockStore, {
+      count: 0,
+      incomplete: false,
+    });
   });
 
   it('writes the attention surfaces once for one switch or Focus change', () => {
@@ -322,19 +333,25 @@ describe('AccountsManager Focus Filter Integration', () => {
     accountsManager.handleExternalUnreadUpdate(acc1.id, 5, undefined, 2, false);
     accountsManager.handleExternalUnreadUpdate(acc2.id, 400, undefined, 6, true);
     // One account short of the truth makes the sum short of the truth.
-    expect(updateDockBadge).toHaveBeenLastCalledWith(405, { count: 8, incomplete: true });
+    expect(updateDockBadge).toHaveBeenLastCalledWith(405, dockStore, {
+      count: 8,
+      incomplete: true,
+    });
 
     // Excluding the big account leaves an exact count behind.
     accountsManager.setFocusFilter({
       activeAccountIds: [acc1.id],
       disableExcludedAccounts: false,
     });
-    expect(updateDockBadge).toHaveBeenLastCalledWith(5, { count: 2, incomplete: false });
+    expect(updateDockBadge).toHaveBeenLastCalledWith(5, dockStore, { count: 2, incomplete: false });
 
     // And it clears once that account's feed comes back whole.
     accountsManager.setFocusFilter(null);
     accountsManager.handleExternalUnreadUpdate(acc2.id, 12, undefined, 6, false);
-    expect(updateDockBadge).toHaveBeenLastCalledWith(17, { count: 8, incomplete: false });
+    expect(updateDockBadge).toHaveBeenLastCalledWith(17, dockStore, {
+      count: 8,
+      incomplete: false,
+    });
   });
 
   it('filters new arrivals by focus alongside the unread total', () => {
@@ -342,16 +359,22 @@ describe('AccountsManager Focus Filter Integration', () => {
 
     accountsManager.handleExternalUnreadUpdate(acc1.id, 5, undefined, 2, false);
     accountsManager.handleExternalUnreadUpdate(acc2.id, 10, undefined, 3, false);
-    expect(updateDockBadge).toHaveBeenLastCalledWith(15, { count: 5, incomplete: false });
+    expect(updateDockBadge).toHaveBeenLastCalledWith(15, dockStore, {
+      count: 5,
+      incomplete: false,
+    });
 
     accountsManager.setFocusFilter({
       activeAccountIds: [acc1.id],
       disableExcludedAccounts: false,
     });
-    expect(updateDockBadge).toHaveBeenLastCalledWith(5, { count: 2, incomplete: false });
+    expect(updateDockBadge).toHaveBeenLastCalledWith(5, dockStore, { count: 2, incomplete: false });
 
     accountsManager.setFocusFilter(null);
-    expect(updateDockBadge).toHaveBeenLastCalledWith(15, { count: 5, incomplete: false });
+    expect(updateDockBadge).toHaveBeenLastCalledWith(15, dockStore, {
+      count: 5,
+      incomplete: false,
+    });
   });
 
   it('restores everything when the filter is deactivated', () => {

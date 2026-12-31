@@ -21,13 +21,6 @@ export interface LinksSettingsStore {
   >;
 }
 
-let settingsStore: LinksSettingsStore | null = null;
-
-/** Set once at startup, before any link can open. */
-export function setLinksSettingsStore(store: LinksSettingsStore): void {
-  settingsStore = store;
-}
-
 /**
  * Navigation policy.
  *
@@ -86,20 +79,24 @@ export function toTodoistAppUrl(url: string): string {
  * (Zoom, Teams) are rewritten to their native schemes unless `alwaysJoinInBrowser` is on, and
  * fall back to the web URL when no client is installed.
  */
-export async function openExternalUrl(rawUrl: string, account?: CalendarAccount): Promise<void> {
-  const settings = settingsStore?.loadSettings();
+export async function openExternalUrl(
+  rawUrl: string,
+  settingsStore: LinksSettingsStore,
+  account?: CalendarAccount,
+): Promise<void> {
+  const settings = settingsStore.loadSettings();
 
   try {
     await openBrowserUrl(rawUrl, {
-      browser: settings?.openLinksIn ?? 'system',
+      browser: settings.openLinksIn,
       account,
       hasApplicationForUrl,
       rewriteUrl: (url) => {
         let target = url;
-        if (!settings?.alwaysJoinInBrowser) {
+        if (!settings.alwaysJoinInBrowser) {
           target = toNativeMeetingUrl(target);
         }
-        if (target === url && settings?.openTodoistLinksInApp) {
+        if (target === url && settings.openTodoistLinksInApp) {
           target = toTodoistAppUrl(target);
         }
         return target;

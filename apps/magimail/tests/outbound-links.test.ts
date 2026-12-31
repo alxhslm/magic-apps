@@ -8,9 +8,14 @@ vi.mock('../src/links.js', () => ({
   unwrapRedirectors: (u: string) => u,
 }));
 
-setComposeSettingsStore({
-  loadSettings: () => ({ openLinksIn: 'chrome', hidePromotionAds: false, hideSidebar: false }),
-});
+const settingsStore = {
+  loadSettings: () => ({
+    openLinksIn: 'chrome',
+    alwaysJoinInBrowser: false,
+    hidePromotionAds: false,
+    hideSidebar: false,
+  }),
+};
 
 const accounts = [
   {
@@ -51,7 +56,7 @@ function windowOpenHandler(): Handler {
   return calls.at(-1)![0] as Handler;
 }
 
-import { openDetachedComposeWindow, setComposeSettingsStore } from '../src/compose.js';
+import { openDetachedComposeWindow } from '../src/compose.js';
 
 describe('links clicked in a pop-out', () => {
   beforeEach(() => {
@@ -60,7 +65,14 @@ describe('links clicked in a pop-out', () => {
   });
 
   it('keeps Gmail and sign-in links inside the pop-out', () => {
-    openDetachedComposeWindow('/preload.js', 'persist:one', accounts, undefined, undefined);
+    openDetachedComposeWindow(
+      '/preload.js',
+      'persist:one',
+      accounts,
+      settingsStore,
+      undefined,
+      undefined,
+    );
 
     for (const url of [
       'https://mail.google.com/mail/u/0/#inbox',
@@ -72,13 +84,21 @@ describe('links clicked in a pop-out', () => {
   });
 
   it('routes regular links as the account that owns the pop-out', () => {
-    openDetachedComposeWindow('/preload.js', 'persist:one', accounts, undefined, undefined);
+    openDetachedComposeWindow(
+      '/preload.js',
+      'persist:one',
+      accounts,
+      settingsStore,
+      undefined,
+      undefined,
+    );
 
     expect(windowOpenHandler()({ url: 'https://app.notion.com/p/page' })).toEqual({
       action: 'deny',
     });
     expect(openExternalUrl).toHaveBeenCalledWith(
       'https://app.notion.com/p/page',
+      settingsStore,
       expect.objectContaining({ browser: 'chrome', account: accounts[0] }),
     );
   });

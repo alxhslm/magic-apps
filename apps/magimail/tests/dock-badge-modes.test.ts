@@ -19,7 +19,7 @@ afterAll(() => {
   Object.defineProperty(process, 'platform', { value: realPlatform, configurable: true });
 });
 
-import { setDockSettingsStore, updateDockBadge } from '../src/dock.js';
+import { updateDockBadge } from '../src/dock.js';
 import type { DockBadgeMode } from '../src/settings-store.js';
 
 const setBadge = vi.hoisted(() => vi.fn());
@@ -32,7 +32,7 @@ vi.mock('electron', async () => {
 });
 
 let mode = 'allUnread';
-setDockSettingsStore({ loadSettings: () => ({ dockBadgeMode: mode as DockBadgeMode }) });
+const settingsStore = { loadSettings: () => ({ dockBadgeMode: mode as DockBadgeMode }) };
 
 describe('dock badge modes', () => {
   beforeEach(() => {
@@ -41,38 +41,38 @@ describe('dock badge modes', () => {
 
   it('shows the unread total in all-unread mode, ignoring arrivals', () => {
     mode = 'allUnread';
-    updateDockBadge(42, { count: 3, incomplete: true });
+    updateDockBadge(42, settingsStore, { count: 3, incomplete: true });
     expect(setBadge).toHaveBeenLastCalledWith('42');
   });
 
   it('shows the arrival count in new-arrivals mode, ignoring the backlog', () => {
     mode = 'newArrivals';
-    updateDockBadge(4000, { count: 3, incomplete: false });
+    updateDockBadge(4000, settingsStore, { count: 3, incomplete: false });
     expect(setBadge).toHaveBeenLastCalledWith('3');
   });
 
   it('marks the arrival count as a floor when the feed was cut short', () => {
     mode = 'newArrivals';
-    updateDockBadge(4000, { count: 3, incomplete: true });
+    updateDockBadge(4000, settingsStore, { count: 3, incomplete: true });
     expect(setBadge).toHaveBeenLastCalledWith('3+');
   });
 
   it('never marks the unread total as a floor — it is the feed total already', () => {
     mode = 'allUnread';
-    updateDockBadge(4000, { count: 3, incomplete: true });
+    updateDockBadge(4000, settingsStore, { count: 3, incomplete: true });
     expect(setBadge).toHaveBeenLastCalledWith('999+');
   });
 
   it('paints nothing when the badge is off, whatever is waiting', () => {
     mode = 'off';
-    updateDockBadge(42, { count: 3, incomplete: true });
+    updateDockBadge(42, settingsStore, { count: 3, incomplete: true });
     expect(setBadge).toHaveBeenLastCalledWith('');
   });
 
   it('keeps the last arrival state when a caller reports only the unread total', () => {
     mode = 'newArrivals';
-    updateDockBadge(10, { count: 7, incomplete: true });
-    updateDockBadge(11);
+    updateDockBadge(10, settingsStore, { count: 7, incomplete: true });
+    updateDockBadge(11, settingsStore);
     expect(setBadge).toHaveBeenLastCalledWith('7+');
   });
 });

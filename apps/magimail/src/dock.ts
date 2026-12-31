@@ -7,13 +7,6 @@ export interface DockSettingsStore {
   loadSettings: () => Pick<AppSettings, 'dockBadgeMode'>;
 }
 
-let settingsStore: DockSettingsStore | null = null;
-
-/** Set once at startup, before the first count. */
-export function setDockSettingsStore(store: DockSettingsStore): void {
-  settingsStore = store;
-}
-
 let currentBadgeCount = 0;
 let currentArrivals: ArrivalBadgeState = { count: 0, incomplete: false };
 
@@ -38,12 +31,10 @@ export interface ArrivalBadgeState {
  * the feed. Keeping both means flipping the mode repaints immediately instead
  * of waiting for whichever source happens to report next.
  */
-function repaint(): void {
+function repaint(settingsStore: DockSettingsStore): void {
   if (process.platform !== 'darwin' || !app?.dock) return;
 
-  // Without a store wired the badge shows the factory mode, which is what a fresh
-  // install would have chosen.
-  const dockBadgeMode = settingsStore?.loadSettings().dockBadgeMode ?? 'allUnread';
+  const dockBadgeMode = settingsStore.loadSettings().dockBadgeMode;
   if (dockBadgeMode === 'off') {
     app.dock.setBadge('');
   } else if (dockBadgeMode === 'newArrivals') {
@@ -56,17 +47,21 @@ function repaint(): void {
 /**
  * Updates macOS dock icon badge count
  */
-export function updateDockBadge(count: number, arrivals?: ArrivalBadgeState): void {
+export function updateDockBadge(
+  count: number,
+  settingsStore: DockSettingsStore,
+  arrivals?: ArrivalBadgeState,
+): void {
   currentBadgeCount = Math.max(0, count);
   if (arrivals) {
     currentArrivals = { count: Math.max(0, arrivals.count), incomplete: arrivals.incomplete };
   }
-  repaint();
+  repaint(settingsStore);
 }
 
 /** Repaints without new counts — for a mode change, which moves no number. */
-export function refreshDockBadge(): void {
-  repaint();
+export function refreshDockBadge(settingsStore: DockSettingsStore): void {
+  repaint(settingsStore);
 }
 
 /**
