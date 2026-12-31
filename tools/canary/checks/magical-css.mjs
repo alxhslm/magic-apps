@@ -238,18 +238,23 @@ const DARK_PROBES = [
 // Loading the production sheet
 // ---------------------------------------------------------------------------
 
+/**
+ * Where Magical's stylesheet builder sits under `apps/magical/dist`, relative to the app.
+ */
+export const MAGICAL_CSS_DIST = 'lib/calendar-css.js';
+
 /** Loads Magical's production stylesheet builders out of its build. */
 export function loadMagicalCss() {
   try {
     return withElectronStubbed(() =>
       require(
-        fileURLToPath(new URL('../../../apps/magical/dist/lib/calendar-css.js', import.meta.url)),
+        fileURLToPath(new URL(`../../../apps/magical/dist/${MAGICAL_CSS_DIST}`, import.meta.url)),
       ),
     );
   } catch (err) {
     throw new Error(
       [
-        '✗ Cannot load the Calendar stylesheet from apps/magical/dist/lib/calendar-css.js',
+        `✗ Cannot load the Calendar stylesheet from apps/magical/dist/${MAGICAL_CSS_DIST}`,
         '  Build the app first: pnpm --filter magical run build',
         `  ${err.message}`,
       ].join('\n'),

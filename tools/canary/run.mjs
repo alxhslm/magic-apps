@@ -226,20 +226,36 @@ export function parseArgs(argv) {
 }
 
 /**
+ * Where each Magical entry the canary loads sits under `apps/magical/dist`, relative to the app.
+ * tsup mirrors each source path under `dist`, so this is the entry's `src/` path with `.ts`
+ * replaced by `.js`.
+ */
+export const MAGICAL_ENTRY_PATHS = {
+  'calendar-poller': 'main/owners/calendar/calendar-poller.js',
+  'calendar-recurrence': 'main/calendar-recurrence.js',
+  'event-links': 'main/event-links.js',
+  'tasks-poller': 'main/owners/tasks/tasks-poller.js',
+};
+
+/**
  * Loads one entry out of Magical's build, for the checks that drive a module of its own.
  *
  * The decoder has its own loader beside the calendar check; the poller, the expander, the
  * event-link readers and the Tasks poller are named here because only this driver runs them.
  */
 export function loadMagicalEntry(entry) {
+  const relative = MAGICAL_ENTRY_PATHS[entry];
+  if (!relative) {
+    throw new Error(`✗ Unknown Magical entry: ${entry}`);
+  }
   try {
     return withElectronStubbed(() =>
-      require(fileURLToPath(new URL(`../../apps/magical/dist/${entry}.js`, import.meta.url))),
+      require(fileURLToPath(new URL(`../../apps/magical/dist/${relative}`, import.meta.url))),
     );
   } catch (err) {
     throw new Error(
       [
-        `✗ Cannot load ${entry} from apps/magical/dist/${entry}.js`,
+        `✗ Cannot load ${entry} from apps/magical/dist/${relative}`,
         '  Build the app first: pnpm --filter magical run build',
         `  ${err.message}`,
       ].join('\n'),

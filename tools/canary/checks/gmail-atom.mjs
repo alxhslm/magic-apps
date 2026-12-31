@@ -132,6 +132,11 @@ export function createAtomTransport({
 // ---------------------------------------------------------------------------
 
 /**
+ * Where Magimail's Atom poller sits under `apps/magimail/dist`, relative to the app.
+ */
+export const ATOM_POLLER_DIST = 'main/owners/mailbox/atom-poller.js';
+
+/**
  * Loads Magimail's production Atom poller out of its build.
  *
  * The parser is the thing being checked, so the canary has to use the build that ships rather
@@ -141,18 +146,13 @@ export function loadAtomPoller() {
   try {
     return withElectronStubbed(() =>
       require(
-        fileURLToPath(
-          new URL(
-            '../../../apps/magimail/dist/main/owners/mailbox/atom-poller.js',
-            import.meta.url,
-          ),
-        ),
+        fileURLToPath(new URL(`../../../apps/magimail/dist/${ATOM_POLLER_DIST}`, import.meta.url)),
       ),
     );
   } catch (err) {
     throw new Error(
       [
-        '✗ Cannot load the Atom poller from apps/magimail/dist/main/owners/mailbox/atom-poller.js',
+        `✗ Cannot load the Atom poller from apps/magimail/dist/${ATOM_POLLER_DIST}`,
         '  Build the app first: pnpm --filter magimail run build',
         `  ${err.message}`,
       ].join('\n'),

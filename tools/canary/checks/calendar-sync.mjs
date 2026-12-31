@@ -904,6 +904,11 @@ export function withElectronStubbed(load) {
 }
 
 /**
+ * Where Magical's decoder sits under `apps/magical/dist`, relative to the app.
+ */
+export const CALENDAR_DECODER_DIST = 'main/calendar-decoder.js';
+
+/**
  * Loads Magical's production decoder out of its build.
  *
  * The decoder is the thing being checked, so the canary has to use the build that ships rather
@@ -914,14 +919,14 @@ export function loadCalendarDecoder() {
     return withElectronStubbed(() =>
       require(
         fileURLToPath(
-          new URL('../../../apps/magical/dist/main/calendar-decoder.js', import.meta.url),
+          new URL(`../../../apps/magical/dist/${CALENDAR_DECODER_DIST}`, import.meta.url),
         ),
       ),
     );
   } catch (err) {
     throw new Error(
       [
-        '✗ Cannot load calendar decoder from apps/magical/dist/main/calendar-decoder.js',
+        `✗ Cannot load calendar decoder from apps/magical/dist/${CALENDAR_DECODER_DIST}`,
         '  Build the app first: pnpm --filter magical run build',
         `  ${err.message}`,
       ].join('\n'),

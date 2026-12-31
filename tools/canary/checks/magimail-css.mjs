@@ -382,16 +382,23 @@ const SUBFRAME_PROBES = [
 // Loading the production sheet
 // ---------------------------------------------------------------------------
 
+/**
+ * Where Magimail's stylesheet builder sits under `apps/magimail/dist`, relative to the app.
+ */
+export const MAGIMAIL_CSS_DIST = 'main/css.js';
+
 /** Loads Magimail's production stylesheet builders out of its build. */
 export function loadMagimailCss() {
   try {
     return withElectronStubbed(() =>
-      require(fileURLToPath(new URL('../../../apps/magimail/dist/main/css.js', import.meta.url))),
+      require(
+        fileURLToPath(new URL(`../../../apps/magimail/dist/${MAGIMAIL_CSS_DIST}`, import.meta.url)),
+      ),
     );
   } catch (err) {
     throw new Error(
       [
-        '✗ Cannot load the Gmail stylesheet from apps/magimail/dist/main/css.js',
+        `✗ Cannot load the Gmail stylesheet from apps/magimail/dist/${MAGIMAIL_CSS_DIST}`,
         '  Build the app first: pnpm --filter magimail run build',
         `  ${err.message}`,
       ].join('\n'),
