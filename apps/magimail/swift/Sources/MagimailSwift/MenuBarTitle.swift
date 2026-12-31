@@ -30,14 +30,37 @@ enum MenuBarTitle {
     static let dotGap: CGFloat = 1.5
     static let glyphGap: CGFloat = 3
     static let numberGap: CGFloat = 3
-    private static let quietOpacity: CGFloat = 0.35
     /// Two digits are what the cell reserves; `9+` used to cost the same two
     /// characters, so showing the exact count costs nothing extra.
     private static let numberCellDigits = 2
+    /// A label-coloured outline round the digits, as a percentage of the font
+    /// size and negative so the fill is drawn inside it.
+    ///
+    /// The status item sits on whatever wallpaper is behind the menu bar, so an
+    /// account colour can land on a background of the same colour. The fill
+    /// stays the account colour; the outline supplies the edge that separates it
+    /// from the bar, in the one colour macOS resolves against that background.
+    private static let inkOutline: CGFloat = -4
+
+    /// Reads the dynamic label colour outside a drawing context, which needs
+    /// the appearance the bar resolves it in.
+    private static func labelColor(in appearance: NSAppearance?) -> NSColor {
+        var resolved = NSColor.labelColor
+        let read = {
+            resolved = NSColor.labelColor.usingColorSpace(.sRGB) ?? resolved
+        }
+        if let appearance {
+            appearance.performAsCurrentDrawingAppearance(read)
+        } else {
+            read()
+        }
+        return resolved
+    }
 
     static func attributed(
         display: MenuBarUnreadDisplay,
-        accounts: [MenuBarAccount]
+        accounts: [MenuBarAccount],
+        appearance: NSAppearance? = nil
     ) -> NSAttributedString {
         switch display {
         case .nothing:
@@ -45,7 +68,7 @@ enum MenuBarTitle {
         case .dots:
             dots(accounts)
         case .numbers:
-            numbers(accounts)
+            numbers(accounts, appearance: appearance)
         }
     }
 
@@ -67,7 +90,7 @@ enum MenuBarTitle {
         appearance: NSAppearance?
     ) -> NSImage? {
         StatusItemImage.compose(
-            title: attributed(display: display, accounts: accounts),
+            title: attributed(display: display, accounts: accounts, appearance: appearance),
             glyph: glyph,
             glyphSize: glyphSize,
             // The marks carry their own 3pt gap from the glyph.
@@ -119,14 +142,18 @@ enum MenuBarTitle {
         return title
     }
 
-    private static func numbers(_ accounts: [MenuBarAccount]) -> NSAttributedString {
+    private static func numbers(
+        _ accounts: [MenuBarAccount],
+        appearance: NSAppearance?
+    ) -> NSAttributedString {
         let title = NSMutableAttributedString()
         for account in accounts {
             // A zero is not information: it is what keeps the account's cell
             // visible, so a lone number still has a position that means
             // something. Same for an account whose count cannot be trusted.
+            // It sits at full strength rather than dimmed: on a coloured bar a
+            // dimmed zero is unreadable, and the digit already says quiet.
             let count = account.needsAuth ? 0 : account.unreadCount
-            let quiet = count == 0
             let digits = String(count)
             // A figure space is one digit wide in a monospaced-digit font, where an
             // ordinary space is narrower and would make 9 narrower than 99. It also
@@ -136,13 +163,13 @@ enum MenuBarTitle {
                 repeating: "\u{2007}",
                 count: max(0, numberCellDigits - digits.count)
             )
-            let colour = NSColor(hex: account.color)
-                .withAlphaComponent(quiet ? quietOpacity : 1)
             title.append(NSAttributedString(
                 string: padding + digits,
                 attributes: [
                     .font: font,
-                    .foregroundColor: colour,
+                    .foregroundColor: NSColor(hex: account.color),
+                    .strokeColor: labelColor(in: appearance),
+                    .strokeWidth: inkOutline,
                 ]
             ))
             // A spacer rather than a space: the measured cell is two digits plus

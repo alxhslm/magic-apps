@@ -24,6 +24,24 @@ struct MenuBarControllerTests {
         counts.enumerated().map { account("Account \($0.offset + 1)", $0.element) }
     }
 
+    private func rgba(_ color: NSColor) -> (r: CGFloat, g: CGFloat, b: CGFloat, a: CGFloat) {
+        let resolved = color.usingColorSpace(.sRGB) ?? color
+        return (
+            resolved.redComponent,
+            resolved.greenComponent,
+            resolved.blueComponent,
+            resolved.alphaComponent
+        )
+    }
+
+    private func luminance(_ color: NSColor) -> CGFloat {
+        let c = rgba(color)
+        func linear(_ value: CGFloat) -> CGFloat {
+            value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b)
+    }
+
     private func dotAttachmentCount(_ accounts: [MenuBarAccount]) -> Int {
         let title = MenuBarTitle.attributed(display: .dots, accounts: accounts)
         var count = 0
@@ -253,6 +271,56 @@ struct MenuBarControllerTests {
         let rep = try #require(image.representations.first as? NSBitmapImageRep)
         #expect(rep.pixelsWide == Int((image.size.width * 2).rounded()))
         #expect(rep.pixelsHigh == Int((image.size.height * 2).rounded()))
+    }
+
+    /// The digits keep the account colour; the outline supplies the contrast
+    /// against the wallpaper, in the bar's own text colour.
+    @Test func numbersKeepAccountColourAndOutlineInTheBarColour() throws {
+        let dark = try #require(NSAppearance(named: .darkAqua))
+        let light = try #require(NSAppearance(named: .aqua))
+        let accounts = [
+            account("Work", 3),
+            MenuBarAccount(
+                name: "Personal",
+                color: "#7c5cd6",
+                unreadCount: 0,
+                needsAuth: false
+            ),
+        ]
+
+        for (appearance, strokeIsLight) in [(dark, true), (light, false)] {
+            let title = MenuBarTitle.attributed(
+                display: .numbers,
+                accounts: accounts,
+                appearance: appearance
+            )
+            var runs: [NSAttributedString] = []
+            title.enumerateAttributes(
+                in: NSRange(location: 0, length: title.length)
+            ) { attributes, range, _ in
+                guard attributes[.foregroundColor] != nil else { return }
+                runs.append(title.attributedSubstring(from: range))
+            }
+            #expect(runs.count == 2)
+            for (run, hex) in zip(runs, ["#0096ff", "#7c5cd6"]) {
+                let colour = try #require(
+                    run.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor
+                )
+                let actual = rgba(colour)
+                let expected = rgba(NSColor(hex: hex))
+                #expect(abs(actual.r - expected.r) < 0.001)
+                #expect(abs(actual.g - expected.g) < 0.001)
+                #expect(abs(actual.b - expected.b) < 0.001)
+                #expect(abs(actual.a - 1) < 0.001)
+                let width = (run.attribute(.strokeWidth, at: 0, effectiveRange: nil) as? NSNumber)?
+                    .doubleValue
+                #expect(width == -4)
+                let stroke = try #require(
+                    run.attribute(.strokeColor, at: 0, effectiveRange: nil) as? NSColor
+                )
+                #expect(strokeIsLight ? luminance(stroke) > 0.9 : luminance(stroke) < 0.1)
+            }
+        }
     }
 
     @Test func numbersReserveTwoDigitsAndGrowOncePast99() {
