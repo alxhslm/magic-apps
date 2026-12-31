@@ -1,4 +1,4 @@
-import type { AccountId } from '@magic-apps/core';
+import { clearAccountPartition, type AccountId } from '@magic-apps/core';
 import type { AccountChange } from './account-store.js';
 import type { CalendarAccount } from './accounts.js';
 import {
@@ -7,7 +7,6 @@ import {
   pushAccountsToSettings,
   pushSettingsToWindow,
 } from './settings.js';
-import { clearAccountPartition } from './account-partition.js';
 import type { EventsByAccount } from './calendar-cache.js';
 import { updateDockBadge } from './dock.js';
 import { reloadFocusFilter } from './focus-filter-manager.js';

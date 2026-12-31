@@ -1,4 +1,4 @@
-import type { AccountId } from '@magic-apps/core';
+import { clearAccountPartition, type AccountId } from '@magic-apps/core';
 import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -8,10 +8,13 @@ const focus = vi.hoisted(() => ({
   reload: vi.fn<(liveAccountIds: readonly AccountId[]) => void>(),
 }));
 
+vi.mock('@magic-apps/core', async () => {
+  const actual = await vi.importActual<typeof import('@magic-apps/core')>('@magic-apps/core');
+  return { ...actual, clearAccountPartition: vi.fn() };
+});
 vi.mock('../src/focus-filter-manager.js', () => ({
   reloadFocusFilter: (liveAccountIds: readonly AccountId[]) => focus.reload(liveAccountIds),
 }));
-vi.mock('../src/account-partition.js', () => ({ clearAccountPartition: vi.fn() }));
 vi.mock('../src/settings.js', () => ({
   clearRememberedActiveAccount: vi.fn(),
   forgetAccountSettings: vi.fn(),
@@ -20,7 +23,6 @@ vi.mock('../src/settings.js', () => ({
 }));
 vi.mock('../src/dock.js', () => ({ updateDockBadge: vi.fn() }));
 
-import { clearAccountPartition } from '../src/account-partition.js';
 import { updateDockBadge } from '../src/dock.js';
 import {
   clearRememberedActiveAccount,

@@ -1,11 +1,11 @@
 import {
   calculateAggregateBadge,
   calculateAggregateUnread,
+  clearAccountPartition,
   type AccountConfig,
   type AccountId,
 } from '@magic-apps/core';
 import type { AccountChange } from './account-store.js';
-import { clearAccountPartition } from './account-partition.js';
 import { updateDockBadge, type ArrivalBadgeState, type DockSettingsStore } from './dock.js';
 import { clearRememberedActiveAccount } from './settings.js';
 import {
