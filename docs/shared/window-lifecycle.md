@@ -95,6 +95,8 @@ Magimail's `account-surfaces.ts` is the single writer of the surfaces that pull 
 
 A report has to carry one change, not two. The accounts-changed redraw publishes the attention surfaces as well as the menu and the Settings list, so the manager announces a switch or a Focus change through that callback alone: reporting the unread total beside it wrote the tray, the widget cache and the badge twice.
 
+Magical keeps one writer per surface: `MenuBarManager` writes the tray and widget cache together, `account-surfaces.ts` writes the dock badge from the count `CalendarService` reports, `SidebarManager` writes the companion sidebar, and `main.ts` writes the application menu and Settings list. A Focus change goes through `CalendarService.applyFocusFilter`, whose pending-invitation callback also redraws the toolbar and menu bar, so `account-surfaces.ts` does not report the same change to those surfaces a second time.
+
 Two rules the chrome settles for both apps. Each subframe's injection is started independently and its rejection swallowed, because a frame can navigate away between the event and the call and the walk must still reach its siblings. A reconnect reloads only the active account's failed URL, logs the redacted URL, and logs a reload that fails; the remembered URL is cleared when the page navigates to something that loaded, with a `data:` navigation left alone because that is the offline page itself, and when the reconnect reload starts.
 
 ## Routing an action across the window boundary

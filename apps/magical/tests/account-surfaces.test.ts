@@ -1,4 +1,6 @@
 import type { AccountId } from '@magic-apps/core';
+import { readFileSync } from 'node:fs';
+import * as path from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { CalendarAccount } from '../src/accounts.js';
 
@@ -13,6 +15,7 @@ vi.mock('../src/focus-filter-manager.js', () => ({
 import {
   handleAccountStoreChange,
   handleFocusFilterChange,
+  publishDockBadge,
   type AccountSurfacesContext,
 } from '../src/account-surfaces.js';
 
@@ -44,6 +47,7 @@ function makeContext(
     syncPollers: vi.fn(() => events?.push('pollers')),
     pushAccountsToSettings: vi.fn(() => events?.push('settings')),
     applyMenu: vi.fn(() => events?.push('menu')),
+    updateDockBadge: vi.fn(() => events?.push('dock')),
   };
   const context: AccountSurfacesContext = {
     store: { list: () => accounts },
@@ -102,39 +106,47 @@ describe('account surfaces in Magical', () => {
     expect(hooks.clearAccountPartition).toHaveBeenCalledWith(removed);
   });
 
-  it('redraws Focus-dependent surfaces with the window closed and skips the toolbar', () => {
+  it('applies a Focus change through the calendar service and redraws menu and settings', () => {
     const events: string[] = [];
     const context = {
-      manager: () => null,
       applyCalendarFocusFilter: vi.fn(() => events.push('calendar')),
-      updateToolbarAccounts: vi.fn(() => events.push('toolbar')),
       applyMenu: vi.fn(() => events.push('menu')),
-      applyMenuBarFocusFilter: vi.fn(() => events.push('menuBar')),
       pushSettings: vi.fn(() => events.push('settings')),
     };
 
     handleFocusFilterChange(context);
 
     expect(context.applyCalendarFocusFilter).toHaveBeenCalledTimes(1);
-    expect(context.updateToolbarAccounts).not.toHaveBeenCalled();
     expect(context.applyMenu).toHaveBeenCalledTimes(1);
-    expect(context.applyMenuBarFocusFilter).toHaveBeenCalledTimes(1);
     expect(context.pushSettings).toHaveBeenCalledTimes(1);
-    expect(events).toEqual(['calendar', 'menu', 'menuBar', 'settings']);
+    expect(events).toEqual(['calendar', 'menu', 'settings']);
   });
 
-  it('includes the toolbar when a window is open', () => {
-    const context = {
-      manager: () => ({}),
-      applyCalendarFocusFilter: vi.fn(),
-      updateToolbarAccounts: vi.fn(),
-      applyMenu: vi.fn(),
-      applyMenuBarFocusFilter: vi.fn(),
-      pushSettings: vi.fn(),
-    };
+  it('writes the dock badge through the account surface owner', () => {
+    const { context, hooks } = makeContext([account(ACCOUNT_A)]);
 
-    handleFocusFilterChange(context);
+    publishDockBadge(context, 3);
 
-    expect(context.updateToolbarAccounts).toHaveBeenCalledTimes(1);
+    expect(hooks.updateDockBadge).toHaveBeenCalledWith(3);
+    expect(hooks.updateDockBadge).toHaveBeenCalledTimes(1);
+  });
+});
+
+/**
+ * `main.ts` cannot be imported here, so the dock badge ownership is pinned by reading the
+ * sources: CalendarService reports a count and main routes it through account-surfaces.
+ */
+describe('single ownership of the dock badge', () => {
+  const source = (relPath: string) =>
+    readFileSync(path.resolve(__dirname, '../src', relPath), 'utf8');
+
+  it('keeps dock badge writing out of CalendarService', () => {
+    expect(source('calendar-service.ts')).not.toMatch(/\bupdateDockBadge\b/);
+  });
+
+  it('routes the calendar service badge report through the surface publisher', () => {
+    const main = source('main.ts');
+    expect(main).toMatch(/calendarService\.onDockBadgeChanged = handleDockBadgeChanged/);
+    expect(main).toMatch(/publishDockBadge\(accountSurfacesContext\(\), count\)/);
   });
 });

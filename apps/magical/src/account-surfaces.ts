@@ -12,6 +12,7 @@ export interface AccountSurfacesHooks {
   syncPollers(): void;
   pushAccountsToSettings(accounts: CalendarAccount[]): void;
   applyMenu(): void;
+  updateDockBadge(count: number): void;
 }
 
 export interface AccountSurfacesContext {
@@ -54,22 +55,27 @@ export function handleAccountStoreChange(
   context.hooks.applyMenu();
 }
 
+export function publishDockBadge(
+  context: Pick<AccountSurfacesContext, 'hooks'>,
+  count: number,
+): void {
+  context.hooks.updateDockBadge(count);
+}
+
 export interface FocusFilterChangeContext {
-  manager(): object | null;
   applyCalendarFocusFilter(): void;
-  updateToolbarAccounts(): void;
   applyMenu(): void;
-  applyMenuBarFocusFilter(): void;
   pushSettings(): void;
 }
 
-/** Applies a Focus change to every surface; the toolbar is skipped when no window owns it. */
+/**
+ * Applies a Focus change to Magical's surfaces.
+ *
+ * The calendar service owns the pending invitations and the reports that redraw the toolbar
+ * and menu bar, so this call reaches those surfaces through one path.
+ */
 export function handleFocusFilterChange(context: FocusFilterChangeContext): void {
   context.applyCalendarFocusFilter();
-  // The switcher's dots and the Accounts menu carry the filter as emphasis, so both are
-  // redrawn here rather than waiting for the next poll or account change.
-  if (context.manager()) context.updateToolbarAccounts();
   context.applyMenu();
-  context.applyMenuBarFocusFilter();
   context.pushSettings();
 }

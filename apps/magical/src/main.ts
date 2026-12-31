@@ -64,7 +64,7 @@ import { chooseEventAccount, setAccountPickerSettingsStore } from './account-pic
 import { SidebarManager } from './sidebar-manager.js';
 import { CALENDAR_MIN_HEIGHT, windowMinWidth } from './window-layout.js';
 import { CALENDAR_BASE_URL } from './constants.js';
-import { initDock } from './dock.js';
+import { initDock, updateDockBadge } from './dock.js';
 import { syncExtensionLogs } from './extension-logs.js';
 import { handleCollectDiagnostics } from './diagnostics.js';
 import {
@@ -118,6 +118,7 @@ import { AccountStore, type AccountChange } from './account-store.js';
 import {
   handleAccountStoreChange as applyAccountStoreChange,
   handleFocusFilterChange,
+  publishDockBadge,
   type AccountSurfacesContext,
 } from './account-surfaces.js';
 import { accountMenuAccounts, switchToMenuAccount } from './account-menu.js';
@@ -766,8 +767,14 @@ function accountSurfacesContext(): AccountSurfacesContext {
       pushAccountsToSettings: (list) =>
         pushAccountsToSettings(list, calendarService?.getEvents(), accountsNeedingSignIn()),
       applyMenu,
+      updateDockBadge,
     },
   };
+}
+
+/** Paints the dock badge reported by the calendar service through the account surface owner. */
+function handleDockBadgeChanged(count: number): void {
+  publishDockBadge(accountSurfacesContext(), count);
 }
 
 /**
@@ -947,6 +954,7 @@ function startCalendarService(): void {
     sidebarManager?.updateEvents(cachedEvents);
   }
 
+  calendarService.onDockBadgeChanged = handleDockBadgeChanged;
   calendarService.setActiveAccount(accounts.getActiveAccountId());
   calendarService.onInvitesChanged = () => {
     pushToolbarAccounts();
@@ -2170,11 +2178,8 @@ app.whenReady().then(async () => {
   // anything else hands over a filter that is already stale by the time the decision is made.
   onFocusFilterChanged(() => {
     handleFocusFilterChange({
-      manager: () => accounts,
       applyCalendarFocusFilter: () => calendarService?.applyFocusFilter(),
-      updateToolbarAccounts: pushToolbarAccounts,
       applyMenu,
-      applyMenuBarFocusFilter: () => menuBarManager?.applyFocusFilter(),
       pushSettings: pushSettingsToWindow,
     });
   });
