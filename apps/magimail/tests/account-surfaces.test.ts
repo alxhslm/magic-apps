@@ -122,6 +122,19 @@ describe('account surfaces in Magimail', () => {
     expect(hooks.updateDockBadge).toHaveBeenCalledWith(3, { count: 1, incomplete: false });
   });
 
+  it('leaves the widget refresh to the open window manager', () => {
+    const accounts = [account(ACCOUNT_A, 2, 2), account(ACCOUNT_B, 5, 5)];
+    const manager = { getFocusedAccounts: vi.fn(() => [accounts[0]]) };
+    const { context, hooks } = makeContext(accounts, { manager });
+
+    refreshAccountSurfaces(context);
+
+    expect(hooks.updateTrayData).toHaveBeenCalledWith([accounts[0]], 2, {
+      isRestricted: false,
+    });
+    expect(hooks.refreshWidgetCache).not.toHaveBeenCalled();
+  });
+
   it('prunes the Focus before redrawing surfaces after a removal', () => {
     const removed = account(ACCOUNT_B);
     const remaining = [account(ACCOUNT_A)];
@@ -142,12 +155,35 @@ describe('account surfaces in Magimail', () => {
 
     expect(hooks.clearAccountPartition).toHaveBeenCalledWith(removed);
     expect(hooks.saveSetting).toHaveBeenCalledWith('lastActiveAccountId', '');
+    expect(events).toContain('reload');
     expect(events.indexOf('clear')).toBeLessThan(events.indexOf('reload'));
     for (const redraw of ['menu', 'settings', 'tray', 'widget', 'dock']) {
+      expect(events).toContain(redraw);
       expect(events.indexOf('reload')).toBeLessThan(events.indexOf(redraw));
     }
     // If the filter had not been pruned first, this would have been an empty list.
     expect(hooks.updateTrayData).toHaveBeenCalledWith(remaining, 0, { isRestricted: false });
+  });
+
+  it('clears a removed partition but leaves the window to own the switch', () => {
+    const remaining = [account(ACCOUNT_A)];
+    const removed = account(ACCOUNT_B);
+    const manager = { getFocusedAccounts: () => remaining };
+    const { context, hooks } = makeContext(remaining, {
+      manager,
+      lastActiveAccountId: ACCOUNT_B,
+    });
+
+    handleAccountStoreChange({ type: 'removed', account: removed }, context);
+
+    expect(hooks.clearAccountPartition).toHaveBeenCalledWith(removed);
+    expect(hooks.saveSetting).not.toHaveBeenCalled();
+    expect(focus.reload).not.toHaveBeenCalled();
+    expect(hooks.updateApplicationMenu).not.toHaveBeenCalled();
+    expect(hooks.pushAccountsToSettings).not.toHaveBeenCalled();
+    expect(hooks.updateTrayData).not.toHaveBeenCalled();
+    expect(hooks.refreshWidgetCache).not.toHaveBeenCalled();
+    expect(hooks.updateDockBadge).not.toHaveBeenCalled();
   });
 
   it('updates focused surfaces when the Focus changes with the window closed', () => {

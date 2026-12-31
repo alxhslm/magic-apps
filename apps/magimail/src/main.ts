@@ -1098,6 +1098,8 @@ function accountSurfacesContext(): AccountSurfacesContext {
       pushAccountsToSettings: (accounts) => pushSettings({ accounts }),
       updateTrayData,
       refreshWidgetCache: (accounts, total) => {
+        // The first Focus read happens before the mailbox sources exist.
+        if (!mailboxSources) return;
         void refreshWidgetCache(accounts, total);
       },
       updateDockBadge,

@@ -73,14 +73,17 @@ export function refreshAccountSurfaces(context: AccountSurfacesContext): void {
   hooks.updateApplicationMenu();
   // The Settings window keeps its own copy of the account list, taken when it
   // opened, so it has to be told when one is added, removed, reordered or
-  // renamed — otherwise its Accounts pane goes stale while the toolbar
+  // renamed; otherwise its Accounts pane goes stale while the toolbar
   // switcher updates.
   hooks.pushAccountsToSettings(currentAccounts);
 
-  const focused = focusedAccounts(store, manager());
+  const activeManager = manager();
+  const focused = focusedAccounts(store, activeManager);
   const total = hooks.calculateAggregateUnread(focused);
   hooks.updateTrayData(focused, total, { isRestricted: restrictedAccounts.size > 0 });
-  hooks.refreshWidgetCache(focused, total);
+  // With a window open, its manager already refreshes the widget cache from the
+  // same focused list through `onUnreadChanged`.
+  if (!activeManager) hooks.refreshWidgetCache(focused, total);
   // The menu bar and tray show everything; the dock badge is the attention
   // surface and counts only categories the user has not silenced.
   hooks.updateDockBadge(hooks.calculateAggregateBadge(focused), hooks.getFocusedArrivals());

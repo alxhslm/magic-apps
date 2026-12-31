@@ -16,7 +16,7 @@ export interface AccountSurfacesHooks {
 
 export interface AccountSurfacesContext {
   store: { list(): CalendarAccount[] };
-  manager: () => unknown | null;
+  manager: () => object | null;
   loadLastActiveAccountId(): string;
   saveLastActiveAccountId(accountId: string): void;
   hooks: AccountSurfacesHooks;
@@ -41,8 +41,6 @@ export function handleAccountStoreChange(
   reloadFocusFilter(liveIds);
   if (change.type === 'removed') {
     context.hooks.forgetCalendarAccount(change.account.id);
-    // The account id is never reused, so its partition never signs in again. Clearing
-    // removes the credential now; the directory itself is swept on the next launch.
     context.hooks.clearAccountPartition(change.account);
     if (!context.manager() && context.loadLastActiveAccountId() === change.account.id) {
       context.saveLastActiveAccountId('');
@@ -51,16 +49,13 @@ export function handleAccountStoreChange(
 
   context.hooks.updateMenuBarAccounts(list);
   context.hooks.updateSidebarAccounts(list);
-  // An account that was just removed has to take its poller and its cached events with
-  // it, or the agenda keeps drawing a diary whose filter row no longer exists. Cheap
-  // when nothing changed, and it runs the prune that `syncPollers` owns.
   context.hooks.syncPollers();
   context.hooks.pushAccountsToSettings(list);
   context.hooks.applyMenu();
 }
 
 export interface FocusFilterChangeContext {
-  manager(): unknown | null;
+  manager(): object | null;
   applyCalendarFocusFilter(): void;
   updateToolbarAccounts(): void;
   applyMenu(): void;

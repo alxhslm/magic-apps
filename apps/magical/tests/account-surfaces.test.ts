@@ -30,7 +30,7 @@ function makeContext(
     events,
     lastActiveAccountId = '',
   }: {
-    manager?: unknown | null;
+    manager?: object | null;
     events?: string[];
     lastActiveAccountId?: string;
   } = {},
@@ -78,7 +78,9 @@ describe('account surfaces in Magical', () => {
     expect(hooks.clearAccountPartition).toHaveBeenCalledWith(removed);
     expect(context.saveLastActiveAccountId).toHaveBeenCalledWith('');
     expect(hooks.forgetAccountSettings).toHaveBeenCalledTimes(1);
+    expect(events).toContain('reload');
     for (const redraw of ['menuBar', 'sidebar', 'pollers', 'settings', 'menu']) {
+      expect(events).toContain(redraw);
       expect(events.indexOf('reload')).toBeLessThan(events.indexOf(redraw));
     }
     expect(hooks.updateMenuBarAccounts).toHaveBeenCalledWith(remaining);
