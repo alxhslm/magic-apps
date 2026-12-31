@@ -72,7 +72,7 @@ public final class TrayModel: ObservableObject {
     @Published public var isRefreshing: Bool = false
 
     /// How many threads per account to keep once they have been read.
-    /// Matches `RECENT_TRAY_MESSAGES` in `src/main/tray-payload.ts`, which bounds
+    /// Matches `RECENT_TRAY_MESSAGES` in `src/lib/tray-payload.ts`, which bounds
     /// the pool Electron offers; this bounds what is drawn from it.
     private let retentionLimit = 20
 

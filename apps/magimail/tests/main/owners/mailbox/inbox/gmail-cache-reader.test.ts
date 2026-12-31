@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import type { WebContents } from 'electron';
 import type { AccountId } from '@magic-apps/core';
-import { UnreadLedger } from '../../../../../src/main/owners/mailbox/unread-ledger.js';
+import { UnreadLedger } from '../../../../../src/lib/unread-ledger.js';
 
 vi.mock('@magic-apps/core/logger', async () => {
   const { makeLoggerStub } = await import('../../../../native-stubs.js');

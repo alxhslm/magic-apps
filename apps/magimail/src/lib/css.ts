@@ -1,9 +1,8 @@
-import type { WebContents } from 'electron';
 import { labelSelectors } from '@magic-apps/core';
-import { getDarkModeCss, getLightModeCss } from '../lib/dark-mode.js';
-import { domAction, domSelector } from '../lib/dom-labels.js';
+import { getDarkModeCss, getLightModeCss } from './dark-mode.js';
+import { domAction, domSelector } from './dom-labels.js';
 
-export { RESTORE_FILTER } from '../lib/dark-mode.js';
+export { RESTORE_FILTER } from './dark-mode.js';
 
 /**
  * The bare "Ad" label under a `contains` match, emitted only inside the
@@ -246,26 +245,4 @@ export function composeGmailCss(
   if (options.hideAds) parts.push(getHideAdsCss());
   if (options.hideSidebar) parts.push(getHideSidebarCss());
   return parts.join('\n');
-}
-
-/**
- * Injects Gmail custom CSS into the given WebContents
- */
-export async function injectGmailStyles(
-  webContents: WebContents,
-  options?: {
-    darkMode?: boolean;
-    hideAds?: boolean;
-    hideSidebar?: boolean;
-  },
-): Promise<void> {
-  const css = composeGmailCss(options);
-  // Update style in place (atomic textContent swap — no frame without styles)
-  await webContents.executeJavaScript(
-    `(()=>{` +
-      `let s=document.getElementById('magimail-injected-styles');` +
-      `if(!s){s=document.createElement('style');s.id='magimail-injected-styles';document.head.appendChild(s);}` +
-      `s.textContent=${JSON.stringify(css)};` +
-      `})()`,
-  );
 }

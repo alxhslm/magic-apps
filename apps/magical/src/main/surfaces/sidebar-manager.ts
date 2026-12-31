@@ -11,7 +11,7 @@ import {
   hiddenKey,
 } from '../../lib/calendars.js';
 import { uiString } from '../../lib/strings.js';
-import { buildEventLink, extractEid } from '../event-links.js';
+import { buildEventLink, extractEid } from '../../lib/event-links.js';
 import type { AccountsManager } from '../windows/accounts-manager.js';
 import type { EventsByAccount } from '../owners/calendar/calendar-cache.js';
 import type { CalendarService } from '../owners/calendar/calendar-service.js';

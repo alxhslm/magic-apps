@@ -14,9 +14,9 @@ import {
 import type {
   SerializedTrayAccount,
   SerializedTrayEvent,
-} from '../../../../src/main/tray-payload.js';
+} from '../../../../src/lib/tray-payload.js';
 import type { WidgetCacheInput } from '../../../../src/main/owners/widgets/widget-cache.js';
-import { parseEventLink } from '../../../../src/main/event-links.js';
+import { parseEventLink } from '../../../../src/lib/event-links.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 

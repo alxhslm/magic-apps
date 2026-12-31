@@ -35,7 +35,7 @@ import type {
   VerificationCodeCandidate,
   VerificationCodeItem,
 } from './types.js';
-import { UnreadLedger } from './unread-ledger.js';
+import { UnreadLedger } from '../../../lib/unread-ledger.js';
 import { UnreadCountStore, saveUnreadCounts } from './unread-count-store.js';
 import {
   forgetDeliveredBanners,

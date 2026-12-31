@@ -34,10 +34,10 @@ vi.mock('@magic-apps/core/logger', async () => {
 
 import { AccountsManager } from '../../../src/main/windows/accounts-manager.js';
 import { makeAccountStore, makeFakeAccounts } from '../../helpers/fake-accounts.js';
-import type { NormalizedCalendarEvent } from '../../../src/main/calendar-decoder.js';
+import type { NormalizedCalendarEvent } from '../../../src/lib/calendar-decoder.js';
 import type { ViewStub, WebContentsStub } from '../../native-stubs.js';
 import { GCAL_EVENT_SELECTION_CHANNEL } from '../../../src/lib/constants.js';
-import { eventEid } from '../../../src/main/event-links.js';
+import { eventEid } from '../../../src/lib/event-links.js';
 
 const ACCOUNT = makeFakeAccounts()[0].id;
 

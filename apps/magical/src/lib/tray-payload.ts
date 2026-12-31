@@ -1,17 +1,15 @@
 import type { AccountId } from '@magic-apps/core';
-import type { CalendarAccount } from './owners/accounts/accounts.js';
-import type { SourceHealth } from './owners/calendar/calendar-poller.js';
-import type { EventsByAccount } from './owners/calendar/calendar-cache.js';
-import type { MagicalSettings } from './owners/settings/settings-store.js';
+import type { CalendarAccount, EventsByAccount, SourceHealth } from './calendar-types.js';
+import type { MagicalSettings } from './settings-types.js';
 import {
   buildSerializedCalendars,
   canonicaliseCalendarId,
   friendlyCalendarName,
   hiddenKey,
   type SerializedTrayCalendar,
-} from '../lib/calendars.js';
+} from './calendars.js';
 import { buildEventLink } from './event-links.js';
-import { uiString } from '../lib/strings.js';
+import { uiString } from './strings.js';
 
 /**
  * How far past and ahead to include in the menu bar tray popover by default.

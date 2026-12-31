@@ -9,7 +9,7 @@ import {
 import {
   RESPONSE_DECLINED,
   type NormalizedCalendarEvent,
-} from '../../../../src/main/calendar-decoder.js';
+} from '../../../../src/lib/calendar-decoder.js';
 
 const T0 = new Date('2026-09-15T09:00:00Z').getTime();
 

@@ -11,7 +11,8 @@ import {
 } from '@magic-apps/core';
 import { GMAIL_ATOM_FEED_URL, type NotificationCategory } from '../../../lib/constants.js';
 import { createLogger } from '@magic-apps/core/logger';
-import type { TrayMessageItem } from '../../tray-payload.js';
+import type { TrayMessageItem } from '../../../lib/tray-payload.js';
+import type { AtomMessage } from '../../../lib/mailbox-types.js';
 
 function getSession(): typeof electron.session | undefined {
   try {
@@ -37,25 +38,10 @@ function getApp(): typeof electron.app | undefined {
 
 const log = createLogger('AtomPoller');
 
-export interface AtomMessage {
-  id: string;
-  threadId: string;
-  from: string;
-  subject: string;
-  snippet: string;
-  link: string;
-  issued: string;
-  modified: string;
-  /**
-   * Which Gmail category tab the message arrived in, resolved by `pollNow()`.
-   * The feed carries no label per entry, so `parseAtomXml` alone never sets it.
-   * Consumers treat a missing value as `primary`.
-   */
-  category?: NotificationCategory;
-}
-
 /** The five Gmail category tabs, which are also the notification settings keys. */
 export type { NotificationCategory } from '../../../lib/constants.js';
+
+export type { AtomMessage } from '../../../lib/mailbox-types.js';
 
 export type AtomPollStatus = 'ok' | 'auth_required' | 'restricted' | 'network_error';
 

@@ -1,7 +1,7 @@
 import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect } from 'vitest';
 import type { CalendarAccount } from '../../src/main/owners/accounts/accounts.js';
-import type { NormalizedCalendarEvent } from '../../src/main/calendar-decoder.js';
+import type { NormalizedCalendarEvent } from '../../src/lib/calendar-decoder.js';
 import {
   buildSerializedCalendars,
   resolveCanonicalCalendarId,

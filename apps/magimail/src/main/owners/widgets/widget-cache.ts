@@ -1,7 +1,7 @@
 import type { AccountConfig, AccountId } from '@magic-apps/core';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import type { TrayMessageItem } from '../../tray-payload.js';
+import type { TrayMessageItem } from '../../../lib/tray-payload.js';
 import { createLogger, redactText } from '@magic-apps/core/logger';
 import { uiString } from '../../../lib/strings.js';
 import { appGroupContainerPath, reloadNativeWidgets } from '../../native/native-widgets.js';

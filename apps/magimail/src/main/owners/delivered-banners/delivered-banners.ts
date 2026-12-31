@@ -5,7 +5,7 @@ import { readSecretFile, writeSecretFile } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
 import { withdrawNotifications } from '@magic-apps/core/notifications';
 import { toGmailUrlId } from '../mailbox/atom-poller.js';
-import type { TrayMessageItem } from '../../tray-payload.js';
+import type { TrayMessageItem } from '../../../lib/tray-payload.js';
 
 const log = createLogger('DeliveredBanners');
 

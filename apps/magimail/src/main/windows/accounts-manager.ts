@@ -38,13 +38,9 @@ import {
   type DomUnreadReport,
   type NotificationCategory,
 } from '../../lib/constants.js';
-import {
-  composeGmailCss,
-  getSubframeDarkModeCss,
-  getSubframeLightModeCss,
-  injectGmailStyles,
-} from '../css.js';
-import { createComposeWindowOptions } from './window.js';
+import { composeGmailCss, getSubframeDarkModeCss, getSubframeLightModeCss } from '../../lib/css.js';
+import { injectGmailStyles } from './inject-gmail-styles.js';
+import { createComposeWindowOptions } from '../../lib/window.js';
 import { getCssOverride } from '../owners/css-override/css-override.js';
 import { uiString } from '../../lib/strings.js';
 import { openDetachedThreadWindow } from './compose.js';

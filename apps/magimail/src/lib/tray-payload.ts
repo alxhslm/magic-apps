@@ -1,6 +1,6 @@
 import type { AccountConfig, AccountId } from '@magic-apps/core';
-import type { MenuBarUnreadDisplay } from './owners/settings/settings-store.js';
-import { uiString } from '../lib/strings.js';
+import type { MenuBarUnreadDisplay } from './settings-types.js';
+import { uiString } from './strings.js';
 
 export interface TrayUpdatePayload {
   accounts: {

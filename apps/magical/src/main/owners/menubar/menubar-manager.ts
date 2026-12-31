@@ -6,9 +6,9 @@ import type { AccountsManager } from '../../windows/accounts-manager.js';
 import type { SourceHealth } from '../calendar/calendar-poller.js';
 import type { EventsByAccount } from '../calendar/calendar-cache.js';
 import type { CalendarService } from '../calendar/calendar-service.js';
-import { RESPONSE_DECLINED } from '../../calendar-decoder.js';
-import { buildEventLink, extractEid } from '../../event-links.js';
-import type { RsvpResponse } from '../../invite-watcher.js';
+import { RESPONSE_DECLINED } from '../../../lib/calendar-decoder.js';
+import { buildEventLink, extractEid } from '../../../lib/event-links.js';
+import type { RsvpResponse } from '../../../lib/invite-watcher.js';
 import type { CalendarRef, MagicalSettings } from '../settings/settings-store.js';
 import { hideTray, pushTray, showTray } from '../../native/native-addon.js';
 import type { WidgetCache, WidgetCacheInput } from '../widgets/widget-cache.js';
@@ -34,7 +34,7 @@ function trayAccountId(
 }
 
 import { canonicaliseCalendarId } from '../../../lib/calendars.js';
-import { buildTrayPayload } from '../../tray-payload.js';
+import { buildTrayPayload } from '../../../lib/tray-payload.js';
 
 /** Reads and writes the settings, injected so the manager never reaches for the file itself. */
 export interface MenuBarSettings {

@@ -234,7 +234,7 @@ import {
   type MenuBarSettings,
   type TrayEventHandlerDeps,
 } from './main/owners/menubar/menubar-manager.js';
-import { RECENT_TRAY_MESSAGES } from './main/tray-payload.js';
+import { RECENT_TRAY_MESSAGES } from './lib/tray-payload.js';
 import {
   detachNativeToolbar,
   onNativeToolbarAction,

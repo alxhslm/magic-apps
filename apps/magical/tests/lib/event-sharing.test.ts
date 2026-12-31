@@ -10,9 +10,9 @@ import {
   shareableEventLink,
   shareableWebEventLink,
   eventEid,
-} from '../../src/main/event-links.js';
+} from '../../src/lib/event-links.js';
 import { eventIdFromRoute } from '../../src/lib/calendar-routes.js';
-import type { NormalizedCalendarEvent } from '../../src/main/calendar-decoder.js';
+import type { NormalizedCalendarEvent } from '../../src/lib/calendar-decoder.js';
 
 const eid = (eventId: string, calendarId = 'me@work.com'): string =>
   Buffer.from(`${eventId} ${calendarId}`, 'utf8').toString('base64url');

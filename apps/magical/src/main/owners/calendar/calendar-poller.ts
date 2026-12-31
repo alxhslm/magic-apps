@@ -1,6 +1,9 @@
 import type { AccountId } from '@magic-apps/core';
 import { session } from 'electron';
 import { createLogger } from '@magic-apps/core/logger';
+import type { SourceHealth } from '../../../lib/calendar-types.js';
+
+export type { SourceHealth } from '../../../lib/calendar-types.js';
 import {
   parsePrefetchEventRangeResponse,
   parseSecondaryCalendarIds,
@@ -9,7 +12,7 @@ import {
   CalendarNetworkError,
   CalendarRestrictedError,
   type NormalizedCalendarEvent,
-} from '../../calendar-decoder.js';
+} from '../../../lib/calendar-decoder.js';
 
 const log = createLogger('CalendarPoller');
 
@@ -104,17 +107,6 @@ function isHtmlAnswer(text: string, contentType: string | null): boolean {
   if (text.trimStart().startsWith(")]}'")) return false;
   return /^\s*<(!doctype html|html|head|body)\b/i.test(text);
 }
-
-/**
- * How a source's last read went.
- *
- * `offline` and `unreadable` are separate because they call for opposite messages.
- * Offline means the request never reached Google, so the calendar is fine and the last
- * good read still describes it. Unreadable means Google answered and the answer could
- * not be used, which is the app being broken. Collapsing the two would tell a user on a
- * train that Magical cannot read their calendar.
- */
-export type SourceHealth = 'ok' | 'stale' | 'signed-out' | 'restricted' | 'offline' | 'unreadable';
 
 /** The failure states a single read can end in. */
 type ReadFailure = Exclude<SourceHealth, 'ok' | 'stale'>;

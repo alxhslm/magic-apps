@@ -1,28 +1,25 @@
 import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import {
-  UnreadLedger,
-  ATOM_READ_PATH_GRACE_MS,
-} from '../../../../src/main/owners/mailbox/unread-ledger.js';
+import { UnreadLedger, ATOM_READ_PATH_GRACE_MS } from '../../src/lib/unread-ledger.js';
 import type {
   AtomMessage,
   MailboxChangeEvent,
   NotificationCategory,
   TrayMessageItem,
-} from '../../../../src/main/owners/mailbox/types.js';
+} from '../../src/main/owners/mailbox/types.js';
 
 /** A cache row: a message plus the timestamp the ledger sorts on. */
 type CacheRow = TrayMessageItem & { timestampMs?: number };
 import type { WebContentsView } from 'electron';
-import { HybridFeedSource } from '../../../../src/main/owners/mailbox/hybrid-feed-source.js';
+import { HybridFeedSource } from '../../src/main/owners/mailbox/hybrid-feed-source.js';
 import type {
   AtomFeedPoller,
   AtomPollCallback,
-} from '../../../../src/main/owners/mailbox/atom-poller.js';
-import type { TriageAction } from '../../../../src/main/thread-actions/types.js';
-import type { GmailVerificationCodeReadResult } from '../../../../src/main/owners/mailbox/gmail-verification-code.js';
-import { setGmailSyncStateForTest } from '../../../../src/main/owners/mailbox/gmail-sync-state.js';
-import * as syncDriverModule from '../../../../src/main/thread-actions/sync-driver.js';
+} from '../../src/main/owners/mailbox/atom-poller.js';
+import type { TriageAction } from '../../src/main/thread-actions/types.js';
+import type { GmailVerificationCodeReadResult } from '../../src/main/owners/mailbox/gmail-verification-code.js';
+import { setGmailSyncStateForTest } from '../../src/main/owners/mailbox/gmail-sync-state.js';
+import * as syncDriverModule from '../../src/main/thread-actions/sync-driver.js';
 
 const { logInfo, logWarn } = vi.hoisted(() => ({ logInfo: vi.fn(), logWarn: vi.fn() }));
 const deliveredBanners = vi.hoisted(() => ({
@@ -35,14 +32,11 @@ const deliveredBanners = vi.hoisted(() => ({
 }));
 
 vi.mock('@magic-apps/core/logger', async () => {
-  const { makeLoggerStub } = await import('../../../native-stubs.js');
+  const { makeLoggerStub } = await import('../native-stubs.js');
   return makeLoggerStub({ logger: { info: logInfo, warn: logWarn } });
 });
 
-vi.mock(
-  '../../../../src/main/owners/delivered-banners/delivered-banners.js',
-  () => deliveredBanners,
-);
+vi.mock('../../src/main/owners/delivered-banners/delivered-banners.js', () => deliveredBanners);
 
 describe('UnreadLedger State Machine', () => {
   let ledger: UnreadLedger;

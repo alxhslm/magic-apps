@@ -18,14 +18,14 @@ flowchart LR
 
 | Check               | Module                                        | The app's code it runs                                                                 |
 | :------------------ | :-------------------------------------------- | :------------------------------------------------------------------------------------- |
-| Calendar sync       | `tools/canary/checks/calendar-sync.mjs`       | [`calendar-decoder.ts`](../../apps/magical/src/main/calendar-decoder.ts)               |
+| Calendar sync       | `tools/canary/checks/calendar-sync.mjs`       | [`calendar-decoder.ts`](../../apps/magical/src/lib/calendar-decoder.ts)                |
 | Calendar poller     | `tools/canary/checks/calendar-poller.mjs`     | [`calendar-poller.ts`](../../apps/magical/src/main/owners/calendar/calendar-poller.ts) |
-| Recurrence          | `tools/canary/checks/calendar-recurrence.mjs` | [`calendar-recurrence.ts`](../../apps/magical/src/main/calendar-recurrence.ts)         |
-| Invitations         | `tools/canary/checks/calendar-invites.mjs`    | [`calendar-decoder.ts`](../../apps/magical/src/main/calendar-decoder.ts)               |
+| Recurrence          | `tools/canary/checks/calendar-recurrence.mjs` | [`calendar-recurrence.ts`](../../apps/magical/src/lib/calendar-recurrence.ts)          |
+| Invitations         | `tools/canary/checks/calendar-invites.mjs`    | [`calendar-decoder.ts`](../../apps/magical/src/lib/calendar-decoder.ts)                |
 | Google Tasks        | `tools/canary/checks/calendar-tasks.mjs`      | [`tasks-decoder.ts`](../../apps/magical/src/lib/tasks-decoder.ts)                      |
 | Gmail Atom          | `tools/canary/checks/gmail-atom.mjs`          | [`atom-poller.ts`](../../apps/magimail/src/main/owners/mailbox/atom-poller.ts)         |
 | Gmail categories    | `tools/canary/checks/gmail-categories.mjs`    | [`atom-poller.ts`](../../apps/magimail/src/main/owners/mailbox/atom-poller.ts)         |
-| Gmail stylesheet    | `tools/canary/checks/magimail-css.mjs`        | [`css.ts`](../../apps/magimail/src/main/css.ts)                                        |
+| Gmail stylesheet    | `tools/canary/checks/magimail-css.mjs`        | [`css.ts`](../../apps/magimail/src/lib/css.ts)                                         |
 | Calendar stylesheet | `tools/canary/checks/magical-css.mjs`         | [`calendar-css.ts`](../../apps/magical/src/lib/calendar-css.ts)                        |
 
 ## How a check works

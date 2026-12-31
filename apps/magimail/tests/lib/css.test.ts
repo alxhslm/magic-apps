@@ -9,7 +9,7 @@ import {
   getSubframeDarkModeCss,
   getSubframeLightModeCss,
   RESTORE_FILTER,
-} from '../../src/main/css.js';
+} from '../../src/lib/css.js';
 
 describe('getGmailCustomCss', () => {
   it('hides chrome download banners', () => {

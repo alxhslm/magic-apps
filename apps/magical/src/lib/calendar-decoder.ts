@@ -8,14 +8,14 @@
  * prefixed with the standard Google anti-XSSI guard `)]}'\n\n`.
  */
 
-import type { EventAttendee, NormalizedCalendarEvent } from '../lib/calendar-types.js';
-export type { EventAttendee, NormalizedCalendarEvent } from '../lib/calendar-types.js';
+import type { EventAttendee, NormalizedCalendarEvent } from './calendar-types.js';
+export type { EventAttendee, NormalizedCalendarEvent } from './calendar-types.js';
 import { createLogger } from '@magic-apps/core/logger';
-import { colourForId } from '../lib/google-colours.js';
-import { unwrapRedirectors } from './platform/links.js';
-import { canonicaliseCalendarId } from '../lib/calendars.js';
+import { colourForId } from './google-colours.js';
+import { unwrapRedirectors } from '@magic-apps/core';
+import { canonicaliseCalendarId } from './calendars.js';
 
-export { unwrapRedirectors } from './platform/links.js';
+export { unwrapRedirectors } from '@magic-apps/core';
 
 const log = createLogger('CalendarDecoder');
 

@@ -3,9 +3,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { EVENT_TYPE, RESPONSE_DECLINED } from '../../../../src/main/calendar-decoder.js';
-import type { NormalizedCalendarEvent } from '../../../../src/main/calendar-decoder.js';
-import { buildEventLink, extractEid } from '../../../../src/main/event-links.js';
+import { EVENT_TYPE, RESPONSE_DECLINED } from '../../../../src/lib/calendar-decoder.js';
+import type { NormalizedCalendarEvent } from '../../../../src/lib/calendar-decoder.js';
+import { buildEventLink, extractEid } from '../../../../src/lib/event-links.js';
 import { isAlertable } from '../../../../src/main/owners/alerts/alert-scheduler.js';
 
 vi.mock('electron', async () => {

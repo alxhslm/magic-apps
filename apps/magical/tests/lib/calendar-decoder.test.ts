@@ -9,7 +9,7 @@ import {
   CalendarDecodeError,
   RESPONSE_ACCEPTED,
   RESPONSE_DECLINED,
-} from '../../src/main/calendar-decoder.js';
+} from '../../src/lib/calendar-decoder.js';
 
 describe('calendar-decoder', () => {
   const fixturesDir = path.join(__dirname, '../fixtures');

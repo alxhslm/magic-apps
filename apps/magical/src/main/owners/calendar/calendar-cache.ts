@@ -5,13 +5,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createLogger } from '@magic-apps/core/logger';
 import { parseAccountId, readSecretFile, writeSecretFile, type AccountId } from '@magic-apps/core';
-import { collapseWorkingLocations } from '../../working-locations.js';
+import { collapseWorkingLocations } from '../../../lib/working-locations.js';
 import {
   EVENT_TYPE,
   TASK_CHIP_PREFIX,
   TASKS_CALENDAR_ID,
   type NormalizedCalendarEvent,
-} from '../../calendar-decoder.js';
+} from '../../../lib/calendar-decoder.js';
 import {
   TasksRateLimitedError,
   TasksRefusedError,

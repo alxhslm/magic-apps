@@ -64,7 +64,7 @@ const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const CHECK_WORDING = {
   'calendar-sync': {
     pageHost: 'calendar.google.com',
-    source: 'apps/magical/src/main/calendar-decoder.ts',
+    source: 'apps/magical/src/lib/calendar-decoder.ts',
   },
   'calendar-poller': {
     pageHost: 'calendar.google.com',
@@ -72,11 +72,11 @@ const CHECK_WORDING = {
   },
   'calendar-recurrence': {
     pageHost: 'calendar.google.com',
-    source: 'apps/magical/src/main/calendar-recurrence.ts',
+    source: 'apps/magical/src/lib/calendar-recurrence.ts',
   },
   'calendar-invites': {
     pageHost: 'calendar.google.com',
-    source: 'apps/magical/src/main/calendar-decoder.ts',
+    source: 'apps/magical/src/lib/calendar-decoder.ts',
   },
   'calendar-tasks': {
     pageHost: 'calendar.google.com',
@@ -92,7 +92,7 @@ const CHECK_WORDING = {
   },
   'magimail-css': {
     pageHost: 'mail.google.com',
-    source: 'apps/magimail/src/main/css.ts',
+    source: 'apps/magimail/src/lib/css.ts',
   },
   'magical-css': {
     pageHost: 'calendar.google.com',
@@ -232,8 +232,8 @@ export function parseArgs(argv) {
  */
 export const MAGICAL_ENTRY_PATHS = {
   'calendar-poller': 'main/owners/calendar/calendar-poller.js',
-  'calendar-recurrence': 'main/calendar-recurrence.js',
-  'event-links': 'main/event-links.js',
+  'calendar-recurrence': 'lib/calendar-recurrence.js',
+  'event-links': 'lib/event-links.js',
   'tasks-poller': 'main/owners/tasks/tasks-poller.js',
 };
 

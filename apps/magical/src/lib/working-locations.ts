@@ -4,7 +4,7 @@
  * Collapses a day's working locations down to the one Google would draw.
  */
 
-import { allDayKey } from '../lib/all-day.js';
+import { allDayKey } from './all-day.js';
 import { EVENT_TYPE, type NormalizedCalendarEvent } from './calendar-decoder.js';
 
 /** Whether an entry says where the user is working, of either wire kind. */

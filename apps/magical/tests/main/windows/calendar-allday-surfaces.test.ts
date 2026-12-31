@@ -4,12 +4,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { EVENT_TYPE, type NormalizedCalendarEvent } from '../../../src/main/calendar-decoder.js';
+import { EVENT_TYPE, type NormalizedCalendarEvent } from '../../../src/lib/calendar-decoder.js';
 import {
   buildEventLink,
   parseEventLink,
   resolveToCalendarUrl,
-} from '../../../src/main/event-links.js';
+} from '../../../src/lib/event-links.js';
 
 /**
  * The all-day display round's blocked surfaces, west of UTC.

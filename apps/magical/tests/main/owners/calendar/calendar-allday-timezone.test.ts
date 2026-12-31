@@ -4,10 +4,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { EVENT_TYPE, type NormalizedCalendarEvent } from '../../../../src/main/calendar-decoder.js';
-import { collapseWorkingLocations } from '../../../../src/main/working-locations.js';
+import { EVENT_TYPE, type NormalizedCalendarEvent } from '../../../../src/lib/calendar-decoder.js';
+import { collapseWorkingLocations } from '../../../../src/lib/working-locations.js';
 import { buildWidgetCache } from '../../../../src/main/owners/widgets/widget-cache.js';
-import type { SerializedTrayEvent } from '../../../../src/main/tray-payload.js';
+import type { SerializedTrayEvent } from '../../../../src/lib/tray-payload.js';
 
 /**
  * The all-day display round: an all-day event is a calendar date, not an instant.

@@ -3,6 +3,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { getDefaultBrowser, readSecretFile, writeSecretFile } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
+import {
+  MENU_BAR_UNREAD_DISPLAYS,
+  type MenuBarUnreadDisplay,
+} from '../../../lib/settings-types.js';
+
+export {
+  MENU_BAR_UNREAD_DISPLAYS,
+  type MenuBarUnreadDisplay,
+} from '../../../lib/settings-types.js';
 
 const log = createLogger('Settings');
 
@@ -97,16 +106,6 @@ export const DEFAULT_QUICK_COMPOSE_CHORD: QuickComposeChord = 'Alt+Command+C';
 export const DOCK_BADGE_MODES = ['allUnread', 'newArrivals', 'off'] as const;
 
 export type DockBadgeMode = (typeof DOCK_BADGE_MODES)[number];
-
-/**
- * The three readings Magimail's status item can show.
- *
- * Every one draws one mark per account, so the item's width is a function of
- * the account count and this setting, never of the unread counts themselves.
- */
-export const MENU_BAR_UNREAD_DISPLAYS = ['nothing', 'dots', 'numbers'] as const;
-
-export type MenuBarUnreadDisplay = (typeof MENU_BAR_UNREAD_DISPLAYS)[number];
 
 const SETTINGS_FILENAME = 'settings.json';
 

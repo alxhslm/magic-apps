@@ -11,7 +11,7 @@ import {
   SHARED_TOOLBAR_TEMPLATE_KEYS,
 } from '@magic-apps/core';
 import { UI_STRINGS, uiString, setUiLocale } from '../../src/lib/strings.js';
-import { DEEP_LINK_FAILURE_KEYS } from '../../src/main/event-links.js';
+import { DEEP_LINK_FAILURE_KEYS } from '../../src/lib/event-links.js';
 
 const SRC_DIR = path.resolve(__dirname, '../../src');
 

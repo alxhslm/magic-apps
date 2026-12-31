@@ -29,12 +29,14 @@ const accounts = [
   },
 ];
 
-vi.mock('../../../src/main/windows/window.js', () => ({
+vi.mock('../../../src/lib/window.js', () => ({
   createComposeWindowOptions: () => ({}),
   createThreadWindowOptions: () => ({}),
 }));
-vi.mock('../../../src/main/css.js', () => ({
+vi.mock('../../../src/lib/css.js', () => ({
   getHideSidebarCss: () => '',
+}));
+vi.mock('../../../src/main/windows/inject-gmail-styles.js', () => ({
   injectGmailStyles: vi.fn(),
 }));
 

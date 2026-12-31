@@ -5,7 +5,7 @@ import { createLogger, redactText } from '@magic-apps/core/logger';
 import { allDayLastInstant, allDayLocalDate } from '../../../lib/all-day.js';
 import { conferenceLabel } from '../../surfaces/notification-manager.js';
 import { toNativeMeetingUrl } from '../calendar/calendar-service.js';
-import type { SerializedTrayAccount, SerializedTrayEvent } from '../../tray-payload.js';
+import type { SerializedTrayAccount, SerializedTrayEvent } from '../../../lib/tray-payload.js';
 import { uiString } from '../../../lib/strings.js';
 import { type SerializedTrayCalendar, canonicaliseCalendarId } from '../../../lib/calendars.js';
 import type { CalendarRef } from '../settings/settings-store.js';

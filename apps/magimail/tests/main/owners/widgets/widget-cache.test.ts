@@ -5,7 +5,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import type { AccountConfig } from '@magic-apps/core';
-import type { TrayMessageItem } from '../../../../src/main/tray-payload.js';
+import type { TrayMessageItem } from '../../../../src/lib/tray-payload.js';
 
 vi.mock('@magic-apps/core/logger', async () => {
   const { makeLoggerStub } = await import('../../../native-stubs.js');

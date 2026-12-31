@@ -12,7 +12,7 @@ import {
 import { postNotification } from '@magic-apps/core/notifications';
 import { isCalendarSilencedByFocus } from '../../../src/main/owners/focus-filter/focus-filter-manager.js';
 import type { ScheduledAlert } from '../../../src/main/owners/alerts/alert-scheduler.js';
-import type { NormalizedCalendarEvent } from '../../../src/main/calendar-decoder.js';
+import type { NormalizedCalendarEvent } from '../../../src/lib/calendar-decoder.js';
 
 vi.mock('@magic-apps/core/notifications', () => ({
   postNotification: vi.fn(),

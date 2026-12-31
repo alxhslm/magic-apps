@@ -19,7 +19,7 @@ import {
   buildTrayMessagesPayload,
   buildTrayPayload,
   type TrayMessageItem,
-} from '../../tray-payload.js';
+} from '../../../lib/tray-payload.js';
 
 const log = createLogger('MenuBar');
 
