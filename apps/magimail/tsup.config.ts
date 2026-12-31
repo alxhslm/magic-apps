@@ -15,7 +15,6 @@ export default defineConfig({
     'src/main.ts',
     'src/preload/preload.ts',
     'src/main/css.ts',
-    'src/extensions-popup-preload.ts',
     'src/main/owners/mailbox/atom-poller.ts',
   ],
   format: ['cjs'],
@@ -23,23 +22,4 @@ export default defineConfig({
   external: ['electron'],
   sourcemap: true,
   target: 'node20',
-  onSuccess: async () => {
-    const fs = await import('node:fs');
-    const path = await import('node:path');
-    const srcExtPopup = path.resolve(__dirname, 'src/extensions-popup.html');
-    const distExtPopup = path.resolve(__dirname, 'dist/extensions-popup.html');
-    if (fs.existsSync(srcExtPopup)) {
-      fs.copyFileSync(srcExtPopup, distExtPopup);
-    }
-    const srcAssets = path.resolve(__dirname, 'src/assets');
-    const distAssets = path.resolve(__dirname, 'dist/assets');
-    if (fs.existsSync(srcAssets)) {
-      fs.cpSync(srcAssets, distAssets, { recursive: true });
-    }
-    const srcExt = path.resolve(__dirname, 'resources/extensions');
-    const distExt = path.resolve(__dirname, 'dist/resources/extensions');
-    if (fs.existsSync(srcExt)) {
-      fs.cpSync(srcExt, distExt, { recursive: true });
-    }
-  },
 });
