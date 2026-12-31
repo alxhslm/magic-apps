@@ -18,7 +18,6 @@ import {
   AccountChrome,
   findAccountByIdOrEmail,
   TOOLBAR_HEIGHT,
-  calculateAggregateBadge,
   calculateAggregateUnread,
   configureGoogleSession,
   isNetworkLoadFailure,
@@ -44,7 +43,6 @@ import {
 import { createComposeWindowOptions } from './window.js';
 import { getCssOverride } from './css-override.js';
 import { uiString } from './strings.js';
-import { updateDockBadge, type ArrivalBadgeState } from './dock.js';
 import { openDetachedThreadWindow } from './compose.js';
 import { AccountStore, createNewAccount, type AccountChange } from './account-store.js';
 import type { AppSettings } from './settings-store.js';
@@ -303,8 +301,20 @@ export class AccountsManager {
   private mailActionTimer: ReturnType<typeof setInterval> | null = null;
   /** The shared chrome around each account view. */
   private readonly chrome: AccountChrome<AccountConfig>;
+  /**
+   * The configured accounts, the active account or the Focus changed.
+   *
+   * Main redraws the surfaces you navigate with (the application menu and the Settings
+   * list) from this report, and with them the surfaces that pull attention, because those
+   * follow the same focused list.
+   */
   public onAccountsChanged?: () => void;
   public onGmailSignIn?: (accountId: AccountId) => void;
+  /**
+   * An unread count moved while the account list and the Focus stayed as they were.
+   *
+   * Only the attention surfaces have anything to redraw, so this is the narrower report.
+   */
   public onUnreadChanged?: (accounts: AccountConfig[], totalUnread: number) => void;
   public onMissingCategoriesChanged?: (
     accountId: AccountId,
@@ -569,11 +579,6 @@ export class AccountsManager {
    * Focus Filter, and none of them is a way to reach a mailbox, so dropping a
    * row costs nothing.
    */
-  /** New arrivals across the accounts the Focus Filter includes, and whether the sum may be short. */
-  public getFocusedArrivals(): ArrivalBadgeState {
-    return this.mailboxes?.getFocusedArrivals() ?? { count: 0, incomplete: false };
-  }
-
   public getFocusedAccounts(): AccountConfig[] {
     return filterAccountsByFocus(this.accounts, getActiveFocusFilter());
   }
@@ -601,14 +606,18 @@ export class AccountsManager {
     const activeAccountId = this.activeAccountId;
     if (activeAccountId && this.isDisabledByFocus(activeAccountId)) {
       const reachable = this.accounts.filter((a) => !this.isDisabledByFocus(a.id));
-      if (reachable.length > 0) this.switchAccount(reachable[0].id);
+      if (reachable.length > 0) {
+        this.switchAccount(reachable[0].id);
+        // A completed switch has already notified the toolbar and surfaces; a deferred
+        // one has not, and needs the Focus report below.
+        if (this.activeAccountId !== activeAccountId) return;
+      }
     }
 
     this.notifyToolbar();
-    const focused = this.getFocusedAccounts();
-    const total = calculateAggregateUnread(focused);
-    updateDockBadge(calculateAggregateBadge(focused), this.getFocusedArrivals());
-    this.onUnreadChanged?.(focused, total);
+    // One report carries the whole change: main rebuilds the menu and Settings list from
+    // `onAccountsChanged` and publishes the tray, widgets and dock badge there too, so
+    // announcing the unread total as well would write those surfaces twice.
     this.onAccountsChanged?.();
   }
 
@@ -1168,16 +1177,14 @@ export class AccountsManager {
     this.updateToolbarActionState();
     const effective = this.getEffectiveUnreadForAccount(resolvedAccountId);
     this.setUnread(resolvedAccountId, effective);
-    const focused = this.getFocusedAccounts();
-    const total = calculateAggregateUnread(focused);
-    updateDockBadge(calculateAggregateBadge(focused), this.getFocusedArrivals());
-    this.onUnreadChanged?.(focused, total);
     this.onMissingCategoriesChanged?.(
       resolvedAccountId,
       this.getMissingCategoriesForAccount(resolvedAccountId),
     );
-    // Rebuilds the application menu, which marks the account being viewed.
-    // Switching was the one account change that notified nothing.
+    // Rebuilds the application menu, which marks the account being viewed, and publishes
+    // the attention surfaces from the same focused list. Switching was the one account
+    // change that notified nothing; reporting the unread total as well would write those
+    // surfaces twice for one switch.
     this.onAccountsChanged?.();
     this.onAccountSwitched?.(resolvedAccountId);
   }
@@ -1341,7 +1348,6 @@ export class AccountsManager {
     this.setUnread(accountId, effectiveUnread);
     const focused = this.getFocusedAccounts();
     const total = calculateAggregateUnread(focused);
-    updateDockBadge(calculateAggregateBadge(focused), this.getFocusedArrivals());
     this.notifyToolbar();
     this.onUnreadChanged?.(focused, total);
   }
@@ -1844,11 +1850,10 @@ export class AccountsManager {
     );
 
     this.setUnread(accountId, unreadToApply);
-    // The badge and the menu bar count what the filter includes; the switcher
+    // The tray, widgets and dock badge count what the filter includes; the switcher
     // still shows every account's own count, dimmed.
     const focused = this.getFocusedAccounts();
     const total = calculateAggregateUnread(focused);
-    updateDockBadge(calculateAggregateBadge(focused), this.getFocusedArrivals());
     this.notifyToolbar();
     this.onUnreadChanged?.(focused, total);
   }

@@ -8,7 +8,6 @@ import {
 } from '@magic-apps/core';
 import { logDirectory, createLogger } from '@magic-apps/core/logger';
 import { syncExtensionLogs } from './extension-logs.js';
-import { isTrayCreated } from './menubar-manager.js';
 import type { AccountsManager } from './accounts-manager.js';
 import type { AccountConfig } from '@magic-apps/core';
 import { uiString } from './strings.js';
@@ -23,6 +22,7 @@ export async function collectMagimailDiagnostics(
   accountsManager?: AccountsManager | null,
   configuredAccounts: readonly AccountConfig[] = accountsManager?.getAccounts() ?? [],
   pollersCount: number = accountsManager?.getMailboxSources().size ?? 0,
+  trayCreated: boolean = false,
 ): Promise<DiagnosticBundleResult> {
   const dir = logDirectory();
   syncExtensionLogs(dir);
@@ -38,7 +38,7 @@ export async function collectMagimailDiagnostics(
     state: {
       accountCount: accounts.length,
       activeAccountIndex: activeIndex !== -1 ? activeIndex : null,
-      trayCreated: isTrayCreated(),
+      trayCreated,
       pollersCount,
     },
   });
@@ -91,12 +91,14 @@ export async function handleCollectDiagnostics(
   accountsManager?: AccountsManager | null,
   configuredAccounts?: readonly AccountConfig[],
   pollersCount?: number,
+  trayCreated?: boolean,
 ): Promise<void> {
   try {
     const result = await collectMagimailDiagnostics(
       accountsManager,
       configuredAccounts,
       pollersCount,
+      trayCreated,
     );
     await presentDiagnosticsDialog(parentWindow, result);
   } catch (error) {

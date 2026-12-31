@@ -64,7 +64,7 @@ import { chooseEventAccount, setAccountPickerSettingsStore } from './account-pic
 import { SidebarManager } from './sidebar-manager.js';
 import { CALENDAR_MIN_HEIGHT, windowMinWidth } from './window-layout.js';
 import { CALENDAR_BASE_URL } from './constants.js';
-import { initDock } from './dock.js';
+import { initDock, updateDockBadge } from './dock.js';
 import { syncExtensionLogs } from './extension-logs.js';
 import { handleCollectDiagnostics } from './diagnostics.js';
 import {
@@ -84,7 +84,6 @@ import {
   isAccountDisabledByFocus,
   isAccountSilencedByFocus,
   onFocusFilterChanged,
-  reloadFocusFilter,
   startFocusFilterWatcher,
 } from './focus-filter-manager.js';
 import {
@@ -116,6 +115,13 @@ import { canRemoveAllAppData, removeAllAppDataAndQuit } from './remove-all-data.
 import { SyncCalendarActionDriver } from './calendar-actions/sync-driver.js';
 import { createAccount, type CalendarAccount } from './accounts.js';
 import { AccountStore, type AccountChange } from './account-store.js';
+import {
+  handleAccountStoreChange as applyAccountStoreChange,
+  handleFocusFilterChange,
+  publishDockBadge,
+  type AccountSurfacesContext,
+} from './account-surfaces.js';
+import { accountMenuAccounts, switchToMenuAccount } from './account-menu.js';
 import { canonicaliseCalendarId } from './calendars.js';
 
 // Replaced by tsup at build time with the Unix milliseconds the bundle was
@@ -410,7 +416,7 @@ function pushSelectedEventShare(): void {
 
 function applyMenu(): void {
   const list = currentAccounts();
-  const activeAccountId = accounts?.getActiveAccountId();
+  const menuAccounts = accountMenuAccounts(list, accounts?.getActiveAccountId());
 
   // Left off the menu entirely -- rather than disabled -- on a run that is not the
   // installed app: the item removes the install's own files, and a `--profile` or
@@ -419,17 +425,11 @@ function applyMenu(): void {
 
   Menu.setApplicationMenu(
     buildAppMenu({
-      accounts: list.map((a) => ({
-        id: a.id,
-        name: a.name,
-        disabledByFocus: isAccountDisabledByFocus(a, activeAccountId),
-      })),
-      activeAccountId,
+      ...menuAccounts,
       onSwitchAccount: (index) => {
-        const target = list[index];
-        if (!target) return;
-        if (accounts) accounts.switchToIndex(index);
-        else openWindowForAction(windowActionTarget, target.id);
+        switchToMenuAccount(list, index, accounts, (accountId) =>
+          openWindowForAction(windowActionTarget, accountId),
+        );
       },
       onOpenSettings: () =>
         openSettingsWindow(list, 'general', calendarService?.getEvents(), accountsNeedingSignIn()),
@@ -740,6 +740,43 @@ function currentAccounts(): CalendarAccount[] {
   return getAccountStore().list();
 }
 
+function accountSurfacesContext(): AccountSurfacesContext {
+  return {
+    store: getAccountStore(),
+    manager: () => accounts,
+    loadLastActiveAccountId: () => loadSettings().lastActiveAccountId,
+    saveLastActiveAccountId: (accountId) => saveSetting('lastActiveAccountId', accountId),
+    hooks: {
+      forgetAccountSettings: (liveIds) => forgetAccountSettings(liveIds),
+      forgetCalendarAccount: (accountId) => calendarService?.forgetAccount(accountId),
+      clearAccountPartition: (account) => {
+        // The account id is never reused, so its partition never signs in again. Clearing
+        // removes the credential now; the directory itself is swept on the next launch.
+        const ses = session.fromPartition(account.partition);
+        void ses.clearStorageData().catch((err) => {
+          log.warn(`Could not clear the session for the removed account ${account.id}:`, err);
+        });
+        void ses.clearCache().catch(() => {});
+      },
+      updateMenuBarAccounts: (list) => menuBarManager?.updateAccounts(list),
+      updateSidebarAccounts: (list) => sidebarManager?.updateAccounts(list),
+      // An account that was just removed has to take its poller and its cached events with
+      // it, or the agenda keeps drawing a diary whose filter row no longer exists. Cheap
+      // when nothing changed, and it runs the prune that `syncPollers` owns.
+      syncPollers: () => calendarService?.syncPollers(),
+      pushAccountsToSettings: (list) =>
+        pushAccountsToSettings(list, calendarService?.getEvents(), accountsNeedingSignIn()),
+      applyMenu,
+      updateDockBadge,
+    },
+  };
+}
+
+/** Paints the dock badge reported by the calendar service through the account surface owner. */
+function handleDockBadgeChanged(count: number): void {
+  publishDockBadge(accountSurfacesContext(), count);
+}
+
 /**
  * App-lifetime work when configured accounts change.
  *
@@ -747,35 +784,7 @@ function currentAccounts(): CalendarAccount[] {
  * Settings window keep running after the main window closes.
  */
 function handleAccountStoreChange(change: AccountChange): void {
-  const list = currentAccounts();
-  const liveIds = list.map((a) => a.id);
-  forgetAccountSettings(new Set(liveIds));
-  // The stored Focus names accounts, so removing one leaves entries pointing at nothing,
-  // and a filter that named only that account would silence everything that remains.
-  // Prune before any surface redraws, so the tray is never pushed with the dead filter.
-  reloadFocusFilter(liveIds);
-  if (change.type === 'removed') {
-    calendarService?.forgetAccount(change.account.id);
-    // The account id is never reused, so its partition never signs in again. Clearing
-    // removes the credential now; the directory itself is swept on the next launch.
-    const ses = session.fromPartition(change.account.partition);
-    void ses.clearStorageData().catch((err) => {
-      log.warn(`Could not clear the session for the removed account ${change.account.id}:`, err);
-    });
-    void ses.clearCache().catch(() => {});
-    if (!accounts && loadSettings().lastActiveAccountId === change.account.id) {
-      saveSetting('lastActiveAccountId', '');
-    }
-  }
-
-  menuBarManager?.updateAccounts(list);
-  sidebarManager?.updateAccounts(list);
-  // An account that was just removed has to take its poller and its cached events with
-  // it, or the agenda keeps drawing a diary whose filter row no longer exists. Cheap
-  // when nothing changed, and it runs the prune that `syncPollers` owns.
-  calendarService?.syncPollers();
-  pushAccountsToSettings(list, calendarService?.getEvents(), accountsNeedingSignIn());
-  applyMenu();
+  applyAccountStoreChange(change, accountSurfacesContext());
 }
 
 /**
@@ -945,6 +954,7 @@ function startCalendarService(): void {
     sidebarManager?.updateEvents(cachedEvents);
   }
 
+  calendarService.onDockBadgeChanged = handleDockBadgeChanged;
   calendarService.setActiveAccount(accounts.getActiveAccountId());
   calendarService.onInvitesChanged = () => {
     pushToolbarAccounts();
@@ -2167,13 +2177,11 @@ app.whenReady().then(async () => {
   // read here because this is what decides whether to post a banner, and a reader behind
   // anything else hands over a filter that is already stale by the time the decision is made.
   onFocusFilterChanged(() => {
-    calendarService?.applyFocusFilter();
-    // The switcher's dots and the Accounts menu carry the filter as emphasis, so both are
-    // redrawn here rather than waiting for the next poll or account change.
-    pushToolbarAccounts();
-    applyMenu();
-    menuBarManager?.applyFocusFilter();
-    pushSettingsToWindow();
+    handleFocusFilterChange({
+      applyCalendarFocusFilter: () => calendarService?.applyFocusFilter(),
+      applyMenu,
+      pushSettings: pushSettingsToWindow,
+    });
   });
   createWindow(startupAccountId);
 

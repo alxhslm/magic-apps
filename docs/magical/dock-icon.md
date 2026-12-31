@@ -27,7 +27,8 @@ flowchart TD
   Addon --> SwiftBridge["DockTileBridge.swift"]
   SwiftBridge --> AppKit["NSApp.dockTile.display()"]
 
-  Invites["CalendarService.publishPending()"] --> Badge["updateDockBadge()"]
+  Invites["CalendarService.publishPending()"] --> Report["onDockBadgeChanged()"]
+  Report --> Badge["account-surfaces.publishDockBadge()<br/>updateDockBadge()"]
   Badge --> AppKit
 ```
 

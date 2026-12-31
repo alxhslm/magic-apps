@@ -1,6 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { handleTrayEvent, type TrayEventHandlerDeps } from '../src/menubar-manager.js';
+import {
+  MenuBarManager,
+  type MenuBarSettings,
+  type TrayEventHandlerDeps,
+} from '../src/menubar-manager.js';
 import type { Mock } from 'vitest';
+
+const settings: MenuBarSettings = {
+  loadSettings: () => ({ menuBarUnreadDisplay: 'numbers' }),
+};
+
+function managerWith(deps: TrayEventHandlerDeps): MenuBarManager {
+  return new MenuBarManager(settings, deps);
+}
 
 /**
  * The popover is reachable with no window behind it, so every tray event that acts on mail asks
@@ -10,6 +22,7 @@ import type { Mock } from 'vitest';
  */
 describe('tray events ask for what they need', () => {
   let deps: TrayEventHandlerDeps;
+  let manager: MenuBarManager;
   let ensureWindow: Mock<NonNullable<TrayEventHandlerDeps['ensureWindow']>>;
   let routeThreadAction: Mock<NonNullable<TrayEventHandlerDeps['routeThreadAction']>>;
 
@@ -25,15 +38,16 @@ describe('tray events ask for what they need', () => {
       routeThreadAction,
       requestImmediatePoll: vi.fn(),
     };
+    manager = managerWith(deps);
   });
 
   it('routes a triage action rather than building a window for it', () => {
     expect(
-      handleTrayEvent(
-        'tray.threadAction',
-        { accountId: 'acc', threadId: 'thread', action: 'archive' },
-        deps,
-      ),
+      manager.handleTrayEvent('tray.threadAction', {
+        accountId: 'acc',
+        threadId: 'thread',
+        action: 'archive',
+      }),
     ).toBe(true);
 
     expect(routeThreadAction).toHaveBeenCalledWith('acc', 'thread', 'archive');
@@ -41,52 +55,48 @@ describe('tray events ask for what they need', () => {
   });
 
   it('raises the window for opening a thread', () => {
-    handleTrayEvent('tray.showThread', { accountId: 'acc', threadId: 'thread' }, deps);
+    manager.handleTrayEvent('tray.showThread', { accountId: 'acc', threadId: 'thread' });
 
     expect(ensureWindow).toHaveBeenCalledWith('acc', { show: true });
   });
 
   it('raises the window for an account row, a compose and a search', () => {
-    handleTrayEvent('tray.showAccount', { accountId: 'acc' }, deps);
+    manager.handleTrayEvent('tray.showAccount', { accountId: 'acc' });
     expect(ensureWindow).toHaveBeenLastCalledWith('acc', { show: true });
 
-    handleTrayEvent('tray.compose', {}, deps);
+    manager.handleTrayEvent('tray.compose', {});
     expect(ensureWindow).toHaveBeenLastCalledWith(undefined, { show: true });
 
-    handleTrayEvent('tray.search', { query: 'dentist', accountId: 'acc' }, deps);
+    manager.handleTrayEvent('tray.search', { query: 'dentist', accountId: 'acc' });
     expect(ensureWindow).toHaveBeenLastCalledWith('acc', { show: true });
   });
 
   it('drops a thread action or message request that names no account', () => {
     const sendMessages = vi.fn();
-    const withMessages: TrayEventHandlerDeps = { ...deps, sendMessages };
+    const withMessages = managerWith({ ...deps, sendMessages });
 
-    handleTrayEvent(
-      'tray.threadAction',
-      { accountId: '', threadId: 'thread', action: 'archive' },
-      withMessages,
-    );
+    withMessages.handleTrayEvent('tray.threadAction', {
+      accountId: '',
+      threadId: 'thread',
+      action: 'archive',
+    });
     expect(routeThreadAction).not.toHaveBeenCalled();
     expect(ensureWindow).not.toHaveBeenCalled();
 
-    handleTrayEvent('tray.getMessages', { accountId: '  ' }, withMessages);
+    withMessages.handleTrayEvent('tray.getMessages', { accountId: '  ' });
     expect(sendMessages).not.toHaveBeenCalled();
   });
 
   it('does nothing when the deps predate the hook', () => {
     // Both hooks are optional, so a caller that has not been taught about them still gets the
     // old behaviour rather than a throw.
-    const bare: TrayEventHandlerDeps = {
+    const bare = managerWith({
       getMainWindow: () => null,
       getAccountsManager: () => null,
-    };
+    });
 
     expect(() =>
-      handleTrayEvent(
-        'tray.threadAction',
-        { accountId: 'a', threadId: 't', action: 'trash' },
-        bare,
-      ),
+      bare.handleTrayEvent('tray.threadAction', { accountId: 'a', threadId: 't', action: 'trash' }),
     ).not.toThrow();
   });
 });

@@ -99,8 +99,20 @@ vi.mock('../src/calendar-poller', () => ({
   CalendarSessionExpiredError: FakeSessionExpiredError,
 }));
 
-const { toNativeMeetingUrl, truncateTitle, formatInviteWhen, CalendarService } =
-  await import('../src/calendar-service.js');
+const {
+  toNativeMeetingUrl,
+  truncateTitle,
+  formatInviteWhen,
+  CalendarService: CalendarServiceBase,
+} = await import('../src/calendar-service.js');
+
+/** Wires the service's dock report to the test spy, the way main does in production. */
+class CalendarService extends CalendarServiceBase {
+  constructor(...args: ConstructorParameters<typeof CalendarServiceBase>) {
+    super(...args);
+    this.onDockBadgeChanged = updateDockBadge;
+  }
+}
 // Imported the same way, so the service and these tests share one configuration.
 const { configureSecretFiles, readSecretFile, resetSecretFiles } = await import('@magic-apps/core');
 
