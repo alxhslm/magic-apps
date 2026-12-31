@@ -1,3 +1,5 @@
+import type { EventsByAccount, TimeRange } from '../../../lib/calendar-types.js';
+export type { EventsByAccount, TimeRange } from '../../../lib/calendar-types.js';
 import { app } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -65,13 +67,6 @@ interface LoadedDay {
   from: number;
   to: number;
 }
-
-export interface TimeRange {
-  start: Date;
-  end: Date;
-}
-
-export type EventsByAccount = ReadonlyMap<AccountId, readonly NormalizedCalendarEvent[]>;
 
 /** The occurrences of recurring tasks that fall in a range, as events to draw. */
 function occurrencesInRange(
