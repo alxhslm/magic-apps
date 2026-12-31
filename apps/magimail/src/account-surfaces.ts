@@ -32,6 +32,15 @@ export interface AccountSurfaceHooks {
   calculateAggregateUnread(accounts: AccountConfig[]): number;
   calculateAggregateBadge(accounts: AccountConfig[]): number;
   clearAccountPartition(account: AccountConfig): void;
+  /** Whether a Workspace administrator is refusing any tracked account's Atom feed. */
+  hasRestrictedAccounts(): boolean;
+  /**
+   * Drops the account-keyed state main keeps for accounts that are no longer configured.
+   *
+   * The widget cache and the restriction set belong to main, so a removal asks for the prune
+   * instead of reaching into their storage.
+   */
+  forgetAccountState(liveAccountIds: readonly AccountId[]): void;
   loadSettings(): { lastActiveAccountId?: string };
   saveSetting(key: 'lastActiveAccountId', value: string): void;
 }
@@ -39,8 +48,6 @@ export interface AccountSurfaceHooks {
 export interface AccountSurfacesContext {
   store: AccountSurfacesStore;
   manager: () => FocusedAccountsSource | null;
-  restrictedAccounts: Set<AccountId>;
-  lastWidgetMessages: Map<AccountId, unknown>;
   hooks: AccountSurfaceHooks;
 }
 
@@ -62,14 +69,14 @@ export function focusedAccounts(
  * caller adds only the offline state, which it alone observes.
  */
 export function publishTray(
-  context: Pick<AccountSurfacesContext, 'restrictedAccounts' | 'hooks'>,
+  context: Pick<AccountSurfacesContext, 'hooks'>,
   focused: AccountConfig[],
   totalUnread: number,
   state: TrayState = {},
 ): void {
   context.hooks.updateTrayData(focused, totalUnread, {
     ...state,
-    isRestricted: context.restrictedAccounts.size > 0,
+    isRestricted: context.hooks.hasRestrictedAccounts(),
   });
 }
 
@@ -116,21 +123,17 @@ export function publishDockBadge(
 /**
  * Redraws the app-level surfaces that show the configured account list.
  *
- * Pruning the stored Focus comes first, so no surface redraw can see a filter naming an
- * account that has just gone.
+ * Both prunes come first, so no surface redraw can see an account that has just gone: main
+ * drops the state it caches for the accounts that are no longer configured, and the stored
+ * Focus is cut back to the live ids before anything is read or drawn.
  */
 export function refreshAccountSurfaces(context: AccountSurfacesContext): void {
-  const { store, manager, restrictedAccounts, lastWidgetMessages, hooks } = context;
+  const { store, manager, hooks } = context;
   const currentAccounts = store.list();
-  const liveIds = new Set(currentAccounts.map((a) => a.id));
-  for (const id of restrictedAccounts) {
-    if (!liveIds.has(id)) restrictedAccounts.delete(id);
-  }
-  for (const id of lastWidgetMessages.keys()) {
-    if (!liveIds.has(id)) lastWidgetMessages.delete(id);
-  }
+  const liveAccountIds = currentAccounts.map((a) => a.id);
+  hooks.forgetAccountState(liveAccountIds);
 
-  reloadFocusFilter([...liveIds]);
+  reloadFocusFilter(liveAccountIds);
 
   hooks.updateApplicationMenu();
   // The Settings window keeps its own copy of the account list, taken when it

@@ -54,10 +54,12 @@ function makeContext(
     manager = null,
     events,
     lastActiveAccountId = '',
+    restricted = false,
   }: {
     manager?: { getFocusedAccounts(): AccountConfig[] } | null;
     events?: string[];
     lastActiveAccountId?: string;
+    restricted?: boolean;
   } = {},
 ) {
   const hooks = {
@@ -74,14 +76,14 @@ function makeContext(
       list.reduce((sum, a) => sum + (a.badgeUnreadCount ?? 0), 0),
     ),
     clearAccountPartition: vi.fn(() => events?.push('clear')),
+    hasRestrictedAccounts: vi.fn(() => restricted),
+    forgetAccountState: vi.fn(() => events?.push('forget')),
     loadSettings: vi.fn(() => ({ lastActiveAccountId })),
     saveSetting: vi.fn(() => events?.push('save')),
   };
   const context: AccountSurfacesContext = {
     store: { list: () => accounts },
     manager: () => manager,
-    restrictedAccounts: new Set<AccountId>(),
-    lastWidgetMessages: new Map<AccountId, unknown>(),
     hooks,
   };
   return { context, hooks };
@@ -105,18 +107,15 @@ describe('account surfaces in Magimail', () => {
 
   it('redraws tray, widgets and dock from the focused accounts with no window', () => {
     const accounts = [account(ACCOUNT_A, 2, 2), account(ACCOUNT_B, 5, 5), account(ACCOUNT_C, 3, 1)];
-    const { context, hooks } = makeContext(accounts);
-    context.restrictedAccounts.add(ACCOUNT_A);
-    context.restrictedAccounts.add('account_gone' as AccountId);
-    context.lastWidgetMessages.set(ACCOUNT_A, {});
-    context.lastWidgetMessages.set('account_gone' as AccountId, {});
+    const { context, hooks } = makeContext(accounts, { restricted: true });
     focus.active = { activeAccountIds: [ACCOUNT_A, ACCOUNT_C], disableExcludedAccounts: false };
 
     refreshAccountSurfaces(context);
 
+    // Main's prune and the Focus prune are told which accounts are live, rather than the
+    // surface module knowing how either stores its state.
+    expect(hooks.forgetAccountState).toHaveBeenCalledWith([ACCOUNT_A, ACCOUNT_B, ACCOUNT_C]);
     expect(focus.reload).toHaveBeenCalledWith([ACCOUNT_A, ACCOUNT_B, ACCOUNT_C]);
-    expect([...context.restrictedAccounts]).toEqual([ACCOUNT_A]);
-    expect([...context.lastWidgetMessages.keys()]).toEqual([ACCOUNT_A]);
 
     // Navigation surfaces list every account; attention surfaces only the focused ones.
     expect(hooks.pushAccountsToSettings).toHaveBeenCalledWith(accounts);
@@ -129,8 +128,7 @@ describe('account surfaces in Magimail', () => {
 
   it('publishes tray, widgets and dock together from one entry point', () => {
     const accounts = [account(ACCOUNT_A, 2, 2), account(ACCOUNT_B, 5, 5), account(ACCOUNT_C, 3, 1)];
-    const { context, hooks } = makeContext(accounts);
-    context.restrictedAccounts.add(ACCOUNT_A);
+    const { context, hooks } = makeContext(accounts, { restricted: true });
     const focused = [accounts[0], accounts[2]];
 
     publishAttentionSurfaces(context, focused, 5);
@@ -142,8 +140,7 @@ describe('account surfaces in Magimail', () => {
 
   it('publishes tray, widgets and dock together for a successful poll, carrying its state', () => {
     const accounts = [account(ACCOUNT_A, 2, 2), account(ACCOUNT_B, 5, 5)];
-    const { context, hooks } = makeContext(accounts);
-    context.restrictedAccounts.add(ACCOUNT_B);
+    const { context, hooks } = makeContext(accounts, { restricted: true });
 
     // A successful poll reports the offline flag it alone can see; the restriction flag is
     // still the owner's to read, and all three surfaces are written from here.
@@ -159,8 +156,7 @@ describe('account surfaces in Magimail', () => {
 
   it('writes the tray alone for a tray-only publish, with no widget cache read', () => {
     const accounts = [account(ACCOUNT_A, 2, 2), account(ACCOUNT_B, 5, 5)];
-    const { context, hooks } = makeContext(accounts);
-    context.restrictedAccounts.add(ACCOUNT_A);
+    const { context, hooks } = makeContext(accounts, { restricted: true });
 
     publishTray(context, accounts, 5, { isOffline: true });
 
@@ -205,7 +201,7 @@ describe('account surfaces in Magimail', () => {
     expect(hooks.updateDockBadge).toHaveBeenCalledWith(2, { count: 1, incomplete: false });
   });
 
-  it('prunes the Focus before redrawing surfaces after a removal', () => {
+  it('clears the removed account state and prunes the Focus before redrawing surfaces', () => {
     const removed = account(ACCOUNT_B);
     const remaining = [account(ACCOUNT_A)];
     const events: string[] = [];
@@ -225,8 +221,11 @@ describe('account surfaces in Magimail', () => {
 
     expect(hooks.clearAccountPartition).toHaveBeenCalledWith(removed);
     expect(hooks.saveSetting).toHaveBeenCalledWith('lastActiveAccountId', '');
+    // Only the remaining account is live, so main drops everything keyed by the removed one.
+    expect(hooks.forgetAccountState).toHaveBeenCalledWith([ACCOUNT_A]);
     expect(events).toContain('reload');
-    expect(events.indexOf('clear')).toBeLessThan(events.indexOf('reload'));
+    expect(events.indexOf('clear')).toBeLessThan(events.indexOf('forget'));
+    expect(events.indexOf('forget')).toBeLessThan(events.indexOf('reload'));
     for (const redraw of ['menu', 'settings', 'tray', 'widget', 'dock']) {
       expect(events).toContain(redraw);
       expect(events.indexOf('reload')).toBeLessThan(events.indexOf(redraw));

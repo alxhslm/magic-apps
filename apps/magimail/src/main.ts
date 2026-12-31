@@ -366,6 +366,26 @@ async function refreshWidgetCache(accounts: AccountConfig[], totalUnread: number
 }
 
 /**
+ * Drops the account-keyed state main keeps for accounts that are no longer configured.
+ *
+ * An account id is never reused, so nothing that names one is worth keeping once the account
+ * is gone: the restriction set, the widget cache's last good message list per account and the
+ * poll count the log is deduplicated against.
+ */
+function forgetAccountState(liveAccountIds: readonly AccountId[]): void {
+  const live = new Set(liveAccountIds);
+  for (const id of restrictedAccounts) {
+    if (!live.has(id)) restrictedAccounts.delete(id);
+  }
+  for (const id of lastWidgetMessages.keys()) {
+    if (!live.has(id)) lastWidgetMessages.delete(id);
+  }
+  for (const id of lastLoggedPollApplied.keys()) {
+    if (!live.has(id)) lastLoggedPollApplied.delete(id);
+  }
+}
+
+/**
  * The collaborators a tray event acts through.
  *
  * `getMenuBarManager` hands this to the manager, so the handler it runs holds no state of
@@ -1102,8 +1122,6 @@ function accountSurfacesContext(): AccountSurfacesContext {
   return {
     store: getAccountStore(),
     manager: () => accountsManager,
-    restrictedAccounts,
-    lastWidgetMessages,
     hooks: {
       updateApplicationMenu: () => updateApplicationMenu(getPreloadPath()),
       pushAccountsToSettings: (accounts) => pushSettings({ accounts }),
@@ -1125,6 +1143,8 @@ function accountSurfacesContext(): AccountSurfacesContext {
         });
         void ses.clearCache().catch(() => {});
       },
+      hasRestrictedAccounts: () => restrictedAccounts.size > 0,
+      forgetAccountState,
       loadSettings,
       saveSetting: (key, value) => saveSetting(key, value),
     },
