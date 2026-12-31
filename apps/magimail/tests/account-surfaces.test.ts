@@ -330,22 +330,48 @@ describe('single ownership of the attention surfaces', () => {
     expect(contextEnd).toBeGreaterThan(contextStart);
     const context = main.slice(contextStart, contextEnd);
 
-    // The hooks are the one adapter the surface owner writes through, and the widget hook
-    // keeps its guard for the first Focus read, which runs before the sources exist.
+    // The hooks are the one adapter the surface owner writes through. The sources exist
+    // before the launch pass publishes anything, so neither hook tolerates their absence.
     expect(context).toMatch(
       /updateTrayData: \(accounts, totalUnread, state\) =>\s*getMenuBarManager\(\)\.updateTrayData\(accounts, totalUnread, state\)/,
     );
+    // The widget hook resolves the owner before it starts the async read: a throw from
+    // inside the promise would be an unhandled rejection, and a check in the read's
+    // per-account loop never runs when there are no accounts to loop over.
     expect(context).toMatch(
-      /refreshWidgetCache: \(accounts, total\) => \{\s*\/\/ The first Focus read happens before the mailbox sources exist\.\s*if \(!mailboxSources\) return;\s*void refreshWidgetCache\(accounts, total\);\s*\}/,
+      /refreshWidgetCache: \(accounts, total\) =>\s*void refreshWidgetCache\(getMailboxSources\(\), accounts, total\)/,
     );
+    expect(context).toMatch(
+      /getFocusedArrivals: \(\) => getMailboxSources\(\)\.getFocusedArrivals\(\)/,
+    );
+    expect(context).not.toMatch(/mailboxSources\?\./);
 
     const widgetCacheWriter = /async function refreshWidgetCache\([\s\S]*?\n}\n/;
     expect(main).toMatch(widgetCacheWriter);
+    expect(
+      main.match(widgetCacheWriter)?.[0],
+      'the widget cache read looks the owner up again inside its promise',
+    ).not.toMatch(/getMailboxSources|mailboxSources/);
     const outside = main.replace(widgetCacheWriter, '').replace(context, '');
     expect(outside, 'main.ts writes the tray directly again').not.toMatch(/\bupdateTrayData\b/);
     expect(outside, 'main.ts refreshes the widget cache directly again').not.toMatch(
       /\brefreshWidgetCache\b/,
     );
+  });
+
+  it('builds the mailbox sources before the Focus read, and reports the seed after it', () => {
+    const main = source('main.ts');
+    const built = main.indexOf('mailboxSources = new MailboxSources(');
+    const reported = main.indexOf('mailboxSources.reportArrivals()');
+    // The first Focus read publishes tray, widgets and badge when a filter is stored, so
+    // it has to come after the owner the surface hooks read the arrival counts from. The
+    // seed report sits on the other side of that read: it writes the badge from the focused
+    // total, and ahead of the read there is no filter to leave the excluded accounts out.
+    const firstFocusRead = main.indexOf('startFocusFilterWatcher(');
+    expect(built).toBeGreaterThan(-1);
+    expect(reported).toBeGreaterThan(built);
+    expect(firstFocusRead).toBeGreaterThan(built);
+    expect(reported).toBeGreaterThan(firstFocusRead);
   });
 
   it('publishes the tray alone from failed polls and all three surfaces from a successful one', () => {
