@@ -1,10 +1,15 @@
 import type { AccountConfig, AccountId } from '@magic-apps/core';
 import { isAccountDisabledByFocus } from './focus-filter-manager.js';
 
+export interface AccountMenuAccount {
+  id: AccountId;
+  name: string;
+  disabledByFocus: boolean;
+}
+
 export interface AccountMenuAccounts {
-  accountNames: string[];
-  disabledAccountIndices: number[];
-  activeAccountIndex: number;
+  accounts: AccountMenuAccount[];
+  activeAccountId: AccountId | undefined;
 }
 
 /** The Accounts menu rows, computed from every configured account rather than the focused list. */
@@ -13,27 +18,30 @@ export function accountMenuAccounts(
   activeAccountId: AccountId | undefined,
 ): AccountMenuAccounts {
   return {
-    accountNames: accounts.map((a) => a.name),
-    disabledAccountIndices: accounts
-      .map((a, i) => (isAccountDisabledByFocus(a.id) ? i : -1))
-      .filter((i) => i >= 0),
-    activeAccountIndex: accounts.findIndex((a) => a.id === activeAccountId),
+    accounts: accounts.map((account) => ({
+      id: account.id,
+      name: account.name,
+      disabledByFocus: isAccountDisabledByFocus(account.id),
+    })),
+    activeAccountId,
   };
 }
 
 export interface AccountMenuSwitchTarget {
-  switchToIndex(index: number): void;
+  switchAccount(accountId: AccountId): void;
 }
 
 /** Switches the open window, or opens one on the chosen account when no window exists. */
 export function switchToMenuAccount(
-  accounts: readonly AccountConfig[],
-  index: number,
+  configuredAccounts: () => readonly AccountConfig[],
+  accountId: AccountId,
   manager: AccountMenuSwitchTarget | null,
   openWindowForAccount: (accountId: AccountId) => void,
 ): void {
-  const target = accounts[index];
-  if (!target) return;
-  if (manager) manager.switchToIndex(index);
-  else openWindowForAccount(target.id);
+  // The menu is built before a click arrives, so the account behind the row can already
+  // be gone. Reading the accounts here is what keeps that click from switching, or
+  // opening a window, for an account that is no longer configured.
+  if (!configuredAccounts().some((account) => account.id === accountId)) return;
+  if (manager) manager.switchAccount(accountId);
+  else openWindowForAccount(accountId);
 }

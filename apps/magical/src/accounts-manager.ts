@@ -1736,11 +1736,6 @@ export class AccountsManager {
     this.onEventSelectionChanged?.(this.getSelectedEventId(), resolvedAccountId);
   }
 
-  public switchToIndex(index: number): void {
-    const account = this.accounts[index];
-    if (account) this.switchAccount(account.id);
-  }
-
   // MARK: - Editing
 
   public addAccount(name?: string, color?: string): CalendarAccount {

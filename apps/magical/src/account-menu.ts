@@ -29,18 +29,20 @@ export function accountMenuAccounts(
 }
 
 export interface AccountMenuSwitchTarget {
-  switchToIndex(index: number): void;
+  switchAccount(accountId: AccountId): void;
 }
 
 /** Switches the open window, or opens one on the chosen account when no window exists. */
 export function switchToMenuAccount(
-  accounts: readonly CalendarAccount[],
-  index: number,
+  configuredAccounts: () => readonly CalendarAccount[],
+  accountId: AccountId,
   manager: AccountMenuSwitchTarget | null,
   openWindowForAccount: (accountId: AccountId) => void,
 ): void {
-  const target = accounts[index];
-  if (!target) return;
-  if (manager) manager.switchToIndex(index);
-  else openWindowForAccount(target.id);
+  // The menu is built before a click arrives, so the account behind the row can already
+  // be gone. Reading the accounts here is what keeps that click from switching, or
+  // opening a window, for an account that is no longer configured.
+  if (!configuredAccounts().some((account) => account.id === accountId)) return;
+  if (manager) manager.switchAccount(accountId);
+  else openWindowForAccount(accountId);
 }

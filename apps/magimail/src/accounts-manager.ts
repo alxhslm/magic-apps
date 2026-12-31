@@ -1224,17 +1224,6 @@ export class AccountsManager {
     });
   }
 
-  public switchToIndex(index: number): void {
-    const visible = this.getVisibleAccounts();
-    if (index >= 0 && index < visible.length) {
-      // ⌘1-9 follows the switcher, which lists every account, so the index is
-      // stable whatever the filter does. A disabled account still refuses the
-      // switch, matching its greyed-out segment and menu item.
-      if (this.isDisabledByFocus(visible[index].id)) return;
-      this.switchAccount(visible[index].id);
-    }
-  }
-
   public setWindowFocused(focused: boolean): void {
     this.isWindowFocused = focused;
   }
