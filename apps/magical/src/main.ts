@@ -42,6 +42,7 @@ import { setClock } from './time-format.js';
 import { followsDrawnRange, reportsDrawnRange } from './calendar-visible-range.js';
 import { readMacForced24Hour, readMacLocale } from './mac-clock.js';
 import {
+  forgetAccountSettings,
   openSettingsWindow,
   pushAccountsToSettings,
   pushCalendarsToSettings,
@@ -77,8 +78,6 @@ import {
   redactUrl,
 } from '@magic-apps/core/logger';
 import { CalendarService } from './calendar-service.js';
-import { AccountHealth } from './account-health.js';
-import { forgetAccountSettings } from './account-settings.js';
 import { dispatchNotice } from './notification-manager.js';
 import {
   isAccountDisabledByFocus,
@@ -435,7 +434,7 @@ function applyMenu(): void {
           list,
           'general',
           calendarService?.getEvents(),
-          accountHealth.needsSignIn(),
+          calendarService?.accountsNeedingSignIn() ?? new Set(),
         ),
       onReload: () => reloadCalendar(),
       onGoBack: () => accounts?.goBack(),
@@ -517,16 +516,6 @@ function applyTheme(theme: MagicalSettings['theme']): void {
  * been dealt with. It is the only thing that says *where* something is waiting: the
  * dropdown lists the active account alone, and the Dock badge is one number for the app.
  */
-/**
- * How each account's last calendar read went, as the surfaces outside the popover need
- * it.
- *
- * Held here rather than asked of `CalendarService` because the toolbar and the settings
- * window are redrawn on their own occasions — adding an account, switching account,
- * answering an invitation — and none of those is a poll. A map updated as the service
- * reports is readable at any of those moments; a getter would only be current at one.
- */
-const accountHealth = new AccountHealth();
 
 function pushToolbarAccounts(): void {
   const manager = accounts;
@@ -534,7 +523,7 @@ function pushToolbarAccounts(): void {
 
   const arrivals = calendarService?.newArrivalsByAccount() ?? new Map<string, number>();
   const activeAccountId = manager.getActiveAccountId();
-  const needsSignIn = accountHealth.needsSignIn();
+  const needsSignIn = calendarService?.accountsNeedingSignIn() ?? new Set();
   updateNativeToolbarAccounts(
     manager.getAccounts().map((account) => ({
       ...account,
@@ -698,7 +687,6 @@ function accountSurfacesContext(): AccountSurfacesContext {
     calendar: calendarService,
     menuBar: menuBarManager,
     sidebar: sidebarManager,
-    health: accountHealth,
     menu: { apply: applyMenu },
   };
 }
@@ -754,7 +742,7 @@ function openSettingsFromMenuBar(): void {
     currentAccounts(),
     'general',
     calendarService?.getEvents(),
-    accountHealth.needsSignIn(),
+    calendarService?.accountsNeedingSignIn() ?? new Set(),
   );
 }
 
@@ -814,8 +802,7 @@ function startCalendarService(): void {
     // How each account's last read went, which is where the popover's offline, sign-in
     // and last-synced banners come from. Without it a signed-out account draws an agenda
     // that has simply stopped moving.
-    (accountId, health, lastSuccessfulReadAt) => {
-      const previous = accountHealth.set(accountId, health);
+    (accountId, health, lastSuccessfulReadAt, previous) => {
       menuBarManager?.setAccountHealth(accountId, health, lastSuccessfulReadAt);
       // A poll that succeeds after an outage is proof the network is back. The offline
       // page retries itself on the renderer's own `online` event, which is faster; this
@@ -831,7 +818,7 @@ function startCalendarService(): void {
         pushAccountsToSettings(
           currentAccounts(),
           calendarService?.getEvents(),
-          accountHealth.needsSignIn(),
+          calendarService?.accountsNeedingSignIn() ?? new Set(),
         );
       }
     },

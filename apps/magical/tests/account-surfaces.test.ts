@@ -11,21 +11,23 @@ const focus = vi.hoisted(() => ({
 vi.mock('../src/focus-filter-manager.js', () => ({
   reloadFocusFilter: (liveAccountIds: readonly AccountId[]) => focus.reload(liveAccountIds),
 }));
-vi.mock('../src/account-settings.js', () => ({
-  forgetAccountSettings: vi.fn(),
-  clearRememberedActiveAccount: vi.fn(),
-}));
 vi.mock('../src/account-partition.js', () => ({ clearAccountPartition: vi.fn() }));
 vi.mock('../src/settings.js', () => ({
+  clearRememberedActiveAccount: vi.fn(),
+  forgetAccountSettings: vi.fn(),
   pushAccountsToSettings: vi.fn(),
   pushSettingsToWindow: vi.fn(),
 }));
 vi.mock('../src/dock.js', () => ({ updateDockBadge: vi.fn() }));
 
 import { clearAccountPartition } from '../src/account-partition.js';
-import { clearRememberedActiveAccount, forgetAccountSettings } from '../src/account-settings.js';
 import { updateDockBadge } from '../src/dock.js';
-import { pushAccountsToSettings, pushSettingsToWindow } from '../src/settings.js';
+import {
+  clearRememberedActiveAccount,
+  forgetAccountSettings,
+  pushAccountsToSettings,
+  pushSettingsToWindow,
+} from '../src/settings.js';
 import {
   handleAccountStoreChange,
   handleFocusFilterChange,
@@ -47,23 +49,19 @@ function makeContext(accounts: CalendarAccount[], { events }: { events?: string[
     syncPollers: vi.fn(() => events?.push('pollers')),
     applyFocusFilter: vi.fn(() => events?.push('calendar')),
     getEvents: vi.fn(() => eventsMap),
+    accountsNeedingSignIn: vi.fn(() => new Set(['needs-sign-in'])),
   };
   const menuBar = { updateAccounts: vi.fn(() => events?.push('menuBar')) };
   const sidebar = { updateAccounts: vi.fn(() => events?.push('sidebar')) };
-  const health = {
-    forgetAccounts: vi.fn(() => events?.push('forgetHealth')),
-    needsSignIn: vi.fn(() => new Set(['needs-sign-in'])),
-  };
   const menu = { apply: vi.fn(() => events?.push('menu')) };
   const context: AccountSurfacesContext = {
     store: { list: () => accounts },
     calendar,
     menuBar,
     sidebar,
-    health,
     menu,
   };
-  return { context, calendar, menuBar, sidebar, health, menu, eventsMap };
+  return { context, calendar, menuBar, sidebar, menu, eventsMap };
 }
 
 beforeEach(() => {
@@ -80,7 +78,7 @@ describe('account surfaces in Magical', () => {
     vi.mocked(forgetAccountSettings).mockImplementation(() => events.push('forgetSettings'));
     vi.mocked(clearAccountPartition).mockImplementation(() => events.push('clear'));
     vi.mocked(clearRememberedActiveAccount).mockImplementation(() => events.push('clearActive'));
-    const { context, calendar, menuBar, sidebar, health, eventsMap } = makeContext(remaining, {
+    const { context, calendar, menuBar, sidebar, eventsMap } = makeContext(remaining, {
       events,
     });
 
@@ -88,7 +86,6 @@ describe('account surfaces in Magical', () => {
 
     expect(focus.reload).toHaveBeenCalledWith([ACCOUNT_A]);
     expect(forgetAccountSettings).toHaveBeenCalledWith(new Set([ACCOUNT_A]));
-    expect(health.forgetAccounts).toHaveBeenCalledWith(new Set([ACCOUNT_A]));
     expect(calendar.forgetAccount).toHaveBeenCalledWith(ACCOUNT_B);
     expect(clearAccountPartition).toHaveBeenCalledWith(removed);
     expect(clearRememberedActiveAccount).toHaveBeenCalledWith(ACCOUNT_B);

@@ -1,27 +1,27 @@
 import type { AccountId } from '@magic-apps/core';
 import type { AccountChange } from './account-store.js';
 import type { CalendarAccount } from './accounts.js';
-import { clearRememberedActiveAccount, forgetAccountSettings } from './account-settings.js';
+import {
+  clearRememberedActiveAccount,
+  forgetAccountSettings,
+  pushAccountsToSettings,
+  pushSettingsToWindow,
+} from './settings.js';
 import { clearAccountPartition } from './account-partition.js';
 import type { EventsByAccount } from './calendar-cache.js';
 import { updateDockBadge } from './dock.js';
 import { reloadFocusFilter } from './focus-filter-manager.js';
-import { pushAccountsToSettings, pushSettingsToWindow } from './settings.js';
 
 export interface CalendarLifecycle {
   forgetAccount(accountId: AccountId): void;
   syncPollers(): void;
   applyFocusFilter(): void;
   getEvents(): EventsByAccount;
+  accountsNeedingSignIn(): Set<string>;
 }
 
 export interface AccountListSurface {
   updateAccounts(accounts: CalendarAccount[]): void;
-}
-
-export interface AccountHealthOwner {
-  forgetAccounts(live: ReadonlySet<AccountId | string>): void;
-  needsSignIn(): Set<string>;
 }
 
 export interface AccountSurfacesContext {
@@ -29,7 +29,6 @@ export interface AccountSurfacesContext {
   calendar: CalendarLifecycle | null;
   menuBar: AccountListSurface | null;
   sidebar: AccountListSurface | null;
-  health: AccountHealthOwner;
   menu: { apply(): void };
 }
 
@@ -46,7 +45,6 @@ export function handleAccountStoreChange(
 ): void {
   const list = context.store.list();
   const liveIds = list.map((a) => a.id);
-  context.health.forgetAccounts(new Set(liveIds));
   forgetAccountSettings(new Set(liveIds));
   // The stored Focus names accounts, so removing one leaves entries pointing at nothing,
   // and a filter that named only that account would silence everything that remains.
@@ -61,7 +59,11 @@ export function handleAccountStoreChange(
   context.menuBar?.updateAccounts(list);
   context.sidebar?.updateAccounts(list);
   context.calendar?.syncPollers();
-  pushAccountsToSettings(list, context.calendar?.getEvents(), context.health.needsSignIn());
+  pushAccountsToSettings(
+    list,
+    context.calendar?.getEvents(),
+    context.calendar?.accountsNeedingSignIn() ?? new Set(),
+  );
   context.menu.apply();
 }
 
