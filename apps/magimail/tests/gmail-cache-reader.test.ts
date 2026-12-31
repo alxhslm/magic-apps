@@ -449,7 +449,7 @@ describe('injected Gmail cache decoder', () => {
           d: threadRecord(
             [
               { ...firstMessage, ref: 'msg-f:1873497444986126337' },
-              { ...secondMessage, ref: 'msg-a:r7561979775658404696' },
+              { ...secondMessage, ref: 'msg-a:r0000000000000000001' },
             ],
             SECOND,
             'thread-f:1873497444986126337',
@@ -462,7 +462,7 @@ describe('injected Gmail cache decoder', () => {
       expect(result.messages[0]).toMatchObject({
         id: '1a00000000000002',
         threadRef: 'thread-f:1873497444986126337',
-        messageRefs: ['msg-f:1873497444986126337', 'msg-a:r7561979775658404696'],
+        messageRefs: ['msg-f:1873497444986126337', 'msg-a:r0000000000000000001'],
       });
     });
 
@@ -594,7 +594,7 @@ describe('injected Gmail cache decoder', () => {
                 d: threadRecord(
                   [
                     { ...firstMessage, ref: 'msg-f:1873497444986126337' },
-                    { ...secondMessage, ref: 'msg-a:r7561979775658404696' },
+                    { ...secondMessage, ref: 'msg-a:r0000000000000000001' },
                   ],
                   SECOND,
                   'thread-f:1873497444986126337',
@@ -611,7 +611,7 @@ describe('injected Gmail cache decoder', () => {
       // own (opaque) reference cannot be derived from it.
       expect(ledger.getTriageRefs('1a00000000000002')).toEqual({
         threadRef: 'thread-f:1873497444986126337',
-        messageRefs: ['msg-f:1873497444986126337', 'msg-a:r7561979775658404696'],
+        messageRefs: ['msg-f:1873497444986126337', 'msg-a:r0000000000000000001'],
       });
     });
     it('finds the references when the feed keyed the row and the tray names it by hex', async () => {
@@ -643,7 +643,7 @@ describe('injected Gmail cache decoder', () => {
                 d: threadRecord(
                   [
                     { ...firstMessage, ref: 'msg-f:1873497444986126337' },
-                    { ...secondMessage, ref: 'msg-a:r7561979775658404696' },
+                    { ...secondMessage, ref: 'msg-a:r0000000000000000001' },
                   ],
                   SECOND,
                   'thread-f:1873497444986126337',
@@ -657,7 +657,7 @@ describe('injected Gmail cache decoder', () => {
 
       expect(ledger.getTriageRefs('1a00000000000002')).toEqual({
         threadRef: 'thread-f:1873497444986126337',
-        messageRefs: ['msg-f:1873497444986126337', 'msg-a:r7561979775658404696'],
+        messageRefs: ['msg-f:1873497444986126337', 'msg-a:r0000000000000000001'],
       });
     });
   });

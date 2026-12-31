@@ -74,7 +74,8 @@ export function createInboxSource(options: InboxSourceOptions): InboxSource {
       if (!useThreadList) {
         const snapshot = await cache.read(limit);
         if (snapshot && snapshot.stats?.reason !== 'no-db') return report(snapshot);
-        // A view that is loading or gone answers nothing; leave the account alone.
+        // A view that is loading or gone answers nothing; leave the account alone. The
+        // switch therefore needs one cache read with a live view to report `no-db`.
         if (!snapshot) return null;
         useThreadList = true;
       }

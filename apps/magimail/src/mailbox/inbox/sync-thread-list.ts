@@ -35,7 +35,7 @@ export const MAX_THREAD_LIST_LIMIT = 100;
  * Builds Gmail's Inbox thread-list query.
  *
  * The answer carries each Inbox thread with its messages' references, labels, subject,
- * sender, snippet and time — the same fields the local cache holds, from the protocol the
+ * sender, snippet and time; the same fields the local cache holds, from the protocol the
  * triage write already posts to. An account whose Gmail creates no cache database reads
  * the inbox through it instead.
  */
@@ -54,6 +54,17 @@ export function buildThreadListPayload(
 
 /** The row kinds a thread's messages arrive as. */
 type ThreadMessageEntry = unknown[];
+
+/**
+ * Where each field sits in a message entry of the list answer.
+ *
+ * Gmail's `/sync/` payloads are positional protobuf JSON, so the indices are the contract:
+ * field 0 is the message's reference (`msg-f:` or `msg-a:`), 1 is the sender as
+ * `[1, email, name]`, 6 is the time in epoch milliseconds, 7 the subject, 9 the snippet, 10
+ * the labels (where Inbox is `^i`, Trash `^k`, unread `^u` and the category is a
+ * `^smartlabel_*` id) and 55 the message's 16-hex Atom id. A thread node starts with its
+ * `thread-f:` reference. `msg-a:bump-…` entries are not messages and carry no Atom id.
+ */
 
 /**
  * Collects the thread nodes and their message entries from a list answer.
@@ -120,8 +131,8 @@ function resolveCategory(labels: readonly string[]): NotificationCategory {
 /**
  * Turns a thread-list answer into the same snapshot the Gmail cache reader returns.
  *
- * A thread is described by its newest message — its hex Atom id, sender, snippet and time
- * — the same row the cache reader builds, so the ledger joins either to the feed's entry on
+ * A thread is described by its newest message, its hex Atom id, sender, snippet and time:
+ * the same row the cache reader builds, so the ledger joins either to the feed's entry on
  * the same id. Read state, category and Inbox membership come from every message's labels
  * together, because a thread shows unread while any message in it is unread. Each row also
  * carries Gmail's own `thread-f:` and message references, which the triage write names.

@@ -350,7 +350,7 @@ describe('SyncThreadActionDriver', () => {
       fetchImpl,
       resolveRefs: () => ({
         threadRef: 'thread-f:1873497444986126338',
-        messageRefs: ['msg-f:1873497444986126337', 'msg-a:r7561979775658404696'],
+        messageRefs: ['msg-f:1873497444986126337', 'msg-a:r0000000000000000001'],
       }),
     });
 
@@ -374,7 +374,7 @@ describe('SyncThreadActionDriver', () => {
     // newest message's own reference can be opaque.
     expect(payload).toContain('"thread-f:1873497444986126338"');
     expect(payload).toContain('"msg-f:1873497444986126337"');
-    expect(payload).toContain('"msg-a:r7561979775658404696"');
+    expect(payload).toContain('"msg-a:r0000000000000000001"');
     expect(payload).not.toContain(THREAD_HEX);
 
     setGmailSyncStateForTest(PARTITION, undefined);

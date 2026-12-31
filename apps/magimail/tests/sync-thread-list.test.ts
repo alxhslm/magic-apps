@@ -61,7 +61,7 @@ describe('the thread-list query', () => {
             snippet: 'First snippet',
           }),
           messageEntry({
-            ref: 'msg-a:r7561979775658404696',
+            ref: 'msg-a:r0000000000000000001',
             atomId: '1a00000000000002',
             ts: 1_700_000_060_000,
             subject: 'Newest',
@@ -78,7 +78,7 @@ describe('the thread-list query', () => {
       id: '1a00000000000002',
       threadId: '1a00000000000002',
       threadRef: 'thread-f:1873497444986126337',
-      messageRefs: ['msg-f:1873497444986126337', 'msg-a:r7561979775658404696'],
+      messageRefs: ['msg-f:1873497444986126337', 'msg-a:r0000000000000000001'],
       from: 'Sender <sender@example.com>',
       subject: 'Newest',
       snippet: 'Newest snippet',

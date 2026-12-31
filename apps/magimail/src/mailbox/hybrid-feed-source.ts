@@ -464,14 +464,12 @@ export class HybridFeedSource implements MailboxSource {
   }
 
   /**
-   * Reads the cache again shortly after a hint, until a read sees a change.
+   * Reads the Inbox again shortly after a hint, until a read sees a change.
    *
-   * The hint fires about 200ms after the click, and Gmail's write can land after
-   * that, so the first read sometimes carries the old count and the badge waits
-   * for the next hint or the next poll. Reading again is cheap: `getAll` over 500
-   * rows measures 3ms and decoding every byte another 3ms, so three attempts cost
-   * under 20ms spread over 200ms, against a 200ms debounce that is already paid.
-   * A read that sees a change stops the loop.
+   * The hint fires about 200ms after the click, and Gmail's write can land after that, so
+   * the first read sometimes carries the old count and the badge waits for the next hint
+   * or the next poll. A read that sees a change stops the loop, and the source says how
+   * many reads it needs through `hintReads`.
    */
   public async handleMailboxChangeHint(): Promise<void> {
     this.poller.requestImmediatePoll();
@@ -480,8 +478,9 @@ export class HybridFeedSource implements MailboxSource {
 
     this.hintReadInFlight = true;
     try {
-      const attempts = this.inbox.hintReads;
-      for (let attempt = 0; attempt < attempts; attempt += 1) {
+      // Read the getter per attempt: a read can switch the source, and the new source's
+      // count applies from that attempt.
+      for (let attempt = 0; attempt < this.inbox.hintReads; attempt += 1) {
         if (attempt > 0) {
           await new Promise((resolve) => setTimeout(resolve, CACHE_REREAD_INTERVAL_MS));
         }

@@ -354,7 +354,11 @@ export interface CachedInboxSnapshot {
   messages: TrayMessageItem[];
   categoryCounts: Map<NotificationCategory, number>;
   inboxUnreadTotal: number;
-  /** Gmail's last item-sync time (epoch ms), when the schema exposes it. */
+  /**
+   * The time the snapshot's read state describes (epoch ms): Gmail's last item-sync time
+   * for a cache read, and the local clock for a thread-list read, whose answer is the
+   * server's state at the moment it was asked.
+   */
   asOf?: number;
   stats: {
     scanned?: number;
