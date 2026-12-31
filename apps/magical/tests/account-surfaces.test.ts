@@ -51,7 +51,7 @@ function makeContext(accounts: CalendarAccount[], { events }: { events?: string[
     syncPollers: vi.fn(() => events?.push('pollers')),
     applyFocusFilter: vi.fn(() => events?.push('calendar')),
     getEvents: vi.fn(() => eventsMap),
-    accountsNeedingSignIn: vi.fn(() => new Set(['needs-sign-in'])),
+    accountsNeedingSignIn: vi.fn(() => new Set(['needs-sign-in' as AccountId])),
   };
   const menuBar = { updateAccounts: vi.fn(() => events?.push('menuBar')) };
   const sidebar = { updateAccounts: vi.fn(() => events?.push('sidebar')) };
@@ -101,7 +101,7 @@ describe('account surfaces in Magical', () => {
     expect(pushAccountsToSettings).toHaveBeenCalledWith(
       remaining,
       eventsMap,
-      new Set(['needs-sign-in']),
+      new Set(['needs-sign-in' as AccountId]),
     );
   });
 

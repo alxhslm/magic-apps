@@ -1299,8 +1299,8 @@ export class CalendarService {
   }
 
   /** Accounts whose last calendar read was a signed-out response. */
-  public accountsNeedingSignIn(): Set<string> {
-    const ids = new Set<string>();
+  public accountsNeedingSignIn(): Set<AccountId> {
+    const ids = new Set<AccountId>();
     for (const [id, health] of this.healthByAccount) {
       if (health === 'signed-out') ids.add(id);
     }

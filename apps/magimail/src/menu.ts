@@ -1,5 +1,5 @@
 import { app, Menu, MenuItemConstructorOptions, shell } from 'electron';
-import { GITHUB_REPOSITORY_URL, MAGIMAIL_HELP_URL } from '@magic-apps/core';
+import { GITHUB_REPOSITORY_URL, MAGIMAIL_HELP_URL, type AccountId } from '@magic-apps/core';
 import { GMAIL_HELP_URL } from './constants.js';
 import { uiString } from './strings.js';
 
@@ -11,7 +11,7 @@ export interface AppMenuOptions {
   /** Whether the active account has anywhere to go back or forward to. */
   canGoBack?: boolean;
   canGoForward?: boolean;
-  onSwitchAccount?: (index: number) => void;
+  onSwitchAccount?: (accountId: AccountId) => void;
   onReloadActive?: () => void;
   onFindInPage?: () => void;
   onFindNext?: () => void;
@@ -38,15 +38,15 @@ export interface AppMenuOptions {
    * the installed app, where the item would delete another profile's files.
    */
   onRemoveAllData?: () => void;
-  accountNames?: string[];
   /**
-   * Indices of accounts a Focus Filter has disabled. They keep their place in
-   * the menu -- removing a row would leave no way back to that mailbox -- but
-   * are greyed and unselectable. AppKit draws the grey for a disabled item, so
-   * this needs no styling of our own.
+   * Every configured account, in menu order. A Focus Filter can block an account
+   * rather than merely quieten it: it keeps its place in the menu -- removing the
+   * row would leave no way back to that mailbox -- but `disabledByFocus` greys it
+   * and makes it unselectable. AppKit draws the grey for a disabled item, so this
+   * needs no styling of our own.
    */
-  disabledAccountIndices?: number[];
-  activeAccountIndex?: number;
+  accounts?: { id: AccountId; name: string; disabledByFocus?: boolean }[];
+  activeAccountId?: AccountId;
 }
 
 export function buildAppMenu({
@@ -79,9 +79,8 @@ export function buildAppMenu({
   onCollectDiagnostics,
   onRevealLogs,
   onRemoveAllData,
-  accountNames = [],
-  disabledAccountIndices = [],
-  activeAccountIndex,
+  accounts = [],
+  activeAccountId,
 }: AppMenuOptions): Menu {
   const isMac = process.platform === 'darwin';
 
@@ -200,13 +199,13 @@ export function buildAppMenu({
         // settings window's Accounts tab, where the row being acted on is the one
         // under the cursor — a second surface for them would be a second thing to
         // keep in step.
-        ...accountNames.map((name, index) => ({
-          label: name,
+        ...accounts.map((account, index) => ({
+          label: account.name,
           type: 'radio' as const,
-          checked: index === activeAccountIndex,
-          enabled: !disabledAccountIndices.includes(index),
+          checked: account.id === activeAccountId,
+          enabled: !account.disabledByFocus,
           accelerator: index < 9 ? `CmdOrCtrl+${index + 1}` : undefined,
-          click: () => onSwitchAccount?.(index),
+          click: () => onSwitchAccount?.(account.id),
         })),
       ],
     },

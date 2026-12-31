@@ -171,10 +171,8 @@ export function forgetWidgetMessages(liveAccountIds: readonly AccountId[]): void
 export async function refreshWidgetCacheSnapshot(
   accounts: AccountConfig[],
   totalUnread: number,
-  sources: WidgetMessageSources | null,
+  sources: WidgetMessageSources,
 ): Promise<void> {
-  if (!sources) return;
-
   const messagesByAccount = new Map<AccountId, TrayMessageItem[]>();
   for (const account of accounts) {
     const source = sources.getMailboxSource(account.id);

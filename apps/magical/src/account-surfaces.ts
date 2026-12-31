@@ -16,7 +16,7 @@ export interface CalendarLifecycle {
   syncPollers(): void;
   applyFocusFilter(): void;
   getEvents(): EventsByAccount;
-  accountsNeedingSignIn(): Set<string>;
+  accountsNeedingSignIn(): Set<AccountId>;
 }
 
 export interface AccountListSurface {

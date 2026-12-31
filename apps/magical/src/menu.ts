@@ -4,9 +4,9 @@ import { CALENDAR_HELP_URL } from './constants.js';
 import { uiString } from './strings.js';
 
 export interface AppMenuOptions {
-  accounts: { id: string; name: string; disabledByFocus?: boolean }[];
+  accounts: { id: AccountId; name: string; disabledByFocus?: boolean }[];
   activeAccountId: AccountId | undefined;
-  onSwitchAccount: (index: number) => void;
+  onSwitchAccount: (accountId: AccountId) => void;
   onOpenSettings: () => void;
   onReload: () => void;
   onGoBack?: () => void;
@@ -306,7 +306,7 @@ export function buildAppMenu({
           checked: account.id === activeAccountId,
           enabled: !account.disabledByFocus,
           accelerator: index < 9 ? `CmdOrCtrl+${index + 1}` : undefined,
-          click: () => onSwitchAccount(index),
+          click: () => onSwitchAccount(account.id),
         })),
       ],
     },

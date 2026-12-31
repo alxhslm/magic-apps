@@ -339,6 +339,29 @@ describe('single ownership of the attention surfaces', () => {
     expect(main).not.toMatch(/\brefreshWidgetCacheSnapshot\b/);
   });
 
+  it('keeps the mailbox owner non-null in the attention boundary', () => {
+    const surfaces = source('account-surfaces.ts');
+    expect(surfaces).toMatch(/mailboxSources: AttentionMailboxSources;/);
+    expect(surfaces).not.toMatch(/mailboxSources\?\./);
+    expect(surfaces).not.toMatch(/mailboxSources: AttentionMailboxSources \| null/);
+    expect(source('main.ts')).toMatch(/mailboxSources: getMailboxSources\(\)/);
+  });
+
+  it('builds the mailbox sources before the Focus read, and reports the seed after it', () => {
+    const main = source('main.ts');
+    const built = main.indexOf('mailboxSources = new MailboxSources(');
+    const reported = main.indexOf('mailboxSources.reportArrivals()');
+    // The first Focus read publishes tray, widgets and badge when a filter is stored, so
+    // it has to come after the owner the surface hooks read the arrival counts from. The
+    // seed report sits on the other side of that read: it writes the badge from the focused
+    // total, and ahead of the read there is no filter to leave the excluded accounts out.
+    const firstFocusRead = main.indexOf('startFocusFilterWatcher(');
+    expect(built).toBeGreaterThan(-1);
+    expect(reported).toBeGreaterThan(built);
+    expect(firstFocusRead).toBeGreaterThan(built);
+    expect(reported).toBeGreaterThan(firstFocusRead);
+  });
+
   it('publishes the tray alone from failed polls and all three surfaces from a successful one', () => {
     const main = source('main.ts');
     const pollStart = main.indexOf('function handlePollResult(');

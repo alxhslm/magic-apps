@@ -23,8 +23,8 @@ type TemplateItem = {
 function defaultOptions(overrides: Partial<AppMenuOptions> = {}): AppMenuOptions {
   return {
     accounts: [
-      { id: 'acc_1', name: 'Personal' },
-      { id: 'acc_2', name: 'Work' },
+      { id: 'acc_1' as AccountId, name: 'Personal' },
+      { id: 'acc_2' as AccountId, name: 'Work' },
     ],
     activeAccountId: 'acc_1' as AccountId,
     onSwitchAccount: vi.fn(),
@@ -195,6 +195,18 @@ describe('buildAppMenu for Magical', () => {
 
     expect(item).toBeDefined();
     expect(item?.enabled).toBe(false);
+  });
+
+  it('passes the chosen account id rather than its row position', () => {
+    const onSwitchAccount = vi.fn();
+    const menu = buildAppMenu(defaultOptions({ onSwitchAccount })) as unknown as TemplateItem[];
+    const accounts = menu.find((item) => item.label === 'Accounts')?.submenu ?? [];
+
+    accounts.find((sub) => sub.label === 'Work')?.click?.();
+
+    // The row sits at index 1 here, so an index would name the wrong account as
+    // soon as the list is reordered or an account ahead of it is removed.
+    expect(onSwitchAccount).toHaveBeenCalledWith('acc_2' as AccountId);
   });
 
   it('keeps the Accounts menu to the switcher alone', () => {

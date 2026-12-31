@@ -296,6 +296,22 @@ function getAccountStore(): AccountStore {
   return accountStore;
 }
 
+/**
+ * The mailbox sources, which the launch pass builds before anything publishes a surface.
+ *
+ * The surface hooks read them through here rather than tolerating their absence: a
+ * publish that outran its owner would draw a tray, widget snapshot or badge missing the
+ * accounts whose counts had not been reported yet, so it fails where it is written. Each
+ * hook resolves the owner itself, before it starts any work of its own, so the widget
+ * cache read is handed the owner rather than looking for it inside its promise: a throw
+ * there would be an unhandled rejection, and a check in its per-account loop would not
+ * run at all for an empty account list.
+ */
+function getMailboxSources(): MailboxSources {
+  if (!mailboxSources) throw new Error('Surface published before the mailbox sources were built');
+  return mailboxSources;
+}
+
 /** The accounts the active Focus Filter includes, whether or not a window exists. */
 function focusedAccounts(): AccountConfig[] {
   return selectFocusedAccounts(getAccountStore(), accountsManager);
@@ -311,6 +327,7 @@ const windowActionTarget: WindowActionTarget<AccountsManager> = {
   getManager: () => accountsManager,
 };
 
+/**
 /**
  * The collaborators a tray event acts through.
  *
@@ -381,7 +398,7 @@ const dockSettings = { loadSettings };
 function attentionContext(): AttentionContext {
   return {
     menuBar: getMenuBarManager(),
-    mailboxSources,
+    mailboxSources: getMailboxSources(),
     dockSettings,
   };
 }
@@ -503,9 +520,12 @@ function updateApplicationMenu(preloadPath: string, isThreadSelected?: boolean):
     },
     canGoBack: accountsManager?.canGoBack() ?? false,
     canGoForward: accountsManager?.canGoForward() ?? false,
-    onSwitchAccount: (index: number) => {
-      switchToMenuAccount(accounts, index, accountsManager, (accountId) =>
-        openWindowForAction(windowActionTarget, accountId),
+    onSwitchAccount: (accountId: AccountId) => {
+      switchToMenuAccount(
+        () => getAccountStore().list(),
+        accountId,
+        accountsManager,
+        (target) => openWindowForAction(windowActionTarget, target),
       );
     },
     onReloadActive: () => {
@@ -1455,6 +1475,17 @@ if (!hasLock) {
     // than a stale one the user already changed in System Settings.
     reconcileLaunchAtLogin({ loadSettings, saveSetting });
 
+    // Built before anything below publishes a surface, so no hook runs against an owner
+    // that is still being constructed, and once here so the sources outlive every window.
+    mailboxSources = new MailboxSources(
+      getAccountStore(),
+      { loadSettings },
+      {
+        onPollResult: handlePollResult,
+        onUnreadChanged: handleUnreadChanged,
+        onArrivalsChanged: handleArrivalsChanged,
+      },
+    );
     // The filter decides what the tray lists and what the banners say, so it is read before
     // anything that draws or posts. It is read here because this is what posts the banners,
     // and a reader behind anything else hands over a filter that is already stale by the
@@ -1468,6 +1499,11 @@ if (!hasLock) {
         .list()
         .map((a) => a.id),
     );
+    // The counts seeded from disk reach the dock badge here, once main holds the owner the
+    // surfaces read them from and the filter above has been read: the total counts only the
+    // accounts the stored filter includes, so a report ahead of that read wrote a badge
+    // counting the accounts the Focus excludes until the read corrected it in the same tick.
+    mailboxSources.reportArrivals();
 
     syncExtensionLogs(logDirectory());
 
@@ -1475,17 +1511,6 @@ if (!hasLock) {
     sweepAbandonedShareStaging();
 
     prepareNotifications();
-
-    // Constructed once here, so the sources outlive every window.
-    mailboxSources = new MailboxSources(
-      getAccountStore(),
-      { loadSettings },
-      {
-        onPollResult: handlePollResult,
-        onUnreadChanged: handleUnreadChanged,
-        onArrivalsChanged: handleArrivalsChanged,
-      },
-    );
 
     function handleSettingsEvent(method: string, params: Record<string, unknown>): void {
       if (method === 'settings.changed') {

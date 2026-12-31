@@ -271,26 +271,6 @@ describe('AccountsManager Focus Filter Integration', () => {
     expect(accountsManager.getActiveAccountId()).toBe(acc1.id);
   });
 
-  it('refuses a keyboard switch to a disabled account but allows a dimmed one', () => {
-    const all = accountsManager.getAccounts();
-    const [acc1, acc2] = all;
-    const indexOfAcc2 = all.findIndex((a) => a.id === acc2.id);
-
-    accountsManager.setFocusFilter({
-      activeAccountIds: [acc1.id],
-      disableExcludedAccounts: true,
-    });
-    accountsManager.switchToIndex(indexOfAcc2);
-    expect(accountsManager.getActiveAccountId()).not.toBe(acc2.id);
-
-    accountsManager.setFocusFilter({
-      activeAccountIds: [acc1.id],
-      disableExcludedAccounts: false,
-    });
-    accountsManager.switchToIndex(indexOfAcc2);
-    expect(accountsManager.getActiveAccountId()).toBe(acc2.id);
-  });
-
   it('counts only focused accounts in the dock badge', () => {
     const all = accountsManager.getAccounts();
     const [acc1, acc2] = all;

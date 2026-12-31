@@ -65,7 +65,7 @@ export interface AttentionMailboxSources extends WidgetMessageSources {
  */
 export interface AttentionContext {
   menuBar: TraySurface;
-  mailboxSources: AttentionMailboxSources | null;
+  mailboxSources: AttentionMailboxSources;
   dockSettings: DockSettingsStore;
 }
 
@@ -93,7 +93,7 @@ export function publishTray(
 ): void {
   context.menuBar.updateTrayData(focused, totalUnread, {
     ...state,
-    isRestricted: context.mailboxSources?.hasRestrictedAccounts() ?? false,
+    isRestricted: context.mailboxSources.hasRestrictedAccounts(),
   });
 }
 
@@ -115,7 +115,7 @@ export function publishAttentionSurfaces(
   updateDockBadge(
     calculateAggregateBadge(focused),
     context.dockSettings,
-    context.mailboxSources?.getFocusedArrivals(),
+    context.mailboxSources.getFocusedArrivals(),
   );
 }
 
@@ -143,7 +143,7 @@ export function refreshAccountSurfaces(
   const currentAccounts = store.list();
   const liveAccountIds = currentAccounts.map((a) => a.id);
   forgetWidgetMessages(liveAccountIds);
-  attention.mailboxSources?.forgetAccountState(liveAccountIds);
+  attention.mailboxSources.forgetAccountState(liveAccountIds);
 
   reloadFocusFilter(liveAccountIds);
 
