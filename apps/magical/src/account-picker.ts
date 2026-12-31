@@ -33,13 +33,6 @@ export interface AccountPickerSettingsStore {
   loadSettings: () => Pick<MagicalSettings, 'addEventAccountPicker'>;
 }
 
-let settingsStore: AccountPickerSettingsStore | null = null;
-
-/** Set once at startup, before the first picker. */
-export function setAccountPickerSettingsStore(store: AccountPickerSettingsStore): void {
-  settingsStore = store;
-}
-
 /**
  * Asks which account to create an event in. Returns the active account when there is
  * nothing to ask, and null when cancelled. Does not switch accounts — the caller
@@ -47,6 +40,7 @@ export function setAccountPickerSettingsStore(store: AccountPickerSettingsStore)
  */
 export async function chooseEventAccount(
   accountsManager: AccountsManager,
+  settingsStore: AccountPickerSettingsStore,
   {
     detail,
     title = uiString('dialog.eventAccount.title'),
@@ -66,7 +60,7 @@ export async function chooseEventAccount(
     if (fromMainWindow) return active;
     // Off the window the setting settles it: "Use active account" still stands in for an
     // answer, "Always ask" opens the picker.
-    if (settingsStore?.loadSettings().addEventAccountPicker === 'active') return active;
+    if (settingsStore.loadSettings().addEventAccountPicker === 'active') return active;
   }
 
   const parent = parentWindow && !parentWindow.isDestroyed() ? parentWindow : null;

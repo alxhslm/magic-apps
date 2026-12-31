@@ -8,6 +8,10 @@ import * as os from 'node:os';
 /** Stands in for the OS temp directory, so the suite's own staging is cleaned up. */
 let tempRoot = '';
 
+const settingsStore = {
+  loadSettings: () => ({ composeAccountPicker: 'ask' as const }),
+};
+
 vi.mock('electron', async () => {
   const { makeElectronStub } = await import('./native-stubs.js');
   const electron = makeElectronStub();
@@ -97,6 +101,7 @@ describe('handleShareUrl', () => {
   it('triggers compose pop-out with shared text and url', async () => {
     const mgr = mockAccountsManager(null);
     await handleShareUrl({
+      settingsStore,
       url: 'magimail://share?text=Check%20this%20out&url=https%3A%2F%2Fexample.com',
       accountsManager: mgr,
     });
@@ -119,6 +124,7 @@ describe('handleShareUrl', () => {
     const { nativeDropFiles } = await import('../src/native-toolbar.js');
 
     await handleShareUrl({
+      settingsStore,
       url: `magimail://share?files=${encodeURIComponent(testFilePath)}&text=Here%20is%20the%20file`,
       accountsManager: mgr,
     });
@@ -144,6 +150,7 @@ describe('handleShareUrl', () => {
     const { nativeDropFiles } = await import('../src/native-toolbar.js');
 
     await handleShareUrl({
+      settingsStore,
       url: `magimail://share?files=${encodeURIComponent(staged)}`,
       accountsManager: mockAccountsManager(win),
     });
@@ -156,6 +163,7 @@ describe('handleShareUrl', () => {
     const staged = stageSharedFile('invoice.pdf');
 
     await handleShareUrl({
+      settingsStore,
       url: `magimail://share?files=${encodeURIComponent(staged)}`,
       accountsManager: mockAccountsManager(null),
     });
@@ -169,6 +177,7 @@ describe('handleShareUrl', () => {
     fs.writeFileSync(outside, 'dummy pdf content');
 
     await handleShareUrl({
+      settingsStore,
       url: `magimail://share?files=${encodeURIComponent(outside)}`,
       accountsManager: mockAccountsManager(mockBrowserWindow()),
     });
@@ -184,6 +193,7 @@ describe('handleShareUrl', () => {
     const { nativeDropFiles } = await import('../src/native-toolbar.js');
 
     await handleShareUrl({
+      settingsStore,
       url: `magimail://share?files=${encodeURIComponent(fakePath)}`,
       accountsManager: mgr,
     });

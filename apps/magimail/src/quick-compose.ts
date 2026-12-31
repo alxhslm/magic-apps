@@ -1,6 +1,6 @@
 import { app, globalShortcut, type BrowserWindow } from 'electron';
-import { chooseComposeAccount } from './account-picker.js';
-import { openDetachedComposeWindow } from './compose.js';
+import { chooseComposeAccount, type AccountPickerSettingsStore } from './account-picker.js';
+import { openDetachedComposeWindow, type ComposeSettingsStore } from './compose.js';
 import { focusToField } from './compose-fields.js';
 import type { AccountsManager } from './accounts-manager.js';
 import type { ThemeManager } from './theme-manager.js';
@@ -18,6 +18,7 @@ export interface QuickComposeContext {
   accountsManager: AccountsManager | null;
   preloadPath: string;
   themeManager?: ThemeManager | null;
+  settingsStore: AccountPickerSettingsStore & ComposeSettingsStore;
 }
 
 /**
@@ -31,19 +32,21 @@ export async function openQuickCompose({
   accountsManager,
   preloadPath,
   themeManager,
+  settingsStore,
 }: QuickComposeContext): Promise<BrowserWindow | null> {
   if (!accountsManager) return null;
 
   // Before the alert: one raised by a background app opens behind whatever is frontmost.
   app.focus({ steal: true });
 
-  const account = await chooseComposeAccount(accountsManager);
+  const account = await chooseComposeAccount(accountsManager, settingsStore);
   if (!account) return null;
 
   const win = openDetachedComposeWindow(
     preloadPath,
     account.partition,
     accountsManager.getAccounts(),
+    settingsStore,
     undefined,
     themeManager ?? undefined,
   );
