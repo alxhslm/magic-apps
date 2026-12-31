@@ -98,6 +98,13 @@ export class MailboxSources {
    * is a "+" on the sum.
    */
   private readonly arrivalsIncompleteByAccount = new Set<AccountId>();
+  /**
+   * Accounts whose Atom feed a Workspace administrator is refusing. Kept with the mailbox
+   * owner because it is read from the same poll results that set the auth flag.
+   */
+  private readonly restrictedAccounts = new Set<AccountId>();
+  /** Last applied unread total logged per account, so unchanged polls stay at debug level. */
+  private readonly lastLoggedPollApplied = new Map<AccountId, number | undefined>();
   private host: MailboxWindowHost | null = null;
   private readonly unsubscribeStore: () => void;
 
@@ -246,6 +253,34 @@ export class MailboxSources {
     this.options.onUnreadChanged?.(focused, total);
   }
 
+  /** Whether any tracked account's Atom feed is refused by a Workspace administrator. */
+  public hasRestrictedAccounts(): boolean {
+    return this.restrictedAccounts.size > 0;
+  }
+
+  /** Whether the applied unread total changed, so the caller should log the poll at info level. */
+  public rememberPollApplied(accountId: AccountId, applied: number | undefined): boolean {
+    if (
+      this.lastLoggedPollApplied.has(accountId) &&
+      this.lastLoggedPollApplied.get(accountId) === applied
+    ) {
+      return false;
+    }
+    this.lastLoggedPollApplied.set(accountId, applied);
+    return true;
+  }
+
+  /** Drops account-keyed poll state for accounts that are no longer configured. */
+  public forgetAccountState(liveAccountIds: readonly AccountId[]): void {
+    const live = new Set(liveAccountIds);
+    for (const id of this.restrictedAccounts) {
+      if (!live.has(id)) this.restrictedAccounts.delete(id);
+    }
+    for (const id of this.lastLoggedPollApplied.keys()) {
+      if (!live.has(id)) this.lastLoggedPollApplied.delete(id);
+    }
+  }
+
   /** Stops a removed account's source and clears everything persisted for it. */
   public forgetAccount(accountId: AccountId): void {
     const source = this.sources.get(accountId);
@@ -257,6 +292,8 @@ export class MailboxSources {
     }
     this.arrivalsByAccount.delete(accountId);
     this.arrivalsIncompleteByAccount.delete(accountId);
+    this.restrictedAccounts.delete(accountId);
+    this.lastLoggedPollApplied.delete(accountId);
     this.reportArrivals();
   }
 
@@ -346,6 +383,7 @@ export class MailboxSources {
     // resurrect its arrival count or report it to the rest of the app.
     if (!this.store.get(result.accountId)) return;
     if (result.status === 'ok') {
+      this.restrictedAccounts.delete(result.accountId);
       this.setAccountAuthRequired(result.accountId, false);
       if (result.categoryCounts) {
         this.host?.recordPollCategoryCounts?.(result.accountId, result.categoryCounts);
@@ -356,7 +394,10 @@ export class MailboxSources {
         result.arrivalsIncomplete,
       );
     } else if (result.status === 'auth_required') {
+      this.restrictedAccounts.delete(result.accountId);
       this.setAccountAuthRequired(result.accountId, true);
+    } else if (result.status === 'restricted') {
+      this.restrictedAccounts.add(result.accountId);
     }
     this.options.onPollResult?.(result);
   }

@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import type { TrayMessageItem } from './tray-payload.js';
 import { createLogger, redactText } from '@magic-apps/core/logger';
 import { uiString } from './strings.js';
+import { appGroupContainerPath, reloadNativeWidgets } from './native-widgets.js';
 
 const log = createLogger('WidgetCache');
 
@@ -139,11 +140,61 @@ function contentKey(cache: WidgetCache): string {
   });
 }
 
+export interface WidgetMessageSources {
+  getMailboxSource(accountId: AccountId):
+    | {
+        getRecentMessages(limit: number): Promise<TrayMessageItem[] | null>;
+      }
+    | undefined;
+}
+
+/**
+ * Each account's last good message list, so a failed read does not blank its widget. Kept
+ * with the snapshot writer because it is the fallback this module writes into the cache.
+ */
+const lastGoodMessages = new Map<AccountId, TrayMessageItem[]>();
+
+/** Drops cached message lists for accounts that are no longer configured. */
+export function forgetWidgetMessages(liveAccountIds: readonly AccountId[]): void {
+  const live = new Set(liveAccountIds);
+  for (const id of lastGoodMessages.keys()) {
+    if (!live.has(id)) lastGoodMessages.delete(id);
+  }
+}
+
+/**
+ * Rebuilds and writes the widget snapshot from the accounts' recent messages.
+ *
+ * A read that returns nothing keeps the account's last good list, and an account that has
+ * never answered contributes nothing rather than blanking the snapshot.
+ */
+export async function refreshWidgetCacheSnapshot(
+  accounts: AccountConfig[],
+  totalUnread: number,
+  sources: WidgetMessageSources,
+): Promise<void> {
+  const messagesByAccount = new Map<AccountId, TrayMessageItem[]>();
+  for (const account of accounts) {
+    const source = sources.getMailboxSource(account.id);
+    const messages = source ? await source.getRecentMessages(5) : null;
+    if (messages && messages.length > 0) {
+      lastGoodMessages.set(account.id, messages);
+    }
+    messagesByAccount.set(account.id, messages ?? lastGoodMessages.get(account.id) ?? []);
+  }
+  const wrote = writeWidgetCache(
+    buildWidgetCache(accounts, totalUnread, messagesByAccount),
+    appGroupContainerPath,
+  );
+  if (wrote) reloadNativeWidgets();
+}
+
 let lastWritten: string | undefined;
 
 /** Forgets what was last written. Tests only. */
 export function resetWidgetCacheContent(): void {
   lastWritten = undefined;
+  lastGoodMessages.clear();
 }
 
 /**

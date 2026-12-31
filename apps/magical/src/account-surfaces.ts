@@ -1,26 +1,34 @@
-import type { AccountId } from '@magic-apps/core';
+import { clearAccountPartition, type AccountId } from '@magic-apps/core';
 import type { AccountChange } from './account-store.js';
 import type { CalendarAccount } from './accounts.js';
+import {
+  clearRememberedActiveAccount,
+  forgetAccountSettings,
+  pushAccountsToSettings,
+  pushSettingsToWindow,
+} from './settings.js';
+import type { EventsByAccount } from './calendar-cache.js';
+import { updateDockBadge } from './dock.js';
 import { reloadFocusFilter } from './focus-filter-manager.js';
 
-export interface AccountSurfacesHooks {
-  forgetAccountSettings(liveIds: ReadonlySet<AccountId>): void;
-  forgetCalendarAccount(accountId: AccountId): void;
-  clearAccountPartition(account: CalendarAccount): void;
-  updateMenuBarAccounts(accounts: CalendarAccount[]): void;
-  updateSidebarAccounts(accounts: CalendarAccount[]): void;
+export interface CalendarLifecycle {
+  forgetAccount(accountId: AccountId): void;
   syncPollers(): void;
-  pushAccountsToSettings(accounts: CalendarAccount[]): void;
-  applyMenu(): void;
-  updateDockBadge(count: number): void;
+  applyFocusFilter(): void;
+  getEvents(): EventsByAccount;
+  accountsNeedingSignIn(): Set<AccountId>;
+}
+
+export interface AccountListSurface {
+  updateAccounts(accounts: CalendarAccount[]): void;
 }
 
 export interface AccountSurfacesContext {
   store: { list(): CalendarAccount[] };
-  manager: () => object | null;
-  loadLastActiveAccountId(): string;
-  saveLastActiveAccountId(accountId: string): void;
-  hooks: AccountSurfacesHooks;
+  calendar: CalendarLifecycle | null;
+  menuBar: AccountListSurface | null;
+  sidebar: AccountListSurface | null;
+  menu: { apply(): void };
 }
 
 /**
@@ -32,40 +40,34 @@ export interface AccountSurfacesContext {
 export function handleAccountStoreChange(
   change: AccountChange,
   context: AccountSurfacesContext,
+  windowOpen: boolean,
 ): void {
   const list = context.store.list();
   const liveIds = list.map((a) => a.id);
-  context.hooks.forgetAccountSettings(new Set(liveIds));
+  forgetAccountSettings(new Set(liveIds));
   // The stored Focus names accounts, so removing one leaves entries pointing at nothing,
   // and a filter that named only that account would silence everything that remains.
   // Prune before any surface redraws, so the tray is never pushed with the dead filter.
   reloadFocusFilter(liveIds);
   if (change.type === 'removed') {
-    context.hooks.forgetCalendarAccount(change.account.id);
-    context.hooks.clearAccountPartition(change.account);
-    if (!context.manager() && context.loadLastActiveAccountId() === change.account.id) {
-      context.saveLastActiveAccountId('');
-    }
+    context.calendar?.forgetAccount(change.account.id);
+    clearAccountPartition(change.account);
+    if (!windowOpen) clearRememberedActiveAccount(change.account.id);
   }
 
-  context.hooks.updateMenuBarAccounts(list);
-  context.hooks.updateSidebarAccounts(list);
-  context.hooks.syncPollers();
-  context.hooks.pushAccountsToSettings(list);
-  context.hooks.applyMenu();
+  context.menuBar?.updateAccounts(list);
+  context.sidebar?.updateAccounts(list);
+  context.calendar?.syncPollers();
+  pushAccountsToSettings(
+    list,
+    context.calendar?.getEvents(),
+    context.calendar?.accountsNeedingSignIn() ?? new Set(),
+  );
+  context.menu.apply();
 }
 
-export function publishDockBadge(
-  context: Pick<AccountSurfacesContext, 'hooks'>,
-  count: number,
-): void {
-  context.hooks.updateDockBadge(count);
-}
-
-export interface FocusFilterChangeContext {
-  applyCalendarFocusFilter(): void;
-  applyMenu(): void;
-  pushSettings(): void;
+export function publishDockBadge(count: number): void {
+  updateDockBadge(count);
 }
 
 /**
@@ -74,8 +76,8 @@ export interface FocusFilterChangeContext {
  * The calendar service owns the pending invitations and the reports that redraw the toolbar
  * and menu bar, so this call reaches those surfaces through one path.
  */
-export function handleFocusFilterChange(context: FocusFilterChangeContext): void {
-  context.applyCalendarFocusFilter();
-  context.applyMenu();
-  context.pushSettings();
+export function handleFocusFilterChange(context: AccountSurfacesContext): void {
+  context.calendar?.applyFocusFilter();
+  context.menu.apply();
+  pushSettingsToWindow();
 }

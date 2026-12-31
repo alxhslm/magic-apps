@@ -214,6 +214,13 @@ export class CalendarService {
   private arrivals: string[] = [];
   /** Delivered alert banners still able to be withdrawn; the scheduler owns their expiry. */
   private deliveredAlerts: DeliveredAlert[] = [];
+  /**
+   * Last reported read state per account, from the pollers that observe it.
+   *
+   * Surfaces outside the popover ask for this when they redraw, which is not necessarily on
+   * a poll, and the sign-in row is driven by the `signed-out` entries.
+   */
+  private readonly healthByAccount = new Map<AccountId, SourceHealth>();
   /** Delivered invitation banners, by the key each was posted with. */
   private deliveredInvites: string[] = [];
   private badgeMode: MagicalSettings['dockBadgeMode'] = 'allPending';
@@ -422,6 +429,7 @@ export class CalendarService {
       accountId: AccountId,
       health: SourceHealth,
       lastSuccessfulReadAt: Date | null,
+      previous: SourceHealth | undefined,
     ) => void,
     private performDelete?: (
       accountId: AccountId,
@@ -761,6 +769,7 @@ export class CalendarService {
       if (live.has(id)) continue;
       this.pollers.delete(id);
       this.tasksPollers.delete(id);
+      this.healthByAccount.delete(id);
       this.invites.forget(poller.id);
       this.withdrawInviteBanners(
         this.deliveredInvites.filter((key) => key.startsWith(`${poller.id}|`)),
@@ -856,6 +865,7 @@ export class CalendarService {
   public forgetAccount(accountId: AccountId): void {
     this.cache.forgetAccount(accountId);
     this.staleReported.delete(accountId);
+    this.healthByAccount.delete(accountId);
     for (const [key, item] of [...this.heldActions]) {
       if (item.accountId === accountId) this.heldActions.delete(key);
     }
@@ -1283,7 +1293,18 @@ export class CalendarService {
    * cannot say whether the gap is a dead network or an expired session.
    */
   private reportHealth(accountId: AccountId, health: SourceHealth, poller: CalendarPoller): void {
-    this.onHealthChanged?.(accountId, health, poller.lastSuccessfulReadAt);
+    const previous = this.healthByAccount.get(accountId);
+    this.healthByAccount.set(accountId, health);
+    this.onHealthChanged?.(accountId, health, poller.lastSuccessfulReadAt, previous);
+  }
+
+  /** Accounts whose last calendar read was a signed-out response. */
+  public accountsNeedingSignIn(): Set<AccountId> {
+    const ids = new Set<AccountId>();
+    for (const [id, health] of this.healthByAccount) {
+      if (health === 'signed-out') ids.add(id);
+    }
+    return ids;
   }
 
   /**

@@ -2433,7 +2433,20 @@ describe('a poll that fails', () => {
     pollerFailures.set('google:a', () => new FakeNetworkError('ERR_INTERNET_DISCONNECTED'));
     service.pollNow();
 
-    await vi.waitFor(() => expect(onHealth).toHaveBeenCalledWith('a', 'offline', null));
+    await vi.waitFor(() => expect(onHealth).toHaveBeenCalledWith('a', 'offline', null, undefined));
+    service.stop();
+  });
+
+  it('keeps read health with the calendar service and drops it with the account', async () => {
+    const other = { id: 'b' as AccountId, name: 'Home', partition: 'pb', color: '#000' };
+    const { service } = serviceFor([account, other]);
+    pollerFailures.set('google:a', () => new FakeSessionExpiredError());
+    service.pollNow();
+
+    await vi.waitFor(() => expect(service.accountsNeedingSignIn()).toEqual(new Set(['a'])));
+
+    service.forgetAccount('a' as AccountId);
+    expect(service.accountsNeedingSignIn()).toEqual(new Set());
     service.stop();
   });
 
@@ -2442,7 +2455,9 @@ describe('a poll that fails', () => {
     pollerFailures.set('google:a', () => new FakeSessionExpiredError());
     service.pollNow();
 
-    await vi.waitFor(() => expect(onHealth).toHaveBeenCalledWith('a', 'signed-out', null));
+    await vi.waitFor(() =>
+      expect(onHealth).toHaveBeenCalledWith('a', 'signed-out', null, undefined),
+    );
     service.stop();
   });
 
@@ -2451,7 +2466,9 @@ describe('a poll that fails', () => {
     pollerFailures.set('google:a', () => new Error('index 35 held a string'));
     service.pollNow();
 
-    await vi.waitFor(() => expect(onHealth).toHaveBeenCalledWith('a', 'unreadable', null));
+    await vi.waitFor(() =>
+      expect(onHealth).toHaveBeenCalledWith('a', 'unreadable', null, undefined),
+    );
     service.stop();
   });
 
@@ -2495,8 +2512,8 @@ describe('a poll that fails', () => {
     pollerFailures.set('google:a', () => new FakeNetworkError('ERR_INTERNET_DISCONNECTED'));
     service.pollNow();
 
-    await vi.waitFor(() => expect(onHealth).toHaveBeenCalledWith('a', 'offline', null));
-    expect(onHealth).toHaveBeenCalledWith('b', 'ok', expect.any(Date));
+    await vi.waitFor(() => expect(onHealth).toHaveBeenCalledWith('a', 'offline', null, undefined));
+    expect(onHealth).toHaveBeenCalledWith('b', 'ok', expect.any(Date), undefined);
     expect(service.getEvents().get('b' as AccountId)).toHaveLength(1);
 
     service.stop();
@@ -2506,12 +2523,14 @@ describe('a poll that fails', () => {
     const { service, onHealth } = serviceFor([account]);
     pollerFailures.set('google:a', () => new FakeNetworkError('ERR_INTERNET_DISCONNECTED'));
     service.pollNow();
-    await vi.waitFor(() => expect(onHealth).toHaveBeenCalledWith('a', 'offline', null));
+    await vi.waitFor(() => expect(onHealth).toHaveBeenCalledWith('a', 'offline', null, undefined));
 
     pollerFailures.clear();
     onHealth.mockClear();
     service.pollNow();
-    await vi.waitFor(() => expect(onHealth).toHaveBeenCalledWith('a', 'ok', expect.any(Date)));
+    await vi.waitFor(() =>
+      expect(onHealth).toHaveBeenCalledWith('a', 'ok', expect.any(Date), 'offline'),
+    );
 
     service.stop();
   });
