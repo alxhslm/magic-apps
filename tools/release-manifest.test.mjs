@@ -401,7 +401,7 @@ fs.writeFileSync(path.join(rel, "latest-mac.yml"), [
     execFileSync('git', ['-C', repo, 'push', 'origin', 'main']);
   }
 
-  function magicalDryRun(repo) {
+  function magicalCommand(repo, args) {
     return [
       '-euo',
       'pipefail',
@@ -412,9 +412,13 @@ fs.writeFileSync(path.join(rel, "latest-mac.yml"), [
       RELEASE_APP_NAME=Magical
       RELEASE_ENV_PREFIX=MAGICAL
       . "$REPO_ROOT/tools/release.sh"
-      release_main --dry-run
+      release_main ${args}
       `,
     ];
+  }
+
+  function magicalDryRun(repo) {
+    return magicalCommand(repo, '--dry-run');
   }
 
   it('derives the version only from commits touching the app or shared packages', () => {
@@ -430,6 +434,37 @@ fs.writeFileSync(path.join(rel, "latest-mac.yml"), [
     commitFile(repo, 'packages/core/src/change.ts', 'feat(core): shared change');
     const sharedOutput = execFileSync('bash', magicalDryRun(repo), { cwd: repo, encoding: 'utf8' });
     expect(sharedOutput).toContain('Target version: 0.7.0');
+  });
+
+  it('detects a BREAKING CHANGE footer in a commit body', () => {
+    const repo = setupTempGitRepo();
+    commitFile(
+      repo,
+      'apps/magical/src/api.ts',
+      'feat: replace API\n\nBREAKING CHANGE: removes the old API',
+    );
+
+    const output = execFileSync('bash', magicalDryRun(repo), { cwd: repo, encoding: 'utf8' });
+    expect(output).toContain('Target version: 1.0.0');
+  });
+
+  it('refuses to release when local main is ahead of origin/main', () => {
+    const repo = setupTempGitRepo();
+    commitFile(repo, 'apps/magical/src/change.ts', 'feat: next release');
+    writeFileSync(join(repo, 'apps/magical/src/local.ts'), 'local only\n');
+    execFileSync('git', ['-C', repo, 'add', 'apps/magical/src/local.ts']);
+    execFileSync('git', ['-C', repo, 'commit', '-m', 'chore: local only']);
+
+    const result = spawnSync(
+      'bash',
+      magicalCommand(
+        repo,
+        '--yes --skip-notarize --skip-upload --skip-github-release --skip-homebrew',
+      ),
+      { cwd: repo, encoding: 'utf8' },
+    );
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('is not origin/main');
   });
 
   it('dry run and --skip-upload --skip-github-release --skip-homebrew --skip-notarize both pass', () => {
