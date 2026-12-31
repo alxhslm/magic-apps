@@ -17,10 +17,10 @@ import { prepareNotifications, withdrawNotifications } from '@magic-apps/core/no
 import { CalendarCache, type EventsByAccount, type TimeRange } from './calendar-cache.js';
 import { CalendarPoller, classifyFailure, type SourceHealth } from './calendar-poller.js';
 import { TasksPoller } from '../tasks/tasks-poller.js';
-import { EVENT_TYPE, type NormalizedCalendarEvent } from '../../calendar-decoder.js';
-import { expandRecurringEvents } from '../../calendar-recurrence.js';
+import { EVENT_TYPE, type NormalizedCalendarEvent } from '../../../lib/calendar-decoder.js';
+import { expandRecurringEvents } from '../../../lib/calendar-recurrence.js';
 import { localDayRange } from '../../../lib/calendar-visible-range.js';
-import { duplicateMeetingWarning, findDuplicateMeetings } from '../../event-duplicates.js';
+import { duplicateMeetingWarning, findDuplicateMeetings } from '../../../lib/event-duplicates.js';
 import {
   AlertScheduler,
   type DeliveredAlert,
@@ -37,7 +37,7 @@ import {
   inviteKey,
   type PendingInvite,
   type RsvpResponse,
-} from '../../invite-watcher.js';
+} from '../../../lib/invite-watcher.js';
 import type { RevealOutcome, RsvpOutcome } from '../../windows/accounts-manager.js';
 import type { RsvpTiming } from '../../calendar-actions/index.js';
 import { isCalendarSilencedByFocus } from '../focus-filter/focus-filter-manager.js';
@@ -54,7 +54,7 @@ import {
   resolveToCalendarUrl,
   resolveToEventEditUrl,
   type EventLinkAction,
-} from '../../event-links.js';
+} from '../../../lib/event-links.js';
 import type { MagicalSettings } from '../settings/settings-store.js';
 import type { CalendarAccount } from '../accounts/accounts.js';
 import {

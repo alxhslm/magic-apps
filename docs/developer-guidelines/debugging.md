@@ -2,7 +2,7 @@
 
 Most Magimail UI defects are questions about what the injected CSS did to Gmail's DOM: which rule
 matched, what the computed style ended up as, why an icon is invisible or the wrong colour. Reading
-`apps/magimail/src/main/css.ts` cannot answer those, because the answer depends on Gmail's live markup.
+`apps/magimail/src/lib/css.ts` cannot answer those, because the answer depends on Gmail's live markup.
 Attach to a running app and ask the page.
 
 ## Attach with one command
@@ -61,7 +61,7 @@ re-injects on every save, so iterating on a selector is a save rather than a reb
 pnpm --filter magimail run dump:css -- --dark -o /tmp/gmail.css
 ```
 
-Re-run the dump after changing `apps/magimail/src/main/css.ts`, having rebuilt Magimail
+Re-run the dump after changing `apps/magimail/src/lib/css.ts`, having rebuilt Magimail
 (`pnpm --filter magimail run build`); the dump reads from `dist`, not `src`. Changes proven in the
 override file still have to be written back into `css.ts`; the override is a scratchpad, not a
 source.

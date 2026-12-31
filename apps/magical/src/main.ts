@@ -110,7 +110,7 @@ import {
   parseImportLink,
   parsePopout,
   parseSubscriptionLink,
-} from './main/event-links.js';
+} from './lib/event-links.js';
 import { openExternalUrl } from './main/platform/links.js';
 import { onIcsFile, readIcsFile, watchForIcsFiles } from './main/platform/ics-handler.js';
 import {

@@ -2,7 +2,7 @@ import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { buildTrayPayload } from '../../src/main/tray-payload.js';
+import { buildTrayPayload } from '../../src/lib/tray-payload.js';
 
 describe('Magical Tray Payload Contracts', () => {
   const fixturesDir = path.join(__dirname, '../fixtures');
@@ -97,9 +97,7 @@ describe('Magical Tray Payload Contracts', () => {
       events: new Map([
         [
           'account_work' as AccountId,
-          [
-            event as unknown as import('../../src/main/calendar-decoder.js').NormalizedCalendarEvent,
-          ],
+          [event as unknown as import('../../src/lib/calendar-decoder.js').NormalizedCalendarEvent],
         ],
       ]),
       health: new Map([['account_work' as AccountId, 'offline']]),

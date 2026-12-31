@@ -26,8 +26,8 @@ import {
   extractEid,
   resolveToCalendarUrl,
   resolveToEventEditUrl,
-} from '../../src/main/event-links.js';
-import type { NormalizedCalendarEvent } from '../../src/main/calendar-decoder.js';
+} from '../../src/lib/event-links.js';
+import type { NormalizedCalendarEvent } from '../../src/lib/calendar-decoder.js';
 
 const event = (overrides: Partial<NormalizedCalendarEvent> = {}): NormalizedCalendarEvent => ({
   id: 'evt',

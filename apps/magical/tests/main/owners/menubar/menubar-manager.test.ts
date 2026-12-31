@@ -1,8 +1,8 @@
 import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { CalendarAccount } from '../../../../src/main/owners/accounts/accounts.js';
-import type { NormalizedCalendarEvent } from '../../../../src/main/calendar-decoder.js';
-import type { SerializedTrayPayload } from '../../../../src/main/tray-payload.js';
+import type { NormalizedCalendarEvent } from '../../../../src/lib/calendar-decoder.js';
+import type { SerializedTrayPayload } from '../../../../src/lib/tray-payload.js';
 import type { Mock } from 'vitest';
 
 import * as nativeAddon from '../../../../src/main/native/native-addon.js';

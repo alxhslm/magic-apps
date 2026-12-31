@@ -2,7 +2,7 @@ import type { WebContentsView, WebFrameMain } from 'electron';
 import { CALENDAR_APP_URL, CALENDAR_BASE_URL } from '../../lib/constants.js';
 import { DOM_DRIVE_PREAMBLE, viewIsAlive, type AccountId } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
-import { decodeEid } from '../event-links.js';
+import { decodeEid } from '../../lib/event-links.js';
 import { domAction, domSelector } from '../../lib/dom-labels.js';
 import {
   calendarDatePath,

@@ -20,7 +20,7 @@
  * version counter are not reconstructed here. See `docs/magical/google-tasks.md`.
  */
 import { createLogger } from '@magic-apps/core/logger';
-import { TASK_CHIP_PREFIX } from '../calendar-decoder.js';
+import { TASK_CHIP_PREFIX } from '../../lib/calendar-decoder.js';
 import { parseTasksSyncResponse } from '../../lib/tasks-decoder.js';
 import {
   postTasksSync,

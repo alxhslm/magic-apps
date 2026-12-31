@@ -176,3 +176,14 @@ export interface TimeRange {
 }
 
 export type EventsByAccount = ReadonlyMap<AccountId, readonly NormalizedCalendarEvent[]>;
+
+/**
+ * How a source's last read went.
+ *
+ * `offline` and `unreadable` are separate because they call for opposite messages.
+ * Offline means the request never reached Google, so the calendar is fine and the last
+ * good read still describes it. Unreadable means Google answered and the answer could
+ * not be used, which is the app being broken. Collapsing the two would tell a user on a
+ * train that Magical cannot read their calendar.
+ */
+export type SourceHealth = 'ok' | 'stale' | 'signed-out' | 'restricted' | 'offline' | 'unreadable';

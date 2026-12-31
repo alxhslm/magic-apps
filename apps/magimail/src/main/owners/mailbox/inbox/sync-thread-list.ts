@@ -4,7 +4,7 @@ import type { NotificationCategory } from '../atom-poller.js';
 import { gmailSyncStateFor } from '../gmail-sync-state.js';
 import type { CachedInboxSnapshot } from './gmail-cache-reader.js';
 import { syncEndpoint } from '../../../thread-actions/sync-driver.js';
-import type { TrayMessageItem } from '../../../tray-payload.js';
+import type { TrayMessageItem } from '../../../../lib/tray-payload.js';
 import type { InboxSource, InboxSourceOptions } from './inbox-source.js';
 
 const log = createLogger('SyncThreadList');

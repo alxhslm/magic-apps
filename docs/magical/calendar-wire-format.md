@@ -61,7 +61,7 @@ checks `first[0] === 'er' && first[5] === 401` and `parsePrefetchEventRangeRespo
 
 ### Shape of a clean event
 
-The decoder module [`apps/magical/src/main/calendar-decoder.ts`](../../apps/magical/src/main/calendar-decoder.ts)
+The decoder module [`apps/magical/src/lib/calendar-decoder.ts`](../../apps/magical/src/lib/calendar-decoder.ts)
 strips the XSSI prefix and normalises raw tuples into typed `NormalizedCalendarEvent` objects:
 
 ```json

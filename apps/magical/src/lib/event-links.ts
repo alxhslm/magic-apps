@@ -7,9 +7,9 @@ import {
   type DeepLinkFailureKeys,
   type AccountId,
 } from '@magic-apps/core';
-import { allDayLocalDate } from '../lib/all-day.js';
+import { allDayLocalDate } from './all-day.js';
 import type { NormalizedCalendarEvent } from './calendar-decoder.js';
-import { type CalendarView, calendarViewFromLink } from '../lib/calendar-routes.js';
+import { type CalendarView, calendarViewFromLink } from './calendar-routes.js';
 import { createLogger, redactUrl } from '@magic-apps/core/logger';
 
 const log = createLogger('EventLinks');

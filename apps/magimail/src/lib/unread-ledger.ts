@@ -4,7 +4,7 @@ import {
   extractServiceName,
   extractVerificationCode,
   looksLikeVerificationEmail,
-} from '../../../lib/verification-code.js';
+} from './verification-code.js';
 import type {
   AtomMessage,
   NotificationCategory,
@@ -15,7 +15,7 @@ import type {
   UnreadLedgerItem,
   VerificationCodeCandidate,
   VerificationCodeItem,
-} from './types.js';
+} from './mailbox-types.js';
 
 const log = createLogger('UnreadLedger');
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { EVENT_TYPE, type NormalizedCalendarEvent } from '../../src/main/calendar-decoder.js';
-import { collapseWorkingLocations } from '../../src/main/working-locations.js';
+import { EVENT_TYPE, type NormalizedCalendarEvent } from '../../src/lib/calendar-decoder.js';
+import { collapseWorkingLocations } from '../../src/lib/working-locations.js';
 
 /** An all-day entry on 23 September, which is the day the fixtures collide on. */
 const entry = (over: Partial<NormalizedCalendarEvent> & { id: string }): NormalizedCalendarEvent =>

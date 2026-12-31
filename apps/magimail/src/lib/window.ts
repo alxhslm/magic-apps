@@ -1,7 +1,28 @@
-import type { BrowserWindowConstructorOptions } from 'electron';
-import { uiString } from '../../lib/strings.js';
+import { uiString } from './strings.js';
 
-export interface DetachedWindowConfigOptions extends Partial<BrowserWindowConstructorOptions> {
+export interface DetachedWindowOptions {
+  width: number;
+  height: number;
+  useContentSize?: boolean;
+  minWidth: number;
+  minHeight: number;
+  show: boolean;
+  titleBarStyle: 'default';
+  vibrancy: 'under-window';
+  visualEffectState: 'active';
+  backgroundColor: string;
+  title: string;
+  webPreferences: {
+    sandbox: boolean;
+    contextIsolation: boolean;
+    nodeIntegration: boolean;
+    preload?: string;
+    partition?: string;
+    spellcheck: boolean;
+  };
+}
+
+export interface DetachedWindowConfigOptions extends Partial<DetachedWindowOptions> {
   preloadPath?: string;
   partitionName?: string;
 }
@@ -13,7 +34,7 @@ export type ComposeWindowConfigOptions = DetachedWindowConfigOptions;
  */
 export function createComposeWindowOptions(
   overrides?: DetachedWindowConfigOptions,
-): BrowserWindowConstructorOptions {
+): DetachedWindowOptions {
   const { preloadPath, partitionName, ...rest } = overrides || {};
 
   return {
@@ -45,7 +66,7 @@ export function createComposeWindowOptions(
  */
 export function createThreadWindowOptions(
   overrides?: DetachedWindowConfigOptions,
-): BrowserWindowConstructorOptions {
+): DetachedWindowOptions {
   const { preloadPath, partitionName, ...rest } = overrides || {};
 
   return {

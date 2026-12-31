@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { InviteWatcher, inviteKey, isPendingInvite } from '../../src/main/invite-watcher.js';
-import type { NormalizedCalendarEvent } from '../../src/main/calendar-decoder.js';
+import { InviteWatcher, inviteKey, isPendingInvite } from '../../src/lib/invite-watcher.js';
+import type { NormalizedCalendarEvent } from '../../src/lib/calendar-decoder.js';
 
 /** Frozen, because an invitation to a meeting that has finished is no longer pending. */
 const NOW = Date.parse('2026-09-16T08:00:00Z');

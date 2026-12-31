@@ -599,8 +599,8 @@ export default tseslint.config(
     },
   },
   {
-    // lib holds pure modules: no Electron, no Node built-ins, no timers, no imports from
-    // main or preload, type-only imports included.
+    // lib holds pure functions, shared types and data: no Electron, no Node built-ins, no timers,
+    // no imports from main or preload, not even type-only ones.
     files: ['apps/magimail/src/lib/**/*.ts', 'apps/magical/src/lib/**/*.ts'],
     rules: {
       'no-restricted-globals': [

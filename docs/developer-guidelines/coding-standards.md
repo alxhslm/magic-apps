@@ -57,7 +57,8 @@ them. Use this rule of thumb to choose a home for a module:
   `dock` and `widgets`, plus the smaller owners `css-override`, `default-client`,
   `delivered-banners`, `focus-filter`, `theme` and `alerts`.
 - **`src/lib/`** holds pure functions, shared types and data: no Electron (not even type-only), no
-  Node built-ins, no filesystem, no timers and no imports from `main/` or `preload/`.
+  Node built-ins, no filesystem, no timers and no imports from `main/` or `preload/`, not even
+  type-only ones.
 - **`src/preload/`** holds preload scripts and their helpers. A preload may import `lib/` and
   `@magic-apps/core`, and may use only `contextBridge`, `ipcRenderer` and `webFrame` from Electron.
 - **`src/main/surfaces/`** coordinates owners through interfaces and owns no state of its own.

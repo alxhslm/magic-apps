@@ -1,7 +1,7 @@
 ---
 paths:
   - 'apps/magimail/src/main.ts'
-  - 'apps/magimail/src/main/windows/window.ts'
+  - 'apps/magimail/src/lib/window.ts'
   - 'apps/magimail/src/main/windows/accounts-manager.ts'
   - 'apps/magical/src/main.ts'
   - 'apps/magical/src/main/windows/accounts-manager.ts'

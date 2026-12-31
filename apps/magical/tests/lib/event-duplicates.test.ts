@@ -4,8 +4,8 @@ import {
   findDuplicateMeetings,
   duplicateMeetingKey,
   duplicateMeetingWarning,
-} from '../../src/main/event-duplicates.js';
-import type { NormalizedCalendarEvent } from '../../src/main/calendar-decoder.js';
+} from '../../src/lib/event-duplicates.js';
+import type { NormalizedCalendarEvent } from '../../src/lib/calendar-decoder.js';
 
 function event(partial: Partial<NormalizedCalendarEvent>): NormalizedCalendarEvent {
   return {

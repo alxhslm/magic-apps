@@ -11,7 +11,7 @@ import {
   CalendarDecodeError,
   CalendarNetworkError,
   CalendarRestrictedError,
-} from '../../../../src/main/calendar-decoder.js';
+} from '../../../../src/lib/calendar-decoder.js';
 
 vi.mock('electron', async () => {
   const { makeElectronStub } = await import('../../../native-stubs.js');

@@ -24,7 +24,7 @@ out to switch is the thing this removes. See [`sessions-and-security.md`](sessio
 
 Google's page is the client, so features arrive the day Google ships them. The app adds nothing to
 that page: inverting it for dark mode, from `apps/magimail/dark-mode.json`, and hiding Google's own
-clutter, from `apps/magimail/src/main/css.ts`, are the only injections. A control, a panel or a view of
+clutter, from `apps/magimail/src/lib/css.ts`, are the only injections. A control, a panel or a view of
 our own inside the page is against this rule.
 
 ## Native wherever Google doesn't draw

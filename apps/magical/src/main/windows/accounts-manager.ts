@@ -48,8 +48,8 @@ import {
   shareableEid,
   shareableEventLink,
   shareableWebEventLink,
-} from '../event-links.js';
-import type { NormalizedCalendarEvent } from '../calendar-decoder.js';
+} from '../../lib/event-links.js';
+import type { NormalizedCalendarEvent } from '../../lib/calendar-decoder.js';
 import { showNativeSharingPicker } from '../native/native-toolbar.js';
 import { isEditableEid, openEventEditWindow } from './event-edit-window.js';
 import { isInternalUrl, openExternalUrl, withoutQuery } from '../platform/links.js';

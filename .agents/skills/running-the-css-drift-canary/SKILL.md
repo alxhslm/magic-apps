@@ -5,7 +5,7 @@ description: Check that the stylesheets Magimail and Magical inject into Gmail a
 
 # Running the CSS drift canary
 
-Both apps lay a stylesheet over Google's page. `apps/magimail/src/main/css.ts` composes the base
+Both apps lay a stylesheet over Google's page. `apps/magimail/src/lib/css.ts` composes the base
 integration, the dark-mode inversion and its per-element resets, the ad and companion-sidebar hiding,
 and the subframe rules. `apps/magical/src/lib/calendar-css.ts` composes its base rules, the transparency
 that lets AppKit vibrancy through, and the companion-rail hiding. Both build label clauses through the

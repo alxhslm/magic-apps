@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { buildTrayMessagesPayload, buildTrayPayload } from '../../src/main/tray-payload.js';
+import { buildTrayMessagesPayload, buildTrayPayload } from '../../src/lib/tray-payload.js';
 
 describe('Magimail Tray Payload Contracts', () => {
   const fixturesDir = path.join(__dirname, '../fixtures');

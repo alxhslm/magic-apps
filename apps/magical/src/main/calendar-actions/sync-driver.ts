@@ -3,7 +3,7 @@ import { session } from 'electron';
 import type { WebContentsView } from 'electron';
 import { createLogger } from '@magic-apps/core/logger';
 import { isDomActionsForced } from '@magic-apps/core/debug-flags';
-import { decodeEid } from '../event-links.js';
+import { decodeEid } from '../../lib/event-links.js';
 import { syncStateFor, type SyncState } from '../owners/calendar/calendar-sync-state.js';
 import { taskIdFromChip, writeTaskMutation, type TaskMutation } from './tasks-write.js';
 import type {

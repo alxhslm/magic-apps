@@ -2,7 +2,7 @@ import type { WebContents, WebContentsView } from 'electron';
 import { viewIsAlive } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
 import type { InboxSource, InboxSourceOptions } from './inbox-source.js';
-import type { TrayMessageItem } from '../../../tray-payload.js';
+import type { TrayMessageItem } from '../../../../lib/tray-payload.js';
 import type { NotificationCategory } from '../atom-poller.js';
 
 const log = createLogger('GmailCacheReader');

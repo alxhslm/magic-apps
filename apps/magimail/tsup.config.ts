@@ -14,7 +14,7 @@ export default defineConfig({
   entry: [
     'src/main.ts',
     'src/preload/preload.ts',
-    'src/main/css.ts',
+    'src/lib/css.ts',
     'src/main/owners/mailbox/atom-poller.ts',
   ],
   format: ['cjs'],

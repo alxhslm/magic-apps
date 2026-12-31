@@ -1,8 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  createComposeWindowOptions,
-  createThreadWindowOptions,
-} from '../../../src/main/windows/window.js';
+import { createComposeWindowOptions, createThreadWindowOptions } from '../../src/lib/window.js';
 
 describe('createComposeWindowOptions', () => {
   it('generates proper compose popup window defaults', () => {

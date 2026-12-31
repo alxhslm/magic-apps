@@ -2,8 +2,9 @@ import { openExternalUrl, unwrapRedirectors } from '../platform/links.js';
 import type { AccountConfig } from '@magic-apps/core';
 import { BrowserWindow } from 'electron';
 import { GMAIL_COMPOSE_URL } from '../../lib/constants.js';
-import { createComposeWindowOptions, createThreadWindowOptions } from './window.js';
-import { getHideSidebarCss, injectGmailStyles } from '../css.js';
+import { createComposeWindowOptions, createThreadWindowOptions } from '../../lib/window.js';
+import { getHideSidebarCss } from '../../lib/css.js';
+import { injectGmailStyles } from './inject-gmail-styles.js';
 import type { AppSettings } from '../owners/settings/settings-store.js';
 
 const openComposeWindows = new Set<BrowserWindow>();

@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { expandRecurringEvents, type DateRange } from '../../src/main/calendar-recurrence.js';
+import { expandRecurringEvents, type DateRange } from '../../src/lib/calendar-recurrence.js';
 import {
   parsePrefetchEventRangeResponse,
   IDX,
   type NormalizedCalendarEvent,
-} from '../../src/main/calendar-decoder.js';
+} from '../../src/lib/calendar-decoder.js';
 
 interface Spec {
   id: string;
