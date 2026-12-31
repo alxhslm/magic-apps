@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import type { ActionHandler } from '../src/native-addon.js';
+import type { ActionHandler } from '../src/main/native/native-addon.js';
 
 /**
  * Shared stubs for the native boundary: each factory returns the whole mocked
@@ -8,7 +8,7 @@ import type { ActionHandler } from '../src/native-addon.js';
  * that is the hoisting-safe way to call it.
  */
 
-type AddonModule = typeof import('../src/native-addon.js');
+type AddonModule = typeof import('../src/main/native/native-addon.js');
 
 function makeAddonObject() {
   return {
@@ -67,7 +67,7 @@ export function makeAddonStub(
   } as unknown as AddonModule;
 }
 
-type WidgetsModule = typeof import('../src/native-widgets.js');
+type WidgetsModule = typeof import('../src/main/native/native-widgets.js');
 
 export function makeWidgetsStub(
   overrides: Partial<Record<keyof WidgetsModule, unknown>> = {},

@@ -1194,9 +1194,9 @@ describe('summarising an outcome', () => {
     const lines = outcomeSummary({ exitCode: 1, results }).lines.join('\n');
 
     expect(lines).toContain('calendar-sync failed: 2 structural check(s) failed');
-    expect(lines).toContain('apps/magical/src/calendar-decoder.ts');
+    expect(lines).toContain('apps/magical/src/main/calendar-decoder.ts');
     expect(lines).toContain('gmail-atom failed: 1 structural check(s) failed');
-    expect(lines).toContain('apps/magimail/src/atom-poller.ts');
+    expect(lines).toContain('apps/magimail/src/main/owners/mailbox/atom-poller.ts');
   });
 
   it('reports both a check that failed and one that never ran', () => {
@@ -1530,7 +1530,7 @@ describe('the CSS visual checks', () => {
     expect(result.reason).toBe('drift');
     const printed = output.lines.join('\n');
     expect(printed).toContain('magimail-css drifted');
-    expect(printed).toContain('apps/magimail/src/css.ts');
+    expect(printed).toContain('apps/magimail/src/main/css.ts');
     const now = path.join(dir, 'magimail-lockup-dark.now.png');
     expect(fs.existsSync(now)).toBe(true);
     // The check never replaces the baseline it compared against.

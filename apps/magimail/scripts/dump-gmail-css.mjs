@@ -15,7 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const cssPath = path.resolve(here, '../dist/css.js');
+const cssPath = path.resolve(here, '../dist/main/css.js');
 
 if (!fs.existsSync(cssPath)) {
   console.error(`Built CSS module not found at ${cssPath}`);

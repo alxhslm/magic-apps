@@ -2,9 +2,9 @@
  * magimail-css.mjs
  *
  * The injected-stylesheet check for Magimail, run against a signed-in Gmail page. Magimail's
- * production sheet is loaded out of `apps/magimail/dist/css.js`, injected into the
+ * production sheet is loaded out of `apps/magimail/dist/main/css.js`, injected into the
  * live page and removed again; each row asserts the computed styles of the elements one rule group
- * in `apps/magimail/src/css.ts` and `apps/magimail/dark-mode.json` owns, or compares a stable crop
+ * in `apps/magimail/src/main/css.ts` and `apps/magimail/dark-mode.json` owns, or compares a stable crop
  * with the baseline kept outside the repo.
  *
  * Nothing leaves the page but counts, computed values and pixels of the cropped regions, and no
@@ -386,12 +386,12 @@ const SUBFRAME_PROBES = [
 export function loadMagimailCss() {
   try {
     return withElectronStubbed(() =>
-      require(fileURLToPath(new URL('../../../apps/magimail/dist/css.js', import.meta.url))),
+      require(fileURLToPath(new URL('../../../apps/magimail/dist/main/css.js', import.meta.url))),
     );
   } catch (err) {
     throw new Error(
       [
-        '✗ Cannot load the Gmail stylesheet from apps/magimail/dist/css.js',
+        '✗ Cannot load the Gmail stylesheet from apps/magimail/dist/main/css.js',
         '  Build the app first: pnpm --filter magimail run build',
         `  ${err.message}`,
       ].join('\n'),

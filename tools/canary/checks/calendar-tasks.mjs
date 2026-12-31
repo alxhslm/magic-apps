@@ -50,7 +50,7 @@ export function inspectRequestHeaders(headers = {}) {
 /**
  * The read of the page's Gaia ID and API key.
  *
- * Mirrors `extractGaiaId` and `extractGoogleApiKey` in `apps/magical/src/calendar-list.ts`: the
+ * Mirrors `extractGaiaId` and `extractGoogleApiKey` in `apps/magical/src/lib/calendar-list.ts`: the
  * Gaia ID sits at position 52 of `initialdata` (or beside the account's address at `[0][1]`), and
  * the API key is the one `AIza…` value in the page's own configuration. It runs in the page
  * because `initialdata` carries the account's address and everything else about it, which this

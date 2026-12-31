@@ -280,7 +280,7 @@ step "Verifying bundle inputs"
 # the compiled copy has to be here before electron-builder runs.
 REQUIRED=(
     "dist/main.js"
-    "dist/preload.js"
+    "dist/preload/preload.js"
     "build/icon.icns"
     "swift/build/Compiled/en.lproj/Localizable.strings"
     "swift/build/Compiled/en-GB.lproj/Localizable.strings"

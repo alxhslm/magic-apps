@@ -61,7 +61,7 @@ if (!out || calendars.length === 0) {
 const startDay = Math.floor(Date.now() / 86_400_000) - back;
 const endDay = startDay + back + ahead;
 
-// The body is `buildEventRangeBody` in `apps/magical/src/calendar-poller.ts`, character for
+// The body is `buildEventRangeBody` in `apps/magical/src/main/owners/calendar/calendar-poller.ts`, character for
 // character. The client build label and capability flags do not merely decorate the request: the
 // endpoint answers a different client with a different *shape*, and a capture sent with the wrong
 // fingerprint comes back without the series' occurrence schedules — which reads as a hundred

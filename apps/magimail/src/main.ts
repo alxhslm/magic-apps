@@ -35,7 +35,7 @@ import {
   WindowRebuilder,
   type AccountId,
 } from '@magic-apps/core';
-import { IPC_CHANNELS } from './constants.js';
+import { IPC_CHANNELS } from './lib/constants.js';
 import {
   createLogger,
   describeWindow,
@@ -46,16 +46,20 @@ import {
   logStartupBanner,
   redactUrl,
 } from '@magic-apps/core/logger';
-import { buildAppMenu } from './menu.js';
-import { setUiLocale, uiString, uiStringTemplate } from './strings.js';
+import { buildAppMenu } from './main/surfaces/menu.js';
+import { setUiLocale, uiString, uiStringTemplate } from './lib/strings.js';
 import {
   AccountsManager,
   asThreadAction,
   clearAccountSession,
   TRIAGE_ACTIONS,
-} from './accounts-manager.js';
-import { refreshDockBadge, type ArrivalBadgeState } from './dock.js';
-import { closeNativeLog, localCacheKey, setSettingsEventHandler } from './native-addon.js';
+} from './main/windows/accounts-manager.js';
+import { refreshDockBadge, type ArrivalBadgeState } from './main/owners/dock/dock.js';
+import {
+  closeNativeLog,
+  localCacheKey,
+  setSettingsEventHandler,
+} from './main/native/native-addon.js';
 import {
   GOOGLE_GMAIL_PROTOCOL,
   MAGIMAIL_PROTOCOL,
@@ -67,8 +71,8 @@ import {
   isAllowedGmailNavigationUrl,
   isIncomingLinkArg,
   parsePopout,
-} from './protocol-links.js';
-import { type ThreadActionOutcome, type TriageAction } from './thread-actions/index.js';
+} from './lib/protocol-links.js';
+import { type ThreadActionOutcome, type TriageAction } from './main/thread-actions/index.js';
 
 // Replaced by tsup at build time with the Unix milliseconds the bundle was
 // compiled at; see `prerelease-build-expiry.ts` in @magic-apps/core.
@@ -186,9 +190,9 @@ if (isDomActionsForced()) {
   log.warn('--force-dom-actions: direct writes disabled; actions drive the Gmail DOM');
 }
 
-import { initCssOverride, watchCssOverride } from './css-override.js';
-import { handleMailtoUrl, pickAccount } from './mailto-handler.js';
-import { AccountStore, type AccountChange } from './account-store.js';
+import { initCssOverride, watchCssOverride } from './main/css-override.js';
+import { handleMailtoUrl, pickAccount } from './main/windows/mailto-handler.js';
+import { AccountStore, type AccountChange } from './main/owners/accounts/account-store.js';
 import {
   focusedAccounts as selectFocusedAccounts,
   handleAccountStoreChange as applyAccountStoreChange,
@@ -199,51 +203,51 @@ import {
   refreshAccountSurfaces as refreshAccountSurfacesFrom,
   type AccountSurfacesContext,
   type AttentionContext,
-} from './account-surfaces.js';
-import { accountMenuAccounts, switchToMenuAccount } from './account-menu.js';
-import { MailboxSources, withStoredUnreadCounts } from './mailbox/index.js';
-import { loadAccounts } from './account-store.js';
-import { chooseComposeAccount } from './account-picker.js';
-import { handleShareUrl } from './share-handler.js';
+} from './main/surfaces/account-surfaces.js';
+import { accountMenuAccounts, switchToMenuAccount } from './main/surfaces/account-menu.js';
+import { MailboxSources, withStoredUnreadCounts } from './main/owners/mailbox/index.js';
+import { loadAccounts } from './main/owners/accounts/account-store.js';
+import { chooseComposeAccount } from './main/windows/account-picker.js';
+import { handleShareUrl } from './main/windows/share-handler.js';
 
-import { ThemeManager } from './theme-manager.js';
-import { DefaultClientManager, setDefaultClientManager } from './default-client.js';
-import { openSettingsWindow, pushDefaultReaderState } from './settings.js';
-import { syncExtensionLogs } from './extension-logs.js';
-import { handleCollectDiagnostics } from './diagnostics.js';
-import { sweepAbandonedShareStaging } from './share-staging.js';
-import { loadSettings, saveSetting } from './settings-store.js';
-import { applyLaunchAtLogin, reconcileLaunchAtLogin } from './login-item.js';
-import type { MailboxPollEvent } from './mailbox/types.js';
+import { ThemeManager } from './main/theme-manager.js';
+import { DefaultClientManager, setDefaultClientManager } from './main/default-client.js';
+import { openSettingsWindow, pushDefaultReaderState } from './main/owners/settings/settings.js';
+import { syncExtensionLogs } from './main/extension-logs.js';
+import { handleCollectDiagnostics } from './main/diagnostics.js';
+import { sweepAbandonedShareStaging } from './main/share-staging.js';
+import { loadSettings, saveSetting } from './main/owners/settings/settings-store.js';
+import { applyLaunchAtLogin, reconcileLaunchAtLogin } from './main/login-item.js';
+import type { MailboxPollEvent } from './main/owners/mailbox/types.js';
 import { prepareNotifications } from '@magic-apps/core/notifications';
 import {
   dispatchNotifications,
   setNotificationClickHandler,
   setNotificationActionHandler,
   setVerificationCodeFallback,
-} from './notification-manager.js';
+} from './main/surfaces/notification-manager.js';
 import {
   MenuBarManager,
   type MenuBarSettings,
   type TrayEventHandlerDeps,
-} from './menubar-manager.js';
-import { RECENT_TRAY_MESSAGES } from './tray-payload.js';
+} from './main/owners/menubar/menubar-manager.js';
+import { RECENT_TRAY_MESSAGES } from './main/tray-payload.js';
 import {
   detachNativeToolbar,
   onNativeToolbarAction,
   runToolbarCustomization,
-} from './native-toolbar.js';
-import { canRemoveAllAppData, removeAllAppDataAndQuit } from './remove-all-data.js';
+} from './main/native/native-toolbar.js';
+import { canRemoveAllAppData, removeAllAppDataAndQuit } from './main/remove-all-data.js';
 import {
   getActiveFocusFilter,
   onFocusFilterChanged,
   startFocusFilterWatcher,
-} from './focus-filter-manager.js';
+} from './main/focus-filter-manager.js';
 import {
   openQuickCompose,
   releaseQuickComposeShortcut,
   setQuickComposeShortcut,
-} from './quick-compose.js';
+} from './main/windows/quick-compose.js';
 
 let mainWindow: BaseWindow | null = null;
 
@@ -1069,7 +1073,7 @@ app.on('open-url', (event, url) => {
 });
 
 function getPreloadPath(): string {
-  const preload = path.resolve(__dirname, 'preload.js');
+  const preload = path.resolve(__dirname, 'preload', 'preload.js');
   if (!fs.existsSync(preload)) {
     log.error(`No preload script found at ${preload}`);
   }
@@ -1693,7 +1697,7 @@ if (!hasLock) {
     }));
 
     // A renderer noticed its mailbox move (see the title observer in
-    // apps/magimail/src/preload.ts). Nudge that account's poller so the badge
+    // apps/magimail/src/preload/preload.ts). Nudge that account's poller so the badge
     // catches up without waiting for the next scheduled tick. The feed response
     // is still what sets the count — this only changes *when* we ask.
     ipcMain.on(IPC_CHANNELS.MAILBOX_CHANGE_HINT, (event) => {

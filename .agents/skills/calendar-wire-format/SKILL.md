@@ -14,7 +14,7 @@ list of things that bite.
 
 ## Do not copy the field positions here
 
-`IDX`, `ATTENDEE` and `EVENT_TYPE` live in `apps/magical/src/calendar-decoder.ts`, next to the code
+`IDX`, `ATTENDEE` and `EVENT_TYPE` live in `apps/magical/src/main/calendar-decoder.ts`, next to the code
 that reads them. A table repeating them in a skill drifts out of step silently. Cite `IDX.summary`;
 do not transcribe its number.
 
@@ -38,7 +38,7 @@ do not transcribe its number.
 A recurring meeting arrives as a master carrying the `RRULE`, one materialised event per occurrence
 Google has already placed, and the series' own **occurrence schedule** at `IDX.occurrenceList` slot 11.
 The schedule is what the client renders from, and `expandRecurringEvents` in
-`apps/magical/src/calendar-recurrence.ts` emits the schedule's starts that no materialised occurrence
+`apps/magical/src/main/calendar-recurrence.ts` emits the schedule's starts that no materialised occurrence
 covers. No rule is ever walked: a cancellation is an omission from the schedule, exactly as it is from
 the client's grid, so there is nothing to re-create and no cancellation field to look for.
 

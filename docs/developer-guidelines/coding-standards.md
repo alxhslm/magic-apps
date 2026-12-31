@@ -43,6 +43,26 @@ imports nothing from the Electron main process and holds what both apps use unch
 **`apps/`** owns everything that reaches Electron or the OS: window lifecycle (`BrowserWindow` /
 `WebContentsView`), the AppKit toolbar bridge and Gmail DOM CSS injection.
 
+## App source layout
+
+Each app's `src/` has the same three folders, and `eslint.config.mjs` enforces the boundaries
+between them:
+
+- **`src/main.ts`** is the composition root. It constructs the stateful owners and wires their
+  callbacks. The main window is built with `BaseWindow`, never `BrowserWindow`.
+- **`src/main/`** holds main-process code. `owners/<resource>/` gets one folder per owned resource:
+  `accounts`, `settings`, `mailbox` or `calendar`, `tasks`, `menubar`, `dock` and `widgets`. Only
+  `main.ts` imports an owner's value; other modules take the instance or import its type. The
+  resource filename (`accounts.json`, `settings.json`, `widget-cache.json`) may appear only in its
+  owner. `surfaces/` coordinates what the user sees (the account menu, tray payloads, notifications),
+  `windows/` owns window and dialog controllers, and `native/` wraps the addon and native surfaces.
+- **`src/lib/`** holds pure functions and data: no Electron, no filesystem, no timers and no imports
+  from `main/` or `preload/`. Type-only imports are allowed because they erase at build time.
+- **`src/preload/`** holds preload scripts and their helpers. A preload may import `lib/` and
+  `@magic-apps/core`, and may use only `contextBridge`, `ipcRenderer` and `webFrame` from Electron.
+
+Call the status item's owner `menubar`, not `tray`: the tray is the payload it draws.
+
 ## Decomposing code
 
 Give each piece of code one job. Callers should ask for what they want, not how it works. Hide the

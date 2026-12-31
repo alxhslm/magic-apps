@@ -59,8 +59,8 @@ if (!mapPath || !truthPath || !from || !to) {
 let decoder;
 let recurrence;
 try {
-  decoder = require('../apps/magical/dist/calendar-decoder.js');
-  recurrence = require('../apps/magical/dist/calendar-recurrence.js');
+  decoder = require('../apps/magical/dist/main/calendar-decoder.js');
+  recurrence = require('../apps/magical/dist/main/calendar-recurrence.js');
 } catch {
   console.error('cannot load the build; run `pnpm --filter magical run build` first');
   process.exit(1);

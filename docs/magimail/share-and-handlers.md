@@ -117,7 +117,7 @@ Magimail exposes native macOS sharing and export through `File` → `Share`:
 
 ### Standard `mailto:` client
 
-Magimail declares `mailto` URL scheme handling in `Info.plist`. `apps/magimail/src/mailto.ts` parses
+Magimail declares `mailto` URL scheme handling in `Info.plist`. `apps/magimail/src/lib/mailto.ts` parses
 an incoming `mailto:` query, pulling out `to`, `cc`, `bcc`, `subject` and `body`. The native account
 picker appears before navigation, so the message composes from the account the user chose.
 
@@ -138,7 +138,7 @@ Three surfaces reach the claim:
 | The launch prompt, once                              | Claim it, not now, or stop asking               |
 
 `promptSetAsDefault` is the menu item and `checkOnStartup` the launch prompt, both in
-[`default-client.ts`](../../apps/magimail/src/default-client.ts). Both call
+[`default-client.ts`](../../apps/magimail/src/main/default-client.ts). Both call
 `app.setAsDefaultProtocolClient('mailto')`, which Electron exposes because `mailto:` is a URL scheme.
 Only "don't ask again" is stored, in `default-client-preference.json` under the user data directory.
 

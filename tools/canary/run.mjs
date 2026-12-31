@@ -64,39 +64,39 @@ const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const CHECK_WORDING = {
   'calendar-sync': {
     pageHost: 'calendar.google.com',
-    source: 'apps/magical/src/calendar-decoder.ts',
+    source: 'apps/magical/src/main/calendar-decoder.ts',
   },
   'calendar-poller': {
     pageHost: 'calendar.google.com',
-    source: 'apps/magical/src/calendar-poller.ts',
+    source: 'apps/magical/src/main/owners/calendar/calendar-poller.ts',
   },
   'calendar-recurrence': {
     pageHost: 'calendar.google.com',
-    source: 'apps/magical/src/calendar-recurrence.ts',
+    source: 'apps/magical/src/main/calendar-recurrence.ts',
   },
   'calendar-invites': {
     pageHost: 'calendar.google.com',
-    source: 'apps/magical/src/calendar-decoder.ts',
+    source: 'apps/magical/src/main/calendar-decoder.ts',
   },
   'calendar-tasks': {
     pageHost: 'calendar.google.com',
-    source: 'apps/magical/src/tasks-decoder.ts',
+    source: 'apps/magical/src/lib/tasks-decoder.ts',
   },
   'gmail-atom': {
     pageHost: 'mail.google.com',
-    source: 'apps/magimail/src/atom-poller.ts',
+    source: 'apps/magimail/src/main/owners/mailbox/atom-poller.ts',
   },
   'gmail-categories': {
     pageHost: 'mail.google.com',
-    source: 'apps/magimail/src/atom-poller.ts',
+    source: 'apps/magimail/src/main/owners/mailbox/atom-poller.ts',
   },
   'magimail-css': {
     pageHost: 'mail.google.com',
-    source: 'apps/magimail/src/css.ts',
+    source: 'apps/magimail/src/main/css.ts',
   },
   'magical-css': {
     pageHost: 'calendar.google.com',
-    source: 'apps/magical/src/calendar-css.ts',
+    source: 'apps/magical/src/lib/calendar-css.ts',
   },
 };
 

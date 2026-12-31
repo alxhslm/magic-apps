@@ -8,8 +8,8 @@ is for when all three are taken. macOS ships no control for capturing a chord, s
 fixed list rather than a hand-rolled recorder: every entry is known-good, and it cannot produce a
 chord the main process has to refuse.
 
-Files: `apps/magimail/src/quick-compose.ts`, `apps/magimail/src/account-picker.ts`, `focusToField()`
-in `apps/magimail/src/compose-fields.ts`.
+Files: `apps/magimail/src/main/windows/quick-compose.ts`, `apps/magimail/src/main/windows/account-picker.ts`, `focusToField()`
+in `apps/magimail/src/main/windows/compose-fields.ts`.
 
 ## Sequence
 

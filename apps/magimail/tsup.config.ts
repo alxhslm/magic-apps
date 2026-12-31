@@ -13,10 +13,10 @@ export default defineConfig({
   // session, so a driver can supply the signed-in page's transport.
   entry: [
     'src/main.ts',
-    'src/preload.ts',
-    'src/css.ts',
+    'src/preload/preload.ts',
+    'src/main/css.ts',
     'src/extensions-popup-preload.ts',
-    'src/atom-poller.ts',
+    'src/main/owners/mailbox/atom-poller.ts',
   ],
   format: ['cjs'],
   clean: true,
