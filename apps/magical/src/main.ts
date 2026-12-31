@@ -743,12 +743,18 @@ function currentAccounts(): CalendarAccount[] {
 function accountSurfacesContext(): AccountSurfacesContext {
   return {
     store: getAccountStore(),
-    manager: () => accounts,
-    loadLastActiveAccountId: () => loadSettings().lastActiveAccountId,
-    saveLastActiveAccountId: (accountId) => saveSetting('lastActiveAccountId', accountId),
-    hooks: {
+    calendar: calendarService,
+    menuBar: menuBarManager,
+    sidebar: sidebarManager,
+    settings: {
       forgetAccountSettings: (liveIds) => forgetAccountSettings(liveIds),
-      forgetCalendarAccount: (accountId) => calendarService?.forgetAccount(accountId),
+      pushAccountsToSettings: (list) =>
+        pushAccountsToSettings(list, calendarService?.getEvents(), accountsNeedingSignIn()),
+      pushSettings: pushSettingsToWindow,
+    },
+    menu: { apply: applyMenu },
+    dock: { update: updateDockBadge },
+    lifecycle: {
       clearAccountPartition: (account) => {
         // The account id is never reused, so its partition never signs in again. Clearing
         // removes the credential now; the directory itself is swept on the next launch.
@@ -758,16 +764,10 @@ function accountSurfacesContext(): AccountSurfacesContext {
         });
         void ses.clearCache().catch(() => {});
       },
-      updateMenuBarAccounts: (list) => menuBarManager?.updateAccounts(list),
-      updateSidebarAccounts: (list) => sidebarManager?.updateAccounts(list),
-      // An account that was just removed has to take its poller and its cached events with
-      // it, or the agenda keeps drawing a diary whose filter row no longer exists. Cheap
-      // when nothing changed, and it runs the prune that `syncPollers` owns.
-      syncPollers: () => calendarService?.syncPollers(),
-      pushAccountsToSettings: (list) =>
-        pushAccountsToSettings(list, calendarService?.getEvents(), accountsNeedingSignIn()),
-      applyMenu,
-      updateDockBadge,
+    },
+    activeAccount: {
+      loadLastActiveAccountId: () => loadSettings().lastActiveAccountId,
+      saveLastActiveAccountId: (accountId) => saveSetting('lastActiveAccountId', accountId),
     },
   };
 }
@@ -784,7 +784,7 @@ function handleDockBadgeChanged(count: number): void {
  * Settings window keep running after the main window closes.
  */
 function handleAccountStoreChange(change: AccountChange): void {
-  applyAccountStoreChange(change, accountSurfacesContext());
+  applyAccountStoreChange(change, accountSurfacesContext(), accounts !== null);
 }
 
 /**
@@ -2192,11 +2192,7 @@ app.whenReady().then(async () => {
   // read here because this is what decides whether to post a banner, and a reader behind
   // anything else hands over a filter that is already stale by the time the decision is made.
   onFocusFilterChanged(() => {
-    handleFocusFilterChange({
-      applyCalendarFocusFilter: () => calendarService?.applyFocusFilter(),
-      applyMenu,
-      pushSettings: pushSettingsToWindow,
-    });
+    handleFocusFilterChange(accountSurfacesContext());
   });
   createWindow(startupAccountId);
 
