@@ -190,7 +190,7 @@ export class UnreadLedger {
   ): void {
     this.pruneRecordsBefore(this.atomAsOf);
 
-    const found = this.findRecent(id, threadId);
+    const found = this.findRecent(id, threadId ?? id);
     const targetId = found?.key ?? id;
     const item = found?.item;
     const resolvedCategory = item?.category ?? category;
@@ -859,7 +859,9 @@ export class UnreadLedger {
     id: string,
     threadId?: string,
   ): { threadRef?: string; messageRefs?: string[] } {
-    const found = this.findRecent(id, threadId);
+    // The caller names the row by one id only, and a feed row is keyed by its decimal id
+    // while the tray names it by the hex form, so the id is also the thread id to scan for.
+    const found = this.findRecent(id, threadId ?? id);
     return { threadRef: found?.item.threadRef, messageRefs: found?.item.messageRefs };
   }
 

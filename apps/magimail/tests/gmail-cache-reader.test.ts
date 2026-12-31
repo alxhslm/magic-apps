@@ -614,5 +614,51 @@ describe('injected Gmail cache decoder', () => {
         messageRefs: ['msg-f:1873497444986126337', 'msg-a:r7561979775658404696'],
       });
     });
+    it('finds the references when the feed keyed the row and the tray names it by hex', async () => {
+      const ledger = new UnreadLedger();
+      // The feed names the thread by its newest message in decimal; the row is keyed on
+      // that, with the hex form as its threadId, which is the id the tray sends.
+      ledger.reconcileWithAtom(
+        [
+          {
+            id: '1873497444986126338',
+            threadId: '1a00000000000002',
+            from: 'Sender <sender@example.com>',
+            subject: 'Subject',
+            snippet: 'snippet',
+            link: '',
+            issued: new Date(SECOND).toISOString(),
+            modified: new Date(SECOND).toISOString(),
+            category: 'primary',
+          },
+        ],
+        1,
+        SECOND + 60_000,
+      );
+      const snapshot = await readCachedInboxData(
+        fakeContents({
+          run: () =>
+            runScript([
+              {
+                d: threadRecord(
+                  [
+                    { ...firstMessage, ref: 'msg-f:1873497444986126337' },
+                    { ...secondMessage, ref: 'msg-a:r7561979775658404696' },
+                  ],
+                  SECOND,
+                  'thread-f:1873497444986126337',
+                ),
+              },
+            ]),
+        }),
+        20,
+      );
+      ledger.reconcileWithCache(snapshot!.messages, SECOND + 61_000, SECOND + 61_000);
+
+      expect(ledger.getTriageRefs('1a00000000000002')).toEqual({
+        threadRef: 'thread-f:1873497444986126337',
+        messageRefs: ['msg-f:1873497444986126337', 'msg-a:r7561979775658404696'],
+      });
+    });
   });
 });
