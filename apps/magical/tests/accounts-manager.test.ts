@@ -9,7 +9,7 @@ import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi, beforeEach, afterEach, afterAll, type Mock } from 'vitest';
 import fs from 'node:fs';
 import { BaseWindow, session } from 'electron';
-import { AccountsManager } from '../src/accounts-manager.js';
+import { AccountsManager, clearAccountSession } from '../src/accounts-manager.js';
 import { makeAccountStore } from './helpers/fake-accounts.js';
 import type { ViewStub } from './native-stubs.js';
 import { loadSettings, saveSetting } from '../src/settings-store.js';
@@ -322,6 +322,72 @@ describe('AccountsManager in Magical', () => {
 
       expect(removed).toEqual([ACCOUNT_B]);
       expect(managerWithStore.getAccounts().map((a) => a.id)).toEqual([ACCOUNT_A]);
+    });
+
+    it('clears a partition session without a manager or view', async () => {
+      const account = {
+        id: ACCOUNT_A,
+        name: 'Personal',
+        partition: 'persist:magical_personal',
+        color: '#a855f7',
+      };
+      const fromPartition = vi.mocked(session.fromPartition);
+      fromPartition.mockClear();
+
+      await clearAccountSession(account);
+
+      expect(fromPartition).toHaveBeenCalledWith(account.partition);
+      const ses = fromPartition.mock.results[0]?.value as unknown as {
+        clearStorageData: Mock;
+      };
+      expect(ses.clearStorageData).toHaveBeenCalledTimes(1);
+    });
+
+    it('switches off the active account before announcing its removal', () => {
+      const store = makeAccountStore([
+        {
+          id: ACCOUNT_A,
+          name: 'Personal',
+          partition: 'persist:magical_personal',
+          color: '#a855f7',
+        },
+        { id: ACCOUNT_B, name: 'Work', partition: 'persist:magical_work', color: '#3b82f6' },
+      ]);
+      const managerWithStore = new AccountsManager(win, '/preload.js', store, { hideWindow });
+      const seen: Array<{
+        active: AccountId | undefined;
+        ids: AccountId[];
+        remembered: string;
+      }> = [];
+      store.onChanged((change) => {
+        if (change.type === 'removed') {
+          seen.push({
+            active: managerWithStore.getActiveAccountId(),
+            ids: store.list().map((a) => a.id),
+            remembered: loadSettings().lastActiveAccountId,
+          });
+        }
+      });
+
+      expect(managerWithStore.removeAccount(ACCOUNT_A)).toBe(true);
+
+      expect(seen).toEqual([{ active: ACCOUNT_B, ids: [ACCOUNT_B], remembered: ACCOUNT_B }]);
+      expect(managerWithStore.getActiveAccountId()).toBe(ACCOUNT_B);
+      expect(loadSettings().lastActiveAccountId).toBe(ACCOUNT_B);
+    });
+
+    it('falls back to the previous account when removing the last active account', () => {
+      const store = makeAccountStore([
+        { id: ACCOUNT_A, name: 'Personal', partition: 'persist:a', color: '#111111' },
+        { id: ACCOUNT_B, name: 'Work', partition: 'persist:b', color: '#222222' },
+      ]);
+      const managerWithStore = new AccountsManager(win, '/preload.js', store, { hideWindow });
+      managerWithStore.switchAccount(ACCOUNT_B);
+
+      expect(managerWithStore.removeAccount(ACCOUNT_B)).toBe(true);
+
+      expect(managerWithStore.getActiveAccountId()).toBe(ACCOUNT_A);
+      expect(loadSettings().lastActiveAccountId).toBe(ACCOUNT_A);
     });
   });
 

@@ -50,7 +50,12 @@ import {
 } from '@magic-apps/core/logger';
 import { buildAppMenu } from './menu.js';
 import { setUiLocale, uiString, uiStringTemplate } from './strings.js';
-import { AccountsManager, asThreadAction, TRIAGE_ACTIONS } from './accounts-manager.js';
+import {
+  AccountsManager,
+  asThreadAction,
+  clearAccountSession,
+  TRIAGE_ACTIONS,
+} from './accounts-manager.js';
 import { updateDockBadge, refreshDockBadge, setDockSettingsStore } from './dock.js';
 import {
   closeNativeLog,
@@ -1668,7 +1673,21 @@ if (!hasLock) {
         // Settings → Accounts on the account selected in its list, which is not
         // necessarily the one on screen, so the id travels with the event.
         const accountId = parseAccountOrLog(params.accountId, 'account.resetSession');
-        if (accountId) void accountsManager?.resetSession(accountId);
+        if (accountId) {
+          if (accountsManager) {
+            void accountsManager.resetSession(accountId).catch((err: unknown) => {
+              log.warn(`Could not reset the session for ${accountId}:`, err);
+            });
+          } else {
+            // Clearing a partition needs no window; the Settings window outlives it.
+            const account = getAccountStore().get(accountId);
+            if (account) {
+              void clearAccountSession(account).catch((err: unknown) => {
+                log.warn(`Could not reset the session for ${account.id}:`, err);
+              });
+            }
+          }
+        }
       } else if (method === 'account.signIn') {
         const accountId = parseAccountOrLog(params.accountId, 'account.signIn');
         if (accountId) {

@@ -90,6 +90,13 @@ import { type TriageAction } from './thread-actions/index.js';
 const composeLog = createLogger('Compose');
 const log = createLogger('Accounts');
 
+/** Clears one account's cookies and site storage. Needs no view, so it works with no window. */
+export async function clearAccountSession(account: AccountConfig): Promise<void> {
+  // Log before the wipe so the line marks the account whose cookies are gone.
+  log.info(`Resetting the session for ${account.id} (${account.partition})`);
+  await session.fromPartition(account.partition).clearStorageData();
+}
+
 /**
  * The compose fields a failed pop-out was given, by name and not by value.
  *
@@ -474,13 +481,7 @@ export class AccountsManager {
       clearTimeout(bannerTimer);
       this.openThreadBannerTimers.delete(accountId);
     }
-    const filter = getActiveFocusFilter();
-    if (filter?.activeAccountIds.includes(accountId)) {
-      const remaining = filter.activeAccountIds.filter((id) => id !== accountId);
-      setActiveFocusFilter(
-        remaining.length > 0 ? { ...filter, activeAccountIds: remaining } : null,
-      );
-    }
+    this.pruneFocusFilterForAccount(accountId);
     this.pool.removeView(accountId);
     // Everything else keyed by the account goes with it. None of it is wiped by the
     // account being gone, so a stale entry stays in memory for the life of the process and,
@@ -498,15 +499,14 @@ export class AccountsManager {
     for (const key of [...this.mailActionQueue.keys()]) {
       if (key.startsWith(`${accountId}:`)) this.mailActionQueue.delete(key);
     }
-    if (this.activeAccountId === accountId) {
-      const fallback = this.accounts[0];
-      if (fallback) {
-        this.switchAccount(fallback.id);
-        this.settingsStore.saveSetting('lastActiveAccountId', this.activeAccountId);
-      }
-    } else if (this.settingsStore.loadSettings().lastActiveAccountId === accountId) {
-      this.settingsStore.saveSetting('lastActiveAccountId', this.activeAccountId);
-    }
+  }
+
+  /** Drops a removed account from the active Focus Filter. */
+  private pruneFocusFilterForAccount(accountId: AccountId): void {
+    const filter = getActiveFocusFilter();
+    if (!filter?.activeAccountIds.includes(accountId)) return;
+    const remaining = filter.activeAccountIds.filter((id) => id !== accountId);
+    setActiveFocusFilter(remaining.length > 0 ? { ...filter, activeAccountIds: remaining } : null);
   }
 
   private setUnread(
@@ -1116,22 +1116,27 @@ export class AccountsManager {
     return this.pool.isAccountLoaded(accountId);
   }
 
-  public switchAccount(accountId: AccountId): void {
+  public switchAccount(accountId: AccountId, options: { bypassHold?: boolean } = {}): void {
     const targetAccount = findAccountByIdOrEmail(this.accounts, accountId);
     if (!targetAccount) return;
     const resolvedAccountId = targetAccount.id;
 
     if (this.routeHoldAccountId) {
       if (resolvedAccountId !== this.routeHoldAccountId) {
-        this.deferredSwitchAccountId = resolvedAccountId;
-        log.info(
-          `Holding ${this.routeHoldAccountId} active until its thread open lands; ` +
-            `deferring switch to ${resolvedAccountId}`,
-        );
-        return;
+        if (!options.bypassHold) {
+          this.deferredSwitchAccountId = resolvedAccountId;
+          log.info(
+            `Holding ${this.routeHoldAccountId} active until its thread open lands; ` +
+              `deferring switch to ${resolvedAccountId}`,
+          );
+          return;
+        }
+        // The bypassing switch supersedes whatever was waiting behind the hold.
+        this.deferredSwitchAccountId = null;
+      } else {
+        // Switching back to the held account cancels a switch that was waiting.
+        this.deferredSwitchAccountId = null;
       }
-      // Switching back to the held account cancels a switch that was waiting.
-      this.deferredSwitchAccountId = null;
     }
 
     log.info(`Switching active account to ${resolvedAccountId}`);
@@ -1988,12 +1993,7 @@ export class AccountsManager {
   public async resetSession(accountId: AccountId): Promise<void> {
     const account = this.accounts.find((a) => a.id === accountId);
     if (!account) return;
-    const { session } = await import('electron');
-    const ses = session.fromPartition(account.partition);
-    // Everything above this line in the log describes an account whose cookies
-    // have since been wiped. Without the line, the reader cannot tell.
-    log.warn(`Resetting the session for ${account.id} (${account.partition})`);
-    await ses.clearStorageData();
+    await clearAccountSession(account);
     const view = this.pool.view(account.id);
     if (viewIsAlive(view)) {
       view.webContents.loadURL(GMAIL_LOGIN_URL);
@@ -2919,6 +2919,17 @@ export class AccountsManager {
     if (index === -1) return false;
 
     log.info(`Removing account ${accountId}`);
+    const removingActive = this.activeAccountId === accountId;
+    if (removingActive) {
+      const fallback = this.accounts.find((a) => a.id !== accountId);
+      // A route hold must not keep the window on an account that is going away.
+      if (fallback) this.switchAccount(fallback.id, { bypassHold: true });
+    }
+    // Persist before the removal is announced, so a store listener never sees the
+    // removed account as the active or remembered one.
+    if (removingActive || this.settingsStore.loadSettings().lastActiveAccountId === accountId) {
+      this.settingsStore.saveSetting('lastActiveAccountId', this.activeAccountId ?? '');
+    }
     this.store.remove(accountId);
     return true;
   }

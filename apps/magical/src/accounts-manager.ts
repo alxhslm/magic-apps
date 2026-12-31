@@ -84,6 +84,12 @@ export type { ViewMode };
 
 const log = createLogger('Accounts');
 
+/** Clears one account's partition cookies and storage. Needs no view, so it works with no window. */
+export async function clearAccountSession(account: CalendarAccount): Promise<void> {
+  log.info(`Resetting session data for account ${account.id}`);
+  await session.fromPartition(account.partition).clearStorageData();
+}
+
 /** The narrow settings seam the shared account chrome reads. */
 const chromeSettings: SettingsStore = { loadSettings, saveSetting };
 
@@ -1756,14 +1762,20 @@ export class AccountsManager {
     if (index === -1) return false;
 
     log.info(`Removing account ${accountId}`);
-    this.store.remove(accountId);
-
-    if (this.activeAccountId === accountId) {
-      this.switchAccount(this.accounts[Math.min(index, this.accounts.length - 1)].id);
-      if (this.activeAccountId) saveSetting('lastActiveAccountId', this.activeAccountId);
-    } else if (loadSettings().lastActiveAccountId === accountId && this.activeAccountId) {
-      saveSetting('lastActiveAccountId', this.activeAccountId);
+    const removingActive = this.activeAccountId === accountId;
+    if (removingActive) {
+      // The same slot in the remaining list: the next account, or the previous one
+      // when the last account was on screen.
+      const fallback = this.accounts[index + 1] ?? this.accounts[index - 1];
+      // Switch before the record goes, so a listener told of the removal never sees
+      // the removed account as the active one.
+      if (fallback) this.switchAccount(fallback.id);
+      else this.activeAccountId = undefined;
     }
+    if (removingActive || loadSettings().lastActiveAccountId === accountId) {
+      saveSetting('lastActiveAccountId', this.activeAccountId ?? '');
+    }
+    this.store.remove(accountId);
     return true;
   }
 
@@ -2095,9 +2107,8 @@ export class AccountsManager {
     const account = this.accounts.find((a) => a.id === accountId);
     if (!account) return;
 
-    log.info(`Resetting session data for account ${accountId}`);
     this.pool.forgetSuspendedUrl(accountId);
-    await session.fromPartition(account.partition).clearStorageData();
+    await clearAccountSession(account);
 
     const view = this.pool.view(accountId);
     if (viewIsAlive(view)) {
