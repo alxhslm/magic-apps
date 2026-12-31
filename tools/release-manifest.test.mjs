@@ -401,6 +401,17 @@ fs.writeFileSync(path.join(rel, "latest-mac.yml"), [
     execFileSync('git', ['-C', repo, 'push', 'origin', 'main']);
   }
 
+  // release.sh switches to CI mode under GitHub Actions, which changes the git
+  // checks these tests exercise. Strip the runner's variables so the tests see
+  // the local behaviour on every machine.
+  function releaseEnv() {
+    const env = { ...process.env };
+    delete env.GITHUB_ACTIONS;
+    delete env.GITHUB_REF_TYPE;
+    delete env.GITHUB_REF_NAME;
+    return env;
+  }
+
   function magicalCommand(repo, args) {
     return [
       '-euo',
@@ -425,14 +436,22 @@ fs.writeFileSync(path.join(rel, "latest-mac.yml"), [
     const repo = setupTempGitRepo();
     commitFile(repo, 'apps/magimail/src/change.ts', 'feat(magimail): only magimail changed');
 
-    const otherAppOnly = spawnSync('bash', magicalDryRun(repo), { cwd: repo, encoding: 'utf8' });
+    const otherAppOnly = spawnSync('bash', magicalDryRun(repo), {
+      cwd: repo,
+      encoding: 'utf8',
+      env: releaseEnv(),
+    });
     expect(otherAppOnly.status).not.toBe(0);
     expect(otherAppOnly.stderr).toContain(
       'No commits affecting Magical since magical-v0.6.0. Nothing to release.',
     );
 
     commitFile(repo, 'packages/core/src/change.ts', 'feat(core): shared change');
-    const sharedOutput = execFileSync('bash', magicalDryRun(repo), { cwd: repo, encoding: 'utf8' });
+    const sharedOutput = execFileSync('bash', magicalDryRun(repo), {
+      cwd: repo,
+      encoding: 'utf8',
+      env: releaseEnv(),
+    });
     expect(sharedOutput).toContain('Target version: 0.7.0');
   });
 
@@ -444,7 +463,11 @@ fs.writeFileSync(path.join(rel, "latest-mac.yml"), [
       'feat: replace API\n\nBREAKING CHANGE: removes the old API',
     );
 
-    const output = execFileSync('bash', magicalDryRun(repo), { cwd: repo, encoding: 'utf8' });
+    const output = execFileSync('bash', magicalDryRun(repo), {
+      cwd: repo,
+      encoding: 'utf8',
+      env: releaseEnv(),
+    });
     expect(output).toContain('Target version: 1.0.0');
   });
 
@@ -461,7 +484,7 @@ fs.writeFileSync(path.join(rel, "latest-mac.yml"), [
         repo,
         '--yes --skip-notarize --skip-upload --skip-github-release --skip-homebrew',
       ),
-      { cwd: repo, encoding: 'utf8' },
+      { cwd: repo, encoding: 'utf8', env: releaseEnv() },
     );
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain('is not origin/main');
@@ -486,7 +509,7 @@ fs.writeFileSync(path.join(rel, "latest-mac.yml"), [
         release_main --dry-run
         `,
       ],
-      { cwd: repo, encoding: 'utf8' },
+      { cwd: repo, encoding: 'utf8', env: releaseEnv() },
     );
     expect(dryOutput).toContain('Dry run checks passed.');
 
@@ -505,7 +528,7 @@ fs.writeFileSync(path.join(rel, "latest-mac.yml"), [
         release_main --yes --skip-notarize --skip-upload --skip-github-release --skip-homebrew
         `,
       ],
-      { cwd: repo, encoding: 'utf8' },
+      { cwd: repo, encoding: 'utf8', env: releaseEnv() },
     );
     expect(skipOutput).toContain('Magical 0.7.0 released');
   });
