@@ -506,22 +506,7 @@ export function createCacheInboxSource(options: InboxSourceOptions): InboxSource
     async read(limit) {
       const view: WebContentsView | undefined = options.getView?.(options.accountId);
       if (!viewIsAlive(view)) return null;
-      const snapshot = await readCachedInboxData(view.webContents, limit);
-      if (snapshot) reportCacheStatus(options, snapshot);
-      return snapshot;
+      return readCachedInboxData(view.webContents, limit);
     },
   };
-}
-
-function reportCacheStatus(options: InboxSourceOptions, snapshot: CachedInboxSnapshot): void {
-  if (snapshot.stats?.reason === 'no-db') {
-    options.onCacheStatus?.(options.accountId, false);
-    return;
-  }
-  if (!snapshot.stats?.reason) {
-    options.onCacheStatus?.(options.accountId, true);
-    if (snapshot.categoryCounts.size > 0) {
-      options.onCacheCategoryCounts?.(options.accountId, snapshot.categoryCounts, snapshot.asOf);
-    }
-  }
 }

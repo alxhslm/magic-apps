@@ -56,27 +56,31 @@ const threadListBody = JSON.stringify([
 
 describe('the combined Inbox source', () => {
   it('reads the Gmail cache while the account has one', async () => {
-    const onCacheStatus = vi.fn();
-    const onCacheCategoryCounts = vi.fn();
+    const onSourceStatus = vi.fn();
+    const onCategoryCounts = vi.fn();
     const { view, executeJavaScript } = fakeView(() => cacheSnapshot([], { scanned: 1, inbox: 1 }));
     const source = createInboxSource({
       accountId: ACCOUNT,
       partition: PARTITION,
       getView: () => view,
-      onCacheStatus,
-      onCacheCategoryCounts,
+      onSourceStatus,
+      onCategoryCounts,
     });
 
     await source.read(20);
     expect(executeJavaScript).toHaveBeenCalledTimes(1);
-    expect(onCacheStatus).toHaveBeenCalledWith(ACCOUNT, true);
+    expect(onSourceStatus).toHaveBeenCalledWith(ACCOUNT, true);
     expect(source.hintReads).toBe(3);
   });
 
   it('switches to the thread list when Gmail has created no cache database', async () => {
-    const onCacheStatus = vi.fn();
+    const onSourceStatus = vi.fn();
+    const onCategoryCounts = vi.fn();
     const { view } = fakeView(() => cacheSnapshot([], { reason: 'no-db' }));
-    const fetchImpl = vi.fn(async () => new Response(threadListBody, { status: 200 }));
+    const fetchImpl = vi.fn(
+      async (_partition: string, _url: string, _init: RequestInit) =>
+        new Response(threadListBody, { status: 200 }),
+    );
     setGmailSyncStateForTest(PARTITION, {
       accountIndex: '0',
       headers: { 'X-Framework-Xsrf-Token': 'token' },
@@ -88,11 +92,14 @@ describe('the combined Inbox source', () => {
       partition: PARTITION,
       getView: () => view,
       fetchImpl,
-      onCacheStatus,
+      onSourceStatus,
+      onCategoryCounts,
     });
 
     const snapshot = await source.read(20);
-    expect(onCacheStatus).toHaveBeenCalledWith(ACCOUNT, false);
+    // The thread list answered, so the account has a source with its category counts.
+    expect(onSourceStatus).toHaveBeenCalledWith(ACCOUNT, true);
+    expect(onCategoryCounts).toHaveBeenCalled();
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(snapshot?.messages[0]).toMatchObject({
       id: '1a00000000000001',
@@ -129,6 +136,29 @@ describe('the combined Inbox source', () => {
     await source.read(400);
     const init = fetchImpl.mock.calls[0][2];
     expect(String(init.body)).toContain('[null,100]');
+
+    setGmailSyncStateForTest(PARTITION, undefined);
+  });
+
+  it('reports no source when neither the cache nor the thread list answers', async () => {
+    const onSourceStatus = vi.fn();
+    const { view } = fakeView(() => cacheSnapshot([], { reason: 'no-db' }));
+    const fetchImpl = vi.fn(async () => new Response('', { status: 500 }));
+    setGmailSyncStateForTest(PARTITION, {
+      accountIndex: '0',
+      headers: { 'X-Framework-Xsrf-Token': 'token' },
+      capturedAt: Date.now(),
+    });
+    const source = createInboxSource({
+      accountId: ACCOUNT,
+      partition: PARTITION,
+      getView: () => view,
+      fetchImpl,
+      onSourceStatus,
+    });
+
+    await expect(source.read(20)).resolves.toBeNull();
+    expect(onSourceStatus).toHaveBeenCalledWith(ACCOUNT, false);
 
     setGmailSyncStateForTest(PARTITION, undefined);
   });

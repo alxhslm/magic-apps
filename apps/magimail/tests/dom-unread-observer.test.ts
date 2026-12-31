@@ -104,7 +104,7 @@ describe('DOM unread observation and adaptive polling', () => {
       ['promotions', 10],
       ['forums', 0],
     ]);
-    accountsManager.handleCacheCategoryCounts('account_personal' as AccountId, cacheCounts);
+    accountsManager.handleInboxCategoryCounts('account_personal' as AccountId, cacheCounts);
 
     // Effective: Primary (1) + Social (5) + Updates (2) = 8
     // Promotions (10) is excluded because notifications.promotions is 'off'
@@ -163,36 +163,23 @@ describe('DOM unread observation and adaptive polling', () => {
     );
   });
 
-  it('shows offline mail banner and prompts for Atom polling when offline cache is absent', () => {
+  it('prompts for Atom polling when no Inbox source is available', () => {
     const onAbsent = vi.fn();
     accountsManager.onAbsentCategoriesChanged = onAbsent;
 
     expect(accountsManager.isCategoryBannerShowing()).toBe(false);
 
-    accountsManager.handleOfflineCacheStatus('account_personal' as AccountId, false);
+    accountsManager.handleInboxSourceStatus('account_personal' as AccountId, false);
 
-    expect(accountsManager.isCategoryBannerShowing()).toBe(true);
-    expect(accountsManager.isOfflineCacheAvailable('account_personal' as AccountId)).toBe(false);
+    expect(accountsManager.isInboxSourceAvailable('account_personal' as AccountId)).toBe(false);
     expect(onAbsent).toHaveBeenCalledWith('account_personal', ['updates', 'social']);
-
-    // Dismissing banner hides it
-    accountsManager.dismissCategoryBanner('account_personal' as AccountId);
+    // No banner asks for offline mail: the missing-category banner is the only one.
     expect(accountsManager.isCategoryBannerShowing()).toBe(false);
 
-    // If cache becomes available later, status updates and banner stays hidden
-    accountsManager.handleOfflineCacheStatus('account_personal' as AccountId, true);
-    expect(accountsManager.isOfflineCacheAvailable('account_personal' as AccountId)).toBe(true);
-    expect(accountsManager.isCategoryBannerShowing()).toBe(false);
-  });
-
-  it('hides offline mail banner when cache status transitions to true', () => {
-    expect(accountsManager.isCategoryBannerShowing()).toBe(false);
-
-    accountsManager.handleOfflineCacheStatus('account_personal' as AccountId, false);
-    expect(accountsManager.isCategoryBannerShowing()).toBe(true);
-
-    accountsManager.handleOfflineCacheStatus('account_personal' as AccountId, true);
-    expect(accountsManager.isCategoryBannerShowing()).toBe(false);
+    // When a source answers, the categories no longer need Atom sub-polling.
+    accountsManager.handleInboxSourceStatus('account_personal' as AccountId, true);
+    expect(accountsManager.isInboxSourceAvailable('account_personal' as AccountId)).toBe(true);
+    expect(onAbsent).toHaveBeenLastCalledWith('account_personal', []);
   });
 
   it('cleans up legacy category banner keys from settings on initialize', () => {
@@ -221,7 +208,7 @@ describe('DOM unread observation and adaptive polling', () => {
       presentCategories: ['inbox'],
     });
 
-    // For banner UI: not missing because offline cache is available
+    // Not missing, because the Inbox source supplies the category counts
     expect(accountsManager.getMissingCategoriesForAccount('account_personal' as AccountId)).toEqual(
       [],
     );
@@ -256,7 +243,7 @@ describe('DOM unread observation and adaptive polling', () => {
 
   it('holds the count steady when the user folds Categories away', () => {
     // 1. Initial state from local cache: Updates holds the account's only unread message.
-    accountsManager.handleCacheCategoryCounts(
+    accountsManager.handleInboxCategoryCounts(
       'account_personal' as AccountId,
       new Map<NotificationCategory, number>([
         ['primary', 0],
@@ -300,7 +287,7 @@ describe('DOM unread observation and adaptive polling', () => {
 
   it('prevents account-wide Atom sub-feeds from clobbering inbox cache category counts', () => {
     // 1. Local cache reports 0 unread for Social (unread email was archived)
-    accountsManager.handleCacheCategoryCounts(
+    accountsManager.handleInboxCategoryCounts(
       'account_personal' as AccountId,
       new Map<NotificationCategory, number>([
         ['primary', 0],
@@ -393,13 +380,13 @@ describe('a sidebar count off screen', () => {
   });
 
   it('counts a hidden window the same as one on screen', () => {
-    accountsManager.handleCacheCategoryCounts('account_personal' as AccountId, cacheReport(4));
+    accountsManager.handleInboxCategoryCounts('account_personal' as AccountId, cacheReport(4));
     expect(accountsManager.getEffectiveUnreadForAccount('account_personal' as AccountId)).toBe(4);
   });
 
   it('counts an account that is not the one in front', () => {
     accountsManager.switchAccount('account_work' as AccountId);
-    accountsManager.handleCacheCategoryCounts('account_personal' as AccountId, cacheReport(2));
+    accountsManager.handleInboxCategoryCounts('account_personal' as AccountId, cacheReport(2));
     expect(accountsManager.getEffectiveUnreadForAccount('account_personal' as AccountId)).toBe(2);
   });
 

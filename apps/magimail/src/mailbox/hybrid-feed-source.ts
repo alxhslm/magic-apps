@@ -90,10 +90,10 @@ export interface HybridFeedSourceOptions {
   ) => Promise<GmailVerificationCodeReadResult>;
   /** A press the view refused, to retry once the editor is free. */
   onActionHeld?: (accountId: AccountId, threadId: string, action: TriageAction) => void;
-  /** Reports whether the account has a usable offline cache. */
-  onCacheStatus?: (accountId: AccountId, hasCache: boolean) => void;
-  /** Reports cache-derived category counts for the missing-category UI. */
-  onCacheCategoryCounts?: (
+  /** Reports whether the account's Inbox source can supply category counts. */
+  onSourceStatus?: (accountId: AccountId, available: boolean) => void;
+  /** Reports the Inbox source's category counts for the missing-category UI. */
+  onCategoryCounts?: (
     accountId: AccountId,
     counts: Map<NotificationCategory, number>,
     timestamp?: number,
@@ -146,8 +146,8 @@ export class HybridFeedSource implements MailboxSource {
       getView: options.getView,
       partition,
       fetchImpl: options.fetchImpl,
-      onCacheStatus: options.onCacheStatus,
-      onCacheCategoryCounts: options.onCacheCategoryCounts,
+      onSourceStatus: options.onSourceStatus,
+      onCategoryCounts: options.onCategoryCounts,
     });
 
     this.syncDriver = new SyncThreadActionDriver({

@@ -31,10 +31,10 @@ export interface InboxSourceOptions {
   /** The account's partition, where its cookies and captured `/sync/` headers live. */
   partition: string;
   fetchImpl?: (partition: string, url: string, init: RequestInit) => Promise<Response>;
-  /** Reports whether the account has a usable offline cache. */
-  onCacheStatus?: (accountId: AccountId, hasCache: boolean) => void;
-  /** Reports cache-derived category counts for the missing-category UI. */
-  onCacheCategoryCounts?: (
+  /** Reports whether the account's Inbox source can supply category counts. */
+  onSourceStatus?: (accountId: AccountId, available: boolean) => void;
+  /** Reports the Inbox source's category counts for the missing-category UI. */
+  onCategoryCounts?: (
     accountId: AccountId,
     counts: Map<NotificationCategory, number>,
     timestamp?: number,
@@ -53,6 +53,19 @@ export function createInboxSource(options: InboxSourceOptions): InboxSource {
   const threadList = createSyncInboxSource(options);
   let useThreadList = false;
 
+  // Whichever source answered, the account has the category counts a source supplies.
+  const report = (snapshot: CachedInboxSnapshot | null): CachedInboxSnapshot | null => {
+    if (!snapshot) {
+      options.onSourceStatus?.(options.accountId, false);
+      return null;
+    }
+    options.onSourceStatus?.(options.accountId, true);
+    if (snapshot.categoryCounts.size > 0) {
+      options.onCategoryCounts?.(options.accountId, snapshot.categoryCounts, snapshot.asOf);
+    }
+    return snapshot;
+  };
+
   return {
     get hintReads() {
       return useThreadList ? threadList.hintReads : cache.hintReads;
@@ -60,12 +73,12 @@ export function createInboxSource(options: InboxSourceOptions): InboxSource {
     async read(limit) {
       if (!useThreadList) {
         const snapshot = await cache.read(limit);
-        if (snapshot && snapshot.stats?.reason !== 'no-db') return snapshot;
+        if (snapshot && snapshot.stats?.reason !== 'no-db') return report(snapshot);
         // A view that is loading or gone answers nothing; leave the account alone.
         if (!snapshot) return null;
         useThreadList = true;
       }
-      return threadList.read(limit);
+      return report(await threadList.read(limit));
     },
   };
 }

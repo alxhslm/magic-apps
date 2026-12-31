@@ -95,9 +95,11 @@ sender, snippet and time. `parseThreadListSnapshot` turns that answer into the s
 returns, so the ledger reconciles it through the same `reconcileWithCache` path and the references
 land on the row. The query needs no renderer, because the partition's cookies and the captured
 `/sync/` headers authenticate it, so a suspended view still answers. It is a network request of
-about 2 KB per message, so a read is capped at 100 messages (`MAX_THREAD_LIST_LIMIT`), the hint path
-takes one read rather than the cache's reread loop, and the snapshot never reports an offline cache,
-so the offline banner still appears when the account is offline.
+about 2 KB per message, so a read is capped at 100 messages (`MAX_THREAD_LIST_LIMIT`) and the hint
+path takes one read rather than the cache's reread loop. Whichever source answered reports the
+account as having an Inbox source and passes on its category counts. A cache-less account therefore
+needs no Atom sub-polling for categories the sidebar does not show, and nothing prompts for offline
+mail.
 
 For a row the ledger already has, only a snapshot with a sync time can change its unread flag; a
 snapshot without one fills in metadata only. A thread the ledger has not seen is added with the
