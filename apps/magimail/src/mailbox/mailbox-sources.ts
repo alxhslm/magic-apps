@@ -211,10 +211,12 @@ export class MailboxSources {
   /**
    * Reports the focused arrival total to the owner of the dock badge.
    *
-   * Main calls this once after construction for the counts seeded from disk. The seeds
-   * are adopted silently, because main assigns this object only once it has been built
-   * and a callback from inside the constructor would reach surfaces with no owner yet.
-   * A poll and a removed account report their total the same way.
+   * Main calls this once after construction for the counts seeded from disk, and after
+   * the launch has read the stored Focus Filter, so the total it reports leaves out the
+   * accounts the filter excludes. The seeds are adopted silently, because main assigns
+   * this object only once it has been built and a callback from inside the constructor
+   * would reach surfaces with no owner yet. A poll and a removed account report their
+   * total the same way.
    */
   public reportArrivals(): void {
     this.options.onArrivalsChanged?.(this.getFocusedArrivals());

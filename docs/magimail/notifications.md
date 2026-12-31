@@ -198,7 +198,9 @@ the count settles; [`unread-counts.md`](unread-counts.md#what-survives-a-restart
 
 The seed is adopted while `MailboxSources` is being built, and reported to the badge once `main.ts`
 owns the object. Main assigns that owner only after the constructor returns, so a report from
-inside the constructor would reach the surfaces before they could read a total from it.
+inside the constructor would reach the surfaces before they could read a total from it. The report
+comes after the launch's Focus Filter read, because the total counts only the accounts the stored
+filter includes.
 
 ### Poll cadence
 
