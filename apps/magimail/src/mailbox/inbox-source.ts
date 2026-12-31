@@ -1,8 +1,8 @@
 import type { WebContentsView } from 'electron';
-import { viewIsAlive, type AccountId } from '@magic-apps/core';
+import type { AccountId } from '@magic-apps/core';
 import type { NotificationCategory } from '../atom-poller.js';
-import { readCachedInboxData, type CachedInboxSnapshot } from '../gmail-cache-reader.js';
-import { readSyncThreadList } from './sync-thread-list.js';
+import { createCacheInboxSource, type CachedInboxSnapshot } from '../gmail-cache-reader.js';
+import { createSyncInboxSource } from './sync-thread-list.js';
 
 /**
  * Where an account's Inbox rows come from.
@@ -41,31 +41,6 @@ export interface InboxSourceOptions {
   ) => void;
 }
 
-const CACHE_HINT_READS = 3;
-
-/** Gmail's local cache database, read in the account's renderer. */
-export function createCacheInboxSource(options: InboxSourceOptions): InboxSource {
-  return {
-    hintReads: CACHE_HINT_READS,
-    async read(limit) {
-      const view = options.getView?.(options.accountId);
-      if (!viewIsAlive(view)) return null;
-      const snapshot = await readCachedInboxData(view.webContents, limit);
-      if (snapshot) reportCacheStatus(options, snapshot);
-      return snapshot;
-    },
-  };
-}
-
-/** Gmail's own Inbox thread-list query, which needs no renderer. */
-export function createSyncInboxSource(options: InboxSourceOptions): InboxSource {
-  return {
-    hintReads: 1,
-    read: (limit) =>
-      readSyncThreadList({ partition: options.partition, fetchImpl: options.fetchImpl }, limit),
-  };
-}
-
 /**
  * The Inbox source an account has.
  *
@@ -93,17 +68,4 @@ export function createInboxSource(options: InboxSourceOptions): InboxSource {
       return threadList.read(limit);
     },
   };
-}
-
-function reportCacheStatus(options: InboxSourceOptions, snapshot: CachedInboxSnapshot): void {
-  if (snapshot.stats?.reason === 'no-db') {
-    options.onCacheStatus?.(options.accountId, false);
-    return;
-  }
-  if (!snapshot.stats?.reason) {
-    options.onCacheStatus?.(options.accountId, true);
-    if (snapshot.categoryCounts.size > 0) {
-      options.onCacheCategoryCounts?.(options.accountId, snapshot.categoryCounts, snapshot.asOf);
-    }
-  }
 }

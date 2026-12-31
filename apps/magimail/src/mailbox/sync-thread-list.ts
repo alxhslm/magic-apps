@@ -5,6 +5,7 @@ import { gmailSyncStateFor } from '../gmail-sync-state.js';
 import type { CachedInboxSnapshot } from '../gmail-cache-reader.js';
 import { syncEndpoint } from '../thread-actions/sync-driver.js';
 import type { TrayMessageItem } from '../tray-payload.js';
+import type { InboxSource, InboxSourceOptions } from './inbox-source.js';
 
 const log = createLogger('SyncThreadList');
 
@@ -249,4 +250,13 @@ export async function readSyncThreadList(
     log.warn(`Thread list read failed: ${err}`);
     return null;
   }
+}
+
+/** Gmail's own Inbox thread-list query, which needs no renderer. */
+export function createSyncInboxSource(options: InboxSourceOptions): InboxSource {
+  return {
+    hintReads: 1,
+    read: (limit) =>
+      readSyncThreadList({ partition: options.partition, fetchImpl: options.fetchImpl }, limit),
+  };
 }
