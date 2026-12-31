@@ -7,6 +7,7 @@ import {
 import type { AccountChange } from './account-store.js';
 import { clearAccountPartition } from './account-partition.js';
 import { updateDockBadge, type ArrivalBadgeState, type DockSettingsStore } from './dock.js';
+import { clearRememberedActiveAccount } from './settings.js';
 import {
   filterAccountsByFocus,
   getActiveFocusFilter,
@@ -35,11 +36,6 @@ export interface AccountListSurfaces {
   updateApplicationMenu(): void;
   pushAccounts(accounts: AccountConfig[]): void;
   pushFocusFilterState(): void;
-}
-
-export interface AccountSurfacesSettings {
-  loadSettings(): { lastActiveAccountId?: string };
-  saveSetting(key: 'lastActiveAccountId', value: string): void;
 }
 
 /** The tray's state flags; an omitted flag keeps the value the tray last cached. */
@@ -75,7 +71,6 @@ export interface AccountSurfacesContext {
   store: AccountSurfacesStore;
   attention: AttentionContext;
   navigation: AccountListSurfaces;
-  settings: AccountSurfacesSettings;
 }
 
 /** The accounts the active Focus Filter includes, whether or not a window exists. */
@@ -177,9 +172,7 @@ export function handleAccountStoreChange(
 ): void {
   if (change.type === 'removed') {
     clearAccountPartition(change.account);
-    if (!window && context.settings.loadSettings().lastActiveAccountId === change.account.id) {
-      context.settings.saveSetting('lastActiveAccountId', '');
-    }
+    if (!window) clearRememberedActiveAccount(change.account.id);
   }
   if (!window) refreshAccountSurfaces(context, window);
 }

@@ -1,8 +1,13 @@
 import { app } from 'electron';
-import { getAllChromiumProfiles, getDefaultBrowser, SUPPORTED_BROWSERS } from '@magic-apps/core';
+import {
+  getAllChromiumProfiles,
+  getDefaultBrowser,
+  SUPPORTED_BROWSERS,
+  type AccountId,
+} from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
 import { pushSettings, showSettings } from './native-addon.js';
-import { loadSettings } from './settings-store.js';
+import { loadSettings, saveSetting } from './settings-store.js';
 import { isDefaultReader } from './default-client.js';
 import { getActiveFocusFilter } from './focus-filter-manager.js';
 
@@ -61,4 +66,11 @@ export function pushDefaultReaderState(): void {
 /** Pushes the Focus state to an open Settings window, after a Focus change moved it. */
 export function pushFocusFilterState(): void {
   pushSettings({ focusFilter: focusFilterSummary() });
+}
+
+/** Clears the remembered active account when it names the account that has just gone. */
+export function clearRememberedActiveAccount(accountId: AccountId): void {
+  if (loadSettings().lastActiveAccountId === accountId) {
+    saveSetting('lastActiveAccountId', '');
+  }
 }

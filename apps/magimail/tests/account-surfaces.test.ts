@@ -27,9 +27,11 @@ vi.mock('../src/widget-cache.js', () => ({
   forgetWidgetMessages: vi.fn(),
   refreshWidgetCacheSnapshot: vi.fn(),
 }));
+vi.mock('../src/settings.js', () => ({ clearRememberedActiveAccount: vi.fn() }));
 
 import { clearAccountPartition } from '../src/account-partition.js';
 import { updateDockBadge } from '../src/dock.js';
+import { clearRememberedActiveAccount } from '../src/settings.js';
 import { forgetWidgetMessages, refreshWidgetCacheSnapshot } from '../src/widget-cache.js';
 import {
   focusedAccounts,
@@ -83,11 +85,7 @@ function makeAttention(
 
 function makeContext(
   accounts: AccountConfig[],
-  {
-    events,
-    lastActiveAccountId = '',
-    restricted = false,
-  }: { events?: string[]; lastActiveAccountId?: string; restricted?: boolean } = {},
+  { events, restricted = false }: { events?: string[]; restricted?: boolean } = {},
 ) {
   const { attention, menuBar, mailboxSources } = makeAttention(accounts, { events, restricted });
   const navigation = {
@@ -95,17 +93,12 @@ function makeContext(
     pushAccounts: vi.fn(() => events?.push('settings')),
     pushFocusFilterState: vi.fn(() => events?.push('focusState')),
   };
-  const settings = {
-    loadSettings: vi.fn(() => ({ lastActiveAccountId })),
-    saveSetting: vi.fn(() => events?.push('save')),
-  };
   const context: AccountSurfacesContext = {
     store: { list: () => accounts },
     attention,
     navigation,
-    settings,
   };
-  return { context, attention, menuBar, mailboxSources, navigation, settings };
+  return { context, attention, menuBar, mailboxSources, navigation };
 }
 
 beforeEach(() => {
@@ -230,10 +223,10 @@ describe('account surfaces in Magimail', () => {
     vi.mocked(forgetWidgetMessages).mockImplementation(() => {
       events.push('forgetWidgets');
     });
-    const { context, attention, mailboxSources, navigation, settings } = makeContext(remaining, {
-      events,
-      lastActiveAccountId: ACCOUNT_B,
+    vi.mocked(clearRememberedActiveAccount).mockImplementation(() => {
+      events.push('clearActive');
     });
+    const { context, attention, mailboxSources, navigation } = makeContext(remaining, { events });
     mailboxSources.forgetAccountState.mockImplementation(() => {
       events.push('forgetMailbox');
     });
@@ -241,7 +234,7 @@ describe('account surfaces in Magimail', () => {
     handleAccountStoreChange({ type: 'removed', account: removed }, context, null);
 
     expect(clearAccountPartition).toHaveBeenCalledWith(removed);
-    expect(settings.saveSetting).toHaveBeenCalledWith('lastActiveAccountId', '');
+    expect(clearRememberedActiveAccount).toHaveBeenCalledWith(ACCOUNT_B);
     expect(forgetWidgetMessages).toHaveBeenCalledWith([ACCOUNT_A]);
     expect(mailboxSources.forgetAccountState).toHaveBeenCalledWith([ACCOUNT_A]);
     expect(events).toContain('reload');
@@ -260,14 +253,12 @@ describe('account surfaces in Magimail', () => {
     const remaining = [account(ACCOUNT_A)];
     const removed = account(ACCOUNT_B);
     const manager = { getFocusedAccounts: () => remaining };
-    const { context, attention, mailboxSources, navigation, settings } = makeContext(remaining, {
-      lastActiveAccountId: ACCOUNT_B,
-    });
+    const { context, attention, mailboxSources, navigation } = makeContext(remaining);
 
     handleAccountStoreChange({ type: 'removed', account: removed }, context, manager);
 
     expect(clearAccountPartition).toHaveBeenCalledWith(removed);
-    expect(settings.saveSetting).not.toHaveBeenCalled();
+    expect(clearRememberedActiveAccount).not.toHaveBeenCalled();
     expect(focus.reload).not.toHaveBeenCalled();
     expect(navigation.updateApplicationMenu).not.toHaveBeenCalled();
     expect(navigation.pushAccounts).not.toHaveBeenCalled();

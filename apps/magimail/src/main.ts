@@ -1088,7 +1088,6 @@ function accountSurfacesContext(): AccountSurfacesContext {
       pushAccounts: (accounts) => pushSettings({ accounts }),
       pushFocusFilterState: () => pushFocusFilterState(),
     },
-    settings: { loadSettings, saveSetting },
   };
 }
 

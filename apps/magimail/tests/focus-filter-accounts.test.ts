@@ -137,10 +137,6 @@ describe('AccountsManager Focus Filter Integration', () => {
         pushAccounts: vi.fn(),
         pushFocusFilterState: vi.fn(),
       },
-      settings: {
-        loadSettings: () => settings.loadSettings(),
-        saveSetting: vi.fn(),
-      },
     };
     accountsManager.onAccountsChanged = () => refreshAccountSurfaces(surfaces, accountsManager);
     accountsManager.onUnreadChanged = (focused, total) =>
