@@ -47,8 +47,8 @@ export interface MailboxSourcesOptions {
   onUnreadChanged?: (accounts: AccountConfig[], totalUnread: number) => void;
   /**
    * Arrival counts changed: seeded from disk, reported by a poll or dropped with a removed
-   * account. Only the dock badge reads them, so the sum travels with the report; the seed
-   * the badge starts the launch from is reported while this object is still being built.
+   * account. Only the dock badge reads them, so the sum travels with the report; the seeds
+   * the launch starts from are reported by `reportArrivals`, once main owns this object.
    */
   onArrivalsChanged?: (arrivals: ArrivalBadgeState) => void;
 }
@@ -76,6 +76,9 @@ function countedCategories(
  * so closing and rebuilding the window reuses the same source per account instead of
  * starting another poller. Background polling, notifications and account removal keep
  * working with no main window.
+ *
+ * Building it reports nothing: main assigns the owner only after the constructor
+ * returns, so the arrival counts it seeds from disk are reported by `reportArrivals`.
  */
 export class MailboxSources {
   private readonly sources = new Map<AccountId, MailboxSource>();
@@ -188,12 +191,6 @@ export class MailboxSources {
     }
   }
 
-  /** Adopts an account's saved arrival count so the dock starts from disk. */
-  public seedArrivalCount(accountId: AccountId, count: number): void {
-    this.arrivalsByAccount.set(accountId, count);
-    this.options.onArrivalsChanged?.(this.getFocusedArrivals());
-  }
-
   /** Records what a poll learned about arrivals without touching its unread count. */
   public recordArrivalMetadata(
     accountId: AccountId,
@@ -208,6 +205,18 @@ export class MailboxSources {
       if (arrivalsIncomplete) this.arrivalsIncompleteByAccount.add(accountId);
       else this.arrivalsIncompleteByAccount.delete(accountId);
     }
+    this.reportArrivals();
+  }
+
+  /**
+   * Reports the focused arrival total to the owner of the dock badge.
+   *
+   * Main calls this once after construction for the counts seeded from disk. The seeds
+   * are adopted silently, because main assigns this object only once it has been built
+   * and a callback from inside the constructor would reach surfaces with no owner yet.
+   * A poll and a removed account report their total the same way.
+   */
+  public reportArrivals(): void {
     this.options.onArrivalsChanged?.(this.getFocusedArrivals());
   }
 
@@ -246,7 +255,7 @@ export class MailboxSources {
     }
     this.arrivalsByAccount.delete(accountId);
     this.arrivalsIncompleteByAccount.delete(accountId);
-    this.options.onArrivalsChanged?.(this.getFocusedArrivals());
+    this.reportArrivals();
   }
 
   private getFocusedAccounts(): AccountConfig[] {
@@ -255,18 +264,22 @@ export class MailboxSources {
 
   private handleStoreChange(change: AccountChange): void {
     if (change.type === 'added') {
-      this.addSource(change.account);
+      // An account added after the launch brings its own saved count, which the badge has
+      // not seen yet; the launch's own seeds are reported by main instead.
+      if (this.addSource(change.account)) this.reportArrivals();
     } else if (change.type === 'removed') {
       this.forgetAccount(change.account.id);
     }
   }
 
-  private addSource(account: AccountConfig): void {
-    if (this.sources.has(account.id)) return;
+  /** Builds a source for the account, seeding its saved arrival count without reporting it. */
+  private addSource(account: AccountConfig): boolean {
+    if (this.sources.has(account.id)) return false;
     configureGoogleSession(session.fromPartition(account.partition));
     const source = this.createSource(account);
     this.sources.set(account.id, source);
-    this.seedArrivalCount(account.id, source.getArrivalCount?.() ?? 0);
+    this.arrivalsByAccount.set(account.id, source.getArrivalCount?.() ?? 0);
+    return true;
   }
 
   private createSource(account: AccountConfig): MailboxSource {

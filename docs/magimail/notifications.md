@@ -196,6 +196,10 @@ seeded the same way, from `unread-counts.json`, which the mailbox source writes 
 the count settles; [`unread-counts.md`](unread-counts.md#what-survives-a-restart) has the detail.
 `accounts.json` no longer carries a count at all.
 
+The seed is adopted while `MailboxSources` is being built, and reported to the badge once `main.ts`
+owns the object. Main assigns that owner only after the constructor returns, so a report from
+inside the constructor would reach the surfaces before they could read a total from it.
+
 ### Poll cadence
 
 `newArrivals` cannot use the sidebar DOM observer, which knows what is unread, not what arrived, so

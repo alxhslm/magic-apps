@@ -330,14 +330,18 @@ describe('single ownership of the attention surfaces', () => {
     expect(contextEnd).toBeGreaterThan(contextStart);
     const context = main.slice(contextStart, contextEnd);
 
-    // The hooks are the one adapter the surface owner writes through, and the widget hook
-    // keeps its guard for the first Focus read, which runs before the sources exist.
+    // The hooks are the one adapter the surface owner writes through. The sources exist
+    // before the launch pass publishes anything, so neither hook tolerates their absence.
     expect(context).toMatch(
       /updateTrayData: \(accounts, totalUnread, state\) =>\s*getMenuBarManager\(\)\.updateTrayData\(accounts, totalUnread, state\)/,
     );
     expect(context).toMatch(
-      /refreshWidgetCache: \(accounts, total\) => \{\s*\/\/ The first Focus read happens before the mailbox sources exist\.\s*if \(!mailboxSources\) return;\s*void refreshWidgetCache\(accounts, total\);\s*\}/,
+      /refreshWidgetCache: \(accounts, total\) => void refreshWidgetCache\(accounts, total\)/,
     );
+    expect(context).toMatch(
+      /getFocusedArrivals: \(\) => getMailboxSources\(\)\.getFocusedArrivals\(\)/,
+    );
+    expect(context).not.toMatch(/mailboxSources\?\./);
 
     const widgetCacheWriter = /async function refreshWidgetCache\([\s\S]*?\n}\n/;
     expect(main).toMatch(widgetCacheWriter);
@@ -346,6 +350,18 @@ describe('single ownership of the attention surfaces', () => {
     expect(outside, 'main.ts refreshes the widget cache directly again').not.toMatch(
       /\brefreshWidgetCache\b/,
     );
+  });
+
+  it('builds and reports the mailbox sources before anything publishes a surface', () => {
+    const main = source('main.ts');
+    const built = main.indexOf('mailboxSources = new MailboxSources(');
+    const reported = main.indexOf('mailboxSources.reportArrivals()');
+    // The first Focus read publishes tray, widgets and badge when a filter is stored, so
+    // it has to come after the owner the surface hooks read the arrival counts from.
+    const firstFocusRead = main.indexOf('startFocusFilterWatcher(');
+    expect(built).toBeGreaterThan(-1);
+    expect(reported).toBeGreaterThan(built);
+    expect(firstFocusRead).toBeGreaterThan(reported);
   });
 
   it('publishes the tray alone from failed polls and all three surfaces from a successful one', () => {
