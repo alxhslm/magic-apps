@@ -4,7 +4,6 @@ import type { CalendarMeta } from '../../../../src/main/owners/accounts/accounts
 import {
   CALENDAR_METADATA_EXTRACT_SCRIPT,
   DOMCalendarMetadataProvider,
-  OAuthCalendarMetadataProvider,
 } from '../../../../src/main/owners/calendar/calendar-provider.js';
 
 describe('calendar-provider', () => {
@@ -58,74 +57,6 @@ describe('calendar-provider', () => {
       const provider = new DOMCalendarMetadataProvider(mockView);
       const results = await provider.fetchCalendars();
       expect(results).toEqual([]);
-    });
-  });
-
-  describe('OAuthCalendarMetadataProvider', () => {
-    it('fetches and maps Google Calendar API v3 calendarList correctly', async () => {
-      const mockFetch = vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          items: [
-            {
-              id: 'primary@example.com',
-              summary: 'Primary Calendar',
-              backgroundColor: '#4285f4',
-              selected: true,
-            },
-            {
-              id: 'team@group.calendar.google.com',
-              summary: 'Engineering Team',
-              backgroundColor: '#0b8043',
-              selected: false,
-            },
-          ],
-        }),
-      });
-
-      const provider = new OAuthCalendarMetadataProvider(
-        'mock-token-xyz',
-        mockFetch as unknown as typeof fetch,
-      );
-      const results = await provider.fetchCalendars();
-
-      expect(mockFetch).toHaveBeenCalledWith(
-        'https://www.googleapis.com/calendar/v3/users/me/calendarList',
-        expect.objectContaining({
-          headers: {
-            Authorization: 'Bearer mock-token-xyz',
-            Accept: 'application/json',
-          },
-        }),
-      );
-
-      expect(results).toEqual([
-        {
-          id: 'primary@example.com',
-          name: 'Primary Calendar',
-          color: '#4285f4',
-        },
-        {
-          id: 'team@group.calendar.google.com',
-          name: 'Engineering Team',
-          color: '#0b8043',
-        },
-      ]);
-    });
-
-    it('throws when API returns an error response', async () => {
-      const mockFetch = vi.fn().mockResolvedValue({
-        ok: false,
-        status: 401,
-      });
-
-      const provider = new OAuthCalendarMetadataProvider(
-        'expired-token',
-        mockFetch as unknown as typeof fetch,
-      );
-      await expect(provider.fetchCalendars()).rejects.toThrow(
-        'Google Calendar API v3 returned HTTP 401',
-      );
     });
   });
 

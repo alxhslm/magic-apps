@@ -10,13 +10,10 @@ export interface DateRange {
 
 /**
  * Pluggable provider interface for calendar metadata (names, colors, visibility).
- * Designed so that Magical can effortlessly swap between:
- * 1. DOM / semantic accessibility attributes from the live session (`DOMCalendarMetadataProvider`)
- * 2. Official Google Calendar API v3 with OAuth (`OAuthCalendarMetadataProvider`)
- * 3. Future providers (e.g. Apple EventKit or Microsoft Graph).
+ * Designed so that Magical can swap the live DOM scrape for another provider.
  */
 export interface CalendarMetadataProvider {
-  readonly kind: 'dom-session' | 'oauth-v3' | 'mock';
+  readonly kind: 'dom-session' | 'mock';
   fetchCalendars(): Promise<CalendarMeta[]>;
 }
 
@@ -155,46 +152,3 @@ export const CALENDAR_METADATA_EXTRACT_SCRIPT = `
           return results;
         })()
       `;
-
-/**
- * Drop-in OAuth 2.0 provider for Google Calendar API v3 (`GET /calendar/v3/users/me/calendarList`).
- * If an OAuth client/token is configured, Magical can plug this in with zero changes to downstream consumers.
- */
-export class OAuthCalendarMetadataProvider implements CalendarMetadataProvider {
-  public readonly kind = 'oauth-v3' as const;
-
-  constructor(
-    private readonly accessToken: string,
-    private readonly fetchImpl: typeof fetch,
-  ) {}
-
-  public async fetchCalendars(): Promise<CalendarMeta[]> {
-    const url = 'https://www.googleapis.com/calendar/v3/users/me/calendarList';
-    const response = await this.fetchImpl(url, {
-      headers: {
-        Authorization: `Bearer ${this.accessToken}`,
-        Accept: 'application/json',
-      },
-    });
-
-    if (!response.ok) {
-      throw new Error(`Google Calendar API v3 returned HTTP ${response.status}`);
-    }
-
-    const data = (await response.json()) as {
-      items?: Array<{
-        id: string;
-        summary: string;
-        backgroundColor?: string;
-      }>;
-    };
-
-    if (!Array.isArray(data.items)) return [];
-
-    return data.items.map((item) => ({
-      id: item.id,
-      name: item.summary,
-      color: item.backgroundColor || '#4285f4',
-    }));
-  }
-}
