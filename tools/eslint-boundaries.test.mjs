@@ -212,6 +212,48 @@ describe('owner boundaries', () => {
     );
   });
 
+  it('keeps the smaller owners as the only writers of their persisted files', async () => {
+    const menu = 'apps/magimail/src/main/surfaces/menu.ts';
+    for (const literal of [
+      'default-client-preference.json',
+      'theme-preference.json',
+      'focus-filter.json',
+      'delivered-banners',
+    ]) {
+      await expectRestricted(menu, `const path = '${literal}';`, 'no-restricted-syntax');
+    }
+    await expectAllowed(
+      'apps/magimail/src/main/owners/default-client/default-client.ts',
+      "const path = 'default-client-preference.json';",
+    );
+    await expectAllowed(
+      'apps/magimail/src/main/owners/theme/theme-manager.ts',
+      "const path = 'theme-preference.json';",
+    );
+    await expectAllowed(
+      'apps/magimail/src/main/owners/focus-filter/focus-filter-manager.ts',
+      "const path = 'focus-filter.json';",
+    );
+    await expectAllowed(
+      'apps/magimail/src/main/owners/delivered-banners/delivered-banners.ts',
+      "const dir = 'delivered-banners';",
+    );
+    await expectRestricted(
+      'apps/magimail/src/main/owners/theme/theme-manager.ts',
+      "const path = 'focus-filter.json';",
+      'no-restricted-syntax',
+    );
+    await expectRestricted(
+      'apps/magical/src/main/surfaces/menu.ts',
+      "const path = 'focus-filter.json';",
+      'no-restricted-syntax',
+    );
+    await expectAllowed(
+      'apps/magical/src/main/owners/focus-filter/focus-filter-manager.ts',
+      "const path = 'focus-filter.json';",
+    );
+  });
+
   it('restricts the stateful owners to the module that constructs them', async () => {
     await expectRestricted(
       'apps/magical/src/main/owners/calendar/calendar-identity.ts',

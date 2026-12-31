@@ -45,25 +45,38 @@ imports nothing from the Electron main process and holds what both apps use unch
 
 ## App source layout
 
-Each app's `src/` has the same three folders, and `eslint.config.mjs` enforces the boundaries
-between them:
+Each app's `src/` uses the same folders, and `eslint.config.mjs` enforces the boundaries between
+them. Use this rule of thumb to choose a home for a module:
 
-- **`src/main.ts`** is the composition root. It constructs the stateful owners and wires their
-  callbacks. The main window is built with `BaseWindow`, never `BrowserWindow`.
-- **`src/main/`** holds main-process code. `owners/<resource>/` gets one folder per owned resource:
-  `accounts`, `settings`, `mailbox` or `calendar`, `tasks`, `menubar`, `dock` and `widgets`. Lint
-  restricts value imports of the stateful classes (`AccountStore`, `MailboxSources` and
-  `AtomFeedPoller` in Magimail; `AccountStore`, `CalendarService`, `CalendarPoller` and
-  `CalendarCache` in Magical) to the module that constructs them; other modules take the instance or
-  import its type. The resource filename literals (`accounts.json`, `settings.json`,
-  `widget-cache.json` and, in Magimail, `unread-counts.json`) may appear only in their owner.
-  `surfaces/` coordinates what the user sees (the account menu, tray payloads, notifications),
-  `windows/` owns window and dialog controllers, and `native/` wraps the addon and native surfaces.
-- **`src/lib/`** holds pure functions and data: no Electron (not even type-only), no Node built-ins,
-  no filesystem, no timers and no imports from `main/` or `preload/`. Type-only imports from `main/`
-  are allowed on this branch because the shared types still live there.
+- **`src/main/owners/<resource>/`** holds a module that keeps mutable state whose lifetime
+  outlives one call, or owns a persisted file, resource or preference with one writer. `main.ts`
+  (or another single owner) constructs it; other modules take the instance or its type, and the
+  resource's filename literal stays in the owner. If moving a file would move or duplicate state
+  between calls, it belongs here; if it only performs an operation with values passed in, it does
+  not. The resources are `accounts`, `settings`, `mailbox` or `calendar`, `tasks`, `menubar`,
+  `dock` and `widgets`, plus the smaller owners `css-override`, `default-client`,
+  `delivered-banners`, `focus-filter`, `theme` and `alerts`.
+- **`src/lib/`** holds pure functions, shared types and data: no Electron (not even type-only), no
+  Node built-ins, no filesystem, no timers and no imports from `main/` or `preload/`. Type-only
+  imports from `main/` are allowed on this branch because the shared types still live there.
 - **`src/preload/`** holds preload scripts and their helpers. A preload may import `lib/` and
   `@magic-apps/core`, and may use only `contextBridge`, `ipcRenderer` and `webFrame` from Electron.
+- **`src/main/surfaces/`** coordinates owners through interfaces and owns no state of its own.
+- **`src/main/windows/`** holds window and webview controllers plus one-off UI operations.
+- **`src/main/native/`** wraps the addon and native surfaces.
+- **`src/main/platform/`** holds stateless OS, protocol and filesystem adapters.
+- **`src/main/logging/`** holds the log file plumbing: extension-log collection and the diagnostics
+  bundle and dialog.
+- **`src/main.ts`** is the composition root. It constructs the stateful owners and wires their
+  callbacks. The main window is built with `BaseWindow`, never `BrowserWindow`.
+
+Lint restricts value imports of the stateful classes (`AccountStore`, `MailboxSources` and
+`AtomFeedPoller` in Magimail; `AccountStore`, `CalendarService`, `CalendarPoller` and
+`CalendarCache` in Magical) to the module that constructs them; other modules take the instance or
+import its type. The persisted filename and directory literals (`accounts.json`, `settings.json`,
+`widget-cache.json` and `focus-filter.json` in both apps; `unread-counts.json`,
+`default-client-preference.json`, `theme-preference.json` and the `delivered-banners` directory in
+Magimail) may appear only in their owner.
 
 Call the status item's owner `menubar`, not `tray`: the tray is the payload it draws.
 

@@ -178,6 +178,27 @@ const MAGIMAIL_SYNTAX_SELECTORS = [
     selector: 'Literal[value="unread-counts.json"]',
     message: 'Only unread-count-store.ts names unread-counts.json, so the owner writes it.',
   },
+  {
+    name: 'default-client-preference',
+    selector: 'Literal[value="default-client-preference.json"]',
+    message: 'Only default-client.ts names default-client-preference.json, so the owner writes it.',
+  },
+  {
+    name: 'theme-preference',
+    selector: 'Literal[value="theme-preference.json"]',
+    message: 'Only theme-manager.ts names theme-preference.json, so the owner writes it.',
+  },
+  {
+    name: 'focus-filter-json',
+    selector: 'Literal[value="focus-filter.json"]',
+    message: 'Only focus-filter-manager.ts names focus-filter.json, so the owner writes it.',
+  },
+  {
+    name: 'delivered-banners',
+    selector: 'Literal[value="delivered-banners"]',
+    message:
+      'Only delivered-banners.ts names the delivered-banners directory, so the owner writes it.',
+  },
   ...DOCK_SELECTORS,
   ...NET_FETCH_SELECTORS,
 ];
@@ -196,6 +217,11 @@ const MAGICAL_SYNTAX_SELECTORS = [
     name: 'widget-cache-json',
     selector: 'Literal[value="widget-cache.json"]',
     message: 'Only widget-cache.ts names widget-cache.json, so the owner writes it.',
+  },
+  {
+    name: 'focus-filter-json',
+    selector: 'Literal[value="focus-filter.json"]',
+    message: 'Only focus-filter-manager.ts names focus-filter.json, so the owner writes it.',
   },
   ...DOCK_SELECTORS,
   ...NET_FETCH_SELECTORS,
@@ -464,9 +490,9 @@ export default tseslint.config(
     ],
   ),
 
-  // Writes to the tray and to the persisted account, settings, widget and unread-count
-  // files go through their owner modules. Each owner is exempt only from the selector
-  // for the file or surface it owns.
+  // Writes to the tray and to the persisted account, settings, widget, unread-count,
+  // preference, focus-filter and delivered-banner files go through their owner modules.
+  // Each owner is exempt only from the selector for the file or surface it owns.
   ...restrictedSyntaxConfigs(['apps/magimail/src/**/*.ts'], MAGIMAIL_SYNTAX_SELECTORS, [
     {
       files: ['apps/magimail/src/main/surfaces/account-surfaces.ts'],
@@ -487,6 +513,22 @@ export default tseslint.config(
     {
       files: ['apps/magimail/src/main/owners/mailbox/unread-count-store.ts'],
       omit: ['unread-counts-json'],
+    },
+    {
+      files: ['apps/magimail/src/main/owners/default-client/default-client.ts'],
+      omit: ['default-client-preference'],
+    },
+    {
+      files: ['apps/magimail/src/main/owners/theme/theme-manager.ts'],
+      omit: ['theme-preference'],
+    },
+    {
+      files: ['apps/magimail/src/main/owners/focus-filter/focus-filter-manager.ts'],
+      omit: ['focus-filter-json'],
+    },
+    {
+      files: ['apps/magimail/src/main/owners/delivered-banners/delivered-banners.ts'],
+      omit: ['delivered-banners'],
     },
     {
       files: ['apps/magimail/src/main/owners/dock/dock.ts'],
@@ -517,6 +559,10 @@ export default tseslint.config(
     {
       files: ['apps/magical/src/main/owners/widgets/widget-cache.ts'],
       omit: ['widget-cache-json'],
+    },
+    {
+      files: ['apps/magical/src/main/owners/focus-filter/focus-filter-manager.ts'],
+      omit: ['focus-filter-json'],
     },
     {
       files: ['apps/magical/src/main/owners/dock/dock.ts'],
