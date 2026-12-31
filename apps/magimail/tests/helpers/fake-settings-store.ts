@@ -1,5 +1,8 @@
-import { DEFAULT_SETTINGS, type AppSettings } from '../../src/settings-store.js';
-import type { AccountsSettingsStore } from '../../src/accounts-manager.js';
+import {
+  DEFAULT_SETTINGS,
+  type AppSettings,
+} from '../../src/main/owners/settings/settings-store.js';
+import type { AccountsSettingsStore } from '../../src/main/windows/accounts-manager.js';
 
 /**
  * An in-memory `AccountsSettingsStore`, so no test touches the settings file.

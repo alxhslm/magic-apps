@@ -1,10 +1,10 @@
 ---
 paths:
   - 'apps/magimail/src/main.ts'
-  - 'apps/magimail/src/window.ts'
-  - 'apps/magimail/src/accounts-manager.ts'
+  - 'apps/magimail/src/main/windows/window.ts'
+  - 'apps/magimail/src/main/windows/accounts-manager.ts'
   - 'apps/magical/src/main.ts'
-  - 'apps/magical/src/accounts-manager.ts'
+  - 'apps/magical/src/main/windows/accounts-manager.ts'
 ---
 
 - **The main window is a `BaseWindow`, never a `BrowserWindow`.** A `BrowserWindow` starts a hidden

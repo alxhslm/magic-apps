@@ -5,6 +5,10 @@
 TypeScript tests run with **Vitest**; the Swift packages and the event transport run with **SwiftPM
 (`swift test`)**.
 
+- Tests under `apps/<app>/tests/` mirror `src/`: a module in `src/lib/`, `src/preload/` or
+  `src/main/owners/accounts/` has its test in the same folder under `tests/`. Cross-cutting contract
+  tests live in `tests/contracts/`. Run the folder for the part you changed, for example
+  `pnpm exec vitest run apps/magimail/tests/main/owners/mailbox`.
 - Tests never make real network calls or start a Google login flow.
 - Stub a process boundary with a shared factory rather than a hand-rolled copy. Each factory
   returns the whole mocked module: every member a suite reaches for is a spy, and the rest are the

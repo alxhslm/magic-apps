@@ -7,7 +7,7 @@ import SwiftUI
 ///
 /// Read from the App Group container both sides are entitled for, so the
 /// extension needs no reach into Application Support, where the Google session
-/// cookies also live. See `src/widget-cache.ts` and `entitlements.plist`.
+/// cookies also live. See `src/main/owners/widgets/widget-cache.ts` and `entitlements.plist`.
 public struct WidgetCache: Codable {
     public var updatedAt: Double
     public var events: [CachedEvent]

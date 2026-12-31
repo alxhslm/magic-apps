@@ -31,16 +31,28 @@ import {
   findAccountByIdOrEmail,
   type AccountId,
 } from '@magic-apps/core';
-import { closeNativeLog, localCacheKey, setSettingsEventHandler } from './native-addon.js';
-import { AccountsManager, calendarPreloadPath, clearAccountSession } from './accounts-manager.js';
-import { loadSettings, saveSetting, type MagicalSettings } from './settings-store.js';
-import { buildWidgetCache, writeWidgetCache } from './widget-cache.js';
-import { appGroupContainerPath, reloadNativeWidgets } from './native-widgets.js';
-import { buildAppMenu } from './menu.js';
-import { setUiLocale, uiString, uiStringTemplate } from './strings.js';
-import { setClock } from './time-format.js';
-import { followsDrawnRange, reportsDrawnRange } from './calendar-visible-range.js';
-import { readMacForced24Hour, readMacLocale } from './mac-clock.js';
+import {
+  closeNativeLog,
+  localCacheKey,
+  setSettingsEventHandler,
+} from './main/native/native-addon.js';
+import {
+  AccountsManager,
+  calendarPreloadPath,
+  clearAccountSession,
+} from './main/windows/accounts-manager.js';
+import {
+  loadSettings,
+  saveSetting,
+  type MagicalSettings,
+} from './main/owners/settings/settings-store.js';
+import { buildWidgetCache, writeWidgetCache } from './main/owners/widgets/widget-cache.js';
+import { appGroupContainerPath, reloadNativeWidgets } from './main/native/native-widgets.js';
+import { buildAppMenu } from './main/surfaces/menu.js';
+import { setUiLocale, uiString, uiStringTemplate } from './lib/strings.js';
+import { setClock } from './lib/time-format.js';
+import { followsDrawnRange, reportsDrawnRange } from './lib/calendar-visible-range.js';
+import { readMacForced24Hour, readMacLocale } from './main/platform/mac-clock.js';
 import {
   forgetAccountSettings,
   openSettingsWindow,
@@ -48,8 +60,8 @@ import {
   pushCalendarsToSettings,
   pushDefaultReaderState,
   pushSettingsToWindow,
-} from './settings.js';
-import { applyLaunchAtLogin, reconcileLaunchAtLogin } from './login-item.js';
+} from './main/owners/settings/settings.js';
+import { applyLaunchAtLogin, reconcileLaunchAtLogin } from './main/platform/login-item.js';
 import {
   attachNativeToolbar,
   onNativeToolbarAction,
@@ -59,14 +71,14 @@ import {
   setNativeToolbarItemEnabled,
   setNativeToolbarShareUrl,
   updateNativeToolbarAccounts,
-} from './native-toolbar.js';
-import { chooseEventAccount } from './account-picker.js';
-import { SidebarManager } from './sidebar-manager.js';
-import { CALENDAR_MIN_HEIGHT, windowMinWidth } from './window-layout.js';
-import { CALENDAR_BASE_URL } from './constants.js';
-import { initDock } from './dock.js';
-import { syncExtensionLogs } from './extension-logs.js';
-import { handleCollectDiagnostics } from './diagnostics.js';
+} from './main/native/native-toolbar.js';
+import { chooseEventAccount } from './main/windows/account-picker.js';
+import { SidebarManager } from './main/surfaces/sidebar-manager.js';
+import { CALENDAR_MIN_HEIGHT, windowMinWidth } from './lib/window-layout.js';
+import { CALENDAR_BASE_URL } from './lib/constants.js';
+import { initDock } from './main/owners/dock/dock.js';
+import { syncExtensionLogs } from './main/logging/extension-logs.js';
+import { handleCollectDiagnostics } from './main/logging/diagnostics.js';
 import {
   createLogger,
   describeWindow,
@@ -77,14 +89,14 @@ import {
   logStartupBanner,
   redactUrl,
 } from '@magic-apps/core/logger';
-import { CalendarService } from './calendar-service.js';
-import { dispatchNotice } from './notification-manager.js';
+import { CalendarService } from './main/owners/calendar/calendar-service.js';
+import { dispatchNotice } from './main/surfaces/notification-manager.js';
 import {
   isAccountDisabledByFocus,
   isAccountSilencedByFocus,
   onFocusFilterChanged,
   startFocusFilterWatcher,
-} from './focus-filter-manager.js';
+} from './main/owners/focus-filter/focus-filter-manager.js';
 import {
   GOOGLE_CALENDAR_PROTOCOL,
   accountForEid,
@@ -98,29 +110,33 @@ import {
   parseImportLink,
   parsePopout,
   parseSubscriptionLink,
-} from './event-links.js';
-import { openExternalUrl } from './links.js';
-import { onIcsFile, readIcsFile, watchForIcsFiles } from './ics-handler.js';
-import { claimDefaultReader, offerToBecomeDefault, promptSetAsDefault } from './default-client.js';
-import { describeIcs, summariseIcs } from './ics-file.js';
-import type { IcsImportOutcome } from './ics-import.js';
-import type { WebcalSubscriptionOutcome } from './webcal-import.js';
+} from './main/event-links.js';
+import { openExternalUrl } from './main/platform/links.js';
+import { onIcsFile, readIcsFile, watchForIcsFiles } from './main/platform/ics-handler.js';
+import {
+  claimDefaultReader,
+  offerToBecomeDefault,
+  promptSetAsDefault,
+} from './main/owners/default-client/default-client.js';
+import { describeIcs, summariseIcs } from './lib/ics-file.js';
+import type { IcsImportOutcome } from './main/platform/ics-import.js';
+import type { WebcalSubscriptionOutcome } from './main/platform/webcal-import.js';
 import {
   MenuBarManager,
   type MenuBarSettings,
   type MenuBarWidgetCache,
-} from './menubar-manager.js';
-import { canRemoveAllAppData, removeAllAppDataAndQuit } from './remove-all-data.js';
-import { SyncCalendarActionDriver } from './calendar-actions/sync-driver.js';
-import { createAccount, type CalendarAccount } from './accounts.js';
-import { AccountStore, type AccountChange } from './account-store.js';
+} from './main/owners/menubar/menubar-manager.js';
+import { canRemoveAllAppData, removeAllAppDataAndQuit } from './main/platform/remove-all-data.js';
+import { SyncCalendarActionDriver } from './main/calendar-actions/sync-driver.js';
+import { createAccount, type CalendarAccount } from './main/owners/accounts/accounts.js';
+import { AccountStore, type AccountChange } from './main/owners/accounts/account-store.js';
 import {
   handleAccountStoreChange as applyAccountStoreChange,
   handleFocusFilterChange,
   publishDockBadge,
   type AccountSurfacesContext,
-} from './account-surfaces.js';
-import { accountMenuAccounts, switchToMenuAccount } from './account-menu.js';
+} from './main/surfaces/account-surfaces.js';
+import { accountMenuAccounts, switchToMenuAccount } from './main/surfaces/account-menu.js';
 
 // Replaced by tsup at build time with the Unix milliseconds the bundle was
 // compiled at; see `prerelease-build-expiry.ts` in @magic-apps/core.

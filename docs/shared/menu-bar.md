@@ -32,7 +32,7 @@ one.
 
 The events the popover raises reach the manager through `setTrayCallback`, as a method name and its
 params. `createTray`, `destroyTray`,
-`pushTrayMessages` and `pushTrayVerificationCode` in `apps/*/src/native-addon.ts` are the whole of
+`pushTrayMessages` and `pushTrayVerificationCode` in `apps/*/src/main/native/native-addon.ts` are the whole of
 the JavaScript side of that.
 
 `MenuBarStatusItem` in `AppUI` owns the `NSStatusItem`. Its renderer returns the button's image and

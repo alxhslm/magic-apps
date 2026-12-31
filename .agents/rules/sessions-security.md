@@ -2,12 +2,12 @@
 paths:
   - 'packages/core/src/session.ts'
   - 'packages/core/src/secret-file.ts'
-  - 'apps/magimail/src/account-store.ts'
-  - 'apps/magimail/src/accounts-manager.ts'
-  - 'apps/magical/src/accounts.ts'
-  - 'apps/magical/src/accounts-manager.ts'
-  - 'apps/**/src/settings*.ts'
-  - 'apps/magical/src/calendar-identity.ts'
+  - 'apps/magimail/src/main/owners/accounts/account-store.ts'
+  - 'apps/magimail/src/main/windows/accounts-manager.ts'
+  - 'apps/magical/src/main/owners/accounts/accounts.ts'
+  - 'apps/magical/src/main/windows/accounts-manager.ts'
+  - 'apps/**/src/main/owners/settings/*.ts'
+  - 'apps/magical/src/main/owners/calendar/calendar-identity.ts'
 ---
 
 Read [`sessions-and-security.md`](../../docs/shared/sessions-and-security.md) before changing any of

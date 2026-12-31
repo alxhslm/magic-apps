@@ -227,7 +227,7 @@ step "Generating app icon"
 step "Verifying bundle inputs"
 REQUIRED=(
     "dist/main.js"
-    "dist/calendar-preload.js"
+    "dist/preload/calendar-preload.js"
     "build/icon.icns"
     "swift/build/Compiled/en.lproj/Localizable.strings"
     "swift/build/Compiled/en-GB.lproj/Localizable.strings"

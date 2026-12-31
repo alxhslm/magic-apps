@@ -457,7 +457,7 @@ describe('evaluating an answer', () => {
 });
 
 const atomPollerBuild = fileURLToPath(
-  new URL('../../../apps/magimail/dist/atom-poller.js', import.meta.url),
+  new URL('../../../apps/magimail/dist/main/owners/mailbox/atom-poller.js', import.meta.url),
 );
 
 describe.skipIf(!existsSync(atomPollerBuild))('loading Magimail’s built poller', () => {

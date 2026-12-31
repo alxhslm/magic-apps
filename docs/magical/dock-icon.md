@@ -1,6 +1,6 @@
 # Dynamic dock tile
 
-The drawing lives in [`dock.ts`](../../apps/magical/src/dock.ts),
+The drawing lives in [`dock.ts`](../../apps/magical/src/main/owners/dock/dock.ts),
 [`DockTileBridge.swift`](../../apps/magical/native/Sources/DockTileBridge.swift) and
 [`magical_addon.mm`](../../apps/magical/native/src/magical_addon.mm).
 

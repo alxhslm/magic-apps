@@ -3,7 +3,7 @@
  *
  * The check of Magical's own calendar request. `calendar-sync.mjs` sends the canary's own body
  * and reads the answer with the production decoder; this check drives an actual `CalendarPoller`
- * from `apps/magical/dist/calendar-poller.js` with a fetch that runs inside the signed-in page, so
+ * from `apps/magical/dist/main/owners/calendar/calendar-poller.js` with a fetch that runs inside the signed-in page, so
  * the request the app sends — its own client label, its own capability block and the calendars it
  * asks for — is the request Google answers.
  *
