@@ -1,12 +1,6 @@
 import type { WebContentsView } from 'electron';
 import { viewIsAlive } from '@magic-apps/core';
 import type { CalendarMeta } from '../accounts/accounts.js';
-import type { NormalizedCalendarEvent } from '../../calendar-decoder.js';
-
-export interface DateRange {
-  start: Date;
-  end: Date;
-}
 
 /**
  * Pluggable provider interface for calendar metadata (names, colors, visibility).
@@ -15,16 +9,6 @@ export interface DateRange {
 export interface CalendarMetadataProvider {
   readonly kind: 'dom-session' | 'mock';
   fetchCalendars(): Promise<CalendarMeta[]>;
-}
-
-/**
- * Pluggable provider interface for reading calendar events.
- * Swappable between session cookie poller (`sync.prefetcheventrange`),
- * OAuth 2.0 API v3, or DOM extraction.
- */
-export interface CalendarEventProvider {
-  readonly kind: 'google-session' | 'oauth-v3' | 'dom-extraction' | 'eventkit';
-  fetchRange(range: DateRange): Promise<NormalizedCalendarEvent[]>;
 }
 
 /**
