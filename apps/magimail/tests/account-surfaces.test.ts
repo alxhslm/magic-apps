@@ -307,36 +307,15 @@ describe('account surfaces in Magimail', () => {
 });
 
 /**
- * `main.ts` cannot be imported here, so the ownership of the attention surfaces is held by
- * reading the sources that write them.
+ * `main.ts` cannot be imported here, so the ordering and wiring in it are held by reading
+ * the source. Who may write a surface is enforced by the import boundary in eslint.config.mjs.
  */
 describe('single ownership of the attention surfaces', () => {
   const source = (relPath: string) =>
     readFileSync(path.resolve(__dirname, '../src', relPath), 'utf8');
 
-  it('keeps the dock badge write out of the window manager and mailbox sources', () => {
-    for (const file of ['accounts-manager.ts', 'mailbox/mailbox-sources.ts']) {
-      expect(source(file), `${file} writes the dock badge itself again`).not.toMatch(
-        /updateDockBadge\s*\(/,
-      );
-      expect(source(file), `${file} imports the dock badge writer again`).not.toMatch(
-        /\bupdateDockBadge\b/,
-      );
-    }
-  });
-
   it('routes an unread change in main through the attention publisher', () => {
-    const main = source('main.ts');
-    expect(main).toMatch(/publishAttentionSurfaces\(attentionContext\(\)/);
-    expect(main).not.toMatch(/\bupdateDockBadge\s*\(/);
-  });
-
-  it('keeps the tray and widget cache writes in the surface owners, not in main', () => {
-    const main = source('main.ts');
-    expect(source('account-surfaces.ts')).toMatch(/context\.menuBar\.updateTrayData\(/);
-    expect(source('widget-cache.ts')).toMatch(/refreshWidgetCacheSnapshot\(/);
-    expect(main).not.toMatch(/\bupdateTrayData\b/);
-    expect(main).not.toMatch(/\brefreshWidgetCacheSnapshot\b/);
+    expect(source('main.ts')).toMatch(/publishAttentionSurfaces\(attentionContext\(\)/);
   });
 
   it('keeps the mailbox owner non-null in the attention boundary', () => {

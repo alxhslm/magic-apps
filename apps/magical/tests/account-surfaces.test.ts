@@ -138,20 +138,16 @@ describe('account surfaces in Magical', () => {
 });
 
 /**
- * `main.ts` cannot be imported here, so the dock badge ownership is pinned by reading the
- * sources: CalendarService reports a count and main routes it through account-surfaces.
+ * `main.ts` cannot be imported here, so the wiring in it is held by reading the source.
+ * Who may write the dock badge is enforced by the import boundary in eslint.config.mjs.
  */
 describe('single ownership of the dock badge', () => {
   const source = (relPath: string) =>
     readFileSync(path.resolve(__dirname, '../src', relPath), 'utf8');
 
-  it('keeps dock badge writing out of CalendarService', () => {
-    expect(source('calendar-service.ts')).not.toMatch(/\bupdateDockBadge\b/);
-  });
-
   it('routes the calendar service badge report through the surface publisher', () => {
-    const main = source('main.ts');
-    expect(main).toMatch(/calendarService\.onDockBadgeChanged = handleDockBadgeChanged/);
-    expect(main).not.toMatch(/\bupdateDockBadge\s*\(/);
+    expect(source('main.ts')).toMatch(
+      /calendarService\.onDockBadgeChanged = handleDockBadgeChanged/,
+    );
   });
 });
