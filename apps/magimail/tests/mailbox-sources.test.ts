@@ -13,7 +13,6 @@ import { makeAccountStore } from './helpers/fake-accounts.js';
 import { makeFakeSettingsStore } from './helpers/fake-settings-store.js';
 
 const TEST_USER_DATA = vi.hoisted(() => `/tmp/magimail-sources-test-${process.pid}-${Date.now()}`);
-const updateDockBadge = vi.hoisted(() => vi.fn());
 const deliveredBanners = vi.hoisted(() => ({
   bannerNotificationId: (messageId: string) => `magimail.${messageId}`,
   trackDeliveredBanners: vi.fn(),
@@ -25,10 +24,6 @@ const deliveredBanners = vi.hoisted(() => ({
 }));
 
 vi.mock('../src/delivered-banners.js', () => deliveredBanners);
-
-vi.mock('../src/dock.js', () => ({
-  updateDockBadge,
-}));
 
 vi.mock('../src/native-toolbar.js', () => ({
   attachNativeToolbar: vi.fn(),
@@ -161,10 +156,17 @@ describe('process-lifetime mailbox sources', () => {
     const settings = makeFakeSettingsStore();
     const onPollResult = vi.fn();
     const onUnreadChanged = vi.fn();
-    const mailboxes = new MailboxSources(store, settings, { onPollResult, onUnreadChanged });
+    const onArrivalsChanged = vi.fn();
+    const mailboxes = new MailboxSources(store, settings, {
+      onPollResult,
+      onUnreadChanged,
+      onArrivalsChanged,
+    });
     const source = mailboxes.getMailboxSource(ACCOUNT)!;
     const poller = pollerFor(source)!;
     queueFeeds(PARTITION, EMPTY_FEED, feedWithMessage('1800000000001'));
+    // The seeded count reported itself while the source was built; only the poll is news.
+    onArrivalsChanged.mockClear();
 
     await poller.pollNow();
     await poller.pollNow();
@@ -179,7 +181,9 @@ describe('process-lifetime mailbox sources', () => {
     expect(store.get(ACCOUNT)?.unreadCount).toBe(1);
     expect(onUnreadChanged).toHaveBeenCalled();
     expect(mailboxes.getFocusedArrivals()).toEqual({ count: 1, incomplete: false });
-    expect(updateDockBadge).toHaveBeenLastCalledWith(1, { count: 1, incomplete: false });
+    // The arrival count is reported to main, which owns the dock badge; the source no
+    // longer writes it.
+    expect(onArrivalsChanged).toHaveBeenLastCalledWith({ count: 1, incomplete: false });
 
     mailboxes.stopMailboxSources();
     mailboxes.dispose();
@@ -188,7 +192,8 @@ describe('process-lifetime mailbox sources', () => {
   it('stops a removed account source and clears its persisted state with no window', () => {
     const store = makeAccountStore();
     const settings = makeFakeSettingsStore();
-    const mailboxes = new MailboxSources(store, settings);
+    const onArrivalsChanged = vi.fn();
+    const mailboxes = new MailboxSources(store, settings, { onArrivalsChanged });
     const source = mailboxes.getMailboxSource(ACCOUNT)!;
     const poller = pollerFor(source)!;
     const stop = vi.spyOn(poller, 'stop');
@@ -205,7 +210,7 @@ describe('process-lifetime mailbox sources', () => {
     expect(loadUnreadCounts()[ACCOUNT]).toBeUndefined();
     expect(deliveredBanners.forgetDeliveredBanners).toHaveBeenCalledWith(ACCOUNT);
     expect(mailboxes.getFocusedArrivals()).toEqual({ count: 0, incomplete: false });
-    expect(updateDockBadge).toHaveBeenLastCalledWith(0, { count: 0, incomplete: false });
+    expect(onArrivalsChanged).toHaveBeenLastCalledWith({ count: 0, incomplete: false });
 
     mailboxes.dispose();
   });
@@ -302,7 +307,8 @@ describe('process-lifetime mailbox sources', () => {
   it('keeps dock arrival counts across window disposal and updates them with no window', () => {
     const store = makeAccountStore();
     const settings = makeFakeSettingsStore();
-    const mailboxes = new MailboxSources(store, settings);
+    const onArrivalsChanged = vi.fn();
+    const mailboxes = new MailboxSources(store, settings, { onArrivalsChanged });
     const manager = new AccountsManager(
       new BaseWindow(),
       '/preload.js',
@@ -319,10 +325,12 @@ describe('process-lifetime mailbox sources', () => {
     manager.dispose();
     expect(mailboxes.getFocusedArrivals()).toEqual({ count: 2, incomplete: false });
 
-    updateDockBadge.mockClear();
+    onArrivalsChanged.mockClear();
     mailboxes.recordArrivalMetadata(ACCOUNT, 3, true);
     expect(mailboxes.getFocusedArrivals()).toEqual({ count: 3, incomplete: true });
-    expect(updateDockBadge).toHaveBeenLastCalledWith(0, { count: 3, incomplete: true });
+    // The badge main draws from this is asserted in account-surfaces; what this owner
+    // owes is the report, with the sum it may have cut short.
+    expect(onArrivalsChanged).toHaveBeenLastCalledWith({ count: 3, incomplete: true });
 
     mailboxes.stopMailboxSources();
     mailboxes.dispose();

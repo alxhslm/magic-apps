@@ -56,7 +56,12 @@ import {
   clearAccountSession,
   TRIAGE_ACTIONS,
 } from './accounts-manager.js';
-import { updateDockBadge, refreshDockBadge, setDockSettingsStore } from './dock.js';
+import {
+  updateDockBadge,
+  refreshDockBadge,
+  setDockSettingsStore,
+  type ArrivalBadgeState,
+} from './dock.js';
 import {
   closeNativeLog,
   localCacheKey,
@@ -202,6 +207,8 @@ import {
   focusedAccounts as selectFocusedAccounts,
   handleAccountStoreChange as applyAccountStoreChange,
   handleFocusFilterChange,
+  publishAttentionSurfaces,
+  publishDockBadge,
   refreshAccountSurfaces as refreshAccountSurfacesFrom,
   type AccountSurfacesContext,
 } from './account-surfaces.js';
@@ -416,9 +423,15 @@ function trayEvents(method: string, params: Record<string, unknown>): void {
 }
 
 function handleUnreadChanged(accounts: AccountConfig[], totalUnread: number): void {
-  updateTrayData(accounts, totalUnread, { isRestricted: restrictedAccounts.size > 0 });
-  refreshWidgetCache(accounts, totalUnread);
+  // The tray, the widget cache and the dock badge are written together, from one owner,
+  // whichever of the manager or the mailbox sources reported the new total.
+  publishAttentionSurfaces(accountSurfacesContext(), accounts, totalUnread);
   void refreshVerificationCode();
+}
+
+/** Arrival counts reach only the dock badge, so its reads skip the widget cache. */
+function handleArrivalsChanged(arrivals: ArrivalBadgeState): void {
+  publishDockBadge(accountSurfacesContext(), arrivals);
 }
 
 function handlePollResult(result: MailboxPollEvent): void {
@@ -1527,7 +1540,11 @@ if (!hasLock) {
     mailboxSources = new MailboxSources(
       getAccountStore(),
       { loadSettings },
-      { onPollResult: handlePollResult, onUnreadChanged: handleUnreadChanged },
+      {
+        onPollResult: handlePollResult,
+        onUnreadChanged: handleUnreadChanged,
+        onArrivalsChanged: handleArrivalsChanged,
+      },
     );
 
     function handleSettingsEvent(method: string, params: Record<string, unknown>): void {

@@ -1,6 +1,5 @@
 import { session, type WebContentsView } from 'electron';
 import {
-  calculateAggregateBadge,
   calculateAggregateUnread,
   configureGoogleSession,
   type AccountConfig,
@@ -9,7 +8,7 @@ import {
 import type { AccountChange, AccountStore } from '../account-store.js';
 import type { AppSettings } from '../settings-store.js';
 import type { NotificationCategory } from '../constants.js';
-import { updateDockBadge, type ArrivalBadgeState } from '../dock.js';
+import type { ArrivalBadgeState } from '../dock.js';
 import { filterAccountsByFocus, getActiveFocusFilter } from '../focus-filter-manager.js';
 import type { ThreadActionDriver } from '../thread-actions/types.js';
 import { HybridFeedSource, forgetMailboxAccount } from './hybrid-feed-source.js';
@@ -46,6 +45,12 @@ export interface MailboxSourcesOptions {
   /** Poll results reach main even when there is no window to show them in. */
   onPollResult?: (event: MailboxPollEvent) => void;
   onUnreadChanged?: (accounts: AccountConfig[], totalUnread: number) => void;
+  /**
+   * Arrival counts changed: seeded from disk, reported by a poll or dropped with a removed
+   * account. Only the dock badge reads them, so the sum travels with the report; the seed
+   * the badge starts the launch from is reported while this object is still being built.
+   */
+  onArrivalsChanged?: (arrivals: ArrivalBadgeState) => void;
 }
 
 /**
@@ -186,7 +191,7 @@ export class MailboxSources {
   /** Adopts an account's saved arrival count so the dock starts from disk. */
   public seedArrivalCount(accountId: AccountId, count: number): void {
     this.arrivalsByAccount.set(accountId, count);
-    this.publishDockBadge();
+    this.options.onArrivalsChanged?.(this.getFocusedArrivals());
   }
 
   /** Records what a poll learned about arrivals without touching its unread count. */
@@ -203,7 +208,7 @@ export class MailboxSources {
       if (arrivalsIncomplete) this.arrivalsIncompleteByAccount.add(accountId);
       else this.arrivalsIncompleteByAccount.delete(accountId);
     }
-    this.publishDockBadge();
+    this.options.onArrivalsChanged?.(this.getFocusedArrivals());
   }
 
   /** New arrivals across the accounts the Focus Filter includes, and whether the sum may be short. */
@@ -241,16 +246,11 @@ export class MailboxSources {
     }
     this.arrivalsByAccount.delete(accountId);
     this.arrivalsIncompleteByAccount.delete(accountId);
-    this.publishDockBadge();
+    this.options.onArrivalsChanged?.(this.getFocusedArrivals());
   }
 
   private getFocusedAccounts(): AccountConfig[] {
     return filterAccountsByFocus(this.store.list(), getActiveFocusFilter());
-  }
-
-  private publishDockBadge(): void {
-    const focused = this.getFocusedAccounts();
-    updateDockBadge(calculateAggregateBadge(focused), this.getFocusedArrivals());
   }
 
   private handleStoreChange(change: AccountChange): void {
@@ -320,7 +320,8 @@ export class MailboxSources {
     });
     const focused = this.getFocusedAccounts();
     const total = calculateAggregateUnread(focused);
-    this.publishDockBadge();
+    // The unread report writes the dock badge as part of the attention surfaces, so the
+    // badge is not written here as well.
     this.host?.handleMailboxChanged?.();
     this.options.onUnreadChanged?.(focused, total);
   }

@@ -1,4 +1,6 @@
 import type { AccountConfig, AccountId } from '@magic-apps/core';
+import { readFileSync } from 'node:fs';
+import * as path from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 type Filter = { activeAccountIds: AccountId[]; disableExcludedAccounts: boolean } | null;
@@ -24,6 +26,8 @@ import {
   focusedAccounts,
   handleAccountStoreChange,
   handleFocusFilterChange,
+  publishAttentionSurfaces,
+  publishDockBadge,
   refreshAccountSurfaces,
   type AccountSurfacesContext,
 } from '../src/account-surfaces.js';
@@ -122,17 +126,50 @@ describe('account surfaces in Magimail', () => {
     expect(hooks.updateDockBadge).toHaveBeenCalledWith(3, { count: 1, incomplete: false });
   });
 
-  it('leaves the widget refresh to the open window manager', () => {
+  it('publishes tray, widgets and dock together from one entry point', () => {
+    const accounts = [account(ACCOUNT_A, 2, 2), account(ACCOUNT_B, 5, 5), account(ACCOUNT_C, 3, 1)];
+    const { context, hooks } = makeContext(accounts);
+    context.restrictedAccounts.add(ACCOUNT_A);
+    const focused = [accounts[0], accounts[2]];
+
+    publishAttentionSurfaces(context, focused, 5);
+
+    expect(hooks.updateTrayData).toHaveBeenCalledWith(focused, 5, { isRestricted: true });
+    expect(hooks.refreshWidgetCache).toHaveBeenCalledWith(focused, 5);
+    expect(hooks.updateDockBadge).toHaveBeenCalledWith(3, { count: 1, incomplete: false });
+  });
+
+  it('writes the dock badge alone for an arrival change, so no widget cache is read', () => {
+    const accounts = [account(ACCOUNT_A, 2, 2), account(ACCOUNT_B, 5, 5)];
+    const { context, hooks } = makeContext(accounts);
+    focus.active = { activeAccountIds: [ACCOUNT_A], disableExcludedAccounts: false };
+
+    publishDockBadge(context, { count: 4, incomplete: true });
+
+    // Only the focused accounts' unread counts reach the badge, and the arrivals are the
+    // ones the caller reported rather than a second read of the sources.
+    expect(hooks.updateDockBadge).toHaveBeenCalledWith(2, { count: 4, incomplete: true });
+    expect(hooks.getFocusedArrivals).not.toHaveBeenCalled();
+    expect(hooks.updateTrayData).not.toHaveBeenCalled();
+    expect(hooks.refreshWidgetCache).not.toHaveBeenCalled();
+  });
+
+  it('publishes the attention surfaces for an open window as well as a closed one', () => {
     const accounts = [account(ACCOUNT_A, 2, 2), account(ACCOUNT_B, 5, 5)];
     const manager = { getFocusedAccounts: vi.fn(() => [accounts[0]]) };
     const { context, hooks } = makeContext(accounts, { manager });
 
     refreshAccountSurfaces(context);
 
+    // One writer of all three surfaces either way: the window's manager no longer
+    // refreshes the widget cache behind this path's back.
     expect(hooks.updateTrayData).toHaveBeenCalledWith([accounts[0]], 2, {
       isRestricted: false,
     });
-    expect(hooks.refreshWidgetCache).not.toHaveBeenCalled();
+    expect(hooks.refreshWidgetCache).toHaveBeenCalledTimes(1);
+    expect(hooks.refreshWidgetCache).toHaveBeenCalledWith([accounts[0]], 2);
+    expect(hooks.updateDockBadge).toHaveBeenCalledTimes(1);
+    expect(hooks.updateDockBadge).toHaveBeenCalledWith(2, { count: 1, incomplete: false });
   });
 
   it('prunes the Focus before redrawing surfaces after a removal', () => {
@@ -222,5 +259,32 @@ describe('account surfaces in Magimail', () => {
     expect(manager.setFocusFilter).toHaveBeenCalledWith(filter);
     expect(refreshAccountSurfacesSpy).not.toHaveBeenCalled();
     expect(pushFocusFilterState).toHaveBeenCalledTimes(1);
+  });
+});
+
+/**
+ * `main.ts` cannot be imported here, so the ownership of the dock badge is held by reading
+ * the sources that used to write it. Each of those owners ran its own badge arithmetic from
+ * the list it happened to hold, which is how the surfaces came to disagree.
+ */
+describe('single ownership of the attention surfaces', () => {
+  const source = (relPath: string) =>
+    readFileSync(path.resolve(__dirname, '../src', relPath), 'utf8');
+
+  it('keeps the dock badge write out of the window manager and mailbox sources', () => {
+    for (const file of ['accounts-manager.ts', 'mailbox/mailbox-sources.ts']) {
+      expect(source(file), `${file} writes the dock badge itself again`).not.toMatch(
+        /updateDockBadge\s*\(/,
+      );
+      expect(source(file), `${file} imports the dock badge writer again`).not.toMatch(
+        /\bupdateDockBadge\b/,
+      );
+    }
+  });
+
+  it('routes an unread change in main through the attention publisher', () => {
+    expect(source('main.ts')).toMatch(
+      /publishAttentionSurfaces\(accountSurfacesContext\(\), accounts, totalUnread\)/,
+    );
   });
 });

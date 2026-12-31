@@ -1,4 +1,5 @@
 import type { AccountId } from '@magic-apps/core';
+import { calculateAggregateBadge, calculateAggregateUnread } from '@magic-apps/core';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { BaseWindow } from 'electron';
 import { AccountsManager } from '../src/accounts-manager.js';
@@ -8,6 +9,11 @@ import { makeAccountStore } from './helpers/fake-accounts.js';
 import { updateNativeToolbarAccounts } from '../src/native-toolbar.js';
 import { updateDockBadge } from '../src/dock.js';
 import { filterAccountsByFocus, setFocusFilter } from '../src/focus-filter-manager.js';
+import {
+  publishAttentionSurfaces,
+  refreshAccountSurfaces,
+  type AccountSurfacesContext,
+} from '../src/account-surfaces.js';
 
 vi.mock('../src/native-toolbar.js', () => ({
   attachNativeToolbar: vi.fn(),
@@ -20,6 +26,18 @@ vi.mock('../src/native-toolbar.js', () => ({
 vi.mock('../src/dock.js', () => ({
   updateDockBadge: vi.fn(),
 }));
+
+vi.mock('../src/focus-filter-manager.js', async () => {
+  const actual = await vi.importActual<typeof import('../src/focus-filter-manager.js')>(
+    '../src/focus-filter-manager.js',
+  );
+  return {
+    ...actual,
+    // The real prune re-reads the Focus file, which no test here writes, so a filter
+    // these tests set in memory would be cleared by a file that does not exist.
+    reloadFocusFilter: vi.fn(),
+  };
+});
 
 vi.mock('@magic-apps/core', async () => {
   const actual = await vi.importActual<typeof import('@magic-apps/core')>('@magic-apps/core');
@@ -47,6 +65,25 @@ describe('AccountsManager Focus Filter Integration', () => {
   let accountsManager: AccountsManager;
   let mailboxes: MailboxSources;
   let mockWindow: BaseWindow;
+  let surfaces: AccountSurfacesContext;
+  let hooks: ReturnType<typeof makeAttentionHooks>;
+
+  /** Main's side of the wiring, so the attention surfaces are published and observable. */
+  function makeAttentionHooks(loadSettings: () => { lastActiveAccountId?: string }) {
+    return {
+      updateApplicationMenu: vi.fn(),
+      pushAccountsToSettings: vi.fn(),
+      updateTrayData: vi.fn(),
+      refreshWidgetCache: vi.fn(),
+      clearAccountPartition: vi.fn(),
+      saveSetting: vi.fn(),
+      updateDockBadge,
+      getFocusedArrivals: () => mailboxes.getFocusedArrivals(),
+      calculateAggregateUnread,
+      calculateAggregateBadge,
+      loadSettings,
+    };
+  }
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -79,6 +116,20 @@ describe('AccountsManager Focus Filter Integration', () => {
       mailboxes,
     );
     accountsManager.initialize();
+
+    // Assertions below reach the dock badge, tray and widget cache through this context,
+    // the way main does, rather than through the manager that used to write them.
+    hooks = makeAttentionHooks(() => settings.loadSettings());
+    surfaces = {
+      store,
+      manager: () => accountsManager,
+      restrictedAccounts: new Set<AccountId>(),
+      lastWidgetMessages: new Map<AccountId, unknown>(),
+      hooks,
+    };
+    accountsManager.onAccountsChanged = () => refreshAccountSurfaces(surfaces);
+    accountsManager.onUnreadChanged = (focused, total) =>
+      publishAttentionSurfaces(surfaces, focused, total);
   });
 
   afterEach(() => {
@@ -247,6 +298,26 @@ describe('AccountsManager Focus Filter Integration', () => {
 
     accountsManager.setFocusFilter(null);
     expect(updateDockBadge).toHaveBeenLastCalledWith(25, { count: 0, incomplete: false });
+  });
+
+  it('writes the attention surfaces once for one switch or Focus change', () => {
+    const [acc1, acc2] = accountsManager.getAccounts();
+
+    accountsManager.switchAccount(acc2.id);
+    expect(hooks.refreshWidgetCache).toHaveBeenCalledTimes(1);
+    expect(hooks.updateTrayData).toHaveBeenCalledTimes(1);
+
+    hooks.refreshWidgetCache.mockClear();
+    hooks.updateTrayData.mockClear();
+
+    accountsManager.setFocusFilter({
+      activeAccountIds: [acc1.id],
+      disableExcludedAccounts: false,
+    });
+    // Both callbacks reach the publisher, so a second report of the same change would
+    // show up here as a duplicate widget cache read.
+    expect(hooks.refreshWidgetCache).toHaveBeenCalledTimes(1);
+    expect(hooks.updateTrayData).toHaveBeenCalledTimes(1);
   });
 
   it('marks the badge a floor when any focused account had its feed cut short', () => {

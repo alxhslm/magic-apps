@@ -52,6 +52,44 @@ export function focusedAccounts(
 }
 
 /**
+ * Writes the three surfaces whose job is to pull attention: the tray, the widget cache and
+ * the dock badge.
+ *
+ * A new unread total, a Focus change and a configured account added or removed all reach the
+ * surfaces here, whether the main window is open or closed, so none of them is left
+ * describing a count the others have moved past. Arrival counts move only the badge and come
+ * through `publishDockBadge` beside this. The menu bar and tray show everything; the dock
+ * badge is the attention surface and counts only the categories the user has not silenced,
+ * so it reads its own total.
+ */
+export function publishAttentionSurfaces(
+  context: AccountSurfacesContext,
+  focused: AccountConfig[],
+  totalUnread: number,
+): void {
+  const { restrictedAccounts, hooks } = context;
+  hooks.updateTrayData(focused, totalUnread, { isRestricted: restrictedAccounts.size > 0 });
+  hooks.refreshWidgetCache(focused, totalUnread);
+  hooks.updateDockBadge(hooks.calculateAggregateBadge(focused), hooks.getFocusedArrivals());
+}
+
+/**
+ * Writes the dock badge alone.
+ *
+ * Arrival counts move the badge and nothing else: the widget snapshot is built from the
+ * message lists and the unread total, so re-reading its cache per poll would buy nothing.
+ * The arrivals come with the call because the seed the launch starts from is reported while
+ * the sources are still being built, before main can ask them for their total.
+ */
+export function publishDockBadge(
+  context: Pick<AccountSurfacesContext, 'store' | 'manager' | 'hooks'>,
+  arrivals: ArrivalBadgeState,
+): void {
+  const focused = focusedAccounts(context.store, context.manager());
+  context.hooks.updateDockBadge(context.hooks.calculateAggregateBadge(focused), arrivals);
+}
+
+/**
  * Redraws the app-level surfaces that show the configured account list.
  *
  * Pruning the stored Focus comes first, so no surface redraw can see a filter naming an
@@ -77,16 +115,11 @@ export function refreshAccountSurfaces(context: AccountSurfacesContext): void {
   // switcher updates.
   hooks.pushAccountsToSettings(currentAccounts);
 
-  const activeManager = manager();
-  const focused = focusedAccounts(store, activeManager);
-  const total = hooks.calculateAggregateUnread(focused);
-  hooks.updateTrayData(focused, total, { isRestricted: restrictedAccounts.size > 0 });
-  // With a window open, its manager already refreshes the widget cache from the
-  // same focused list through `onUnreadChanged`.
-  if (!activeManager) hooks.refreshWidgetCache(focused, total);
-  // The menu bar and tray show everything; the dock badge is the attention
-  // surface and counts only categories the user has not silenced.
-  hooks.updateDockBadge(hooks.calculateAggregateBadge(focused), hooks.getFocusedArrivals());
+  // The attention surfaces are written for a window's manager as well as for its
+  // absence: the manager reports the same focused list and total, so publishing from
+  // here keeps one writer of them rather than one per window state.
+  const focused = focusedAccounts(store, manager());
+  publishAttentionSurfaces(context, focused, hooks.calculateAggregateUnread(focused));
 }
 
 /**
