@@ -4,10 +4,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { EVENT_TYPE, type NormalizedCalendarEvent } from '../../../src/main/calendar-decoder.js';
-import { collapseWorkingLocations } from '../../../src/main/working-locations.js';
-import { buildWidgetCache } from '../../../src/main/owners/widgets/widget-cache.js';
-import type { SerializedTrayEvent } from '../../../src/main/tray-payload.js';
+import { EVENT_TYPE, type NormalizedCalendarEvent } from '../../../../src/main/calendar-decoder.js';
+import { collapseWorkingLocations } from '../../../../src/main/working-locations.js';
+import { buildWidgetCache } from '../../../../src/main/owners/widgets/widget-cache.js';
+import type { SerializedTrayEvent } from '../../../../src/main/tray-payload.js';
 
 /**
  * The all-day display round: an all-day event is a calendar date, not an instant.
@@ -49,7 +49,7 @@ const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'magical-allday-tz-'));
 // `calendar-service.ts` reaches for Electron, the settings store and the native surfaces as it
 // loads. The ledger below is driven through its own fields, so none of them is exercised.
 vi.mock('electron', async () => {
-  const { makeElectronStub } = await import('../../native-stubs.js');
+  const { makeElectronStub } = await import('../../../native-stubs.js');
   const electron = makeElectronStub();
   electron.app.getPath = () => stateDir;
   // The suite answers every dialog with "not now".
@@ -60,12 +60,17 @@ vi.mock('electron', async () => {
   return electron;
 });
 
-vi.mock('../../../src/main/owners/dock/dock', () => ({ updateDockBadge: vi.fn() }));
-vi.mock('../../../src/main/native/native-handlers', () => ({ hasApplicationForUrl: () => true }));
-vi.mock('../../../src/main/native/native-toolbar', () => ({ updateNativeToolbarInvites: vi.fn() }));
+vi.mock('../../../../src/main/owners/dock/dock', () => ({ updateDockBadge: vi.fn() }));
+vi.mock('../../../../src/main/native/native-handlers', () => ({
+  hasApplicationForUrl: () => true,
+}));
+vi.mock('../../../../src/main/native/native-toolbar', () => ({
+  updateNativeToolbarInvites: vi.fn(),
+}));
 
-const { formatInviteWhen } = await import('../../../src/main/owners/calendar/calendar-service.js');
-const { CalendarCache } = await import('../../../src/main/owners/calendar/calendar-cache.js');
+const { formatInviteWhen } =
+  await import('../../../../src/main/owners/calendar/calendar-service.js');
+const { CalendarCache } = await import('../../../../src/main/owners/calendar/calendar-cache.js');
 
 const DAY_MS = 86_400_000;
 

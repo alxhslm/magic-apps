@@ -2,20 +2,20 @@ import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest';
 import fs from 'node:fs';
 import { BaseWindow } from 'electron';
-import { AccountsManager } from '../../src/main/windows/accounts-manager.js';
-import { MailboxSources } from '../../src/main/owners/mailbox/index.js';
+import { AccountsManager } from '../../../src/main/windows/accounts-manager.js';
+import { MailboxSources } from '../../../src/main/owners/mailbox/index.js';
 import {
   AtomFeedPoller,
   type NotificationCategory,
-} from '../../src/main/owners/mailbox/atom-poller.js';
-import { makeFakeSettingsStore } from '../helpers/fake-settings-store.js';
-import { makeAccountStore } from '../helpers/fake-accounts.js';
+} from '../../../src/main/owners/mailbox/atom-poller.js';
+import { makeFakeSettingsStore } from '../../helpers/fake-settings-store.js';
+import { makeAccountStore } from '../../helpers/fake-accounts.js';
 
 const TEST_USER_DATA = vi.hoisted(
   () => `/tmp/magimail-dom-unread-test-${process.pid}-${Date.now()}`,
 );
 
-vi.mock('../../src/main/native/native-toolbar.js', () => ({
+vi.mock('../../../src/main/native/native-toolbar.js', () => ({
   attachNativeToolbar: vi.fn(),
   updateNativeToolbarAccounts: vi.fn(),
   setNativeToolbarItemEnabled: vi.fn(),
@@ -23,7 +23,7 @@ vi.mock('../../src/main/native/native-toolbar.js', () => ({
   showNativeSharingPicker: vi.fn(),
 }));
 
-vi.mock('../../src/main/owners/dock/dock.js', () => ({
+vi.mock('../../../src/main/owners/dock/dock.js', () => ({
   updateDockBadge: vi.fn(),
   getCurrentBadgeCount: vi.fn().mockReturnValue(0),
 }));
@@ -37,7 +37,7 @@ vi.mock('@magic-apps/core', async () => {
 });
 
 vi.mock('electron', async () => {
-  const { makeElectronStub } = await import('../native-stubs.js');
+  const { makeElectronStub } = await import('../../native-stubs.js');
   const electron = makeElectronStub();
   vi.mocked(electron.app.getPath).mockReturnValue(TEST_USER_DATA);
   return electron;

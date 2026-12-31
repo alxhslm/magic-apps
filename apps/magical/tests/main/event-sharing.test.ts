@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('@magic-apps/core/logger', async () => {
-  const { makeLoggerStub } = await import('../../native-stubs.js');
+  const { makeLoggerStub } = await import('../native-stubs.js');
   return makeLoggerStub({ logger: { warn: vi.fn() } });
 });
 
@@ -10,9 +10,9 @@ import {
   shareableEventLink,
   shareableWebEventLink,
   eventEid,
-} from '../../../src/main/event-links.js';
-import { eventIdFromRoute } from '../../../src/lib/calendar-routes.js';
-import type { NormalizedCalendarEvent } from '../../../src/main/calendar-decoder.js';
+} from '../../src/main/event-links.js';
+import { eventIdFromRoute } from '../../src/lib/calendar-routes.js';
+import type { NormalizedCalendarEvent } from '../../src/main/calendar-decoder.js';
 
 const eid = (eventId: string, calendarId = 'me@work.com'): string =>
   Buffer.from(`${eventId} ${calendarId}`, 'utf8').toString('base64url');

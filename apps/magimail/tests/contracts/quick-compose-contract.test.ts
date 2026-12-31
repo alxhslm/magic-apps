@@ -17,7 +17,7 @@ import * as path from 'node:path';
  * These assertions are about agreement, not spelling. Change the chords freely,
  * but change them on both sides.
  */
-const APP = path.resolve(__dirname, '../../..');
+const APP = path.resolve(__dirname, '../..');
 const read = (rel: string) => readFileSync(path.join(APP, rel), 'utf8');
 
 const STORE = 'src/main/owners/settings/settings-store.ts';

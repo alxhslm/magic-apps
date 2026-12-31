@@ -4,7 +4,7 @@ import {
   OPEN_THREAD_ID_PROBE,
   RESOLVER_THREAD_ID_PROBE,
   THREAD_ID_PRELUDE,
-} from '../../../src/lib/thread-url.js';
+} from '../../src/lib/thread-url.js';
 
 /**
  * The resolver's page-side walk, run against a fake card.
