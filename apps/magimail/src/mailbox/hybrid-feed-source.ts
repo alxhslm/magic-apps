@@ -9,8 +9,8 @@ import {
   type AtomPollResult,
   type NotificationCategory,
 } from '../atom-poller.js';
-import { readCachedInboxData, type CachedInboxSnapshot } from '../gmail-cache-reader.js';
-import { readSyncThreadList } from './sync-thread-list.js';
+import type { CachedInboxSnapshot } from '../gmail-cache-reader.js';
+import { createInboxSource, type InboxSource } from './inbox-source.js';
 import { DomThreadActionDriver } from '../thread-actions/dom-driver.js';
 import { FallbackThreadActionDriver } from '../thread-actions/fallback-driver.js';
 import {
@@ -45,11 +45,10 @@ import {
   withdrawDeliveredBannersForThread,
 } from '../delivered-banners.js';
 
-/** How many times a hint re-reads the cache, and how far apart. */
 /** How long to wait before storing changed counts. */
 const COUNTS_PERSIST_DELAY_MS = 3000;
 
-const CACHE_REREAD_ATTEMPTS = 3;
+/** How long a change hint waits between rereads while the rows stay unchanged. */
 const CACHE_REREAD_INTERVAL_MS = 100;
 
 /**
@@ -116,6 +115,7 @@ export class HybridFeedSource implements MailboxSource {
   public readonly accountId: AccountId;
   private readonly options: HybridFeedSourceOptions;
   private readonly partition: string;
+  private readonly inbox: InboxSource;
   private readonly ledger: UnreadLedger;
   private readonly poller: AtomFeedPoller;
   private readonly threadDriver: ThreadActionDriver;
@@ -129,11 +129,6 @@ export class HybridFeedSource implements MailboxSource {
   private notificationSettings: Record<string, string> = {};
   /** Ledger revision number at the time of the last emitted change event. */
   private lastEmittedRevision: number | null = null;
-  /**
-   * Whether Gmail has no local cache database for this account, so the Inbox rows come from
-   * Gmail's thread-list query instead of the cache reader.
-   */
-  private cacheless = false;
 
   constructor(accountId: AccountId, options: HybridFeedSourceOptions = {}) {
     this.accountId = accountId;
@@ -146,6 +141,14 @@ export class HybridFeedSource implements MailboxSource {
       options.getAccountContext?.(accountId)?.partition ??
       `persist:magimail_account_${accountId}`;
     this.partition = partition;
+    this.inbox = createInboxSource({
+      accountId,
+      getView: options.getView,
+      partition,
+      fetchImpl: options.fetchImpl,
+      onCacheStatus: options.onCacheStatus,
+      onCacheCategoryCounts: options.onCacheCategoryCounts,
+    });
 
     this.syncDriver = new SyncThreadActionDriver({
       getAccountContext: (accId) =>
@@ -239,9 +242,9 @@ export class HybridFeedSource implements MailboxSource {
 
   public async getRecentMessages(limit = 20): Promise<TrayMessageItem[]> {
     try {
-      const read = await this.readInboxSnapshot(limit);
-      if (read) {
-        const reconciled = this.applyInboxSnapshot(read.snapshot, read.fromCache);
+      const snapshot = await this.inbox.read(limit);
+      if (snapshot) {
+        const reconciled = this.applyInboxSnapshot(snapshot);
         this.emitIfStateChanged({ removedMessageIds: reconciled.removed });
       } else {
         this.emitIfStateChanged();
@@ -396,9 +399,9 @@ export class HybridFeedSource implements MailboxSource {
     await this.poller.pollNow();
 
     try {
-      const read = await this.readInboxSnapshot(CACHE_HINT_MAX_ROWS);
-      if (read) {
-        const reconciled = this.applyInboxSnapshot(read.snapshot, read.fromCache);
+      const snapshot = await this.inbox.read(CACHE_HINT_MAX_ROWS);
+      if (snapshot) {
+        const reconciled = this.applyInboxSnapshot(snapshot);
         this.emitIfStateChanged({ removedMessageIds: reconciled.removed });
       } else {
         this.emitIfStateChanged();
@@ -474,13 +477,10 @@ export class HybridFeedSource implements MailboxSource {
     this.poller.requestImmediatePoll();
 
     if (this.hintReadInFlight) return;
-    // The cache reread loop covers Gmail's lag after a click in its own page; the thread
-    // list is the server's own state, so one read answers it.
-    if (!this.cacheless && !viewIsAlive(this.options.getView?.(this.accountId))) return;
 
     this.hintReadInFlight = true;
     try {
-      const attempts = this.cacheless ? 1 : CACHE_REREAD_ATTEMPTS;
+      const attempts = this.inbox.hintReads;
       for (let attempt = 0; attempt < attempts; attempt += 1) {
         if (attempt > 0) {
           await new Promise((resolve) => setTimeout(resolve, CACHE_REREAD_INTERVAL_MS));
@@ -488,9 +488,9 @@ export class HybridFeedSource implements MailboxSource {
         let moved = 0;
         let removed: string[] = [];
         try {
-          const read = await this.readInboxSnapshot(CACHE_HINT_MAX_ROWS);
-          if (read) {
-            const res = this.applyInboxSnapshot(read.snapshot, read.fromCache);
+          const snapshot = await this.inbox.read(CACHE_HINT_MAX_ROWS);
+          if (snapshot) {
+            const res = this.applyInboxSnapshot(snapshot);
             moved = res.moved;
             removed = res.removed;
           }
@@ -505,65 +505,14 @@ export class HybridFeedSource implements MailboxSource {
     }
   }
 
-  /**
-   * Reads the Inbox rows from whichever source this account has.
-   *
-   * The local cache is the primary source: it is local and reflects Gmail's own state. An
-   * account whose Gmail creates no cache database reads the same rows from Gmail's
-   * thread-list query instead, which needs no renderer, so a suspended view still answers.
-   */
-  private async readInboxSnapshot(
-    limit: number,
-  ): Promise<{ snapshot: CachedInboxSnapshot; fromCache: boolean } | null> {
-    if (!this.cacheless) {
-      const view = this.options.getView?.(this.accountId);
-      if (!viewIsAlive(view)) return null;
-      const snapshot = await readCachedInboxData(view.webContents, limit);
-      if (!snapshot) return null;
-      this.reportCache(snapshot);
-      if (snapshot.stats?.reason !== 'no-db') return { snapshot, fromCache: true };
-    }
-    const snapshot = await readSyncThreadList(
-      { partition: this.partition, fetchImpl: this.options.fetchImpl },
-      limit,
-    );
-    return snapshot ? { snapshot, fromCache: false } : null;
-  }
-
   /** Reconciles one Inbox snapshot into the ledger and withdraws banners it proves stale. */
-  private applyInboxSnapshot(
-    snapshot: CachedInboxSnapshot,
-    fromCache: boolean,
-  ): { removed: string[]; moved: number } {
+  private applyInboxSnapshot(snapshot: CachedInboxSnapshot): { removed: string[]; moved: number } {
     const reconciled = this.ledger.reconcileWithCache(snapshot.messages, Date.now(), snapshot.asOf);
     if (reconciled.removed.length > 0) {
-      withdrawDeliveredBannersForThread(
-        this.accountId,
-        reconciled.removed,
-        fromCache ? 'cache reconcile' : 'thread list reconcile',
-      );
+      withdrawDeliveredBannersForThread(this.accountId, reconciled.removed, 'inbox read');
     }
     reconcileDeliveredBannersWithCache(this.accountId, snapshot.messages);
     return { removed: reconciled.removed, moved: reconciled.moved };
-  }
-
-  private reportCache(snapshot: CachedInboxSnapshot): void {
-    if (snapshot.stats?.reason === 'no-db') {
-      this.cacheless = true;
-      this.options.onCacheStatus?.(this.accountId, false);
-      return;
-    }
-    if (!snapshot.stats?.reason) {
-      this.cacheless = false;
-      this.options.onCacheStatus?.(this.accountId, true);
-      if (snapshot.categoryCounts.size > 0) {
-        this.options.onCacheCategoryCounts?.(
-          this.accountId,
-          snapshot.categoryCounts,
-          snapshot.asOf,
-        );
-      }
-    }
   }
 
   public getRevision(): number {

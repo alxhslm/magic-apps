@@ -1578,7 +1578,7 @@ describe('Scenario 5: Universal Sync Nudge Dispatch', () => {
     expect(deliveredBanners.withdrawDeliveredBannersForThread).toHaveBeenCalledWith(
       'acc-cache-emit',
       ['m1'],
-      'cache reconcile',
+      'inbox read',
     );
     expect(deliveredBanners.reconcileDeliveredBannersWithCache).toHaveBeenCalledWith(
       'acc-cache-emit',
@@ -3947,7 +3947,7 @@ describe('Delivered banner withdrawal from mailbox changes', () => {
     expect(deliveredBanners.withdrawDeliveredBannersForThread).toHaveBeenCalledWith(
       'acc-cache-hint',
       ['m1'],
-      'cache reconcile',
+      'inbox read',
     );
     expect(deliveredBanners.reconcileDeliveredBannersWithCache).toHaveBeenCalledWith(
       'acc-cache-hint',
