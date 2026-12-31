@@ -138,7 +138,7 @@ Three surfaces reach the claim:
 | The launch prompt, once                              | Claim it, not now, or stop asking               |
 
 `promptSetAsDefault` is the menu item and `checkOnStartup` the launch prompt, both in
-[`default-client.ts`](../../apps/magimail/src/main/default-client.ts). Both call
+[`default-client.ts`](../../apps/magimail/src/main/owners/default-client/default-client.ts). Both call
 `app.setAsDefaultProtocolClient('mailto')`, which Electron exposes because `mailto:` is a URL scheme.
 Only "don't ask again" is stored, in `default-client-preference.json` under the user data directory.
 

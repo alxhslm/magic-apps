@@ -7,7 +7,11 @@ import {
   setClock,
   setClockForTests,
 } from '../../src/lib/time-format.js';
-import { parseForced24Hour, readMacForced24Hour, readMacLocale } from '../../src/main/mac-clock.js';
+import {
+  parseForced24Hour,
+  readMacForced24Hour,
+  readMacLocale,
+} from '../../src/main/platform/mac-clock.js';
 
 vi.mock('electron', async () => {
   const { makeElectronStub } = await import('../native-stubs.js');

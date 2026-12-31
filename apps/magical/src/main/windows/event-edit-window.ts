@@ -5,7 +5,7 @@ import type { CalendarAccount } from '../owners/accounts/accounts.js';
 import { CALENDAR_BASE_URL } from '../../lib/constants.js';
 import { getEditorCss } from '../../lib/calendar-css.js';
 import { domSelector } from '../../lib/dom-labels.js';
-import { isInternalUrl, openExternalUrl, type LinksSettingsStore } from '../links.js';
+import { isInternalUrl, openExternalUrl, type LinksSettingsStore } from '../platform/links.js';
 
 const log = createLogger('EventEditWindow');
 

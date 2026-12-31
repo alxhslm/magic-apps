@@ -190,7 +190,7 @@ if (isDomActionsForced()) {
   log.warn('--force-dom-actions: direct writes disabled; actions drive the Gmail DOM');
 }
 
-import { initCssOverride, watchCssOverride } from './main/css-override.js';
+import { initCssOverride, watchCssOverride } from './main/owners/css-override/css-override.js';
 import { handleMailtoUrl, pickAccount } from './main/windows/mailto-handler.js';
 import { AccountStore, type AccountChange } from './main/owners/accounts/account-store.js';
 import {
@@ -210,14 +210,17 @@ import { loadAccounts } from './main/owners/accounts/account-store.js';
 import { chooseComposeAccount } from './main/windows/account-picker.js';
 import { handleShareUrl } from './main/windows/share-handler.js';
 
-import { ThemeManager } from './main/theme-manager.js';
-import { DefaultClientManager, setDefaultClientManager } from './main/default-client.js';
+import { ThemeManager } from './main/owners/theme/theme-manager.js';
+import {
+  DefaultClientManager,
+  setDefaultClientManager,
+} from './main/owners/default-client/default-client.js';
 import { openSettingsWindow, pushDefaultReaderState } from './main/owners/settings/settings.js';
-import { syncExtensionLogs } from './main/extension-logs.js';
-import { handleCollectDiagnostics } from './main/diagnostics.js';
-import { sweepAbandonedShareStaging } from './main/share-staging.js';
+import { syncExtensionLogs } from './main/logging/extension-logs.js';
+import { handleCollectDiagnostics } from './main/logging/diagnostics.js';
+import { sweepAbandonedShareStaging } from './main/platform/share-staging.js';
 import { loadSettings, saveSetting } from './main/owners/settings/settings-store.js';
-import { applyLaunchAtLogin, reconcileLaunchAtLogin } from './main/login-item.js';
+import { applyLaunchAtLogin, reconcileLaunchAtLogin } from './main/platform/login-item.js';
 import type { MailboxPollEvent } from './main/owners/mailbox/types.js';
 import { prepareNotifications } from '@magic-apps/core/notifications';
 import {
@@ -237,12 +240,12 @@ import {
   onNativeToolbarAction,
   runToolbarCustomization,
 } from './main/native/native-toolbar.js';
-import { canRemoveAllAppData, removeAllAppDataAndQuit } from './main/remove-all-data.js';
+import { canRemoveAllAppData, removeAllAppDataAndQuit } from './main/platform/remove-all-data.js';
 import {
   getActiveFocusFilter,
   onFocusFilterChanged,
   startFocusFilterWatcher,
-} from './main/focus-filter-manager.js';
+} from './main/owners/focus-filter/focus-filter-manager.js';
 import {
   openQuickCompose,
   releaseQuickComposeShortcut,

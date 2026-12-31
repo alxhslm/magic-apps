@@ -8,7 +8,7 @@ import {
 import { createLogger } from '@magic-apps/core/logger';
 import { pushSettings, showSettings } from '../../native/native-addon.js';
 import { loadSettings, saveSetting } from './settings-store.js';
-import { holdsDefaultReader } from '../../default-client.js';
+import { holdsDefaultReader } from '../default-client/default-client.js';
 
 /** Every browser we can launch ourselves, which is not the same as one we have profiles for. */
 const CHOOSABLE_BROWSERS = SUPPORTED_BROWSERS.filter((b) => b.id !== 'system').map((b) => ({
@@ -18,7 +18,7 @@ const CHOOSABLE_BROWSERS = SUPPORTED_BROWSERS.filter((b) => b.id !== 'system').m
   isChromium: b.isChromium === true,
 }));
 import { buildSerializedCalendars, canonicaliseCalendarId } from '../../../lib/calendars.js';
-import { getActiveFocusFilter } from '../../focus-filter-manager.js';
+import { getActiveFocusFilter } from '../focus-filter/focus-filter-manager.js';
 import type { CalendarAccount } from '../accounts/accounts.js';
 import type { EventsByAccount } from '../calendar/calendar-cache.js';
 

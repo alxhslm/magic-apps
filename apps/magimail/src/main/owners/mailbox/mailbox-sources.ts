@@ -9,7 +9,10 @@ import type { AccountChange, AccountStore } from '../accounts/account-store.js';
 import type { AppSettings } from '../settings/settings-store.js';
 import type { NotificationCategory } from '../../../lib/constants.js';
 import type { ArrivalBadgeState } from '../dock/dock.js';
-import { filterAccountsByFocus, getActiveFocusFilter } from '../../focus-filter-manager.js';
+import {
+  filterAccountsByFocus,
+  getActiveFocusFilter,
+} from '../focus-filter/focus-filter-manager.js';
 import type { ThreadActionDriver } from '../../thread-actions/types.js';
 import { HybridFeedSource, forgetMailboxAccount } from './hybrid-feed-source.js';
 import type {

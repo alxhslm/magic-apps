@@ -1,6 +1,6 @@
 import type { AccountId } from '@magic-apps/core';
 import type { CalendarAccount } from '../owners/accounts/accounts.js';
-import { isAccountDisabledByFocus } from '../focus-filter-manager.js';
+import { isAccountDisabledByFocus } from '../owners/focus-filter/focus-filter-manager.js';
 
 export interface AccountMenuAccount {
   id: AccountId;

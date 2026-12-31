@@ -24,7 +24,7 @@ import {
   GmailVerificationCodeReader,
   VerificationCodeFallback,
   type GmailVerificationCodeReadResult,
-} from '../../gmail-verification-code.js';
+} from './gmail-verification-code.js';
 import type {
   MailboxChangeEvent,
   MailboxPollEvent,
@@ -43,7 +43,7 @@ import {
   reconcileDeliveredBannersWithFeed,
   sweepOrphanedDeliveredBanners,
   withdrawDeliveredBannersForThread,
-} from '../../delivered-banners.js';
+} from '../delivered-banners/delivered-banners.js';
 
 /** How long to wait before storing changed counts. */
 const COUNTS_PERSIST_DELAY_MS = 3000;

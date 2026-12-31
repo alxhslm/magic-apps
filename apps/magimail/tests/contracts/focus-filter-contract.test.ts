@@ -33,7 +33,7 @@ const APP = path.resolve(__dirname, '../..');
 const read = (rel: string) => readFileSync(path.join(APP, rel), 'utf8');
 
 const INTENT = 'app-intents-extension/Sources/main.swift';
-const READER = 'src/main/focus-filter-manager.ts';
+const READER = 'src/main/owners/focus-filter/focus-filter-manager.ts';
 const METADATA = 'app-intents-extension/Resources/Metadata.appintents/extract.actionsdata';
 
 /** The keys written into focus-filter.json by the extension's `perform()`. */

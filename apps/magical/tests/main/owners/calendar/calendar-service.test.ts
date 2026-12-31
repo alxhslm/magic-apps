@@ -2171,7 +2171,8 @@ describe('calendar alert configuration', () => {
     pollerEvents.set('google:a', [primaryEvent, secondaryEvent]);
     settings.disabledAlertCalendarIds = ['team@group.calendar.google.com'];
 
-    const { AlertScheduler } = await import('../../../../src/main/alert-scheduler.js');
+    const { AlertScheduler } =
+      await import('../../../../src/main/owners/alerts/alert-scheduler.js');
     const scheduleSpy = vi.spyOn(AlertScheduler.prototype, 'schedule');
 
     const magical = new CalendarService(
@@ -2213,7 +2214,8 @@ describe('calendar alert configuration', () => {
     pollerEvents.set('google:a', [shared]);
     settings.disabledAlertCalendarIds = ['team@group.calendar.google.com'];
 
-    const { AlertScheduler } = await import('../../../../src/main/alert-scheduler.js');
+    const { AlertScheduler } =
+      await import('../../../../src/main/owners/alerts/alert-scheduler.js');
     const scheduleSpy = vi.spyOn(AlertScheduler.prototype, 'schedule');
 
     const magical = new CalendarService(
@@ -2258,7 +2260,8 @@ describe('calendar alert configuration', () => {
     pollerEvents.set('google:b', [makeEvent('dst_personal', [holidays], upcoming)]);
     settings.disabledAlertCalendarIds = [calendarAlertKey('a' as AccountId, holidays)];
 
-    const { AlertScheduler } = await import('../../../../src/main/alert-scheduler.js');
+    const { AlertScheduler } =
+      await import('../../../../src/main/owners/alerts/alert-scheduler.js');
     const scheduleSpy = vi.spyOn(AlertScheduler.prototype, 'schedule');
 
     const magical = new CalendarService(
@@ -2292,7 +2295,8 @@ describe('calendar alert configuration', () => {
     pollerEvents.set('google:a', [primaryEvent, secondaryEvent]);
     settings.disabledAlertCalendarIds = [];
 
-    const { AlertScheduler } = await import('../../../../src/main/alert-scheduler.js');
+    const { AlertScheduler } =
+      await import('../../../../src/main/owners/alerts/alert-scheduler.js');
     const scheduleSpy = vi.spyOn(AlertScheduler.prototype, 'schedule');
 
     const magical = new CalendarService(
@@ -2326,7 +2330,8 @@ describe('calendar alert configuration', () => {
     const upcoming = new Date(Date.now() + 10 * 60_000);
     pollerEvents.set('google:a', [makeEvent('evt_primary', ['user@work.com'], upcoming)]);
 
-    const { AlertScheduler } = await import('../../../../src/main/alert-scheduler.js');
+    const { AlertScheduler } =
+      await import('../../../../src/main/owners/alerts/alert-scheduler.js');
     const reconcileSpy = vi.spyOn(AlertScheduler.prototype, 'reconcile');
 
     const realOffset = Date.prototype.getTimezoneOffset;
@@ -2368,7 +2373,8 @@ describe('calendar alert configuration', () => {
     pollerEvents.set('google:a', [primaryEvent]);
     settings.disabledAlertCalendarIds = ['user@work.com'];
 
-    const { AlertScheduler } = await import('../../../../src/main/alert-scheduler.js');
+    const { AlertScheduler } =
+      await import('../../../../src/main/owners/alerts/alert-scheduler.js');
     const scheduleSpy = vi.spyOn(AlertScheduler.prototype, 'schedule');
 
     const magical = new CalendarService(

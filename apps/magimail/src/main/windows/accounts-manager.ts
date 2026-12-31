@@ -32,7 +32,7 @@ import {
   magimailThreadLink,
   type AccountId,
 } from '@magic-apps/core';
-import { openExternalUrl } from '../links.js';
+import { openExternalUrl } from '../platform/links.js';
 import {
   GMAIL_LOGIN_URL,
   type DomUnreadReport,
@@ -45,7 +45,7 @@ import {
   injectGmailStyles,
 } from '../css.js';
 import { createComposeWindowOptions } from './window.js';
-import { getCssOverride } from '../css-override.js';
+import { getCssOverride } from '../owners/css-override/css-override.js';
 import { uiString } from '../../lib/strings.js';
 import { openDetachedThreadWindow } from './compose.js';
 import {
@@ -71,7 +71,11 @@ import {
 } from '../native/native-toolbar.js';
 import { type ComposeFields, populateComposeFields } from './compose-fields.js';
 import { DOM_ACTION_MAP, domAction } from '../../lib/dom-labels.js';
-import { createShareTempDir, removeShareTempDir, writeIntoShareTempDir } from '../share-staging.js';
+import {
+  createShareTempDir,
+  removeShareTempDir,
+  writeIntoShareTempDir,
+} from '../platform/share-staging.js';
 import {
   OPEN_THREAD_ID_PROBE,
   RESOLVER_THREAD_ID_PROBE,
@@ -80,8 +84,8 @@ import {
   isThreadReference,
   isThreadUrl,
 } from '../../lib/thread-url.js';
-import { withdrawDeliveredBannersForThread } from '../delivered-banners.js';
-import { observeGmailSyncState } from '../gmail-sync-state.js';
+import { withdrawDeliveredBannersForThread } from '../owners/delivered-banners/delivered-banners.js';
+import { observeGmailSyncState } from '../owners/mailbox/gmail-sync-state.js';
 import {
   filterAccountsByFocus,
   getActiveFocusFilter,
@@ -89,7 +93,7 @@ import {
   isAccountExcludedByFocus,
   setFocusFilter as setActiveFocusFilter,
   type FocusFilterState,
-} from '../focus-filter-manager.js';
+} from '../owners/focus-filter/focus-filter-manager.js';
 import { createLogger, redactUrl } from '@magic-apps/core/logger';
 import { type TriageAction } from '../thread-actions/index.js';
 
@@ -300,7 +304,7 @@ export class AccountsManager {
   private mainWindow: BaseWindow;
   private preloadPath: string;
   private readonly settingsStore: AccountsSettingsStore;
-  private themeManager?: import('../theme-manager.js').ThemeManager;
+  private themeManager?: import('../owners/theme/theme-manager.js').ThemeManager;
   private earlyCssKeys: Map<WebContentsView, string> = new Map();
   private signInDetected: Set<string> = new Set();
   private pendingComposeResolve: ((win: import('electron').BrowserWindow) => void) | null = null;
@@ -363,7 +367,7 @@ export class AccountsManager {
     preloadPath: string,
     settingsStore: AccountsSettingsStore,
     store: AccountStore,
-    themeManager?: import('../theme-manager.js').ThemeManager,
+    themeManager?: import('../owners/theme/theme-manager.js').ThemeManager,
     mailboxes?: MailboxSources,
   ) {
     this.mainWindow = mainWindow;

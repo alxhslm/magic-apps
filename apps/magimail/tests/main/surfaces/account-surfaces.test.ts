@@ -14,7 +14,7 @@ vi.mock('@magic-apps/core', async () => {
   const actual = await vi.importActual<typeof import('@magic-apps/core')>('@magic-apps/core');
   return { ...actual, clearAccountPartition: vi.fn() };
 });
-vi.mock('../../../src/main/focus-filter-manager.js', () => ({
+vi.mock('../../../src/main/owners/focus-filter/focus-filter-manager.js', () => ({
   filterAccountsByFocus: <T extends { id: AccountId }>(
     accounts: readonly T[],
     filter: Filter,

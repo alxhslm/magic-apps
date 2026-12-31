@@ -3,7 +3,10 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { clipboard } from 'electron';
 import { postNotification } from '@magic-apps/core/notifications';
-import { bannerNotificationId, trackDeliveredBanners } from '../delivered-banners.js';
+import {
+  bannerNotificationId,
+  trackDeliveredBanners,
+} from '../owners/delivered-banners/delivered-banners.js';
 import type { AppSettings } from '../owners/settings/settings-store.js';
 import { type AtomMessage } from '../owners/mailbox/atom-poller.js';
 import { createLogger } from '@magic-apps/core/logger';
@@ -11,9 +14,9 @@ import {
   extractVerificationCode,
   looksLikeVerificationEmail,
 } from '../../lib/verification-code.js';
-import { OTP_CARD_WAIT_MS } from '../gmail-verification-code.js';
+import { OTP_CARD_WAIT_MS } from '../owners/mailbox/gmail-verification-code.js';
 import { uiString } from '../../lib/strings.js';
-import { isAccountMutedByFocus } from '../focus-filter-manager.js';
+import { isAccountMutedByFocus } from '../owners/focus-filter/focus-filter-manager.js';
 
 const log = createLogger('Notifications');
 

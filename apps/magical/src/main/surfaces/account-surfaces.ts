@@ -9,7 +9,7 @@ import {
 } from '../owners/settings/settings.js';
 import type { EventsByAccount } from '../owners/calendar/calendar-cache.js';
 import { updateDockBadge } from '../owners/dock/dock.js';
-import { reloadFocusFilter } from '../focus-filter-manager.js';
+import { reloadFocusFilter } from '../owners/focus-filter/focus-filter-manager.js';
 
 export interface CalendarLifecycle {
   forgetAccount(accountId: AccountId): void;

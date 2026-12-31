@@ -1,5 +1,5 @@
 import type { AccountConfig, AccountId } from '@magic-apps/core';
-import { isAccountDisabledByFocus } from '../focus-filter-manager.js';
+import { isAccountDisabledByFocus } from '../owners/focus-filter/focus-filter-manager.js';
 
 export interface AccountMenuAccount {
   id: AccountId;

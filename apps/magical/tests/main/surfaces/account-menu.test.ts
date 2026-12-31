@@ -2,7 +2,7 @@ import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi } from 'vitest';
 import type { CalendarAccount } from '../../../src/main/owners/accounts/accounts.js';
 
-vi.mock('../../../src/main/focus-filter-manager.js', () => ({
+vi.mock('../../../src/main/owners/focus-filter/focus-filter-manager.js', () => ({
   isAccountDisabledByFocus: (account: CalendarAccount, activeAccountId?: AccountId) =>
     account.id === 'account_work' && account.id !== activeAccountId,
 }));

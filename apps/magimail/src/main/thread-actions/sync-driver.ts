@@ -4,7 +4,7 @@ import { session } from 'electron';
 import { createLogger } from '@magic-apps/core/logger';
 import { isDomActionsForced } from '@magic-apps/core/debug-flags';
 import { DOM_ACTION_MAP } from '../../lib/dom-labels.js';
-import { gmailSyncStateFor, headerNames } from '../gmail-sync-state.js';
+import { gmailSyncStateFor, headerNames } from '../owners/mailbox/gmail-sync-state.js';
 import { isThreadReference } from '../../lib/thread-url.js';
 import type { ThreadActionDriver, TriageAction } from './types.js';
 

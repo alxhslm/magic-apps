@@ -10,10 +10,10 @@
 
 import { createLogger } from '@magic-apps/core/logger';
 import { colourForId } from '../lib/google-colours.js';
-import { unwrapRedirectors } from './links.js';
+import { unwrapRedirectors } from './platform/links.js';
 import { canonicaliseCalendarId } from '../lib/calendars.js';
 
-export { unwrapRedirectors } from './links.js';
+export { unwrapRedirectors } from './platform/links.js';
 
 const log = createLogger('CalendarDecoder');
 

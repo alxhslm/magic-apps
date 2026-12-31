@@ -11,7 +11,7 @@ import {
   loadUnreadCounts,
   saveUnreadCounts,
 } from '../../../../src/main/owners/mailbox/unread-count-store.js';
-import { setFocusFilter } from '../../../../src/main/focus-filter-manager.js';
+import { setFocusFilter } from '../../../../src/main/owners/focus-filter/focus-filter-manager.js';
 import { makeAccountStore } from '../../../helpers/fake-accounts.js';
 import { makeFakeSettingsStore } from '../../../helpers/fake-settings-store.js';
 
@@ -26,7 +26,10 @@ const deliveredBanners = vi.hoisted(() => ({
   sweepOrphanedDeliveredBanners: vi.fn(),
 }));
 
-vi.mock('../../../../src/main/delivered-banners.js', () => deliveredBanners);
+vi.mock(
+  '../../../../src/main/owners/delivered-banners/delivered-banners.js',
+  () => deliveredBanners,
+);
 
 vi.mock('../../../../src/main/native/native-toolbar.js', () => ({
   attachNativeToolbar: vi.fn(),

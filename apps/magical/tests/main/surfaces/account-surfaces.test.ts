@@ -12,7 +12,7 @@ vi.mock('@magic-apps/core', async () => {
   const actual = await vi.importActual<typeof import('@magic-apps/core')>('@magic-apps/core');
   return { ...actual, clearAccountPartition: vi.fn() };
 });
-vi.mock('../../../src/main/focus-filter-manager.js', () => ({
+vi.mock('../../../src/main/owners/focus-filter/focus-filter-manager.js', () => ({
   reloadFocusFilter: (liveAccountIds: readonly AccountId[]) => focus.reload(liveAccountIds),
 }));
 vi.mock('../../../src/main/owners/settings/settings.js', () => ({

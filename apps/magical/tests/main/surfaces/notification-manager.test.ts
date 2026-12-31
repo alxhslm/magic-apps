@@ -10,15 +10,15 @@ import {
   setAlertActionHandler,
 } from '../../../src/main/surfaces/notification-manager.js';
 import { postNotification } from '@magic-apps/core/notifications';
-import { isCalendarSilencedByFocus } from '../../../src/main/focus-filter-manager.js';
-import type { ScheduledAlert } from '../../../src/main/alert-scheduler.js';
+import { isCalendarSilencedByFocus } from '../../../src/main/owners/focus-filter/focus-filter-manager.js';
+import type { ScheduledAlert } from '../../../src/main/owners/alerts/alert-scheduler.js';
 import type { NormalizedCalendarEvent } from '../../../src/main/calendar-decoder.js';
 
 vi.mock('@magic-apps/core/notifications', () => ({
   postNotification: vi.fn(),
 }));
 
-vi.mock('../../../src/main/focus-filter-manager.js', () => ({
+vi.mock('../../../src/main/owners/focus-filter/focus-filter-manager.js', () => ({
   isCalendarSilencedByFocus: vi.fn(() => false),
 }));
 

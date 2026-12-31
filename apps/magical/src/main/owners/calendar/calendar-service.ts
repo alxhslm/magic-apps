@@ -21,7 +21,11 @@ import { EVENT_TYPE, type NormalizedCalendarEvent } from '../../calendar-decoder
 import { expandRecurringEvents } from '../../calendar-recurrence.js';
 import { localDayRange } from '../../../lib/calendar-visible-range.js';
 import { duplicateMeetingWarning, findDuplicateMeetings } from '../../event-duplicates.js';
-import { AlertScheduler, type DeliveredAlert, type ScheduledAlert } from '../../alert-scheduler.js';
+import {
+  AlertScheduler,
+  type DeliveredAlert,
+  type ScheduledAlert,
+} from '../alerts/alert-scheduler.js';
 import {
   dispatchAlert,
   dispatchInvite,
@@ -36,7 +40,7 @@ import {
 } from '../../invite-watcher.js';
 import type { RevealOutcome, RsvpOutcome } from '../../windows/accounts-manager.js';
 import type { RsvpTiming } from '../../calendar-actions/index.js';
-import { isCalendarSilencedByFocus } from '../../focus-filter-manager.js';
+import { isCalendarSilencedByFocus } from '../focus-filter/focus-filter-manager.js';
 import { updateNativeToolbarInvites } from '../../native/native-toolbar.js';
 import { uiString } from '../../../lib/strings.js';
 import {
@@ -1997,6 +2001,6 @@ export class CalendarService {
   }
 }
 
-export { toNativeMeetingUrl } from '../../links.js';
+export { toNativeMeetingUrl } from '../../platform/links.js';
 
 export type { NormalizedCalendarEvent };

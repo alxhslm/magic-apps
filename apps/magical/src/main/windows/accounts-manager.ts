@@ -52,7 +52,7 @@ import {
 import type { NormalizedCalendarEvent } from '../calendar-decoder.js';
 import { showNativeSharingPicker } from '../native/native-toolbar.js';
 import { isEditableEid, openEventEditWindow } from './event-edit-window.js';
-import { isInternalUrl, openExternalUrl, withoutQuery } from '../links.js';
+import { isInternalUrl, openExternalUrl, withoutQuery } from '../platform/links.js';
 import { createAccount, type CalendarAccount } from '../owners/accounts/accounts.js';
 import type { AccountChange, AccountStore } from '../owners/accounts/account-store.js';
 import { DOMCalendarMetadataProvider } from '../owners/calendar/calendar-provider.js';
@@ -64,12 +64,17 @@ import {
   type RawCalendar,
 } from '../../lib/calendar-list.js';
 import { loadSettings, saveSetting } from '../owners/settings/settings-store.js';
-import { preparePane, releaseDebugger, runImport, type IcsImportOutcome } from '../ics-import.js';
+import {
+  preparePane,
+  releaseDebugger,
+  runImport,
+  type IcsImportOutcome,
+} from '../platform/ics-import.js';
 import {
   prepareWebcalPane,
   runWebcalSubscription,
   type WebcalSubscriptionOutcome,
-} from '../webcal-import.js';
+} from '../platform/webcal-import.js';
 import {
   createCalendarActionDriver,
   type CalendarActionDriver,

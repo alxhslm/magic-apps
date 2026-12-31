@@ -21,7 +21,7 @@ import {
   getActiveFocusFilter,
   reloadFocusFilter,
   type FocusFilterState,
-} from '../focus-filter-manager.js';
+} from '../owners/focus-filter/focus-filter-manager.js';
 import {
   forgetWidgetMessages,
   refreshWidgetCacheSnapshot,

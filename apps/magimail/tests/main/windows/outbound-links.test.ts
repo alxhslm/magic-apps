@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { WindowStub } from '../../native-stubs.js';
 
 const openExternalUrl = vi.fn();
-vi.mock('../../../src/main/links.js', () => ({
+vi.mock('../../../src/main/platform/links.js', () => ({
   openExternalUrl: (...args: unknown[]) => openExternalUrl(...args),
   unwrapRedirectors: (u: string) => u,
 }));

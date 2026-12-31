@@ -3,7 +3,7 @@ import { chooseComposeAccount, type AccountPickerSettingsStore } from './account
 import { openDetachedComposeWindow, type ComposeSettingsStore } from './compose.js';
 import { focusToField } from './compose-fields.js';
 import type { AccountsManager } from './accounts-manager.js';
-import type { ThemeManager } from '../theme-manager.js';
+import type { ThemeManager } from '../owners/theme/theme-manager.js';
 import {
   DEFAULT_QUICK_COMPOSE_CHORD,
   QUICK_COMPOSE_CHORDS,

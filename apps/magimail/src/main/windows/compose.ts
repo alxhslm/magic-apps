@@ -1,4 +1,4 @@
-import { openExternalUrl, unwrapRedirectors } from '../links.js';
+import { openExternalUrl, unwrapRedirectors } from '../platform/links.js';
 import type { AccountConfig } from '@magic-apps/core';
 import { BrowserWindow } from 'electron';
 import { GMAIL_COMPOSE_URL } from '../../lib/constants.js';
@@ -23,7 +23,7 @@ export function openDetachedComposeWindow(
   accounts: AccountConfig[],
   settingsStore: ComposeSettingsStore,
   draftUrl?: string,
-  themeManager?: import('../theme-manager.js').ThemeManager,
+  themeManager?: import('../owners/theme/theme-manager.js').ThemeManager,
 ): BrowserWindow {
   const options = createComposeWindowOptions({
     preloadPath,
@@ -89,7 +89,7 @@ export function openDetachedThreadWindow(
   accounts: AccountConfig[],
   settingsStore: ComposeSettingsStore,
   threadUrl: string,
-  themeManager?: import('../theme-manager.js').ThemeManager,
+  themeManager?: import('../owners/theme/theme-manager.js').ThemeManager,
 ): BrowserWindow {
   const options = createThreadWindowOptions({
     preloadPath,

@@ -12,7 +12,7 @@ import type { RsvpResponse } from '../../invite-watcher.js';
 import type { CalendarRef, MagicalSettings } from '../settings/settings-store.js';
 import { hideTray, pushTray, showTray } from '../../native/native-addon.js';
 import type { WidgetCache, WidgetCacheInput } from '../widgets/widget-cache.js';
-import { getSilencedCalendars, isFocusFilterActive } from '../../focus-filter-manager.js';
+import { getSilencedCalendars, isFocusFilterActive } from '../focus-filter/focus-filter-manager.js';
 
 const log = createLogger('MenuBar');
 

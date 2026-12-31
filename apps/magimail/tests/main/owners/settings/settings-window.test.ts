@@ -20,7 +20,7 @@ vi.mock('../../../../src/main/native/native-addon.js', async () => {
 vi.mock('../../../../src/main/owners/settings/settings-store.js', () => ({
   loadSettings: () => ({ theme: 'system' }),
 }));
-vi.mock('../../../../src/main/default-client.js', () => ({
+vi.mock('../../../../src/main/owners/default-client/default-client.js', () => ({
   isDefaultReader: () => true,
   setDefaultClientManager: () => {},
 }));

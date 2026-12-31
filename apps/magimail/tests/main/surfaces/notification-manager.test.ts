@@ -8,14 +8,14 @@ import {
   setVerificationCodeFallback,
 } from '../../../src/main/surfaces/notification-manager.js';
 import { postNotification } from '@magic-apps/core/notifications';
-import { setFocusFilter } from '../../../src/main/focus-filter-manager.js';
+import { setFocusFilter } from '../../../src/main/owners/focus-filter/focus-filter-manager.js';
 import {
   extractVerificationCode,
   looksLikeVerificationEmail,
 } from '../../../src/lib/verification-code.js';
 import { clipboard } from 'electron';
 import { type AtomMessage } from '../../../src/main/owners/mailbox/atom-poller.js';
-import { trackDeliveredBanners } from '../../../src/main/delivered-banners.js';
+import { trackDeliveredBanners } from '../../../src/main/owners/delivered-banners/delivered-banners.js';
 
 vi.mock('electron', async () => {
   const { makeElectronStub } = await import('../../native-stubs.js');
@@ -27,7 +27,7 @@ vi.mock('@magic-apps/core/notifications', () => ({
   postNotification: vi.fn(),
 }));
 
-vi.mock('../../../src/main/delivered-banners.js', () => ({
+vi.mock('../../../src/main/owners/delivered-banners/delivered-banners.js', () => ({
   bannerNotificationId: (messageId: string) => `magimail.${messageId}`,
   trackDeliveredBanners: vi.fn(),
 }));

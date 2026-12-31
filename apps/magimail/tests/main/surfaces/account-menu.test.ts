@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const focus = vi.hoisted(() => ({ disabled: new Set<string>() }));
 
-vi.mock('../../../src/main/focus-filter-manager.js', () => ({
+vi.mock('../../../src/main/owners/focus-filter/focus-filter-manager.js', () => ({
   isAccountDisabledByFocus: (accountId: AccountId) => focus.disabled.has(accountId),
 }));
 

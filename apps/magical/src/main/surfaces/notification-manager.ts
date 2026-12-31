@@ -7,8 +7,8 @@ const log = createLogger('NotificationManager');
 import { allDayLocalDate } from '../../lib/all-day.js';
 import { formatClock, formatTime } from '../../lib/time-format.js';
 import { buildEventLink } from '../event-links.js';
-import type { ScheduledAlert } from '../alert-scheduler.js';
-import { isCalendarSilencedByFocus } from '../focus-filter-manager.js';
+import type { ScheduledAlert } from '../owners/alerts/alert-scheduler.js';
+import { isCalendarSilencedByFocus } from '../owners/focus-filter/focus-filter-manager.js';
 
 /**
  * notification-manager.ts

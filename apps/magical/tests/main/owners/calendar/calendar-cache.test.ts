@@ -6,7 +6,7 @@ import path from 'node:path';
 import { EVENT_TYPE, RESPONSE_DECLINED } from '../../../../src/main/calendar-decoder.js';
 import type { NormalizedCalendarEvent } from '../../../../src/main/calendar-decoder.js';
 import { buildEventLink, extractEid } from '../../../../src/main/event-links.js';
-import { isAlertable } from '../../../../src/main/alert-scheduler.js';
+import { isAlertable } from '../../../../src/main/owners/alerts/alert-scheduler.js';
 
 vi.mock('electron', async () => {
   const { makeElectronStub } = await import('../../../native-stubs.js');

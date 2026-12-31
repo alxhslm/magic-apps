@@ -2,7 +2,7 @@ import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi } from 'vitest';
 import type { WebContentsView } from 'electron';
 import { createInboxSource } from '../../../../../src/main/owners/mailbox/inbox/inbox-source.js';
-import { setGmailSyncStateForTest } from '../../../../../src/main/gmail-sync-state.js';
+import { setGmailSyncStateForTest } from '../../../../../src/main/owners/mailbox/gmail-sync-state.js';
 
 const ACCOUNT = 'account_personal' as AccountId;
 const PARTITION = 'persist:magimail_personal';

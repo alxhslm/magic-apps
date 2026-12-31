@@ -12,7 +12,10 @@ import { updateDockBadge } from '../../../src/main/owners/dock/dock.js';
 const dockStore = {
   loadSettings: () => ({ dockBadgeMode: 'allUnread' as const }),
 };
-import { filterAccountsByFocus, setFocusFilter } from '../../../src/main/focus-filter-manager.js';
+import {
+  filterAccountsByFocus,
+  setFocusFilter,
+} from '../../../src/main/owners/focus-filter/focus-filter-manager.js';
 import {
   refreshAccountSurfaces,
   type AccountSurfacesContext,
@@ -41,10 +44,10 @@ vi.mock('../../../src/main/owners/settings/settings.js', () => ({
   pushFocusFilterState: vi.fn(),
 }));
 
-vi.mock('../../../src/main/focus-filter-manager.js', async () => {
-  const actual = await vi.importActual<typeof import('../../../src/main/focus-filter-manager.js')>(
-    '../../../src/main/focus-filter-manager.js',
-  );
+vi.mock('../../../src/main/owners/focus-filter/focus-filter-manager.js', async () => {
+  const actual = await vi.importActual<
+    typeof import('../../../src/main/owners/focus-filter/focus-filter-manager.js')
+  >('../../../src/main/owners/focus-filter/focus-filter-manager.js');
   return {
     ...actual,
     // The real prune re-reads the Focus file, which no test here writes, so a filter

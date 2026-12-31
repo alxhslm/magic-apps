@@ -17,7 +17,7 @@ function constructed(): WindowStub[] {
   return (BrowserWindow as unknown as { __all: WindowStub[] }).__all;
 }
 
-vi.mock('../../../src/main/links.js', () => ({
+vi.mock('../../../src/main/platform/links.js', () => ({
   isInternalUrl: (url: string) => url.startsWith('https://calendar.google.com'),
   openExternalUrl: vi.fn(async () => undefined),
 }));
@@ -34,7 +34,7 @@ const BASE = 'https://calendar.google.com';
 
 async function load() {
   const module = await import('../../../src/main/windows/event-edit-window.js');
-  const links = await import('../../../src/main/links.js');
+  const links = await import('../../../src/main/platform/links.js');
   return {
     ...module,
     openEventEditWindow: (

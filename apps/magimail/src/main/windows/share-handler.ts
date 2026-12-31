@@ -13,7 +13,7 @@ import {
   createShareTempDir,
   removeShareTempDir,
   removeStagedShareFiles,
-} from '../share-staging.js';
+} from '../platform/share-staging.js';
 import { DOM_DRIVE_PREAMBLE, findAccountByIdOrEmail } from '@magic-apps/core';
 import { domAction } from '../../lib/dom-labels.js';
 import { createLogger, redactText, redactUrl } from '@magic-apps/core/logger';

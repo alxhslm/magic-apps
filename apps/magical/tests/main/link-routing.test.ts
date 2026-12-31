@@ -75,7 +75,7 @@ vi.mock('../../src/main/owners/dock/dock.js', () => ({
   updateDockBadge: vi.fn(),
 }));
 
-vi.mock('../../src/main/focus-filter-manager.js', () => ({
+vi.mock('../../src/main/owners/focus-filter/focus-filter-manager.js', () => ({
   isAccountDisabledByFocus: vi.fn(() => false),
   isAccountSilencedByFocus: vi.fn(() => false),
   onFocusFilterChanged: vi.fn(),

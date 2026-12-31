@@ -20,8 +20,8 @@ import type {
   AtomPollCallback,
 } from '../../../../src/main/owners/mailbox/atom-poller.js';
 import type { TriageAction } from '../../../../src/main/thread-actions/types.js';
-import type { GmailVerificationCodeReadResult } from '../../../../src/main/gmail-verification-code.js';
-import { setGmailSyncStateForTest } from '../../../../src/main/gmail-sync-state.js';
+import type { GmailVerificationCodeReadResult } from '../../../../src/main/owners/mailbox/gmail-verification-code.js';
+import { setGmailSyncStateForTest } from '../../../../src/main/owners/mailbox/gmail-sync-state.js';
 import * as syncDriverModule from '../../../../src/main/thread-actions/sync-driver.js';
 
 const { logInfo, logWarn } = vi.hoisted(() => ({ logInfo: vi.fn(), logWarn: vi.fn() }));
@@ -39,7 +39,10 @@ vi.mock('@magic-apps/core/logger', async () => {
   return makeLoggerStub({ logger: { info: logInfo, warn: logWarn } });
 });
 
-vi.mock('../../../../src/main/delivered-banners.js', () => deliveredBanners);
+vi.mock(
+  '../../../../src/main/owners/delivered-banners/delivered-banners.js',
+  () => deliveredBanners,
+);
 
 describe('UnreadLedger State Machine', () => {
   let ledger: UnreadLedger;

@@ -52,7 +52,7 @@ import { buildAppMenu } from './main/surfaces/menu.js';
 import { setUiLocale, uiString, uiStringTemplate } from './lib/strings.js';
 import { setClock } from './lib/time-format.js';
 import { followsDrawnRange, reportsDrawnRange } from './lib/calendar-visible-range.js';
-import { readMacForced24Hour, readMacLocale } from './main/mac-clock.js';
+import { readMacForced24Hour, readMacLocale } from './main/platform/mac-clock.js';
 import {
   forgetAccountSettings,
   openSettingsWindow,
@@ -61,7 +61,7 @@ import {
   pushDefaultReaderState,
   pushSettingsToWindow,
 } from './main/owners/settings/settings.js';
-import { applyLaunchAtLogin, reconcileLaunchAtLogin } from './main/login-item.js';
+import { applyLaunchAtLogin, reconcileLaunchAtLogin } from './main/platform/login-item.js';
 import {
   attachNativeToolbar,
   onNativeToolbarAction,
@@ -77,8 +77,8 @@ import { SidebarManager } from './main/surfaces/sidebar-manager.js';
 import { CALENDAR_MIN_HEIGHT, windowMinWidth } from './lib/window-layout.js';
 import { CALENDAR_BASE_URL } from './lib/constants.js';
 import { initDock } from './main/owners/dock/dock.js';
-import { syncExtensionLogs } from './main/extension-logs.js';
-import { handleCollectDiagnostics } from './main/diagnostics.js';
+import { syncExtensionLogs } from './main/logging/extension-logs.js';
+import { handleCollectDiagnostics } from './main/logging/diagnostics.js';
 import {
   createLogger,
   describeWindow,
@@ -96,7 +96,7 @@ import {
   isAccountSilencedByFocus,
   onFocusFilterChanged,
   startFocusFilterWatcher,
-} from './main/focus-filter-manager.js';
+} from './main/owners/focus-filter/focus-filter-manager.js';
 import {
   GOOGLE_CALENDAR_PROTOCOL,
   accountForEid,
@@ -111,22 +111,22 @@ import {
   parsePopout,
   parseSubscriptionLink,
 } from './main/event-links.js';
-import { openExternalUrl } from './main/links.js';
-import { onIcsFile, readIcsFile, watchForIcsFiles } from './main/ics-handler.js';
+import { openExternalUrl } from './main/platform/links.js';
+import { onIcsFile, readIcsFile, watchForIcsFiles } from './main/platform/ics-handler.js';
 import {
   claimDefaultReader,
   offerToBecomeDefault,
   promptSetAsDefault,
-} from './main/default-client.js';
+} from './main/owners/default-client/default-client.js';
 import { describeIcs, summariseIcs } from './lib/ics-file.js';
-import type { IcsImportOutcome } from './main/ics-import.js';
-import type { WebcalSubscriptionOutcome } from './main/webcal-import.js';
+import type { IcsImportOutcome } from './main/platform/ics-import.js';
+import type { WebcalSubscriptionOutcome } from './main/platform/webcal-import.js';
 import {
   MenuBarManager,
   type MenuBarSettings,
   type MenuBarWidgetCache,
 } from './main/owners/menubar/menubar-manager.js';
-import { canRemoveAllAppData, removeAllAppDataAndQuit } from './main/remove-all-data.js';
+import { canRemoveAllAppData, removeAllAppDataAndQuit } from './main/platform/remove-all-data.js';
 import { SyncCalendarActionDriver } from './main/calendar-actions/sync-driver.js';
 import { createAccount, type CalendarAccount } from './main/owners/accounts/accounts.js';
 import { AccountStore, type AccountChange } from './main/owners/accounts/account-store.js';
