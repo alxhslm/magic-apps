@@ -132,7 +132,7 @@ a second English copy in the stylesheet.
 `validateDarkModeManifest` runs over the file at load and throws on a problem, so a bad edit fails at
 startup rather than as a page that is quietly half-styled. A rule that needs no light reset states
 `darkOnly` and a `note` saying why; every other rule must carry its `light` block. A selector change
-is an edit to the data, not to `src/css.ts`, which only builds the stylesheet from it.
+is an edit to the data, not to `src/main/css.ts`, which only builds the stylesheet from it.
 
 The file is bundled, so a selector change still ships in a release. The point is that it is one
 reviewable place, editable without rebuilding the stylesheet module.

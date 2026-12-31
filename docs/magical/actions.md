@@ -149,7 +149,7 @@ writes the change against the token that read returned.
 
 Each change names one calendar and one event. A delete marks the event deleted; an RSVP sets the
 attendee's response with the occurrence's own times and zone, and is addressed to the occurrence
-rather than to the series, which is what makes it "this event". `tests/calendar-sync-write.test.ts`
+rather than to the series, which is what makes it "this event". `tests/main/calendar-actions/calendar-sync-write.test.ts`
 pins both shapes.
 
 Google's eid for the **primary** calendar is a short form (`user@m`); the id the endpoint accepts is

@@ -1,7 +1,7 @@
 ---
 paths:
   - 'packages/core/src/logger.ts'
-  - 'apps/**/src/extension-logs.ts'
+  - 'apps/**/src/main/extension-logs.ts'
   - 'packages/swift-rpc/**'
   - 'apps/**/swift/**'
   - 'apps/**/native/src/*.mm'

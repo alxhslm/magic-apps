@@ -76,6 +76,6 @@ To check any of this against the live feed without running the app, see
 | The range payload and all-day encoding    | [`calendar-sync.md` range payload](../../../docs/magical/calendar-wire-format.md#range-payload)           |
 | Google Tasks, decoded the same way        | [`calendar-sync.md` Google Tasks](../../../docs/magical/google-tasks.md)                                  |
 
-Tests are `apps/magical/tests/calendar-decoder.test.ts` and
-`apps/magical/tests/calendar-recurrence.test.ts`. Extend those with a fixture rather
+Tests are `apps/magical/tests/main/calendar-decoder.test.ts` and
+`apps/magical/tests/main/calendar-recurrence.test.ts`. Extend those with a fixture rather
 than the live feed; to check the live feed itself, replay a capture.

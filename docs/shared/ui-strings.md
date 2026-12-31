@@ -80,10 +80,10 @@ locale is read per call from `getLocale`, so the translator does not have to be 
 learns the system language after `ready`. A key the catalogue does not define throws, so a typo
 fails loudly rather than rendering `undefined`.
 
-Each app's `src/strings.ts` validates its JSON, holds the current locale, and hands out `uiString`:
+Each app's `src/lib/strings.ts` validates its JSON, holds the current locale, and hands out `uiString`:
 
 ```ts
-import { uiString } from './strings.js';
+import { uiString } from '../lib/strings.js';
 
 label: uiString('menu.file.print');
 message: uiString('dialog.resetSession.question', { name: account.name });
