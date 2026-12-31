@@ -375,6 +375,20 @@ describe('AccountsManager in Magical', () => {
       expect(managerWithStore.getActiveAccountId()).toBe(ACCOUNT_B);
       expect(loadSettings().lastActiveAccountId).toBe(ACCOUNT_B);
     });
+
+    it('falls back to the previous account when removing the last active account', () => {
+      const store = makeAccountStore([
+        { id: ACCOUNT_A, name: 'Personal', partition: 'persist:a', color: '#111111' },
+        { id: ACCOUNT_B, name: 'Work', partition: 'persist:b', color: '#222222' },
+      ]);
+      const managerWithStore = new AccountsManager(win, '/preload.js', store, { hideWindow });
+      managerWithStore.switchAccount(ACCOUNT_B);
+
+      expect(managerWithStore.removeAccount(ACCOUNT_B)).toBe(true);
+
+      expect(managerWithStore.getActiveAccountId()).toBe(ACCOUNT_A);
+      expect(loadSettings().lastActiveAccountId).toBe(ACCOUNT_A);
+    });
   });
 
   describe('account configuration across windows', () => {

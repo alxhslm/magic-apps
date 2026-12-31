@@ -93,7 +93,7 @@ const log = createLogger('Accounts');
 /** Clears one account's cookies and site storage. Needs no view, so it works with no window. */
 export async function clearAccountSession(account: AccountConfig): Promise<void> {
   // Log before the wipe so the line marks the account whose cookies are gone.
-  log.warn(`Resetting the session for ${account.id} (${account.partition})`);
+  log.info(`Resetting the session for ${account.id} (${account.partition})`);
   await session.fromPartition(account.partition).clearStorageData();
 }
 
@@ -2919,14 +2919,11 @@ export class AccountsManager {
     if (index === -1) return false;
 
     log.info(`Removing account ${accountId}`);
-    // Prune first, so no surface redraw sees a filter naming the account being removed.
-    this.pruneFocusFilterForAccount(accountId);
     const removingActive = this.activeAccountId === accountId;
     if (removingActive) {
       const fallback = this.accounts.find((a) => a.id !== accountId);
       // A route hold must not keep the window on an account that is going away.
       if (fallback) this.switchAccount(fallback.id, { bypassHold: true });
-      else this.activeAccountId = undefined;
     }
     // Persist before the removal is announced, so a store listener never sees the
     // removed account as the active or remembered one.
