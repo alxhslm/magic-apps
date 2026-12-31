@@ -189,6 +189,44 @@ describe('process-lifetime mailbox sources', () => {
     mailboxes.dispose();
   });
 
+  it('tracks feed restriction and poll-log state with the mailbox owner and prunes it', () => {
+    const store = makeAccountStore();
+    const settings = makeFakeSettingsStore();
+    const mailboxes = new MailboxSources(store, settings);
+    const handlePoll = (
+      mailboxes as unknown as {
+        handlePollResult(result: {
+          accountId: AccountId;
+          newMessages: [];
+          status: 'restricted' | 'ok';
+        }): void;
+      }
+    ).handlePollResult.bind(mailboxes);
+
+    expect(mailboxes.hasRestrictedAccounts()).toBe(false);
+    handlePoll({ accountId: ACCOUNT, newMessages: [], status: 'restricted' });
+    expect(mailboxes.hasRestrictedAccounts()).toBe(true);
+
+    expect(mailboxes.rememberPollApplied(ACCOUNT, 3)).toBe(true);
+    expect(mailboxes.rememberPollApplied(ACCOUNT, 3)).toBe(false);
+
+    mailboxes.forgetAccountState([]);
+    expect(mailboxes.hasRestrictedAccounts()).toBe(false);
+    expect(mailboxes.rememberPollApplied(ACCOUNT, 3)).toBe(true);
+
+    handlePoll({ accountId: ACCOUNT, newMessages: [], status: 'restricted' });
+    expect(mailboxes.hasRestrictedAccounts()).toBe(true);
+    handlePoll({ accountId: ACCOUNT, newMessages: [], status: 'ok' });
+    expect(mailboxes.hasRestrictedAccounts()).toBe(false);
+
+    handlePoll({ accountId: ACCOUNT, newMessages: [], status: 'restricted' });
+    store.remove(ACCOUNT);
+    expect(mailboxes.hasRestrictedAccounts()).toBe(false);
+
+    mailboxes.stopMailboxSources();
+    mailboxes.dispose();
+  });
+
   it('stops a removed account source and clears its persisted state with no window', () => {
     const store = makeAccountStore();
     const settings = makeFakeSettingsStore();

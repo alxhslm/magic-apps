@@ -3,6 +3,7 @@ import {
   getAllChromiumProfiles,
   getDefaultBrowser,
   SUPPORTED_BROWSERS,
+  type AccountConfig,
   type AccountId,
 } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
@@ -56,6 +57,11 @@ export function openSettingsWindow(pane?: string, accounts?: unknown[]): void {
     appVersion: app.getVersion(),
   });
   if (shown) log.info(`Opened the settings window, pane=${pane ?? 'default'}`);
+}
+
+/** Pushes the configured account list to an open Settings window. */
+export function pushAccountsToSettings(accounts: AccountConfig[]): void {
+  pushSettings({ accounts });
 }
 
 /** Pushes the claim state to an open Settings window, after a claim changed it. */

@@ -35,6 +35,11 @@ vi.mock('../src/widget-cache.js', () => ({
   forgetWidgetMessages: vi.fn(),
   refreshWidgetCacheSnapshot: vi.fn(),
 }));
+vi.mock('../src/settings.js', () => ({
+  clearRememberedActiveAccount: vi.fn(),
+  pushAccountsToSettings: vi.fn(),
+  pushFocusFilterState: vi.fn(),
+}));
 
 vi.mock('../src/focus-filter-manager.js', async () => {
   const actual = await vi.importActual<typeof import('../src/focus-filter-manager.js')>(
@@ -75,7 +80,7 @@ describe('AccountsManager Focus Filter Integration', () => {
   let mailboxes: MailboxSources;
   let mockWindow: BaseWindow;
   let surfaces: AccountSurfacesContext;
-  let hooks: ReturnType<typeof makeTraySpy>;
+  let traySpy: ReturnType<typeof makeTraySpy>;
 
   /** The tray spy the attention publisher writes through. */
   function makeTraySpy() {
@@ -115,11 +120,11 @@ describe('AccountsManager Focus Filter Integration', () => {
 
     // Assertions below reach the dock badge, tray and widget cache through this context,
     // the way main does, rather than through the manager that used to write them.
-    hooks = makeTraySpy();
+    traySpy = makeTraySpy();
     const attention: AttentionContext = {
       menuBar: {
         updateTrayData: (focused, totalUnread, state) =>
-          hooks.updateTrayData(focused, totalUnread, state),
+          traySpy.updateTrayData(focused, totalUnread, state),
       },
       mailboxSources: {
         getFocusedArrivals: () => mailboxes.getFocusedArrivals(),
@@ -134,8 +139,6 @@ describe('AccountsManager Focus Filter Integration', () => {
       attention,
       navigation: {
         updateApplicationMenu: vi.fn(),
-        pushAccounts: vi.fn(),
-        pushFocusFilterState: vi.fn(),
       },
     };
     accountsManager.onAccountsChanged = () => refreshAccountSurfaces(surfaces, accountsManager);
@@ -322,10 +325,10 @@ describe('AccountsManager Focus Filter Integration', () => {
 
     accountsManager.switchAccount(acc2.id);
     expect(refreshWidgetCacheSnapshot).toHaveBeenCalledTimes(1);
-    expect(hooks.updateTrayData).toHaveBeenCalledTimes(1);
+    expect(traySpy.updateTrayData).toHaveBeenCalledTimes(1);
 
     vi.mocked(refreshWidgetCacheSnapshot).mockClear();
-    hooks.updateTrayData.mockClear();
+    traySpy.updateTrayData.mockClear();
 
     accountsManager.setFocusFilter({
       activeAccountIds: [acc1.id],
@@ -334,14 +337,14 @@ describe('AccountsManager Focus Filter Integration', () => {
     // Both callbacks reach the publisher, so a second report of the same change would
     // show up here as a duplicate widget cache read.
     expect(refreshWidgetCacheSnapshot).toHaveBeenCalledTimes(1);
-    expect(hooks.updateTrayData).toHaveBeenCalledTimes(1);
+    expect(traySpy.updateTrayData).toHaveBeenCalledTimes(1);
   });
 
   it('publishes once when a Focus disables the active account and forces a switch', () => {
     const [acc1, acc2] = accountsManager.getAccounts();
     accountsManager.switchAccount(acc2.id);
     vi.mocked(refreshWidgetCacheSnapshot).mockClear();
-    hooks.updateTrayData.mockClear();
+    traySpy.updateTrayData.mockClear();
 
     accountsManager.setFocusFilter({
       activeAccountIds: [acc1.id],
@@ -350,7 +353,7 @@ describe('AccountsManager Focus Filter Integration', () => {
 
     expect(accountsManager.getActiveAccountId()).toBe(acc1.id);
     expect(refreshWidgetCacheSnapshot).toHaveBeenCalledTimes(1);
-    expect(hooks.updateTrayData).toHaveBeenCalledTimes(1);
+    expect(traySpy.updateTrayData).toHaveBeenCalledTimes(1);
   });
 
   it('marks the badge a floor when any focused account had its feed cut short', () => {

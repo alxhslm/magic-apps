@@ -55,12 +55,7 @@ import {
   TRIAGE_ACTIONS,
 } from './accounts-manager.js';
 import { refreshDockBadge, type ArrivalBadgeState } from './dock.js';
-import {
-  closeNativeLog,
-  localCacheKey,
-  pushSettings,
-  setSettingsEventHandler,
-} from './native-addon.js';
+import { closeNativeLog, localCacheKey, setSettingsEventHandler } from './native-addon.js';
 import {
   GOOGLE_GMAIL_PROTOCOL,
   MAGIMAIL_PROTOCOL,
@@ -213,7 +208,7 @@ import { handleShareUrl } from './share-handler.js';
 
 import { ThemeManager } from './theme-manager.js';
 import { DefaultClientManager, setDefaultClientManager } from './default-client.js';
-import { openSettingsWindow, pushDefaultReaderState, pushFocusFilterState } from './settings.js';
+import { openSettingsWindow, pushDefaultReaderState } from './settings.js';
 import { syncExtensionLogs } from './extension-logs.js';
 import { handleCollectDiagnostics } from './diagnostics.js';
 import { sweepAbandonedShareStaging } from './share-staging.js';
@@ -381,11 +376,13 @@ function getMenuBarManager(): MenuBarManager {
  * The current owners the attention surfaces are written through: the lazily created menu
  * bar manager, the mailbox owner and the dock settings slice.
  */
+const dockSettings = { loadSettings };
+
 function attentionContext(): AttentionContext {
   return {
     menuBar: getMenuBarManager(),
     mailboxSources,
-    dockSettings: { loadSettings },
+    dockSettings,
   };
 }
 
@@ -1085,8 +1082,6 @@ function accountSurfacesContext(): AccountSurfacesContext {
     attention: attentionContext(),
     navigation: {
       updateApplicationMenu: () => updateApplicationMenu(getPreloadPath()),
-      pushAccounts: (accounts) => pushSettings({ accounts }),
-      pushFocusFilterState: () => pushFocusFilterState(),
     },
   };
 }

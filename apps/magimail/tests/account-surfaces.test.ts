@@ -30,10 +30,18 @@ vi.mock('../src/widget-cache.js', () => ({
   forgetWidgetMessages: vi.fn(),
   refreshWidgetCacheSnapshot: vi.fn(),
 }));
-vi.mock('../src/settings.js', () => ({ clearRememberedActiveAccount: vi.fn() }));
+vi.mock('../src/settings.js', () => ({
+  clearRememberedActiveAccount: vi.fn(),
+  pushAccountsToSettings: vi.fn(),
+  pushFocusFilterState: vi.fn(),
+}));
 
 import { updateDockBadge } from '../src/dock.js';
-import { clearRememberedActiveAccount } from '../src/settings.js';
+import {
+  clearRememberedActiveAccount,
+  pushAccountsToSettings,
+  pushFocusFilterState,
+} from '../src/settings.js';
 import { forgetWidgetMessages, refreshWidgetCacheSnapshot } from '../src/widget-cache.js';
 import {
   focusedAccounts,
@@ -92,8 +100,6 @@ function makeContext(
   const { attention, menuBar, mailboxSources } = makeAttention(accounts, { events, restricted });
   const navigation = {
     updateApplicationMenu: vi.fn(() => events?.push('menu')),
-    pushAccounts: vi.fn(() => events?.push('settings')),
-    pushFocusFilterState: vi.fn(() => events?.push('focusState')),
   };
   const context: AccountSurfacesContext = {
     store: { list: () => accounts },
@@ -122,7 +128,7 @@ describe('account surfaces in Magimail', () => {
 
   it('redraws tray, widgets and dock from the focused accounts with no window', () => {
     const accounts = [account(ACCOUNT_A, 2, 2), account(ACCOUNT_B, 5, 5), account(ACCOUNT_C, 3, 1)];
-    const { context, attention, mailboxSources, navigation } = makeContext(accounts, {
+    const { context, attention, mailboxSources } = makeContext(accounts, {
       restricted: true,
     });
     focus.active = { activeAccountIds: [ACCOUNT_A, ACCOUNT_C], disableExcludedAccounts: false };
@@ -137,7 +143,7 @@ describe('account surfaces in Magimail', () => {
     ]);
     expect(focus.reload).toHaveBeenCalledWith([ACCOUNT_A, ACCOUNT_B, ACCOUNT_C]);
 
-    expect(navigation.pushAccounts).toHaveBeenCalledWith(accounts);
+    expect(pushAccountsToSettings).toHaveBeenCalledWith(accounts);
     expect(attention.menuBar.updateTrayData).toHaveBeenCalledWith([accounts[0], accounts[2]], 5, {
       isRestricted: true,
     });
@@ -228,7 +234,10 @@ describe('account surfaces in Magimail', () => {
     vi.mocked(clearRememberedActiveAccount).mockImplementation(() => {
       events.push('clearActive');
     });
-    const { context, attention, mailboxSources, navigation } = makeContext(remaining, { events });
+    vi.mocked(pushAccountsToSettings).mockImplementation(() => {
+      events.push('settings');
+    });
+    const { context, attention, mailboxSources } = makeContext(remaining, { events });
     mailboxSources.forgetAccountState.mockImplementation(() => {
       events.push('forgetMailbox');
     });
@@ -245,7 +254,7 @@ describe('account surfaces in Magimail', () => {
     expect(events.indexOf('reload')).toBeLessThan(events.indexOf('tray'));
     expect(events.indexOf('reload')).toBeLessThan(events.indexOf('menu'));
     expect(events.indexOf('reload')).toBeLessThan(events.indexOf('settings'));
-    expect(navigation.pushAccounts).toHaveBeenCalledWith(remaining);
+    expect(pushAccountsToSettings).toHaveBeenCalledWith(remaining);
     expect(attention.menuBar.updateTrayData).toHaveBeenCalledWith(remaining, 0, {
       isRestricted: false,
     });
@@ -263,7 +272,7 @@ describe('account surfaces in Magimail', () => {
     expect(clearRememberedActiveAccount).not.toHaveBeenCalled();
     expect(focus.reload).not.toHaveBeenCalled();
     expect(navigation.updateApplicationMenu).not.toHaveBeenCalled();
-    expect(navigation.pushAccounts).not.toHaveBeenCalled();
+    expect(pushAccountsToSettings).not.toHaveBeenCalled();
     expect(forgetWidgetMessages).not.toHaveBeenCalled();
     expect(mailboxSources.forgetAccountState).not.toHaveBeenCalled();
     expect(attention.menuBar.updateTrayData).not.toHaveBeenCalled();
@@ -272,7 +281,7 @@ describe('account surfaces in Magimail', () => {
 
   it('updates focused surfaces when the Focus changes with the window closed', () => {
     const accounts = [account(ACCOUNT_A, 2, 2), account(ACCOUNT_B, 5, 5)];
-    const { context, attention, navigation } = makeContext(accounts);
+    const { context, attention } = makeContext(accounts);
     focus.active = { activeAccountIds: [ACCOUNT_A], disableExcludedAccounts: false };
 
     handleFocusFilterChange(focus.active, context, null);
@@ -280,20 +289,20 @@ describe('account surfaces in Magimail', () => {
     expect(attention.menuBar.updateTrayData).toHaveBeenCalledWith([accounts[0]], 2, {
       isRestricted: false,
     });
-    expect(navigation.pushFocusFilterState).toHaveBeenCalledTimes(1);
+    expect(pushFocusFilterState).toHaveBeenCalledTimes(1);
   });
 
   it('hands a Focus change to the open window instead of redrawing app surfaces', () => {
     const accounts = [account(ACCOUNT_A), account(ACCOUNT_B)];
     const manager = { setFocusFilter: vi.fn(), getFocusedAccounts: vi.fn(() => []) };
-    const { context, attention, navigation } = makeContext(accounts);
+    const { context, attention } = makeContext(accounts);
     const filter = { activeAccountIds: [ACCOUNT_A], disableExcludedAccounts: true };
 
     handleFocusFilterChange(filter, context, manager);
 
     expect(manager.setFocusFilter).toHaveBeenCalledWith(filter);
     expect(attention.menuBar.updateTrayData).not.toHaveBeenCalled();
-    expect(navigation.pushFocusFilterState).toHaveBeenCalledTimes(1);
+    expect(pushFocusFilterState).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -7,7 +7,11 @@ import {
 } from '@magic-apps/core';
 import type { AccountChange } from './account-store.js';
 import { updateDockBadge, type ArrivalBadgeState, type DockSettingsStore } from './dock.js';
-import { clearRememberedActiveAccount } from './settings.js';
+import {
+  clearRememberedActiveAccount,
+  pushAccountsToSettings,
+  pushFocusFilterState,
+} from './settings.js';
 import {
   filterAccountsByFocus,
   getActiveFocusFilter,
@@ -34,8 +38,6 @@ export interface FocusFilterWindow extends FocusedAccountsSource {
 
 export interface AccountListSurfaces {
   updateApplicationMenu(): void;
-  pushAccounts(accounts: AccountConfig[]): void;
-  pushFocusFilterState(): void;
 }
 
 /** The tray's state flags; an omitted flag keeps the value the tray last cached. */
@@ -150,7 +152,7 @@ export function refreshAccountSurfaces(
   // opened, so it has to be told when one is added, removed, reordered or
   // renamed; otherwise its Accounts pane goes stale while the toolbar
   // switcher updates.
-  navigation.pushAccounts(currentAccounts);
+  pushAccountsToSettings(currentAccounts);
 
   // The attention surfaces are written for a window's manager as well as for its
   // absence: the manager reports the same focused list and total, so publishing from
@@ -185,5 +187,5 @@ export function handleFocusFilterChange(
 ): void {
   if (window) window.setFocusFilter(filter);
   else refreshAccountSurfaces(context, window);
-  context.navigation.pushFocusFilterState();
+  pushFocusFilterState();
 }

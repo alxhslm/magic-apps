@@ -2437,6 +2437,19 @@ describe('a poll that fails', () => {
     service.stop();
   });
 
+  it('keeps read health with the calendar service and drops it with the account', async () => {
+    const other = { id: 'b' as AccountId, name: 'Home', partition: 'pb', color: '#000' };
+    const { service } = serviceFor([account, other]);
+    pollerFailures.set('google:a', () => new FakeSessionExpiredError());
+    service.pollNow();
+
+    await vi.waitFor(() => expect(service.accountsNeedingSignIn()).toEqual(new Set(['a'])));
+
+    service.forgetAccount('a' as AccountId);
+    expect(service.accountsNeedingSignIn()).toEqual(new Set());
+    service.stop();
+  });
+
   it('tells them which account needs signing in', async () => {
     const { service, onHealth } = serviceFor([account]);
     pollerFailures.set('google:a', () => new FakeSessionExpiredError());
