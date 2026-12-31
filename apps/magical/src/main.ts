@@ -60,7 +60,7 @@ import {
   setNativeToolbarShareUrl,
   updateNativeToolbarAccounts,
 } from './native-toolbar.js';
-import { chooseEventAccount, setAccountPickerSettingsStore } from './account-picker.js';
+import { chooseEventAccount } from './account-picker.js';
 import { SidebarManager } from './sidebar-manager.js';
 import { CALENDAR_MIN_HEIGHT, windowMinWidth } from './window-layout.js';
 import { CALENDAR_BASE_URL } from './constants.js';
@@ -100,7 +100,7 @@ import {
   parsePopout,
   parseSubscriptionLink,
 } from './event-links.js';
-import { openExternalUrl, setLinksSettingsStore } from './links.js';
+import { openExternalUrl } from './links.js';
 import { onIcsFile, readIcsFile, watchForIcsFiles } from './ics-handler.js';
 import { claimDefaultReader, offerToBecomeDefault, promptSetAsDefault } from './default-client.js';
 import { describeIcs, summariseIcs } from './ics-file.js';
@@ -844,7 +844,7 @@ function startCalendarService(): void {
 
   calendarService = new CalendarService(
     loadSettings,
-    (url, account) => openExternalUrl(url, account),
+    (url, account) => openExternalUrl(url, { loadSettings }, account),
     currentAccounts,
     (accountId, url) => {
       accounts?.openInAccount(accountId, url);
@@ -1225,13 +1225,17 @@ export async function routeIncomingLink(url: string, parsed: URL): Promise<boole
   if (!targetAccount && manager) {
     const accts = manager.getAccounts();
     if (accts.length > 1) {
-      const chosen = await chooseEventAccount(manager, {
-        title: uiString('dialog.openEventAccount.title'),
-        message: uiString('dialog.openEventAccount.message'),
-        detail: uiString('dialog.openEventAccount.detail'),
-        parentWindow: mainWindow,
-        forceAsk: true,
-      });
+      const chosen = await chooseEventAccount(
+        manager,
+        { loadSettings },
+        {
+          title: uiString('dialog.openEventAccount.title'),
+          message: uiString('dialog.openEventAccount.message'),
+          detail: uiString('dialog.openEventAccount.detail'),
+          parentWindow: mainWindow,
+          forceAsk: true,
+        },
+      );
       // The picker is this route's answer, so a cancelled prompt has not missed: falling
       // through would re-resolve the account and open the event in the active one, which is
       // the account the user just declined.
@@ -1307,12 +1311,16 @@ async function handleNewEvent(
   }
   const account =
     named ??
-    (await chooseEventAccount(manager, {
-      parentWindow: mainWindow,
-      fromMainWindow: !external,
-      forceAsk: external && !targetAccountId && Boolean(templateUrl),
-      detail,
-    }));
+    (await chooseEventAccount(
+      manager,
+      { loadSettings },
+      {
+        parentWindow: mainWindow,
+        fromMainWindow: !external,
+        forceAsk: external && !targetAccountId && Boolean(templateUrl),
+        detail,
+      },
+    ));
   if (!account) return;
 
   if (account.id !== manager.getActiveAccountId()) {
@@ -1516,12 +1524,16 @@ async function handleSubscribeFeedMenu(): Promise<void> {
     }
   }
 
-  const account = await chooseEventAccount(manager, {
-    title: uiString('dialog.webcal.chooseAccount.title'),
-    message: uiString('dialog.webcal.chooseAccount.message'),
-    parentWindow: mainWindow,
-    fromMainWindow: true,
-  });
+  const account = await chooseEventAccount(
+    manager,
+    { loadSettings },
+    {
+      title: uiString('dialog.webcal.chooseAccount.title'),
+      message: uiString('dialog.webcal.chooseAccount.message'),
+      parentWindow: mainWindow,
+      fromMainWindow: true,
+    },
+  );
   if (!account) return;
 
   await manager.revealWebcalPane(account.id, looksLikeFeed ? clip : '');
@@ -1564,15 +1576,19 @@ async function handleIcsFile(filePath: string, targetAccountId?: AccountId): Pro
   }
 
   if (!account) {
-    account = await chooseEventAccount(manager, {
-      title: uiString('dialog.ics.chooseAccount.title'),
-      message: uiString('dialog.ics.chooseAccount.message'),
-      detail: described,
-      parentWindow: mainWindow,
-      // A file arrives from outside the window with no account to have been the one
-      // meant, so this asks whatever the picker setting says.
-      forceAsk: true,
-    });
+    account = await chooseEventAccount(
+      manager,
+      { loadSettings },
+      {
+        title: uiString('dialog.ics.chooseAccount.title'),
+        message: uiString('dialog.ics.chooseAccount.message'),
+        detail: described,
+        parentWindow: mainWindow,
+        // A file arrives from outside the window with no account to have been the one
+        // meant, so this asks whatever the picker setting says.
+        forceAsk: true,
+      },
+    );
   }
   if (!account) return;
 
@@ -1621,13 +1637,17 @@ async function handleWebcalSubscription(
   if (!account) {
     const accts = manager.getAccounts();
     if (accts.length > 1) {
-      account = await chooseEventAccount(manager, {
-        title: uiString('dialog.webcal.chooseAccount.title'),
-        message: uiString('dialog.webcal.chooseAccount.message'),
-        detail: feedHost,
-        parentWindow: mainWindow,
-        forceAsk: true,
-      });
+      account = await chooseEventAccount(
+        manager,
+        { loadSettings },
+        {
+          title: uiString('dialog.webcal.chooseAccount.title'),
+          message: uiString('dialog.webcal.chooseAccount.message'),
+          detail: feedHost,
+          parentWindow: mainWindow,
+          forceAsk: true,
+        },
+      );
     } else {
       account = manager.getActiveAccount();
     }
@@ -2127,11 +2147,6 @@ app.whenReady().then(async () => {
   logDisplayEnvironment();
   syncExtensionLogs(logDirectory());
   nativeTheme.themeSource = loadSettings().theme;
-  // The free-function modules read settings through an injected store rather
-  // than reaching for the file themselves; wired once here, before any of
-  // them can run.
-  setLinksSettingsStore({ loadSettings });
-  setAccountPickerSettingsStore({ loadSettings });
   // Before the settings window can be opened: the OS owns this value, and the
   // toggle has to show what macOS actually does, not what we last stored.
   reconcileLaunchAtLogin({ loadSettings, saveSetting });

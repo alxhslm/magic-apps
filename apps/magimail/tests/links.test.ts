@@ -1,6 +1,6 @@
 import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { openExternalUrl, setLinksSettingsStore } from '../src/links.js';
+import { openExternalUrl } from '../src/links.js';
 
 const openExternal = vi.hoisted(() => vi.fn());
 vi.mock('electron', async () => {
@@ -16,12 +16,12 @@ vi.mock('../src/native-handlers.js', () => ({
 }));
 
 let mockAlwaysJoinInBrowser = false;
-setLinksSettingsStore({
+const settingsStore = {
   loadSettings: () => ({
     openLinksIn: 'system',
     alwaysJoinInBrowser: mockAlwaysJoinInBrowser,
   }),
-});
+};
 
 describe('magimail openExternalUrl', () => {
   const account = {
@@ -44,13 +44,21 @@ describe('magimail openExternalUrl', () => {
 
   it('keeps Zoom and Teams links in browser when alwaysJoinInBrowser is enabled', async () => {
     mockAlwaysJoinInBrowser = true;
-    await openExternalUrl('https://zoom.us/j/1234567890?pwd=secretPassword', account);
+    await openExternalUrl(
+      'https://zoom.us/j/1234567890?pwd=secretPassword',
+      settingsStore,
+      account,
+    );
 
     expect(openExternal).toHaveBeenCalledWith('https://zoom.us/j/1234567890?pwd=secretPassword');
   });
 
   it('opens Zoom links in native app when installed, keeping pwd', async () => {
-    await openExternalUrl('https://zoom.us/j/1234567890?pwd=secretPassword', account);
+    await openExternalUrl(
+      'https://zoom.us/j/1234567890?pwd=secretPassword',
+      settingsStore,
+      account,
+    );
 
     expect(hasApplicationForUrl).toHaveBeenCalledWith(
       'zoommtg://zoom.us/join?action=join&confno=1234567890&pwd=secretPassword',
@@ -62,7 +70,7 @@ describe('magimail openExternalUrl', () => {
 
   it('unwraps redirectors before checking meeting links', async () => {
     const wrapped = `https://www.google.com/url?q=${encodeURIComponent('https://zoom.us/j/99999?pwd=abc')}`;
-    await openExternalUrl(wrapped, account);
+    await openExternalUrl(wrapped, settingsStore, account);
 
     expect(hasApplicationForUrl).toHaveBeenCalledWith(
       'zoommtg://zoom.us/join?action=join&confno=99999&pwd=abc',
@@ -73,7 +81,11 @@ describe('magimail openExternalUrl', () => {
   });
 
   it('opens Teams links in native app when installed', async () => {
-    await openExternalUrl('https://teams.microsoft.com/l/meetup-join/19%3ameeting_xyz', account);
+    await openExternalUrl(
+      'https://teams.microsoft.com/l/meetup-join/19%3ameeting_xyz',
+      settingsStore,
+      account,
+    );
 
     expect(hasApplicationForUrl).toHaveBeenCalledWith(
       'msteams://teams.microsoft.com/l/meetup-join/19%3ameeting_xyz',
@@ -86,7 +98,7 @@ describe('magimail openExternalUrl', () => {
   it('falls back to browser when client is not installed, without system dialog', async () => {
     hasApplicationForUrl.mockReturnValue(false);
 
-    await openExternalUrl('https://zoom.us/j/1234567890?pwd=abc', account);
+    await openExternalUrl('https://zoom.us/j/1234567890?pwd=abc', settingsStore, account);
 
     expect(hasApplicationForUrl).toHaveBeenCalled();
     expect(openExternal).toHaveBeenCalledWith('https://zoom.us/j/1234567890?pwd=abc');
@@ -95,7 +107,11 @@ describe('magimail openExternalUrl', () => {
   it('falls back to browser when native app throws on open', async () => {
     openExternal.mockRejectedValueOnce(new Error('Launch failed'));
 
-    await openExternalUrl('https://teams.microsoft.com/l/meetup-join/19%3ameeting_xyz', account);
+    await openExternalUrl(
+      'https://teams.microsoft.com/l/meetup-join/19%3ameeting_xyz',
+      settingsStore,
+      account,
+    );
 
     expect(openExternal).toHaveBeenNthCalledWith(
       1,
@@ -108,7 +124,7 @@ describe('magimail openExternalUrl', () => {
   });
 
   it('opens regular web links directly in browser without asking about native apps', async () => {
-    await openExternalUrl('https://github.com/alxhslm/magic-apps', account);
+    await openExternalUrl('https://github.com/alxhslm/magic-apps', settingsStore, account);
 
     expect(hasApplicationForUrl).not.toHaveBeenCalled();
     expect(openExternal).toHaveBeenCalledWith('https://github.com/alxhslm/magic-apps');

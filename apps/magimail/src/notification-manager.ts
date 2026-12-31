@@ -49,13 +49,6 @@ export interface NotificationSettingsStore {
   loadSettings: () => Pick<AppSettings, 'notifications' | 'menuBarVerificationCodes'>;
 }
 
-let settingsStore: NotificationSettingsStore | null = null;
-
-/** Set once at startup, before the first poll. */
-export function setNotificationSettingsStore(store: NotificationSettingsStore): void {
-  settingsStore = store;
-}
-
 let onClickCallback: NotificationClickCallback | null = null;
 let onActionCallback: NotificationActionCallback | null = null;
 
@@ -101,6 +94,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
 export function dispatchNotifications(
   accountId: AccountId,
   newMessages: AtomMessage[],
+  settingsStore: NotificationSettingsStore,
 ): Promise<void> {
   if (newMessages.length === 0) return Promise.resolve();
 
@@ -109,11 +103,7 @@ export function dispatchNotifications(
     return Promise.resolve();
   }
 
-  const settings = settingsStore?.loadSettings();
-  if (!settings) {
-    log.warn(`${newMessages.length} banner(s) dropped; no settings store is wired`);
-    return Promise.resolve();
-  }
+  const settings = settingsStore.loadSettings();
 
   // Senders, subjects and snippets are mail content and stay out of the log.
   // How many banners were asked for, and for which account, is the diagnosis.

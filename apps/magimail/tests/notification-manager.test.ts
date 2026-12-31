@@ -5,7 +5,6 @@ import {
   NOTIFICATION_CODE_WAIT_MS,
   setNotificationClickHandler,
   setNotificationActionHandler,
-  setNotificationSettingsStore,
   setVerificationCodeFallback,
 } from '../src/notification-manager.js';
 import { postNotification } from '@magic-apps/core/notifications';
@@ -46,7 +45,11 @@ let settings = {
     forums: 'off',
   },
 };
-setNotificationSettingsStore({ loadSettings: () => settings });
+const settingsStore = { loadSettings: () => settings };
+
+function dispatch(accountId: AccountId, newMessages: AtomMessage[]) {
+  return dispatchNotifications(accountId, newMessages, settingsStore);
+}
 
 function message(id: string, overrides: Partial<AtomMessage> = {}): AtomMessage {
   return {
@@ -82,7 +85,7 @@ beforeEach(() => {
 
 describe('dispatchNotifications', () => {
   it('posts a banner with the Gmail category and its actions', () => {
-    dispatchNotifications('account_work' as AccountId, [message('msg_a')]);
+    dispatch('account_work' as AccountId, [message('msg_a')]);
 
     expect(postNotification).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -101,13 +104,13 @@ describe('dispatchNotifications', () => {
   });
 
   it('silences a category set to silent', () => {
-    dispatchNotifications('account_work' as AccountId, [message('msg_b', { category: 'updates' })]);
+    dispatch('account_work' as AccountId, [message('msg_b', { category: 'updates' })]);
 
     expect(postNotification).toHaveBeenCalledWith(expect.objectContaining({ silent: true }));
   });
 
   it('holds back badge-only and off categories', () => {
-    dispatchNotifications('account_work' as AccountId, [
+    dispatch('account_work' as AccountId, [
       message('msg_c', { category: 'promotions' }),
       message('msg_d', { category: 'social' }),
     ]);
@@ -121,7 +124,7 @@ describe('dispatchNotifications', () => {
       disableExcludedAccounts: false,
     });
 
-    dispatchNotifications('account_personal' as AccountId, [message('msg_e')]);
+    dispatch('account_personal' as AccountId, [message('msg_e')]);
 
     expect(postNotification).not.toHaveBeenCalled();
   });
@@ -130,7 +133,7 @@ describe('dispatchNotifications', () => {
     vi.mocked(extractVerificationCode).mockReturnValue({ code: '123456' } as never);
     settings = { ...settings, menuBarVerificationCodes: true };
 
-    dispatchNotifications('account_work' as AccountId, [message('msg_f')]);
+    dispatch('account_work' as AccountId, [message('msg_f')]);
 
     expect(postNotification).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -144,15 +147,15 @@ describe('dispatchNotifications', () => {
   });
 
   it('does not post the same message twice', () => {
-    dispatchNotifications('account_work' as AccountId, [message('msg_g')]);
-    dispatchNotifications('account_work' as AccountId, [message('msg_g')]);
+    dispatch('account_work' as AccountId, [message('msg_g')]);
+    dispatch('account_work' as AccountId, [message('msg_g')]);
 
     expect(postNotification).toHaveBeenCalledTimes(1);
     expect(trackDeliveredBanners).toHaveBeenCalledTimes(1);
   });
 
   it('records every banner it posts so it can be withdrawn later', () => {
-    dispatchNotifications('account_work' as AccountId, [message('msg_track')]);
+    dispatch('account_work' as AccountId, [message('msg_track')]);
 
     expect(trackDeliveredBanners).toHaveBeenCalledWith('account_work', [
       expect.objectContaining({ id: 'msg_track', threadId: 'thread_msg_track' }),
@@ -167,10 +170,7 @@ describe('dispatchNotifications', () => {
       });
 
     expect(() =>
-      dispatchNotifications('account_work' as AccountId, [
-        message('msg_partial_1'),
-        message('msg_partial_2'),
-      ]),
+      dispatch('account_work' as AccountId, [message('msg_partial_1'), message('msg_partial_2')]),
     ).toThrow('post failed');
 
     expect(trackDeliveredBanners).toHaveBeenCalledTimes(1);
@@ -180,7 +180,7 @@ describe('dispatchNotifications', () => {
   });
 
   it('does not record a banner a category level or a muted Focus held back', () => {
-    dispatchNotifications('account_work' as AccountId, [
+    dispatch('account_work' as AccountId, [
       message('msg_held', { category: 'promotions' }),
       message('msg_off', { category: 'social' }),
     ]);
@@ -188,7 +188,7 @@ describe('dispatchNotifications', () => {
       activeAccountIds: ['account_work' as AccountId],
       disableExcludedAccounts: false,
     });
-    dispatchNotifications('account_personal' as AccountId, [message('msg_muted')]);
+    dispatch('account_personal' as AccountId, [message('msg_muted')]);
 
     expect(trackDeliveredBanners).not.toHaveBeenCalled();
   });
@@ -198,7 +198,7 @@ describe('banner presses', () => {
   it('reports a click as an open', () => {
     const onClick = vi.fn();
     setNotificationClickHandler(onClick);
-    dispatchNotifications('account_work' as AccountId, [message('msg_h')]);
+    dispatch('account_work' as AccountId, [message('msg_h')]);
 
     const options = vi.mocked(postNotification).mock.calls[0][0];
     options.onClick?.();
@@ -215,7 +215,7 @@ describe('banner presses', () => {
     setNotificationActionHandler(onAction);
     vi.mocked(extractVerificationCode).mockReturnValue({ code: '123456' } as never);
     settings = { ...settings, menuBarVerificationCodes: true };
-    dispatchNotifications('account_work' as AccountId, [message('msg_i')]);
+    dispatch('account_work' as AccountId, [message('msg_i')]);
 
     const options = vi.mocked(postNotification).mock.calls[0][0];
     options.onAction?.('copyCode');
@@ -243,7 +243,7 @@ describe('held verification banners', () => {
     );
     setVerificationCodeFallback({ resolveCode: resolve });
 
-    const pending = dispatchNotifications('account_work' as AccountId, [message('msg_hold_1')]);
+    const pending = dispatch('account_work' as AccountId, [message('msg_hold_1')]);
     expect(postNotification).not.toHaveBeenCalled();
     expect(resolve).toHaveBeenCalledWith(
       'account_work',
@@ -271,7 +271,7 @@ describe('held verification banners', () => {
     vi.mocked(looksLikeVerificationEmail).mockReturnValue(true);
     setVerificationCodeFallback({ resolveCode: vi.fn().mockResolvedValue(null) });
 
-    await dispatchNotifications('account_work' as AccountId, [message('msg_hold_2')]);
+    await dispatch('account_work' as AccountId, [message('msg_hold_2')]);
 
     expect(postNotification).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -294,7 +294,7 @@ describe('held verification banners', () => {
         resolveCode: () => new Promise<string | null>(() => {}),
       });
 
-      const pending = dispatchNotifications('account_work' as AccountId, [message('msg_hold_3')]);
+      const pending = dispatch('account_work' as AccountId, [message('msg_hold_3')]);
       expect(postNotification).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(NOTIFICATION_CODE_WAIT_MS);
       await pending;
@@ -317,7 +317,7 @@ describe('held verification banners', () => {
       isStillUnread: vi.fn().mockReturnValue(false),
     });
 
-    await dispatchNotifications('account_work' as AccountId, [message('msg_hold_4')]);
+    await dispatch('account_work' as AccountId, [message('msg_hold_4')]);
 
     expect(postNotification).not.toHaveBeenCalled();
   });
@@ -335,7 +335,7 @@ describe('held verification banners', () => {
         }),
     });
 
-    const pending = dispatchNotifications('account_work' as AccountId, [
+    const pending = dispatch('account_work' as AccountId, [
       message('msg_hold_5', { subject: 'Verification code' }),
       message('msg_normal_5', { subject: 'Lunch tomorrow' }),
     ]);
@@ -357,10 +357,8 @@ describe('held verification banners', () => {
     const resolveCode = vi.fn().mockResolvedValue('333444');
     setVerificationCodeFallback({ resolveCode });
 
-    dispatchNotifications('account_work' as AccountId, [message('msg_hold_6')]);
-    dispatchNotifications('account_work' as AccountId, [
-      message('msg_hold_7', { category: 'promotions' }),
-    ]);
+    dispatch('account_work' as AccountId, [message('msg_hold_6')]);
+    dispatch('account_work' as AccountId, [message('msg_hold_7', { category: 'promotions' })]);
 
     expect(resolveCode).not.toHaveBeenCalled();
     expect(postNotification).toHaveBeenCalledTimes(1);

@@ -1,7 +1,6 @@
 import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { handleMailtoUrl, pickAccount } from '../src/mailto-handler.js';
-import { setAccountPickerSettingsStore } from '../src/account-picker.js';
 import { dialog, type BaseWindow } from 'electron';
 
 vi.mock('electron', async () => {
@@ -10,7 +9,7 @@ vi.mock('electron', async () => {
   return electron;
 });
 
-setAccountPickerSettingsStore({ loadSettings: () => ({ composeAccountPicker: 'ask' }) });
+const settingsStore = { loadSettings: () => ({ composeAccountPicker: 'ask' as 'ask' | 'active' }) };
 
 function mockAccountsManager(
   accounts: { id: string; name: string; partition: string }[],
@@ -33,7 +32,11 @@ describe('handleMailtoUrl', () => {
     const mgr = mockAccountsManager([
       { id: 'p' as AccountId, name: 'Personal', partition: 'persist:p' },
     ]);
-    await handleMailtoUrl({ url: 'https://example.com', accountsManager: mgr });
+    await handleMailtoUrl({
+      settingsStore,
+      url: 'https://example.com',
+      accountsManager: mgr,
+    });
     expect(mgr.triggerComposePopout).not.toHaveBeenCalled();
   });
 
@@ -42,6 +45,7 @@ describe('handleMailtoUrl', () => {
       { id: 'p' as AccountId, name: 'Personal', partition: 'persist:p' },
     ]);
     await handleMailtoUrl({
+      settingsStore,
       url: 'mailto:test@example.com?subject=Hello&body=Hi',
       accountsManager: mgr,
     });
@@ -70,6 +74,7 @@ describe('handleMailtoUrl', () => {
     });
 
     await handleMailtoUrl({
+      settingsStore,
       url: 'mailto:team@example.com',
       accountsManager: mgr,
       mainWindow: win,
@@ -98,7 +103,11 @@ describe('handleMailtoUrl', () => {
       checkboxChecked: false,
     });
 
-    await handleMailtoUrl({ url: 'mailto:team@example.com', accountsManager: mgr });
+    await handleMailtoUrl({
+      settingsStore,
+      url: 'mailto:team@example.com',
+      accountsManager: mgr,
+    });
 
     expect(mgr.triggerComposePopout).toHaveBeenCalledWith(
       expect.objectContaining({ to: 'team@example.com' }),
@@ -120,6 +129,7 @@ describe('handleMailtoUrl', () => {
     });
 
     await handleMailtoUrl({
+      settingsStore,
       url: 'mailto:test@example.com',
       accountsManager: mgr,
       mainWindow: win,
@@ -138,7 +148,7 @@ describe('pickAccount', () => {
     const mgr = mockAccountsManager([
       { id: 'p' as AccountId, name: 'Personal', partition: 'persist:p' },
     ]);
-    const result = await pickAccount(mgr, null);
+    const result = await pickAccount(mgr, null, settingsStore);
     expect(result).toBe('p');
     expect(dialog.showMessageBox).not.toHaveBeenCalled();
   });
@@ -154,7 +164,7 @@ describe('pickAccount', () => {
       checkboxChecked: false,
     });
 
-    const result = await pickAccount(mgr, null);
+    const result = await pickAccount(mgr, null, settingsStore);
     expect(result).toBe('w');
     expect(vi.mocked(dialog.showMessageBox).mock.calls[0]).toHaveLength(1);
     expect(mgr.switchAccount).toHaveBeenCalledWith('w');
@@ -171,7 +181,7 @@ describe('pickAccount', () => {
       checkboxChecked: false,
     });
 
-    expect(await pickAccount(mgr, null)).toBeNull();
+    expect(await pickAccount(mgr, null, settingsStore)).toBeNull();
     expect(mgr.switchAccount).not.toHaveBeenCalled();
   });
 });
