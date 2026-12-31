@@ -23,8 +23,8 @@ Run every workflow with `pnpm` from the workspace root:
 | `pnpm run package:magimail`  | Packages an `arm64` `.dmg`. Prefer `pnpm run magimail`; this does not assert the native artefacts are present.                      |
 | `pnpm run magimail:debug`    | Relaunches the installed app with a CDP port and a live-editable CSS override. See [`debugging.md`](debugging.md).                  |
 | `pnpm run magical:debug`     | Relaunches the installed Magical with a CDP port. Add `--demo` for the isolated profile.                                            |
-| `pnpm run release:magimail`  | Tags and publishes Magimail. Maintainer-only, and its procedure is not documented in this repository.                               |
-| `pnpm run release:magical`   | The same for Magical, through `apps/magical/scripts/release.sh`.                                                                    |
+| `pnpm run release:magimail`  | Tags, builds, notarises and publishes Magimail. See [`releasing-the-apps`](../../.agents/skills/releasing-the-apps/SKILL.md).       |
+| `pnpm run release:magical`   | The same for Magical. See [`releasing-the-apps`](../../.agents/skills/releasing-the-apps/SKILL.md).                                 |
 
 ### Demo profiles
 
