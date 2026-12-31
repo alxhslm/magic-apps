@@ -19,10 +19,10 @@ at a time so the git and build runs do not overlap.
 ## Before releasing
 
 - **Main worktree, clean, on main at origin/main.** Run `git pull --ff-only origin main` in
-  `~/magic-apps` first. Check `git status --short` is empty and `git log --oneline HEAD..origin/main` is
-  empty. The script also checks the tree is clean, checks out `main` and fast-forwards it to
-  `origin/main`, but run from `~/magic-apps` because that worktree holds `.env.release` and main can
-  only be checked out in one worktree.
+  `~/magic-apps` first. Check `git status --short` is empty and `git rev-parse HEAD` equals
+  `git rev-parse origin/main`, so local `main` is neither behind nor ahead. The script checks the
+  tree is clean, checks out `main` and fast-forwards it to `origin/main`, but run from `~/magic-apps`
+  because that worktree holds `.env.release` and main can only be checked out in one worktree.
 - **Release config.** `.env.release` in the main worktree holds `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`,
   `R2_SECRET_ACCESS_KEY` and `R2_BUCKET`; it is gitignored. A dry run does not need it.
 - **Signing identity.** `security find-identity -v -p codesigning` lists `Developer ID Application`.
@@ -71,13 +71,13 @@ cd ~/magic-apps
 ```
 
 The dry run prints the target version, tag, commit, bucket and update URL. It derives the version
-from Conventional Commit subjects since the last `<app>-vX.Y.Z` tag: `!:` or `BREAKING CHANGE` bumps
-major, `feat` bumps minor, everything else bumps patch. The range is limited to `apps/<app>` and the
-shared `packages/` directory, so commits that only touch the other app do not change this app's
-version, while a change in `packages/` counts for both. Use the version the dry run prints; do not
-work it out by hand. Pass `patch`, `minor`, `major` or an explicit version when the user asks for it
-or the derived version needs overriding. Then run one app at a time in the background, writing to a
-log file:
+from Conventional Commits since the last `<app>-vX.Y.Z` tag: `!:` in the subject or a
+`BREAKING CHANGE:` footer bumps major, `feat` bumps minor, everything else bumps patch. The range is
+limited to `apps/<app>` and the shared `packages/` directory, so commits that only touch the other
+app or build tooling do not change this app's version, while a change in `packages/` counts for
+both. Use the version the dry run prints; do not work it out by hand. Pass `patch`, `minor`, `major`
+or an explicit version when the user asks for it or the derived version needs overriding. Then run
+one app at a time in the background, writing to a log file:
 
 ```bash
 cd ~/magic-apps
@@ -135,7 +135,7 @@ finishes. Check each of these before reporting the release done.
 ## Resume after a failure
 
 A failure before the tag is created leaves nothing published; fix it and rerun. A failure after
-step 1 leaves the tag pushed and the release unpublished. Do not delete or move the tag unless the
+step 1 leaves the tag pushed and the release incomplete. Do not delete or move the tag unless the
 user explicitly asks, and do not start a fresh release. If the built files are still in
 `apps/<app>/release/`, make the script treat the pushed tag as its trigger and skip the build:
 
@@ -148,7 +148,13 @@ This requires `HEAD` to equal the tag's commit and to be an ancestor of `origin/
 moved on, run `git checkout <tag>` in `~/magic-apps` first; CI mode skips the branch check and the
 ignored `release/` directory survives the checkout. It resumes at notarisation. Omit `--skip-build`
 if the artefacts are gone and the build must run again. `--skip-build` is only safe when
-`apps/<app>/release/latest-mac.yml` names the same version; a local build in between rewrites it with
-a development version and the upload verify fails. Add `--skip-notarize` only when the log shows both
-`Ticket stapled` and `Manifest updated and verified against stapled DMG` and the failure is at the
-upload step or later; `--skip-notarize` also skips the manifest update.
+`apps/<app>/release/latest-mac.yml` names the same version. A local `build-app.sh --dist` run in
+between rewrites it with a development version (`pnpm --filter <app> app` does not); with
+notarisation enabled the rerun fails when it updates the manifest, and with `--skip-notarize` it
+fails at the upload verify. Add `--skip-notarize` only when the log shows both `Ticket stapled` and
+`Manifest updated and verified against stapled DMG` and the failure is at the upload step or later;
+`--skip-notarize` also skips the manifest update. Add `--skip-upload` when the binaries and
+`latest-mac.yml` are already uploaded and only the GitHub Release or Homebrew is left. Add
+`--skip-github-release` when the GitHub Release already exists and only Homebrew is left. If only
+the Homebrew trigger failed, run the `gh workflow run bump-cask.yml` command printed at the end of
+the log.
