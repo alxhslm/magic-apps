@@ -63,21 +63,12 @@ chosen by the `menuBarUnreadDisplay` setting:
 
 Width follows the account count and the reading, never the mail. Unread status dots draws one dot per
 account in account list order, filled when that account has unread and ringed when it does not, so a
-dot stays put and changes state rather than disappearing. Unread count draws one cell per account;
+dot stays put and changes state rather than disappearing. Unread count draws one cell per account in
+the account's colour, outlined in the bar's own text colour so it stays readable against the wallpaper;
 a quiet account shows `0` at full strength, because the zero is what keeps that account's position
-visible and a dimmed zero vanishes on a coloured bar. Both readings reserve their space whether or
-not there is mail, which is why marking a message read in the popover cannot move the glyph or the
-popover anchored to it. An account needing sign-in takes a ring or a zero rather than a filled mark,
-because its count cannot be trusted.
-
-Count digits keep the account colour and carry a thin `labelColor` outline, at 4% of the font size,
-resolved in the bar's appearance. The status item sits on the wallpaper behind the menu bar, so an
-account colour can land on a background of the same colour; the outline is the edge that separates a
-hue close to the wallpaper's from the bar, in the one colour macOS resolves against that background.
-Washing the fill toward `labelColor` was tried first and dropped: it made the marks read as white,
-and the outline alone separates the purple account from a purple bar. Dots keep the plain account
-colour: they are larger shapes and an outline would crowd a 6pt mark. The popover's dots keep their
-fixed colour too, because they sit on the system material rather than the wallpaper.
+visible. Both readings reserve their space whether or not there is mail, which is why marking a
+message read in the popover cannot move the glyph or the popover anchored to it. An account needing
+sign-in takes a ring or a zero rather than a filled mark, because its count cannot be trusted.
 
 Unread count reserves two digits. `9+` was two characters too, so an exact count costs nothing until
 it passes 99; that crossing grows the cell once by one digit width, about 7.6pt, rather than
