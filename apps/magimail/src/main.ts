@@ -317,6 +317,22 @@ function getAccountStore(): AccountStore {
   return accountStore;
 }
 
+/**
+ * The mailbox sources, which the launch pass builds before anything publishes a surface.
+ *
+ * The surface hooks read them through here rather than tolerating their absence: a
+ * publish that outran its owner would draw a tray, widget snapshot or badge missing the
+ * accounts whose counts had not been reported yet, so it fails where it is written. Each
+ * hook resolves the owner itself, before it starts any work of its own, so the widget
+ * cache read is handed the owner rather than looking for it inside its promise: a throw
+ * there would be an unhandled rejection, and a check in its per-account loop would not
+ * run at all for an empty account list.
+ */
+function getMailboxSources(): MailboxSources {
+  if (!mailboxSources) throw new Error('Surface published before the mailbox sources were built');
+  return mailboxSources;
+}
+
 /** The accounts the active Focus Filter includes, whether or not a window exists. */
 function focusedAccounts(): AccountConfig[] {
   return selectFocusedAccounts(getAccountStore(), accountsManager);
@@ -344,10 +360,14 @@ const windowActionTarget: WindowActionTarget<AccountsManager> = {
  */
 const lastWidgetMessages = new Map<AccountId, TrayMessageItem[]>();
 
-async function refreshWidgetCache(accounts: AccountConfig[], totalUnread: number): Promise<void> {
+async function refreshWidgetCache(
+  sources: MailboxSources,
+  accounts: AccountConfig[],
+  totalUnread: number,
+): Promise<void> {
   const messagesByAccount = new Map<AccountId, TrayMessageItem[]>();
   for (const account of accounts) {
-    const source = mailboxSources?.getMailboxSource(account.id);
+    const source = sources.getMailboxSource(account.id);
     const messages = source ? await source.getRecentMessages(5) : null;
     if (messages && messages.length > 0) {
       lastWidgetMessages.set(account.id, messages);
@@ -1132,13 +1152,10 @@ function accountSurfacesContext(): AccountSurfacesContext {
       pushAccountsToSettings: (accounts) => pushSettings({ accounts }),
       updateTrayData: (accounts, totalUnread, state) =>
         getMenuBarManager().updateTrayData(accounts, totalUnread, state),
-      refreshWidgetCache: (accounts, total) => {
-        // The first Focus read happens before the mailbox sources exist.
-        if (!mailboxSources) return;
-        void refreshWidgetCache(accounts, total);
-      },
+      refreshWidgetCache: (accounts, total) =>
+        void refreshWidgetCache(getMailboxSources(), accounts, total),
       updateDockBadge: (count, arrivals) => writeDockBadge(count, { loadSettings }, arrivals),
-      getFocusedArrivals: () => mailboxSources?.getFocusedArrivals(),
+      getFocusedArrivals: () => getMailboxSources().getFocusedArrivals(),
       calculateAggregateUnread,
       calculateAggregateBadge,
       clearAccountPartition: (account) => {
@@ -1523,6 +1540,17 @@ if (!hasLock) {
     // than a stale one the user already changed in System Settings.
     reconcileLaunchAtLogin({ loadSettings, saveSetting });
 
+    // Built before anything below publishes a surface, so no hook runs against an owner
+    // that is still being constructed, and once here so the sources outlive every window.
+    mailboxSources = new MailboxSources(
+      getAccountStore(),
+      { loadSettings },
+      {
+        onPollResult: handlePollResult,
+        onUnreadChanged: handleUnreadChanged,
+        onArrivalsChanged: handleArrivalsChanged,
+      },
+    );
     // The filter decides what the tray lists and what the banners say, so it is read before
     // anything that draws or posts. It is read here because this is what posts the banners,
     // and a reader behind anything else hands over a filter that is already stale by the
@@ -1540,6 +1568,11 @@ if (!hasLock) {
         .list()
         .map((a) => a.id),
     );
+    // The counts seeded from disk reach the dock badge here, once main holds the owner the
+    // surfaces read them from and the filter above has been read: the total counts only the
+    // accounts the stored filter includes, so a report ahead of that read wrote a badge
+    // counting the accounts the Focus excludes until the read corrected it in the same tick.
+    mailboxSources.reportArrivals();
 
     syncExtensionLogs(logDirectory());
 
@@ -1547,17 +1580,6 @@ if (!hasLock) {
     sweepAbandonedShareStaging();
 
     prepareNotifications();
-
-    // Constructed once here, so the sources outlive every window.
-    mailboxSources = new MailboxSources(
-      getAccountStore(),
-      { loadSettings },
-      {
-        onPollResult: handlePollResult,
-        onUnreadChanged: handleUnreadChanged,
-        onArrivalsChanged: handleArrivalsChanged,
-      },
-    );
 
     function handleSettingsEvent(method: string, params: Record<string, unknown>): void {
       if (method === 'settings.changed') {

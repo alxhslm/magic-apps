@@ -165,8 +165,8 @@ describe('process-lifetime mailbox sources', () => {
     const source = mailboxes.getMailboxSource(ACCOUNT)!;
     const poller = pollerFor(source)!;
     queueFeeds(PARTITION, EMPTY_FEED, feedWithMessage('1800000000001'));
-    // The seeded count reported itself while the source was built; only the poll is news.
-    onArrivalsChanged.mockClear();
+    // Building the sources reported nothing; only the poll is news.
+    expect(onArrivalsChanged).not.toHaveBeenCalled();
 
     await poller.pollNow();
     await poller.pollNow();
@@ -266,7 +266,8 @@ describe('process-lifetime mailbox sources', () => {
       stateFile,
       JSON.stringify({ seenIds: [], activeArrivals: ['old-arrival-1', 'old-arrival-2'] }),
     );
-    const mailboxes = new MailboxSources(store, settings);
+    const onArrivalsChanged = vi.fn();
+    const mailboxes = new MailboxSources(store, settings, { onArrivalsChanged });
 
     expect(mailboxes.getMailboxSource(ACCOUNT)).toBeUndefined();
     store.add({
@@ -281,6 +282,34 @@ describe('process-lifetime mailbox sources', () => {
     expect(source).toBeDefined();
     expect((source as HybridFeedSource).getArrivalCount()).toBe(2);
     expect(mailboxes.getFocusedArrivals()).toEqual({ count: 2, incomplete: false });
+    expect(onArrivalsChanged).toHaveBeenCalledWith({ count: 2, incomplete: false });
+
+    mailboxes.stopMailboxSources();
+    mailboxes.dispose();
+  });
+
+  it('reports the arrival counts it starts from only once main owns the sources', () => {
+    const store = makeAccountStore();
+    const settings = makeFakeSettingsStore();
+    const stateFile = path.join(TEST_USER_DATA, 'atom-state', `${ACCOUNT}.json`);
+    fs.mkdirSync(path.dirname(stateFile), { recursive: true });
+    fs.writeFileSync(
+      stateFile,
+      JSON.stringify({ seenIds: [], activeArrivals: ['old-arrival-1', 'old-arrival-2'] }),
+    );
+    const onArrivalsChanged = vi.fn();
+
+    const mailboxes = new MailboxSources(store, settings, { onArrivalsChanged });
+
+    // The seed is adopted while the sources are built, with no report: main holds no
+    // owner to ask for the total until the constructor has returned.
+    expect(mailboxes.getFocusedArrivals()).toEqual({ count: 2, incomplete: false });
+    expect(onArrivalsChanged).not.toHaveBeenCalled();
+
+    mailboxes.reportArrivals();
+
+    expect(onArrivalsChanged).toHaveBeenCalledTimes(1);
+    expect(onArrivalsChanged).toHaveBeenCalledWith({ count: 2, incomplete: false });
 
     mailboxes.stopMailboxSources();
     mailboxes.dispose();
@@ -319,7 +348,7 @@ describe('process-lifetime mailbox sources', () => {
     );
     manager.initialize();
 
-    mailboxes.seedArrivalCount(ACCOUNT, 2);
+    mailboxes.recordArrivalMetadata(ACCOUNT, 2);
     expect(mailboxes.getFocusedArrivals()).toEqual({ count: 2, incomplete: false });
 
     manager.dispose();

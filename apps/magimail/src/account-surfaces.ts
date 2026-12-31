@@ -28,7 +28,7 @@ export interface AccountSurfaceHooks {
   updateTrayData(accounts: AccountConfig[], totalUnread: number, state?: TrayState): void;
   refreshWidgetCache(accounts: AccountConfig[], totalUnread: number): void;
   updateDockBadge(count: number, arrivals?: ArrivalBadgeState): void;
-  getFocusedArrivals(): ArrivalBadgeState | undefined;
+  getFocusedArrivals(): ArrivalBadgeState;
   calculateAggregateUnread(accounts: AccountConfig[]): number;
   calculateAggregateBadge(accounts: AccountConfig[]): number;
   clearAccountPartition(account: AccountConfig): void;
@@ -102,8 +102,8 @@ export function publishAttentionSurfaces(
  *
  * Arrival counts move the badge and nothing else: the widget snapshot is built from the
  * message lists and the unread total, so a poll does not re-read the message lists.
- * The arrivals come with the call because the seed the launch starts from is reported while
- * the sources are still being built, before main can ask them for their total.
+ * The arrivals come with the call because whoever reports them already holds the sum, so
+ * the badge is written without a second read of the sources.
  */
 export function publishDockBadge(
   context: Pick<AccountSurfacesContext, 'store' | 'manager' | 'hooks'>,
