@@ -1,6 +1,6 @@
 import type { AccountId } from '@magic-apps/core';
 import type { AccountConfig } from '@magic-apps/core';
-import { AccountStore } from '../../src/account-store.js';
+import { AccountStore } from '../../src/main/owners/accounts/account-store.js';
 
 /** The accounts a test starts from, unless it passes its own list. */
 export const FAKE_ACCOUNTS: AccountConfig[] = [

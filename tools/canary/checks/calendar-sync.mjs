@@ -3,7 +3,7 @@
  *
  * The fetch, the transport and the checks of the calendar sync feed canary: it asks a signed-in
  * `calendar.google.com` page for the sync feed with its own pinned request, and reads the answer
- * with Magical's production decoder from `apps/magical/src/calendar-decoder.ts`. Each row pins one
+ * with Magical's production decoder from `apps/magical/src/lib/calendar-decoder.ts`. Each row pins one
  * property of the wire that decoder depends on, from the envelope through the event-tuple indices
  * to the schema positions the decoder does not name, and the `Coverage:` rows say which feed
  * features the polled window exercised. The transport and reporting it exports are shared with the
@@ -904,6 +904,11 @@ export function withElectronStubbed(load) {
 }
 
 /**
+ * Where Magical's decoder sits under `apps/magical/dist`, relative to the app.
+ */
+export const CALENDAR_DECODER_DIST = 'lib/calendar-decoder.js';
+
+/**
  * Loads Magical's production decoder out of its build.
  *
  * The decoder is the thing being checked, so the canary has to use the build that ships rather
@@ -913,13 +918,15 @@ export function loadCalendarDecoder() {
   try {
     return withElectronStubbed(() =>
       require(
-        fileURLToPath(new URL('../../../apps/magical/dist/calendar-decoder.js', import.meta.url)),
+        fileURLToPath(
+          new URL(`../../../apps/magical/dist/${CALENDAR_DECODER_DIST}`, import.meta.url),
+        ),
       ),
     );
   } catch (err) {
     throw new Error(
       [
-        '✗ Cannot load calendar decoder from apps/magical/dist/calendar-decoder.js',
+        `✗ Cannot load calendar decoder from apps/magical/dist/${CALENDAR_DECODER_DIST}`,
         '  Build the app first: pnpm --filter magical run build',
         `  ${err.message}`,
       ].join('\n'),

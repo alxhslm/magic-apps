@@ -8,7 +8,7 @@ import SwiftUI
 /// Read from the App Group container both sides are entitled for. That replaced
 /// a read-only sandbox exception over the whole of Application Support, which
 /// is also where the Gmail session cookies live — one JSON file did not justify
-/// the reach. See `src/widget-cache.ts` and `entitlements.plist`.
+/// the reach. See `src/main/owners/widgets/widget-cache.ts` and `entitlements.plist`.
 public struct WidgetCache: Codable {
     public var updatedAt: Double
     public var totalUnread: Int

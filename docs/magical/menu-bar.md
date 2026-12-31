@@ -132,7 +132,7 @@ it opens, so the gear item is only there to force a poll, and it disables itself
 window is in the same process. The settings, the account list and the version all live in the
 JavaScript side, and the window holds only what the last push carried, so opening it from the
 popover directly would show the built-in defaults. `openSettingsWindow` in
-`apps/magical/src/settings.ts` pushes all three with the request.
+`apps/magical/src/main/owners/settings/settings.ts` pushes all three with the request.
 
 ### Search field
 
@@ -273,7 +273,7 @@ filter only. The surfaces a silenced calendar loses are in
 4. The account's own colour, which is what is left when nothing names the calendar.
 
 Step 4 looks coloured rather than broken when it fires, so it is the one to watch. The payload carries
-a colour label rather than a hex; [`google-colours.json`](../../apps/magical/src/google-colours.json)
+a colour label rather than a hex; [`google-colours.json`](../../apps/magical/src/lib/google-colours.json)
 maps that label to the hex Google paints, and it is the only place a colour number becomes a hex.
 Calendar colours resolve through the same palette or, for custom colours, unpack the RGB integer
 the calendar list carries.

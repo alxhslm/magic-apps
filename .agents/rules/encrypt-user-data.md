@@ -2,8 +2,8 @@
 paths:
   - 'packages/core/src/secret-file.ts'
   - 'apps/**/electron-builder.json'
-  - 'apps/**/src/*-store.ts'
-  - 'apps/**/src/widget-cache.ts'
+  - 'apps/**/src/**/*-store.ts'
+  - 'apps/**/src/main/owners/widgets/widget-cache.ts'
 ---
 
 Encrypt user data at rest wherever it is practical. Read

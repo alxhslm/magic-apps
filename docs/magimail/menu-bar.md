@@ -63,12 +63,12 @@ chosen by the `menuBarUnreadDisplay` setting:
 
 Width follows the account count and the reading, never the mail. Unread status dots draws one dot per
 account in account list order, filled when that account has unread and ringed when it does not, so a
-dot stays put and changes state rather than disappearing. Unread count draws one cell per account, in
-the account's colour; a quiet account shows `0` dimmed to about 35%, because the zero is what keeps
-that account's position visible. Both readings reserve their space whether or not there is mail, which
-is why marking a message read in the popover cannot move the glyph or the popover anchored to it. An
-account needing sign-in takes a ring or a dimmed zero rather than a filled mark, because its count
-cannot be trusted.
+dot stays put and changes state rather than disappearing. Unread count draws one cell per account in
+the account's colour, outlined in the bar's own text colour so it stays readable against the wallpaper;
+a quiet account shows `0` at full strength, because the zero is what keeps that account's position
+visible. Both readings reserve their space whether or not there is mail, which is why marking a
+message read in the popover cannot move the glyph or the popover anchored to it. An account needing
+sign-in takes a ring or a zero rather than a filled mark, because its count cannot be trusted.
 
 Unread count reserves two digits. `9+` was two characters too, so an exact count costs nothing until
 it passes 99; that crossing grows the cell once by one digit width, about 7.6pt, rather than

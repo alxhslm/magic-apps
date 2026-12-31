@@ -3,7 +3,7 @@
  *
  * The fetch and the checks of the Gmail Atom feed canary: it asks a signed-in `mail.google.com`
  * page for `/mail/feed/atom`, which Google answers same-origin only, and reads the answer through
- * Magimail's production poller, loaded out of `apps/magimail/dist/atom-poller.js`. The rows pin
+ * Magimail's production poller, loaded out of `apps/magimail/dist/main/owners/mailbox/atom-poller.js`. The rows pin
  * the parser's reading of the feed, its full count and modified stamp, and each unread entry's
  * message id, thread id mapping and fields. It drives the poller's pure exports rather than an
  * `AtomFeedPoller`, so it writes no state file and tracks no seen ids.
@@ -132,6 +132,11 @@ export function createAtomTransport({
 // ---------------------------------------------------------------------------
 
 /**
+ * Where Magimail's Atom poller sits under `apps/magimail/dist`, relative to the app.
+ */
+export const ATOM_POLLER_DIST = 'main/owners/mailbox/atom-poller.js';
+
+/**
  * Loads Magimail's production Atom poller out of its build.
  *
  * The parser is the thing being checked, so the canary has to use the build that ships rather
@@ -141,13 +146,13 @@ export function loadAtomPoller() {
   try {
     return withElectronStubbed(() =>
       require(
-        fileURLToPath(new URL('../../../apps/magimail/dist/atom-poller.js', import.meta.url)),
+        fileURLToPath(new URL(`../../../apps/magimail/dist/${ATOM_POLLER_DIST}`, import.meta.url)),
       ),
     );
   } catch (err) {
     throw new Error(
       [
-        '✗ Cannot load the Atom poller from apps/magimail/dist/atom-poller.js',
+        `✗ Cannot load the Atom poller from apps/magimail/dist/${ATOM_POLLER_DIST}`,
         '  Build the app first: pnpm --filter magimail run build',
         `  ${err.message}`,
       ].join('\n'),

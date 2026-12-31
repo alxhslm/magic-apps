@@ -818,7 +818,7 @@ describe('evaluating an answer', () => {
 const requireFromHere = createRequire(import.meta.url);
 
 const calendarDecoderBuild = fileURLToPath(
-  new URL('../../../apps/magical/dist/calendar-decoder.js', import.meta.url),
+  new URL('../../../apps/magical/dist/lib/calendar-decoder.js', import.meta.url),
 );
 
 /**

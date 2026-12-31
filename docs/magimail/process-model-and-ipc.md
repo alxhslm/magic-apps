@@ -38,7 +38,7 @@ comparison and no IPC.
   source is asked, never what the answer is. Hints are cheap and may be spurious (editing a draft
   mutates the same subtree), so the poller rate-limits them rather than trusting them.
 
-That split is the invariant `tests/badge-source-of-truth.test.ts` defends: a hint may cross the
+That split is the invariant `tests/preload/badge-source-of-truth.test.ts` defends: a hint may cross the
 boundary, but the badge count is read from the ledger, never from `document.title`, which carries
 drafts as well as unread mail.
 

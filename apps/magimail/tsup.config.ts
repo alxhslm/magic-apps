@@ -13,33 +13,13 @@ export default defineConfig({
   // session, so a driver can supply the signed-in page's transport.
   entry: [
     'src/main.ts',
-    'src/preload.ts',
-    'src/css.ts',
-    'src/extensions-popup-preload.ts',
-    'src/atom-poller.ts',
+    'src/preload/preload.ts',
+    'src/lib/css.ts',
+    'src/main/owners/mailbox/atom-poller.ts',
   ],
   format: ['cjs'],
   clean: true,
   external: ['electron'],
   sourcemap: true,
   target: 'node20',
-  onSuccess: async () => {
-    const fs = await import('node:fs');
-    const path = await import('node:path');
-    const srcExtPopup = path.resolve(__dirname, 'src/extensions-popup.html');
-    const distExtPopup = path.resolve(__dirname, 'dist/extensions-popup.html');
-    if (fs.existsSync(srcExtPopup)) {
-      fs.copyFileSync(srcExtPopup, distExtPopup);
-    }
-    const srcAssets = path.resolve(__dirname, 'src/assets');
-    const distAssets = path.resolve(__dirname, 'dist/assets');
-    if (fs.existsSync(srcAssets)) {
-      fs.cpSync(srcAssets, distAssets, { recursive: true });
-    }
-    const srcExt = path.resolve(__dirname, 'resources/extensions');
-    const distExt = path.resolve(__dirname, 'dist/resources/extensions');
-    if (fs.existsSync(srcExt)) {
-      fs.cpSync(srcExt, distExt, { recursive: true });
-    }
-  },
 });

@@ -148,7 +148,7 @@ function errorsDetail(errors) {
 export function categoryRequests(poller) {
   if (typeof poller.categoryFeedUrl !== 'function') {
     throw new Error(
-      '✗ apps/magimail/dist/atom-poller.js carries no categoryFeedUrl: rebuild it with pnpm --filter magimail run build',
+      '✗ apps/magimail/dist/main/owners/mailbox/atom-poller.js carries no categoryFeedUrl: rebuild it with pnpm --filter magimail run build',
     );
   }
   return [

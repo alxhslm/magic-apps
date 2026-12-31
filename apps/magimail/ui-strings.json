@@ -170,10 +170,6 @@
       "en": "For instant badge updates: show {categories} in Settings & drag them above “More” in your sidebar."
     },
     "banner.categories.openSettings": { "en": "Open Gmail Settings" },
-    "banner.categories.dismiss": { "en": "Dismiss" },
-    "banner.offlineMail.message": {
-      "en": "For accurate category badges and instant menu bar sync: enable offline mail in Gmail Settings."
-    },
-    "banner.offlineMail.openSettings": { "en": "Open Offline Settings" }
+    "banner.categories.dismiss": { "en": "Dismiss" }
   }
 }

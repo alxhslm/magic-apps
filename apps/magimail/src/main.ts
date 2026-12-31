@@ -6,7 +6,6 @@ import {
   Menu,
   net,
   powerMonitor,
-  session,
   shell,
   type Rectangle,
 } from 'electron';
@@ -14,7 +13,6 @@ import * as path from 'node:path';
 import * as fs from 'node:fs';
 import {
   prereleaseBuildExpiredMessage,
-  calculateAggregateBadge,
   calculateAggregateUnread,
   findAccountByIdOrEmail,
   parseAccountId,
@@ -37,7 +35,7 @@ import {
   WindowRebuilder,
   type AccountId,
 } from '@magic-apps/core';
-import { IPC_CHANNELS } from './constants.js';
+import { IPC_CHANNELS } from './lib/constants.js';
 import {
   createLogger,
   describeWindow,
@@ -48,26 +46,20 @@ import {
   logStartupBanner,
   redactUrl,
 } from '@magic-apps/core/logger';
-import { buildAppMenu } from './menu.js';
-import { setUiLocale, uiString, uiStringTemplate } from './strings.js';
+import { buildAppMenu } from './main/surfaces/menu.js';
+import { setUiLocale, uiString, uiStringTemplate } from './lib/strings.js';
 import {
   AccountsManager,
   asThreadAction,
   clearAccountSession,
   TRIAGE_ACTIONS,
-} from './accounts-manager.js';
-import {
-  updateDockBadge,
-  refreshDockBadge,
-  setDockSettingsStore,
-  type ArrivalBadgeState,
-} from './dock.js';
+} from './main/windows/accounts-manager.js';
+import { refreshDockBadge, type ArrivalBadgeState } from './main/owners/dock/dock.js';
 import {
   closeNativeLog,
   localCacheKey,
-  pushSettings,
   setSettingsEventHandler,
-} from './native-addon.js';
+} from './main/native/native-addon.js';
 import {
   GOOGLE_GMAIL_PROTOCOL,
   MAGIMAIL_PROTOCOL,
@@ -79,8 +71,8 @@ import {
   isAllowedGmailNavigationUrl,
   isIncomingLinkArg,
   parsePopout,
-} from './protocol-links.js';
-import { type ThreadActionOutcome, type TriageAction } from './thread-actions/index.js';
+} from './lib/protocol-links.js';
+import { type ThreadActionOutcome, type TriageAction } from './main/thread-actions/index.js';
 
 // Replaced by tsup at build time with the Unix milliseconds the bundle was
 // compiled at; see `prerelease-build-expiry.ts` in @magic-apps/core.
@@ -198,11 +190,9 @@ if (isDomActionsForced()) {
   log.warn('--force-dom-actions: direct writes disabled; actions drive the Gmail DOM');
 }
 
-import { initCssOverride, watchCssOverride } from './css-override.js';
-import { handleMailtoUrl, pickAccount } from './mailto-handler.js';
-import { setComposeSettingsStore } from './compose.js';
-import { setLinksSettingsStore } from './links.js';
-import { AccountStore, type AccountChange } from './account-store.js';
+import { initCssOverride, watchCssOverride } from './main/owners/css-override/css-override.js';
+import { handleMailtoUrl, pickAccount } from './main/windows/mailto-handler.js';
+import { AccountStore, type AccountChange } from './main/owners/accounts/account-store.js';
 import {
   focusedAccounts as selectFocusedAccounts,
   handleAccountStoreChange as applyAccountStoreChange,
@@ -212,54 +202,55 @@ import {
   publishTray,
   refreshAccountSurfaces as refreshAccountSurfacesFrom,
   type AccountSurfacesContext,
-} from './account-surfaces.js';
-import { accountMenuAccounts, switchToMenuAccount } from './account-menu.js';
-import { MailboxSources, withStoredUnreadCounts } from './mailbox/index.js';
-import { loadAccounts } from './account-store.js';
-import { chooseComposeAccount, setAccountPickerSettingsStore } from './account-picker.js';
-import { handleShareUrl } from './share-handler.js';
+  type AttentionContext,
+} from './main/surfaces/account-surfaces.js';
+import { accountMenuAccounts, switchToMenuAccount } from './main/surfaces/account-menu.js';
+import { MailboxSources, withStoredUnreadCounts } from './main/owners/mailbox/index.js';
+import { loadAccounts } from './main/owners/accounts/account-store.js';
+import { chooseComposeAccount } from './main/windows/account-picker.js';
+import { handleShareUrl } from './main/windows/share-handler.js';
 
-import { ThemeManager } from './theme-manager.js';
-import { DefaultClientManager, setDefaultClientManager } from './default-client.js';
-import { openSettingsWindow, pushDefaultReaderState, pushFocusFilterState } from './settings.js';
-import { buildWidgetCache, writeWidgetCache } from './widget-cache.js';
-import { syncExtensionLogs } from './extension-logs.js';
-import { handleCollectDiagnostics } from './diagnostics.js';
-import { sweepAbandonedShareStaging } from './share-staging.js';
-import { loadSettings, saveSetting } from './settings-store.js';
-import { applyLaunchAtLogin, reconcileLaunchAtLogin } from './login-item.js';
-import type { MailboxPollEvent } from './mailbox/types.js';
+import { ThemeManager } from './main/owners/theme/theme-manager.js';
+import {
+  DefaultClientManager,
+  setDefaultClientManager,
+} from './main/owners/default-client/default-client.js';
+import { openSettingsWindow, pushDefaultReaderState } from './main/owners/settings/settings.js';
+import { syncExtensionLogs } from './main/logging/extension-logs.js';
+import { handleCollectDiagnostics } from './main/logging/diagnostics.js';
+import { sweepAbandonedShareStaging } from './main/platform/share-staging.js';
+import { loadSettings, saveSetting } from './main/owners/settings/settings-store.js';
+import { applyLaunchAtLogin, reconcileLaunchAtLogin } from './main/platform/login-item.js';
+import type { MailboxPollEvent } from './main/owners/mailbox/types.js';
 import { prepareNotifications } from '@magic-apps/core/notifications';
 import {
   dispatchNotifications,
   setNotificationClickHandler,
   setNotificationActionHandler,
-  setNotificationSettingsStore,
   setVerificationCodeFallback,
-} from './notification-manager.js';
+} from './main/surfaces/notification-manager.js';
 import {
   MenuBarManager,
   type MenuBarSettings,
   type TrayEventHandlerDeps,
-} from './menubar-manager.js';
-import { RECENT_TRAY_MESSAGES, type TrayMessageItem } from './tray-payload.js';
+} from './main/owners/menubar/menubar-manager.js';
+import { RECENT_TRAY_MESSAGES } from './lib/tray-payload.js';
 import {
   detachNativeToolbar,
   onNativeToolbarAction,
   runToolbarCustomization,
-} from './native-toolbar.js';
-import { appGroupContainerPath, reloadNativeWidgets } from './native-widgets.js';
-import { canRemoveAllAppData, removeAllAppDataAndQuit } from './remove-all-data.js';
+} from './main/native/native-toolbar.js';
+import { canRemoveAllAppData, removeAllAppDataAndQuit } from './main/platform/remove-all-data.js';
 import {
   getActiveFocusFilter,
   onFocusFilterChanged,
   startFocusFilterWatcher,
-} from './focus-filter-manager.js';
+} from './main/owners/focus-filter/focus-filter-manager.js';
 import {
   openQuickCompose,
   releaseQuickComposeShortcut,
   setQuickComposeShortcut,
-} from './quick-compose.js';
+} from './main/windows/quick-compose.js';
 
 let mainWindow: BaseWindow | null = null;
 
@@ -300,15 +291,6 @@ let themeManager: ThemeManager | null = null;
 let defaultClientManager: DefaultClientManager | null = null;
 let pendingMailtoUrl: string | null = null;
 let pendingInitialThread: { threadId: string; url: string } | undefined;
-/**
- * Accounts whose Atom feed a Workspace administrator is refusing.
- *
- * Kept here rather than on `AccountConfig`: it describes this launch's last read, like
- * the offline flag, and a restart re-learns it on the first poll. It is not `needsAuth`,
- * because no credential the user can enter lifts an administrator's block.
- */
-const restrictedAccounts = new Set<AccountId>();
-const lastLoggedPollApplied = new Map<AccountId, number | undefined>();
 
 /**
  * The account store, owned by main for the life of the process.
@@ -319,6 +301,22 @@ const lastLoggedPollApplied = new Map<AccountId, number | undefined>();
 function getAccountStore(): AccountStore {
   accountStore ??= new AccountStore(withStoredUnreadCounts(loadAccounts()));
   return accountStore;
+}
+
+/**
+ * The mailbox sources, which the launch pass builds before anything publishes a surface.
+ *
+ * The surface hooks read them through here rather than tolerating their absence: a
+ * publish that outran its owner would draw a tray, widget snapshot or badge missing the
+ * accounts whose counts had not been reported yet, so it fails where it is written. Each
+ * hook resolves the owner itself, before it starts any work of its own, so the widget
+ * cache read is handed the owner rather than looking for it inside its promise: a throw
+ * there would be an unhandled rejection, and a check in its per-account loop would not
+ * run at all for an empty account list.
+ */
+function getMailboxSources(): MailboxSources {
+  if (!mailboxSources) throw new Error('Surface published before the mailbox sources were built');
+  return mailboxSources;
 }
 
 /** The accounts the active Focus Filter includes, whether or not a window exists. */
@@ -337,34 +335,6 @@ const windowActionTarget: WindowActionTarget<AccountsManager> = {
 };
 
 /**
- * Snapshot accounts and recent threads for the WidgetKit extension.
- *
- * Messages come from Gmail's local IndexedDB cache rather than the Atom
- * feed's synthetic hoarding list, so the widget sees accurate read/unread
- * state and real categories for every account that has a live renderer. A
- * read that could not run (`null`) falls back to the last good list for that
- * account, and an account that has never answered contributes nothing rather
- * than blanking the snapshot.
- */
-const lastWidgetMessages = new Map<AccountId, TrayMessageItem[]>();
-
-async function refreshWidgetCache(accounts: AccountConfig[], totalUnread: number): Promise<void> {
-  const messagesByAccount = new Map<AccountId, TrayMessageItem[]>();
-  for (const account of accounts) {
-    const source = mailboxSources?.getMailboxSource(account.id);
-    const messages = source ? await source.getRecentMessages(5) : null;
-    if (messages && messages.length > 0) {
-      lastWidgetMessages.set(account.id, messages);
-    }
-    messagesByAccount.set(account.id, messages ?? lastWidgetMessages.get(account.id) ?? []);
-  }
-  const wrote = writeWidgetCache(
-    buildWidgetCache(accounts, totalUnread, messagesByAccount),
-    appGroupContainerPath,
-  );
-  if (wrote) reloadNativeWidgets();
-}
-
 /**
  * The collaborators a tray event acts through.
  *
@@ -426,40 +396,52 @@ function getMenuBarManager(): MenuBarManager {
   return menuBarManager;
 }
 
+/**
+ * The current owners the attention surfaces are written through: the lazily created menu
+ * bar manager, the mailbox owner and the dock settings slice.
+ */
+const dockSettings = { loadSettings };
+
+function attentionContext(): AttentionContext {
+  return {
+    menuBar: getMenuBarManager(),
+    mailboxSources: getMailboxSources(),
+    dockSettings,
+  };
+}
+
 function handleUnreadChanged(accounts: AccountConfig[], totalUnread: number): void {
   // The tray, the widget cache and the dock badge are written together, from one owner,
   // whichever of the manager or the mailbox sources reported the new total.
-  publishAttentionSurfaces(accountSurfacesContext(), accounts, totalUnread);
+  publishAttentionSurfaces(attentionContext(), accounts, totalUnread);
   void refreshVerificationCode();
 }
 
 /** Arrival counts reach only the dock badge, so its reads skip the widget cache. */
 function handleArrivalsChanged(arrivals: ArrivalBadgeState): void {
-  publishDockBadge(accountSurfacesContext(), arrivals);
+  publishDockBadge(attentionContext(), focusedAccounts(), arrivals);
 }
 
 function handlePollResult(result: MailboxPollEvent): void {
   if (result.status === 'auth_required') {
-    restrictedAccounts.delete(result.accountId);
     mailboxSources?.setAccountAuthRequired(result.accountId, true);
     const accounts = focusedAccounts();
-    publishTray(accountSurfacesContext(), accounts, calculateAggregateUnread(accounts));
+    publishTray(attentionContext(), accounts, calculateAggregateUnread(accounts));
     return;
   }
   // A tenant policy refusal is neither the network nor a sign-in the user can perform,
   // so it gets its own tray state and clears any stale sign-in flag.
   if (result.status === 'restricted') {
-    restrictedAccounts.add(result.accountId);
     mailboxSources?.setAccountAuthRequired(result.accountId, false);
     const accounts = focusedAccounts();
-    publishTray(accountSurfacesContext(), accounts, calculateAggregateUnread(accounts));
+    publishTray(attentionContext(), accounts, calculateAggregateUnread(accounts));
     return;
   }
   // A failed poll is the only offline signal once every view is suspended --
   // the renderer's `offline` event needs a live renderer to fire.
   if (result.status === 'network_error') {
     const accounts = focusedAccounts();
-    publishTray(accountSurfacesContext(), accounts, calculateAggregateUnread(accounts), {
+    publishTray(attentionContext(), accounts, calculateAggregateUnread(accounts), {
       isOffline: !net.isOnline(),
     });
     return;
@@ -475,28 +457,24 @@ function handlePollResult(result: MailboxPollEvent): void {
   // what the surfaces show.
   const applied = mailboxSources?.getMailboxSource(result.accountId)?.getUnreadCounts().total;
   const pollMsg = `(AtomPoller) Poll ok for ${result.accountId}: applied=${applied ?? 'unknown'}`;
-  if (
-    !lastLoggedPollApplied.has(result.accountId) ||
-    lastLoggedPollApplied.get(result.accountId) !== applied
-  ) {
-    lastLoggedPollApplied.set(result.accountId, applied);
+  const appliedChanged = mailboxSources?.rememberPollApplied(result.accountId, applied) ?? true;
+  if (appliedChanged) {
     log.info(pollMsg);
   } else {
     log.debug?.(pollMsg);
   }
-  restrictedAccounts.delete(result.accountId);
 
   // Menu bar and widgets show only what the Focus Filter includes -- their
   // job is to pull attention, which is the thing a filter is suppressing.
   const accounts = focusedAccounts();
   const totalUnread = calculateAggregateUnread(accounts);
-  publishAttentionSurfaces(accountSurfacesContext(), accounts, totalUnread, {
+  publishAttentionSurfaces(attentionContext(), accounts, totalUnread, {
     isOffline: !net.isOnline(),
   });
 
   // Dispatch native notifications for new messages
   if (result.newMessages.length > 0) {
-    dispatchNotifications(result.accountId, result.newMessages);
+    dispatchNotifications(result.accountId, result.newMessages, { loadSettings });
   }
   void refreshVerificationCode();
 }
@@ -549,9 +527,12 @@ function updateApplicationMenu(preloadPath: string, isThreadSelected?: boolean):
     },
     canGoBack: accountsManager?.canGoBack() ?? false,
     canGoForward: accountsManager?.canGoForward() ?? false,
-    onSwitchAccount: (index: number) => {
-      switchToMenuAccount(accounts, index, accountsManager, (accountId) =>
-        openWindowForAction(windowActionTarget, accountId),
+    onSwitchAccount: (accountId: AccountId) => {
+      switchToMenuAccount(
+        () => getAccountStore().list(),
+        accountId,
+        accountsManager,
+        (target) => openWindowForAction(windowActionTarget, target),
       );
     },
     onReloadActive: () => {
@@ -660,10 +641,14 @@ for (const scheme of [MAGIMAIL_PROTOCOL, GOOGLE_GMAIL_PROTOCOL]) {
 async function composeFromMainWindow({ popout = false } = {}): Promise<void> {
   if (!accountsManager) return;
 
-  const account = await chooseComposeAccount(accountsManager, {
-    parentWindow: mainWindow,
-    fromMainWindow: true,
-  });
+  const account = await chooseComposeAccount(
+    accountsManager,
+    { loadSettings },
+    {
+      parentWindow: mainWindow,
+      fromMainWindow: true,
+    },
+  );
   if (!account) return;
 
   if (account.id !== accountsManager.getActiveAccountId()) {
@@ -688,6 +673,7 @@ async function composeWithoutAccount(fields?: string, popout = false): Promise<v
   const picked = await pickAccount(
     accountsManager,
     mainWindow,
+    { loadSettings },
     uiString('dialog.composeAccount.detail'),
   );
   if (!picked) return;
@@ -711,6 +697,7 @@ function syncQuickComposeShortcut(): void {
       accountsManager,
       preloadPath: getPreloadPath(),
       themeManager,
+      settingsStore: { loadSettings },
     });
   });
 }
@@ -823,12 +810,16 @@ async function handleCalendarSourceNavigation({
   if (!accountId) {
     const accounts = accountsManager.getAccounts();
     if (accounts.length > 1) {
-      const picked = await chooseComposeAccount(accountsManager, {
-        title: uiString('dialog.threadAccount.title'),
-        message: uiString('dialog.threadAccount.message'),
-        detail: uiString('dialog.threadAccount.detail'),
-        parentWindow,
-      });
+      const picked = await chooseComposeAccount(
+        accountsManager,
+        { loadSettings },
+        {
+          title: uiString('dialog.threadAccount.title'),
+          message: uiString('dialog.threadAccount.message'),
+          detail: uiString('dialog.threadAccount.detail'),
+          parentWindow,
+        },
+      );
       if (!picked) return;
       accountId = picked.id;
     } else {
@@ -853,7 +844,12 @@ export async function dispatchProtocolUrl(
     if (!manager) openWindowForAction(windowActionTarget, accountIdFromLink(url), { show: false });
     const activeManager = manager ?? accountsManager;
     if (!activeManager) return;
-    handleMailtoUrl({ url, accountsManager: activeManager, mainWindow: win });
+    handleMailtoUrl({
+      url,
+      accountsManager: activeManager,
+      mainWindow: win,
+      settingsStore: { loadSettings },
+    });
     return;
   }
 
@@ -895,7 +891,12 @@ export async function dispatchProtocolUrl(
   if (!activeManager) return;
 
   if (url.startsWith('magimail://share')) {
-    handleShareUrl({ url, accountsManager: activeManager, mainWindow: win });
+    handleShareUrl({
+      url,
+      accountsManager: activeManager,
+      mainWindow: win,
+      settingsStore: { loadSettings },
+    });
     return;
   }
 
@@ -1008,12 +1009,16 @@ export async function dispatchProtocolUrl(
         if (!accountId) {
           const accounts = activeManager.getAccounts();
           if (accounts.length > 1) {
-            const picked = await chooseComposeAccount(activeManager, {
-              title: uiString('dialog.threadAccount.title'),
-              message: uiString('dialog.threadAccount.message'),
-              detail: uiString('dialog.threadAccount.detail'),
-              parentWindow: win,
-            });
+            const picked = await chooseComposeAccount(
+              activeManager,
+              { loadSettings },
+              {
+                title: uiString('dialog.threadAccount.title'),
+                message: uiString('dialog.threadAccount.message'),
+                detail: uiString('dialog.threadAccount.detail'),
+                parentWindow: win,
+              },
+            );
             if (!picked) return;
             accountId = picked.id;
           } else {
@@ -1071,7 +1076,7 @@ app.on('open-url', (event, url) => {
 });
 
 function getPreloadPath(): string {
-  const preload = path.resolve(__dirname, 'preload.js');
+  const preload = path.resolve(__dirname, 'preload', 'preload.js');
   if (!fs.existsSync(preload)) {
     log.error(`No preload script found at ${preload}`);
   }
@@ -1101,39 +1106,16 @@ async function routeThreadAction(
 function accountSurfacesContext(): AccountSurfacesContext {
   return {
     store: getAccountStore(),
-    manager: () => accountsManager,
-    restrictedAccounts,
-    lastWidgetMessages,
-    hooks: {
+    attention: attentionContext(),
+    navigation: {
       updateApplicationMenu: () => updateApplicationMenu(getPreloadPath()),
-      pushAccountsToSettings: (accounts) => pushSettings({ accounts }),
-      updateTrayData: (accounts, totalUnread, state) =>
-        getMenuBarManager().updateTrayData(accounts, totalUnread, state),
-      refreshWidgetCache: (accounts, total) => {
-        // The first Focus read happens before the mailbox sources exist.
-        if (!mailboxSources) return;
-        void refreshWidgetCache(accounts, total);
-      },
-      updateDockBadge,
-      getFocusedArrivals: () => mailboxSources?.getFocusedArrivals(),
-      calculateAggregateUnread,
-      calculateAggregateBadge,
-      clearAccountPartition: (account) => {
-        const ses = session.fromPartition(account.partition);
-        void ses.clearStorageData().catch((err: unknown) => {
-          log.warn(`Could not clear the session for the removed account ${account.id}:`, err);
-        });
-        void ses.clearCache().catch(() => {});
-      },
-      loadSettings,
-      saveSetting: (key, value) => saveSetting(key, value),
     },
   };
 }
 
 /** Redraws the app-level surfaces that show the configured account list. */
 function refreshAccountSurfaces(): void {
-  refreshAccountSurfacesFrom(accountSurfacesContext());
+  refreshAccountSurfacesFrom(accountSurfacesContext(), accountsManager);
 }
 
 /**
@@ -1143,7 +1125,7 @@ function refreshAccountSurfaces(): void {
  * window stay in step while the main window is closed.
  */
 function handleAccountStoreChange(change: AccountChange): void {
-  applyAccountStoreChange(change, accountSurfacesContext());
+  applyAccountStoreChange(change, accountSurfacesContext(), accountsManager);
 }
 
 function addAccount(name: string, color?: string): AccountConfig | undefined {
@@ -1151,7 +1133,7 @@ function addAccount(name: string, color?: string): AccountConfig | undefined {
   const newAcc = accountsManager?.addAccount(name, color);
   if (!newAcc) return undefined;
   const accounts = focusedAccounts();
-  publishAttentionSurfaces(accountSurfacesContext(), accounts, calculateAggregateUnread(accounts));
+  publishAttentionSurfaces(attentionContext(), accounts, calculateAggregateUnread(accounts));
   return newAcc;
 }
 
@@ -1486,11 +1468,6 @@ if (!hasLock) {
     defaultClientManager = new DefaultClientManager();
     setDefaultClientManager(defaultClientManager);
 
-    // The free-function modules read settings through an injected store rather
-    // than reaching for the file themselves; wired once here, before any of
-    // them can run.
-    setLinksSettingsStore({ loadSettings });
-    setNotificationSettingsStore({ loadSettings });
     setVerificationCodeFallback({
       resolveCode: (accountId, msg, timeoutMs) =>
         mailboxSources
@@ -1500,40 +1477,13 @@ if (!hasLock) {
         mailboxSources?.getMailboxSource(accountId)?.isMessageUnread?.(msg.id, msg.threadId) ??
         true,
     });
-    setDockSettingsStore({ loadSettings });
-    setAccountPickerSettingsStore({ loadSettings });
-    setComposeSettingsStore({ loadSettings });
 
     // Before the Settings window can open, so it is handed the reconciled value rather
     // than a stale one the user already changed in System Settings.
     reconcileLaunchAtLogin({ loadSettings, saveSetting });
 
-    // The filter decides what the tray lists and what the banners say, so it is read before
-    // anything that draws or posts. It is read here because this is what posts the banners,
-    // and a reader behind anything else hands over a filter that is already stale by the
-    // time the decision is made.
-    onFocusFilterChanged((filter) => {
-      handleFocusFilterChange(filter, {
-        manager: () => accountsManager,
-        refreshAccountSurfaces,
-        pushFocusFilterState,
-      });
-    });
-    getAccountStore().onChanged(handleAccountStoreChange);
-    startFocusFilterWatcher(() =>
-      getAccountStore()
-        .list()
-        .map((a) => a.id),
-    );
-
-    syncExtensionLogs(logDirectory());
-
-    // Takes back staging that earlier runs, or a crash mid-share, left on disk.
-    sweepAbandonedShareStaging();
-
-    prepareNotifications();
-
-    // Constructed once here, so the sources outlive every window.
+    // Built before anything below publishes a surface, so no hook runs against an owner
+    // that is still being constructed, and once here so the sources outlive every window.
     mailboxSources = new MailboxSources(
       getAccountStore(),
       { loadSettings },
@@ -1543,6 +1493,31 @@ if (!hasLock) {
         onArrivalsChanged: handleArrivalsChanged,
       },
     );
+    // The filter decides what the tray lists and what the banners say, so it is read before
+    // anything that draws or posts. It is read here because this is what posts the banners,
+    // and a reader behind anything else hands over a filter that is already stale by the
+    // time the decision is made.
+    onFocusFilterChanged((filter) => {
+      handleFocusFilterChange(filter, accountSurfacesContext(), accountsManager);
+    });
+    getAccountStore().onChanged(handleAccountStoreChange);
+    startFocusFilterWatcher(() =>
+      getAccountStore()
+        .list()
+        .map((a) => a.id),
+    );
+    // The counts seeded from disk reach the dock badge here, once main holds the owner the
+    // surfaces read them from and the filter above has been read: the total counts only the
+    // accounts the stored filter includes, so a report ahead of that read wrote a badge
+    // counting the accounts the Focus excludes until the read corrected it in the same tick.
+    mailboxSources.reportArrivals();
+
+    syncExtensionLogs(logDirectory());
+
+    // Takes back staging that earlier runs, or a crash mid-share, left on disk.
+    sweepAbandonedShareStaging();
+
+    prepareNotifications();
 
     function handleSettingsEvent(method: string, params: Record<string, unknown>): void {
       if (method === 'settings.changed') {
@@ -1592,17 +1567,17 @@ if (!hasLock) {
             if (value && !menuBar.isTrayCreated()) {
               menuBar.createTray();
               const accounts = focusedAccounts();
-              publishTray(accountSurfacesContext(), accounts, calculateAggregateUnread(accounts));
+              publishTray(attentionContext(), accounts, calculateAggregateUnread(accounts));
             } else if (!value && menuBar.isTrayCreated()) {
               menuBar.destroyTray();
             }
           }
           if (key === 'dockBadgeMode') {
-            refreshDockBadge();
+            refreshDockBadge({ loadSettings });
           }
           if (key === 'menuBarUnreadDisplay' || key === 'menuBarUnreadOnly') {
             const accounts = focusedAccounts();
-            publishTray(accountSurfacesContext(), accounts, calculateAggregateUnread(accounts));
+            publishTray(attentionContext(), accounts, calculateAggregateUnread(accounts));
           }
           if (key === 'hidePromotionAds' || key === 'hideSidebar') {
             if (value) {
@@ -1647,11 +1622,7 @@ if (!hasLock) {
           else if (getAccountStore().list().length > 1) getAccountStore().remove(accountId);
         }
         const accounts = focusedAccounts();
-        publishAttentionSurfaces(
-          accountSurfacesContext(),
-          accounts,
-          calculateAggregateUnread(accounts),
-        );
+        publishAttentionSurfaces(attentionContext(), accounts, calculateAggregateUnread(accounts));
       } else if (method === 'account.reorder') {
         if (Array.isArray(params.accountIds)) {
           const accountIds = params.accountIds
@@ -1665,11 +1636,7 @@ if (!hasLock) {
           }
         }
         const accounts = focusedAccounts();
-        publishAttentionSurfaces(
-          accountSurfacesContext(),
-          accounts,
-          calculateAggregateUnread(accounts),
-        );
+        publishAttentionSurfaces(attentionContext(), accounts, calculateAggregateUnread(accounts));
       } else if (method === 'account.update') {
         const accountId = parseAccountOrLog(params.accountId, 'account.update');
         if (accountId) {
@@ -1682,11 +1649,7 @@ if (!hasLock) {
           });
         }
         const accounts = focusedAccounts();
-        publishAttentionSurfaces(
-          accountSurfacesContext(),
-          accounts,
-          calculateAggregateUnread(accounts),
-        );
+        publishAttentionSurfaces(attentionContext(), accounts, calculateAggregateUnread(accounts));
       } else if (method === 'account.resetSession') {
         // Settings → Accounts on the account selected in its list, which is not
         // necessarily the one on screen, so the id travels with the event.
@@ -1737,7 +1700,7 @@ if (!hasLock) {
     }));
 
     // A renderer noticed its mailbox move (see the title observer in
-    // apps/magimail/src/preload.ts). Nudge that account's poller so the badge
+    // apps/magimail/src/preload/preload.ts). Nudge that account's poller so the badge
     // catches up without waiting for the next scheduled tick. The feed response
     // is still what sets the count — this only changes *when* we ask.
     ipcMain.on(IPC_CHANNELS.MAILBOX_CHANGE_HINT, (event) => {
@@ -1760,7 +1723,7 @@ if (!hasLock) {
         mailboxSources?.requestImmediatePoll();
       }
       const accounts = focusedAccounts();
-      publishTray(accountSurfacesContext(), accounts, calculateAggregateUnread(accounts), {
+      publishTray(attentionContext(), accounts, calculateAggregateUnread(accounts), {
         isOffline: !isOnline,
       });
     });
@@ -1846,11 +1809,7 @@ if (!hasLock) {
         }
       }
       const accounts = focusedAccounts();
-      publishAttentionSurfaces(
-        accountSurfacesContext(),
-        accounts,
-        calculateAggregateUnread(accounts),
-      );
+      publishAttentionSurfaces(attentionContext(), accounts, calculateAggregateUnread(accounts));
       return res;
     });
 
@@ -1865,11 +1824,7 @@ if (!hasLock) {
             })
           : undefined;
         const accounts = focusedAccounts();
-        publishAttentionSurfaces(
-          accountSurfacesContext(),
-          accounts,
-          calculateAggregateUnread(accounts),
-        );
+        publishAttentionSurfaces(attentionContext(), accounts, calculateAggregateUnread(accounts));
         return res;
       },
     );
@@ -1902,17 +1857,17 @@ if (!hasLock) {
         if (value && !menuBar.isTrayCreated()) {
           menuBar.createTray();
           const accounts = focusedAccounts();
-          publishTray(accountSurfacesContext(), accounts, calculateAggregateUnread(accounts));
+          publishTray(attentionContext(), accounts, calculateAggregateUnread(accounts));
         } else if (!value && menuBar.isTrayCreated()) {
           menuBar.destroyTray();
         }
       }
       if (key === 'dockBadgeMode') {
-        refreshDockBadge();
+        refreshDockBadge({ loadSettings });
       }
       if (key === 'menuBarUnreadDisplay' || key === 'menuBarUnreadOnly') {
         const accounts = focusedAccounts();
-        publishTray(accountSurfacesContext(), accounts, calculateAggregateUnread(accounts));
+        publishTray(attentionContext(), accounts, calculateAggregateUnread(accounts));
       }
       // Appearance settings: hot-apply when turning on, full reload when untoggling
       if (key === 'hidePromotionAds' || key === 'hideSidebar') {
@@ -1986,7 +1941,7 @@ if (!hasLock) {
       const accounts = focusedAccounts();
       const totalUnread = calculateAggregateUnread(accounts);
       if (settings.showMenuBarTray) getMenuBarManager().createTray();
-      publishAttentionSurfaces(accountSurfacesContext(), accounts, totalUnread);
+      publishAttentionSurfaces(attentionContext(), accounts, totalUnread);
     }
 
     // 6. Start Gmail Atom feed pollers and notification routing

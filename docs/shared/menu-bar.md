@@ -32,7 +32,7 @@ one.
 
 The events the popover raises reach the manager through `setTrayCallback`, as a method name and its
 params. `createTray`, `destroyTray`,
-`pushTrayMessages` and `pushTrayVerificationCode` in `apps/*/src/native-addon.ts` are the whole of
+`pushTrayMessages` and `pushTrayVerificationCode` in `apps/*/src/main/native/native-addon.ts` are the whole of
 the JavaScript side of that.
 
 `MenuBarStatusItem` in `AppUI` owns the `NSStatusItem`. Its renderer returns the button's image and
@@ -85,7 +85,9 @@ included. Two consequences:
   button's appearance is the app's, not the bar's, so `viewDidMoveToWindow` is what corrects the
   first draw.
 - A run with no colour takes the menu bar's colour at drawing time, so neutral words dim with
-  everything else. Account colours are fixed and keep their value.
+  everything else. A run with an explicit colour is drawn in it, so a mark on the wallpaper needs an
+  outline in the bar's colour to stay legible; Magimail's counts carry one, see
+  [`../magimail/menu-bar.md`](../magimail/menu-bar.md).
 
 The item's width is the glyph plus the gap plus the title's own width, so it depends on the account
 count and the reading and never on the mail. The button's frame, and the popover anchored to it, stay

@@ -42,7 +42,7 @@ Everything below is load-bearing:
 
 - **A build that carries the demo gate.** "Keeps clear of the App Group" is a code change, not a
   property of the flag: `appGroupContainerPath()` returns null in demo mode
-  (`apps/magimail/src/native-widgets.ts`, `apps/magical/src/accounts.ts`). An install built before
+  (`apps/magimail/src/main/native/native-widgets.ts`, `apps/magical/src/main/owners/accounts/accounts.ts`). An install built before
   that change still reads the real
   `~/Library/Group Containers/<team>.group.com.alexhaslam.magimail/accounts.json`, so a `--demo` run
   comes up on the real account and the real partition — the canary then reads your own mail. Before

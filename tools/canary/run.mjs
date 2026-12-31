@@ -64,39 +64,39 @@ const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const CHECK_WORDING = {
   'calendar-sync': {
     pageHost: 'calendar.google.com',
-    source: 'apps/magical/src/calendar-decoder.ts',
+    source: 'apps/magical/src/lib/calendar-decoder.ts',
   },
   'calendar-poller': {
     pageHost: 'calendar.google.com',
-    source: 'apps/magical/src/calendar-poller.ts',
+    source: 'apps/magical/src/main/owners/calendar/calendar-poller.ts',
   },
   'calendar-recurrence': {
     pageHost: 'calendar.google.com',
-    source: 'apps/magical/src/calendar-recurrence.ts',
+    source: 'apps/magical/src/lib/calendar-recurrence.ts',
   },
   'calendar-invites': {
     pageHost: 'calendar.google.com',
-    source: 'apps/magical/src/calendar-decoder.ts',
+    source: 'apps/magical/src/lib/calendar-decoder.ts',
   },
   'calendar-tasks': {
     pageHost: 'calendar.google.com',
-    source: 'apps/magical/src/tasks-decoder.ts',
+    source: 'apps/magical/src/lib/tasks-decoder.ts',
   },
   'gmail-atom': {
     pageHost: 'mail.google.com',
-    source: 'apps/magimail/src/atom-poller.ts',
+    source: 'apps/magimail/src/main/owners/mailbox/atom-poller.ts',
   },
   'gmail-categories': {
     pageHost: 'mail.google.com',
-    source: 'apps/magimail/src/atom-poller.ts',
+    source: 'apps/magimail/src/main/owners/mailbox/atom-poller.ts',
   },
   'magimail-css': {
     pageHost: 'mail.google.com',
-    source: 'apps/magimail/src/css.ts',
+    source: 'apps/magimail/src/lib/css.ts',
   },
   'magical-css': {
     pageHost: 'calendar.google.com',
-    source: 'apps/magical/src/calendar-css.ts',
+    source: 'apps/magical/src/lib/calendar-css.ts',
   },
 };
 
@@ -226,20 +226,36 @@ export function parseArgs(argv) {
 }
 
 /**
+ * Where each Magical entry the canary loads sits under `apps/magical/dist`, relative to the app.
+ * tsup mirrors each source path under `dist`, so this is the entry's `src/` path with `.ts`
+ * replaced by `.js`.
+ */
+export const MAGICAL_ENTRY_PATHS = {
+  'calendar-poller': 'main/owners/calendar/calendar-poller.js',
+  'calendar-recurrence': 'lib/calendar-recurrence.js',
+  'event-links': 'lib/event-links.js',
+  'tasks-poller': 'main/owners/tasks/tasks-poller.js',
+};
+
+/**
  * Loads one entry out of Magical's build, for the checks that drive a module of its own.
  *
  * The decoder has its own loader beside the calendar check; the poller, the expander, the
  * event-link readers and the Tasks poller are named here because only this driver runs them.
  */
 export function loadMagicalEntry(entry) {
+  const relative = MAGICAL_ENTRY_PATHS[entry];
+  if (!relative) {
+    throw new Error(`✗ Unknown Magical entry: ${entry}`);
+  }
   try {
     return withElectronStubbed(() =>
-      require(fileURLToPath(new URL(`../../apps/magical/dist/${entry}.js`, import.meta.url))),
+      require(fileURLToPath(new URL(`../../apps/magical/dist/${relative}`, import.meta.url))),
     );
   } catch (err) {
     throw new Error(
       [
-        `✗ Cannot load ${entry} from apps/magical/dist/${entry}.js`,
+        `✗ Cannot load ${entry} from apps/magical/dist/${relative}`,
         '  Build the app first: pnpm --filter magical run build',
         `  ${err.message}`,
       ].join('\n'),

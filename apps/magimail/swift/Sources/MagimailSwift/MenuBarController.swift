@@ -106,7 +106,11 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         // they just keep their strength on an inactive display.
         return MenuBarStatusItem.Content(
             image: glyphImage,
-            title: MenuBarTitle.attributed(display: model.unreadDisplay, accounts: accounts)
+            title: MenuBarTitle.attributed(
+                display: model.unreadDisplay,
+                accounts: accounts,
+                appearance: appearance
+            )
         )
     }
 

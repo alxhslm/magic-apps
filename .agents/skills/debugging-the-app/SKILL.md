@@ -42,7 +42,7 @@ Devtools alone will therefore tell you a rule is absent when it is winning.
 `--css-override=<path>` is the way in.
 [`debugging.md`](../../../docs/developer-guidelines/debugging.md), _Debugging the Gmail
 UI_, carries the full loop: dump the real stylesheet, edit it against the running app, then
-write the result back into `apps/magimail/src/css.ts`. Read it before changing any CSS. It
+write the result back into `apps/magimail/src/lib/css.ts`. Read it before changing any CSS. It
 also carries the habit of counting rather than spot-checking, and the build steps a fresh
 worktree needs.
 
@@ -88,7 +88,7 @@ worktree needs.
 4. **Verify the change**:
    Re-run `cdp-eval.mjs` to confirm the updated computed style or capture a new screenshot.
 5. **Persist the fix**:
-   Once verified on the live page, port the winning rules back into `apps/magimail/src/css.ts`.
+   Once verified on the live page, port the winning rules back into `apps/magimail/src/lib/css.ts`.
 
 ## Reading the logs
 

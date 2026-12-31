@@ -1,6 +1,6 @@
 import type { AccountId } from '@magic-apps/core';
-import type { CalendarAccount } from '../../src/accounts.js';
-import { AccountStore } from '../../src/account-store.js';
+import type { CalendarAccount } from '../../src/main/owners/accounts/accounts.js';
+import { AccountStore } from '../../src/main/owners/accounts/account-store.js';
 
 /** The accounts a test starts from, unless it passes its own list. */
 export const FAKE_ACCOUNTS: CalendarAccount[] = [

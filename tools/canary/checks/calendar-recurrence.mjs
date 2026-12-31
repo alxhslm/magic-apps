@@ -3,7 +3,7 @@
  *
  * The check of Magical's recurrence expander over the live sync feed. The feed carries a series'
  * master, the occurrences Google materialised, the series' own schedule and the exclusions; the
- * expander in `apps/magical/src/calendar-recurrence.ts` turns that into the events the app shows.
+ * expander in `apps/magical/src/lib/calendar-recurrence.ts` turns that into the events the app shows.
  * This check feeds it the decoded live payload and reads what it emitted, so a change in either
  * the wire or the expander's expectations shows up here rather than on somebody's menu bar.
  *

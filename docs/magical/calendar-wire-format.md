@@ -61,7 +61,7 @@ checks `first[0] === 'er' && first[5] === 401` and `parsePrefetchEventRangeRespo
 
 ### Shape of a clean event
 
-The decoder module [`apps/magical/src/calendar-decoder.ts`](../../apps/magical/src/calendar-decoder.ts)
+The decoder module [`apps/magical/src/lib/calendar-decoder.ts`](../../apps/magical/src/lib/calendar-decoder.ts)
 strips the XSSI prefix and normalises raw tuples into typed `NormalizedCalendarEvent` objects:
 
 ```json
@@ -141,7 +141,7 @@ that instant's UTC fields, and the machine's zone is never the reader. Every sur
 buckets an all-day date follows that date — the invitation line (`formatInviteWhen` and the banner's
 `formatInviteLine`), the day a link carries (`buildEventLink`), the widget density grid (`daysCovered`),
 the Swift popover and widget agenda, and the working-location collapse — while a timed event stays on
-the Mac's zone. `apps/magical/src/all-day.ts` is the single reader: `allDayKey` and `allDayLocalDate`
+the Mac's zone. `apps/magical/src/lib/all-day.ts` is the single reader: `allDayKey` and `allDayLocalDate`
 take the UTC fields, and a multi-day all-day event's end is exclusive, so it covers each date from its
 start to its end minus one. Read the instant with local getters instead and every birthday, holiday
 and working location is a day early west of UTC.
@@ -273,7 +273,7 @@ calendar, and maps each label to a hex through `colourForId`; `parseEventTuple` 
 label to `colorHex`.
 
 The wire carries a colour id and not a hex, and `colourForId` resolves it against the checked-in
-palette: [`google-colours.json`](../../apps/magical/src/google-colours.json) holds the 24 hexes in
+palette: [`google-colours.json`](../../apps/magical/src/lib/google-colours.json) holds the 24 hexes in
 file order, the position being the id. Peacock, id 14, is `#039BE5`, the colour Google paints an
 account's own calendar. The palette is checked in rather than read at runtime because it is static;
 Google has remapped it once, and if it happens again these hexes are what goes stale, visibly.

@@ -297,7 +297,7 @@ good. The cleanup therefore runs from inside the app, before it is gone: **Remov
 Quit…** in the app menu, on its own above Quit.
 
 `packages/core/src/app-removal.ts` holds the target list and the script; each app's
-`src/remove-all-data.ts` supplies the paths, confirms first, and quits. The item is offered only on a
+`src/main/platform/remove-all-data.ts` supplies the paths, confirms first, and quits. The item is offered only on a
 normal installed launch — `app.isPackaged`, default userData, not demo mode — because the files it
 removes belong to the installed app, and a `--profile`, `--user-data-dir`, `<APP>_USER_DATA_DIR` or
 demo run would be deleting the default install's accounts from the menu of a throwaway one.

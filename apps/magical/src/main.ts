@@ -6,7 +6,6 @@ import {
   Menu,
   nativeTheme,
   powerMonitor,
-  session,
   shell,
   type Rectangle,
 } from 'electron';
@@ -32,24 +31,37 @@ import {
   findAccountByIdOrEmail,
   type AccountId,
 } from '@magic-apps/core';
-import { closeNativeLog, localCacheKey, setSettingsEventHandler } from './native-addon.js';
-import { AccountsManager, calendarPreloadPath, clearAccountSession } from './accounts-manager.js';
-import { loadSettings, saveSetting, type MagicalSettings } from './settings-store.js';
-import { buildWidgetCache, writeWidgetCache } from './widget-cache.js';
-import { appGroupContainerPath, reloadNativeWidgets } from './native-widgets.js';
-import { buildAppMenu } from './menu.js';
-import { setUiLocale, uiString, uiStringTemplate } from './strings.js';
-import { setClock } from './time-format.js';
-import { followsDrawnRange, reportsDrawnRange } from './calendar-visible-range.js';
-import { readMacForced24Hour, readMacLocale } from './mac-clock.js';
 import {
+  closeNativeLog,
+  localCacheKey,
+  setSettingsEventHandler,
+} from './main/native/native-addon.js';
+import {
+  AccountsManager,
+  calendarPreloadPath,
+  clearAccountSession,
+} from './main/windows/accounts-manager.js';
+import {
+  loadSettings,
+  saveSetting,
+  type MagicalSettings,
+} from './main/owners/settings/settings-store.js';
+import { buildWidgetCache, writeWidgetCache } from './main/owners/widgets/widget-cache.js';
+import { appGroupContainerPath, reloadNativeWidgets } from './main/native/native-widgets.js';
+import { buildAppMenu } from './main/surfaces/menu.js';
+import { setUiLocale, uiString, uiStringTemplate } from './lib/strings.js';
+import { setClock } from './lib/time-format.js';
+import { followsDrawnRange, reportsDrawnRange } from './lib/calendar-visible-range.js';
+import { readMacForced24Hour, readMacLocale } from './main/platform/mac-clock.js';
+import {
+  forgetAccountSettings,
   openSettingsWindow,
   pushAccountsToSettings,
   pushCalendarsToSettings,
   pushDefaultReaderState,
   pushSettingsToWindow,
-} from './settings.js';
-import { applyLaunchAtLogin, reconcileLaunchAtLogin } from './login-item.js';
+} from './main/owners/settings/settings.js';
+import { applyLaunchAtLogin, reconcileLaunchAtLogin } from './main/platform/login-item.js';
 import {
   attachNativeToolbar,
   onNativeToolbarAction,
@@ -59,14 +71,14 @@ import {
   setNativeToolbarItemEnabled,
   setNativeToolbarShareUrl,
   updateNativeToolbarAccounts,
-} from './native-toolbar.js';
-import { chooseEventAccount, setAccountPickerSettingsStore } from './account-picker.js';
-import { SidebarManager } from './sidebar-manager.js';
-import { CALENDAR_MIN_HEIGHT, windowMinWidth } from './window-layout.js';
-import { CALENDAR_BASE_URL } from './constants.js';
-import { initDock, updateDockBadge } from './dock.js';
-import { syncExtensionLogs } from './extension-logs.js';
-import { handleCollectDiagnostics } from './diagnostics.js';
+} from './main/native/native-toolbar.js';
+import { chooseEventAccount } from './main/windows/account-picker.js';
+import { SidebarManager } from './main/surfaces/sidebar-manager.js';
+import { CALENDAR_MIN_HEIGHT, windowMinWidth } from './lib/window-layout.js';
+import { CALENDAR_BASE_URL } from './lib/constants.js';
+import { initDock } from './main/owners/dock/dock.js';
+import { syncExtensionLogs } from './main/logging/extension-logs.js';
+import { handleCollectDiagnostics } from './main/logging/diagnostics.js';
 import {
   createLogger,
   describeWindow,
@@ -77,15 +89,14 @@ import {
   logStartupBanner,
   redactUrl,
 } from '@magic-apps/core/logger';
-import { CalendarService } from './calendar-service.js';
-import type { SourceHealth } from './calendar-poller.js';
-import { dispatchNotice } from './notification-manager.js';
+import { CalendarService } from './main/owners/calendar/calendar-service.js';
+import { dispatchNotice } from './main/surfaces/notification-manager.js';
 import {
   isAccountDisabledByFocus,
   isAccountSilencedByFocus,
   onFocusFilterChanged,
   startFocusFilterWatcher,
-} from './focus-filter-manager.js';
+} from './main/owners/focus-filter/focus-filter-manager.js';
 import {
   GOOGLE_CALENDAR_PROTOCOL,
   accountForEid,
@@ -99,30 +110,33 @@ import {
   parseImportLink,
   parsePopout,
   parseSubscriptionLink,
-} from './event-links.js';
-import { openExternalUrl, setLinksSettingsStore } from './links.js';
-import { onIcsFile, readIcsFile, watchForIcsFiles } from './ics-handler.js';
-import { claimDefaultReader, offerToBecomeDefault, promptSetAsDefault } from './default-client.js';
-import { describeIcs, summariseIcs } from './ics-file.js';
-import type { IcsImportOutcome } from './ics-import.js';
-import type { WebcalSubscriptionOutcome } from './webcal-import.js';
+} from './lib/event-links.js';
+import { openExternalUrl } from './main/platform/links.js';
+import { onIcsFile, readIcsFile, watchForIcsFiles } from './main/platform/ics-handler.js';
+import {
+  claimDefaultReader,
+  offerToBecomeDefault,
+  promptSetAsDefault,
+} from './main/owners/default-client/default-client.js';
+import { describeIcs, summariseIcs } from './lib/ics-file.js';
+import type { IcsImportOutcome } from './main/platform/ics-import.js';
+import type { WebcalSubscriptionOutcome } from './main/platform/webcal-import.js';
 import {
   MenuBarManager,
   type MenuBarSettings,
   type MenuBarWidgetCache,
-} from './menubar-manager.js';
-import { canRemoveAllAppData, removeAllAppDataAndQuit } from './remove-all-data.js';
-import { SyncCalendarActionDriver } from './calendar-actions/sync-driver.js';
-import { createAccount, type CalendarAccount } from './accounts.js';
-import { AccountStore, type AccountChange } from './account-store.js';
+} from './main/owners/menubar/menubar-manager.js';
+import { canRemoveAllAppData, removeAllAppDataAndQuit } from './main/platform/remove-all-data.js';
+import { SyncCalendarActionDriver } from './main/calendar-actions/sync-driver.js';
+import { createAccount, type CalendarAccount } from './main/owners/accounts/accounts.js';
+import { AccountStore, type AccountChange } from './main/owners/accounts/account-store.js';
 import {
   handleAccountStoreChange as applyAccountStoreChange,
   handleFocusFilterChange,
   publishDockBadge,
   type AccountSurfacesContext,
-} from './account-surfaces.js';
-import { accountMenuAccounts, switchToMenuAccount } from './account-menu.js';
-import { canonicaliseCalendarId } from './calendars.js';
+} from './main/surfaces/account-surfaces.js';
+import { accountMenuAccounts, switchToMenuAccount } from './main/surfaces/account-menu.js';
 
 // Replaced by tsup at build time with the Unix milliseconds the bundle was
 // compiled at; see `prerelease-build-expiry.ts` in @magic-apps/core.
@@ -426,13 +440,18 @@ function applyMenu(): void {
   Menu.setApplicationMenu(
     buildAppMenu({
       ...menuAccounts,
-      onSwitchAccount: (index) => {
-        switchToMenuAccount(list, index, accounts, (accountId) =>
-          openWindowForAction(windowActionTarget, accountId),
+      onSwitchAccount: (accountId) => {
+        switchToMenuAccount(currentAccounts, accountId, accounts, (target) =>
+          openWindowForAction(windowActionTarget, target),
         );
       },
       onOpenSettings: () =>
-        openSettingsWindow(list, 'general', calendarService?.getEvents(), accountsNeedingSignIn()),
+        openSettingsWindow(
+          list,
+          'general',
+          calendarService?.getEvents(),
+          calendarService?.accountsNeedingSignIn() ?? new Set(),
+        ),
       onReload: () => reloadCalendar(),
       onGoBack: () => accounts?.goBack(),
       onGoForward: () => accounts?.goForward(),
@@ -513,68 +532,6 @@ function applyTheme(theme: MagicalSettings['theme']): void {
  * been dealt with. It is the only thing that says *where* something is waiting: the
  * dropdown lists the active account alone, and the Dock badge is one number for the app.
  */
-/**
- * How each account's last calendar read went, as the surfaces outside the popover need
- * it.
- *
- * Held here rather than asked of `CalendarService` because the toolbar and the settings
- * window are redrawn on their own occasions — adding an account, switching account,
- * answering an invitation — and none of those is a poll. A map updated as the service
- * reports is readable at any of those moments; a getter would only be current at one.
- */
-const accountHealth = new Map<string, SourceHealth>();
-
-/** Accounts whose session has expired, which is the one failure the user can fix. */
-function accountsNeedingSignIn(): Set<string> {
-  const ids = new Set<string>();
-  for (const [id, health] of accountHealth) if (health === 'signed-out') ids.add(id);
-  return ids;
-}
-
-/**
- * Drops everything keyed by an account that has gone.
- *
- * The health map outlives the account it describes, and a calendar mute or a hidden
- * calendar names its account: an entry left behind is dead weight that would reappear if
- * the same account id were ever reused. They are the user's own choices, not caches, so
- * only entries naming a gone account are dropped.
- */
-function forgetAccountSettings(live: ReadonlySet<string>): void {
-  for (const id of [...accountHealth.keys()]) if (!live.has(id)) accountHealth.delete(id);
-
-  const hidden = loadSettings().hiddenCalendars ?? [];
-  const keptHidden = hidden
-    .filter((ref) => live.has(ref.accountId))
-    .map((ref) => ({
-      accountId: ref.accountId,
-      calendarId: canonicaliseCalendarId(ref.calendarId),
-    }));
-  if (
-    keptHidden.length !== hidden.length ||
-    JSON.stringify(keptHidden) !== JSON.stringify(hidden)
-  ) {
-    saveSetting('hiddenCalendars', keptHidden);
-  }
-
-  // A mute names `accountId|calendarId`; a bare calendar id is the older, account-wide
-  // shape and is left alone because no account can be read out of it.
-  const muted = loadSettings().disabledAlertCalendarIds ?? [];
-  const keptMuted = muted.filter((entry) => {
-    const sep = entry.indexOf('|');
-    return sep < 0 ? true : live.has(entry.slice(0, sep));
-  });
-  if (keptMuted.length !== muted.length) saveSetting('disabledAlertCalendarIds', keptMuted);
-
-  // Google's Start of the week is per Google account, so the remembered weekdays are keyed
-  // by one. A removed account's entry would come back into play if its id were ever reused.
-  const weekdays = loadSettings().firstWeekdayByAccount ?? {};
-  const keptWeekdays = Object.fromEntries(
-    Object.entries(weekdays).filter(([accountId]) => live.has(accountId)),
-  );
-  if (Object.keys(keptWeekdays).length !== Object.keys(weekdays).length) {
-    saveSetting('firstWeekdayByAccount', keptWeekdays);
-  }
-}
 
 function pushToolbarAccounts(): void {
   const manager = accounts;
@@ -582,7 +539,7 @@ function pushToolbarAccounts(): void {
 
   const arrivals = calendarService?.newArrivalsByAccount() ?? new Map<string, number>();
   const activeAccountId = manager.getActiveAccountId();
-  const needsSignIn = accountsNeedingSignIn();
+  const needsSignIn = calendarService?.accountsNeedingSignIn() ?? new Set();
   updateNativeToolbarAccounts(
     manager.getAccounts().map((account) => ({
       ...account,
@@ -743,38 +700,16 @@ function currentAccounts(): CalendarAccount[] {
 function accountSurfacesContext(): AccountSurfacesContext {
   return {
     store: getAccountStore(),
-    manager: () => accounts,
-    loadLastActiveAccountId: () => loadSettings().lastActiveAccountId,
-    saveLastActiveAccountId: (accountId) => saveSetting('lastActiveAccountId', accountId),
-    hooks: {
-      forgetAccountSettings: (liveIds) => forgetAccountSettings(liveIds),
-      forgetCalendarAccount: (accountId) => calendarService?.forgetAccount(accountId),
-      clearAccountPartition: (account) => {
-        // The account id is never reused, so its partition never signs in again. Clearing
-        // removes the credential now; the directory itself is swept on the next launch.
-        const ses = session.fromPartition(account.partition);
-        void ses.clearStorageData().catch((err) => {
-          log.warn(`Could not clear the session for the removed account ${account.id}:`, err);
-        });
-        void ses.clearCache().catch(() => {});
-      },
-      updateMenuBarAccounts: (list) => menuBarManager?.updateAccounts(list),
-      updateSidebarAccounts: (list) => sidebarManager?.updateAccounts(list),
-      // An account that was just removed has to take its poller and its cached events with
-      // it, or the agenda keeps drawing a diary whose filter row no longer exists. Cheap
-      // when nothing changed, and it runs the prune that `syncPollers` owns.
-      syncPollers: () => calendarService?.syncPollers(),
-      pushAccountsToSettings: (list) =>
-        pushAccountsToSettings(list, calendarService?.getEvents(), accountsNeedingSignIn()),
-      applyMenu,
-      updateDockBadge,
-    },
+    calendar: calendarService,
+    menuBar: menuBarManager,
+    sidebar: sidebarManager,
+    menu: { apply: applyMenu },
   };
 }
 
 /** Paints the dock badge reported by the calendar service through the account surface owner. */
 function handleDockBadgeChanged(count: number): void {
-  publishDockBadge(accountSurfacesContext(), count);
+  publishDockBadge(count);
 }
 
 /**
@@ -784,7 +719,7 @@ function handleDockBadgeChanged(count: number): void {
  * Settings window keep running after the main window closes.
  */
 function handleAccountStoreChange(change: AccountChange): void {
-  applyAccountStoreChange(change, accountSurfacesContext());
+  applyAccountStoreChange(change, accountSurfacesContext(), accounts !== null);
 }
 
 /**
@@ -823,7 +758,7 @@ function openSettingsFromMenuBar(): void {
     currentAccounts(),
     'general',
     calendarService?.getEvents(),
-    accountsNeedingSignIn(),
+    calendarService?.accountsNeedingSignIn() ?? new Set(),
   );
 }
 
@@ -844,7 +779,7 @@ function startCalendarService(): void {
 
   calendarService = new CalendarService(
     loadSettings,
-    (url, account) => openExternalUrl(url, account),
+    (url, account) => openExternalUrl(url, { loadSettings }, account),
     currentAccounts,
     (accountId, url) => {
       accounts?.openInAccount(accountId, url);
@@ -883,9 +818,7 @@ function startCalendarService(): void {
     // How each account's last read went, which is where the popover's offline, sign-in
     // and last-synced banners come from. Without it a signed-out account draws an agenda
     // that has simply stopped moving.
-    (accountId, health, lastSuccessfulReadAt) => {
-      const previous = accountHealth.get(accountId);
-      accountHealth.set(accountId, health);
+    (accountId, health, lastSuccessfulReadAt, previous) => {
       menuBarManager?.setAccountHealth(accountId, health, lastSuccessfulReadAt);
       // A poll that succeeds after an outage is proof the network is back. The offline
       // page retries itself on the renderer's own `online` event, which is faster; this
@@ -901,7 +834,7 @@ function startCalendarService(): void {
         pushAccountsToSettings(
           currentAccounts(),
           calendarService?.getEvents(),
-          accountsNeedingSignIn(),
+          calendarService?.accountsNeedingSignIn() ?? new Set(),
         );
       }
     },
@@ -1225,13 +1158,17 @@ export async function routeIncomingLink(url: string, parsed: URL): Promise<boole
   if (!targetAccount && manager) {
     const accts = manager.getAccounts();
     if (accts.length > 1) {
-      const chosen = await chooseEventAccount(manager, {
-        title: uiString('dialog.openEventAccount.title'),
-        message: uiString('dialog.openEventAccount.message'),
-        detail: uiString('dialog.openEventAccount.detail'),
-        parentWindow: mainWindow,
-        forceAsk: true,
-      });
+      const chosen = await chooseEventAccount(
+        manager,
+        { loadSettings },
+        {
+          title: uiString('dialog.openEventAccount.title'),
+          message: uiString('dialog.openEventAccount.message'),
+          detail: uiString('dialog.openEventAccount.detail'),
+          parentWindow: mainWindow,
+          forceAsk: true,
+        },
+      );
       // The picker is this route's answer, so a cancelled prompt has not missed: falling
       // through would re-resolve the account and open the event in the active one, which is
       // the account the user just declined.
@@ -1307,12 +1244,16 @@ async function handleNewEvent(
   }
   const account =
     named ??
-    (await chooseEventAccount(manager, {
-      parentWindow: mainWindow,
-      fromMainWindow: !external,
-      forceAsk: external && !targetAccountId && Boolean(templateUrl),
-      detail,
-    }));
+    (await chooseEventAccount(
+      manager,
+      { loadSettings },
+      {
+        parentWindow: mainWindow,
+        fromMainWindow: !external,
+        forceAsk: external && !targetAccountId && Boolean(templateUrl),
+        detail,
+      },
+    ));
   if (!account) return;
 
   if (account.id !== manager.getActiveAccountId()) {
@@ -1516,12 +1457,16 @@ async function handleSubscribeFeedMenu(): Promise<void> {
     }
   }
 
-  const account = await chooseEventAccount(manager, {
-    title: uiString('dialog.webcal.chooseAccount.title'),
-    message: uiString('dialog.webcal.chooseAccount.message'),
-    parentWindow: mainWindow,
-    fromMainWindow: true,
-  });
+  const account = await chooseEventAccount(
+    manager,
+    { loadSettings },
+    {
+      title: uiString('dialog.webcal.chooseAccount.title'),
+      message: uiString('dialog.webcal.chooseAccount.message'),
+      parentWindow: mainWindow,
+      fromMainWindow: true,
+    },
+  );
   if (!account) return;
 
   await manager.revealWebcalPane(account.id, looksLikeFeed ? clip : '');
@@ -1564,15 +1509,19 @@ async function handleIcsFile(filePath: string, targetAccountId?: AccountId): Pro
   }
 
   if (!account) {
-    account = await chooseEventAccount(manager, {
-      title: uiString('dialog.ics.chooseAccount.title'),
-      message: uiString('dialog.ics.chooseAccount.message'),
-      detail: described,
-      parentWindow: mainWindow,
-      // A file arrives from outside the window with no account to have been the one
-      // meant, so this asks whatever the picker setting says.
-      forceAsk: true,
-    });
+    account = await chooseEventAccount(
+      manager,
+      { loadSettings },
+      {
+        title: uiString('dialog.ics.chooseAccount.title'),
+        message: uiString('dialog.ics.chooseAccount.message'),
+        detail: described,
+        parentWindow: mainWindow,
+        // A file arrives from outside the window with no account to have been the one
+        // meant, so this asks whatever the picker setting says.
+        forceAsk: true,
+      },
+    );
   }
   if (!account) return;
 
@@ -1621,13 +1570,17 @@ async function handleWebcalSubscription(
   if (!account) {
     const accts = manager.getAccounts();
     if (accts.length > 1) {
-      account = await chooseEventAccount(manager, {
-        title: uiString('dialog.webcal.chooseAccount.title'),
-        message: uiString('dialog.webcal.chooseAccount.message'),
-        detail: feedHost,
-        parentWindow: mainWindow,
-        forceAsk: true,
-      });
+      account = await chooseEventAccount(
+        manager,
+        { loadSettings },
+        {
+          title: uiString('dialog.webcal.chooseAccount.title'),
+          message: uiString('dialog.webcal.chooseAccount.message'),
+          detail: feedHost,
+          parentWindow: mainWindow,
+          forceAsk: true,
+        },
+      );
     } else {
       account = manager.getActiveAccount();
     }
@@ -2127,11 +2080,6 @@ app.whenReady().then(async () => {
   logDisplayEnvironment();
   syncExtensionLogs(logDirectory());
   nativeTheme.themeSource = loadSettings().theme;
-  // The free-function modules read settings through an injected store rather
-  // than reaching for the file themselves; wired once here, before any of
-  // them can run.
-  setLinksSettingsStore({ loadSettings });
-  setAccountPickerSettingsStore({ loadSettings });
   // Before the settings window can be opened: the OS owns this value, and the
   // toggle has to show what macOS actually does, not what we last stored.
   reconcileLaunchAtLogin({ loadSettings, saveSetting });
@@ -2177,11 +2125,7 @@ app.whenReady().then(async () => {
   // read here because this is what decides whether to post a banner, and a reader behind
   // anything else hands over a filter that is already stale by the time the decision is made.
   onFocusFilterChanged(() => {
-    handleFocusFilterChange({
-      applyCalendarFocusFilter: () => calendarService?.applyFocusFilter(),
-      applyMenu,
-      pushSettings: pushSettingsToWindow,
-    });
+    handleFocusFilterChange(accountSurfacesContext());
   });
   createWindow(startupAccountId);
 
