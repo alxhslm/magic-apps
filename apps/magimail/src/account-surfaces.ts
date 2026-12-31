@@ -77,7 +77,7 @@ export function publishAttentionSurfaces(
  * Writes the dock badge alone.
  *
  * Arrival counts move the badge and nothing else: the widget snapshot is built from the
- * message lists and the unread total, so re-reading its cache per poll would buy nothing.
+ * message lists and the unread total, so a poll does not re-read the message lists.
  * The arrivals come with the call because the seed the launch starts from is reported while
  * the sources are still being built, before main can ask them for their total.
  */

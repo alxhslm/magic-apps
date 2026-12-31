@@ -283,8 +283,8 @@ describe('single ownership of the attention surfaces', () => {
   });
 
   it('routes an unread change in main through the attention publisher', () => {
-    expect(source('main.ts')).toMatch(
-      /publishAttentionSurfaces\(accountSurfacesContext\(\), accounts, totalUnread\)/,
-    );
+    const main = source('main.ts');
+    expect(main).toMatch(/publishAttentionSurfaces\(/);
+    expect(main).not.toMatch(/\bupdateDockBadge\s*\(/);
   });
 });

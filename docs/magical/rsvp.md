@@ -10,10 +10,11 @@ cache still reports `needsAction` until the next read.
 flowchart LR
   Poll["CalendarPoller"] --> Observe["InviteWatcher.observe()"]
   Observe --> Publish["publishPending()"]
-  Publish --> Badge["updateDockBadge()<br/>every account"]
+  Publish --> Badge["onDockBadgeChanged()<br/>every account"]
+  Badge --> Surface["account-surfaces.publishDockBadge()<br/>updateDockBadge()"]
   Publish --> Menu["updateNativeToolbarInvites()<br/>active account"]
   Publish --> Dots["pushToolbarAccounts()<br/>per account"]
-  Badge --> Dock["NSApp.dockTile.badgeLabel"]
+  Surface --> Dock["NSApp.dockTile.badgeLabel"]
   Menu --> Item["NSMenuToolbarItem"]
   Dots --> Switcher["AccountSegmentedControl"]
 ```
@@ -50,7 +51,7 @@ silently, and only what appears afterwards counts as an arrival. That separation
 
 ## Dock badge
 
-`publishPending()` passes the count to `updateDockBadge`, which keeps none of its own.
+`publishPending()` reports the count through `onDockBadgeChanged`; main routes it through `account-surfaces.publishDockBadge()` to `updateDockBadge`, which keeps none of its own.
 
 ```ts
 export function formatRsvpBadge(count: number): string | null {
@@ -186,8 +187,7 @@ The watcher has three removal paths, and they differ in what they leave behind:
 
 ## Every path that moves the number
 
-`publishPending()` is the only caller of `updateDockBadge`, `updateNativeToolbarInvites` and the
-switcher refresh. Every path that can change the pile ends there:
+`publishPending()` is the only place that reports the badge count, sends `updateNativeToolbarInvites` and refreshes the switcher. Every path that can change the pile ends there:
 
 | Trigger                              | What it does to the outstanding set                                 |
 | :----------------------------------- | :------------------------------------------------------------------ |

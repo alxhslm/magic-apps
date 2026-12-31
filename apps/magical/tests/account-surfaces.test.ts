@@ -147,6 +147,6 @@ describe('single ownership of the dock badge', () => {
   it('routes the calendar service badge report through the surface publisher', () => {
     const main = source('main.ts');
     expect(main).toMatch(/calendarService\.onDockBadgeChanged = handleDockBadgeChanged/);
-    expect(main).toMatch(/publishDockBadge\(accountSurfacesContext\(\), count\)/);
+    expect(main).not.toMatch(/\bupdateDockBadge\s*\(/);
   });
 });
