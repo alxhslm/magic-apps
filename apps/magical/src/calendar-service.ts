@@ -36,7 +36,6 @@ import {
 } from './invite-watcher.js';
 import type { RevealOutcome, RsvpOutcome } from './accounts-manager.js';
 import type { RsvpTiming } from './calendar-actions/index.js';
-import { updateDockBadge } from './dock.js';
 import { isCalendarSilencedByFocus } from './focus-filter-manager.js';
 import { updateNativeToolbarInvites } from './native-toolbar.js';
 import { uiString } from './strings.js';
@@ -240,6 +239,8 @@ export class CalendarService {
   /** Timestamp of the most-recently-started `pollAll` — used by `refreshIfStale`. */
   private lastPollStartedAt: number | null = null;
   public onEventsUpdated?: (events: EventsByAccount) => void;
+  /** The number the dock badge should show, reported to the app's surface owner. */
+  public onDockBadgeChanged?: (count: number) => void;
 
   /** All cached events by account, as a fresh map and arrays; event objects are read-only. */
   public getEvents(): EventsByAccount {
@@ -1231,7 +1232,7 @@ export class CalendarService {
     // what is new, and an invitation it never saw because a Focus was on would count as
     // new all over again when the Focus ended.
     const counted = pending.filter((invite) => !this.isSilencedByFocus(invite));
-    updateDockBadge(
+    this.onDockBadgeChanged?.(
       this.badgeMode === 'newInvitations'
         ? counted.filter((invite) => this.invites.isNewArrival(invite.key)).length
         : counted.length,

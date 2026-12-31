@@ -50,8 +50,18 @@ import {
 } from '@magic-apps/core/logger';
 import { buildAppMenu } from './menu.js';
 import { setUiLocale, uiString, uiStringTemplate } from './strings.js';
-import { AccountsManager, asThreadAction, TRIAGE_ACTIONS } from './accounts-manager.js';
-import { updateDockBadge, refreshDockBadge, setDockSettingsStore } from './dock.js';
+import {
+  AccountsManager,
+  asThreadAction,
+  clearAccountSession,
+  TRIAGE_ACTIONS,
+} from './accounts-manager.js';
+import {
+  updateDockBadge,
+  refreshDockBadge,
+  setDockSettingsStore,
+  type ArrivalBadgeState,
+} from './dock.js';
 import {
   closeNativeLog,
   localCacheKey,
@@ -193,6 +203,17 @@ import { handleMailtoUrl, pickAccount } from './mailto-handler.js';
 import { setComposeSettingsStore } from './compose.js';
 import { setLinksSettingsStore } from './links.js';
 import { AccountStore, type AccountChange } from './account-store.js';
+import {
+  focusedAccounts as selectFocusedAccounts,
+  handleAccountStoreChange as applyAccountStoreChange,
+  handleFocusFilterChange,
+  publishAttentionSurfaces,
+  publishDockBadge,
+  publishTray,
+  refreshAccountSurfaces as refreshAccountSurfacesFrom,
+  type AccountSurfacesContext,
+} from './account-surfaces.js';
+import { accountMenuAccounts, switchToMenuAccount } from './account-menu.js';
 import { MailboxSources, withStoredUnreadCounts } from './mailbox/index.js';
 import { loadAccounts } from './account-store.js';
 import { chooseComposeAccount, setAccountPickerSettingsStore } from './account-picker.js';
@@ -217,15 +238,9 @@ import {
   setVerificationCodeFallback,
 } from './notification-manager.js';
 import {
-  createTray,
-  updateTrayData,
-  destroyTray,
-  isTrayCreated,
-  pushTrayMessages,
-  handleTrayEvent,
-  updateVerificationCode,
-  type MenuBarEventHandlerDeps,
+  MenuBarManager,
   type MenuBarSettings,
+  type TrayEventHandlerDeps,
 } from './menubar-manager.js';
 import { RECENT_TRAY_MESSAGES, type TrayMessageItem } from './tray-payload.js';
 import {
@@ -236,11 +251,8 @@ import {
 import { appGroupContainerPath, reloadNativeWidgets } from './native-widgets.js';
 import { canRemoveAllAppData, removeAllAppDataAndQuit } from './remove-all-data.js';
 import {
-  filterAccountsByFocus,
   getActiveFocusFilter,
-  isAccountDisabledByFocus,
   onFocusFilterChanged,
-  reloadFocusFilter,
   startFocusFilterWatcher,
 } from './focus-filter-manager.js';
 import {
@@ -250,6 +262,9 @@ import {
 } from './quick-compose.js';
 
 let mainWindow: BaseWindow | null = null;
+
+/** The app-lifetime owner of the menu bar status item. */
+let menuBarManager: MenuBarManager | null = null;
 
 const menuBarSettings: MenuBarSettings = { loadSettings };
 let findInPageController: FindInPageController | null = null;
@@ -308,8 +323,7 @@ function getAccountStore(): AccountStore {
 
 /** The accounts the active Focus Filter includes, whether or not a window exists. */
 function focusedAccounts(): AccountConfig[] {
-  if (accountsManager) return accountsManager.getFocusedAccounts();
-  return filterAccountsByFocus(getAccountStore().list(), getActiveFocusFilter());
+  return selectFocusedAccounts(getAccountStore(), accountsManager);
 }
 
 /** Magimail's window handles, for the shared action policy. */
@@ -354,10 +368,10 @@ async function refreshWidgetCache(accounts: AccountConfig[], totalUnread: number
 /**
  * The collaborators a tray event acts through.
  *
- * `trayEvents` is the entry point; this is what it hands `handleTrayEvent`, so the handler
- * does not reach for module state itself.
+ * `getMenuBarManager` hands this to the manager, so the handler it runs holds no state of
+ * its own.
  */
-function trayEventDeps(): MenuBarEventHandlerDeps {
+function trayEventDeps(): TrayEventHandlerDeps {
   return {
     getMainWindow: () => mainWindow,
     getAccountsManager: () => accountsManager,
@@ -401,15 +415,27 @@ function trayEventDeps(): MenuBarEventHandlerDeps {
   };
 }
 
-/** Routes an event the popover raised in this process. */
-function trayEvents(method: string, params: Record<string, unknown>): void {
-  handleTrayEvent(method, params, trayEventDeps());
+/**
+ * The app-lifetime menu bar manager, created on first use.
+ *
+ * Built lazily so a surface that publishes before the launch pass has finished, or with no
+ * window open, reaches the one status item the app has.
+ */
+function getMenuBarManager(): MenuBarManager {
+  menuBarManager ??= new MenuBarManager(menuBarSettings, trayEventDeps());
+  return menuBarManager;
 }
 
 function handleUnreadChanged(accounts: AccountConfig[], totalUnread: number): void {
-  updateTrayData(accounts, totalUnread, { isRestricted: restrictedAccounts.size > 0 });
-  refreshWidgetCache(accounts, totalUnread);
+  // The tray, the widget cache and the dock badge are written together, from one owner,
+  // whichever of the manager or the mailbox sources reported the new total.
+  publishAttentionSurfaces(accountSurfacesContext(), accounts, totalUnread);
   void refreshVerificationCode();
+}
+
+/** Arrival counts reach only the dock badge, so its reads skip the widget cache. */
+function handleArrivalsChanged(arrivals: ArrivalBadgeState): void {
+  publishDockBadge(accountSurfacesContext(), arrivals);
 }
 
 function handlePollResult(result: MailboxPollEvent): void {
@@ -417,9 +443,7 @@ function handlePollResult(result: MailboxPollEvent): void {
     restrictedAccounts.delete(result.accountId);
     mailboxSources?.setAccountAuthRequired(result.accountId, true);
     const accounts = focusedAccounts();
-    updateTrayData(accounts, calculateAggregateUnread(accounts), {
-      isRestricted: restrictedAccounts.size > 0,
-    });
+    publishTray(accountSurfacesContext(), accounts, calculateAggregateUnread(accounts));
     return;
   }
   // A tenant policy refusal is neither the network nor a sign-in the user can perform,
@@ -428,18 +452,15 @@ function handlePollResult(result: MailboxPollEvent): void {
     restrictedAccounts.add(result.accountId);
     mailboxSources?.setAccountAuthRequired(result.accountId, false);
     const accounts = focusedAccounts();
-    updateTrayData(accounts, calculateAggregateUnread(accounts), {
-      isRestricted: true,
-    });
+    publishTray(accountSurfacesContext(), accounts, calculateAggregateUnread(accounts));
     return;
   }
   // A failed poll is the only offline signal once every view is suspended --
   // the renderer's `offline` event needs a live renderer to fire.
   if (result.status === 'network_error') {
     const accounts = focusedAccounts();
-    updateTrayData(accounts, calculateAggregateUnread(accounts), {
+    publishTray(accountSurfacesContext(), accounts, calculateAggregateUnread(accounts), {
       isOffline: !net.isOnline(),
-      isRestricted: restrictedAccounts.size > 0,
     });
     return;
   }
@@ -469,11 +490,9 @@ function handlePollResult(result: MailboxPollEvent): void {
   // job is to pull attention, which is the thing a filter is suppressing.
   const accounts = focusedAccounts();
   const totalUnread = calculateAggregateUnread(accounts);
-  updateTrayData(accounts, totalUnread, {
+  publishAttentionSurfaces(accountSurfacesContext(), accounts, totalUnread, {
     isOffline: !net.isOnline(),
-    isRestricted: restrictedAccounts.size > 0,
   });
-  refreshWidgetCache(accounts, totalUnread);
 
   // Dispatch native notifications for new messages
   if (result.newMessages.length > 0) {
@@ -489,23 +508,24 @@ async function sendTrayMessages(accountId: AccountId): Promise<void> {
   const source = mailboxSources?.getMailboxSource(accountId);
   if (!source) return;
   const messages = await source.getRecentMessages(RECENT_TRAY_MESSAGES);
-  pushTrayMessages(accountId, messages);
+  getMenuBarManager().pushTrayMessages(accountId, messages);
 }
 
 async function refreshVerificationCode(): Promise<void> {
   const settings = loadSettings();
   if (!settings.menuBarVerificationCodes) {
-    updateVerificationCode(null);
+    getMenuBarManager().updateVerificationCode(null);
     return;
   }
   const maxAgeMs = (settings.verificationCodeDurationMinutes || 15) * 60 * 1000;
   const latest = await mailboxSources?.getLatestVerificationCode(maxAgeMs);
-  updateVerificationCode(latest ?? null);
+  getMenuBarManager().updateVerificationCode(latest ?? null);
 }
 
 function updateApplicationMenu(preloadPath: string, isThreadSelected?: boolean): void {
   const currentTheme = themeManager?.getTheme() || 'system';
   const accounts = getAccountStore().list();
+  const accountMenu = accountMenuAccounts(accounts, accountsManager?.getActiveAccountId());
   const threadOpen = isThreadSelected ?? accountsManager?.isThreadOpenSync() ?? false;
 
   // Left off the menu entirely -- rather than disabled -- on a run that is not the
@@ -514,11 +534,7 @@ function updateApplicationMenu(preloadPath: string, isThreadSelected?: boolean):
   const onRemoveAllData = canRemoveAllAppData() ? () => void removeAllAppDataAndQuit() : undefined;
 
   const menu = buildAppMenu({
-    accountNames: accounts.map((a) => a.name),
-    disabledAccountIndices: accounts
-      .map((a, i) => (isAccountDisabledByFocus(a.id) ? i : -1))
-      .filter((i) => i >= 0),
-    activeAccountIndex: accounts.findIndex((a) => a.id === accountsManager?.getActiveAccountId()),
+    ...accountMenu,
     onNewMessage: () => {
       void composeFromMainWindow();
     },
@@ -534,10 +550,9 @@ function updateApplicationMenu(preloadPath: string, isThreadSelected?: boolean):
     canGoBack: accountsManager?.canGoBack() ?? false,
     canGoForward: accountsManager?.canGoForward() ?? false,
     onSwitchAccount: (index: number) => {
-      const target = accounts[index];
-      if (!target) return;
-      if (accountsManager) accountsManager.switchToIndex(index);
-      else openWindowForAction(windowActionTarget, target.id);
+      switchToMenuAccount(accounts, index, accountsManager, (accountId) =>
+        openWindowForAction(windowActionTarget, accountId),
+      );
     },
     onReloadActive: () => {
       reloadMailbox();
@@ -600,6 +615,7 @@ function updateApplicationMenu(preloadPath: string, isThreadSelected?: boolean):
         accountsManager,
         getAccountStore().list(),
         mailboxSources?.getMailboxSources().size ?? 0,
+        getMenuBarManager().isTrayCreated(),
       );
     },
     onRevealLogs: () => {
@@ -1082,32 +1098,42 @@ async function routeThreadAction(
   return 'failed';
 }
 
+function accountSurfacesContext(): AccountSurfacesContext {
+  return {
+    store: getAccountStore(),
+    manager: () => accountsManager,
+    restrictedAccounts,
+    lastWidgetMessages,
+    hooks: {
+      updateApplicationMenu: () => updateApplicationMenu(getPreloadPath()),
+      pushAccountsToSettings: (accounts) => pushSettings({ accounts }),
+      updateTrayData: (accounts, totalUnread, state) =>
+        getMenuBarManager().updateTrayData(accounts, totalUnread, state),
+      refreshWidgetCache: (accounts, total) => {
+        // The first Focus read happens before the mailbox sources exist.
+        if (!mailboxSources) return;
+        void refreshWidgetCache(accounts, total);
+      },
+      updateDockBadge,
+      getFocusedArrivals: () => mailboxSources?.getFocusedArrivals(),
+      calculateAggregateUnread,
+      calculateAggregateBadge,
+      clearAccountPartition: (account) => {
+        const ses = session.fromPartition(account.partition);
+        void ses.clearStorageData().catch((err: unknown) => {
+          log.warn(`Could not clear the session for the removed account ${account.id}:`, err);
+        });
+        void ses.clearCache().catch(() => {});
+      },
+      loadSettings,
+      saveSetting: (key, value) => saveSetting(key, value),
+    },
+  };
+}
+
 /** Redraws the app-level surfaces that show the configured account list. */
 function refreshAccountSurfaces(): void {
-  const currentAccounts = getAccountStore().list();
-  const liveIds = new Set(currentAccounts.map((a) => a.id));
-  for (const id of restrictedAccounts) {
-    if (!liveIds.has(id)) restrictedAccounts.delete(id);
-  }
-  for (const id of lastWidgetMessages.keys()) {
-    if (!liveIds.has(id)) lastWidgetMessages.delete(id);
-  }
-
-  updateApplicationMenu(getPreloadPath());
-  // The Settings window keeps its own copy of the account list, taken when it
-  // opened, so it has to be told when one is added, removed, reordered or
-  // renamed — otherwise its Accounts pane goes stale while the toolbar
-  // switcher updates.
-  pushSettings({ accounts: currentAccounts });
-  // The stored Focus names accounts, so removing one leaves an entry pointing at nothing,
-  // and a filter that named only that account would silence everything that remains.
-  reloadFocusFilter([...liveIds]);
-  const focused = focusedAccounts();
-  const total = calculateAggregateUnread(focused);
-  updateTrayData(focused, total, { isRestricted: restrictedAccounts.size > 0 });
-  // The menu bar and tray show everything; the dock badge is the attention
-  // surface and counts only categories the user has not silenced.
-  updateDockBadge(calculateAggregateBadge(focused), mailboxSources?.getFocusedArrivals());
+  refreshAccountSurfacesFrom(accountSurfacesContext());
 }
 
 /**
@@ -1117,20 +1143,7 @@ function refreshAccountSurfaces(): void {
  * window stay in step while the main window is closed.
  */
 function handleAccountStoreChange(change: AccountChange): void {
-  if (change.type === 'removed') {
-    // An account id is never reused, so the partition it used is never signed in to again:
-    // its cookies are a Google session left on disk for the life of the install. Clearing
-    // removes the credential now; the directory itself is swept on the next launch.
-    const ses = session.fromPartition(change.account.partition);
-    void ses.clearStorageData().catch((err: unknown) => {
-      log.warn(`Could not clear the session for the removed account ${change.account.id}:`, err);
-    });
-    void ses.clearCache().catch(() => {});
-    if (!accountsManager && loadSettings().lastActiveAccountId === change.account.id) {
-      saveSetting('lastActiveAccountId', '');
-    }
-  }
-  if (!accountsManager) refreshAccountSurfaces();
+  applyAccountStoreChange(change, accountSurfacesContext());
 }
 
 function addAccount(name: string, color?: string): AccountConfig | undefined {
@@ -1138,9 +1151,7 @@ function addAccount(name: string, color?: string): AccountConfig | undefined {
   const newAcc = accountsManager?.addAccount(name, color);
   if (!newAcc) return undefined;
   const accounts = focusedAccounts();
-  const total = accounts.reduce((sum, a) => sum + a.unreadCount, 0);
-  updateTrayData(accounts, total);
-  refreshWidgetCache(accounts, total);
+  publishAttentionSurfaces(accountSurfacesContext(), accounts, calculateAggregateUnread(accounts));
   return newAcc;
 }
 
@@ -1502,9 +1513,11 @@ if (!hasLock) {
     // and a reader behind anything else hands over a filter that is already stale by the
     // time the decision is made.
     onFocusFilterChanged((filter) => {
-      accountsManager?.setFocusFilter(filter);
-      if (!accountsManager) refreshAccountSurfaces();
-      pushFocusFilterState();
+      handleFocusFilterChange(filter, {
+        manager: () => accountsManager,
+        refreshAccountSurfaces,
+        pushFocusFilterState,
+      });
     });
     getAccountStore().onChanged(handleAccountStoreChange);
     startFocusFilterWatcher(() =>
@@ -1524,7 +1537,11 @@ if (!hasLock) {
     mailboxSources = new MailboxSources(
       getAccountStore(),
       { loadSettings },
-      { onPollResult: handlePollResult, onUnreadChanged: handleUnreadChanged },
+      {
+        onPollResult: handlePollResult,
+        onUnreadChanged: handleUnreadChanged,
+        onArrivalsChanged: handleArrivalsChanged,
+      },
     );
 
     function handleSettingsEvent(method: string, params: Record<string, unknown>): void {
@@ -1548,6 +1565,7 @@ if (!hasLock) {
             accountsManager,
             getAccountStore().list(),
             mailboxSources?.getMailboxSources().size ?? 0,
+            getMenuBarManager().isTrayCreated(),
           );
         } else {
           saveSetting(key, value);
@@ -1570,13 +1588,13 @@ if (!hasLock) {
             syncQuickComposeShortcut();
           }
           if (key === 'showMenuBarTray') {
-            if (value && !isTrayCreated()) {
-              createTray(trayEvents, menuBarSettings);
+            const menuBar = getMenuBarManager();
+            if (value && !menuBar.isTrayCreated()) {
+              menuBar.createTray();
               const accounts = focusedAccounts();
-              const total = calculateAggregateUnread(accounts);
-              updateTrayData(accounts, total);
-            } else if (!value && isTrayCreated()) {
-              destroyTray();
+              publishTray(accountSurfacesContext(), accounts, calculateAggregateUnread(accounts));
+            } else if (!value && menuBar.isTrayCreated()) {
+              menuBar.destroyTray();
             }
           }
           if (key === 'dockBadgeMode') {
@@ -1584,8 +1602,7 @@ if (!hasLock) {
           }
           if (key === 'menuBarUnreadDisplay' || key === 'menuBarUnreadOnly') {
             const accounts = focusedAccounts();
-            const total = calculateAggregateUnread(accounts);
-            updateTrayData(accounts, total);
+            publishTray(accountSurfacesContext(), accounts, calculateAggregateUnread(accounts));
           }
           if (key === 'hidePromotionAds' || key === 'hideSidebar') {
             if (value) {
@@ -1630,9 +1647,11 @@ if (!hasLock) {
           else if (getAccountStore().list().length > 1) getAccountStore().remove(accountId);
         }
         const accounts = focusedAccounts();
-        const total = accounts.reduce((sum, a) => sum + a.unreadCount, 0);
-        updateTrayData(accounts, total);
-        refreshWidgetCache(accounts, total);
+        publishAttentionSurfaces(
+          accountSurfacesContext(),
+          accounts,
+          calculateAggregateUnread(accounts),
+        );
       } else if (method === 'account.reorder') {
         if (Array.isArray(params.accountIds)) {
           const accountIds = params.accountIds
@@ -1646,9 +1665,11 @@ if (!hasLock) {
           }
         }
         const accounts = focusedAccounts();
-        const total = accounts.reduce((sum, a) => sum + a.unreadCount, 0);
-        updateTrayData(accounts, total);
-        refreshWidgetCache(accounts, total);
+        publishAttentionSurfaces(
+          accountSurfacesContext(),
+          accounts,
+          calculateAggregateUnread(accounts),
+        );
       } else if (method === 'account.update') {
         const accountId = parseAccountOrLog(params.accountId, 'account.update');
         if (accountId) {
@@ -1661,14 +1682,30 @@ if (!hasLock) {
           });
         }
         const accounts = focusedAccounts();
-        const total = accounts.reduce((sum, a) => sum + a.unreadCount, 0);
-        updateTrayData(accounts, total);
-        refreshWidgetCache(accounts, total);
+        publishAttentionSurfaces(
+          accountSurfacesContext(),
+          accounts,
+          calculateAggregateUnread(accounts),
+        );
       } else if (method === 'account.resetSession') {
         // Settings → Accounts on the account selected in its list, which is not
         // necessarily the one on screen, so the id travels with the event.
         const accountId = parseAccountOrLog(params.accountId, 'account.resetSession');
-        if (accountId) void accountsManager?.resetSession(accountId);
+        if (accountId) {
+          if (accountsManager) {
+            void accountsManager.resetSession(accountId).catch((err: unknown) => {
+              log.warn(`Could not reset the session for ${accountId}:`, err);
+            });
+          } else {
+            // Clearing a partition needs no window; the Settings window outlives it.
+            const account = getAccountStore().get(accountId);
+            if (account) {
+              void clearAccountSession(account).catch((err: unknown) => {
+                log.warn(`Could not reset the session for ${account.id}:`, err);
+              });
+            }
+          }
+        }
       } else if (method === 'account.signIn') {
         const accountId = parseAccountOrLog(params.accountId, 'account.signIn');
         if (accountId) {
@@ -1723,10 +1760,8 @@ if (!hasLock) {
         mailboxSources?.requestImmediatePoll();
       }
       const accounts = focusedAccounts();
-      const total = calculateAggregateUnread(accounts);
-      updateTrayData(accounts, total, {
+      publishTray(accountSurfacesContext(), accounts, calculateAggregateUnread(accounts), {
         isOffline: !isOnline,
-        isRestricted: restrictedAccounts.size > 0,
       });
     });
 
@@ -1811,9 +1846,11 @@ if (!hasLock) {
         }
       }
       const accounts = focusedAccounts();
-      const total = accounts.reduce((sum, a) => sum + a.unreadCount, 0);
-      updateTrayData(accounts, total);
-      refreshWidgetCache(accounts, total);
+      publishAttentionSurfaces(
+        accountSurfacesContext(),
+        accounts,
+        calculateAggregateUnread(accounts),
+      );
       return res;
     });
 
@@ -1828,9 +1865,11 @@ if (!hasLock) {
             })
           : undefined;
         const accounts = focusedAccounts();
-        const total = accounts.reduce((sum, a) => sum + a.unreadCount, 0);
-        updateTrayData(accounts, total);
-        refreshWidgetCache(accounts, total);
+        publishAttentionSurfaces(
+          accountSurfacesContext(),
+          accounts,
+          calculateAggregateUnread(accounts),
+        );
         return res;
       },
     );
@@ -1859,13 +1898,13 @@ if (!hasLock) {
         accountsManager?.setSuspendDelayMinutes(value);
       }
       if (key === 'showMenuBarTray') {
-        if (value && !isTrayCreated()) {
-          createTray(trayEvents, menuBarSettings);
+        const menuBar = getMenuBarManager();
+        if (value && !menuBar.isTrayCreated()) {
+          menuBar.createTray();
           const accounts = focusedAccounts();
-          const total = calculateAggregateUnread(accounts);
-          updateTrayData(accounts, total);
-        } else if (!value && isTrayCreated()) {
-          destroyTray();
+          publishTray(accountSurfacesContext(), accounts, calculateAggregateUnread(accounts));
+        } else if (!value && menuBar.isTrayCreated()) {
+          menuBar.destroyTray();
         }
       }
       if (key === 'dockBadgeMode') {
@@ -1873,8 +1912,7 @@ if (!hasLock) {
       }
       if (key === 'menuBarUnreadDisplay' || key === 'menuBarUnreadOnly') {
         const accounts = focusedAccounts();
-        const total = calculateAggregateUnread(accounts);
-        updateTrayData(accounts, total);
+        publishTray(accountSurfacesContext(), accounts, calculateAggregateUnread(accounts));
       }
       // Appearance settings: hot-apply when turning on, full reload when untoggling
       if (key === 'hidePromotionAds' || key === 'hideSidebar') {
@@ -1947,11 +1985,8 @@ if (!hasLock) {
       const settings = loadSettings();
       const accounts = focusedAccounts();
       const totalUnread = calculateAggregateUnread(accounts);
-      if (settings.showMenuBarTray) {
-        createTray(trayEvents, menuBarSettings);
-        updateTrayData(accounts, totalUnread);
-      }
-      refreshWidgetCache(accounts, totalUnread);
+      if (settings.showMenuBarTray) getMenuBarManager().createTray();
+      publishAttentionSurfaces(accountSurfacesContext(), accounts, totalUnread);
     }
 
     // 6. Start Gmail Atom feed pollers and notification routing
@@ -2018,7 +2053,7 @@ if (!hasLock) {
       log.info('App shutting down; cleaning up pollers and sessions');
       isQuitting = true;
       releaseQuickComposeShortcut();
-      destroyTray();
+      menuBarManager?.destroyTray();
       mailboxSources?.stopMailboxSources();
       mailboxSources?.dispose();
       accountsManager?.persistActiveAccount();

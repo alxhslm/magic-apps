@@ -242,7 +242,7 @@ switches the account on screen first, and waits for Gmail only if the view is no
 An open keeps its account active until it finishes, so the view is not suspended halfway through.
 If another account is selected while an open is running, the switch waits for the open to finish
 rather than detaching the view and losing the thread it was routing to. Opens run one at a time for
-the same reason, and the last switch asked for during one runs when it ends.
+the same reason, and the last switch asked for during one runs when it ends. Removing the held account bypasses the hold and clears any switch waiting behind it, so the removal's fallback account lands instead of the removed one.
 
 A successful open logs `Opened thread on <account> in <n> ms`, marked `(woken directly)` on a
 suspended wake, `(cold launch)` when a cold-launch link loaded the thread URL into the first view,
