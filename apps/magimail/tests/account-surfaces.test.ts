@@ -1,0 +1,190 @@
+import type { AccountConfig, AccountId } from '@magic-apps/core';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+type Filter = { activeAccountIds: AccountId[]; disableExcludedAccounts: boolean } | null;
+
+const focus = vi.hoisted(() => ({
+  active: null as Filter,
+  reload: vi.fn<(liveAccountIds: readonly AccountId[]) => void>(),
+}));
+
+vi.mock('../src/focus-filter-manager.js', () => ({
+  filterAccountsByFocus: <T extends { id: AccountId }>(
+    accounts: readonly T[],
+    filter: Filter,
+  ): T[] => {
+    if (!filter || filter.activeAccountIds.length === 0) return [...accounts];
+    return accounts.filter((account) => filter.activeAccountIds.includes(account.id));
+  },
+  getActiveFocusFilter: () => focus.active,
+  reloadFocusFilter: (liveAccountIds: readonly AccountId[]) => focus.reload(liveAccountIds),
+}));
+
+import {
+  focusedAccounts,
+  handleAccountStoreChange,
+  handleFocusFilterChange,
+  refreshAccountSurfaces,
+  type AccountSurfacesContext,
+} from '../src/account-surfaces.js';
+
+const ACCOUNT_A = 'account_a' as AccountId;
+const ACCOUNT_B = 'account_b' as AccountId;
+const ACCOUNT_C = 'account_c' as AccountId;
+
+function account(id: AccountId, unreadCount = 0, badgeUnreadCount = 0): AccountConfig {
+  return {
+    id,
+    name: id,
+    partition: `persist:${id}`,
+    color: '#111111',
+    unreadCount,
+    badgeUnreadCount,
+  };
+}
+
+function makeContext(
+  accounts: AccountConfig[],
+  {
+    manager = null,
+    events,
+    lastActiveAccountId = '',
+  }: {
+    manager?: { getFocusedAccounts(): AccountConfig[] } | null;
+    events?: string[];
+    lastActiveAccountId?: string;
+  } = {},
+) {
+  const hooks = {
+    updateApplicationMenu: vi.fn(() => events?.push('menu')),
+    pushAccountsToSettings: vi.fn((_accounts: AccountConfig[]) => events?.push('settings')),
+    updateTrayData: vi.fn(() => events?.push('tray')),
+    refreshWidgetCache: vi.fn(() => events?.push('widget')),
+    updateDockBadge: vi.fn(() => events?.push('dock')),
+    getFocusedArrivals: vi.fn(() => ({ count: 1, incomplete: false })),
+    calculateAggregateUnread: vi.fn((list: AccountConfig[]) =>
+      list.reduce((sum, a) => sum + a.unreadCount, 0),
+    ),
+    calculateAggregateBadge: vi.fn((list: AccountConfig[]) =>
+      list.reduce((sum, a) => sum + (a.badgeUnreadCount ?? 0), 0),
+    ),
+    clearAccountPartition: vi.fn(() => events?.push('clear')),
+    loadSettings: vi.fn(() => ({ lastActiveAccountId })),
+    saveSetting: vi.fn(() => events?.push('save')),
+  };
+  const context: AccountSurfacesContext = {
+    store: { list: () => accounts },
+    manager: () => manager,
+    restrictedAccounts: new Set<AccountId>(),
+    lastWidgetMessages: new Map<AccountId, unknown>(),
+    hooks,
+  };
+  return { context, hooks };
+}
+
+beforeEach(() => {
+  focus.active = null;
+  focus.reload.mockReset();
+});
+
+describe('account surfaces in Magimail', () => {
+  it('filters store accounts by the active Focus when no manager exists', () => {
+    const store = { list: () => [account(ACCOUNT_A), account(ACCOUNT_B)] };
+    focus.active = { activeAccountIds: [ACCOUNT_B], disableExcludedAccounts: false };
+
+    expect(focusedAccounts(store, null).map((a) => a.id)).toEqual([ACCOUNT_B]);
+
+    const manager = { getFocusedAccounts: vi.fn(() => [account(ACCOUNT_A)]) };
+    expect(focusedAccounts(store, manager).map((a) => a.id)).toEqual([ACCOUNT_A]);
+  });
+
+  it('redraws tray, widgets and dock from the focused accounts with no window', () => {
+    const accounts = [account(ACCOUNT_A, 2, 2), account(ACCOUNT_B, 5, 5), account(ACCOUNT_C, 3, 1)];
+    const { context, hooks } = makeContext(accounts);
+    context.restrictedAccounts.add(ACCOUNT_A);
+    context.restrictedAccounts.add('account_gone' as AccountId);
+    context.lastWidgetMessages.set(ACCOUNT_A, {});
+    context.lastWidgetMessages.set('account_gone' as AccountId, {});
+    focus.active = { activeAccountIds: [ACCOUNT_A, ACCOUNT_C], disableExcludedAccounts: false };
+
+    refreshAccountSurfaces(context);
+
+    expect(focus.reload).toHaveBeenCalledWith([ACCOUNT_A, ACCOUNT_B, ACCOUNT_C]);
+    expect([...context.restrictedAccounts]).toEqual([ACCOUNT_A]);
+    expect([...context.lastWidgetMessages.keys()]).toEqual([ACCOUNT_A]);
+
+    // Navigation surfaces list every account; attention surfaces only the focused ones.
+    expect(hooks.pushAccountsToSettings).toHaveBeenCalledWith(accounts);
+    expect(hooks.updateTrayData).toHaveBeenCalledWith([accounts[0], accounts[2]], 5, {
+      isRestricted: true,
+    });
+    expect(hooks.refreshWidgetCache).toHaveBeenCalledWith([accounts[0], accounts[2]], 5);
+    expect(hooks.updateDockBadge).toHaveBeenCalledWith(3, { count: 1, incomplete: false });
+  });
+
+  it('prunes the Focus before redrawing surfaces after a removal', () => {
+    const removed = account(ACCOUNT_B);
+    const remaining = [account(ACCOUNT_A)];
+    const events: string[] = [];
+    focus.active = { activeAccountIds: [ACCOUNT_B], disableExcludedAccounts: false };
+    focus.reload.mockImplementation((live) => {
+      events.push('reload');
+      expect(live).toEqual([ACCOUNT_A]);
+      // A real prune drops the removed account and therefore clears the filter.
+      focus.active = null;
+    });
+    const { context, hooks } = makeContext(remaining, {
+      events,
+      lastActiveAccountId: ACCOUNT_B,
+    });
+
+    handleAccountStoreChange({ type: 'removed', account: removed }, context);
+
+    expect(hooks.clearAccountPartition).toHaveBeenCalledWith(removed);
+    expect(hooks.saveSetting).toHaveBeenCalledWith('lastActiveAccountId', '');
+    expect(events.indexOf('clear')).toBeLessThan(events.indexOf('reload'));
+    for (const redraw of ['menu', 'settings', 'tray', 'widget', 'dock']) {
+      expect(events.indexOf('reload')).toBeLessThan(events.indexOf(redraw));
+    }
+    // If the filter had not been pruned first, this would have been an empty list.
+    expect(hooks.updateTrayData).toHaveBeenCalledWith(remaining, 0, { isRestricted: false });
+  });
+
+  it('updates focused surfaces when the Focus changes with the window closed', () => {
+    const accounts = [account(ACCOUNT_A, 2, 2), account(ACCOUNT_B, 5, 5)];
+    const { context, hooks } = makeContext(accounts);
+    focus.active = { activeAccountIds: [ACCOUNT_A], disableExcludedAccounts: false };
+    const pushFocusFilterState = vi.fn();
+
+    handleFocusFilterChange(focus.active, {
+      manager: () => null,
+      refreshAccountSurfaces: () => refreshAccountSurfaces(context),
+      pushFocusFilterState,
+    });
+
+    expect(hooks.updateTrayData).toHaveBeenCalledWith([accounts[0]], 2, { isRestricted: false });
+    expect(hooks.refreshWidgetCache).toHaveBeenCalledWith([accounts[0]], 2);
+    expect(hooks.updateDockBadge).toHaveBeenCalledWith(2, { count: 1, incomplete: false });
+    expect(pushFocusFilterState).toHaveBeenCalledTimes(1);
+  });
+
+  it('hands a Focus change to the open window instead of redrawing app surfaces', () => {
+    const manager = {
+      setFocusFilter: vi.fn(),
+      getFocusedAccounts: vi.fn(() => []),
+    };
+    const refreshAccountSurfacesSpy = vi.fn();
+    const pushFocusFilterState = vi.fn();
+    const filter = { activeAccountIds: [ACCOUNT_A], disableExcludedAccounts: true };
+
+    handleFocusFilterChange(filter, {
+      manager: () => manager,
+      refreshAccountSurfaces: refreshAccountSurfacesSpy,
+      pushFocusFilterState,
+    });
+
+    expect(manager.setFocusFilter).toHaveBeenCalledWith(filter);
+    expect(refreshAccountSurfacesSpy).not.toHaveBeenCalled();
+    expect(pushFocusFilterState).toHaveBeenCalledTimes(1);
+  });
+});

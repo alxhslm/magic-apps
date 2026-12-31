@@ -198,6 +198,14 @@ import { handleMailtoUrl, pickAccount } from './mailto-handler.js';
 import { setComposeSettingsStore } from './compose.js';
 import { setLinksSettingsStore } from './links.js';
 import { AccountStore, type AccountChange } from './account-store.js';
+import {
+  focusedAccounts as selectFocusedAccounts,
+  handleAccountStoreChange as applyAccountStoreChange,
+  handleFocusFilterChange,
+  refreshAccountSurfaces as refreshAccountSurfacesFrom,
+  type AccountSurfacesContext,
+} from './account-surfaces.js';
+import { accountMenuAccounts, switchToMenuAccount } from './account-menu.js';
 import { MailboxSources, withStoredUnreadCounts } from './mailbox/index.js';
 import { loadAccounts } from './account-store.js';
 import { chooseComposeAccount, setAccountPickerSettingsStore } from './account-picker.js';
@@ -241,11 +249,8 @@ import {
 import { appGroupContainerPath, reloadNativeWidgets } from './native-widgets.js';
 import { canRemoveAllAppData, removeAllAppDataAndQuit } from './remove-all-data.js';
 import {
-  filterAccountsByFocus,
   getActiveFocusFilter,
-  isAccountDisabledByFocus,
   onFocusFilterChanged,
-  reloadFocusFilter,
   startFocusFilterWatcher,
 } from './focus-filter-manager.js';
 import {
@@ -313,8 +318,7 @@ function getAccountStore(): AccountStore {
 
 /** The accounts the active Focus Filter includes, whether or not a window exists. */
 function focusedAccounts(): AccountConfig[] {
-  if (accountsManager) return accountsManager.getFocusedAccounts();
-  return filterAccountsByFocus(getAccountStore().list(), getActiveFocusFilter());
+  return selectFocusedAccounts(getAccountStore(), accountsManager);
 }
 
 /** Magimail's window handles, for the shared action policy. */
@@ -511,6 +515,7 @@ async function refreshVerificationCode(): Promise<void> {
 function updateApplicationMenu(preloadPath: string, isThreadSelected?: boolean): void {
   const currentTheme = themeManager?.getTheme() || 'system';
   const accounts = getAccountStore().list();
+  const accountMenu = accountMenuAccounts(accounts, accountsManager?.getActiveAccountId());
   const threadOpen = isThreadSelected ?? accountsManager?.isThreadOpenSync() ?? false;
 
   // Left off the menu entirely -- rather than disabled -- on a run that is not the
@@ -519,11 +524,7 @@ function updateApplicationMenu(preloadPath: string, isThreadSelected?: boolean):
   const onRemoveAllData = canRemoveAllAppData() ? () => void removeAllAppDataAndQuit() : undefined;
 
   const menu = buildAppMenu({
-    accountNames: accounts.map((a) => a.name),
-    disabledAccountIndices: accounts
-      .map((a, i) => (isAccountDisabledByFocus(a.id) ? i : -1))
-      .filter((i) => i >= 0),
-    activeAccountIndex: accounts.findIndex((a) => a.id === accountsManager?.getActiveAccountId()),
+    ...accountMenu,
     onNewMessage: () => {
       void composeFromMainWindow();
     },
@@ -539,10 +540,9 @@ function updateApplicationMenu(preloadPath: string, isThreadSelected?: boolean):
     canGoBack: accountsManager?.canGoBack() ?? false,
     canGoForward: accountsManager?.canGoForward() ?? false,
     onSwitchAccount: (index: number) => {
-      const target = accounts[index];
-      if (!target) return;
-      if (accountsManager) accountsManager.switchToIndex(index);
-      else openWindowForAction(windowActionTarget, target.id);
+      switchToMenuAccount(accounts, index, accountsManager, (accountId) =>
+        openWindowForAction(windowActionTarget, accountId),
+      );
     },
     onReloadActive: () => {
       reloadMailbox();
@@ -1087,32 +1087,39 @@ async function routeThreadAction(
   return 'failed';
 }
 
+function accountSurfacesContext(): AccountSurfacesContext {
+  return {
+    store: getAccountStore(),
+    manager: () => accountsManager,
+    restrictedAccounts,
+    lastWidgetMessages,
+    hooks: {
+      updateApplicationMenu: () => updateApplicationMenu(getPreloadPath()),
+      pushAccountsToSettings: (accounts) => pushSettings({ accounts }),
+      updateTrayData,
+      refreshWidgetCache: (accounts, total) => {
+        void refreshWidgetCache(accounts, total);
+      },
+      updateDockBadge,
+      getFocusedArrivals: () => mailboxSources?.getFocusedArrivals(),
+      calculateAggregateUnread,
+      calculateAggregateBadge,
+      clearAccountPartition: (account) => {
+        const ses = session.fromPartition(account.partition);
+        void ses.clearStorageData().catch((err: unknown) => {
+          log.warn(`Could not clear the session for the removed account ${account.id}:`, err);
+        });
+        void ses.clearCache().catch(() => {});
+      },
+      loadSettings,
+      saveSetting: (key, value) => saveSetting(key, value),
+    },
+  };
+}
+
 /** Redraws the app-level surfaces that show the configured account list. */
 function refreshAccountSurfaces(): void {
-  const currentAccounts = getAccountStore().list();
-  const liveIds = new Set(currentAccounts.map((a) => a.id));
-  for (const id of restrictedAccounts) {
-    if (!liveIds.has(id)) restrictedAccounts.delete(id);
-  }
-  for (const id of lastWidgetMessages.keys()) {
-    if (!liveIds.has(id)) lastWidgetMessages.delete(id);
-  }
-
-  updateApplicationMenu(getPreloadPath());
-  // The Settings window keeps its own copy of the account list, taken when it
-  // opened, so it has to be told when one is added, removed, reordered or
-  // renamed — otherwise its Accounts pane goes stale while the toolbar
-  // switcher updates.
-  pushSettings({ accounts: currentAccounts });
-  // The stored Focus names accounts, so removing one leaves an entry pointing at nothing,
-  // and a filter that named only that account would silence everything that remains.
-  reloadFocusFilter([...liveIds]);
-  const focused = focusedAccounts();
-  const total = calculateAggregateUnread(focused);
-  updateTrayData(focused, total, { isRestricted: restrictedAccounts.size > 0 });
-  // The menu bar and tray show everything; the dock badge is the attention
-  // surface and counts only categories the user has not silenced.
-  updateDockBadge(calculateAggregateBadge(focused), mailboxSources?.getFocusedArrivals());
+  refreshAccountSurfacesFrom(accountSurfacesContext());
 }
 
 /**
@@ -1122,20 +1129,7 @@ function refreshAccountSurfaces(): void {
  * window stay in step while the main window is closed.
  */
 function handleAccountStoreChange(change: AccountChange): void {
-  if (change.type === 'removed') {
-    // An account id is never reused, so the partition it used is never signed in to again:
-    // its cookies are a Google session left on disk for the life of the install. Clearing
-    // removes the credential now; the directory itself is swept on the next launch.
-    const ses = session.fromPartition(change.account.partition);
-    void ses.clearStorageData().catch((err: unknown) => {
-      log.warn(`Could not clear the session for the removed account ${change.account.id}:`, err);
-    });
-    void ses.clearCache().catch(() => {});
-    if (!accountsManager && loadSettings().lastActiveAccountId === change.account.id) {
-      saveSetting('lastActiveAccountId', '');
-    }
-  }
-  if (!accountsManager) refreshAccountSurfaces();
+  applyAccountStoreChange(change, accountSurfacesContext());
 }
 
 function addAccount(name: string, color?: string): AccountConfig | undefined {
@@ -1507,9 +1501,11 @@ if (!hasLock) {
     // and a reader behind anything else hands over a filter that is already stale by the
     // time the decision is made.
     onFocusFilterChanged((filter) => {
-      accountsManager?.setFocusFilter(filter);
-      if (!accountsManager) refreshAccountSurfaces();
-      pushFocusFilterState();
+      handleFocusFilterChange(filter, {
+        manager: () => accountsManager,
+        refreshAccountSurfaces,
+        pushFocusFilterState,
+      });
     });
     getAccountStore().onChanged(handleAccountStoreChange);
     startFocusFilterWatcher(() =>
