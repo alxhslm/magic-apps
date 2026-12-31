@@ -2,7 +2,7 @@ import { BaseWindow } from 'electron';
 import type { AccountId } from '@magic-apps/core';
 import { parseMailtoUri } from './mailto.js';
 import { type AccountsManager } from './accounts-manager.js';
-import { chooseComposeAccount } from './account-picker.js';
+import { chooseComposeAccount, type AccountPickerSettingsStore } from './account-picker.js';
 import { uiString } from './strings.js';
 
 /**
@@ -11,9 +11,10 @@ import { uiString } from './strings.js';
 export async function pickAccount(
   accountsManager: AccountsManager,
   mainWindow: BaseWindow | null | undefined,
+  settingsStore: AccountPickerSettingsStore,
   detail?: string,
 ): Promise<AccountId | null> {
-  const account = await chooseComposeAccount(accountsManager, {
+  const account = await chooseComposeAccount(accountsManager, settingsStore, {
     parentWindow: mainWindow,
     detail,
   });
@@ -32,10 +33,12 @@ export async function handleMailtoUrl({
   url,
   accountsManager,
   mainWindow,
+  settingsStore,
 }: {
   url: string;
   accountsManager: AccountsManager;
   mainWindow?: BaseWindow | null;
+  settingsStore: AccountPickerSettingsStore;
 }): Promise<void> {
   if (!url || !url.startsWith('mailto:')) return;
 
@@ -44,6 +47,7 @@ export async function handleMailtoUrl({
   const picked = await pickAccount(
     accountsManager,
     mainWindow,
+    settingsStore,
     uiString('dialog.composeAccount.mailtoDetail', { recipient }),
   );
   if (!picked) return;

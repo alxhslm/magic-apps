@@ -23,7 +23,6 @@ vi.mock('electron', async () => {
 
 vi.mock('../src/account-picker.js', () => ({
   chooseEventAccount,
-  setAccountPickerSettingsStore: vi.fn(),
 }));
 
 // A route that opens a window reaches the native surfaces, which are a dylib a unit test has

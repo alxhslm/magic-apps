@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { app, BaseWindow, BrowserWindow } from 'electron';
 import { type AccountsManager } from './accounts-manager.js';
 import { pickAccount } from './mailto-handler.js';
+import type { AccountPickerSettingsStore } from './account-picker.js';
 import { nativeDropFiles } from './native-toolbar.js';
 import { waitForComposeElements } from './compose-fields.js';
 import { uiString } from './strings.js';
@@ -29,16 +30,18 @@ export async function handleShareUrl({
   url,
   accountsManager,
   mainWindow,
+  settingsStore,
 }: {
   url: string;
   accountsManager: AccountsManager;
   mainWindow?: BaseWindow | null;
+  settingsStore: AccountPickerSettingsStore;
 }): Promise<void> {
   log.info('Handling share URL:', redactUrl(url));
 
   const filePaths = new URL(url).searchParams.getAll('files');
   try {
-    await composeShare(url, filePaths, accountsManager, mainWindow);
+    await composeShare(url, filePaths, accountsManager, settingsStore, mainWindow);
   } finally {
     // Whatever happened, the extension's own copy has served its purpose: either it has
     // been copied into temp for the drop, or the share is over. Leaving it behind would
@@ -51,6 +54,7 @@ async function composeShare(
   url: string,
   filePaths: string[],
   accountsManager: AccountsManager,
+  settingsStore: AccountPickerSettingsStore,
   mainWindow?: BaseWindow | null,
 ): Promise<void> {
   const parsed = new URL(url);
@@ -71,6 +75,7 @@ async function composeShare(
     const picked = await pickAccount(
       accountsManager,
       mainWindow,
+      settingsStore,
       uiString('dialog.composeAccount.shareDetail'),
     );
     if (!picked) return;

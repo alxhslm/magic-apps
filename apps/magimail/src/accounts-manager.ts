@@ -881,7 +881,7 @@ export class AccountsManager {
         }
         const target = unwrapRedirectors(childUrl);
         const activeAcc = this.accounts.find((a) => a.id === this.activeAccountId);
-        void openExternalUrl(target, this.outboundLinkOptions(activeAcc));
+        void openExternalUrl(target, this.settingsStore, this.outboundLinkOptions(activeAcc));
         return { action: 'deny' };
       });
 
@@ -938,6 +938,7 @@ export class AccountsManager {
           this.preloadPath,
           account.partition,
           this.getAccounts(),
+          this.settingsStore,
           url,
           this.themeManager,
         );
@@ -967,7 +968,7 @@ export class AccountsManager {
 
       const target = unwrapRedirectors(url);
       log.info(`Account ${account.id} opening in the browser:`, redactUrl(target));
-      void openExternalUrl(target, this.outboundLinkOptions(account));
+      void openExternalUrl(target, this.settingsStore, this.outboundLinkOptions(account));
       return { action: 'deny' };
     });
 
@@ -983,7 +984,7 @@ export class AccountsManager {
         event.preventDefault();
         const target = unwrapRedirectors(url);
         log.info(`Account ${account.id} navigating out to the browser:`, redactUrl(target));
-        void openExternalUrl(target, this.outboundLinkOptions(account));
+        void openExternalUrl(target, this.settingsStore, this.outboundLinkOptions(account));
       }
     });
 

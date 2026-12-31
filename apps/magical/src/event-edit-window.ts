@@ -5,7 +5,7 @@ import type { CalendarAccount } from './accounts.js';
 import { CALENDAR_BASE_URL } from './constants.js';
 import { getEditorCss } from './calendar-css.js';
 import { domSelector } from './dom-labels.js';
-import { isInternalUrl, openExternalUrl } from './links.js';
+import { isInternalUrl, openExternalUrl, type LinksSettingsStore } from './links.js';
 
 const log = createLogger('EventEditWindow');
 
@@ -67,6 +67,8 @@ export interface EventEditWindowOptions {
   account?: CalendarAccount;
   /** Whether the account still exists; a removed one must not have its profile used. */
   isAccountCurrent?: () => boolean;
+  /** The settings link routing reads, so an external link opens as configured. */
+  settingsStore: LinksSettingsStore;
 }
 
 /**
@@ -206,7 +208,7 @@ const CLOSE_WITH_EDITOR_SCRIPT = `(() => {
  * its next pass, which is the same path a change made on another device takes.
  */
 export function openEventEditWindow(options: EventEditWindowOptions): BrowserWindow {
-  const { eid, partition, accountIndex, email, account } = options;
+  const { eid, partition, accountIndex, email, account, settingsStore } = options;
   const base = `${CALENDAR_BASE_URL}/calendar/u/${accountIndex}/r/eventedit`;
   const url = options.url ?? (eid ? `${base}/${encodeURIComponent(eid)}` : base);
   const closeWithEditor = options.url === undefined;
@@ -277,7 +279,7 @@ export function openEventEditWindow(options: EventEditWindowOptions): BrowserWin
       log.warn('Edit window dropped an external link after its account was removed');
       return;
     }
-    void openExternalUrl(target, account);
+    void openExternalUrl(target, settingsStore, account);
   };
   window.webContents.setWindowOpenHandler(({ url: target }) => {
     if (isInternalUrl(target)) return { action: 'allow' };
