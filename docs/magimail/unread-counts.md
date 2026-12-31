@@ -87,19 +87,15 @@ references come from the Inbox snapshot rather than from the feed.
 
 ### An account with no cache database
 
-The cache reader and Gmail's thread-list query sit behind one `InboxSource` interface in
-`mailbox/inbox/`, so `HybridFeedSource` reconciles either snapshot without knowing which it has. Some accounts' Gmail never creates its IndexedDB cache database, and the reader answers
-`no-db`. The source then reads the Inbox from Gmail's own thread-list query (`/sync/u/<n>/i/s`)
-instead, which carries the same rows: each thread with its messages' references, labels, subject,
-sender, snippet and time. `parseThreadListSnapshot` turns that answer into the same snapshot shape the cache reader
-returns, so the ledger reconciles it through the same `reconcileWithCache` path and the references
-land on the row. The query needs no renderer, because the partition's cookies and the captured
-`/sync/` headers authenticate it, so a suspended view still answers. It is a network request of
-about 2 KB per message, so a read is capped at 100 messages (`MAX_THREAD_LIST_LIMIT`) and the hint
-path takes one read rather than the cache's reread loop. Whichever source answered reports the
-account as having an Inbox source and passes on its category counts. A cache-less account therefore
-needs no Atom sub-polling for categories the sidebar does not show, and nothing prompts for offline
-mail.
+Some accounts' Gmail never creates its IndexedDB cache database, and the cache reader answers
+`no-db`. `createInboxSource` then reads from Gmail's thread-list query (`/sync/u/<n>/i/s`), which
+carries the same rows. `parseThreadListSnapshot` turns the answer into the same snapshot shape, so
+the ledger reconciles it through `reconcileWithCache`. The query needs no renderer: the partition's
+cookies and the captured `/sync/` headers authenticate it. A read is capped at 100 messages
+(`MAX_THREAD_LIST_LIMIT`), at about 2 KB per message, and the hint path takes one read rather than
+the cache's reread loop. Whichever source answered reports the account as having an Inbox source and
+passes on its category counts, so a cache-less account needs no Atom sub-polling for categories the
+sidebar does not show.
 
 For a row the ledger already has, only a snapshot with a sync time can change its unread flag; a
 snapshot without one fills in metadata only. A thread the ledger has not seen is added with the
