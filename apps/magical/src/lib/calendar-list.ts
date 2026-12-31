@@ -1,5 +1,5 @@
 import { colourForId } from './google-colours.js';
-import type { CalendarMeta } from '../main/owners/accounts/accounts.js';
+import type { CalendarMeta } from './calendar-types.js';
 import {
   CALENDARS_WITH_NO_BLOCK,
   friendlyCalendarName,

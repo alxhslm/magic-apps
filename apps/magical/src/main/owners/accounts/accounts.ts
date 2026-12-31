@@ -1,13 +1,9 @@
+import type { CalendarAccount } from '../../../lib/calendar-types.js';
+export type { CalendarAccount, CalendarMeta } from '../../../lib/calendar-types.js';
 import { app } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-import {
-  isDemoMode,
-  newAccountId,
-  nextAccountColor,
-  parseAccountId,
-  type AccountId,
-} from '@magic-apps/core';
+import { isDemoMode, newAccountId, nextAccountColor, parseAccountId } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
 import { appGroupContainerPath } from '../../native/native-widgets.js';
 import { canonicaliseCalendarId } from '../../../lib/calendars.js';
@@ -20,52 +16,6 @@ const log = createLogger('Accounts');
  * partition with Magimail would put two apps on one Chromium profile directory
  * and collide on its SQLite locks.
  */
-export interface CalendarMeta {
-  id: string;
-  name: string;
-  color: string;
-  /**
-   * The notifications this calendar applies to an event that sets none of its own, in
-   * minutes before the start.
-   *
-   * Absent until the account's view has been served a full sync, which is the only place
-   * this is stated; see `calendar-list.ts`.
-   */
-  defaultReminderMinutes?: number[];
-}
-
-export interface CalendarAccount {
-  id: AccountId;
-  name: string;
-  partition: string;
-  /** Dot colour in the drawer and, later, the toolbar's account switcher. */
-  color: string;
-  email?: string;
-  /**
-   * Calendars this account owns, as observed from its own Google Calendar view.
-   *
-   * Persisted because the range endpoint will not infer them from the session, and the
-   * account's view has to be loaded to learn them — without this the poller could not
-   * run until the user next opened the account. Order carries no meaning; see
-   * `calendar-identity.ts`.
-   */
-  calendarIds?: string[];
-  /**
-   * Discovered calendar metadata (authentic names, colors, and visibility flags)
-   * extracted from Google Calendar.
-   */
-  calendars?: CalendarMeta[];
-  /** Obfuscated Gaia ID learned from the account's Google Calendar view. */
-  gaiaId?: string;
-  /**
-   * Google's public browser API key, learned from the account's Calendar view and used on
-   * the Tasks sync. Not a Magic Apps secret; see `docs/magical/google-tasks.md`.
-   */
-  apiKey?: string;
-  /** Chromium profile directory, or `_auto` to match by the account's email address. */
-  browserProfile?: string;
-}
-
 const ACCOUNTS_FILENAME = 'accounts.json';
 
 /**

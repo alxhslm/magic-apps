@@ -1,6 +1,5 @@
 import type { AccountId } from '@magic-apps/core';
-import type { CalendarAccount } from '../main/owners/accounts/accounts.js';
-import type { EventsByAccount } from '../main/owners/calendar/calendar-cache.js';
+import type { CalendarAccount, EventsByAccount } from './calendar-types.js';
 import { uiString } from './strings.js';
 
 export interface SerializedTrayCalendar {

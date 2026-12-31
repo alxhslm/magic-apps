@@ -1,4 +1,4 @@
-import type { NotificationCategory } from '../main/owners/mailbox/atom-poller.js';
+import type { NotificationCategory } from '../lib/constants.js';
 import { DOM_ACTION_MAP } from '../lib/dom-labels.js';
 
 export type PresentCategory = 'inbox' | NotificationCategory;

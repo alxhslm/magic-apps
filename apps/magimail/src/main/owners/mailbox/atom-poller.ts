@@ -9,7 +9,7 @@ import {
   parseAccountId,
   type AccountId,
 } from '@magic-apps/core';
-import { GMAIL_ATOM_FEED_URL } from '../../../lib/constants.js';
+import { GMAIL_ATOM_FEED_URL, type NotificationCategory } from '../../../lib/constants.js';
 import { createLogger } from '@magic-apps/core/logger';
 import type { TrayMessageItem } from '../../tray-payload.js';
 
@@ -55,7 +55,7 @@ export interface AtomMessage {
 }
 
 /** The five Gmail category tabs, which are also the notification settings keys. */
-export type NotificationCategory = 'primary' | 'updates' | 'promotions' | 'social' | 'forums';
+export type { NotificationCategory } from '../../../lib/constants.js';
 
 export type AtomPollStatus = 'ok' | 'auth_required' | 'restricted' | 'network_error';
 

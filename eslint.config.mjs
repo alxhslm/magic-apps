@@ -600,8 +600,7 @@ export default tseslint.config(
   },
   {
     // lib holds pure modules: no Electron, no Node built-ins, no timers, no imports from
-    // main or preload. Type-only imports from main are still allowed on this branch because
-    // the shared types have not moved to lib yet; Electron type imports are never allowed.
+    // main or preload, type-only imports included.
     files: ['apps/magimail/src/lib/**/*.ts', 'apps/magical/src/lib/**/*.ts'],
     rules: {
       'no-restricted-globals': [
@@ -692,9 +691,7 @@ export default tseslint.config(
       {
         name: 'lib-main',
         group: MAIN_PATHS,
-        allowTypeImports: true,
-        message:
-          'lib modules may import only lib, @magic-apps/core and data files; type-only imports from main are allowed on this branch while shared types still live in main.',
+        message: 'lib modules may import only lib, @magic-apps/core and data files.',
       },
     ],
   ),
@@ -712,9 +709,7 @@ export default tseslint.config(
       {
         name: 'preload-main',
         group: MAIN_PATHS,
-        allowTypeImports: true,
-        message:
-          'A preload may import only lib modules and core; type-only imports from main are allowed on this branch while shared types still live in main.',
+        message: 'A preload may import only lib modules and core, never main.',
       },
     ],
   ),
