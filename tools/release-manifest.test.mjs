@@ -1,7 +1,7 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   hashFile,
@@ -387,14 +387,54 @@ fs.writeFileSync(path.join(rel, "latest-mac.yml"), [
     execFileSync('git', ['-C', repo, 'add', '.']);
     execFileSync('git', ['-C', repo, 'commit', '-m', 'chore: initial']);
     execFileSync('git', ['-C', repo, 'tag', '-a', 'magical-v0.6.0', '-m', 'Release Magical 0.6.0']);
-    execFileSync('git', ['-C', repo, 'commit', '--allow-empty', '-m', 'feat: next release']);
     execFileSync('git', ['-C', repo, 'push', '-u', 'origin', 'main', '--tags']);
 
     return repo;
   }
 
+  function commitFile(repo, relPath, message) {
+    const file = join(repo, relPath);
+    execFileSync('mkdir', ['-p', dirname(file)]);
+    writeFileSync(file, `${message}\n`);
+    execFileSync('git', ['-C', repo, 'add', relPath]);
+    execFileSync('git', ['-C', repo, 'commit', '-m', message]);
+    execFileSync('git', ['-C', repo, 'push', 'origin', 'main']);
+  }
+
+  function magicalDryRun(repo) {
+    return [
+      '-euo',
+      'pipefail',
+      '-c',
+      `
+      REPO_ROOT="${repo}"
+      RELEASE_APP_ID=magical
+      RELEASE_APP_NAME=Magical
+      RELEASE_ENV_PREFIX=MAGICAL
+      . "$REPO_ROOT/tools/release.sh"
+      release_main --dry-run
+      `,
+    ];
+  }
+
+  it('derives the version only from commits touching the app or shared packages', () => {
+    const repo = setupTempGitRepo();
+    commitFile(repo, 'apps/magimail/src/change.ts', 'feat(magimail): only magimail changed');
+
+    const otherAppOnly = spawnSync('bash', magicalDryRun(repo), { cwd: repo, encoding: 'utf8' });
+    expect(otherAppOnly.status).not.toBe(0);
+    expect(otherAppOnly.stderr).toContain(
+      'No commits affecting Magical since magical-v0.6.0. Nothing to release.',
+    );
+
+    commitFile(repo, 'packages/core/src/change.ts', 'feat(core): shared change');
+    const sharedOutput = execFileSync('bash', magicalDryRun(repo), { cwd: repo, encoding: 'utf8' });
+    expect(sharedOutput).toContain('Target version: 0.7.0');
+  });
+
   it('dry run and --skip-upload --skip-github-release --skip-homebrew --skip-notarize both pass', () => {
     const repo = setupTempGitRepo();
+    commitFile(repo, 'apps/magical/src/change.ts', 'feat: next release');
 
     const dryOutput = execFileSync(
       'bash',

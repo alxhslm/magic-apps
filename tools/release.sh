@@ -236,13 +236,16 @@ release_resolve_version() {
 
     LATEST_TAG="$("${describe[@]}" 2>/dev/null || echo "")"
     local base_version
+    # Each app versions independently, so only commits touching it or the shared
+    # packages justify a bump; a change in the other app does not.
+    local app_paths=("apps/$RELEASE_APP_ID" "packages")
     if [ -z "$LATEST_TAG" ]; then
         base_version="0.0.0"
-        COMMITS="$(git log "$TARGET_COMMIT" --oneline -n 50)"
+        COMMITS="$(git log "$TARGET_COMMIT" --oneline -n 50 -- "${app_paths[@]}")"
         echo "No existing $RELEASE_APP_NAME tags. Baseline version: 0.0.0"
     else
         base_version="${LATEST_TAG#"${RELEASE_APP_ID}"-v}"
-        COMMITS="$(git log "$LATEST_TAG..$TARGET_COMMIT" --oneline)"
+        COMMITS="$(git log "$LATEST_TAG..$TARGET_COMMIT" --oneline -- "${app_paths[@]}")"
         echo "Latest tagged release: $LATEST_TAG"
     fi
 
@@ -254,7 +257,7 @@ release_resolve_version() {
 
     case "$VERSION_INPUT" in
     auto)
-        [ -n "$COMMITS" ] || die "No commits on main since ${LATEST_TAG:-the initial commit}. Nothing to release."
+        [ -n "$COMMITS" ] || die "No commits affecting $RELEASE_APP_NAME since ${LATEST_TAG:-the initial commit}. Nothing to release."
         local bump
         if echo "$COMMITS" | grep -Eq '^[a-f0-9]+ (.*!:|.*BREAKING CHANGE)'; then
             bump=major
