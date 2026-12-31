@@ -34,8 +34,8 @@ export interface MailboxWindowHost {
     options?: { initialUrl?: string },
   ): Promise<{ view: WebContentsView; release: () => void } | undefined>;
   holdMailAction?(accountId: AccountId, threadId: string, action: TriageAction): void;
-  handleOfflineCacheStatus?(accountId: AccountId, hasCache: boolean): void;
-  handleCacheCategoryCounts?(accountId: AccountId, counts: Map<NotificationCategory, number>): void;
+  handleInboxSourceStatus?(accountId: AccountId, available: boolean): void;
+  handleInboxCategoryCounts?(accountId: AccountId, counts: Map<NotificationCategory, number>): void;
   recordPollCategoryCounts?(accountId: AccountId, counts: Map<NotificationCategory, number>): void;
   handleMailboxChanged?(): void;
 }
@@ -337,10 +337,10 @@ export class MailboxSources {
       wake: (accountId, options) => this.wake(accountId, options),
       onActionHeld: (accountId, threadId, action) =>
         this.host?.holdMailAction?.(accountId, threadId, action),
-      onCacheStatus: (accountId, hasCache) =>
-        this.host?.handleOfflineCacheStatus?.(accountId, hasCache),
-      onCacheCategoryCounts: (accountId, counts) =>
-        this.host?.handleCacheCategoryCounts?.(accountId, counts),
+      onSourceStatus: (accountId, available) =>
+        this.host?.handleInboxSourceStatus?.(accountId, available),
+      onCategoryCounts: (accountId, counts) =>
+        this.host?.handleInboxCategoryCounts?.(accountId, counts),
       onPollResult: (result) => this.handlePollResult(result),
     });
 

@@ -72,7 +72,7 @@ describe('buildSyncPayload', () => {
   const threadRef = 'thread-f:1873497444986126338';
   const msgRef = 'msg-f:1873497444986126338';
   const json = (action: Parameters<typeof buildSyncPayload>[0]) =>
-    JSON.stringify(buildSyncPayload(action, threadRef, msgRef));
+    JSON.stringify(buildSyncPayload(action, threadRef, [msgRef]));
 
   it('removes the Inbox label for archive, in the slot markRead removes from', () => {
     // Command 1414 removes labels, and a removal belongs in the second slot.
@@ -94,7 +94,7 @@ describe('buildSyncPayload', () => {
   });
 
   it('returns null for an action with no mutation', () => {
-    expect(buildSyncPayload('open' as never, threadRef, msgRef)).toBeNull();
+    expect(buildSyncPayload('open' as never, threadRef, [msgRef])).toBeNull();
   });
 });
 
@@ -336,6 +336,77 @@ describe('SyncThreadActionDriver', () => {
     );
     expect(ok).toBe(true);
     expect(fetchImpl.mock.calls[0][1]).toBe(syncEndpoint('2'));
+
+    setGmailSyncStateForTest(PARTITION, undefined);
+  });
+
+  it('uses the thread and message references the cache supplied, not ones derived from the id', async () => {
+    const fetchImpl = vi.fn(
+      async (_partition: string, _url: string, _init: RequestInit) =>
+        new Response('[]', { status: 200 }),
+    );
+    const driver = new SyncThreadActionDriver({
+      getAccountContext: () => ({ partition: PARTITION }),
+      fetchImpl,
+      resolveRefs: () => ({
+        threadRef: 'thread-f:1873497444986126338',
+        messageRefs: ['msg-f:1873497444986126337', 'msg-a:r0000000000000000001'],
+      }),
+    });
+
+    setGmailSyncStateForTest(PARTITION, {
+      accountIndex: '0',
+      headers: { 'X-Framework-Xsrf-Token': 'token' },
+      capturedAt: Date.now(),
+    });
+
+    const ok = await driver.perform(
+      undefined,
+      'account_personal' as AccountId,
+      THREAD_HEX,
+      'markRead',
+    );
+    expect(ok).toBe(true);
+
+    const body = JSON.parse(fetchImpl.mock.calls[0][2].body as string);
+    const payload = JSON.stringify(body);
+    // The Atom id is a message id in another base: the thread is its own id and the
+    // newest message's own reference can be opaque.
+    expect(payload).toContain('"thread-f:1873497444986126338"');
+    expect(payload).toContain('"msg-f:1873497444986126337"');
+    expect(payload).toContain('"msg-a:r0000000000000000001"');
+    expect(payload).not.toContain(THREAD_HEX);
+
+    setGmailSyncStateForTest(PARTITION, undefined);
+  });
+
+  it('falls back to references derived from the id when no cache row has them', async () => {
+    const fetchImpl = vi.fn(
+      async (_partition: string, _url: string, _init: RequestInit) =>
+        new Response('[]', { status: 200 }),
+    );
+    const driver = new SyncThreadActionDriver({
+      getAccountContext: () => ({ partition: PARTITION }),
+      fetchImpl,
+      resolveRefs: () => ({}),
+    });
+
+    setGmailSyncStateForTest(PARTITION, {
+      accountIndex: '0',
+      headers: { 'X-Framework-Xsrf-Token': 'token' },
+      capturedAt: Date.now(),
+    });
+
+    const ok = await driver.perform(
+      undefined,
+      'account_personal' as AccountId,
+      THREAD_HEX,
+      'markRead',
+    );
+    expect(ok).toBe(true);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const payload = JSON.stringify(JSON.parse(fetchImpl.mock.calls[0][2].body as string));
+    expect(payload).toContain('thread-f:');
 
     setGmailSyncStateForTest(PARTITION, undefined);
   });

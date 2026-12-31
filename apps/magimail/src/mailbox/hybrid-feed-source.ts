@@ -9,7 +9,8 @@ import {
   type AtomPollResult,
   type NotificationCategory,
 } from '../atom-poller.js';
-import { readCachedInboxData, type CachedInboxSnapshot } from '../gmail-cache-reader.js';
+import type { CachedInboxSnapshot } from './inbox/gmail-cache-reader.js';
+import { createInboxSource, type InboxSource } from './inbox/inbox-source.js';
 import { DomThreadActionDriver } from '../thread-actions/dom-driver.js';
 import { FallbackThreadActionDriver } from '../thread-actions/fallback-driver.js';
 import {
@@ -44,11 +45,10 @@ import {
   withdrawDeliveredBannersForThread,
 } from '../delivered-banners.js';
 
-/** How many times a hint re-reads the cache, and how far apart. */
 /** How long to wait before storing changed counts. */
 const COUNTS_PERSIST_DELAY_MS = 3000;
 
-const CACHE_REREAD_ATTEMPTS = 3;
+/** How long a change hint waits between rereads while the rows stay unchanged. */
 const CACHE_REREAD_INTERVAL_MS = 100;
 
 /**
@@ -90,10 +90,10 @@ export interface HybridFeedSourceOptions {
   ) => Promise<GmailVerificationCodeReadResult>;
   /** A press the view refused, to retry once the editor is free. */
   onActionHeld?: (accountId: AccountId, threadId: string, action: TriageAction) => void;
-  /** Reports whether the account has a usable offline cache. */
-  onCacheStatus?: (accountId: AccountId, hasCache: boolean) => void;
-  /** Reports cache-derived category counts for the missing-category UI. */
-  onCacheCategoryCounts?: (
+  /** Reports whether the account's Inbox source can supply category counts. */
+  onSourceStatus?: (accountId: AccountId, available: boolean) => void;
+  /** Reports the Inbox source's category counts for the missing-category UI. */
+  onCategoryCounts?: (
     accountId: AccountId,
     counts: Map<NotificationCategory, number>,
     timestamp?: number,
@@ -114,6 +114,8 @@ export interface HybridFeedSourceOptions {
 export class HybridFeedSource implements MailboxSource {
   public readonly accountId: AccountId;
   private readonly options: HybridFeedSourceOptions;
+  private readonly partition: string;
+  private readonly inbox: InboxSource;
   private readonly ledger: UnreadLedger;
   private readonly poller: AtomFeedPoller;
   private readonly threadDriver: ThreadActionDriver;
@@ -138,6 +140,15 @@ export class HybridFeedSource implements MailboxSource {
       options.partition ??
       options.getAccountContext?.(accountId)?.partition ??
       `persist:magimail_account_${accountId}`;
+    this.partition = partition;
+    this.inbox = createInboxSource({
+      accountId,
+      getView: options.getView,
+      partition,
+      fetchImpl: options.fetchImpl,
+      onSourceStatus: options.onSourceStatus,
+      onCategoryCounts: options.onCategoryCounts,
+    });
 
     this.syncDriver = new SyncThreadActionDriver({
       getAccountContext: (accId) =>
@@ -145,6 +156,7 @@ export class HybridFeedSource implements MailboxSource {
         (this.options.partition ? { partition: this.options.partition } : undefined),
       existingView: (accId) => this.options.getView?.(accId),
       fetchImpl: this.options.fetchImpl,
+      resolveRefs: (_accId, threadId) => this.ledger.getTriageRefs(threadId),
     });
     const domDriver = new DomThreadActionDriver({
       wake:
@@ -229,33 +241,17 @@ export class HybridFeedSource implements MailboxSource {
   }
 
   public async getRecentMessages(limit = 20): Promise<TrayMessageItem[]> {
-    const view = this.options.getView?.(this.accountId);
-    if (viewIsAlive(view)) {
-      try {
-        const snapshot = await readCachedInboxData(view.webContents, limit);
-        if (snapshot) {
-          this.reportCache(snapshot);
-          const reconciled = this.ledger.reconcileWithCache(
-            snapshot.messages,
-            Date.now(),
-            snapshot.asOf,
-          );
-          if (reconciled.removed.length > 0) {
-            withdrawDeliveredBannersForThread(
-              this.accountId,
-              reconciled.removed,
-              'cache reconcile',
-            );
-          }
-          reconcileDeliveredBannersWithCache(this.accountId, snapshot.messages);
-          this.emitIfStateChanged({ removedMessageIds: reconciled.removed });
-        } else {
-          this.emitIfStateChanged();
-        }
-      } catch (err) {
-        log.warn(`Failed to read cached inbox data for ${this.accountId}:`, err);
+    try {
+      const snapshot = await this.inbox.read(limit);
+      if (snapshot) {
+        const reconciled = this.applyInboxSnapshot(snapshot);
+        this.emitIfStateChanged({ removedMessageIds: reconciled.removed });
+      } else {
         this.emitIfStateChanged();
       }
+    } catch (err) {
+      log.warn(`Failed to read cached inbox data for ${this.accountId}:`, err);
+      this.emitIfStateChanged();
     }
 
     const items = this.ledger.getRecentMessages(limit);
@@ -317,7 +313,7 @@ export class HybridFeedSource implements MailboxSource {
       const restored = await this.syncDriver.performWithRefs(
         accountId,
         threadRef,
-        msgRef,
+        [msgRef],
         'markUnread',
       );
       if (restored) {
@@ -402,33 +398,17 @@ export class HybridFeedSource implements MailboxSource {
   public async refresh(): Promise<void> {
     await this.poller.pollNow();
 
-    const view = this.options.getView?.(this.accountId);
-    if (viewIsAlive(view)) {
-      try {
-        const snapshot = await readCachedInboxData(view.webContents, CACHE_HINT_MAX_ROWS);
-        if (snapshot?.messages) {
-          this.reportCache(snapshot);
-          const reconciled = this.ledger.reconcileWithCache(
-            snapshot.messages,
-            Date.now(),
-            snapshot.asOf,
-          );
-          if (reconciled.removed.length > 0) {
-            withdrawDeliveredBannersForThread(
-              this.accountId,
-              reconciled.removed,
-              'cache reconcile',
-            );
-          }
-          reconcileDeliveredBannersWithCache(this.accountId, snapshot.messages);
-          this.emitIfStateChanged({ removedMessageIds: reconciled.removed });
-        } else {
-          this.emitIfStateChanged();
-        }
-      } catch (err) {
-        log.warn(`Cache refresh failed for ${this.accountId}:`, err);
+    try {
+      const snapshot = await this.inbox.read(CACHE_HINT_MAX_ROWS);
+      if (snapshot) {
+        const reconciled = this.applyInboxSnapshot(snapshot);
+        this.emitIfStateChanged({ removedMessageIds: reconciled.removed });
+      } else {
         this.emitIfStateChanged();
       }
+    } catch (err) {
+      log.warn(`Cache refresh failed for ${this.accountId}:`, err);
+      this.emitIfStateChanged();
     }
   }
 
@@ -484,49 +464,37 @@ export class HybridFeedSource implements MailboxSource {
   }
 
   /**
-   * Reads the cache again shortly after a hint, until a read sees a change.
+   * Reads the Inbox again shortly after a hint, until a read sees a change.
    *
-   * The hint fires about 200ms after the click, and Gmail's write can land after
-   * that, so the first read sometimes carries the old count and the badge waits
-   * for the next hint or the next poll. Reading again is cheap: `getAll` over 500
-   * rows measures 3ms and decoding every byte another 3ms, so three attempts cost
-   * under 20ms spread over 200ms, against a 200ms debounce that is already paid.
-   * A read that sees a change stops the loop.
+   * The hint fires about 200ms after the click, and Gmail's write can land after that, so
+   * the first read sometimes carries the old count and the badge waits for the next hint
+   * or the next poll. A read that sees a change stops the loop, and the source says how
+   * many reads it needs through `hintReads`.
    */
   public async handleMailboxChangeHint(): Promise<void> {
     this.poller.requestImmediatePoll();
 
     if (this.hintReadInFlight) return;
-    const view = this.options.getView?.(this.accountId);
-    if (!viewIsAlive(view)) return;
 
     this.hintReadInFlight = true;
     try {
-      for (let attempt = 0; attempt < CACHE_REREAD_ATTEMPTS; attempt += 1) {
+      // Read the getter per attempt: a read can switch the source, and the new source's
+      // count applies from that attempt.
+      for (let attempt = 0; attempt < this.inbox.hintReads; attempt += 1) {
         if (attempt > 0) {
           await new Promise((resolve) => setTimeout(resolve, CACHE_REREAD_INTERVAL_MS));
-          if (!viewIsAlive(view)) return;
         }
         let moved = 0;
         let removed: string[] = [];
         try {
-          const snapshot = await readCachedInboxData(view.webContents, CACHE_HINT_MAX_ROWS);
-          if (snapshot?.messages) {
-            this.reportCache(snapshot);
-            const res = this.ledger.reconcileWithCache(
-              snapshot.messages,
-              Date.now(),
-              snapshot.asOf,
-            );
+          const snapshot = await this.inbox.read(CACHE_HINT_MAX_ROWS);
+          if (snapshot) {
+            const res = this.applyInboxSnapshot(snapshot);
             moved = res.moved;
             removed = res.removed;
-            if (removed.length > 0) {
-              withdrawDeliveredBannersForThread(this.accountId, removed, 'cache reconcile');
-            }
-            reconcileDeliveredBannersWithCache(this.accountId, snapshot.messages);
           }
         } catch {
-          // Ignore cache failure; the poll already requested covers it.
+          // Ignore read failure; the poll already requested covers it.
         }
         this.emitIfStateChanged({ removedMessageIds: removed });
         if (moved > 0) return;
@@ -536,21 +504,14 @@ export class HybridFeedSource implements MailboxSource {
     }
   }
 
-  private reportCache(snapshot: CachedInboxSnapshot): void {
-    if (snapshot.stats?.reason === 'no-db') {
-      this.options.onCacheStatus?.(this.accountId, false);
-      return;
+  /** Reconciles one Inbox snapshot into the ledger and withdraws banners it proves stale. */
+  private applyInboxSnapshot(snapshot: CachedInboxSnapshot): { removed: string[]; moved: number } {
+    const reconciled = this.ledger.reconcileWithCache(snapshot.messages, Date.now(), snapshot.asOf);
+    if (reconciled.removed.length > 0) {
+      withdrawDeliveredBannersForThread(this.accountId, reconciled.removed, 'inbox read');
     }
-    if (!snapshot.stats?.reason) {
-      this.options.onCacheStatus?.(this.accountId, true);
-      if (snapshot.categoryCounts.size > 0) {
-        this.options.onCacheCategoryCounts?.(
-          this.accountId,
-          snapshot.categoryCounts,
-          snapshot.asOf,
-        );
-      }
-    }
+    reconcileDeliveredBannersWithCache(this.accountId, snapshot.messages);
+    return { removed: reconciled.removed, moved: reconciled.moved };
   }
 
   public getRevision(): number {

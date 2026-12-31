@@ -190,7 +190,7 @@ export class UnreadLedger {
   ): void {
     this.pruneRecordsBefore(this.atomAsOf);
 
-    const found = this.findRecent(id, threadId);
+    const found = this.findRecent(id, threadId ?? id);
     const targetId = found?.key ?? id;
     const item = found?.item;
     const resolvedCategory = item?.category ?? category;
@@ -623,6 +623,8 @@ export class UnreadLedger {
         found.item.subject = msg.subject || found.item.subject;
         found.item.from = msg.from || found.item.from;
         found.item.snippet = msg.snippet || found.item.snippet;
+        if (msg.threadRef) found.item.threadRef = msg.threadRef;
+        if (msg.messageRefs?.length) found.item.messageRefs = msg.messageRefs;
         // Measured on a live account: a Gmail-UI triage appeared in the rows at
         // 53.6s, the watermark advanced at 55.1s, and the badge did not move until
         // the feed answered at 55.0s. The row was right for 1.37s and this gate
@@ -687,6 +689,8 @@ export class UnreadLedger {
         this.recent.set(msg.id, {
           id: msg.id,
           threadId: msg.threadId || msg.id,
+          threadRef: msg.threadRef,
+          messageRefs: msg.messageRefs,
           category: parseCategory(msg.category) ?? 'primary',
           unread: Boolean(msg.unread),
           observedAt: now,
@@ -841,6 +845,24 @@ export class UnreadLedger {
         category: item.category,
         unread: item.unread,
       }));
+  }
+
+  /**
+   * The `/sync/` references Gmail's own cache holds for a row, when a cache read has
+   * seen it.
+   *
+   * The Atom id is a message id in another form, so a `thread-f:` reference built from
+   * it names a thread that does not exist and Gmail accepts the mutation with HTTP 200
+   * while changing nothing.
+   */
+  public getTriageRefs(
+    id: string,
+    threadId?: string,
+  ): { threadRef?: string; messageRefs?: string[] } {
+    // The caller names the row by one id only, and a feed row is keyed by its decimal id
+    // while the tray names it by the hex form, so the id is also the thread id to scan for.
+    const found = this.findRecent(id, threadId ?? id);
+    return { threadRef: found?.item.threadRef, messageRefs: found?.item.messageRefs };
   }
 
   /**
@@ -1034,6 +1056,8 @@ export class UnreadLedger {
   }
 
   private enrichFromCache(item: UnreadLedgerItem, msg: TrayMessageItem): void {
+    if (msg.threadRef) item.threadRef = msg.threadRef;
+    if (msg.messageRefs?.length) item.messageRefs = msg.messageRefs;
     item.category = parseCategory(msg.category) ?? item.category;
     item.subject = msg.subject || item.subject;
     item.from = msg.from || item.from;

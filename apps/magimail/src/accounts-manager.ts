@@ -328,8 +328,7 @@ export class AccountsManager {
   /** Settling delay before displaying banner (0ms now that isLoaded is detected from DOM). */
   public bannerSettleDelayMs = 0;
   private dismissedBannersThisSession = new Set<string>();
-  private offlineCacheAvailableByAccount: Map<string, boolean> = new Map();
-  private currentBannerType: 'categories' | 'offlineMail' = 'offlineMail';
+  private inboxSourceAvailableByAccount: Map<string, boolean> = new Map();
   private domReports: Map<string, DomUnreadReport> = new Map();
   private openThreadBannerTimers: Map<AccountId, ReturnType<typeof setTimeout>> = new Map();
   /** The process-lifetime owner of the mailbox sources; this window supplies its views. */
@@ -442,10 +441,10 @@ export class AccountsManager {
             queuedAt: Date.now(),
           });
         },
-        handleOfflineCacheStatus: (accountId, hasCache) =>
-          this.handleOfflineCacheStatus(accountId, hasCache),
-        handleCacheCategoryCounts: (accountId, counts) =>
-          this.handleCacheCategoryCounts(accountId, counts),
+        handleInboxSourceStatus: (accountId, available) =>
+          this.handleInboxSourceStatus(accountId, available),
+        handleInboxCategoryCounts: (accountId, counts) =>
+          this.handleInboxCategoryCounts(accountId, counts),
         recordPollCategoryCounts: (accountId, counts) =>
           this.recordCategoryCounts(accountId, counts),
         handleMailboxChanged: () => this.notifyToolbar(),
@@ -499,7 +498,7 @@ export class AccountsManager {
     this.signInDetected.delete(accountId);
     this.chrome.forgetAccount(accountId);
     this.dismissedBannersThisSession.delete(accountId);
-    this.offlineCacheAvailableByAccount.delete(accountId);
+    this.inboxSourceAvailableByAccount.delete(accountId);
     this.domReports.delete(accountId);
     this.lastKnownCategoryCounts.delete(accountId);
     this.cacheDerivedCategories.delete(accountId);
@@ -1299,7 +1298,7 @@ export class AccountsManager {
    * the local cache query specifically filters for items that are both unread (^u)
    * and in the inbox (^i) and not trashed (^k).
    */
-  public handleCacheCategoryCounts(
+  public handleInboxCategoryCounts(
     accountId: AccountId,
     categoryCounts: Map<NotificationCategory, number>,
   ): void {
@@ -1362,13 +1361,13 @@ export class AccountsManager {
     const present = new Set(domReport?.presentCategories || []);
     const lookupCategories: NotificationCategory[] = ['updates', 'promotions', 'social', 'forums'];
     const absent: NotificationCategory[] = [];
-    const hasCache = this.offlineCacheAvailableByAccount.get(accountId);
+    const hasSource = this.inboxSourceAvailableByAccount.get(accountId);
 
     for (const cat of lookupCategories) {
       if (notifSettings[cat] && notifSettings[cat] !== 'off') {
-        // When the local cache is absent, non-primary categories require sub-polling.
-        // When the local cache is available, it provides all category unreads so sub-polling is not needed.
-        if (hasCache !== true && (hasCache === false || !present.has(cat))) {
+        // With no Inbox source the account has no category counts of its own, so
+        // categories the sidebar does not show need the Atom sub-feeds.
+        if (hasSource !== true && (hasSource === false || !present.has(cat))) {
           absent.push(cat);
         }
       }
@@ -1376,26 +1375,19 @@ export class AccountsManager {
     return absent;
   }
 
-  public handleOfflineCacheStatus(accountId: AccountId, hasCache: boolean): void {
-    const prev = this.offlineCacheAvailableByAccount.get(accountId);
-    if (prev === hasCache) return;
-    this.offlineCacheAvailableByAccount.set(accountId, hasCache);
+  public handleInboxSourceStatus(accountId: AccountId, available: boolean): void {
+    const prev = this.inboxSourceAvailableByAccount.get(accountId);
+    if (prev === available) return;
+    this.inboxSourceAvailableByAccount.set(accountId, available);
 
     const absent = this.getAbsentCategoriesForAccount(accountId);
     this.onAbsentCategoriesChanged?.(accountId, absent);
 
-    if (accountId === this.activeAccountId) {
-      if (hasCache) {
-        this.clearBannerTimer();
-        this.hideCategoryBanner();
-      } else {
-        this.syncCategoryBannerForActiveAccount();
-      }
-    }
+    if (accountId === this.activeAccountId) this.syncCategoryBannerForActiveAccount();
   }
 
-  public isOfflineCacheAvailable(accountId: AccountId): boolean | undefined {
-    return this.offlineCacheAvailableByAccount.get(accountId);
+  public isInboxSourceAvailable(accountId: AccountId): boolean | undefined {
+    return this.inboxSourceAvailableByAccount.get(accountId);
   }
 
   public isCategoryBannerDismissed(accountId: AccountId): boolean {
@@ -1425,34 +1417,22 @@ export class AccountsManager {
       this.hideCategoryBanner();
       return;
     }
-    const hasCache = this.offlineCacheAvailableByAccount.get(activeAccountId);
     const missing = this.missingCategoriesByAccount.get(activeAccountId) || [];
     const isDismissed = this.isCategoryBannerDismissed(activeAccountId);
 
-    const shouldShowOffline = hasCache === false && !isDismissed;
-    const shouldShowCategories = missing.length > 0 && !isDismissed;
-
-    if ((!shouldShowOffline && !shouldShowCategories) || isDismissed) {
+    if (missing.length === 0 || isDismissed) {
       this.clearBannerTimer();
       this.hideCategoryBanner();
       return;
     }
 
     if (this.isCategoryBannerVisible) {
-      if (shouldShowOffline) {
-        this.showOfflineBanner(activeAccountId);
-      } else {
-        this.showCategoryBanner(activeAccountId, missing);
-      }
+      this.showCategoryBanner(activeAccountId, missing);
       return;
     }
 
     if (immediate || this.bannerSettleDelayMs <= 0) {
-      if (shouldShowOffline) {
-        this.showOfflineBanner(activeAccountId);
-      } else {
-        this.showCategoryBanner(activeAccountId, missing);
-      }
+      this.showCategoryBanner(activeAccountId, missing);
       return;
     }
 
@@ -1465,11 +1445,10 @@ export class AccountsManager {
       this.bannerShowTimer = null;
       if (targetAccountId !== this.activeAccountId) return;
 
-      const targetHasCache = this.offlineCacheAvailableByAccount.get(targetAccountId);
       const targetMissing = this.missingCategoriesByAccount.get(targetAccountId) || [];
       const targetDismissed = this.isCategoryBannerDismissed(targetAccountId);
 
-      if ((targetHasCache !== false && targetMissing.length === 0) || targetDismissed) {
+      if (targetMissing.length === 0 || targetDismissed) {
         return;
       }
 
@@ -1481,11 +1460,7 @@ export class AccountsManager {
         return;
       }
 
-      if (targetHasCache === false) {
-        this.showOfflineBanner(targetAccountId);
-      } else {
-        this.showCategoryBanner(targetAccountId, targetMissing);
-      }
+      this.showCategoryBanner(targetAccountId, targetMissing);
     }, this.bannerSettleDelayMs);
   }
 
@@ -1496,27 +1471,7 @@ export class AccountsManager {
     }
   }
 
-  private showOfflineBanner(_accountId?: string): void {
-    this.currentBannerType = 'offlineMail';
-    const banner = this.getOrCreateCategoryBannerView();
-    const html = this.getCategoryBannerHtml(
-      uiString('banner.offlineMail.message'),
-      uiString('banner.offlineMail.openSettings'),
-    );
-    banner.webContents
-      .loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
-      .catch(() => {});
-
-    if (!this.mainWindow.contentView.children.includes(banner)) {
-      this.mainWindow.contentView.addChildView(banner);
-      log.info(`Attached offline mail banner (${this.pool.attachedSummary()})`);
-    }
-    this.isCategoryBannerVisible = true;
-    this.updateLayout();
-  }
-
   private showCategoryBanner(accountId: AccountId, missing: NotificationCategory[]): void {
-    this.currentBannerType = 'categories';
     const banner = this.getOrCreateCategoryBannerView();
     const titles = missing.map((c) => c.charAt(0).toUpperCase() + c.slice(1));
     // The list separates by the system language's own rules, so no "and"
@@ -1559,29 +1514,6 @@ export class AccountsManager {
     }
   }
 
-  private openGmailOfflineSettings(): void {
-    const accountId = this.activeAccountId;
-    const activeView = accountId ? this.pool.view(accountId) : undefined;
-    if (!viewIsAlive(activeView)) return;
-    const currentUrl = activeView.webContents.getURL();
-    if (currentUrl && currentUrl.includes('mail.google.com')) {
-      activeView.webContents
-        .executeJavaScript("window.location.hash = '#settings/offline'; true;")
-        .catch(() => {
-          let settingsUrl = 'https://mail.google.com/mail/u/0/#settings/offline';
-          const uMatch = currentUrl.match(/mail\.google\.com\/mail\/u\/(\d+)/);
-          if (uMatch) {
-            settingsUrl = `https://mail.google.com/mail/u/${uMatch[1]}/#settings/offline`;
-          }
-          activeView.webContents.loadURL(settingsUrl).catch(() => {});
-        });
-    } else {
-      activeView.webContents
-        .loadURL('https://mail.google.com/mail/u/0/#settings/offline')
-        .catch(() => {});
-    }
-  }
-
   private openGmailLabelSettings(): void {
     const accountId = this.activeAccountId;
     const activeView = accountId ? this.pool.view(accountId) : undefined;
@@ -1610,11 +1542,7 @@ export class AccountsManager {
       this.categoryBannerView = new WebContentsView();
       const handleNavigation = (url: string) => {
         if (url.includes('settings')) {
-          if (this.currentBannerType === 'offlineMail') {
-            this.openGmailOfflineSettings();
-          } else {
-            this.openGmailLabelSettings();
-          }
+          this.openGmailLabelSettings();
         } else if (url.includes('dismiss')) {
           const accountId = this.activeAccountId;
           if (accountId) this.dismissCategoryBanner(accountId);

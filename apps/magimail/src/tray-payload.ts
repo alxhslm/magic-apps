@@ -64,6 +64,13 @@ export interface TrayMessageItem {
    * unread.
    */
   unread?: boolean;
+  /**
+   * Gmail's own `thread-f:` reference and every message reference in the thread, when a
+   * cache read has supplied them. The Atom id is a message id in another form, so a
+   * direct `/sync/` write needs these rather than ones built from `id`.
+   */
+  threadRef?: string;
+  messageRefs?: string[];
 }
 
 /**

@@ -9,7 +9,7 @@ vi.mock('@magic-apps/core/logger', async () => {
 });
 
 const { readRecentCachedMessages, readCachedInboxData, buildInjectedScript } =
-  await import('../src/gmail-cache-reader.js');
+  await import('../src/mailbox/inbox/gmail-cache-reader.js');
 
 /**
  * The menu bar and the widget read recent threads from Gmail's own IndexedDB
@@ -258,6 +258,7 @@ describe('injected Gmail cache decoder', () => {
 
   interface MessageSpec {
     atomId?: string;
+    ref?: string;
     from?: { name: string; email: string };
     snippet?: string;
     timestampMs?: number;
@@ -271,7 +272,7 @@ describe('injected Gmail cache decoder', () => {
       ...bytesField(3, str(spec.from?.name ?? 'Sender')),
     ];
     return [
-      ...bytesField(1, str('msg-f:123')),
+      ...bytesField(1, str(spec.ref ?? 'msg-f:123')),
       ...bytesField(2, sender),
       ...varintField(3, spec.timestampMs ?? 1_790_000_000_000),
       ...labels.flatMap((label) => bytesField(4, str(label))),
@@ -286,9 +287,14 @@ describe('injected Gmail cache decoder', () => {
   function threadRecord(
     messages: MessageSpec[],
     threadTimestampMs = 1_790_000_000_000,
+    threadRef?: string,
   ): Uint8Array {
     return new Uint8Array([
-      ...bytesField(1, [...bytesField(2, str('Subject')), ...varintField(4, threadTimestampMs)]),
+      ...bytesField(1, [
+        ...(threadRef ? bytesField(1, str(threadRef)) : []),
+        ...bytesField(2, str('Subject')),
+        ...varintField(4, threadTimestampMs),
+      ]),
       ...messages.flatMap((message) => bytesField(2, messageField(message))),
     ]);
   }
@@ -437,6 +443,29 @@ describe('injected Gmail cache decoder', () => {
       });
     });
 
+    it('carries the thread reference and every message reference', async () => {
+      const result = await runScript([
+        {
+          d: threadRecord(
+            [
+              { ...firstMessage, ref: 'msg-f:1873497444986126337' },
+              { ...secondMessage, ref: 'msg-a:r0000000000000000001' },
+            ],
+            SECOND,
+            'thread-f:1873497444986126337',
+          ),
+        },
+      ]);
+
+      // The Atom id cannot be turned into either: the thread is the first message's id
+      // and a message's own reference can be an opaque id.
+      expect(result.messages[0]).toMatchObject({
+        id: '1a00000000000002',
+        threadRef: 'thread-f:1873497444986126337',
+        messageRefs: ['msg-f:1873497444986126337', 'msg-a:r0000000000000000001'],
+      });
+    });
+
     it('times the row by that message, not by the thread moving on after it', async () => {
       // A draft or a label change moves the thread on without adding a message.
       const result = await runScript([
@@ -553,6 +582,83 @@ describe('injected Gmail cache decoder', () => {
       expect(
         ledger.getLatestVerificationCode('acc-1' as AccountId, 15 * 60 * 1000, SECOND + 61_000),
       ).toMatchObject({ code: '222222', messageId: '1873497444986126338' });
+    });
+
+    it('keeps the cache references for the sync write', async () => {
+      const ledger = new UnreadLedger();
+      const snapshot = await readCachedInboxData(
+        fakeContents({
+          run: () =>
+            runScript([
+              {
+                d: threadRecord(
+                  [
+                    { ...firstMessage, ref: 'msg-f:1873497444986126337' },
+                    { ...secondMessage, ref: 'msg-a:r0000000000000000001' },
+                  ],
+                  SECOND,
+                  'thread-f:1873497444986126337',
+                ),
+              },
+            ]),
+        }),
+        20,
+      );
+
+      ledger.reconcileWithCache(snapshot!.messages, SECOND + 61_000, SECOND + 61_000);
+
+      // The Atom id is a message id, so the thread reference and the newest message's
+      // own (opaque) reference cannot be derived from it.
+      expect(ledger.getTriageRefs('1a00000000000002')).toEqual({
+        threadRef: 'thread-f:1873497444986126337',
+        messageRefs: ['msg-f:1873497444986126337', 'msg-a:r0000000000000000001'],
+      });
+    });
+    it('finds the references when the feed keyed the row and the tray names it by hex', async () => {
+      const ledger = new UnreadLedger();
+      // The feed names the thread by its newest message in decimal; the row is keyed on
+      // that, with the hex form as its threadId, which is the id the tray sends.
+      ledger.reconcileWithAtom(
+        [
+          {
+            id: '1873497444986126338',
+            threadId: '1a00000000000002',
+            from: 'Sender <sender@example.com>',
+            subject: 'Subject',
+            snippet: 'snippet',
+            link: '',
+            issued: new Date(SECOND).toISOString(),
+            modified: new Date(SECOND).toISOString(),
+            category: 'primary',
+          },
+        ],
+        1,
+        SECOND + 60_000,
+      );
+      const snapshot = await readCachedInboxData(
+        fakeContents({
+          run: () =>
+            runScript([
+              {
+                d: threadRecord(
+                  [
+                    { ...firstMessage, ref: 'msg-f:1873497444986126337' },
+                    { ...secondMessage, ref: 'msg-a:r0000000000000000001' },
+                  ],
+                  SECOND,
+                  'thread-f:1873497444986126337',
+                ),
+              },
+            ]),
+        }),
+        20,
+      );
+      ledger.reconcileWithCache(snapshot!.messages, SECOND + 61_000, SECOND + 61_000);
+
+      expect(ledger.getTriageRefs('1a00000000000002')).toEqual({
+        threadRef: 'thread-f:1873497444986126337',
+        messageRefs: ['msg-f:1873497444986126337', 'msg-a:r0000000000000000001'],
+      });
     });
   });
 });

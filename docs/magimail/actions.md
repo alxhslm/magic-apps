@@ -55,10 +55,14 @@ For triage actions (`archive`, `trash`, `markRead`, `markUnread`), it delegates 
 the direct driver and the DOM driver, tried in order.
 
 1. **Primary (`SyncThreadActionDriver`)**: Posts the mutation to Gmail's internal `/sync/u/<n>/i/s`
-   from the main process, mapping Gmail's legacy hex thread id onto the decimal reference that
-   protocol names. It needs no renderer: the partition's cookies authenticate the request and the
-   headers Gmail's own `/sync/` traffic carried are replayed from `gmail-sync-state.ts`. The thread
-   changes without routing the viewport or flashing the UI.2. **Fallback (`DomThreadActionDriver`)**: If the direct write returns false or throws, it wakes the
+   from the main process. The mutation names the thread and every message in it, because Gmail
+   applies a label change only to the messages it names, and the unread label can sit on any message
+   of a thread. Those references come from the Inbox snapshot the ledger holds. A row the snapshot
+   does not name falls back to references derived from the incoming id, which is right for a
+   single-message thread. It needs no renderer: the partition's cookies authenticate the request and
+   the headers Gmail's own `/sync/` traffic carried are replayed from `gmail-sync-state.ts`. The
+   thread changes without routing the viewport or flashing the UI.
+2. **Fallback (`DomThreadActionDriver`)**: If the direct write returns false or throws, it wakes the
    account's own view, routes it to the thread, clicks the control in the thread toolbar, and routes
    back to where it interrupted.
 

@@ -576,11 +576,11 @@ describe('AccountsManager', () => {
       ['forums', 0],
     ]);
 
-    accountsManager.handleCacheCategoryCounts('account_personal' as AccountId, cached);
+    accountsManager.handleInboxCategoryCounts('account_personal' as AccountId, cached);
     expect(accountsManager.getAccounts()[0].unreadCount).toBe(5);
     expect(onUnreadChanged).toHaveBeenCalledTimes(1);
 
-    accountsManager.handleCacheCategoryCounts('account_personal' as AccountId, new Map(cached));
+    accountsManager.handleInboxCategoryCounts('account_personal' as AccountId, new Map(cached));
     expect(onUnreadChanged).toHaveBeenCalledTimes(1);
   });
 

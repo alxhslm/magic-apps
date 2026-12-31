@@ -76,12 +76,12 @@ export function toThreadReference(threadId: string): { threadRef: string; msgRef
 export function buildSyncPayload(
   action: TriageAction,
   threadRef: string,
-  msgRef: string,
+  msgRefs: readonly string[],
 ): unknown[] | null {
   const mutation = SYNC_MUTATIONS[action];
   if (!mutation) return null;
 
-  const labelSpecs = [mutation.add, mutation.remove, [msgRef]];
+  const labelSpecs = [mutation.add, mutation.remove, msgRefs];
   return [
     null,
     [[[mutation.command, [threadRef, [null, null, null, null, null, null, labelSpecs]]]]],
@@ -320,6 +320,16 @@ export interface SyncThreadActionDriverOptions {
   /** Test seam: a main-process fetch without a live partition. */
   fetchImpl?: (partition: string, url: string, init: RequestInit) => Promise<Response>;
   /**
+   * Gmail's own thread reference and message references for a row, from the last Inbox
+   * snapshot: the cache row, or the thread-list query for an account with no cache. Without
+   * them the refs are derived from the one Atom id, which is right for a single-message
+   * thread and names the wrong message for any other.
+   */
+  resolveRefs?: (
+    accountId: AccountId,
+    threadId: string,
+  ) => { threadRef?: string; messageRefs?: string[] } | undefined;
+  /**
    * Decline every direct write so the fallback driver drives the page. Defaults to
    * `--force-dom-actions`, which is what makes the DOM path reachable on a signed-in
    * account whose captured `/sync/` headers are always present.
@@ -347,26 +357,33 @@ export class SyncThreadActionDriver implements ThreadActionDriver {
     threadId: string,
     action: TriageAction,
   ): Promise<boolean> {
-    const refs = toThreadReference(threadId);
-    if (!refs) {
+    const known = this.options.resolveRefs?.(accountId, threadId);
+    let threadRef = known?.threadRef;
+    let msgRefs = known?.messageRefs?.length ? known.messageRefs : undefined;
+    if (!threadRef || !msgRefs?.length) {
+      const derived = toThreadReference(threadId);
+      threadRef = threadRef ?? derived?.threadRef;
+      msgRefs = msgRefs ?? (derived ? [derived.msgRef] : undefined);
+    }
+    if (!threadRef || !msgRefs?.length) {
       if (!this.forceDom) {
         log.warn(`Cannot resolve thread reference for action ${action}`);
       }
       return false;
     }
-    return this.performWithRefs(accountId, refs.threadRef, refs.msgRef, action);
+    return this.performWithRefs(accountId, threadRef, msgRefs, action);
   }
 
   /**
    * Runs a mutation with the thread and message references named separately.
    *
-   * A multi-message thread has different ids for the two, and passing the message id
-   * as the thread reference is accepted with HTTP 200 while changing nothing.
+   * A multi-message thread has different ids for the two, and the label sits on a
+   * message the caller does not choose, so every message reference goes in the mutation.
    */
   public async performWithRefs(
     accountId: AccountId,
     threadRef: string,
-    msgRef: string,
+    msgRefs: readonly string[],
     action: TriageAction,
   ): Promise<boolean> {
     if (this.forceDom) {
@@ -374,25 +391,46 @@ export class SyncThreadActionDriver implements ThreadActionDriver {
       return false;
     }
 
-    const payload = buildSyncPayload(action, threadRef, msgRef);
+    const payload = buildSyncPayload(action, threadRef, msgRefs);
     if (!payload) {
       log.warn(`Unsupported triage action ${action}`);
       return false;
     }
 
+    const response = await this.postSync(accountId, action, payload);
+    if (!response) return false;
+
+    log.info(`Direct ${action} accepted: HTTP ${response.status}`);
+    // Not awaited: the write has landed, so nothing the caller does next depends on the
+    // page. Awaiting it would hold a triage deep link behind a reload.
+    void this.pressRefresh(accountId, action);
+    return true;
+  }
+
+  /**
+   * Posts one `/sync/` body and returns the answer when Gmail accepted it.
+   *
+   * Returns null when the account has no captured headers, the request failed, Gmail
+   * refused it, or it answered an `"er"` envelope, so the caller falls back.
+   */
+  private async postSync(
+    accountId: AccountId,
+    what: string,
+    payload: unknown,
+  ): Promise<{ status: number; text: string } | null> {
     const account = this.options.getAccountContext(accountId);
     if (!account) {
-      log.info(`No account context for ${accountId}; ${action} cannot go direct`);
-      return false;
+      log.info(`No account context for ${accountId}; ${what} cannot go direct`);
+      return null;
     }
 
     const captured = gmailSyncStateFor(account.partition);
     if (!captured) {
-      log.info(`No captured /sync/ headers for ${account.partition}; ${action} cannot go direct`);
-      return false;
+      log.info(`No captured /sync/ headers for ${account.partition}; ${what} cannot go direct`);
+      return null;
     }
 
-    // Content-Type and X-Google-BTD belong to the mutation; the rest are the page's own
+    // Content-Type and X-Google-BTD belong to the request; the rest are the page's own
     // headers, including the XSRF token.
     const headers = {
       ...captured.headers,
@@ -411,23 +449,18 @@ export class SyncThreadActionDriver implements ThreadActionDriver {
 
       if (!response.ok) {
         log.warn(
-          `Direct ${action} refused: HTTP ${response.status} (headers [${headerNames(headers)}])`,
+          `Direct ${what} refused: HTTP ${response.status} (headers [${headerNames(headers)}])`,
         );
-        return false;
+        return null;
       }
       if (text.startsWith('["er"')) {
-        log.warn(`Direct ${action} answered an "er" envelope despite HTTP 200`);
-        return false;
+        log.warn(`Direct ${what} answered an "er" envelope despite HTTP 200`);
+        return null;
       }
-
-      log.info(`Direct ${action} accepted: HTTP ${response.status}`);
-      // Not awaited: the write has landed, so nothing the caller does next depends on the
-      // page. Awaiting it would hold a triage deep link behind a reload.
-      void this.pressRefresh(accountId, action);
-      return true;
+      return { status: response.status, text };
     } catch (err) {
-      log.warn(`Direct ${action} threw: ${err}`);
-      return false;
+      log.warn(`Direct ${what} threw: ${err}`);
+      return null;
     }
   }
 

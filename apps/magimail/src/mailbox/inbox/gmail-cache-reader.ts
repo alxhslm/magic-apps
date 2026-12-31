@@ -1,7 +1,9 @@
-import type { WebContents } from 'electron';
+import type { WebContents, WebContentsView } from 'electron';
+import { viewIsAlive } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
-import type { TrayMessageItem } from './tray-payload.js';
-import type { NotificationCategory } from './atom-poller.js';
+import type { InboxSource, InboxSourceOptions } from './inbox-source.js';
+import type { TrayMessageItem } from '../../tray-payload.js';
+import type { NotificationCategory } from '../../atom-poller.js';
 
 const log = createLogger('GmailCacheReader');
 const lastLoggedCacheSummary = new Map<string, string>();
@@ -134,6 +136,8 @@ export function buildInjectedScript(maxResults: number): string {
       }
 
       return {
+        // Field 1: message reference string (msg-f:... or msg-a:...)
+        ref: decodeString(msg[1]?.[0] ?? new Uint8Array()),
         from,
         // Field 4: repeated label strings
         labels: (msg[4] ?? []).map(decodeString),
@@ -180,6 +184,13 @@ export function buildInjectedScript(maxResults: number): string {
 
       return {
         subject,
+        // Field 1 of the thread metadata: the thread-f: reference Gmail's own sync
+        // protocol names the thread by.
+        threadRef: decodeString(thread[1]?.[0] ?? new Uint8Array()),
+        // Every message's own reference in the thread. The unread label sits on a
+        // message of its own choosing, and its reference can be an opaque msg-a: id
+        // rather than the Atom id in msg-f: form.
+        messageRefs: messages.map((message) => message.ref).filter(Boolean),
         // The thread's own time is only the fallback: the row is the newest
         // message, so its content and its time have to come from that message.
         timestampMs: newest.timestampMs || epochMs(thread, 4),
@@ -301,6 +312,8 @@ export function buildInjectedScript(maxResults: number): string {
           // is what the Atom feed names the thread by, and what the ledger joins
           // this row to the feed's entry on.
           threadId: decoded.atomId,
+          threadRef: decoded.threadRef,
+          messageRefs: decoded.messageRefs,
           subject: decoded.subject,
           from: decoded.from,
           snippet: decoded.snippet,
@@ -327,6 +340,8 @@ export function buildInjectedScript(maxResults: number): string {
 interface RawCacheMessage {
   id: string;
   threadId: string;
+  threadRef?: string;
+  messageRefs?: string[];
   subject: string;
   from: string;
   snippet: string;
@@ -339,7 +354,11 @@ export interface CachedInboxSnapshot {
   messages: TrayMessageItem[];
   categoryCounts: Map<NotificationCategory, number>;
   inboxUnreadTotal: number;
-  /** Gmail's last item-sync time (epoch ms), when the schema exposes it. */
+  /**
+   * The time the snapshot's read state describes (epoch ms): Gmail's last item-sync time
+   * for a cache read, and the local clock for a thread-list read, whose answer is the
+   * server's state at the moment it was asked.
+   */
   asOf?: number;
   stats: {
     scanned?: number;
@@ -441,6 +460,8 @@ export async function readCachedInboxData(
     items.push({
       id: entry.id,
       threadId: entry.threadId,
+      threadRef: entry.threadRef,
+      messageRefs: entry.messageRefs,
       from: entry.from ?? '',
       subject: entry.subject ?? '',
       snippet: entry.snippet ?? '',
@@ -478,4 +499,18 @@ export async function readRecentCachedMessages(
   const result = await readCachedInboxData(webContents, maxResults);
   if (!result || result.stats.reason === 'no-db') return null;
   return result.messages;
+}
+
+const CACHE_HINT_READS = 3;
+
+/** Gmail's local cache database, read in the account's renderer. */
+export function createCacheInboxSource(options: InboxSourceOptions): InboxSource {
+  return {
+    hintReads: CACHE_HINT_READS,
+    async read(limit) {
+      const view: WebContentsView | undefined = options.getView?.(options.accountId);
+      if (!viewIsAlive(view)) return null;
+      return readCachedInboxData(view.webContents, limit);
+    },
+  };
 }

@@ -48,6 +48,10 @@ export interface UnreadLedgerItem {
   id: string;
   /** Thread ID used for deep links (#inbox/<threadId>). */
   threadId: string;
+  /** Gmail's `thread-f:` reference for the row, from a cache read. */
+  threadRef?: string;
+  /** Gmail's own references for the thread's messages (`msg-f:` or `msg-a:`), from a cache read. */
+  messageRefs?: string[];
   /** Resolved category tab. */
   category: NotificationCategory;
   /** Whether the message is currently unread. */

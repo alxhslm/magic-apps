@@ -79,6 +79,12 @@ instead, the row names a message the feed has stopped listing: the ledger sees t
 cache re-marks the older id unread, and the thread's latest time lands on the older message's
 snippet, which sorts an outdated verification code ahead of the newest one.
 
+The row also carries the references a `/sync/` write needs: the thread's own `thread-f:`
+reference, and the reference of each message in the thread (`msg-f:` or `msg-a:`). A label change
+applies only to the messages a mutation names, and the unread label can be on any of them, so the
+direct write names them all. The Atom feed carries only the newest message's id, which is why the
+references come from the Inbox snapshot rather than from the feed.
+
 For a row the ledger already has, only a snapshot with a sync time can change its unread flag; a
 snapshot without one fills in metadata only. A thread the ledger has not seen is added with the
 cache's read state. A cache read runs when the popover or widget pulls rows (`getRecentMessages`),
@@ -88,6 +94,22 @@ backlog state, or recent message turnover, read flags or snippets). If a cache r
 the ledger revision, the source emits a change event and persists the counts. This ensures zero-sum
 turnover (e.g. an email marked read as another arrives) and category shifts emit immediately without
 relying only on total count changes.
+
+### An account with no cache database
+
+Some accounts' Gmail never creates its IndexedDB cache database, and the cache reader answers
+`no-db`. `createInboxSource` then reads from Gmail's thread-list query (`/sync/u/<n>/i/s`), which
+carries the same rows. `parseThreadListSnapshot` turns the answer into the same snapshot shape, so
+the ledger reconciles it through `reconcileWithCache`. Learning that takes one cache read with a
+live view; after that the query needs no renderer, because the partition's cookies and the captured
+`/sync/` headers authenticate it.
+
+A read is capped at 100 messages (`MAX_THREAD_LIST_LIMIT`), at about 2 KB per message, and the hint
+path takes one read rather than the cache's reread loop. A thread-list snapshot is stamped with the
+local clock, since its answer is the server's state when asked, so a complete Atom feed never marks
+one of its rows read. Whichever source answered reports the account as having an Inbox source and
+passes on its category counts, so a cache-less account needs no Atom sub-polling for categories the
+sidebar does not show.
 
 ### How they merge
 
@@ -99,6 +121,7 @@ does not clear a pending action by itself.
 flowchart LR
     Feed[Feed] --> Ledger[UnreadLedger]
     Cache[Local cache] --> Ledger
+    List[Thread list] --> Ledger
     Ledger --> Count[Unread count]
     Ledger --> Rows[Recent rows]
 ```
