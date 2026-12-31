@@ -16,14 +16,16 @@ export interface FocusedAccountsSource {
   getFocusedAccounts(): AccountConfig[];
 }
 
+/** The tray's state flags; an omitted flag keeps the value the tray last cached. */
+export interface TrayState {
+  isOffline?: boolean;
+  isRestricted?: boolean;
+}
+
 export interface AccountSurfaceHooks {
   updateApplicationMenu(): void;
   pushAccountsToSettings(accounts: AccountConfig[]): void;
-  updateTrayData(
-    accounts: AccountConfig[],
-    totalUnread: number,
-    options?: { isRestricted?: boolean },
-  ): void;
+  updateTrayData(accounts: AccountConfig[], totalUnread: number, state?: TrayState): void;
   refreshWidgetCache(accounts: AccountConfig[], totalUnread: number): void;
   updateDockBadge(count: number, arrivals?: ArrivalBadgeState): void;
   getFocusedArrivals(): ArrivalBadgeState | undefined;
@@ -52,23 +54,45 @@ export function focusedAccounts(
 }
 
 /**
+ * Writes the tray alone, without the widget cache read a new snapshot costs.
+ *
+ * A poll that asked for a sign-in, one a Workspace administrator restricted and one that
+ * could not reach the network move the tray's state and nothing else, so they come through
+ * here. The restriction flag is the one this process knows from the accounts it tracks; the
+ * caller adds only the offline state, which it alone observes.
+ */
+export function publishTray(
+  context: Pick<AccountSurfacesContext, 'restrictedAccounts' | 'hooks'>,
+  focused: AccountConfig[],
+  totalUnread: number,
+  state: TrayState = {},
+): void {
+  context.hooks.updateTrayData(focused, totalUnread, {
+    isRestricted: context.restrictedAccounts.size > 0,
+    ...state,
+  });
+}
+
+/**
  * Writes the three surfaces whose job is to pull attention: the tray, the widget cache and
  * the dock badge.
  *
  * A new unread total, a Focus change and a configured account added or removed all reach the
  * surfaces here, whether the main window is open or closed, so none of them is left
  * describing a count the others have moved past. Arrival counts move only the badge and come
- * through `publishDockBadge` beside this. The menu bar and tray show everything; the dock
- * badge is the attention surface and counts only the categories the user has not silenced,
- * so it reads its own total.
+ * through `publishDockBadge` beside this, and a report that moves the tray alone comes
+ * through `publishTray`. The menu bar and tray show everything; the dock badge is the
+ * attention surface and counts only the categories the user has not silenced, so it reads
+ * its own total.
  */
 export function publishAttentionSurfaces(
   context: AccountSurfacesContext,
   focused: AccountConfig[],
   totalUnread: number,
+  state: TrayState = {},
 ): void {
-  const { restrictedAccounts, hooks } = context;
-  hooks.updateTrayData(focused, totalUnread, { isRestricted: restrictedAccounts.size > 0 });
+  const { hooks } = context;
+  publishTray(context, focused, totalUnread, state);
   hooks.refreshWidgetCache(focused, totalUnread);
   hooks.updateDockBadge(hooks.calculateAggregateBadge(focused), hooks.getFocusedArrivals());
 }

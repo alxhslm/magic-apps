@@ -28,6 +28,7 @@ import {
   handleFocusFilterChange,
   publishAttentionSurfaces,
   publishDockBadge,
+  publishTray,
   refreshAccountSurfaces,
   type AccountSurfacesContext,
 } from '../src/account-surfaces.js';
@@ -137,6 +138,38 @@ describe('account surfaces in Magimail', () => {
     expect(hooks.updateTrayData).toHaveBeenCalledWith(focused, 5, { isRestricted: true });
     expect(hooks.refreshWidgetCache).toHaveBeenCalledWith(focused, 5);
     expect(hooks.updateDockBadge).toHaveBeenCalledWith(3, { count: 1, incomplete: false });
+  });
+
+  it('publishes tray, widgets and dock together for a successful poll, carrying its state', () => {
+    const accounts = [account(ACCOUNT_A, 2, 2), account(ACCOUNT_B, 5, 5)];
+    const { context, hooks } = makeContext(accounts);
+    context.restrictedAccounts.add(ACCOUNT_B);
+
+    // A successful poll reports the offline flag it alone can see; the restriction flag is
+    // still the owner's to read, and all three surfaces are written from here.
+    publishAttentionSurfaces(context, accounts, 5, { isOffline: true });
+
+    expect(hooks.updateTrayData).toHaveBeenCalledWith(accounts, 5, {
+      isRestricted: true,
+      isOffline: true,
+    });
+    expect(hooks.refreshWidgetCache).toHaveBeenCalledWith(accounts, 5);
+    expect(hooks.updateDockBadge).toHaveBeenCalledWith(7, { count: 1, incomplete: false });
+  });
+
+  it('writes the tray alone for a tray-only publish, with no widget cache read', () => {
+    const accounts = [account(ACCOUNT_A, 2, 2), account(ACCOUNT_B, 5, 5)];
+    const { context, hooks } = makeContext(accounts);
+    context.restrictedAccounts.add(ACCOUNT_A);
+
+    publishTray(context, accounts, 5, { isOffline: true });
+
+    expect(hooks.updateTrayData).toHaveBeenCalledWith(accounts, 5, {
+      isRestricted: true,
+      isOffline: true,
+    });
+    expect(hooks.refreshWidgetCache).not.toHaveBeenCalled();
+    expect(hooks.updateDockBadge).not.toHaveBeenCalled();
   });
 
   it('writes the dock badge alone for an arrival change, so no widget cache is read', () => {
@@ -263,9 +296,10 @@ describe('account surfaces in Magimail', () => {
 });
 
 /**
- * `main.ts` cannot be imported here, so the ownership of the dock badge is held by reading
- * the sources that used to write it. Each of those owners ran its own badge arithmetic from
- * the list it happened to hold, which is how the surfaces came to disagree.
+ * `main.ts` cannot be imported here, so the ownership of the attention surfaces is held by
+ * reading the sources that used to write them. Each of those owners ran its own tray or
+ * widget update from the list it happened to hold, which is how the surfaces came to
+ * disagree.
  */
 describe('single ownership of the attention surfaces', () => {
   const source = (relPath: string) =>
@@ -286,5 +320,49 @@ describe('single ownership of the attention surfaces', () => {
     const main = source('main.ts');
     expect(main).toMatch(/publishAttentionSurfaces\(/);
     expect(main).not.toMatch(/\bupdateDockBadge\s*\(/);
+  });
+
+  it('wires the tray and widget cache once in main, and nowhere else direct', () => {
+    const main = source('main.ts');
+    const contextStart = main.indexOf('function accountSurfacesContext()');
+    const contextEnd = main.indexOf('/** Redraws the app-level surfaces', contextStart);
+    expect(contextStart).toBeGreaterThan(-1);
+    expect(contextEnd).toBeGreaterThan(contextStart);
+    const context = main.slice(contextStart, contextEnd);
+
+    // The hooks are the one adapter the surface owner writes through, and the widget hook
+    // keeps its guard for the first Focus read, which runs before the sources exist.
+    expect(context).toMatch(
+      /updateTrayData: \(accounts, totalUnread, state\) =>\s*getMenuBarManager\(\)\.updateTrayData\(accounts, totalUnread, state\)/,
+    );
+    expect(context).toMatch(
+      /refreshWidgetCache: \(accounts, total\) => \{\s*\/\/ The first Focus read happens before the mailbox sources exist\.\s*if \(!mailboxSources\) return;\s*void refreshWidgetCache\(accounts, total\);\s*\}/,
+    );
+
+    const widgetCacheWriter = /async function refreshWidgetCache\([\s\S]*?\n}\n/;
+    expect(main).toMatch(widgetCacheWriter);
+    const outside = main.replace(widgetCacheWriter, '').replace(context, '');
+    expect(outside, 'main.ts writes the tray directly again').not.toMatch(/\bupdateTrayData\b/);
+    expect(outside, 'main.ts refreshes the widget cache directly again').not.toMatch(
+      /\brefreshWidgetCache\b/,
+    );
+  });
+
+  it('publishes the tray alone from failed polls and all three surfaces from a successful one', () => {
+    const main = source('main.ts');
+    const pollStart = main.indexOf('function handlePollResult(');
+    const pollEnd = main.indexOf('async function sendTrayMessages', pollStart);
+    expect(pollStart).toBeGreaterThan(-1);
+    expect(pollEnd).toBeGreaterThan(pollStart);
+    const poll = main.slice(pollStart, pollEnd);
+    const successStart = poll.indexOf('const applied =');
+    expect(successStart).toBeGreaterThan(-1);
+
+    const failed = poll.slice(0, successStart);
+    expect(failed.match(/publishTray\(/g) ?? []).toHaveLength(3);
+    expect(failed).not.toMatch(/publishAttentionSurfaces\(/);
+    const succeeded = poll.slice(successStart);
+    expect(succeeded).toMatch(/publishAttentionSurfaces\(/);
+    expect(succeeded).not.toMatch(/publishTray\(/);
   });
 });
