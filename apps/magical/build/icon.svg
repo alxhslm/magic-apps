@@ -64,6 +64,48 @@
       <stop offset="50%" stop-color="#332E52"/>
       <stop offset="100%" stop-color="#4A4370"/>
     </linearGradient>
+    <!-- Mono appearance: one greyscale annotation drives Clear and Tinted in
+         both light and dark. The page goes white, the date black and the header
+         mid-grey, so the tint mapping has the full range to work with.
+         tools/generate-icon-composer.mjs swaps these in for the mono layer;
+         nothing here changes the light icon. -->
+    <linearGradient id="calCard-mono" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#F2F2F2"/>
+    </linearGradient>
+    <linearGradient id="calHeaderBlue-mono" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1A1A1A"/>
+      <stop offset="40%" stop-color="#141414"/>
+      <stop offset="100%" stop-color="#0E0E0E"/>
+    </linearGradient>
+    <linearGradient id="ringMetal-mono" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#D0D0D0"/>
+      <stop offset="30%" stop-color="#F5F5F5"/>
+      <stop offset="60%" stop-color="#9A9A9A"/>
+      <stop offset="100%" stop-color="#707070"/>
+    </linearGradient>
+    <linearGradient id="cardEdge-mono" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#8A8A8A"/>
+      <stop offset="55%" stop-color="#747474"/>
+      <stop offset="100%" stop-color="#5E5E5E"/>
+    </linearGradient>
+    <linearGradient id="wandBody-mono" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#8A8A8A"/>
+      <stop offset="50%" stop-color="#6E6E6E"/>
+      <stop offset="100%" stop-color="#8A8A8A"/>
+    </linearGradient>
+    <linearGradient id="goldStar-mono" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="35%" stop-color="#F5F5F5"/>
+      <stop offset="75%" stop-color="#E0E0E0"/>
+      <stop offset="100%" stop-color="#C0C0C0"/>
+    </linearGradient>
+    <linearGradient id="violetStar-mono" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="40%" stop-color="#F0F0F0"/>
+      <stop offset="80%" stop-color="#D8D8D8"/>
+      <stop offset="100%" stop-color="#B0B0B0"/>
+    </linearGradient>
     <filter id="shaftSoftAura" x="-40%" y="-40%" width="180%" height="180%">
       <feGaussianBlur stdDeviation="4"/>
     </filter>
@@ -204,12 +246,12 @@
       </g>
 
       <!-- Card body with folded corner cut out (reveals dark bg) — crisp vector, outside filter -->
-      <rect x="0" y="0" width="340" height="350" rx="16" fill="url(#calCard)" stroke="#dcd4c3" stroke-width="1.5" data-dark-stroke="#4A4F62"/>
+      <rect x="0" y="0" width="340" height="350" rx="16" fill="url(#calCard)" stroke="#dcd4c3" stroke-width="1.5" data-dark-stroke="#4A4F62" data-mono-stroke="#7A7A7A"/>
 
 
       <!-- Blue header band — single shape, rounded top corners only -->
       <path d="M 0 16 A 16 16 0 0 1 16 0 L 324 0 A 16 16 0 0 1 340 16 L 340 120 L 0 120 Z" fill="url(#calHeaderBlue)"/>
-      <line x1="0" y1="120" x2="340" y2="120" stroke="#1d4ed8" stroke-width="2" data-dark-stroke="#163B96"/>
+      <line x1="0" y1="120" x2="340" y2="120" stroke="#1d4ed8" stroke-width="2" data-dark-stroke="#163B96" data-mono-stroke="#000000"/>
 
       <!-- Month text (under rings) -->
       <text id="cal-month-text-back" x="170" y="98" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="68" font-weight="800" fill="#ffffff" text-anchor="middle" letter-spacing="2.0">AUG</text>
@@ -223,10 +265,10 @@
       <path d="M 0 16 A 16 16 0 0 1 16 0 L 324 0 A 16 16 0 0 1 340 16 L 340 120 L 0 120 Z" fill="url(#calHeaderBlue)"/>
 
       <!-- Punch holes where rings enter the page (mid-header) -->
-      <circle cx="100" cy="28" r="7" fill="#1a3f8f" stroke="#1e3a7a" stroke-width="1" data-dark-fill="#12306E" data-dark-stroke="#152C5E"/>
-      <circle cx="100" cy="28" r="5" fill="#0c1e4a" opacity="0.5" data-dark-fill="#081434"/>
-      <circle cx="240" cy="28" r="7" fill="#1a3f8f" stroke="#1e3a7a" stroke-width="1" data-dark-fill="#12306E" data-dark-stroke="#152C5E"/>
-      <circle cx="240" cy="28" r="5" fill="#0c1e4a" opacity="0.5" data-dark-fill="#081434"/>
+      <circle cx="100" cy="28" r="7" fill="#1a3f8f" stroke="#1e3a7a" stroke-width="1" data-dark-fill="#12306E" data-dark-stroke="#152C5E" data-mono-fill="#1A1A1A" data-mono-stroke="#0E0E0E"/>
+      <circle cx="100" cy="28" r="5" fill="#0c1e4a" opacity="0.5" data-dark-fill="#081434" data-mono-fill="#0A0A0A"/>
+      <circle cx="240" cy="28" r="7" fill="#1a3f8f" stroke="#1e3a7a" stroke-width="1" data-dark-fill="#12306E" data-dark-stroke="#152C5E" data-mono-fill="#1A1A1A" data-mono-stroke="#0E0E0E"/>
+      <circle cx="240" cy="28" r="5" fill="#0c1e4a" opacity="0.5" data-dark-fill="#081434" data-mono-fill="#0A0A0A"/>
 
       <!-- Front portion of rings (above the page) -->
       <g filter="url(#ringShadow)">
@@ -240,7 +282,7 @@
       <text id="cal-month-text" x="170" y="98" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="68" font-weight="800" fill="#ffffff" text-anchor="middle" letter-spacing="2.0">AUG</text>
 
       <!-- Date number -->
-      <text id="cal-date-number" x="170" y="300" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="182" font-weight="800" fill="#0f172a" text-anchor="middle" letter-spacing="-3" data-dark-fill="#E8EBF2">31</text>
+      <text id="cal-date-number" x="170" y="300" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="182" font-weight="800" fill="#0f172a" text-anchor="middle" letter-spacing="-3" data-dark-fill="#E8EBF2" data-mono-fill="#000000">31</text>
 
       
     </g>
@@ -257,10 +299,10 @@
       <!-- Wand shaft — long, extends well off left edge -->
       <rect x="-210" y="-7" width="356" height="14" rx="7" fill="url(#wandBody)" stroke="#B4C6FC" stroke-width="1.0"/>
       <!-- Shaft highlight -->
-      <rect x="-210" y="-5" width="356" height="4" rx="2" fill="#ffffff" opacity="0.40" data-dark-fill="#C8CCE0"/>
+      <rect x="-210" y="-5" width="356" height="4" rx="2" fill="#ffffff" opacity="0.40" data-dark-fill="#C8CCE0" data-mono-fill="#D8D8D8"/>
       <!-- White tip (right end) -->
-      <rect x="130" y="-9" width="36" height="18" rx="9" fill="#f0f0f0" stroke="#d4d4d4" stroke-width="0.8" data-dark-fill="#D8D8E0" data-dark-stroke="#A0A0AA"/>
-      <rect x="130" y="-6" width="36" height="6" rx="3" fill="#ffffff" opacity="0.4" data-dark-fill="#E8E8F0"/>
+      <rect x="130" y="-9" width="36" height="18" rx="9" fill="#f0f0f0" stroke="#d4d4d4" stroke-width="0.8" data-dark-fill="#D8D8E0" data-dark-stroke="#A0A0AA" data-mono-fill="#E8E8E8" data-mono-stroke="#B0B0B0"/>
+      <rect x="130" y="-6" width="36" height="6" rx="3" fill="#ffffff" opacity="0.4" data-dark-fill="#E8E8F0" data-mono-fill="#F5F5F5"/>
     </g>
 
     <!-- The burst is painted after the wand so the stars sit in front of the tip

@@ -100,24 +100,24 @@ function layerSvg(source, layer) {
   return stripLayers(root, layer).replace(/\sclip-path="url\(#macSquircle(?:Cal)?\)"/g, '');
 }
 
-// Applies the SVG's dark-appearance overrides: any gradient with a `-dark`
-// sibling is swapped in, and flat fills and strokes named by `data-dark-fill`
-// and `data-dark-stroke` replace the light ones.
-function darken(svg) {
-  const gradientIds = [...svg.matchAll(/<(?:linear|radial)Gradient id="([^"]+)-dark"/g)].map(
-    (match) => match[1],
-  );
+// Applies a named palette's overrides from the SVG: any gradient with a
+// `-<suffix>` sibling is swapped in, and flat fills and strokes named by
+// `data-<suffix>-fill` and `data-<suffix>-stroke` replace the light ones.
+function applyPalette(svg, suffix) {
+  const gradientIds = [
+    ...svg.matchAll(new RegExp(`<(?:linear|radial)Gradient id="([^"]+)-${suffix}"`, 'g')),
+  ].map((match) => match[1]);
   let out = svg;
   for (const id of gradientIds) {
-    out = out.replaceAll(`url(#${id})`, `url(#${id}-dark)`);
+    out = out.replaceAll(`url(#${id})`, `url(#${id}-${suffix})`);
   }
 
   return out.replace(/<[a-zA-Z][^>]*>/g, (tag) => {
-    const darkFill = /\sdata-dark-fill="([^"]+)"/.exec(tag);
-    const darkStroke = /\sdata-dark-stroke="([^"]+)"/.exec(tag);
+    const fill = new RegExp(`\\sdata-${suffix}-fill="([^"]+)"`).exec(tag);
+    const stroke = new RegExp(`\\sdata-${suffix}-stroke="([^"]+)"`).exec(tag);
     let result = tag;
-    if (darkFill) result = result.replace(/\sfill="[^"]*"/, ` fill="${darkFill[1]}"`);
-    if (darkStroke) result = result.replace(/\sstroke="[^"]*"/, ` stroke="${darkStroke[1]}"`);
+    if (fill) result = result.replace(/\sfill="[^"]*"/, ` fill="${fill[1]}"`);
+    if (stroke) result = result.replace(/\sstroke="[^"]*"/, ` stroke="${stroke[1]}"`);
     return result;
   });
 }
@@ -151,7 +151,8 @@ renderLayer(layerSvg(source, 'backdrop'), 'backdrop');
 
 const markSvg = layerSvg(source, 'mark');
 renderLayer(markSvg, 'mark');
-renderLayer(darken(markSvg), 'mark-dark');
+renderLayer(applyPalette(markSvg, 'dark'), 'mark-dark');
+renderLayer(applyPalette(markSvg, 'mono'), 'mark-mono');
 
 const document = {
   'fill-specializations': [
@@ -174,6 +175,7 @@ const document = {
           'image-name-specializations': [
             { value: 'mark.png' },
             { appearance: 'dark', value: 'mark-dark.png' },
+            { appearance: 'tinted', value: 'mark-mono.png' },
           ],
           glass: false,
         },

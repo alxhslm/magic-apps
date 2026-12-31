@@ -104,7 +104,11 @@ sharp one.
   Clear and Tinted are derived by the system. The Mark layer points at a second render for Dark,
   built from the `-dark` gradients and `data-dark-fill`/`data-dark-stroke` overrides in the SVG: the
   envelope drops to slate, the calendar page to dark grey with a light date numeral, and the star
-  and wand burst keep their light. `actool` from Xcode 26 compiles the document to
+  and wand burst keep their light. A third render drives the Mono appearance (`tinted`
+  specialisation), which is what Clear and Tinted in both light and dark read: white paper, black
+  seams and outlines, and a near-black calendar header so the white month reads against it. The
+  system maps Mono white to rgb(99, 69, 188) and black to rgb(6, 4, 22) in Tinted dark, so using
+  both ends of that range is the most contrast the style allows. `actool` from Xcode 26 compiles the document to
   `build/Assets.car`, which ships beside `icon.icns`, and `CFBundleIconName` points the bundle at
   it. A legacy `.icns` alone only gives the Default look, so the catalog is what makes the Dark,
   Clear and Tinted styles apply. Sonoma and Sequoia ignore the catalog and keep drawing the
