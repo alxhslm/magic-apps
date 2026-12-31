@@ -51,13 +51,17 @@ between them:
 - **`src/main.ts`** is the composition root. It constructs the stateful owners and wires their
   callbacks. The main window is built with `BaseWindow`, never `BrowserWindow`.
 - **`src/main/`** holds main-process code. `owners/<resource>/` gets one folder per owned resource:
-  `accounts`, `settings`, `mailbox` or `calendar`, `tasks`, `menubar`, `dock` and `widgets`. Only
-  `main.ts` imports an owner's value; other modules take the instance or import its type. The
-  resource filename (`accounts.json`, `settings.json`, `widget-cache.json`) may appear only in its
-  owner. `surfaces/` coordinates what the user sees (the account menu, tray payloads, notifications),
+  `accounts`, `settings`, `mailbox` or `calendar`, `tasks`, `menubar`, `dock` and `widgets`. Lint
+  restricts value imports of the stateful classes (`AccountStore`, `MailboxSources` and
+  `AtomFeedPoller` in Magimail; `AccountStore`, `CalendarService`, `CalendarPoller` and
+  `CalendarCache` in Magical) to the module that constructs them; other modules take the instance or
+  import its type. The resource filename literals (`accounts.json`, `settings.json`,
+  `widget-cache.json` and, in Magimail, `unread-counts.json`) may appear only in their owner.
+  `surfaces/` coordinates what the user sees (the account menu, tray payloads, notifications),
   `windows/` owns window and dialog controllers, and `native/` wraps the addon and native surfaces.
-- **`src/lib/`** holds pure functions and data: no Electron, no filesystem, no timers and no imports
-  from `main/` or `preload/`. Type-only imports are allowed because they erase at build time.
+- **`src/lib/`** holds pure functions and data: no Electron (not even type-only), no Node built-ins,
+  no filesystem, no timers and no imports from `main/` or `preload/`. Type-only imports from `main/`
+  are allowed on this branch because the shared types still live there.
 - **`src/preload/`** holds preload scripts and their helpers. A preload may import `lib/` and
   `@magic-apps/core`, and may use only `contextBridge`, `ipcRenderer` and `webFrame` from Electron.
 
