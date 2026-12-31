@@ -111,16 +111,21 @@
     </filter>
     <!-- Shared suite background: identical stops to apps/magimail/build/icon.svg -->
     <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#1E1B4B"/>
-      <stop offset="45%" stop-color="#221D54"/>
-      <stop offset="100%" stop-color="#362F78"/>
+      <stop offset="0%" stop-color="#2E297C"/>
+      <stop offset="45%" stop-color="#3C3692"/>
+      <stop offset="100%" stop-color="#5149B8"/>
     </linearGradient>
     <!-- Shared suite stage glow: identical stops to Magimail's hatBacklight -->
     <radialGradient id="stageGlow" cx="50%" cy="78%" r="40%">
       <stop offset="0%" stop-color="#6366F1" stop-opacity="0.30"/>
       <stop offset="60%" stop-color="#4338CA" stop-opacity="0.12"/>
-      <stop offset="100%" stop-color="#1E1B4B" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#2E297C" stop-opacity="0"/>
     </radialGradient>
+    <!-- Rim glow around the calendar card: a blurred copy of its silhouette sits
+         behind it, so only the spill outside the edges shows. -->
+    <filter id="objectGlow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="18"/>
+    </filter>
     <!-- Shared suite squircle shadow: identical to Magimail -->
     <filter id="macShadow" x="-10%" y="-10%" width="125%" height="125%">
       <feDropShadow dx="0" dy="16" stdDeviation="18" flood-color="#000000" flood-opacity="0.4" />
@@ -226,6 +231,12 @@
     <!-- Ambient stage glow, pooling under the card -->
     <g data-layer="backdrop">
       <ellipse cx="256" cy="425" rx="220" ry="95" fill="url(#stageGlow)"/>
+      <!-- Rim glow around the calendar card -->
+      <g transform="translate(256, 256) scale(0.96) translate(-256, -256)">
+        <g transform="translate(256, 256) rotate(-2.5) translate(-170, -175)">
+          <rect x="-14" y="-12" width="368" height="376" rx="24" fill="#FFEFC9" fill-opacity="0.75" filter="url(#objectGlow)"/>
+        </g>
+      </g>
     </g>
 
     <!-- Calendar card — centred -->

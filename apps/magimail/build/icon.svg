@@ -17,15 +17,23 @@
     </filter>
 
     <linearGradient id="bgGradient" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#1E1B4B" />
-      <stop offset="45%" stop-color="#221D54" />
-      <stop offset="100%" stop-color="#362F78" />
+      <stop offset="0%" stop-color="#2E297C" />
+      <stop offset="45%" stop-color="#3C3692" />
+      <stop offset="100%" stop-color="#5149B8" />
     </linearGradient>
     <radialGradient id="hatBacklight" cx="50%" cy="78%" r="40%">
       <stop offset="0%" stop-color="#6366F1" stop-opacity="0.30" />
       <stop offset="60%" stop-color="#4338CA" stop-opacity="0.12" />
-      <stop offset="100%" stop-color="#1E1B4B" stop-opacity="0" />
+      <stop offset="100%" stop-color="#2E297C" stop-opacity="0" />
     </radialGradient>
+    <!-- Rim glow around the envelope: a blurred copy of its silhouette sits behind it,
+         so only the spill outside the edges shows. -->
+    <filter id="objectGlow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="18" />
+    </filter>
+    <filter id="hatGlow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="12" />
+    </filter>
 
     <linearGradient id="hatBody" x1="0%" y1="0%" x2="100%" y2="0%">
       <stop offset="0%" stop-color="#1E1B32" />
@@ -181,6 +189,12 @@
       <stop offset="75%" stop-color="#E0E0E0" />
       <stop offset="100%" stop-color="#C0C0C0" />
     </linearGradient>
+    <radialGradient id="starHalo-dark" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFD07A" stop-opacity="0.28" />
+      <stop offset="28%" stop-color="#F0A93C" stop-opacity="0.14" />
+      <stop offset="60%" stop-color="#D98324" stop-opacity="0.05" />
+      <stop offset="100%" stop-color="#B45309" stop-opacity="0" />
+    </radialGradient>
 
     <linearGradient id="goldStarGrad" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#FFFBEB" />
@@ -223,6 +237,13 @@
 
       <!-- Ambient Stage Glow -->
       <ellipse cx="256" cy="425" rx="220" ry="95" fill="url(#hatBacklight)" />
+      <!-- Rim glow around the envelope -->
+      <g transform="translate(256, 222) rotate(-3.5) translate(-148, -102)">
+        <rect x="-10" y="-10" width="316" height="224" rx="24" fill="#FFEFC9" fill-opacity="0.75" filter="url(#objectGlow)" />
+      </g>
+      <!-- Rim glow around the top hat -->
+      <path d="M 148 375 L 140 520 L 372 520 L 364 375 Z" fill="#FFEFC9" fill-opacity="0.25" filter="url(#hatGlow)" />
+      <ellipse cx="256" cy="368" rx="196" ry="46" fill="#FFEFC9" fill-opacity="0.25" filter="url(#hatGlow)" />
     </g>
 
     <!-- Magician's top hat -->
@@ -292,8 +313,8 @@
         <path d="M 0 -54 Q 0 0 54 0 Q 0 0 0 54 Q 0 0 -54 0 Q 0 0 0 -54 Z"
               fill="url(#goldStarGrad)" />
         <path d="M 0 -30 Q 0 0 30 0 Q 0 0 0 30 Q 0 0 -30 0 Q 0 0 0 -30 Z"
-              fill="#FFFDF2" opacity="0.6" />
-        <circle cx="0" cy="0" r="6" fill="#FFFFFF" />
+              fill="#FFFDF2" opacity="0.6" data-dark-fill="#2A2A2A" />
+        <circle cx="0" cy="0" r="6" fill="#FFFFFF" data-dark-fill="#000000" />
       </g>
     </g>
 

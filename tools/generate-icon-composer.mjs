@@ -32,7 +32,7 @@ const LAYER_SIZE = 1024;
 // Shared suite background: identical stops in both apps' icon.svg. Dark deepens
 // the indigo so the icon reads as dark on a dark Dock while the artwork keeps
 // its contrast instead of being darkened wholesale.
-const LIGHT_BACKGROUND = ['#1E1B4B', '#362F78'];
+const LIGHT_BACKGROUND = ['#2E297C', '#5149B8'];
 const DARK_BACKGROUND = ['#0D0B20', '#241E56'];
 
 function srgb(hex) {
@@ -160,13 +160,8 @@ const document = {
     { appearance: 'dark', value: linearGradient(DARK_BACKGROUND) },
   ],
   groups: [
-    {
-      name: 'Backdrop',
-      layers: [{ name: 'Backdrop', 'image-name': 'backdrop.png', glass: false }],
-      shadow: { kind: 'none', opacity: 0 },
-      specular: false,
-      translucency: { enabled: false, value: 0.5 },
-    },
+    // Icon Composer 1.2 stacks the first group on top. The mark goes first so
+    // the backdrop's stars and glow sit behind it.
     {
       name: 'Mark',
       layers: [
@@ -182,6 +177,13 @@ const document = {
       ],
       shadow: { kind: 'neutral', opacity: 0.35 },
       specular: true,
+      translucency: { enabled: false, value: 0.5 },
+    },
+    {
+      name: 'Backdrop',
+      layers: [{ name: 'Backdrop', 'image-name': 'backdrop.png', glass: false }],
+      shadow: { kind: 'none', opacity: 0 },
+      specular: false,
       translucency: { enabled: false, value: 0.5 },
     },
   ],

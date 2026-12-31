@@ -26,8 +26,8 @@ The icon is a ring-bound calendar page floating on a deep indigo field, with a m
 from the left and sparkles at its tip. `apps/magical/build/icon.svg`:
 
 - **Silhouette.** macOS squircle, `rx=115 ry=115` on a 512×512 canvas (`macSquircleCal`).
-- **Background.** Indigo-to-near-black gradient (`bgGrad`, `#1e1b4b` → `#0c0a1d`) over a subtle star
-  field.
+- **Background.** Indigo gradient (`bgGrad`, `#2e297c` → `#5149b8`) over a subtle star field. The
+  Dark icon style swaps it for `#0d0b20` → `#241e56`.
 - **Calendar card.** Centred and untilted (`translate(86, 81)`), warm off-white page
   (`#f8f6f0` → `#e8e4da`) with one folded corner cut away to reveal the background.
 - **Header band.** Blue gradient (`#3b82f6` → `#1d4ed8`), rounded top corners only, carrying the
@@ -91,7 +91,9 @@ sharp one.
   (`packages/swift-brand`) as a local SwiftPM package and compiles the app's `BrandArtwork.swift` and
   `Views.swift` by relative path instead.
 - **Website**: the site shows `icon.svg` itself, copied from the app tree by `astro.config.mjs`.
-  `src/assets/envelope.svg` and `hero-art.svg` are hand-maintained and have to be changed with it.
+  `src/assets/suite.svg`, the `--velvet*` tokens in `site.css` and the docs theme, and the inline
+  brand marks carry the same light stops. `src/assets/envelope.svg` and `hero-art.svg` are
+  hand-maintained and have to be changed with the artwork.
 - **Generation**: `tools/build-icons.sh <app>` rasterises `icon.svg` into `build/icon.iconset` and
   compiles `build/icon.icns` from it with `iconutil`. Both `build-app.sh` scripts and the screenshot
   pipeline call it, so the icon in a bundle always matches the SVG beside it. Running
@@ -99,21 +101,24 @@ sharp one.
 - **macOS 26 icon styles**: the same SVG also becomes an Icon Composer document.
   `tools/generate-icon-composer.mjs` cuts the groups tagged `data-layer="backdrop"` and
   `data-layer="mark"` out of `icon.svg`, renders each full-bleed at 1024 through
-  `tools/render-icon-layer.swift`, and writes `build/AppIcon.icon`. The background is a document
-  fill with its own Dark gradient, so macOS 26 darkens the backdrop without touching the light art;
-  Clear and Tinted are derived by the system. The Mark layer points at a second render for Dark,
-  built from the `-dark` gradients and `data-dark-fill`/`data-dark-stroke` overrides in the SVG: the
-  envelope drops to slate, the calendar page to dark grey with a light date numeral, and the star
-  and wand burst keep their light. A third render drives the Mono appearance (`tinted`
-  specialisation), which is what Clear and Tinted in both light and dark read: white paper, black
-  seams and outlines, and a near-black calendar header so the white month reads against it. The
-  system maps Mono white to rgb(99, 69, 188) and black to rgb(6, 4, 22) in Tinted dark, so using
-  both ends of that range is the most contrast the style allows. `actool` from Xcode 26 compiles the document to
-  `build/Assets.car`, which ships beside `icon.icns`, and `CFBundleIconName` points the bundle at
-  it. A legacy `.icns` alone only gives the Default look, so the catalog is what makes the Dark,
-  Clear and Tinted styles apply. Sonoma and Sequoia ignore the catalog and keep drawing the
-  `.icns`.
-
+  `tools/render-icon-layer.swift`, and writes `build/AppIcon.icon`. The document fill is the light
+  indigo ground with its own Dark gradient, so macOS 26 deepens the backdrop without touching the
+  light art. Clear and Tinted are derived by the system. The Mark layer points at a second render
+  for Dark, built from the `-dark` gradients and `data-dark-fill`/`data-dark-stroke` overrides in the
+  SVG: the envelope drops to slate, the calendar page to dark grey with a light date numeral, the
+  star keeps its gold body and white outline with a dark inner star, and the wand burst keeps its
+  light. A third render drives the Mono appearance (`tinted` specialisation), which is what Clear
+  and Tinted in both light and dark read: white paper, black seams and outlines, and a near-black
+  calendar header so the white month reads against it. The system maps Mono white to
+  rgb(99, 69, 188) and black to rgb(6, 4, 22) in Tinted dark, so using both ends of that range is
+  the most contrast the style allows. The backdrop carries a blurred silhouette behind the envelope
+  and calendar card, plus a subtler one behind the hat, so a rim of light separates each object
+  from the ground; CoreSVG only applies a blur when the filter is on the shape, not on a group
+  around it. Icon Composer 1.2 stacks the first group in `icon.json` on top, so Mark comes before
+  Backdrop. `actool` from Xcode 26 compiles the document to `build/Assets.car`, which ships beside
+  `icon.icns`, and `CFBundleIconName` points the bundle at it. A legacy `.icns` alone only gives the
+  Default look, so the catalog is what makes the Dark, Clear and Tinted styles apply. Sonoma and
+  Sequoia ignore the catalog and keep drawing the `.icns`.
 - **The generator puts the artwork on Apple's icon grid and casts the template shadow.** Since Big
   Sur a macOS app icon body occupies 824 of a 1024 canvas and the remaining margin holds the shadow,
   which keeps every icon at the same visual size in the Dock. `icon.svg` carries a margin of its own,
