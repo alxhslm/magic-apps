@@ -80,6 +80,8 @@ describe('AccountsManager Focus Filter Integration', () => {
       updateTrayData: vi.fn(),
       refreshWidgetCache: vi.fn(),
       clearAccountPartition: vi.fn(),
+      hasRestrictedAccounts: () => false,
+      forgetAccountState: vi.fn(),
       saveSetting: vi.fn(),
       updateDockBadge: (count: number, arrivals?: ArrivalBadgeState) =>
         updateDockBadge(count, dockStore, arrivals),
@@ -128,8 +130,6 @@ describe('AccountsManager Focus Filter Integration', () => {
     surfaces = {
       store,
       manager: () => accountsManager,
-      restrictedAccounts: new Set<AccountId>(),
-      lastWidgetMessages: new Map<AccountId, unknown>(),
       hooks,
     };
     accountsManager.onAccountsChanged = () => refreshAccountSurfaces(surfaces);
