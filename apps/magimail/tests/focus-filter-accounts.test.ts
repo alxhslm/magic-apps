@@ -1,5 +1,5 @@
-import type { AccountConfig, AccountId } from '@magic-apps/core';
-import { calculateAggregateBadge } from '@magic-apps/core';
+import type { AccountId } from '@magic-apps/core';
+import { publishAttentionSurfaces } from '../src/account-surfaces.js';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { BaseWindow } from 'electron';
 import { AccountsManager } from '../src/accounts-manager.js';
@@ -7,13 +7,18 @@ import { MailboxSources } from '../src/mailbox/index.js';
 import { makeFakeSettingsStore } from './helpers/fake-settings-store.js';
 import { makeAccountStore } from './helpers/fake-accounts.js';
 import { updateNativeToolbarAccounts } from '../src/native-toolbar.js';
-import { updateDockBadge, type ArrivalBadgeState } from '../src/dock.js';
+import { updateDockBadge } from '../src/dock.js';
 
 const dockStore = {
   loadSettings: () => ({ dockBadgeMode: 'allUnread' as const }),
 };
 import { filterAccountsByFocus, setFocusFilter } from '../src/focus-filter-manager.js';
-import { refreshAccountSurfaces, type AccountSurfacesContext } from '../src/account-surfaces.js';
+import {
+  refreshAccountSurfaces,
+  type AccountSurfacesContext,
+  type AttentionContext,
+} from '../src/account-surfaces.js';
+import { refreshWidgetCacheSnapshot } from '../src/widget-cache.js';
 
 vi.mock('../src/native-toolbar.js', () => ({
   attachNativeToolbar: vi.fn(),
@@ -25,6 +30,10 @@ vi.mock('../src/native-toolbar.js', () => ({
 
 vi.mock('../src/dock.js', () => ({
   updateDockBadge: vi.fn(),
+}));
+vi.mock('../src/widget-cache.js', () => ({
+  forgetWidgetMessages: vi.fn(),
+  refreshWidgetCacheSnapshot: vi.fn(),
 }));
 
 vi.mock('../src/focus-filter-manager.js', async () => {
@@ -66,31 +75,11 @@ describe('AccountsManager Focus Filter Integration', () => {
   let mailboxes: MailboxSources;
   let mockWindow: BaseWindow;
   let surfaces: AccountSurfacesContext;
-  let hooks: ReturnType<typeof makeAttentionHooks>;
+  let hooks: ReturnType<typeof makeTraySpy>;
 
-  /** Main's side of the wiring, so the attention surfaces are published and observable. */
-  function makeAttentionHooks(loadSettings: () => { lastActiveAccountId?: string }) {
-    const attention = {
-      updateTrayData: vi.fn(),
-      refreshWidgetCache: vi.fn(),
-      updateDockBadge: (count: number, arrivals?: ArrivalBadgeState) =>
-        updateDockBadge(count, dockStore, arrivals),
-      getFocusedArrivals: () => mailboxes.getFocusedArrivals(),
-      forgetAccounts: vi.fn(),
-      publishAttention: vi.fn((focused: AccountConfig[], totalUnread: number) => {
-        attention.updateTrayData(focused, totalUnread, { isRestricted: false });
-        attention.refreshWidgetCache(focused, totalUnread);
-        attention.updateDockBadge(calculateAggregateBadge(focused), attention.getFocusedArrivals());
-      }),
-      publishTray: vi.fn((focused: AccountConfig[], totalUnread: number) => {
-        attention.updateTrayData(focused, totalUnread, { isRestricted: false });
-      }),
-      publishDockBadge: vi.fn((focused: AccountConfig[], arrivals: ArrivalBadgeState) => {
-        attention.updateDockBadge(calculateAggregateBadge(focused), arrivals);
-      }),
-      loadSettings,
-    };
-    return attention;
+  /** The tray spy the attention publisher writes through. */
+  function makeTraySpy() {
+    return { updateTrayData: vi.fn() };
   }
   beforeEach(() => {
     vi.clearAllMocks();
@@ -126,23 +115,36 @@ describe('AccountsManager Focus Filter Integration', () => {
 
     // Assertions below reach the dock badge, tray and widget cache through this context,
     // the way main does, rather than through the manager that used to write them.
-    hooks = makeAttentionHooks(() => settings.loadSettings());
+    hooks = makeTraySpy();
+    const attention: AttentionContext = {
+      menuBar: {
+        updateTrayData: (focused, totalUnread, state) =>
+          hooks.updateTrayData(focused, totalUnread, state),
+      },
+      mailboxSources: {
+        getFocusedArrivals: () => mailboxes.getFocusedArrivals(),
+        hasRestrictedAccounts: () => false,
+        forgetAccountState: vi.fn(),
+        getMailboxSource: (accountId) => mailboxes.getMailboxSource(accountId),
+      },
+      dockSettings: dockStore,
+    };
     surfaces = {
       store,
-      attention: hooks,
+      attention,
       navigation: {
         updateApplicationMenu: vi.fn(),
         pushAccounts: vi.fn(),
         pushFocusFilterState: vi.fn(),
       },
-      lifecycle: { clearAccountPartition: vi.fn() },
       settings: {
         loadSettings: () => settings.loadSettings(),
         saveSetting: vi.fn(),
       },
     };
     accountsManager.onAccountsChanged = () => refreshAccountSurfaces(surfaces, accountsManager);
-    accountsManager.onUnreadChanged = (focused, total) => hooks.publishAttention(focused, total);
+    accountsManager.onUnreadChanged = (focused, total) =>
+      publishAttentionSurfaces(attention, focused, total);
   });
 
   afterEach(() => {
@@ -323,10 +325,10 @@ describe('AccountsManager Focus Filter Integration', () => {
     const [acc1, acc2] = accountsManager.getAccounts();
 
     accountsManager.switchAccount(acc2.id);
-    expect(hooks.refreshWidgetCache).toHaveBeenCalledTimes(1);
+    expect(refreshWidgetCacheSnapshot).toHaveBeenCalledTimes(1);
     expect(hooks.updateTrayData).toHaveBeenCalledTimes(1);
 
-    hooks.refreshWidgetCache.mockClear();
+    vi.mocked(refreshWidgetCacheSnapshot).mockClear();
     hooks.updateTrayData.mockClear();
 
     accountsManager.setFocusFilter({
@@ -335,14 +337,14 @@ describe('AccountsManager Focus Filter Integration', () => {
     });
     // Both callbacks reach the publisher, so a second report of the same change would
     // show up here as a duplicate widget cache read.
-    expect(hooks.refreshWidgetCache).toHaveBeenCalledTimes(1);
+    expect(refreshWidgetCacheSnapshot).toHaveBeenCalledTimes(1);
     expect(hooks.updateTrayData).toHaveBeenCalledTimes(1);
   });
 
   it('publishes once when a Focus disables the active account and forces a switch', () => {
     const [acc1, acc2] = accountsManager.getAccounts();
     accountsManager.switchAccount(acc2.id);
-    hooks.refreshWidgetCache.mockClear();
+    vi.mocked(refreshWidgetCacheSnapshot).mockClear();
     hooks.updateTrayData.mockClear();
 
     accountsManager.setFocusFilter({
@@ -351,7 +353,7 @@ describe('AccountsManager Focus Filter Integration', () => {
     });
 
     expect(accountsManager.getActiveAccountId()).toBe(acc1.id);
-    expect(hooks.refreshWidgetCache).toHaveBeenCalledTimes(1);
+    expect(refreshWidgetCacheSnapshot).toHaveBeenCalledTimes(1);
     expect(hooks.updateTrayData).toHaveBeenCalledTimes(1);
   });
 
