@@ -44,7 +44,7 @@ describe('account menu wiring in Magimail', () => {
     const manager = { switchAccount: vi.fn() };
     const openWindow = vi.fn();
 
-    switchToMenuAccount(accounts, ACCOUNT_B, manager, openWindow);
+    switchToMenuAccount(() => accounts, ACCOUNT_B, manager, openWindow);
 
     expect(manager.switchAccount).toHaveBeenCalledWith(ACCOUNT_B);
     expect(openWindow).not.toHaveBeenCalled();
@@ -53,7 +53,7 @@ describe('account menu wiring in Magimail', () => {
   it('opens a window on the chosen account when none exists', () => {
     const openWindow = vi.fn();
 
-    switchToMenuAccount(accounts, ACCOUNT_C, null, openWindow);
+    switchToMenuAccount(() => accounts, ACCOUNT_C, null, openWindow);
 
     expect(openWindow).toHaveBeenCalledWith(ACCOUNT_C);
   });
@@ -62,10 +62,30 @@ describe('account menu wiring in Magimail', () => {
     const manager = { switchAccount: vi.fn() };
     const openWindow = vi.fn();
 
-    switchToMenuAccount(accounts, ACCOUNT_GONE, manager, openWindow);
-    switchToMenuAccount(accounts, ACCOUNT_GONE, null, openWindow);
+    switchToMenuAccount(() => accounts, ACCOUNT_GONE, manager, openWindow);
+    switchToMenuAccount(() => accounts, ACCOUNT_GONE, null, openWindow);
 
     expect(manager.switchAccount).not.toHaveBeenCalled();
+    expect(openWindow).not.toHaveBeenCalled();
+  });
+
+  it('ignores a click for an account removed after the menu was built', () => {
+    // The rows come from the accounts as they stand when the menu is built, and the
+    // menu item still names the account after it has gone.
+    let configured = [...accounts];
+    const menu = accountMenuAccounts(configured, ACCOUNT_A);
+    const manager = { switchAccount: vi.fn() };
+    const openWindow = vi.fn();
+    const onSwitchAccount = (accountId: AccountId) =>
+      switchToMenuAccount(() => configured, accountId, manager, openWindow);
+
+    configured = configured.filter((account) => account.id !== ACCOUNT_B);
+
+    onSwitchAccount(menu.accounts[1].id);
+    expect(manager.switchAccount).not.toHaveBeenCalled();
+
+    // No window to switch: the removed account opens none either.
+    switchToMenuAccount(() => configured, menu.accounts[1].id, null, openWindow);
     expect(openWindow).not.toHaveBeenCalled();
   });
 });

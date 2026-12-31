@@ -427,7 +427,7 @@ function applyMenu(): void {
     buildAppMenu({
       ...menuAccounts,
       onSwitchAccount: (accountId) => {
-        switchToMenuAccount(list, accountId, accounts, (target) =>
+        switchToMenuAccount(currentAccounts, accountId, accounts, (target) =>
           openWindowForAction(windowActionTarget, target),
         );
       },

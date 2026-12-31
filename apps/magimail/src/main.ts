@@ -550,8 +550,11 @@ function updateApplicationMenu(preloadPath: string, isThreadSelected?: boolean):
     canGoBack: accountsManager?.canGoBack() ?? false,
     canGoForward: accountsManager?.canGoForward() ?? false,
     onSwitchAccount: (accountId: AccountId) => {
-      switchToMenuAccount(accounts, accountId, accountsManager, (target) =>
-        openWindowForAction(windowActionTarget, target),
+      switchToMenuAccount(
+        () => getAccountStore().list(),
+        accountId,
+        accountsManager,
+        (target) => openWindowForAction(windowActionTarget, target),
       );
     },
     onReloadActive: () => {
