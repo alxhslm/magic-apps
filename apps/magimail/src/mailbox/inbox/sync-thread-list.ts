@@ -18,8 +18,18 @@ const CATEGORY_LABELS: Record<string, NotificationCategory> = {
   '^smartlabel_group': 'forums',
 };
 
-/** How many rows the list query asks for. */
+/** How many rows the list query asks for when the caller does not say. */
 export const THREAD_LIST_LIMIT = 50;
+
+/**
+ * The most rows a thread-list read asks for.
+ *
+ * The limit counts messages, and each one costs about 2 KB of metadata, so a read as large
+ * as the local cache's 400 rows would be near a megabyte of network payload. A hundred
+ * covers the popover's twenty rows with room to spare while staying near one calendar
+ * range fetch.
+ */
+export const MAX_THREAD_LIST_LIMIT = 100;
 
 /**
  * Builds Gmail's Inbox thread-list query.
@@ -257,6 +267,9 @@ export function createSyncInboxSource(options: InboxSourceOptions): InboxSource 
   return {
     hintReads: 1,
     read: (limit) =>
-      readSyncThreadList({ partition: options.partition, fetchImpl: options.fetchImpl }, limit),
+      readSyncThreadList(
+        { partition: options.partition, fetchImpl: options.fetchImpl },
+        Math.min(limit, MAX_THREAD_LIST_LIMIT),
+      ),
   };
 }

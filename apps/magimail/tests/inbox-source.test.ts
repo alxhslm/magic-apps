@@ -108,6 +108,31 @@ describe('the combined Inbox source', () => {
     setGmailSyncStateForTest(PARTITION, undefined);
   });
 
+  it('caps the rows a thread-list read asks for at the source limit', async () => {
+    const { view } = fakeView(() => cacheSnapshot([], { reason: 'no-db' }));
+    const fetchImpl = vi.fn(
+      async (_partition: string, _url: string, _init: RequestInit) =>
+        new Response(threadListBody, { status: 200 }),
+    );
+    setGmailSyncStateForTest(PARTITION, {
+      accountIndex: '0',
+      headers: { 'X-Framework-Xsrf-Token': 'token' },
+      capturedAt: Date.now(),
+    });
+    const source = createInboxSource({
+      accountId: ACCOUNT,
+      partition: PARTITION,
+      getView: () => view,
+      fetchImpl,
+    });
+
+    await source.read(400);
+    const init = fetchImpl.mock.calls[0][2];
+    expect(String(init.body)).toContain('[null,100]');
+
+    setGmailSyncStateForTest(PARTITION, undefined);
+  });
+
   it('answers nothing when the view is gone and the cache is in use', async () => {
     const fetchImpl = vi.fn();
     const source = createInboxSource({

@@ -94,9 +94,10 @@ instead, which carries the same rows: each thread with its messages' references,
 sender, snippet and time. `parseThreadListSnapshot` turns that answer into the same snapshot shape the cache reader
 returns, so the ledger reconciles it through the same `reconcileWithCache` path and the references
 land on the row. The query needs no renderer, because the partition's cookies and the captured
-`/sync/` headers authenticate it, so a suspended view still answers. It is a network request, so the
-hint path takes one read rather than the cache's reread loop, and the snapshot never reports an
-offline cache, so the offline banner still appears when the account is offline.
+`/sync/` headers authenticate it, so a suspended view still answers. It is a network request of
+about 2 KB per message, so a read is capped at 100 messages (`MAX_THREAD_LIST_LIMIT`), the hint path
+takes one read rather than the cache's reread loop, and the snapshot never reports an offline cache,
+so the offline banner still appears when the account is offline.
 
 For a row the ledger already has, only a snapshot with a sync time can change its unread flag; a
 snapshot without one fills in metadata only. A thread the ledger has not seen is added with the
