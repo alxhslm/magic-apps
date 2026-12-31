@@ -14,10 +14,6 @@ const { syncExtensionLogs } = vi.hoisted(() => ({
   syncExtensionLogs: vi.fn(),
 }));
 
-const { isTrayCreated } = vi.hoisted(() => ({
-  isTrayCreated: vi.fn().mockReturnValue(true),
-}));
-
 const { collectDiagnosticBundle } = vi.hoisted(() => ({
   collectDiagnosticBundle: vi.fn(),
 }));
@@ -44,7 +40,6 @@ vi.mock('@magic-apps/core/logger', async () => {
 });
 
 vi.mock('../src/extension-logs.js', () => ({ syncExtensionLogs }));
-vi.mock('../src/menubar-manager.js', () => ({ isTrayCreated }));
 vi.mock('@magic-apps/core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@magic-apps/core')>();
   return {
@@ -98,7 +93,12 @@ describe('Magimail Diagnostics', () => {
         getMailboxSources: () => new Map([['acc_1', {}]]),
       } as unknown as Parameters<typeof collectMagimailDiagnostics>[0];
 
-      const result = await collectMagimailDiagnostics(fakeAccountsManager);
+      const result = await collectMagimailDiagnostics(
+        fakeAccountsManager,
+        undefined,
+        undefined,
+        true,
+      );
 
       expect(syncExtensionLogs).toHaveBeenCalledWith('/fake/logs');
       expect(collectDiagnosticBundle).toHaveBeenCalledWith(
@@ -132,6 +132,7 @@ describe('Magimail Diagnostics', () => {
           },
         ],
         2,
+        true,
       );
 
       expect(collectDiagnosticBundle).toHaveBeenCalledWith(

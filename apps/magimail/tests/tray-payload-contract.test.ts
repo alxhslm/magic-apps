@@ -5,6 +5,7 @@ import { buildTrayMessagesPayload, buildTrayPayload } from '../src/tray-payload.
 
 describe('Magimail Tray Payload Contracts', () => {
   const fixturesDir = path.join(__dirname, 'fixtures');
+  const menuBarSettings = { loadSettings: () => ({ menuBarUnreadDisplay: 'numbers' as const }) };
 
   it('validates tray-update.json structure matches the schema emitted by tray-payload.ts', () => {
     const raw = fs.readFileSync(path.join(fixturesDir, 'tray-update.json'), 'utf8');
@@ -124,7 +125,7 @@ describe('Magimail Tray Payload Contracts', () => {
   });
 
   it('handles tray.threadAction fixture and all triage actions via handleTrayEvent', async () => {
-    const { handleTrayEvent } = await import('../src/menubar-manager.js');
+    const { MenuBarManager } = await import('../src/menubar-manager.js');
     const raw = fs.readFileSync(path.join(fixturesDir, 'tray-thread-action.json'), 'utf8');
     const fixture = JSON.parse(raw);
 
@@ -141,7 +142,8 @@ describe('Magimail Tray Payload Contracts', () => {
       requestImmediatePoll: mockRequestImmediatePoll,
     };
 
-    const handled = handleTrayEvent('tray.threadAction', fixture, deps);
+    const manager = new MenuBarManager(menuBarSettings, deps);
+    const handled = manager.handleTrayEvent('tray.threadAction', fixture);
     expect(handled).toBe(true);
     // Triage routes across the window boundary rather than reaching for the manager: the
     // direct write is tried first, and only one that cannot land builds a background window.
@@ -154,7 +156,7 @@ describe('Magimail Tray Payload Contracts', () => {
     // Test remaining triage actions
     for (const action of ['trash', 'markRead', 'markUnread'] as const) {
       mockRouteThreadAction.mockClear();
-      handleTrayEvent('tray.threadAction', { ...fixture, action }, deps);
+      manager.handleTrayEvent('tray.threadAction', { ...fixture, action });
       expect(mockRouteThreadAction).toHaveBeenCalledWith(
         fixture.accountId,
         fixture.threadId,
@@ -164,7 +166,7 @@ describe('Magimail Tray Payload Contracts', () => {
   });
 
   it('handles tray.showThread fixture via handleTrayEvent', async () => {
-    const { handleTrayEvent } = await import('../src/menubar-manager.js');
+    const { MenuBarManager } = await import('../src/menubar-manager.js');
     const raw = fs.readFileSync(path.join(fixturesDir, 'tray-show-thread.json'), 'utf8');
     const fixture = JSON.parse(raw);
 
@@ -178,7 +180,10 @@ describe('Magimail Tray Payload Contracts', () => {
       }),
     };
 
-    const handled = handleTrayEvent('tray.showThread', fixture, deps);
+    const handled = new MenuBarManager(menuBarSettings, deps).handleTrayEvent(
+      'tray.showThread',
+      fixture,
+    );
     expect(handled).toBe(true);
     expect(mockPerformThreadAction).toHaveBeenCalledWith(
       fixture.accountId,
@@ -188,7 +193,7 @@ describe('Magimail Tray Payload Contracts', () => {
   });
 
   it('handles tray.compose, search, showAccount, refresh, openSettings, and quit via handleTrayEvent', async () => {
-    const { handleTrayEvent } = await import('../src/menubar-manager.js');
+    const { MenuBarManager } = await import('../src/menubar-manager.js');
     const mockWindow = { show: vi.fn(), focus: vi.fn() };
     const mockAccountsManager = {
       switchAccount: vi.fn(),
@@ -209,32 +214,33 @@ describe('Magimail Tray Payload Contracts', () => {
     };
 
     // tray.compose with account
-    handleTrayEvent('tray.compose', { accountId: 'account_work' }, deps);
+    const manager = new MenuBarManager(menuBarSettings, deps);
+    manager.handleTrayEvent('tray.compose', { accountId: 'account_work' });
     expect(mockWindow.show).toHaveBeenCalled();
     expect(mockAccountsManager.switchAccount).toHaveBeenCalledWith('account_work');
     expect(mockAccountsManager.triggerMailAction).toHaveBeenCalledWith('compose', 'account_work');
 
     // tray.showAccount
-    handleTrayEvent('tray.showAccount', { accountId: 'account_personal' }, deps);
+    manager.handleTrayEvent('tray.showAccount', { accountId: 'account_personal' });
     expect(mockAccountsManager.switchAccount).toHaveBeenCalledWith('account_personal');
 
     // tray.search
-    handleTrayEvent('tray.search', { query: 'invoice', accountId: 'account_work' }, deps);
+    manager.handleTrayEvent('tray.search', { query: 'invoice', accountId: 'account_work' });
     expect(mockAccountsManager.openInAccount).toHaveBeenCalledWith(
       'account_work',
       expect.stringContaining(encodeURIComponent('invoice')),
     );
 
     // tray.refresh
-    handleTrayEvent('tray.refresh', {}, deps);
+    manager.handleTrayEvent('tray.refresh', {});
     expect(mockPollAllNow).toHaveBeenCalled();
 
     // tray.openSettings: the popover asks, it does not open the window itself
-    handleTrayEvent('tray.openSettings', {}, deps);
+    manager.handleTrayEvent('tray.openSettings', {});
     expect(mockOpenSettings).toHaveBeenCalled();
 
     // tray.quit
-    handleTrayEvent('tray.quit', {}, deps);
+    manager.handleTrayEvent('tray.quit', {});
     expect(mockQuit).toHaveBeenCalled();
   });
 });

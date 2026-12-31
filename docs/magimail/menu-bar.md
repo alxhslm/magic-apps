@@ -30,9 +30,10 @@ flowchart TD
     Popover -->|"tray.showThread / tray.threadAction / tray.compose / tray.search"| Manager
 ```
 
-`updateTrayData` and `updateVerificationCode` in `menubar-manager.ts` deduplicate by serialised
-payload, so consecutive identical pushes are dropped rather than re-sent on unchanged polls. A push
-cannot fail: the item is in the same process, so there is nothing to retry.
+`MenuBarManager` in `menubar-manager.ts` holds the status item, and its `updateTrayData` and
+`updateVerificationCode` deduplicate by serialised payload, so consecutive identical pushes are
+dropped rather than re-sent on unchanged polls. A push cannot fail: the item is in the same process,
+so there is nothing to retry.
 
 | Method                 | Direction    | Payload                                                          | Action performed                                                                         |
 | :--------------------- | :----------- | :--------------------------------------------------------------- | :--------------------------------------------------------------------------------------- |
