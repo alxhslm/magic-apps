@@ -58,12 +58,11 @@ the direct driver and the DOM driver, tried in order.
    from the main process. The mutation names the thread (`thread-f:…`) and every message in it
    (`msg-f:…` or `msg-a:…`), because Gmail applies a label change only to the messages it names: the
    unread label can sit on any message of a thread, while the Atom feed names the thread by its
-   newest message alone. The references come from the Gmail cache row, which carries the thread's
-   `thread-f:` reference and each of its messages' references. An account whose Gmail creates no
-   cache database has them fetched from Gmail's thread-list query instead, indexed by thread
-   reference, message reference and hex message id and kept per account for a minute. A row neither
-   source names falls back to references derived from the incoming id, which is right for a
-   single-message thread. It needs no renderer: the partition's cookies authenticate the request and
+   newest message alone. The references come from the Inbox snapshot the ledger holds: the Gmail
+   cache row carries the thread's `thread-f:` reference and each of its messages' references, and
+   an account whose Gmail creates no cache database reads the same rows from Gmail's thread-list
+   query instead. A row neither source names falls back to references derived from the incoming
+   id, which is right for a single-message thread. It needs no renderer: the partition's cookies authenticate the request and
    the headers Gmail's own `/sync/` traffic carried are replayed from `gmail-sync-state.ts`. The
    thread changes without routing the viewport or flashing the UI.
 2. **Fallback (`DomThreadActionDriver`)**: If the direct write returns false or throws, it wakes the

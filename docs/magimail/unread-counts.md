@@ -83,8 +83,19 @@ The row also carries the references a `/sync/` write needs: the thread's own `th
 reference, and the reference of each message in the thread (`msg-f:` or `msg-a:`). A label change
 applies only to the messages a mutation names, and the unread label can be on any of them, so the
 direct write names them all. The Atom feed carries only the newest message's id, which is why the
-cache row is where the references come from; an account with no cache database has them fetched
-from Gmail's thread-list query, as [`actions.md`](actions.md) describes.
+references come from the Inbox snapshot rather than from the feed.
+
+### An account with no cache database
+
+Some accounts' Gmail never creates its IndexedDB cache database, and the reader answers `no-db`. The
+source then reads the Inbox from Gmail's own thread-list query (`/sync/u/<n>/i/s`) instead, which
+carries the same rows: each thread with its messages' references, labels, subject, sender, snippet
+and time. `parseThreadListSnapshot` turns that answer into the same snapshot shape the cache reader
+returns, so the ledger reconciles it through the same `reconcileWithCache` path and the references
+land on the row. The query needs no renderer — the partition's cookies and the captured `/sync/`
+headers authenticate it — so a suspended view still answers. It is a network request, so the hint
+path takes one read rather than the cache's reread loop, and the offline-cache status stays false: a
+cache-less account still shows the offline banner when it is offline.
 
 For a row the ledger already has, only a snapshot with a sync time can change its unread flag; a
 snapshot without one fills in metadata only. A thread the ledger has not seen is added with the

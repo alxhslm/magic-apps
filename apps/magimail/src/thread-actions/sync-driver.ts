@@ -92,131 +92,6 @@ export function buildSyncPayload(
 }
 
 /**
- * How many rows the thread-list query asks for.
- *
- * Gmail answers with whole threads, each carrying the references of its messages, so a row
- * the feed names by its newest message can be resolved to every message in its thread.
- */
-const THREAD_LIST_LIMIT = 50;
-
-/**
- * Builds the `/sync/` list query for the Inbox threads and their message references.
- *
- * The Atom feed names a thread by its newest message, and the sync mutation has to name the
- * message that carries the label. The feed alone therefore cannot mark a thread read when an
- * older message is the unread one; this query resolves the thread to all of its messages.
- */
-export function buildThreadListPayload(now: number = Date.now()): unknown[] {
-  return [
-    [1, null, null, 0],
-    null,
-    [1, null, null, null, [null, THREAD_LIST_LIMIT], null, 1],
-    [null, 1, now, 0],
-    2,
-  ];
-}
-
-/** The forms a message id takes in the query's answer: as given, its other base, and `msg-f:`. */
-function messageIdCandidates(messageId: string): string[] {
-  const clean = (messageId || '').trim();
-  if (!clean) return [];
-  const out = new Set<string>([clean]);
-  if (/^[0-9a-f]{16}$/i.test(clean)) {
-    try {
-      const dec = BigInt('0x' + clean).toString();
-      out.add(dec);
-      out.add(`msg-f:${dec}`);
-    } catch {
-      // A malformed hex id falls back to matching the value as given.
-    }
-  } else if (/^\d{15,20}$/.test(clean)) {
-    out.add(`msg-f:${clean}`);
-    try {
-      out.add(BigInt(clean).toString(16));
-    } catch {
-      // As above: keep the decimal form alone.
-    }
-  }
-  return [...out];
-}
-
-export interface ThreadRefs {
-  threadRef: string;
-  messageRefs: string[];
-}
-
-export type ThreadRefIndex = Map<string, ThreadRefs>;
-
-function collectThreadNodes(node: unknown, out: unknown[][]): void {
-  if (!Array.isArray(node)) return;
-  if (typeof node[0] === 'string' && /^thread-[a-z]:/.test(node[0])) out.push(node);
-  for (const child of node) collectThreadNodes(child, out);
-}
-
-function collectMessageRefs(node: unknown, refs: Set<string>): void {
-  if (!Array.isArray(node)) return;
-  if (
-    typeof node[0] === 'string' &&
-    /^msg-[a-z]:/.test(node[0]) &&
-    !node[0].startsWith('msg-a:bump-') &&
-    Array.isArray(node[1])
-  ) {
-    refs.add(node[0]);
-  }
-  for (const child of node) collectMessageRefs(child, refs);
-}
-
-/**
- * Indexes a thread-list answer by every id a row can be named by.
- *
- * A row reaches the driver as the newest message's Atom id, hex or decimal, so the index
- * carries the thread reference, each message reference, and each 16-hex id in the thread
- * under every form. That is what lets a row the feed named be resolved to all its messages.
- */
-export function buildThreadRefIndex(responseBody: string): ThreadRefIndex {
-  const index: ThreadRefIndex = new Map();
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(responseBody);
-  } catch {
-    return index;
-  }
-  const threads: unknown[][] = [];
-  collectThreadNodes(parsed, threads);
-  for (const thread of threads) {
-    const refs = new Set<string>();
-    collectMessageRefs(thread, refs);
-    if (refs.size === 0 || typeof thread[0] !== 'string') continue;
-    const entry: ThreadRefs = { threadRef: thread[0], messageRefs: [...refs] };
-    index.set(thread[0], entry);
-    for (const ref of refs) index.set(ref, entry);
-    const text = JSON.stringify(thread);
-    for (const match of text.matchAll(/"([0-9a-fA-F]{16})"/g)) {
-      const hex = match[1];
-      index.set(hex, entry);
-      index.set(hex.toLowerCase(), entry);
-      try {
-        const dec = BigInt('0x' + hex).toString();
-        index.set(dec, entry);
-        index.set(`msg-f:${dec}`, entry);
-      } catch {
-        // Not a hex number after all: the string form alone is indexed.
-      }
-    }
-  }
-  return index;
-}
-
-/** Looks up a thread's references by any id form the row carries. */
-export function lookupThreadRefs(index: ThreadRefIndex, messageId: string): ThreadRefs | null {
-  for (const candidate of messageIdCandidates(messageId)) {
-    const found = index.get(candidate);
-    if (found) return found;
-  }
-  return null;
-}
-
-/**
  * Presses Gmail's toolbar refresh control so the open list re-renders.
  *
  * Gmail acts on `mousedown`, so a bare `click()` refreshes nothing, and the press
@@ -445,9 +320,10 @@ export interface SyncThreadActionDriverOptions {
   /** Test seam: a main-process fetch without a live partition. */
   fetchImpl?: (partition: string, url: string, init: RequestInit) => Promise<Response>;
   /**
-   * Gmail's own thread reference and message references for a row, when a cache read has
-   * supplied them. Without them the refs are derived from the one Atom id, which names a
-   * thread Gmail does not have and is accepted with HTTP 200 while changing nothing.
+   * Gmail's own thread reference and message references for a row, from the last Inbox
+   * snapshot: the cache row, or the thread-list query for an account with no cache. Without
+   * them the refs are derived from the one Atom id, which is right for a single-message
+   * thread and names the wrong message for any other.
    */
   resolveRefs?: (
     accountId: AccountId,
@@ -468,13 +344,8 @@ export interface SyncThreadActionDriverOptions {
  * page are replayed, so the write needs no page. A false return sends the action to the
  * DOM driver instead.
  */
-/** How long a thread-list answer is reused before a lookup refetches it. */
-const THREAD_LIST_TTL_MS = 60_000;
-
 export class SyncThreadActionDriver implements ThreadActionDriver {
   private readonly forceDom: boolean;
-  /** Per account: the last thread-list answer and when it arrived. */
-  private readonly threadLists = new Map<AccountId, { fetchedAt: number; index: ThreadRefIndex }>();
 
   constructor(private readonly options: SyncThreadActionDriverOptions) {
     this.forceDom = options.forceDom ?? isDomActionsForced();
@@ -489,15 +360,6 @@ export class SyncThreadActionDriver implements ThreadActionDriver {
     const known = this.options.resolveRefs?.(accountId, threadId);
     let threadRef = known?.threadRef;
     let msgRefs = known?.messageRefs?.length ? known.messageRefs : undefined;
-    // Only asked when the ledger answered and had no refs: without a resolveRefs seam the
-    // driver has no row to consult and keeps the id-derived references.
-    if ((!threadRef || !msgRefs) && this.options.resolveRefs) {
-      const listed = await this.refsFromThreadList(accountId, threadId);
-      if (listed) {
-        threadRef = threadRef ?? listed.threadRef;
-        msgRefs = msgRefs ?? listed.messageRefs;
-      }
-    }
     if (!threadRef || !msgRefs?.length) {
       const derived = toThreadReference(threadId);
       threadRef = threadRef ?? derived?.threadRef;
@@ -543,30 +405,6 @@ export class SyncThreadActionDriver implements ThreadActionDriver {
     // page. Awaiting it would hold a triage deep link behind a reload.
     void this.pressRefresh(accountId, action);
     return true;
-  }
-
-  /**
-   * Gmail's thread and message references for a row the cache could not supply them for.
-   *
-   * The Atom feed names a thread by its newest message only, and the mutation has to name
-   * the message carrying the label, so a cache-less account asks Gmail's own thread list.
-   * The answer is kept per account and reused for a minute, and fetched again when the row
-   * is not in it, so a triage costs a query only when it needs one.
-   */
-  private async refsFromThreadList(
-    accountId: AccountId,
-    threadId: string,
-  ): Promise<ThreadRefs | null> {
-    const cached = this.threadLists.get(accountId);
-    const found = cached ? lookupThreadRefs(cached.index, threadId) : null;
-    const fresh = cached !== undefined && Date.now() - cached.fetchedAt < THREAD_LIST_TTL_MS;
-    if (found && fresh) return found;
-
-    const response = await this.postSync(accountId, 'thread list', buildThreadListPayload());
-    if (!response) return found;
-    const index = buildThreadRefIndex(response.text);
-    this.threadLists.set(accountId, { fetchedAt: Date.now(), index });
-    return lookupThreadRefs(index, threadId) ?? found;
   }
 
   /**
