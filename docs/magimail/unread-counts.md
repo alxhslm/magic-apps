@@ -79,6 +79,13 @@ instead, the row names a message the feed has stopped listing: the ledger sees t
 cache re-marks the older id unread, and the thread's latest time lands on the older message's
 snippet, which sorts an outdated verification code ahead of the newest one.
 
+The row also carries the references a `/sync/` write needs: the thread's own `thread-f:`
+reference, and the reference of each message in the thread (`msg-f:` or `msg-a:`). A label change
+applies only to the messages a mutation names, and the unread label can be on any of them, so the
+direct write names them all. The Atom feed carries only the newest message's id, which is why the
+cache row is where the references come from; an account with no cache database has them fetched
+from Gmail's thread-list query, as [`actions.md`](actions.md) describes.
+
 For a row the ledger already has, only a snapshot with a sync time can change its unread flag; a
 snapshot without one fills in metadata only. A thread the ledger has not seen is added with the
 cache's read state. A cache read runs when the popover or widget pulls rows (`getRecentMessages`),

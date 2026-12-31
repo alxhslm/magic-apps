@@ -145,6 +145,7 @@ export class HybridFeedSource implements MailboxSource {
         (this.options.partition ? { partition: this.options.partition } : undefined),
       existingView: (accId) => this.options.getView?.(accId),
       fetchImpl: this.options.fetchImpl,
+      resolveRefs: (_accId, threadId) => this.ledger.getTriageRefs(threadId),
     });
     const domDriver = new DomThreadActionDriver({
       wake:
@@ -317,7 +318,7 @@ export class HybridFeedSource implements MailboxSource {
       const restored = await this.syncDriver.performWithRefs(
         accountId,
         threadRef,
-        msgRef,
+        [msgRef],
         'markUnread',
       );
       if (restored) {

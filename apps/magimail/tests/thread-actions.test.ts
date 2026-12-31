@@ -5,6 +5,9 @@ import type { WebContentsView } from 'electron';
 import {
   toThreadReference,
   buildSyncPayload,
+  buildThreadListPayload,
+  buildThreadRefIndex,
+  lookupThreadRefs,
   syncEndpoint,
   SyncThreadActionDriver,
   DomThreadActionDriver,
@@ -72,7 +75,7 @@ describe('buildSyncPayload', () => {
   const threadRef = 'thread-f:1873497444986126338';
   const msgRef = 'msg-f:1873497444986126338';
   const json = (action: Parameters<typeof buildSyncPayload>[0]) =>
-    JSON.stringify(buildSyncPayload(action, threadRef, msgRef));
+    JSON.stringify(buildSyncPayload(action, threadRef, [msgRef]));
 
   it('removes the Inbox label for archive, in the slot markRead removes from', () => {
     // Command 1414 removes labels, and a removal belongs in the second slot.
@@ -94,7 +97,7 @@ describe('buildSyncPayload', () => {
   });
 
   it('returns null for an action with no mutation', () => {
-    expect(buildSyncPayload('open' as never, threadRef, msgRef)).toBeNull();
+    expect(buildSyncPayload('open' as never, threadRef, [msgRef])).toBeNull();
   });
 });
 
@@ -340,6 +343,144 @@ describe('SyncThreadActionDriver', () => {
     setGmailSyncStateForTest(PARTITION, undefined);
   });
 
+  it('uses the thread and message references the cache supplied, not ones derived from the id', async () => {
+    const fetchImpl = vi.fn(
+      async (_partition: string, _url: string, _init: RequestInit) =>
+        new Response('[]', { status: 200 }),
+    );
+    const driver = new SyncThreadActionDriver({
+      getAccountContext: () => ({ partition: PARTITION }),
+      fetchImpl,
+      resolveRefs: () => ({
+        threadRef: 'thread-f:1873497444986126338',
+        messageRefs: ['msg-f:1873497444986126337', 'msg-a:r7561979775658404696'],
+      }),
+    });
+
+    setGmailSyncStateForTest(PARTITION, {
+      accountIndex: '0',
+      headers: { 'X-Framework-Xsrf-Token': 'token' },
+      capturedAt: Date.now(),
+    });
+
+    const ok = await driver.perform(
+      undefined,
+      'account_personal' as AccountId,
+      THREAD_HEX,
+      'markRead',
+    );
+    expect(ok).toBe(true);
+
+    const body = JSON.parse(fetchImpl.mock.calls[0][2].body as string);
+    const payload = JSON.stringify(body);
+    // The Atom id is a message id in another base: the thread is its own id and the
+    // newest message's own reference can be opaque.
+    expect(payload).toContain('"thread-f:1873497444986126338"');
+    expect(payload).toContain('"msg-f:1873497444986126337"');
+    expect(payload).toContain('"msg-a:r7561979775658404696"');
+    expect(payload).not.toContain(THREAD_HEX);
+
+    setGmailSyncStateForTest(PARTITION, undefined);
+  });
+
+  it('falls back to references derived from the id when no thread list names the row', async () => {
+    const fetchImpl = vi.fn(
+      async (_partition: string, _url: string, _init: RequestInit) =>
+        new Response('[]', { status: 200 }),
+    );
+    const driver = new SyncThreadActionDriver({
+      getAccountContext: () => ({ partition: PARTITION }),
+      fetchImpl,
+      resolveRefs: () => ({}),
+    });
+
+    setGmailSyncStateForTest(PARTITION, {
+      accountIndex: '0',
+      headers: { 'X-Framework-Xsrf-Token': 'token' },
+      capturedAt: Date.now(),
+    });
+
+    const ok = await driver.perform(
+      undefined,
+      'account_personal' as AccountId,
+      THREAD_HEX,
+      'markRead',
+    );
+    expect(ok).toBe(true);
+    // The first call asks Gmail's thread list; the second is the write itself.
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    const payload = JSON.stringify(JSON.parse(fetchImpl.mock.calls[1][2].body as string));
+    expect(payload).toContain('thread-f:');
+
+    setGmailSyncStateForTest(PARTITION, undefined);
+  });
+
+  it('resolves a row with no cache refs from the thread list and names every message', async () => {
+    const listBody = JSON.stringify([
+      [
+        [
+          'thread-f:1873497444986126338',
+          null,
+          [
+            [
+              'Subject',
+              null,
+              0,
+              'thread-f:1873497444986126338',
+              [
+                ['msg-f:1873497444986126337', ['x']],
+                ['msg-f:1873497444986126338', ['x']],
+              ],
+              null,
+              '1a00000000000002',
+            ],
+          ],
+        ],
+      ],
+    ]);
+    const fetchImpl = vi.fn(
+      async (_partition: string, _url: string, init: RequestInit) =>
+        new Response(String(init.body).includes('"^u"') ? '[]' : listBody, { status: 200 }),
+    );
+    const driver = new SyncThreadActionDriver({
+      getAccountContext: () => ({ partition: PARTITION }),
+      fetchImpl,
+      resolveRefs: () => ({}),
+    });
+
+    setGmailSyncStateForTest(PARTITION, {
+      accountIndex: '0',
+      headers: { 'X-Framework-Xsrf-Token': 'token' },
+      capturedAt: Date.now(),
+    });
+
+    const ok = await driver.perform(
+      undefined,
+      'account_personal' as AccountId,
+      '1a00000000000002',
+      'markRead',
+    );
+    expect(ok).toBe(true);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+
+    const write = JSON.stringify(JSON.parse(fetchImpl.mock.calls[1][2].body as string));
+    expect(write).toContain('"thread-f:1873497444986126338"');
+    expect(write).toContain('"msg-f:1873497444986126337"');
+    expect(write).toContain('"msg-f:1873497444986126338"');
+
+    // A second triage on the same row reuses the list rather than asking again.
+    const again = await driver.perform(
+      undefined,
+      'account_personal' as AccountId,
+      '1a00000000000002',
+      'markUnread',
+    );
+    expect(again).toBe(true);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+
+    setGmailSyncStateForTest(PARTITION, undefined);
+  });
+
   it('returns false when the direct write is refused, so the DOM driver can act', async () => {
     const fetchImpl = vi.fn(async () => new Response('["er","x"]', { status: 403 }));
     const driver = new SyncThreadActionDriver({
@@ -362,6 +503,67 @@ describe('SyncThreadActionDriver', () => {
     expect(ok).toBe(false);
 
     setGmailSyncStateForTest(PARTITION, undefined);
+  });
+});
+
+describe('the thread-list query', () => {
+  const listBody = JSON.stringify([
+    [
+      [
+        'thread-f:1873497444986126338',
+        null,
+        [
+          [
+            'Subject',
+            null,
+            0,
+            'thread-f:1873497444986126338',
+            [
+              ['msg-f:1873497444986126337', ['x']],
+              ['msg-a:r7561979775658404696', ['x']],
+              ['msg-a:bump:1873497444986126338', ['x']],
+            ],
+            null,
+            '1a00000000000002',
+          ],
+        ],
+      ],
+    ],
+  ]);
+
+  it('asks for Inbox threads with their messages', () => {
+    const payload = JSON.stringify(buildThreadListPayload(1_700_000_000_000));
+    expect(payload).toContain('[1,null,null,0]');
+    expect(payload).toContain('1,1700000000000,0');
+  });
+
+  it('indexes a thread by its thread ref, message refs and hex id', () => {
+    const index = buildThreadRefIndex(listBody);
+    const expected = {
+      threadRef: 'thread-f:1873497444986126338',
+      messageRefs: [
+        'msg-f:1873497444986126337',
+        'msg-a:r7561979775658404696',
+        'msg-a:bump:1873497444986126338',
+      ],
+    };
+    for (const id of [
+      'thread-f:1873497444986126338',
+      'msg-f:1873497444986126337',
+      '1a00000000000002',
+    ]) {
+      expect(lookupThreadRefs(index, id), id).toMatchObject({
+        threadRef: expected.threadRef,
+      });
+      expect(lookupThreadRefs(index, id)?.messageRefs.slice(0, 2)).toEqual(
+        expected.messageRefs.slice(0, 2),
+      );
+    }
+  });
+
+  it('returns an empty index for an answer that is not the thread list', () => {
+    expect(buildThreadRefIndex('[]').size).toBe(0);
+    expect(buildThreadRefIndex('not json').size).toBe(0);
   });
 });
 
