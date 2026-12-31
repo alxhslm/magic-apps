@@ -5,7 +5,7 @@
   --sl-font-mono: ui-monospace, 'SF Mono', Menlo, Monaco, Consolas, monospace;
 
   /* Default theme values (Dark Mode matching marketing site velvet & paper tokens) */
-  --sl-color-accent-low: #191447;
+  --sl-color-accent-low: #27226a;
   --sl-color-accent: #6366f1;
   --sl-color-accent-high: #f5c24c;
   --sl-color-white: #ffffff;
@@ -13,15 +13,15 @@
   --sl-color-gray-2: #cbd5e1;
   --sl-color-gray-3: #b3accd;
   --sl-color-gray-4: #8b84a9;
-  --sl-color-gray-5: #362f78;
-  --sl-color-gray-6: #191447;
+  --sl-color-gray-5: #5149b8;
+  --sl-color-gray-6: #27226a;
   --sl-color-gray-7: #100c26;
   --sl-color-black: #0b0918;
 
   --sl-color-bg: #0b0918;
   --sl-color-bg-nav: rgb(11 9 24 / 78%);
   --sl-color-bg-sidebar: #100c26;
-  --sl-color-bg-inline-code: #191447;
+  --sl-color-bg-inline-code: #27226a;
   --sl-color-hairline: rgb(244 241 234 / 10%);
   --sl-color-hairline-shade: rgb(244 241 234 / 6%);
   --sl-color-hairline-light: rgb(244 241 234 / 15%);
@@ -29,14 +29,14 @@
   --sl-color-text-accent: #f5c24c;
   --sl-color-text-invert: #0b0918;
 
-  --magic-kbd-bg: #191447;
+  --magic-kbd-bg: #27226a;
   --magic-kbd-text: #f5c24c;
   --magic-kbd-border: rgba(245, 194, 76, 0.3);
   --magic-kbd-shadow: rgba(0, 0, 0, 0.4);
 }
 
 :root[data-theme='dark'] {
-  --sl-color-accent-low: #191447;
+  --sl-color-accent-low: #27226a;
   --sl-color-accent: #6366f1;
   --sl-color-accent-high: #f5c24c;
   --sl-color-white: #ffffff;
@@ -44,15 +44,15 @@
   --sl-color-gray-2: #cbd5e1;
   --sl-color-gray-3: #b3accd;
   --sl-color-gray-4: #8b84a9;
-  --sl-color-gray-5: #362f78;
-  --sl-color-gray-6: #191447;
+  --sl-color-gray-5: #5149b8;
+  --sl-color-gray-6: #27226a;
   --sl-color-gray-7: #100c26;
   --sl-color-black: #0b0918;
 
   --sl-color-bg: #0b0918;
   --sl-color-bg-nav: rgb(11 9 24 / 78%);
   --sl-color-bg-sidebar: #100c26;
-  --sl-color-bg-inline-code: #191447;
+  --sl-color-bg-inline-code: #27226a;
   --sl-color-hairline: rgb(244 241 234 / 10%);
   --sl-color-hairline-shade: rgb(244 241 234 / 6%);
   --sl-color-hairline-light: rgb(244 241 234 / 15%);
@@ -60,7 +60,7 @@
   --sl-color-text-accent: #f5c24c;
   --sl-color-text-invert: #0b0918;
 
-  --magic-kbd-bg: #191447;
+  --magic-kbd-bg: #27226a;
   --magic-kbd-text: #f5c24c;
   --magic-kbd-border: rgba(245, 194, 76, 0.3);
   --magic-kbd-shadow: rgba(0, 0, 0, 0.4);
@@ -92,7 +92,7 @@
   --sl-color-text-invert: #ffffff;
 
   --magic-kbd-bg: #f1f5f9;
-  --magic-kbd-text: #1e1b4b;
+  --magic-kbd-text: #2e297c;
   --magic-kbd-border: #cbd5e1;
   --magic-kbd-shadow: rgba(0, 0, 0, 0.08);
 }

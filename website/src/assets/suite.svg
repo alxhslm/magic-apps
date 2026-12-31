@@ -7,9 +7,9 @@
   <defs>
     <!-- Same stops as apps/magimail/build/icon.svg and apps/magical/build/icon.svg -->
     <linearGradient id="suiteBg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#1E1B4B"/>
-      <stop offset="45%" stop-color="#221D54"/>
-      <stop offset="100%" stop-color="#362F78"/>
+      <stop offset="0%" stop-color="#2E297C"/>
+      <stop offset="45%" stop-color="#3C3692"/>
+      <stop offset="100%" stop-color="#5149B8"/>
     </linearGradient>
     <radialGradient id="suiteGlow" cx="50%" cy="50%" r="50%">
       <stop offset="0%" stop-color="#FFD07A" stop-opacity="0.55"/>
