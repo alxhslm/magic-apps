@@ -9,8 +9,8 @@ import {
   type AtomPollResult,
   type NotificationCategory,
 } from '../atom-poller.js';
-import type { CachedInboxSnapshot } from '../gmail-cache-reader.js';
-import { createInboxSource, type InboxSource } from './inbox-source.js';
+import type { CachedInboxSnapshot } from './inbox/gmail-cache-reader.js';
+import { createInboxSource, type InboxSource } from './inbox/inbox-source.js';
 import { DomThreadActionDriver } from '../thread-actions/dom-driver.js';
 import { FallbackThreadActionDriver } from '../thread-actions/fallback-driver.js';
 import {

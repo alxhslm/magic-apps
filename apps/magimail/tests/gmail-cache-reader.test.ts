@@ -9,7 +9,7 @@ vi.mock('@magic-apps/core/logger', async () => {
 });
 
 const { readRecentCachedMessages, readCachedInboxData, buildInjectedScript } =
-  await import('../src/gmail-cache-reader.js');
+  await import('../src/mailbox/inbox/gmail-cache-reader.js');
 
 /**
  * The menu bar and the widget read recent threads from Gmail's own IndexedDB

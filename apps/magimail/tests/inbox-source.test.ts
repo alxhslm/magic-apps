@@ -1,7 +1,7 @@
 import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi } from 'vitest';
 import type { WebContentsView } from 'electron';
-import { createInboxSource } from '../src/mailbox/inbox-source.js';
+import { createInboxSource } from '../src/mailbox/inbox/inbox-source.js';
 import { setGmailSyncStateForTest } from '../src/gmail-sync-state.js';
 
 const ACCOUNT = 'account_personal' as AccountId;

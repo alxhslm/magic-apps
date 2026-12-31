@@ -3,7 +3,7 @@ import {
   buildThreadListPayload,
   parseThreadListSnapshot,
   readSyncThreadList,
-} from '../src/mailbox/sync-thread-list.js';
+} from '../src/mailbox/inbox/sync-thread-list.js';
 import { setGmailSyncStateForTest } from '../src/gmail-sync-state.js';
 
 const PARTITION = 'persist:magimail_personal';

@@ -87,9 +87,8 @@ references come from the Inbox snapshot rather than from the feed.
 
 ### An account with no cache database
 
-The cache reader and Gmail's thread-list query sit behind one `InboxSource` interface
-(`inbox-source.ts`), so `HybridFeedSource` reconciles either snapshot without knowing which it
-has. Some accounts' Gmail never creates its IndexedDB cache database, and the reader answers
+The cache reader and Gmail's thread-list query sit behind one `InboxSource` interface in
+`mailbox/inbox/`, so `HybridFeedSource` reconciles either snapshot without knowing which it has. Some accounts' Gmail never creates its IndexedDB cache database, and the reader answers
 `no-db`. The source then reads the Inbox from Gmail's own thread-list query (`/sync/u/<n>/i/s`)
 instead, which carries the same rows: each thread with its messages' references, labels, subject,
 sender, snippet and time. `parseThreadListSnapshot` turns that answer into the same snapshot shape the cache reader

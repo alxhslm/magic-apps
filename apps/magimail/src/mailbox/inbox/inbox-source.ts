@@ -1,7 +1,7 @@
 import type { WebContentsView } from 'electron';
 import type { AccountId } from '@magic-apps/core';
-import type { NotificationCategory } from '../atom-poller.js';
-import { createCacheInboxSource, type CachedInboxSnapshot } from '../gmail-cache-reader.js';
+import type { NotificationCategory } from '../../atom-poller.js';
+import { createCacheInboxSource, type CachedInboxSnapshot } from './gmail-cache-reader.js';
 import { createSyncInboxSource } from './sync-thread-list.js';
 
 /**
