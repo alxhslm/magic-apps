@@ -549,9 +549,9 @@ function updateApplicationMenu(preloadPath: string, isThreadSelected?: boolean):
     },
     canGoBack: accountsManager?.canGoBack() ?? false,
     canGoForward: accountsManager?.canGoForward() ?? false,
-    onSwitchAccount: (index: number) => {
-      switchToMenuAccount(accounts, index, accountsManager, (accountId) =>
-        openWindowForAction(windowActionTarget, accountId),
+    onSwitchAccount: (accountId: AccountId) => {
+      switchToMenuAccount(accounts, accountId, accountsManager, (target) =>
+        openWindowForAction(windowActionTarget, target),
       );
     },
     onReloadActive: () => {

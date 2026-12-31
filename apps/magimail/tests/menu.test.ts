@@ -1,3 +1,4 @@
+import type { AccountId } from '@magic-apps/core';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { shell } from 'electron';
 import { buildAppMenu } from '../src/menu.js';
@@ -9,6 +10,17 @@ vi.mock('electron', async () => {
   return electron;
 });
 
+const PERSONAL = 'account_personal' as AccountId;
+const WORK = 'account_work' as AccountId;
+const SIDE = 'account_side' as AccountId;
+const UNIVERSITY = 'account_university' as AccountId;
+
+/** The Accounts menu rows `accountMenuAccounts` hands over for these fixtures. */
+const accountRows = [
+  { id: PERSONAL, name: 'Personal' },
+  { id: WORK, name: 'Work' },
+];
+
 describe('buildAppMenu', () => {
   it('builds application menu containing File shortcuts', () => {
     const onNewMessage = vi.fn();
@@ -17,7 +29,7 @@ describe('buildAppMenu', () => {
     const menu = buildAppMenu({
       onNewMessage,
       onNewPopoutCompose,
-      accountNames: ['Personal', 'Work'],
+      accounts: accountRows,
     }) as unknown as Array<{
       label?: string;
       submenu?: Array<{ label?: string; accelerator?: string }>;
@@ -65,8 +77,8 @@ describe('buildAppMenu', () => {
     const menu = buildAppMenu({
       onNewMessage: vi.fn(),
       onNewPopoutCompose: vi.fn(),
-      accountNames: ['Personal', 'Work', 'Side'],
-      activeAccountIndex: 1,
+      accounts: [...accountRows, { id: SIDE, name: 'Side' }],
+      activeAccountId: WORK,
     }) as unknown as Array<{
       label?: string;
       submenu?: Array<{ label?: string; type?: string; checked?: boolean }>;
@@ -79,6 +91,30 @@ describe('buildAppMenu', () => {
     // commands that all look alike.
     expect(marked).toEqual(['Work']);
     expect(accounts.find((sub) => sub.label === 'Work')?.type).toBe('radio');
+  });
+
+  it('passes the chosen account id rather than its row position', () => {
+    const onSwitchAccount = vi.fn();
+    const menu = buildAppMenu({
+      onNewMessage: vi.fn(),
+      onNewPopoutCompose: vi.fn(),
+      accounts: [
+        { id: WORK, name: 'Work' },
+        { id: PERSONAL, name: 'Personal' },
+      ],
+      activeAccountId: WORK,
+      onSwitchAccount,
+    }) as unknown as Array<{
+      label?: string;
+      submenu?: Array<{ label?: string; click?: () => void }>;
+    }>;
+
+    const accounts = menu.find((item) => item.label === 'Accounts')?.submenu ?? [];
+    accounts.find((sub) => sub.label === 'Personal')?.click?.();
+
+    // The row sits at index 1 here, so an index would name the wrong account as
+    // soon as the list is reordered or an account ahead of it is removed.
+    expect(onSwitchAccount).toHaveBeenCalledWith(PERSONAL);
   });
 
   it('disables sharing and print menu items when no message is selected', () => {
@@ -220,9 +256,8 @@ describe('buildAppMenu', () => {
     const menu = buildAppMenu({
       onNewMessage: vi.fn(),
       onNewPopoutCompose: vi.fn(),
-      accountNames: ['Personal', 'Work', 'University'],
-      disabledAccountIndices: [2],
-      activeAccountIndex: 0,
+      accounts: [...accountRows, { id: UNIVERSITY, name: 'University', disabledByFocus: true }],
+      activeAccountId: PERSONAL,
     }) as unknown as Array<{
       label?: string;
       submenu?: Array<{ label?: string; enabled?: boolean; type?: string }>;
@@ -246,8 +281,8 @@ describe('buildAppMenu', () => {
     const menu = buildAppMenu({
       onNewMessage: vi.fn(),
       onNewPopoutCompose: vi.fn(),
-      accountNames: ['Personal', 'Work'],
-      activeAccountIndex: 0,
+      accounts: accountRows,
+      activeAccountId: PERSONAL,
     }) as unknown as Array<{
       label?: string;
       submenu?: Array<{ label?: string; enabled?: boolean }>;
@@ -262,8 +297,8 @@ describe('buildAppMenu', () => {
     const menu = buildAppMenu({
       onNewMessage: vi.fn(),
       onNewPopoutCompose: vi.fn(),
-      accountNames: ['Personal', 'Work'],
-      activeAccountIndex: 0,
+      accounts: accountRows,
+      activeAccountId: PERSONAL,
     }) as unknown as Array<{
       label?: string;
       submenu?: Array<{ label?: string; type?: string }>;

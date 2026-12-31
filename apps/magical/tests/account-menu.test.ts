@@ -12,6 +12,7 @@ import { accountMenuAccounts, switchToMenuAccount } from '../src/account-menu.js
 const ACCOUNT_A = 'account_personal' as AccountId;
 const ACCOUNT_B = 'account_work' as AccountId;
 const ACCOUNT_C = 'account_side' as AccountId;
+const ACCOUNT_GONE = 'account_gone' as AccountId;
 
 const accounts: CalendarAccount[] = [ACCOUNT_A, ACCOUNT_B, ACCOUNT_C].map((id) => ({
   id,
@@ -35,31 +36,31 @@ describe('account menu wiring in Magical', () => {
   });
 
   it('switches the open window to the chosen account', () => {
-    const manager = { switchToIndex: vi.fn() };
+    const manager = { switchAccount: vi.fn() };
     const openWindow = vi.fn();
 
-    switchToMenuAccount(accounts, 1, manager, openWindow);
+    switchToMenuAccount(accounts, ACCOUNT_B, manager, openWindow);
 
-    expect(manager.switchToIndex).toHaveBeenCalledWith(1);
+    expect(manager.switchAccount).toHaveBeenCalledWith(ACCOUNT_B);
     expect(openWindow).not.toHaveBeenCalled();
   });
 
   it('opens a window on the chosen account when none exists', () => {
     const openWindow = vi.fn();
 
-    switchToMenuAccount(accounts, 2, null, openWindow);
+    switchToMenuAccount(accounts, ACCOUNT_C, null, openWindow);
 
     expect(openWindow).toHaveBeenCalledWith(ACCOUNT_C);
   });
 
-  it('ignores a menu index with no account behind it', () => {
-    const manager = { switchToIndex: vi.fn() };
+  it('ignores an account id that is no longer configured', () => {
+    const manager = { switchAccount: vi.fn() };
     const openWindow = vi.fn();
 
-    switchToMenuAccount(accounts, 9, manager, openWindow);
-    switchToMenuAccount(accounts, -1, null, openWindow);
+    switchToMenuAccount(accounts, ACCOUNT_GONE, manager, openWindow);
+    switchToMenuAccount(accounts, ACCOUNT_GONE, null, openWindow);
 
-    expect(manager.switchToIndex).not.toHaveBeenCalled();
+    expect(manager.switchAccount).not.toHaveBeenCalled();
     expect(openWindow).not.toHaveBeenCalled();
   });
 });
