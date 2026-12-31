@@ -606,7 +606,12 @@ export class AccountsManager {
     const activeAccountId = this.activeAccountId;
     if (activeAccountId && this.isDisabledByFocus(activeAccountId)) {
       const reachable = this.accounts.filter((a) => !this.isDisabledByFocus(a.id));
-      if (reachable.length > 0) this.switchAccount(reachable[0].id);
+      if (reachable.length > 0) {
+        this.switchAccount(reachable[0].id);
+        // A completed switch has already notified the toolbar and surfaces; a deferred
+        // one has not, and needs the Focus report below.
+        if (this.activeAccountId !== activeAccountId) return;
+      }
     }
 
     this.notifyToolbar();

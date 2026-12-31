@@ -244,13 +244,6 @@ export class MenuBarManager {
   }
 
   /**
-   * Re-evaluates the widget cache against the active Focus filter and pushes an update.
-   */
-  public applyFocusFilter(): void {
-    this.pushUpdate();
-  }
-
-  /**
    * Hand the same events to the widget extension, which cannot be sent to.
    *
    * Unfiltered by calendar, unlike the popover's copy. Each widget holds its own choice

@@ -208,19 +208,6 @@ export class MenuBarManager {
     pushTrayVerificationCode(payload);
   }
 
-  public getTrayData(): {
-    accounts: AccountConfig[];
-    totalUnread: number;
-    isRestricted?: boolean;
-  } {
-    return this.cachedTrayData;
-  }
-
-  public getPopoverWindow(): null {
-    // The popover is drawn in Swift, so there is no Electron window to hand back.
-    return null;
-  }
-
   public isTrayCreated(): boolean {
     return this.trayCreated;
   }

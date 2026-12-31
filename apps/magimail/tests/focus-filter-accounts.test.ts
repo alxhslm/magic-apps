@@ -320,6 +320,22 @@ describe('AccountsManager Focus Filter Integration', () => {
     expect(hooks.updateTrayData).toHaveBeenCalledTimes(1);
   });
 
+  it('publishes once when a Focus disables the active account and forces a switch', () => {
+    const [acc1, acc2] = accountsManager.getAccounts();
+    accountsManager.switchAccount(acc2.id);
+    hooks.refreshWidgetCache.mockClear();
+    hooks.updateTrayData.mockClear();
+
+    accountsManager.setFocusFilter({
+      activeAccountIds: [acc1.id],
+      disableExcludedAccounts: true,
+    });
+
+    expect(accountsManager.getActiveAccountId()).toBe(acc1.id);
+    expect(hooks.refreshWidgetCache).toHaveBeenCalledTimes(1);
+    expect(hooks.updateTrayData).toHaveBeenCalledTimes(1);
+  });
+
   it('marks the badge a floor when any focused account had its feed cut short', () => {
     const [acc1, acc2] = accountsManager.getAccounts();
 

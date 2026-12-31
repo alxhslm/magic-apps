@@ -68,8 +68,8 @@ export function publishTray(
   state: TrayState = {},
 ): void {
   context.hooks.updateTrayData(focused, totalUnread, {
-    isRestricted: context.restrictedAccounts.size > 0,
     ...state,
+    isRestricted: context.restrictedAccounts.size > 0,
   });
 }
 
