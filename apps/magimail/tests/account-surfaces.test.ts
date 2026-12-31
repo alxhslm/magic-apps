@@ -26,9 +26,6 @@ import {
   focusedAccounts,
   handleAccountStoreChange,
   handleFocusFilterChange,
-  publishAttentionSurfaces,
-  publishDockBadge,
-  publishTray,
   refreshAccountSurfaces,
   type AccountSurfacesContext,
 } from '../src/account-surfaces.js';
@@ -50,43 +47,30 @@ function account(id: AccountId, unreadCount = 0, badgeUnreadCount = 0): AccountC
 
 function makeContext(
   accounts: AccountConfig[],
-  {
-    manager = null,
-    events,
-    lastActiveAccountId = '',
-    restricted = false,
-  }: {
-    manager?: { getFocusedAccounts(): AccountConfig[] } | null;
-    events?: string[];
-    lastActiveAccountId?: string;
-    restricted?: boolean;
-  } = {},
+  { events, lastActiveAccountId = '' }: { events?: string[]; lastActiveAccountId?: string } = {},
 ) {
-  const hooks = {
+  const attention = {
+    forgetAccounts: vi.fn(() => events?.push('forget')),
+    publishAttention: vi.fn(() => events?.push('publish')),
+  };
+  const navigation = {
     updateApplicationMenu: vi.fn(() => events?.push('menu')),
-    pushAccountsToSettings: vi.fn((_accounts: AccountConfig[]) => events?.push('settings')),
-    updateTrayData: vi.fn(() => events?.push('tray')),
-    refreshWidgetCache: vi.fn(() => events?.push('widget')),
-    updateDockBadge: vi.fn(() => events?.push('dock')),
-    getFocusedArrivals: vi.fn(() => ({ count: 1, incomplete: false })),
-    calculateAggregateUnread: vi.fn((list: AccountConfig[]) =>
-      list.reduce((sum, a) => sum + a.unreadCount, 0),
-    ),
-    calculateAggregateBadge: vi.fn((list: AccountConfig[]) =>
-      list.reduce((sum, a) => sum + (a.badgeUnreadCount ?? 0), 0),
-    ),
-    clearAccountPartition: vi.fn(() => events?.push('clear')),
-    hasRestrictedAccounts: vi.fn(() => restricted),
-    forgetAccountState: vi.fn(() => events?.push('forget')),
+    pushAccounts: vi.fn(() => events?.push('settings')),
+    pushFocusFilterState: vi.fn(() => events?.push('focusState')),
+  };
+  const lifecycle = { clearAccountPartition: vi.fn(() => events?.push('clear')) };
+  const settings = {
     loadSettings: vi.fn(() => ({ lastActiveAccountId })),
     saveSetting: vi.fn(() => events?.push('save')),
   };
   const context: AccountSurfacesContext = {
     store: { list: () => accounts },
-    manager: () => manager,
-    hooks,
+    attention,
+    navigation,
+    lifecycle,
+    settings,
   };
-  return { context, hooks };
+  return { context, attention, navigation, lifecycle, settings };
 }
 
 beforeEach(() => {
@@ -95,7 +79,7 @@ beforeEach(() => {
 });
 
 describe('account surfaces in Magimail', () => {
-  it('filters store accounts by the active Focus when no manager exists', () => {
+  it('filters store accounts by the active Focus when no window exists', () => {
     const store = { list: () => [account(ACCOUNT_A), account(ACCOUNT_B)] };
     focus.active = { activeAccountIds: [ACCOUNT_B], disableExcludedAccounts: false };
 
@@ -107,98 +91,27 @@ describe('account surfaces in Magimail', () => {
 
   it('redraws tray, widgets and dock from the focused accounts with no window', () => {
     const accounts = [account(ACCOUNT_A, 2, 2), account(ACCOUNT_B, 5, 5), account(ACCOUNT_C, 3, 1)];
-    const { context, hooks } = makeContext(accounts, { restricted: true });
+    const { context, attention, navigation } = makeContext(accounts);
     focus.active = { activeAccountIds: [ACCOUNT_A, ACCOUNT_C], disableExcludedAccounts: false };
 
-    refreshAccountSurfaces(context);
+    refreshAccountSurfaces(context, null);
 
-    // Main's prune and the Focus prune are told which accounts are live, rather than the
-    // surface module knowing how either stores its state.
-    expect(hooks.forgetAccountState).toHaveBeenCalledWith([ACCOUNT_A, ACCOUNT_B, ACCOUNT_C]);
+    expect(attention.forgetAccounts).toHaveBeenCalledWith([ACCOUNT_A, ACCOUNT_B, ACCOUNT_C]);
     expect(focus.reload).toHaveBeenCalledWith([ACCOUNT_A, ACCOUNT_B, ACCOUNT_C]);
 
     // Navigation surfaces list every account; attention surfaces only the focused ones.
-    expect(hooks.pushAccountsToSettings).toHaveBeenCalledWith(accounts);
-    expect(hooks.updateTrayData).toHaveBeenCalledWith([accounts[0], accounts[2]], 5, {
-      isRestricted: true,
-    });
-    expect(hooks.refreshWidgetCache).toHaveBeenCalledWith([accounts[0], accounts[2]], 5);
-    expect(hooks.updateDockBadge).toHaveBeenCalledWith(3, { count: 1, incomplete: false });
-  });
-
-  it('publishes tray, widgets and dock together from one entry point', () => {
-    const accounts = [account(ACCOUNT_A, 2, 2), account(ACCOUNT_B, 5, 5), account(ACCOUNT_C, 3, 1)];
-    const { context, hooks } = makeContext(accounts, { restricted: true });
-    const focused = [accounts[0], accounts[2]];
-
-    publishAttentionSurfaces(context, focused, 5);
-
-    expect(hooks.updateTrayData).toHaveBeenCalledWith(focused, 5, { isRestricted: true });
-    expect(hooks.refreshWidgetCache).toHaveBeenCalledWith(focused, 5);
-    expect(hooks.updateDockBadge).toHaveBeenCalledWith(3, { count: 1, incomplete: false });
-  });
-
-  it('publishes tray, widgets and dock together for a successful poll, carrying its state', () => {
-    const accounts = [account(ACCOUNT_A, 2, 2), account(ACCOUNT_B, 5, 5)];
-    const { context, hooks } = makeContext(accounts, { restricted: true });
-
-    // A successful poll reports the offline flag it alone can see; the restriction flag is
-    // still the owner's to read, and all three surfaces are written from here.
-    publishAttentionSurfaces(context, accounts, 5, { isOffline: true });
-
-    expect(hooks.updateTrayData).toHaveBeenCalledWith(accounts, 5, {
-      isRestricted: true,
-      isOffline: true,
-    });
-    expect(hooks.refreshWidgetCache).toHaveBeenCalledWith(accounts, 5);
-    expect(hooks.updateDockBadge).toHaveBeenCalledWith(7, { count: 1, incomplete: false });
-  });
-
-  it('writes the tray alone for a tray-only publish, with no widget cache read', () => {
-    const accounts = [account(ACCOUNT_A, 2, 2), account(ACCOUNT_B, 5, 5)];
-    const { context, hooks } = makeContext(accounts, { restricted: true });
-
-    publishTray(context, accounts, 5, { isOffline: true });
-
-    expect(hooks.updateTrayData).toHaveBeenCalledWith(accounts, 5, {
-      isRestricted: true,
-      isOffline: true,
-    });
-    expect(hooks.refreshWidgetCache).not.toHaveBeenCalled();
-    expect(hooks.updateDockBadge).not.toHaveBeenCalled();
-  });
-
-  it('writes the dock badge alone for an arrival change, so no widget cache is read', () => {
-    const accounts = [account(ACCOUNT_A, 2, 2), account(ACCOUNT_B, 5, 5)];
-    const { context, hooks } = makeContext(accounts);
-    focus.active = { activeAccountIds: [ACCOUNT_A], disableExcludedAccounts: false };
-
-    publishDockBadge(context, { count: 4, incomplete: true });
-
-    // Only the focused accounts' unread counts reach the badge, and the arrivals are the
-    // ones the caller reported rather than a second read of the sources.
-    expect(hooks.updateDockBadge).toHaveBeenCalledWith(2, { count: 4, incomplete: true });
-    expect(hooks.getFocusedArrivals).not.toHaveBeenCalled();
-    expect(hooks.updateTrayData).not.toHaveBeenCalled();
-    expect(hooks.refreshWidgetCache).not.toHaveBeenCalled();
+    expect(navigation.pushAccounts).toHaveBeenCalledWith(accounts);
+    expect(attention.publishAttention).toHaveBeenCalledWith([accounts[0], accounts[2]], 5);
   });
 
   it('publishes the attention surfaces for an open window as well as a closed one', () => {
     const accounts = [account(ACCOUNT_A, 2, 2), account(ACCOUNT_B, 5, 5)];
     const manager = { getFocusedAccounts: vi.fn(() => [accounts[0]]) };
-    const { context, hooks } = makeContext(accounts, { manager });
+    const { context, attention } = makeContext(accounts);
 
-    refreshAccountSurfaces(context);
+    refreshAccountSurfaces(context, manager);
 
-    // One writer of all three surfaces either way: the window's manager no longer
-    // refreshes the widget cache behind this path's back.
-    expect(hooks.updateTrayData).toHaveBeenCalledWith([accounts[0]], 2, {
-      isRestricted: false,
-    });
-    expect(hooks.refreshWidgetCache).toHaveBeenCalledTimes(1);
-    expect(hooks.refreshWidgetCache).toHaveBeenCalledWith([accounts[0]], 2);
-    expect(hooks.updateDockBadge).toHaveBeenCalledTimes(1);
-    expect(hooks.updateDockBadge).toHaveBeenCalledWith(2, { count: 1, incomplete: false });
+    expect(attention.publishAttention).toHaveBeenCalledWith([accounts[0]], 2);
   });
 
   it('clears the removed account state and prunes the Focus before redrawing surfaces', () => {
@@ -212,93 +125,78 @@ describe('account surfaces in Magimail', () => {
       // A real prune drops the removed account and therefore clears the filter.
       focus.active = null;
     });
-    const { context, hooks } = makeContext(remaining, {
+    const { context, attention, navigation, lifecycle, settings } = makeContext(remaining, {
       events,
       lastActiveAccountId: ACCOUNT_B,
     });
 
-    handleAccountStoreChange({ type: 'removed', account: removed }, context);
+    handleAccountStoreChange({ type: 'removed', account: removed }, context, null);
 
-    expect(hooks.clearAccountPartition).toHaveBeenCalledWith(removed);
-    expect(hooks.saveSetting).toHaveBeenCalledWith('lastActiveAccountId', '');
-    // Only the remaining account is live, so main drops everything keyed by the removed one.
-    expect(hooks.forgetAccountState).toHaveBeenCalledWith([ACCOUNT_A]);
+    expect(lifecycle.clearAccountPartition).toHaveBeenCalledWith(removed);
+    expect(settings.saveSetting).toHaveBeenCalledWith('lastActiveAccountId', '');
+    expect(attention.forgetAccounts).toHaveBeenCalledWith([ACCOUNT_A]);
     expect(events).toContain('reload');
     expect(events.indexOf('clear')).toBeLessThan(events.indexOf('forget'));
     expect(events.indexOf('forget')).toBeLessThan(events.indexOf('reload'));
-    for (const redraw of ['menu', 'settings', 'tray', 'widget', 'dock']) {
+    for (const redraw of ['menu', 'settings', 'publish']) {
       expect(events).toContain(redraw);
       expect(events.indexOf('reload')).toBeLessThan(events.indexOf(redraw));
     }
+    expect(navigation.pushAccounts).toHaveBeenCalledWith(remaining);
     // If the filter had not been pruned first, this would have been an empty list.
-    expect(hooks.updateTrayData).toHaveBeenCalledWith(remaining, 0, { isRestricted: false });
+    expect(attention.publishAttention).toHaveBeenCalledWith(remaining, 0);
   });
 
   it('clears a removed partition but leaves the window to own the switch', () => {
     const remaining = [account(ACCOUNT_A)];
     const removed = account(ACCOUNT_B);
     const manager = { getFocusedAccounts: () => remaining };
-    const { context, hooks } = makeContext(remaining, {
-      manager,
+    const { context, attention, navigation, lifecycle, settings } = makeContext(remaining, {
       lastActiveAccountId: ACCOUNT_B,
     });
 
-    handleAccountStoreChange({ type: 'removed', account: removed }, context);
+    handleAccountStoreChange({ type: 'removed', account: removed }, context, manager);
 
-    expect(hooks.clearAccountPartition).toHaveBeenCalledWith(removed);
-    expect(hooks.saveSetting).not.toHaveBeenCalled();
+    expect(lifecycle.clearAccountPartition).toHaveBeenCalledWith(removed);
+    expect(settings.saveSetting).not.toHaveBeenCalled();
     expect(focus.reload).not.toHaveBeenCalled();
-    expect(hooks.updateApplicationMenu).not.toHaveBeenCalled();
-    expect(hooks.pushAccountsToSettings).not.toHaveBeenCalled();
-    expect(hooks.updateTrayData).not.toHaveBeenCalled();
-    expect(hooks.refreshWidgetCache).not.toHaveBeenCalled();
-    expect(hooks.updateDockBadge).not.toHaveBeenCalled();
+    expect(navigation.updateApplicationMenu).not.toHaveBeenCalled();
+    expect(navigation.pushAccounts).not.toHaveBeenCalled();
+    expect(attention.forgetAccounts).not.toHaveBeenCalled();
+    expect(attention.publishAttention).not.toHaveBeenCalled();
   });
 
   it('updates focused surfaces when the Focus changes with the window closed', () => {
     const accounts = [account(ACCOUNT_A, 2, 2), account(ACCOUNT_B, 5, 5)];
-    const { context, hooks } = makeContext(accounts);
+    const { context, attention, navigation } = makeContext(accounts);
     focus.active = { activeAccountIds: [ACCOUNT_A], disableExcludedAccounts: false };
-    const pushFocusFilterState = vi.fn();
 
-    handleFocusFilterChange(focus.active, {
-      manager: () => null,
-      refreshAccountSurfaces: () => refreshAccountSurfaces(context),
-      pushFocusFilterState,
-    });
+    handleFocusFilterChange(focus.active, context, null);
 
-    expect(hooks.updateTrayData).toHaveBeenCalledWith([accounts[0]], 2, { isRestricted: false });
-    expect(hooks.refreshWidgetCache).toHaveBeenCalledWith([accounts[0]], 2);
-    expect(hooks.updateDockBadge).toHaveBeenCalledWith(2, { count: 1, incomplete: false });
-    expect(pushFocusFilterState).toHaveBeenCalledTimes(1);
+    expect(attention.publishAttention).toHaveBeenCalledWith([accounts[0]], 2);
+    expect(navigation.pushFocusFilterState).toHaveBeenCalledTimes(1);
   });
 
   it('hands a Focus change to the open window instead of redrawing app surfaces', () => {
+    const accounts = [account(ACCOUNT_A), account(ACCOUNT_B)];
     const manager = {
       setFocusFilter: vi.fn(),
       getFocusedAccounts: vi.fn(() => []),
     };
-    const refreshAccountSurfacesSpy = vi.fn();
-    const pushFocusFilterState = vi.fn();
+    const { context, attention, navigation } = makeContext(accounts);
     const filter = { activeAccountIds: [ACCOUNT_A], disableExcludedAccounts: true };
 
-    handleFocusFilterChange(filter, {
-      manager: () => manager,
-      refreshAccountSurfaces: refreshAccountSurfacesSpy,
-      pushFocusFilterState,
-    });
+    handleFocusFilterChange(filter, context, manager);
 
     expect(manager.setFocusFilter).toHaveBeenCalledWith(filter);
-    expect(refreshAccountSurfacesSpy).not.toHaveBeenCalled();
-    expect(pushFocusFilterState).toHaveBeenCalledTimes(1);
+    expect(attention.publishAttention).not.toHaveBeenCalled();
+    expect(navigation.pushFocusFilterState).toHaveBeenCalledTimes(1);
   });
 });
 
 /**
  * `main.ts` cannot be imported here, so the ownership of the attention surfaces is held by
- * reading the sources that used to write them. Each of those owners ran its own tray or
- * widget update from the list it happened to hold, which is how the surfaces came to
- * disagree.
+ * reading the sources that write them.
  */
 describe('single ownership of the attention surfaces', () => {
   const source = (relPath: string) =>
@@ -315,36 +213,19 @@ describe('single ownership of the attention surfaces', () => {
     }
   });
 
-  it('routes an unread change in main through the attention publisher', () => {
+  it('routes an unread change in main through the attention owner', () => {
     const main = source('main.ts');
-    expect(main).toMatch(/publishAttentionSurfaces\(/);
+    expect(main).toMatch(/accountAttention\.publishAttention\(/);
     expect(main).not.toMatch(/\bupdateDockBadge\s*\(/);
   });
 
-  it('wires the tray and widget cache once in main, and nowhere else direct', () => {
+  it('wires the tray and widget cache once in the attention owner, and nowhere else direct', () => {
     const main = source('main.ts');
-    const contextStart = main.indexOf('function accountSurfacesContext()');
-    const contextEnd = main.indexOf('/** Redraws the app-level surfaces', contextStart);
-    expect(contextStart).toBeGreaterThan(-1);
-    expect(contextEnd).toBeGreaterThan(contextStart);
-    const context = main.slice(contextStart, contextEnd);
-
-    // The hooks are the one adapter the surface owner writes through, and the widget hook
-    // keeps its guard for the first Focus read, which runs before the sources exist.
-    expect(context).toMatch(
-      /updateTrayData: \(accounts, totalUnread, state\) =>\s*getMenuBarManager\(\)\.updateTrayData\(accounts, totalUnread, state\)/,
-    );
-    expect(context).toMatch(
-      /refreshWidgetCache: \(accounts, total\) => \{\s*\/\/ The first Focus read happens before the mailbox sources exist\.\s*if \(!mailboxSources\) return;\s*void refreshWidgetCache\(accounts, total\);\s*\}/,
-    );
-
-    const widgetCacheWriter = /async function refreshWidgetCache\([\s\S]*?\n}\n/;
-    expect(main).toMatch(widgetCacheWriter);
-    const outside = main.replace(widgetCacheWriter, '').replace(context, '');
-    expect(outside, 'main.ts writes the tray directly again').not.toMatch(/\bupdateTrayData\b/);
-    expect(outside, 'main.ts refreshes the widget cache directly again').not.toMatch(
-      /\brefreshWidgetCache\b/,
-    );
+    const attentionSource = source('account-attention.ts');
+    expect(attentionSource).toMatch(/getMenuBarManager\(\)\.updateTrayData\(/);
+    expect(attentionSource).toMatch(/void this\.refreshWidgetCache\(/);
+    expect(main).not.toMatch(/\bupdateTrayData\b/);
+    expect(main).not.toMatch(/\brefreshWidgetCache\b/);
   });
 
   it('publishes the tray alone from failed polls and all three surfaces from a successful one', () => {
@@ -358,10 +239,10 @@ describe('single ownership of the attention surfaces', () => {
     expect(successStart).toBeGreaterThan(-1);
 
     const failed = poll.slice(0, successStart);
-    expect(failed.match(/publishTray\(/g) ?? []).toHaveLength(3);
-    expect(failed).not.toMatch(/publishAttentionSurfaces\(/);
+    expect(failed.match(/accountAttention\.publishTray\(/g) ?? []).toHaveLength(3);
+    expect(failed).not.toMatch(/accountAttention\.publishAttention\(/);
     const succeeded = poll.slice(successStart);
-    expect(succeeded).toMatch(/publishAttentionSurfaces\(/);
-    expect(succeeded).not.toMatch(/publishTray\(/);
+    expect(succeeded).toMatch(/accountAttention\.publishAttention\(/);
+    expect(succeeded).not.toMatch(/accountAttention\.publishTray\(/);
   });
 });

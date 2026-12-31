@@ -218,19 +218,18 @@ describe('buildWidgetCache', () => {
 });
 
 /**
- * The reload guard lives in `main.ts`, which cannot be imported in a test — it
- * pulls in Electron and starts an app. Assert the call site agrees with
- * `writeWidgetCache`'s return value instead, the way the other cross-file
- * contracts in this suite do.
+ * The reload guard lives in `account-attention.ts`, which pulls in Electron's native widget
+ * bridge, so assert the call site agrees with `writeWidgetCache`'s return value instead, the
+ * way the other cross-file contracts in this suite do.
  */
 describe('the timeline reload contract', () => {
-  const main = readFileSync(path.resolve(__dirname, '../src/main.ts'), 'utf8');
+  const attention = readFileSync(path.resolve(__dirname, '../src/account-attention.ts'), 'utf8');
 
   it('reloads only a snapshot that was actually written', () => {
-    expect(main, 'refreshWidgetCache reloads unconditionally again').toMatch(
+    expect(attention, 'the widget cache publisher reloads unconditionally again').toMatch(
       /if\s*\(\s*wrote\s*\)\s*reloadNativeWidgets\(\)/,
     );
-    expect(main, 'refreshWidgetCache ignored writeWidgetCache’s result').toContain(
+    expect(attention, 'the widget cache publisher ignored writeWidgetCache’s result').toContain(
       'const wrote = writeWidgetCache(',
     );
   });

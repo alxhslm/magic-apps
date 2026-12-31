@@ -1,5 +1,5 @@
-import type { AccountId } from '@magic-apps/core';
-import { calculateAggregateBadge, calculateAggregateUnread } from '@magic-apps/core';
+import type { AccountConfig, AccountId } from '@magic-apps/core';
+import { calculateAggregateBadge } from '@magic-apps/core';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { BaseWindow } from 'electron';
 import { AccountsManager } from '../src/accounts-manager.js';
@@ -13,11 +13,7 @@ const dockStore = {
   loadSettings: () => ({ dockBadgeMode: 'allUnread' as const }),
 };
 import { filterAccountsByFocus, setFocusFilter } from '../src/focus-filter-manager.js';
-import {
-  publishAttentionSurfaces,
-  refreshAccountSurfaces,
-  type AccountSurfacesContext,
-} from '../src/account-surfaces.js';
+import { refreshAccountSurfaces, type AccountSurfacesContext } from '../src/account-surfaces.js';
 
 vi.mock('../src/native-toolbar.js', () => ({
   attachNativeToolbar: vi.fn(),
@@ -74,24 +70,28 @@ describe('AccountsManager Focus Filter Integration', () => {
 
   /** Main's side of the wiring, so the attention surfaces are published and observable. */
   function makeAttentionHooks(loadSettings: () => { lastActiveAccountId?: string }) {
-    return {
-      updateApplicationMenu: vi.fn(),
-      pushAccountsToSettings: vi.fn(),
+    const attention = {
       updateTrayData: vi.fn(),
       refreshWidgetCache: vi.fn(),
-      clearAccountPartition: vi.fn(),
-      hasRestrictedAccounts: () => false,
-      forgetAccountState: vi.fn(),
-      saveSetting: vi.fn(),
       updateDockBadge: (count: number, arrivals?: ArrivalBadgeState) =>
         updateDockBadge(count, dockStore, arrivals),
       getFocusedArrivals: () => mailboxes.getFocusedArrivals(),
-      calculateAggregateUnread,
-      calculateAggregateBadge,
+      forgetAccounts: vi.fn(),
+      publishAttention: vi.fn((focused: AccountConfig[], totalUnread: number) => {
+        attention.updateTrayData(focused, totalUnread, { isRestricted: false });
+        attention.refreshWidgetCache(focused, totalUnread);
+        attention.updateDockBadge(calculateAggregateBadge(focused), attention.getFocusedArrivals());
+      }),
+      publishTray: vi.fn((focused: AccountConfig[], totalUnread: number) => {
+        attention.updateTrayData(focused, totalUnread, { isRestricted: false });
+      }),
+      publishDockBadge: vi.fn((focused: AccountConfig[], arrivals: ArrivalBadgeState) => {
+        attention.updateDockBadge(calculateAggregateBadge(focused), arrivals);
+      }),
       loadSettings,
     };
+    return attention;
   }
-
   beforeEach(() => {
     vi.clearAllMocks();
     setFocusFilter(null);
@@ -129,12 +129,20 @@ describe('AccountsManager Focus Filter Integration', () => {
     hooks = makeAttentionHooks(() => settings.loadSettings());
     surfaces = {
       store,
-      manager: () => accountsManager,
-      hooks,
+      attention: hooks,
+      navigation: {
+        updateApplicationMenu: vi.fn(),
+        pushAccounts: vi.fn(),
+        pushFocusFilterState: vi.fn(),
+      },
+      lifecycle: { clearAccountPartition: vi.fn() },
+      settings: {
+        loadSettings: () => settings.loadSettings(),
+        saveSetting: vi.fn(),
+      },
     };
-    accountsManager.onAccountsChanged = () => refreshAccountSurfaces(surfaces);
-    accountsManager.onUnreadChanged = (focused, total) =>
-      publishAttentionSurfaces(surfaces, focused, total);
+    accountsManager.onAccountsChanged = () => refreshAccountSurfaces(surfaces, accountsManager);
+    accountsManager.onUnreadChanged = (focused, total) => hooks.publishAttention(focused, total);
   });
 
   afterEach(() => {
