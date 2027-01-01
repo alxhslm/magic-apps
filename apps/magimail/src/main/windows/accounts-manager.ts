@@ -1447,7 +1447,18 @@ export class AccountsManager {
     }
   }
 
-  /** The renderer an action needs, waking a suspended account behind it. */
+  /**
+   * Act on one named thread, wherever the request came from.
+   *
+   * The only way to act on a thread that is not the selection on screen.
+   * `triggerMailAction` drives Gmail's own toolbar in the active view, so it
+   * hits whatever happens to be selected there; this routes the account's view
+   * to the thread first, acts, and routes back. A notification button, a
+   * `magimail://thread/` URL and the menu bar popover all arrive here.
+   *
+   * Returns whether the action landed, which `routeAcrossWindow` reads to decide whether the
+   * window it built for the action actually served it.
+   */
   public async performThreadAction(
     accountId: AccountId,
     messageId: string,

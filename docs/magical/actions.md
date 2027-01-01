@@ -222,9 +222,10 @@ because Calendar puts it on quick-create too. The full editor is caught by the r
 ### Waking a sleeping account
 
 Hiding the window releases the account on screen too, so an action can arrive with no renderer behind
-it. Every entry point that drives a view therefore goes through the background-action host's `wake` contract,
-`performRsvp`, `deleteEvent` and `setTaskCompleted` share; `triggerCalendarAction`, `openInAccount`
-and a system resume's `reloadActive` wake the same way. Magical supplies the sign-in page and the
+it. Every entry point that drives a view therefore goes through the background-action host's `wake`,
+the contract `performRsvp`, `deleteEvent` and `setTaskCompleted` share; `triggerCalendarAction`,
+`openInAccount` and a system resume's `reloadActive` wake the same way. Magical supplies the sign-in
+page and the
 readiness wait, a rendered chip or grid; the pool owns the rest (see
 [`../shared/window-lifecycle.md`'s Waking a suspended account for an action](../shared/window-lifecycle.md#waking-a-suspended-account-for-an-action)).
 
