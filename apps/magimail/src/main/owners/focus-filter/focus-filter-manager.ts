@@ -92,8 +92,8 @@ const manager = createFocusFilterManager<FocusFilterState>({
   paths: () =>
     focusFilterCandidatePaths({
       // The container is shared whatever profile is in use, so a demo that read it would
-      // pick up the real install's filter. `appGroupContainerPath` gates that too; the
-      // check is here so this function does not depend on which of the two apps it is in.
+      // pick up the real install's filter. This app's `appGroupContainerPath` gates that
+      // too, but the gate is repeated here rather than relied on.
       groupContainerPath: isDemoMode() ? null : appGroupContainerPath(),
       userDataPath: app.getPath('userData'),
     }),

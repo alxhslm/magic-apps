@@ -99,7 +99,11 @@ describe('createFocusFilterManager', () => {
   });
 
   it('watches before the initial read, then reloads on each notification', () => {
-    readFile.mockReturnValue({ values: ['acc_work'] });
+    const order: string[] = [];
+    readFile.mockImplementation(() => {
+      order.push('read');
+      return { values: ['acc_work'] };
+    });
     const holder: { notify?: () => void } = {};
     const source = {
       setFocusCallback: (callback: () => void) => {
@@ -108,6 +112,7 @@ describe('createFocusFilterManager', () => {
       focusWatch: vi.fn(),
     };
     watch.mockImplementation((target, name, onChange) => {
+      order.push('watch');
       target.setFocusCallback?.(onChange);
       target.focusWatch?.(name);
       return true;
@@ -124,7 +129,7 @@ describe('createFocusFilterManager', () => {
     });
 
     watched.startWatcher(() => ['acc_work' as AccountId]);
-    expect(readFile).toHaveBeenCalledTimes(1);
+    expect(order).toEqual(['watch', 'read']);
     expect(source.focusWatch).toHaveBeenCalledWith('com.example.focusFilterChanged');
 
     readFile.mockReturnValue({ values: ['acc_side'] });
