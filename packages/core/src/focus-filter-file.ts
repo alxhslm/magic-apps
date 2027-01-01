@@ -1,5 +1,6 @@
 import * as fs from 'node:fs';
 
+import { parseAccountId, type AccountId } from './account.js';
 import { createLogger } from './logger.js';
 
 const log = createLogger('FocusFilterFile');
@@ -77,4 +78,35 @@ export function watchFocusFilterNotification(
   source.setFocusCallback(onChange);
   source.focusWatch(notificationName);
   return true;
+}
+
+/** Parses account ids from a Focus filter array, counting the entries that name none. */
+export function parseAccountIdList(raw: unknown): { ids: AccountId[]; invalid: number } {
+  const values = Array.isArray(raw) ? (raw as unknown[]) : [];
+  const ids: AccountId[] = [];
+  let invalid = 0;
+  for (const value of values) {
+    const id = parseAccountId(value);
+    if (id) ids.push(id);
+    else invalid += 1;
+  }
+  return { ids, invalid };
+}
+
+/**
+ * Drops entries naming accounts this app no longer has. An undefined account id means the
+ * entry names no account at all, such as a calendar key without a separator, and is kept.
+ * An empty live list means the accounts are not known yet, so nothing is pruned.
+ */
+export function pruneFocusFilterEntries<T>(
+  entries: readonly T[],
+  liveAccountIds: readonly AccountId[],
+  accountIdOf: (entry: T) => AccountId | undefined,
+): T[] {
+  const live = new Set(liveAccountIds);
+  if (live.size === 0) return [...entries];
+  return entries.filter((entry) => {
+    const id = accountIdOf(entry);
+    return id === undefined || live.has(id);
+  });
 }

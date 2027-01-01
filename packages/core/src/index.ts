@@ -34,3 +34,7 @@ export * from './poll-cadence.js';
 export * from './links.js';
 export * from './native-handlers.js';
 export * from './focus-filter-file.js';
+export * from './account-menu.js';
+export * from './app-removal-command.js';
+export * from './extension-logs.js';
+export * from './focus-filter-manager.js';

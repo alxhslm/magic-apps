@@ -9,9 +9,11 @@ adding to it.
 
 - **Nothing app-specific.** Gmail DOM, Calendar wiring, window lifecycles and native supervisor
   logic belong in `apps/`; core holds only what both apps use unchanged.
-- **A module that imports Electron is main-only and has its own subpath.** It is never exported from
-  the index, so a renderer import cannot reach it; `notifications.ts` is the example. Every other
-  module runs in plain Node and in preloads, and takes an injected `LogSink` where it needs to log.
+- **A module that uses an Electron value directly is main-only and has its own subpath.** It is
+  never exported from the index; `notifications.ts` is the example. Modules exported from the index
+  may still reach Electron through the logger, so the main barrel is safe only in main and preload,
+  never in a sandboxed renderer. A module used in plain Node or by a canary must not import Electron
+  or the logger; take an injected `LogSink` instead.
 - **Browser identity is defined once, in `@magic-apps/core`.** Both apps use it rather than redefining a
   User-Agent or a brand list of their own. It is derived from `process.versions.chrome`, because a
   pinned string once sent Chrome 132 headers while running Chromium 152.

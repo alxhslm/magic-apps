@@ -1,12 +1,12 @@
-import * as path from 'node:path';
-
 import { app } from 'electron';
 
 import {
+  createFocusFilterManager,
+  focusFilterCandidatePaths,
   isDemoMode,
   parseAccountId,
-  readFocusFilterFile,
-  watchFocusFilterNotification,
+  parseAccountIdList,
+  pruneFocusFilterEntries,
   type AccountId,
 } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
@@ -65,25 +65,6 @@ export interface FocusFilterState {
 export type FocusFilterChangeCallback = (filter: FocusFilterState | null) => void;
 
 /**
- * Where the extension may have written the filter, most specific first.
- *
- * The App Group container is where it writes now, and is null on an unsigned build and in
- * a demo, since the container is keyed to the bundle rather than to `--profile`. The
- * userData copy is the pre-group location, read so an existing filter survives the
- * upgrade, and it is also what a demo and a custom profile fall back to.
- */
-function focusFilterPaths(): (string | null)[] {
-  // The container is shared whatever profile is in use, so a demo that read it would pick
-  // up the real install's filter. `appGroupContainerPath` does not gate that itself, which
-  // is why every caller here does.
-  const group = isDemoMode() ? null : appGroupContainerPath();
-  return [
-    group ? path.join(group, 'focus-filter.json') : null,
-    path.join(app.getPath('userData'), 'focus-filter.json'),
-  ];
-}
-
-/**
  * Turns the extension's file into the filter the app holds.
  *
  * The stored Focus names accounts and calendars, and an account removed since leaves both
@@ -98,14 +79,7 @@ export function focusFilterFromFile(
   json: Record<string, unknown> | null,
   liveAccountIds: readonly AccountId[],
 ): FocusFilterState | null {
-  const rawAccountValues = Array.isArray(json?.activeAccounts) ? json.activeAccounts : [];
-  const accounts: AccountId[] = [];
-  let invalidAccounts = 0;
-  for (const value of rawAccountValues) {
-    const id = parseAccountId(value);
-    if (id) accounts.push(id);
-    else invalidAccounts += 1;
-  }
+  const { ids: accounts, invalid: invalidAccounts } = parseAccountIdList(json?.activeAccounts);
 
   const rawCalendarValues = Array.isArray(json?.activeCalendars) ? json.activeCalendars : [];
   const calendars: string[] = [];
@@ -128,17 +102,11 @@ export function focusFilterFromFile(
     );
   }
 
-  const live = new Set<AccountId>(liveAccountIds);
-  const keptAccounts = live.size > 0 ? accounts.filter((id) => live.has(id)) : accounts;
-  const keptCalendars =
-    live.size > 0
-      ? calendars.filter((entry) => {
-          const separator = entry.indexOf('|');
-          if (separator < 0) return true;
-          const id = parseAccountId(entry.slice(0, separator));
-          return id !== undefined && live.has(id);
-        })
-      : calendars;
+  const keptAccounts = pruneFocusFilterEntries(accounts, liveAccountIds, (id) => id);
+  const keptCalendars = pruneFocusFilterEntries(calendars, liveAccountIds, (entry) => {
+    const separator = entry.indexOf('|');
+    return separator < 0 ? undefined : parseAccountId(entry.slice(0, separator));
+  });
 
   const dropped = accounts.length - keptAccounts.length + (calendars.length - keptCalendars.length);
   if (dropped > 0) log.info(`Dropped ${dropped} filter entries naming removed accounts`);
@@ -164,6 +132,41 @@ function sameFilter(a: FocusFilterState | null, b: FocusFilterState | null): boo
   );
 }
 
+const manager = createFocusFilterManager<FocusFilterState>({
+  notificationName: FOCUS_NOTIFICATION,
+  paths: () =>
+    focusFilterCandidatePaths({
+      // The container is shared whatever profile is in use, so a demo that read it would
+      // pick up the real install's filter. `appGroupContainerPath` does not gate that
+      // itself, which is why every caller here does.
+      groupContainerPath: isDemoMode() ? null : appGroupContainerPath(),
+      userDataPath: app.getPath('userData'),
+    }),
+  notificationSource: () => focusNotificationSource(),
+  parse: focusFilterFromFile,
+  same: sameFilter,
+  clone: (filter) => ({
+    ...filter,
+    activeAccounts: [...filter.activeAccounts],
+    activeCalendars: [...filter.activeCalendars],
+  }),
+  normalise: (filter) => {
+    const names = filter ? filter.activeAccounts.length + filter.activeCalendars.length : 0;
+    return filter && names > 0
+      ? {
+          activeAccounts: [...filter.activeAccounts],
+          activeCalendars: [...filter.activeCalendars],
+          preventAccess: Boolean(filter.preventAccess),
+          isFilterActive: true,
+        }
+      : null;
+  },
+  describe: (filter) =>
+    filter
+      ? `Filter active; ${filter.activeAccounts.length} account(s) and ${filter.activeCalendars.length} calendar(s) stay on`
+      : 'No filter; everything stays on',
+});
+
 /**
  * Reads the filter the extension last wrote, prunes it, and applies it.
  *
@@ -171,9 +174,7 @@ function sameFilter(a: FocusFilterState | null, b: FocusFilterState | null): boo
  * change cannot notify listeners that will ask for another re-read.
  */
 export function reloadFocusFilter(liveAccountIds: readonly AccountId[]): void {
-  const next = focusFilterFromFile(readFocusFilterFile(focusFilterPaths()), liveAccountIds);
-  if (sameFilter(next, getActiveFocusFilter())) return;
-  setFocusFilter(next);
+  manager.reload(liveAccountIds);
 }
 
 /**
@@ -187,25 +188,12 @@ export function reloadFocusFilter(liveAccountIds: readonly AccountId[]): void {
  * final when this runs and changes afterwards.
  */
 export function startFocusFilterWatcher(getLiveAccountIds: () => readonly AccountId[]): void {
-  const source = focusNotificationSource() ?? {};
-  watchFocusFilterNotification(source, FOCUS_NOTIFICATION, () => {
-    reloadFocusFilter(getLiveAccountIds());
-  });
-  reloadFocusFilter(getLiveAccountIds());
+  manager.startWatcher(getLiveAccountIds);
 }
-
-let currentFilter: FocusFilterState | null = null;
-const listeners = new Set<FocusFilterChangeCallback>();
 
 /** The active filter, or null when no Focus is filtering Magical. */
 export function getActiveFocusFilter(): FocusFilterState | null {
-  return currentFilter
-    ? {
-        ...currentFilter,
-        activeAccounts: [...currentFilter.activeAccounts],
-        activeCalendars: [...currentFilter.activeCalendars],
-      }
-    : null;
+  return manager.getActive();
 }
 
 /**
@@ -216,42 +204,17 @@ export function getActiveFocusFilter(): FocusFilterState | null {
  * any account.
  */
 export function setFocusFilter(filter: FocusFilterState | null): void {
-  const names = filter ? filter.activeAccounts.length + filter.activeCalendars.length : 0;
-
-  currentFilter =
-    filter && names > 0
-      ? {
-          activeAccounts: [...filter.activeAccounts],
-          activeCalendars: [...filter.activeCalendars],
-          preventAccess: Boolean(filter.preventAccess),
-          isFilterActive: true,
-        }
-      : null;
-
-  log.info(
-    currentFilter
-      ? `Filter active; ${currentFilter.activeAccounts.length} account(s) and ${currentFilter.activeCalendars.length} calendar(s) stay on`
-      : 'No filter; everything stays on',
-  );
-
-  for (const listener of listeners) {
-    try {
-      listener(getActiveFocusFilter());
-    } catch (err) {
-      log.error('Listener error:', err);
-    }
-  }
+  manager.set(filter);
 }
 
 /** Subscribe to filter changes. Returns an unsubscribe function. */
 export function onFocusFilterChanged(callback: FocusFilterChangeCallback): () => void {
-  listeners.add(callback);
-  return () => listeners.delete(callback);
+  return manager.onChanged(callback);
 }
 
 /** Drops every listener. For test cleanup. */
 export function clearFocusFilterListeners(): void {
-  listeners.clear();
+  manager.clearListeners();
 }
 
 /**
@@ -271,10 +234,11 @@ export function isCalendarSilencedByFocus(
   accountId: AccountId,
   account?: CalendarAccount,
 ): boolean {
-  if (!currentFilter) return false;
-  if (!currentFilter.activeAccounts.includes(accountId)) return true;
+  const filter = manager.getActive();
+  if (!filter) return false;
+  if (!filter.activeAccounts.includes(accountId)) return true;
 
-  const active = new Set(currentFilter.activeCalendars);
+  const active = new Set(filter.activeCalendars);
   const isOn = (id: string): boolean => active.has(`${accountId}|${id}`);
 
   if (account && isWhollyActive(account, active)) return false;
@@ -302,7 +266,7 @@ export function getSilencedCalendars(
   calendars: { id: string; accountId: AccountId }[],
   accounts?: CalendarAccount[],
 ): { accountId: AccountId; calendarId: string }[] {
-  if (!currentFilter) return [];
+  if (!manager.getActive()) return [];
   const accountMap = new Map((accounts ?? []).map((a) => [a.id, a]));
   const silenced: { accountId: AccountId; calendarId: string }[] = [];
   for (const cal of calendars) {
@@ -333,7 +297,7 @@ function isWhollyActive(account: CalendarAccount, active: ReadonlySet<string>): 
 
 /** Whether a Focus filter is holding anything back at all. */
 export function isFocusFilterActive(): boolean {
-  return currentFilter !== null;
+  return manager.getActive() !== null;
 }
 
 /**
@@ -344,8 +308,9 @@ export function isFocusFilterActive(): boolean {
  * dimmed dot, and is greyed out and unselectable when the filter asks for that.
  */
 export function isAccountSilencedByFocus(account: CalendarAccount): boolean {
-  if (!currentFilter) return false;
-  if (!currentFilter.activeAccounts.includes(account.id)) return true;
+  const filter = manager.getActive();
+  if (!filter) return false;
+  if (!filter.activeAccounts.includes(account.id)) return true;
 
   const owned = account.calendars ?? [];
   if (owned.length === 0) return false;
@@ -363,7 +328,8 @@ export function isAccountDisabledByFocus(
   account: CalendarAccount,
   activeAccountId?: AccountId,
 ): boolean {
-  if (!currentFilter?.preventAccess) return false;
+  const filter = manager.getActive();
+  if (!filter?.preventAccess) return false;
   if (account.id === activeAccountId) return false;
   return isAccountSilencedByFocus(account);
 }

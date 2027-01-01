@@ -45,5 +45,6 @@ The same copy of the filter feeds the dock badge, the menu bar, widgets and the 
 is the split Magical uses: one decision point, at the moment of posting.
 
 The filter lives in `focus-filter-manager.ts` rather than in the account manager, which belongs to the
-window. It is read at launch, which can be before the first window, and a window built afterwards
+window. Its shared reload, watcher and listener loop is in `packages/core/src/focus-filter-manager.ts`;
+the app file keeps the account filter's shape and silencing rules. It is read at launch, which can be before the first window, and a window built afterwards
 reads the active filter instead of starting unfiltered.

@@ -8,6 +8,7 @@ export default defineConfig({
     'src/diagnostics.ts',
     'src/ui-strings.ts',
     'src/debug-flags.ts',
+    'src/account-picker.ts',
   ],
   format: ['cjs', 'esm'],
   dts: true,

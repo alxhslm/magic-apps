@@ -9,6 +9,7 @@ import {
   FIND_IN_PAGE_KEYS,
   SHARED_TOOLBAR_LABEL_KEYS,
   SHARED_TOOLBAR_TEMPLATE_KEYS,
+  REMOVE_ALL_DATA_KEYS,
 } from '@magic-apps/core';
 import { UI_STRINGS, uiString, setUiLocale } from '../../src/lib/strings.js';
 import { DEEP_LINK_FAILURE_KEYS } from '../../src/lib/protocol-links.js';
@@ -23,6 +24,7 @@ const CORE_KEYS: readonly string[] = [
   ...FIND_IN_PAGE_KEYS,
   ...SHARED_TOOLBAR_LABEL_KEYS,
   ...SHARED_TOOLBAR_TEMPLATE_KEYS,
+  ...Object.values(REMOVE_ALL_DATA_KEYS),
   // Named by a constant rather than written at the call site, so the source scan cannot see
   // them. The dialog a failed deep link raises is the only user of these.
   ...Object.values(DEEP_LINK_FAILURE_KEYS),
