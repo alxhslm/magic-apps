@@ -43,7 +43,7 @@ const log = createLogger('CalendarObservation');
  */
 
 /** What the observer reads from the window it belongs to. */
-export interface CalendarObservationPorts {
+export interface CalendarObservationOptions {
   /** The canonical account list, and the record each discovery is written to. */
   readonly store: AccountStore;
   readonly viewFor: (accountId: AccountId) => WebContentsView | undefined;
@@ -67,7 +67,7 @@ export class CalendarObservation {
   /** Accounts whose sidebar read is already waiting for a paint, so a reload cannot stack them. */
   private readonly metadataSyncsInFlight = new Set<string>();
 
-  constructor(private readonly ports: CalendarObservationPorts) {}
+  constructor(private readonly options: CalendarObservationOptions) {}
 
   /** Stops following every partition this was watching. */
   public dispose(): void {
@@ -104,7 +104,7 @@ export class CalendarObservation {
       for (const id of calendarIds) if (!merged.includes(id)) merged.push(id);
       if (merged.length === known.length) return;
 
-      this.ports.store.update(account.id, (current) => {
+      this.options.store.update(account.id, (current) => {
         current.calendarIds = merged;
       });
     });
@@ -112,7 +112,7 @@ export class CalendarObservation {
     // The same view's `sync.sync` traffic carries the sync state a direct write reuses;
     // see `calendar-sync-state.ts`.
     const stopSyncState = observeSyncState(account.partition, () => {
-      this.ports.onSyncMutation(account.id);
+      this.options.onSyncMutation(account.id);
     });
 
     this.observers.set(account.id, () => {
@@ -139,9 +139,9 @@ export class CalendarObservation {
         const gaiaId = !Array.isArray(payload) ? payload?.gaiaId : undefined;
         const apiKey = !Array.isArray(payload) ? payload?.apiKey : undefined;
 
-        const accountId = this.ports.accountForSender(event.sender);
+        const accountId = this.options.accountForSender(event.sender);
         if (accountId === undefined) return;
-        const accounts = this.ports.store.list();
+        const accounts = this.options.store.list();
         const account = accounts.find((a) => a.id === accountId);
         if (!account) return;
 
@@ -171,7 +171,7 @@ export class CalendarObservation {
         }
 
         if (changed) {
-          this.ports.store.update(accountId, (current) => {
+          this.options.store.update(accountId, (current) => {
             current.gaiaId = nextGaiaId;
             current.apiKey = nextApiKey;
             current.calendars = nextCalendars;
@@ -193,10 +193,10 @@ export class CalendarObservation {
     ipcMain.on(GCAL_EDIT_WINDOW_CHANNEL, (event, payload: { eid?: string }) => {
       const eid = payload?.eid;
 
-      const accountId = this.ports.accountForSender(event.sender);
+      const accountId = this.options.accountForSender(event.sender);
       if (accountId === undefined) return;
 
-      const accounts = this.ports.store.list();
+      const accounts = this.options.store.list();
       const account = accounts.find((a) => a.id === accountId);
       if (!account) return;
       if (!isEditableEid(eid)) {
@@ -233,15 +233,15 @@ export class CalendarObservation {
    * what `syncCalendarMetadataAfterPaint` waits on.
    */
   public async syncCalendarMetadata(accountId: AccountId): Promise<boolean> {
-    if (this.ports.windowIsDestroyed()) return false;
-    const account = this.ports.store.get(accountId);
-    const view = this.ports.viewFor(accountId);
+    if (this.options.windowIsDestroyed()) return false;
+    const account = this.options.store.get(accountId);
+    const view = this.options.viewFor(accountId);
     if (!account || !viewIsAlive(view)) return false;
 
     try {
       const provider = new DOMCalendarMetadataProvider(view);
       const calendars = await provider.fetchCalendars();
-      if (this.ports.windowIsDestroyed() || !viewIsAlive(view)) return false;
+      if (this.options.windowIsDestroyed() || !viewIsAlive(view)) return false;
       if (!calendars || calendars.length === 0) return false;
 
       const current = account.calendars ?? [];
@@ -269,7 +269,7 @@ export class CalendarObservation {
         for (const cal of calendars) {
           knownIds.add(cal.id);
         }
-        this.ports.store.update(accountId, (current) => {
+        this.options.store.update(accountId, (current) => {
           current.calendars = calendars;
           current.calendarIds = Array.from(knownIds);
         });
@@ -299,8 +299,8 @@ export class CalendarObservation {
       let delay = 250;
       for (;;) {
         if (await this.syncCalendarMetadata(accountId)) return;
-        if (this.ports.windowIsDestroyed()) return;
-        const view = this.ports.viewFor(accountId);
+        if (this.options.windowIsDestroyed()) return;
+        const view = this.options.viewFor(accountId);
         // A page that has left Calendar, or gone entirely, has no sidebar to wait for.
         if (!viewIsAlive(view)) return;
         if (!view.webContents.getURL().startsWith(`${CALENDAR_BASE_URL}/calendar/`)) return;
