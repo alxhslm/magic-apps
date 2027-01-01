@@ -166,7 +166,7 @@ Intents extension owns that file, and an account id it names that no longer exis
 The removal immediately resets `lastActiveAccountId` in `settings.json` when the removed account was
 active, and purges its stored unread count from `unread-counts.json`, its seen-id state from
 `atom-state/`, and its delivered-banner record from `delivered-banners/`. The partition directory
-itself stays until the next launch's `pruneOrphanPartitions` sweep, rather than the removal, because
+itself stays until the next launch's `pruneOrphanPartitions` sweep (shared in `@magic-apps/core`'s `session`), rather than the removal, because
 Chromium may still hold the files open. Startup also sweeps `atom-state/`, `unread-counts.json` and
 `delivered-banners/` via `sweepOrphanedMailboxState`, and resets `lastActiveAccountId` if it
 points to an unconfigured ID, deleting any state left behind by an interrupted removal or a crash.

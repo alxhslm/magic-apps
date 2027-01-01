@@ -20,6 +20,10 @@ function source(name: string): string {
 }
 
 const managerSource = source('main/windows/accounts-manager.ts');
+const coreAccountViewSource = fs.readFileSync(
+  path.resolve(__dirname, '../../../../packages/core/src/account-view.ts'),
+  'utf8',
+);
 const preloadSource = source('preload/calendar-preload.ts');
 
 describe('browser identity wiring', () => {
@@ -31,9 +35,10 @@ describe('browser identity wiring', () => {
 
   it('keeps account views unsandboxed, as Magimail does', () => {
     // `contextBridge.executeInMainWorld` is what reaches the page's main world;
-    // Magimail's account views run the same preload with sandbox off.
-    expect(managerSource).toMatch(/sandbox:\s*false/);
-    expect(managerSource).not.toMatch(/sandbox:\s*true/);
+    // the account view is now built by the shared core shell, so the wiring
+    // this pins lives there rather than in the manager.
+    expect(coreAccountViewSource).toMatch(/sandbox:\s*false/);
+    expect(coreAccountViewSource).not.toMatch(/sandbox:\s*true/);
   });
 
   it('patches the main world rather than the isolated one', () => {
