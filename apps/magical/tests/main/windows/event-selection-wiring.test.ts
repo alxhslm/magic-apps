@@ -128,6 +128,12 @@ describe(`AccountsManager's event-selection hand-over`, () => {
     expect(manager.copySelectedEventAppLink()).toBe(true);
   });
 
+  it('announces a panel selection on the active account in real time', () => {
+    selectInActiveView(activeView(manager), eid('evt'));
+
+    expect(onSelection).toHaveBeenCalledWith(eid('evt'), ACCOUNT_A);
+  });
+
   it('feeds the editor route event into the controller and onto the manager', () => {
     const view = activeView(manager);
     const contents = view.webContents as unknown as {
