@@ -1,4 +1,6 @@
-import { session, type Session } from 'electron';
+import { app, session, type Session } from 'electron';
+import * as fs from 'node:fs';
+import * as nodePath from 'node:path';
 import { DEFAULT_CLEAN_USER_AGENT, CHROME_USER_AGENT } from './constants.js';
 import { createLogger } from './logger.js';
 import { chromeBrands, chromeFullVersionBrands, serialiseBrands } from './browser-identity.js';
@@ -87,6 +89,57 @@ export function configureGoogleSession(
 }
 
 const log = createLogger('Accounts');
+
+/**
+ * Deletes partition directories no configured account uses.
+ *
+ * An account id is a uuid, so a removed account's partition is orphaned: nothing ever signs
+ * in to it again, and its cookies are a Google session left on disk for the life of the
+ * install. `removeAccount` clears the one it just removed; this catches a crash between the
+ * two, and runs before any account-named session is created so nothing holds the files
+ * open. `partitionPrefix` is the app's own marker (e.g. `magimail_account_`), so only that
+ * app's partitions are considered.
+ */
+export function pruneOrphanPartitions(
+  partitionPrefix: string,
+  partitions: readonly string[],
+): void {
+  const keep = new Set(partitions.map((p) => p.replace(/^persist:/, '')));
+  const root = nodePath.join(app.getPath('userData'), 'Partitions');
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(root, { withFileTypes: true });
+  } catch {
+    return; // No Partitions directory yet: a fresh install.
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !entry.name.startsWith(partitionPrefix)) continue;
+    if (keep.has(entry.name)) continue;
+    try {
+      fs.rmSync(nodePath.join(root, entry.name), { recursive: true, force: true });
+      log.info(`Pruned the partition of a removed account: ${entry.name}`);
+    } catch (err) {
+      log.warn(`Could not prune the partition ${entry.name}:`, err);
+    }
+  }
+}
+
+/**
+ * Writes each account's session storage to disk before the process goes.
+ *
+ * Driven by the partition list: the partitions are `persist:<app>_<id>`, so any
+ * fixed pair of names would flush partitions that do not exist and miss the
+ * ones that do.
+ */
+export function flushAccountSessions(partitions: readonly string[]): void {
+  for (const partition of partitions) {
+    try {
+      session.fromPartition(partition).flushStorageData();
+    } catch {
+      // Teardown: a partition that has already gone is not worth failing the quit.
+    }
+  }
+}
 
 export interface PartitionedAccount {
   id: string;

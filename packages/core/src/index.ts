@@ -23,6 +23,7 @@ export * from './find-in-page.js';
 export * from './window-route.js';
 export * from './renderer-pool.js';
 export * from './account-chrome.js';
+export * from './account-view.js';
 export * from './stores.js';
 export * from './user-data.js';
 export * from './debug-flags.js';

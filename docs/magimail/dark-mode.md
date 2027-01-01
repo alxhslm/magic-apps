@@ -154,6 +154,8 @@ Covered in [`../shared/design.md`](../shared/design.md); two points matter for d
 `dom-ready` shows a fully painted white Gmail before the filter lands, which is the worst flash to
 show someone who chose dark mode.
 
+The stylesheet key bookkeeping is shared: `InjectedCss` in `@magic-apps/core` tracks each view's `insertCSS` key so a re-inject replaces the sheet rather than stacking it.
+
 **Origin.** Injection uses `cssOrigin: 'user'`, because user-origin `!important` outranks the
 author-origin `!important` Gmail uses throughout. That makes the filter stick, and it also puts the
 rules beyond devtools: Chromium does not expose user-origin stylesheets over CDP, so the winning

@@ -1,5 +1,3 @@
-import * as fs from 'node:fs';
-import * as path from 'node:path';
 import {
   app,
   BaseWindow,
@@ -15,6 +13,10 @@ import {
   findAccountByIdOrEmail,
   TOOLBAR_HEIGHT,
   configureGoogleSession,
+  createAccountView,
+  InjectedCss,
+  pruneOrphanPartitions,
+  flushAccountSessions as flushPartitionsToDisk,
   isNetworkLoadFailure,
   DOM_DRIVE_PREAMBLE,
   getGoogleSurfaceColor,
@@ -115,36 +117,6 @@ const READ_TOGGLE_ACTIONS = ['markUnread', 'markRead'] as const;
 export { THREAD_ACTIONS, TRIAGE_ACTIONS, asThreadAction } from './thread-actions.js';
 export type { ThreadAction } from './thread-actions.js';
 
-/**
- * Deletes partition directories no configured account uses.
- *
- * An account id is a uuid, so a removed account's partition is orphaned: nothing ever signs
- * in to it again, and its cookies are a Google session left on disk for the life of the
- * install. `removeAccount` clears the one it just removed; this catches a crash between the
- * two, and runs before any account-named session is created so nothing holds the files
- * open. Only `magimail_account_*` directories are considered.
- */
-function pruneOrphanPartitions(partitions: readonly string[]): void {
-  const keep = new Set(partitions.map((p) => p.replace(/^persist:/, '')));
-  const root = path.join(app.getPath('userData'), 'Partitions');
-  let entries: fs.Dirent[];
-  try {
-    entries = fs.readdirSync(root, { withFileTypes: true });
-  } catch {
-    return; // No Partitions directory yet: a fresh install.
-  }
-  for (const entry of entries) {
-    if (!entry.isDirectory() || !entry.name.startsWith('magimail_account_')) continue;
-    if (keep.has(entry.name)) continue;
-    try {
-      fs.rmSync(path.join(root, entry.name), { recursive: true, force: true });
-      log.info(`Pruned the partition of a removed account: ${entry.name}`);
-    } catch (err) {
-      log.warn(`Could not prune the partition ${entry.name}:`, err);
-    }
-  }
-}
-
 /** The settings the manager reads and writes. */
 export interface AccountsSettingsStore {
   loadSettings: () => AppSettings;
@@ -167,7 +139,7 @@ export class AccountsManager {
   private preloadPath: string;
   private readonly settingsStore: AccountsSettingsStore;
   private themeManager?: import('../owners/theme/theme-manager.js').ThemeManager;
-  private earlyCssKeys: Map<WebContentsView, string> = new Map();
+  private readonly styles: InjectedCss;
   private signInDetected: Set<string> = new Set();
   private pendingComposeResolve: ((win: import('electron').BrowserWindow) => void) | null = null;
   /** The shared chrome around each account view. */
@@ -213,6 +185,7 @@ export class AccountsManager {
     this.settingsStore = settingsStore;
     this.store = store;
     this.activeAccountId = this.accounts[0]?.id;
+    this.styles = new InjectedCss({ log });
     this.themeManager = themeManager;
     this.mailboxes = mailboxes;
     this.sharePrint = new SharePrintController({
@@ -246,7 +219,7 @@ export class AccountsManager {
         window: () => this.mainWindow,
         accountFor: (accountId) => this.accounts.find((a) => a.id === accountId),
         activeAccountId: () => this.activeAccountId,
-        createView: (account) => this.createAccountView(account),
+        createView: (account) => this.buildAccountView(account),
         attach: (accountId, view) => {
           if (typeof view.setVisible === 'function') {
             view.setVisible(true);
@@ -270,7 +243,7 @@ export class AccountsManager {
         // produced goes with it: a report with no page behind it would pin the absent
         // categories to whatever Gmail last showed, with no renderer left to correct them.
         onRelease: (accountId, view) => {
-          this.earlyCssKeys.delete(view);
+          this.styles.dispose(view);
           this.mailboxes?.forgetDomReport(accountId);
           if (this.pendingInitialThread?.accountId === accountId) {
             this.pendingInitialThread = undefined;
@@ -535,7 +508,10 @@ export class AccountsManager {
     // sanitisation installed — otherwise Google sees an Electron client on the
     // feed request. Before views became lazy this happened as a side effect of
     // createAccountView running for every account at startup.
-    pruneOrphanPartitions(this.accounts.map((a) => a.partition));
+    pruneOrphanPartitions(
+      'magimail_account_',
+      this.accounts.map((a) => a.partition),
+    );
     sweepOrphanedMailboxState(this.accounts.map((a) => a.id));
     for (const account of this.accounts) {
       configureGoogleSession(session.fromPartition(account.partition));
@@ -654,44 +630,12 @@ export class AccountsManager {
     });
   }
 
-  private async injectEarlyCss(view: WebContentsView): Promise<void> {
-    // Remove previous early CSS if it exists
-    const oldKey = this.earlyCssKeys.get(view);
-    if (oldKey) {
-      view.webContents.removeInsertedCSS(oldKey).catch(() => {});
-    }
-    // Logged here rather than at the four call sites, which all discard it.
-    // This failing is the most visible defect the app has -- light Gmail in
-    // dark mode, or the sidebar and ads back -- and it produced no line.
-    try {
-      const key = await view.webContents.insertCSS(this.buildFullCss(), { cssOrigin: 'user' });
-      this.earlyCssKeys.set(view, key);
-    } catch (err) {
-      log.error('Could not inject the early CSS; the page will render unstyled:', err);
-    }
+  private injectEarlyCss(view: WebContentsView): Promise<boolean> {
+    return this.styles.inject(view, this.buildFullCss());
   }
 
-  private createAccountView(account: AccountConfig): WebContentsView {
-    configureGoogleSession(session.fromPartition(account.partition));
-
-    const view = new WebContentsView({
-      webPreferences: {
-        preload: this.preloadPath,
-        partition: account.partition,
-        contextIsolation: true,
-        nodeIntegration: false,
-        sandbox: false,
-        spellcheck: true,
-        // `backgroundThrottling` stays at its default. Disabling it stops
-        // Electron's hidden-view patch from reaching `DelegatedFrameHost::WasShown`,
-        // so a view shown after a spell with nothing attached can produce no frame.
-        // The mailbox-change hints a detached view used to keep warm only ever
-        // accelerated the badge for the mailbox on screen, and the mailbox poller,
-        // which owns the count outright, keeps running against the partition session
-        // regardless of whether a renderer exists.
-      },
-    });
-    view.setBackgroundColor('#00000000');
+  private buildAccountView(account: AccountConfig): WebContentsView {
+    const view = createAccountView({ partition: account.partition, preload: this.preloadPath });
 
     // Records the page's own `/sync/` request headers for the direct triage write.
     // Registered before the first load, so the first `/sync/` the page makes is captured.
@@ -914,13 +858,7 @@ export class AccountsManager {
    * ones that do.
    */
   public flushAccountSessions(): void {
-    for (const account of this.accounts) {
-      try {
-        session.fromPartition(account.partition).flushStorageData();
-      } catch {
-        // Teardown: a partition that has already gone is not worth failing the quit.
-      }
-    }
+    flushPartitionsToDisk(this.accounts.map((a) => a.partition));
   }
 
   public suspendAllAccounts(): void {

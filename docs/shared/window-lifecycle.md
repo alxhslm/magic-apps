@@ -59,7 +59,13 @@ The pool owns the views, their timers, the remembered URL and the window's visib
 
 `rememberUrl` is the app's own policy. Magimail remembers a `https://mail.google.com` URL whole, query included. Magical drops the query from a Calendar URL, because its offline cache matches the exact URL and the date and view mode live in the path, and keeps an `accounts.google.com` URL whole, because the query names the service and where to continue to.
 
-`onRelease` is where Magimail drops the injected stylesheet key and the account's unread report. Magical holds nothing per view.
+`onRelease` is where the app releases what it holds beyond the pool: the shared `InjectedCss` tracker drops the view's stylesheet key, and Magimail additionally forgets the account's unread report. Magical holds nothing else per view.
+
+## The shared view shell and its stylesheet
+
+Both apps build the same `WebContentsView`: the account's partition, the app's preload, `contextIsolation` on, `nodeIntegration` off, `sandbox: false`, `spellcheck` on and a transparent background, with the partition's Google session configured as part of the build. That shell lives in `createAccountView` in `packages/core/src/account-view.ts`; each app wraps it with its own URL, bounds and DOM wiring.
+
+The `insertCSS` key that styles a view is tracked by `InjectedCss`, also in `account-view.ts`. Re-injecting replaces the previous sheet rather than stacking a second copy, and releasing a view drops the sheet with it. Each app passes its own composed CSS and its own logger.
 
 ## Account chrome and its stores
 

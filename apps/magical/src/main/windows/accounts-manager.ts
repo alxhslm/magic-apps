@@ -1,5 +1,4 @@
 import {
-  app,
   BaseWindow,
   WebContentsView,
   ipcMain,
@@ -14,6 +13,10 @@ import path from 'node:path';
 import {
   AccountChrome,
   configureGoogleSession,
+  createAccountView as createAccountViewShell,
+  InjectedCss,
+  pruneOrphanPartitions,
+  flushAccountSessions as flushPartitionsToDisk,
   isNetworkLoadFailure,
   RendererPool,
   SUSPEND_NEVER,
@@ -92,36 +95,6 @@ export type RsvpOutcome = 'ok' | 'busy' | 'failed';
 export type RevealOutcome = 'revealed' | 'routed' | 'popped' | 'failed';
 
 /**
- * Deletes partition directories no configured account uses.
- *
- * An account id is a uuid, so a removed account's partition is orphaned: nothing ever
- * signs in to it again, and its cookies are a Google session left on disk for the life of
- * the install. `removeAccount` clears the one it just removed; this catches a crash
- * between the two, and runs before any account-named session is created so nothing holds
- * the files open. Only `magical_account_*` directories are considered.
- */
-function pruneOrphanPartitions(partitions: readonly string[]): void {
-  const keep = new Set(partitions.map((p) => p.replace(/^persist:/, '')));
-  const root = path.join(app.getPath('userData'), 'Partitions');
-  let entries: fs.Dirent[];
-  try {
-    entries = fs.readdirSync(root, { withFileTypes: true });
-  } catch {
-    return; // No Partitions directory yet: a fresh install.
-  }
-  for (const entry of entries) {
-    if (!entry.isDirectory() || !entry.name.startsWith('magical_account_')) continue;
-    if (keep.has(entry.name)) continue;
-    try {
-      fs.rmSync(path.join(root, entry.name), { recursive: true, force: true });
-      log.info(`Pruned the partition of a removed account: ${entry.name}`);
-    } catch (err) {
-      log.warn(`Could not prune the partition ${entry.name}:`, err);
-    }
-  }
-}
-
-/**
  * Magical's accounts and the web view each one owns.
  *
  * Lazily instantiates WebContentsViews on demand and suspends inactive ones
@@ -135,9 +108,8 @@ export class AccountsManager {
   private readonly pool: RendererPool<CalendarAccount, WebContentsView>;
   /** The shared chrome around each account view. */
   private readonly chrome: AccountChrome<CalendarAccount>;
-  /** The key from the last `insertCSS` per view, so re-injecting replaces
-   *  rather than stacks. */
-  private injectedCss = new WeakMap<WebContentsView, string>();
+  /** Tracks the injected stylesheet key per view, so re-injecting replaces rather than stacks. */
+  private readonly styles: InjectedCss;
   /**
    * Which mode each account's view is in, kept per account so switching away and back
    * returns to the same one. Derived from the route, so a suspension and resume rebuilds
@@ -217,6 +189,8 @@ export class AccountsManager {
   ) {
     this.store = store;
 
+    this.styles = new InjectedCss({ log });
+
     this.pool = new RendererPool<CalendarAccount, WebContentsView>(
       {
         window: () => this.mainWindow,
@@ -242,9 +216,9 @@ export class AccountsManager {
             log.info(`Detached view for account ${accountId} (${this.pool.attachedSummary()})`);
           }
         },
-        // Magical holds nothing per view: the injected-CSS keys are a WeakMap keyed by the
-        // view itself, so they go with it.
-        onRelease: () => {},
+        // Magical holds nothing else per view; the stylesheet tracker's keys are a
+        // WeakMap keyed by the view itself, so they go with it.
+        onRelease: (_accountId, view) => this.styles.dispose(view),
         rememberUrl: (url) => {
           if (url.startsWith(CALENDAR_BASE_URL)) {
             // The offline cache matches the exact URL, so the query is dropped: the path,
@@ -374,7 +348,10 @@ export class AccountsManager {
       `Initialized AccountsManager with ${this.accounts.length} account(s), active=${this.activeAccountId} ` +
         `(requested=${options.initialAccountId ?? 'none'}, source=${initial.source})`,
     );
-    pruneOrphanPartitions(this.accounts.map((a) => a.partition));
+    pruneOrphanPartitions(
+      'magical_account_',
+      this.accounts.map((a) => a.partition),
+    );
     for (const account of this.accounts) {
       configureGoogleSession(session.fromPartition(account.partition));
       this.observation.observe(account);
@@ -504,26 +481,10 @@ export class AccountsManager {
   // MARK: - Views
 
   private createAccountView(account: CalendarAccount): WebContentsView {
-    configureGoogleSession(session.fromPartition(account.partition));
-
-    const view = new WebContentsView({
-      webPreferences: {
-        // Without this preload the headers name branded Chrome while the page's
-        // `navigator.userAgentData` still says Chromium, and Google blocks the
-        // sign-in over the disagreement. `sandbox: false` matches Magimail's
-        // account views, where the same preload is known to run.
-        preload: this.preloadPath,
-        partition: account.partition,
-        contextIsolation: true,
-        nodeIntegration: false,
-        sandbox: false,
-        spellcheck: true,
-        // `backgroundThrottling` stays at its default. Disabling it stops
-        // Electron's hidden-view patch from reaching `DelegatedFrameHost::WasShown`,
-        // so a view shown after a spell with nothing attached can produce no frame.
-      },
+    const view = createAccountViewShell({
+      partition: account.partition,
+      preload: this.preloadPath,
     });
-    view.setBackgroundColor('#00000000');
 
     // At navigation commit, not `dom-ready`: the page is styled before its
     // first paint, so there is no flash of Google's own chrome.
@@ -686,13 +647,7 @@ export class AccountsManager {
    * ones that do.
    */
   public flushAccountSessions(): void {
-    for (const account of this.accounts) {
-      try {
-        session.fromPartition(account.partition).flushStorageData();
-      } catch {
-        // Teardown: a partition that has already gone is not worth failing the quit.
-      }
-    }
+    flushPartitionsToDisk(this.accounts.map((a) => a.partition));
   }
 
   public suspendAllAccounts(): void {
@@ -738,23 +693,17 @@ export class AccountsManager {
       dark: nativeTheme.shouldUseDarkColors,
     });
 
-    // Removed before the new sheet goes in, so toggling a setting replaces the
-    // CSS rather than stacking a second copy whose !important rules would win.
-    const previous = this.injectedCss.get(view);
-    if (previous) {
-      view.webContents.removeInsertedCSS(previous).catch(() => {});
-    }
-    view.webContents
-      .insertCSS(css, { cssOrigin: 'user' })
-      .then((key) => {
-        this.injectedCss.set(view, key);
-        // A companion panel is a separate document; re-apply its sheet too, so
-        // a theme or transparency change reaches it without a reload.
-        this.chrome.injectAllSubframes(view);
-      })
-      // Google Calendar then renders on its own canvas under vibrancy, which
-      // the user reports as washed-out or unreadable rather than as a failure.
-      .catch((err) => log.error('Could not inject the calendar CSS:', err));
+    // A failed inject leaves Google Calendar drawing unreadable under vibrancy,
+    // which the user reports as washed-out rather than as a failure; the tracker
+    // logs the miss when it happens. The companion subframe sheet only goes in
+    // once the top canvas sheet actually did, so a dead insert does not style a
+    // panel the canvas never reached.
+    void this.styles.inject(view, css).then((ok) => {
+      if (!ok) return;
+      // A companion panel is a separate document; re-apply its sheet too, so
+      // a theme or transparency change reaches it without a reload.
+      this.chrome.injectAllSubframes(view);
+    });
   }
 
   /** Re-applies the canvas CSS everywhere. Called when a setting changes. */
