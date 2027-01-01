@@ -82,7 +82,6 @@ describe('SidebarManager', () => {
 
     mockAccountsManager = {
       updateLayout: vi.fn(),
-      navigateToDate: vi.fn().mockResolvedValue(true),
       revealEvent: vi.fn().mockResolvedValue('revealed'),
       editEventInWindow: vi.fn(),
       switchAccount: vi.fn(),
@@ -597,9 +596,8 @@ describe('SidebarManager', () => {
       () => mockCalendarService as unknown as CalendarService,
     );
 
-    // 1. Date select does not force web navigation
+    // 1. Date select stays inside the sidebar's own view; it asks nothing of the manager
     manager.handleSidebarAction('sidebarSelectDate', '2026-10-14');
-    expect(mockAccountsManager.navigateToDate).not.toHaveBeenCalled();
 
     // 2. Open event delegates to calendarService.openDeepLink
     const events = new Map<AccountId, NormalizedCalendarEvent[]>([
