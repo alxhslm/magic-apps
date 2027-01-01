@@ -9,14 +9,9 @@ import {
 /**
  * window-animation.ts
  *
- * The window and content resize animation of Magical's main window, driven on
- * its own timers so an account view holds one frozen bounds value while the
- * Cocoa frame expands or shrinks and its width is interpolated across an
- * in-place sidebar slide.
- *
- * The geometry and timing live in `lib/window-animation.ts`; everything here
- * is the timeline. What a view is and when the window is gone is read through
- * the port, so this can be driven with a fake view and a fake clock.
+ * Drives the window and content resize animations on timers, reading the
+ * window, sidebar and views through its port. The geometry and timing live in
+ * `lib/window-animation.ts`.
  */
 export interface WindowAnimationPort {
   /** Whether the main window has gone, so a late frame must draw nothing. */
@@ -53,10 +48,7 @@ export class WindowAnimationController {
     }
   }
 
-  /**
-   * Freezes Calendar bounds during Cocoa window expand/shrink animations so the
-   * WebContentsView stays rock-solid instead of thrashing through intermediate widths.
-   */
+  /** Freezes Calendar bounds during a Cocoa window expand/shrink, then settles once it ends. */
   public beginWindowAnimation(targetWidth: number, sidebarVisible: boolean): void {
     this.cancelContentAnimation();
     this.windowAnimationTarget = { targetWidth, sidebarVisible };
@@ -80,15 +72,7 @@ export class WindowAnimationController {
     }, WINDOW_ANIMATION_SETTLE_MS);
   }
 
-  /**
-   * Resizes Calendar views smoothly across an in-place sidebar transition.
-   *
-   * When the window is already wide or fullscreen, the Cocoa window frame does
-   * not expand or shrink. Instead, the native sidebar slides in or out over
-   * 250 ms. Interpolating the WebContentsView width over the same duration
-   * with the same cubic curve keeps Google Calendar resizing in lockstep with
-   * the sidebar.
-   */
+  /** Interpolates the account-view width in step with an in-place sidebar slide. */
   public animateContentResize(sidebarVisible: boolean, durationMs?: number): void {
     if (this.port.windowIsGone()) return;
 
@@ -125,12 +109,10 @@ export class WindowAnimationController {
   }
 
   /**
-   * Lays every account view out from the window's current content size and the
-   * saved sidebar setting.
+   * Lays every account view out from the current content size and the saved
+   * sidebar setting, cancelling any in-place content animation.
    *
-   * Skipped while a window animation is holding bounds frozen, and cancels an
-   * in-place content animation the same way the pre-animation layout did, so
-   * any caller that needs a settled layout gets one.
+   * Skipped while a window animation holds the bounds frozen.
    */
   public relayout(): void {
     if (this.port.windowIsGone()) return;

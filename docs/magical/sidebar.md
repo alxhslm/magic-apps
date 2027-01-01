@@ -13,6 +13,14 @@ flowchart LR
     Sidebar -->|"sidebarSetViewMode, sidebarUpdateData"| Model["SidebarModel"]
 ```
 
+## Window and content animation
+
+The sidebar slides in and out over 250 ms with a cubic ease-in-out. When the
+window is already too wide to resize in place, Magical interpolates the
+Calendar WebContentsView width over the same 250 ms with the same curve, so it
+stays in lockstep with the sidebar. During a Cocoa window expand or shrink the
+account view instead keeps one frozen bounds value until the frame settles.
+
 ## View detection
 
 Google Calendar changes period without loading a page, so the preload watches the URL and

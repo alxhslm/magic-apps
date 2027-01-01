@@ -4,18 +4,9 @@ import { SIDEBAR_WIDTH, type ViewBounds } from './window-layout.js';
 /**
  * window-animation.ts
  *
- * The pure geometry and timing of Magical's two window animations, so the
- * controller that owns the timers can pin them without a window or a view.
- *
- * The window expand/shrink case matches Cocoa's own animation: during it the
- * account view keeps one frozen bounds value rather than thrashing through
- * intermediate widths, and `WINDOW_ANIMATION_SETTLE_MS` is how long until the
- * views are re-laid out from settings.
- *
- * The in-place case matches the native sidebar's transition for a window too
- * wide to resize: the WebContentsView width follows the same cubic curve at
- * the same 16 ms rhythm the sidebar redraws on, interpolated by
- * `contentResizeFrame`.
+ * The pure geometry and timing of Magical's window and content resize
+ * animations, so the controller that owns the timers can pin them without a
+ * window or a view. The Cocoa-match reasoning is in `docs/magical/sidebar.md`.
  */
 
 /** How long Cocoa's window expand/shrink animation takes before the views settle. */
