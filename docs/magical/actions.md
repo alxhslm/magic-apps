@@ -133,9 +133,11 @@ resolves the invitation to an `eid` and `AccountsManager.performRsvp` routes it 
 Driving the page is `DomCalendarActionDriver` (`calendar-actions/dom-driver.ts`), which holds every
 page interaction — the toolbar controls, the event chip, the RSVP, delete and complete controls, the
 recurring-event modal and the reveal. What it cannot own is the lifetime of the view it drives, so
-`AccountsManager` answers a small host interface for it: whether the account is signed in, which
-account is on screen, the mode its view was last in, the lock that keeps two actions off one page, and
-waking a suspended account and putting it back afterwards.
+`BackgroundActionHost` in the window answers the host interface for it: whether the account is signed
+in, which account is on screen, the mode its view was last in, the lock that keeps two actions off one
+page, and waking a suspended account and putting it back afterwards. The host's `wake`, on-screen
+dance, action lock, resume URL policy and `waitForPage` are what every page action rides on, and the
+manager delegates to it for the account view lifetimes it still owns.
 
 ### Writing directly
 
@@ -219,11 +221,12 @@ because Calendar puts it on quick-create too. The full editor is caught by the r
 
 ### Waking a sleeping account
 
-Hiding the window releases the account on screen too, so an action can arrive with no renderer behind
-it. Every entry point that drives a view therefore goes through `wakeAccountForAction`, the contract
-`performRsvp`, `deleteEvent` and `setTaskCompleted` share; `triggerCalendarAction`, `openInAccount`
-and a system resume's `reloadActive` wake the same way. Magical supplies the sign-in page and the
-readiness wait, a rendered chip or grid; the pool owns the rest (see
+When the main window is hidden, or an account's view has been released for inactivity, an action
+that needs that account's page can arrive with no renderer behind it. The background-action host's
+`wake` brings the page up: `performRsvp`, `deleteEvent` and `setTaskCompleted` share that contract, and
+`triggerCalendarAction`, `openInAccount` and a system resume's `reloadActive` wake the same way.
+Magical gives the wake the account's sign-in URL and a readiness check that a rendered chip or grid has
+appeared; the renderer pool supplies the rest (see
 [`../shared/window-lifecycle.md`'s Waking a suspended account for an action](../shared/window-lifecycle.md#waking-a-suspended-account-for-an-action)).
 
 The sync API is the normal path and never touches the window, so this fallback is rare. The DOM
@@ -398,7 +401,7 @@ the same way a change made on another device arrives.
 
 ## Serialising actions per account
 
-`withAccountActionLock` queues background actions (`performRsvp`, `deleteEvent`, `completeTask`) per
+The background-action host's `withActionLock` queues background actions (`performRsvp`, `deleteEvent`, `completeTask`) per
 account id, so concurrent responses or deep links on the same account run in order rather than
 interleaving view attachment and route restoration. Route restoration only restores the previous path
 if the view still displays the path it routed to, so a user who navigated away in the meantime keeps

@@ -324,46 +324,6 @@ describe('lazy account views in Magical', () => {
       expect(win.contentView.children).toHaveLength(1);
       expect(viewFor('persist:magical_personal')!.setVisible).toHaveBeenCalledWith(true);
     });
-
-    it('hides a view attached for a background action', () => {
-      manager.switchAccount(ACCOUNT_B);
-      manager.switchAccount(ACCOUNT_A);
-      const viewB = viewFor('persist:magical_work')!;
-
-      const restore = (
-        manager as unknown as {
-          attachForBackgroundAction: (v: unknown, id: string) => () => void;
-        }
-      ).attachForBackgroundAction(viewB, ACCOUNT_B);
-
-      expect(viewB.setVisible).toHaveBeenCalledWith(false);
-      expect(win.contentView.children[0]).toBe(viewB);
-
-      restore();
-      expect(viewB.setVisible).toHaveBeenCalledWith(true);
-      expect(win.contentView.children).not.toContain(viewB);
-    });
-
-    it('shows a background-action view once it becomes the account on screen', () => {
-      manager.switchAccount(ACCOUNT_B);
-      manager.switchAccount(ACCOUNT_A);
-      const viewB = viewFor('persist:magical_work')!;
-
-      const restore = (
-        manager as unknown as {
-          attachForBackgroundAction: (v: unknown, id: string) => () => void;
-        }
-      ).attachForBackgroundAction(viewB, ACCOUNT_B);
-
-      expect(viewB.setVisible).toHaveBeenCalledWith(false);
-
-      manager.switchAccount(ACCOUNT_B);
-      expect(viewB.setVisible).toHaveBeenCalledWith(true);
-
-      restore();
-      expect(viewB.setVisible).toHaveBeenCalledWith(true);
-      expect(win.contentView.children).toContain(viewB);
-    });
   });
 
   // Cold launch: a cold launch from a widget or notification opens on the account the link

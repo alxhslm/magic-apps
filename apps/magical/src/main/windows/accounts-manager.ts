@@ -39,6 +39,7 @@ import {
 } from '../../lib/calendar-css.js';
 import { decodedEventId } from '../../lib/event-links.js';
 import { isEditableEid, openEventEditWindow } from './event-edit-window.js';
+import { BackgroundActionHost } from './background-action-host.js';
 import { EventSelectionController } from './event-selection.js';
 import { isInternalUrl, openExternalUrl, withoutQuery } from '../platform/links.js';
 import { createAccount, type CalendarAccount } from '../owners/accounts/accounts.js';
@@ -64,8 +65,6 @@ import {
   type RsvpTiming,
 } from '../calendar-actions/index.js';
 import {
-  calendarDatePath,
-  calendarPathForDate,
   eventIdFromRoute,
   isChipTimeframe,
   pathnameOf,
@@ -147,17 +146,6 @@ export class AccountsManager {
   /** The key from the last `insertCSS` per view, so re-injecting replaces
    *  rather than stacks. */
   private injectedCss = new WeakMap<WebContentsView, string>();
-  /** Serialisation queues for background actions per account, avoiding overlapping DOM mutations. */
-  private actionQueues = new Map<string, Promise<unknown>>();
-  /** Latest pending date-lock route per account, so rapid moves coalesce to the newest. */
-  private pendingDateLockPaths = new Map<AccountId, string>();
-  /** Accounts whose date-lock worker is already draining their pending route. */
-  private dateLockWorkers = new Set<AccountId>();
-  /**
-   * Serialises the panel actions that put an account on screen: one window shows one
-   * account, so concurrent actions would switch it out from under each other.
-   */
-  private onScreenActionQueue: Promise<unknown> = Promise.resolve();
   /**
    * Which mode each account's view is in, kept per account so switching away and back
    * returns to the same one. Derived from the route, so a suspension and resume rebuilds
@@ -228,6 +216,8 @@ export class AccountsManager {
 
   /** The page itself, for the work the sync API does not do. */
   private readonly dom: DomCalendarActionDriver;
+  /** The background-action host behind the driver, and the on-screen dance it owns. */
+  private readonly actionHost: BackgroundActionHost;
 
   constructor(
     private mainWindow: BaseWindow,
@@ -308,37 +298,42 @@ export class AccountsManager {
     const initial = this.chrome.resolveInitialAccountId(options.initialAccountId);
     this.activeAccountId = initial.id;
 
-    const stack = createCalendarActionDriver(
-      {
-        hasAccount: (accountId) => this.accounts.some((a) => a.id === accountId),
-        activeAccountId: () => this.activeAccountId,
-        viewMode: (accountId) => this.getViewMode(accountId),
-        viewFor: (accountId) => this.pool.view(accountId),
-        withActionLock: (accountId, label, run) =>
-          this.withAccountActionLock(accountId, label, run),
-        withAccountOnScreen: (accountId) => this.withAccountOnScreen(accountId),
-        wake: (accountId, waitForLoad, destinationDate) =>
-          this.wakeAccountForAction(accountId, waitForLoad, destinationDate),
-        waitForPage: (view, timeoutMs) => this.waitForPage(view, timeoutMs),
-        openEditorWindow: (accountId, eid) => this.editEventInWindow(accountId, eid),
+    this.actionHost = new BackgroundActionHost({
+      hasAccount: (accountId) => this.accounts.some((a) => a.id === accountId),
+      activeAccountId: () => this.activeAccountId,
+      viewMode: (accountId) => this.getViewMode(accountId),
+      viewFor: (accountId) => this.pool.view(accountId),
+      openEditorWindow: (accountId, eid) => this.editEventInWindow(accountId, eid),
+      mainWindow: () => this.mainWindow,
+      pool: this.pool,
+      switchTo: (accountId) => this.switchAccount(accountId),
+      keepAccountsOnSameDate: () => this.keepAccountsOnSameDate,
+      lastChipTimeframeFor: (accountId) => this.lastChipTimeframes.get(accountId),
+      currentActiveRoute: () => this.currentActiveRoute(),
+      navigateIfIdle: (view, path) => this.dom.navigateIfIdle(view, path),
+      hideWindow: () => {
+        if (options.hideWindow) options.hideWindow('panel-action');
+        else this.mainWindow.hide();
       },
-      {
-        getAccountContext: (accountId) => {
-          const account = this.accounts.find((a) => a.id === accountId);
-          if (!account) return undefined;
-          const index = this.accounts.indexOf(account);
-          return {
-            id: account.id,
-            partition: account.partition,
-            accountIndex: index >= 0 ? index : 0,
-            calendarIds: account.calendarIds,
-            gaiaId: account.gaiaId,
-            apiKey: account.apiKey,
-            email: account.email,
-          };
-        },
+      loadSettings: () => loadSettings(),
+    });
+
+    const stack = createCalendarActionDriver(this.actionHost, {
+      getAccountContext: (accountId) => {
+        const account = this.accounts.find((a) => a.id === accountId);
+        if (!account) return undefined;
+        const index = this.accounts.indexOf(account);
+        return {
+          id: account.id,
+          partition: account.partition,
+          accountIndex: index >= 0 ? index : 0,
+          calendarIds: account.calendarIds,
+          gaiaId: account.gaiaId,
+          apiKey: account.apiKey,
+          email: account.email,
+        };
       },
-    );
+    });
     this.actions = stack.actions;
     this.dom = stack.dom;
 
@@ -642,14 +637,13 @@ export class AccountsManager {
   private dropAccountView(accountId: AccountId): void {
     this.pool.removeView(accountId);
     this.chrome.forgetAccount(accountId);
-    this.actionQueues.delete(accountId);
+    this.actionHost.forgetAccount(accountId);
     // A mode belongs to the account record; an entry left behind would be read back if
     // the same id were ever reused.
     this.viewModes.delete(accountId);
     this.eventSelection?.dropAccount(accountId);
     this.lastChipTimeframes.delete(accountId);
     this.firstWeekdays.delete(accountId);
-    this.pendingDateLockPaths.delete(accountId);
     this.observation.forgetAccount(accountId);
   }
 
@@ -970,328 +964,19 @@ export class AccountsManager {
     }
   }
 
-  /**
-   * Serialises background actions on an account's view.
-   *
-   * Multiple actions on the same account (for instance, responding to two rapid alerts or
-   * deleting during an RSVP retry) must not fight over view attachment, history routing,
-   * or previous-path restoration.
-   */
-  private async withAccountActionLock<T>(
-    accountId: AccountId,
-    actionName: string,
-    actionFn: () => Promise<T>,
-  ): Promise<T> {
-    const previous = this.actionQueues.get(accountId);
-    let release: () => void = () => {};
-    const current = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    this.actionQueues.set(
-      accountId,
-      previous ? previous.then(() => current).catch(() => current) : current,
-    );
-
-    if (previous) {
-      await previous.catch(() => {});
-    }
-    try {
-      return await actionFn();
-    } finally {
-      release();
-      if (this.actionQueues.get(accountId) === current) {
-        this.actionQueues.delete(accountId);
-      }
-    }
-  }
-
-  /**
-   * Puts an account on screen for a panel action, and returns the undo.
-   *
-   * Calendar animates the event panel in, and a page that is not on screen runs no
-   * animation frames: a background view clicks the chip and then waits for a control that
-   * never renders. A hidden window's page is hidden too, so the window is shown without
-   * focus first. The sync API is the normal path, so this is rare. A failure is logged and
-   * leaves the action to fail on the page it has.
-   */
-  private async withAccountOnScreen(accountId: AccountId): Promise<() => void> {
-    try {
-      return await this.bringOnScreenForPanelAction(accountId);
-    } catch (err) {
-      log.warn(`Could not bring ${accountId} on screen for its panel action: ${err}`);
-      return () => {};
-    }
-  }
-
-  private async bringOnScreenForPanelAction(accountId: AccountId): Promise<() => void> {
-    const previous = this.onScreenActionQueue;
-    let releaseQueue: () => void = () => {};
-    const current = new Promise<void>((resolve) => {
-      releaseQueue = resolve;
-    });
-    this.onScreenActionQueue = previous.then(() => current).catch(() => current);
-    await previous.catch(() => {});
-
-    const previousAccountId = this.activeAccountId;
-    const wasActive = accountId === previousAccountId;
-    const windowWasVisible = this.pool.isWindowVisible();
-    let switched = false;
-
-    try {
-      if (!windowWasVisible) this.mainWindow.showInactive();
-      // Even the active account's view may have been released while the window was hidden.
-      this.switchAccount(accountId);
-      switched = this.activeAccountId === accountId;
-    } catch (err) {
-      releaseQueue();
-      throw err;
-    }
-
-    let released = false;
-    return () => {
-      if (released) return;
-      released = true;
-      try {
-        // Leave the user where they are if they switched during the action.
-        const userMovedOn = switched && this.activeAccountId !== accountId;
-        if (!wasActive && switched && !userMovedOn && previousAccountId) {
-          this.switchAccount(previousAccountId);
-        }
-        if (!windowWasVisible && !userMovedOn && this.pool.isWindowVisible()) {
-          if (this.options.hideWindow) this.options.hideWindow('panel-action');
-          else this.mainWindow.hide();
-        }
-      } finally {
-        releaseQueue();
-      }
-    };
-  }
-
-  /**
-   * Attach a view to the window for the length of a background action, and return the
-   * undo.
-   *
-   * Answering an invitation or deleting an event happens in an account the user is not
-   * looking at, and `switchAccount` detaches every view but the one on screen. A view
-   * with no parent lays out at nothing however its bounds are set, and Calendar draws
-   * for the size it is given: no event chip and no RSVP control exist in a viewport of
-   * zero, so the action finds nothing to click.
-   *
-   * It goes in at the bottom of the stack with the same bounds as the account on
-   * screen, and is kept hidden while it is there. Those bounds let the renderer lay
-   * out at the window's size, but the view contributes nothing to the screen: one
-   * calendar is never drawn over another, even while the page above it is still
-   * transparent before its first paint.
-   */
-  private attachForBackgroundAction(view: WebContentsView, accountId: AccountId): () => void {
-    // A view that is already attached is left where it is: that is the account on
-    // screen, normally. It is not attached while the window is hidden, though — the
-    // active account is suspended then too — so a detached view is attached below
-    // whichever account it is.
-    if (this.mainWindow.contentView.children.includes(view)) return () => {};
-
-    const [width, height] = this.mainWindow.getContentSize();
-    const settings = loadSettings();
-    view.setBounds(
-      layoutCalendarView(width, height, {
-        sidebarVisible: settings.sidebarVisible,
-      }),
-    );
-    if (typeof view.setVisible === 'function') {
-      view.setVisible(false);
-    }
-    this.mainWindow.contentView.addChildView(view, 0);
-    log.info(
-      `Attached view for background action on account ${accountId} at index 0 (${this.pool.attachedSummary()})`,
-    );
-
-    return () => {
-      if (!viewIsAlive(view)) return;
-      // The user may have switched to this account while the action ran.
-      if (accountId === this.activeAccountId) {
-        if (typeof view.setVisible === 'function') {
-          view.setVisible(true);
-        }
-        return;
-      }
-      if (this.mainWindow.contentView.children.includes(view)) {
-        this.mainWindow.contentView.removeChildView(view);
-        log.info(
-          `Detached view for background action on account ${accountId} (${this.pool.attachedSummary()})`,
-        );
-      }
-      if (typeof view.setVisible === 'function') {
-        view.setVisible(true);
-      }
-    };
-  }
-
-  // MARK: - Switching
-
-  /** The renderer an action needs, waking a suspended account behind it. */
-  private wakeAccountForAction(
-    accountId: AccountId,
-    waitForLoad = true,
-    destinationDate?: Date,
-  ): Promise<{ view: WebContentsView; release: () => void } | undefined> {
-    return this.pool.wakeForAction(accountId, {
-      loginUrl: CALENDAR_LOGIN_URL,
-      transformSuspendedUrl: destinationDate
-        ? (url) => this.resolveResumeUrl(accountId, url, destinationDate)
-        : undefined,
-      attachForAction: (view) => this.attachForBackgroundAction(view, accountId),
-      waitForLoad: waitForLoad ? (view) => this.waitForPage(view) : undefined,
-    });
-  }
-
-  private resolveResumeUrl(
-    accountId: AccountId,
-    url: string,
-    destinationDate?: Date,
-    lockedRoute?: { timeframe: string; dateStr: string },
-  ): string {
-    if (destinationDate) {
-      if (!url.startsWith(`${CALENDAR_BASE_URL}/calendar/`)) return url;
-      const targetPath = calendarDatePath(
-        pathnameOf(url),
-        destinationDate,
-        this.lastChipTimeframes.get(accountId),
-      );
-      return `${CALENDAR_BASE_URL}${targetPath}`;
-    }
-
-    const route = lockedRoute ?? this.currentActiveRoute();
-    if (!this.keepAccountsOnSameDate || !route) return url;
-    const currentPath = url.startsWith(`${CALENDAR_BASE_URL}/calendar/`)
-      ? pathnameOf(url)
-      : '/calendar/u/0/r';
-    const targetPath = calendarPathForDate(currentPath, route.timeframe, route.dateStr);
-    if (!targetPath) {
-      log.warn(
-        `Date lock: cannot build a resume route for ${accountId} from ${url} ` +
-          `(${route.timeframe} ${route.dateStr})`,
-      );
-      return url;
-    }
-    log.info(`Date lock: opening ${accountId} on ${targetPath}`);
-    return `${CALENDAR_BASE_URL}${targetPath}`;
-  }
-
-  /**
-   * Moves one loaded background account to the active account's timeframe and date.
-   *
-   * Skipped while the account holds an unsaved draft; the next active move tries again.
-   * Serialised with that account's other background actions so a route cannot interleave
-   * with an RSVP or delete.
-   */
-  private navigateAccount(accountId: AccountId, timeframe: string, dateStr: string): void {
-    const view = this.pool.view(accountId);
-    if (!this.pool.isAccountLoaded(accountId) || !viewIsAlive(view)) {
-      this.pendingDateLockPaths.delete(accountId);
-      log.info(`Date lock: ${accountId} is not loaded; it will open on the locked date when shown`);
-      return;
-    }
-    const currentPath = pathnameOf(view.webContents.getURL());
-    if (viewModeForPath(currentPath) === 'tasks' || !parseCalendarRoute(currentPath)) {
-      log.info(`Date lock: leaving ${accountId} alone on ${currentPath ?? 'an unknown route'}`);
-      return;
-    }
-    const path = calendarPathForDate(currentPath, timeframe, dateStr);
-    if (!path) {
-      log.warn(
-        `Date lock: cannot route ${accountId} from ${currentPath} to ${timeframe} ${dateStr}`,
-      );
-      return;
-    }
-
-    this.pendingDateLockPaths.set(accountId, path);
-    if (this.dateLockWorkers.has(accountId)) return;
-    this.dateLockWorkers.add(accountId);
-
-    void this.withAccountActionLock(accountId, 'date-lock', async () => {
-      try {
-        while (true) {
-          const target = this.pendingDateLockPaths.get(accountId);
-          if (!target) break;
-          this.pendingDateLockPaths.delete(accountId);
-
-          const current = this.pool.view(accountId);
-          if (!this.pool.isAccountLoaded(accountId) || !viewIsAlive(current)) {
-            log.info(
-              `Date lock: ${accountId} unloaded before it could move; it will catch up when shown`,
-            );
-            break;
-          }
-          if (pathnameOf(current.webContents.getURL()) === target) {
-            log.info(`Date lock: ${accountId} is already on ${target}`);
-            continue;
-          }
-          const moved = await this.dom.navigateIfIdle(current, target);
-          if (moved) {
-            log.info(`Date lock: moved ${accountId} to ${target}`);
-          } else {
-            log.info(
-              `Date lock: left ${accountId} on ${pathnameOf(current.webContents.getURL()) ?? 'an unknown route'} (busy or route failed)`,
-            );
-          }
-        }
-      } finally {
-        this.dateLockWorkers.delete(accountId);
-      }
-    }).catch((err) => {
-      log.warn(`Could not move account ${accountId} to the active account's date:`, err);
-    });
-  }
-
   /** Applies the active account's report to every other loaded account. */
   private syncAccountsToActiveRoute(sourceId: AccountId, timeframe: string, dateStr: string): void {
     let others = 0;
     for (const [accountId] of this.pool.entries()) {
       if (accountId === sourceId) continue;
       others += 1;
-      this.navigateAccount(accountId, timeframe, dateStr);
+      this.actionHost.navigateAccount(accountId, timeframe, dateStr);
     }
     log.info(
       `Date lock: ${sourceId} reported ${timeframe} ${dateStr}; ${others} other loaded account(s)`,
     );
   }
 
-  /**
-   * Waits for the document to finish loading, without assuming which route it is on.
-   *
-   * `waitForCalendar` asks for a grid, which the search and editor routes do not have;
-   * a toolbar action can run on any of them. This is the floor every action needs.
-   */
-  private async waitForPage(view: WebContentsView, timeoutMs = 15_000): Promise<boolean> {
-    const wc = view.webContents;
-    if (wc.isDestroyed()) return false;
-    if (!wc.isLoading()) return true;
-
-    return new Promise<boolean>((resolve) => {
-      const done = (loaded: boolean) => {
-        clearTimeout(timer);
-        wc.off('did-stop-loading', onStop);
-        wc.off('did-fail-load', onFail);
-        wc.off('destroyed', onStop);
-        resolve(loaded && !wc.isDestroyed());
-      };
-      const onStop = () => done(true);
-      // A failed load stops loading too, so it needs its own answer rather than waiting out
-      // the DOM poll behind it.
-      const onFail = () => done(false);
-      // The timeout path detaches as well, or a view that never loads keeps all three
-      // listeners for the life of the window.
-      const timer = setTimeout(() => done(false), timeoutMs);
-      timer.unref?.();
-      wc.once('did-stop-loading', onStop);
-      wc.once('did-fail-load', onFail);
-      wc.once('destroyed', onStop);
-    });
-  }
-
-  /**
-   * Answers an invitation using CalendarActionDriver (sync API first, DOM fallback).
-   */
   public async performRsvp(
     accountId: AccountId,
     eid: string,
@@ -1548,7 +1233,12 @@ export class AccountsManager {
     }
     if (firstLoad) {
       activeView.webContents.loadURL(
-        this.resolveResumeUrl(resolvedAccountId, firstLoad, destinationDate, lockedRoute),
+        this.actionHost.resolveResumeUrl(
+          resolvedAccountId,
+          firstLoad,
+          destinationDate,
+          lockedRoute,
+        ),
       );
     } else if (this.keepAccountsOnSameDate) {
       const route = this.currentActiveRoute();
