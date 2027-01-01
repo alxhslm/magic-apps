@@ -58,9 +58,11 @@ import {
 import {
   attachNativeToolbar,
   updateNativeToolbarAccounts,
+  setNativeToolbarItemEnabled,
   showNativeSharingPicker,
+  setNativeToolbarShareUrl,
 } from '../native/native-toolbar.js';
-import { ToolbarStateController } from './toolbar-state.js';
+import { ToolbarStateController, scanReplyControlsFromView } from './toolbar-state.js';
 import { type ComposeFields, populateComposeFields } from './compose-fields.js';
 import { DOM_ACTION_MAP, domAction } from '../../lib/dom-labels.js';
 import {
@@ -295,6 +297,9 @@ export class AccountsManager {
     this.toolbarState = new ToolbarStateController({
       activeView: () => this.getActiveWebContentsView(),
       resolveShareLink: () => this.getShareableThreadLink(),
+      setItemEnabled: setNativeToolbarItemEnabled,
+      setShareUrl: setNativeToolbarShareUrl,
+      scanReplyControls: () => scanReplyControlsFromView(this.getActiveWebContentsView()),
       onThreadStateChanged: (isThread) => this.onThreadStateChanged?.(isThread),
     });
 

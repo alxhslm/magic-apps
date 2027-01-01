@@ -10,21 +10,27 @@ import {
   toolbarStateForUrl,
   type ReplyControlId,
 } from '../../lib/toolbar-state.js';
-import { setNativeToolbarItemEnabled, setNativeToolbarShareUrl } from '../native/native-toolbar.js';
 
 /**
- * The window's side of the toolbar state, behind a narrow port.
+ * The window side of the toolbar state, reached only through the port.
  *
- * The enablement rules live in `lib/toolbar-state.ts`; this controller reads
- * the active view's DOM and pushes the decisions to the native toolbar. It owns
- * nothing the window owns: the active view and the share-link reader come in as
- * callbacks, and an account change reports out through `onThreadStateChanged`.
+ * The enablement rules live in `lib/toolbar-state.ts`; the reply-control DOM scan
+ * and the native item writes are injected so a test can pin the decision and
+ * ordering logic without a view or the addon. The real scan and native calls are
+ * wired in by `AccountsManager`, which also owns the active view and the
+ * share-link reader.
  */
 export interface ToolbarStatePort {
   /** The view currently on screen, or undefined when none is attached. */
   activeView: () => WebContentsView | undefined;
   /** Resolves the shareable link for the open thread, a page round trip. */
   resolveShareLink: () => Promise<string | null>;
+  /** Enables or greys a single native toolbar item. */
+  setItemEnabled: (itemId: string, enabled: boolean) => void;
+  /** Hands the native share picker the link it should offer; empty clears it. */
+  setShareUrl: (url: string) => void;
+  /** Reads which of Gmail's reply controls the open thread currently renders. */
+  scanReplyControls: () => Promise<Record<ReplyControlId, boolean>>;
   /** Reported on every toolbar state change, so the application menu can follow. */
   onThreadStateChanged?: (isThread: boolean) => void;
 }
@@ -51,7 +57,7 @@ export class ToolbarStateController {
   public updateToolbarActionState(target?: boolean | string): void {
     if (typeof target === 'boolean') {
       this.setThreadOnlyItemsEnabled(target);
-      if (!target) setNativeToolbarShareUrl('');
+      if (!target) this.port.setShareUrl('');
       this.refreshReplyControls(target);
       this.port.onThreadStateChanged?.(target);
       return;
@@ -60,7 +66,7 @@ export class ToolbarStateController {
     const view = this.port.activeView();
     if (!viewIsAlive(view)) {
       this.setThreadOnlyItemsEnabled(false);
-      setNativeToolbarShareUrl('');
+      this.port.setShareUrl('');
       this.refreshReplyControls(false);
       this.port.onThreadStateChanged?.(false);
       return;
@@ -93,7 +99,8 @@ export class ToolbarStateController {
       return;
     }
 
-    void this.scanReplyControls()
+    void this.port
+      .scanReplyControls()
       .then((present) => {
         if (generation !== this.replyControlScan) return;
         this.setReplyControlsEnabled(present);
@@ -101,54 +108,6 @@ export class ToolbarStateController {
       .catch(() => {
         this.setReplyControlsEnabled({ reply: false, replyAll: false, forward: false });
       });
-  }
-
-  /**
-   * Which of Gmail's reply controls the open thread currently renders.
-   *
-   * Polls briefly rather than concluding from one look, because the controls
-   * appear shortly after the thread body. It settles as soon as any of them is
-   * found, so a thread that offers all three is not delayed by one that offers
-   * none.
-   */
-  private async scanReplyControls(): Promise<Record<ReplyControlId, boolean>> {
-    const absent: Record<ReplyControlId, boolean> = {
-      reply: false,
-      replyAll: false,
-      forward: false,
-    };
-    const view = this.port.activeView();
-    if (!viewIsAlive(view)) return absent;
-
-    try {
-      return await view.webContents.executeJavaScript(`
-        ${DOM_DRIVE_PREAMBLE}
-        (async () => {
-          const actions = ${JSON.stringify(
-            Object.fromEntries(REPLY_CONTROLS.map((id) => [id, domAction(id)])),
-          )};
-
-          const scan = () => {
-            const found = {};
-            for (const [id, action] of Object.entries(actions)) {
-              found[id] = findAction(document, action).el !== null;
-            }
-            return found;
-          };
-
-          // The controls arrive after the thread body, so wait for any of them to
-          // appear rather than polling a fixed twelve times and reading "none" off a
-          // slow render.
-          const found = await waitUntil(() => {
-            const result = scan();
-            return result.reply || result.replyAll || result.forward ? result : null;
-          }, { quietMs: 0, timeoutMs: 10000, label: 'reply-controls' });
-          return found || scan();
-        })();
-      `);
-    } catch {
-      return absent;
-    }
   }
 
   /**
@@ -160,7 +119,7 @@ export class ToolbarStateController {
    * it once the thread's own id has been read from the page.
    */
   private pushShareUrl(url: string): void {
-    setNativeToolbarShareUrl(url);
+    this.port.setShareUrl(url);
     // Bumped before the early return as well, so clearing the link for a list view cancels a
     // read still in flight for the thread the user has left.
     const generation = (this.shareUrlGeneration += 1);
@@ -173,7 +132,7 @@ export class ToolbarStateController {
       .resolveShareLink()
       .then((link) => {
         if (!link || generation !== this.shareUrlGeneration) return;
-        setNativeToolbarShareUrl(link);
+        this.port.setShareUrl(link);
       })
       .catch(() => {
         // Keep the view URL already pushed above.
@@ -182,17 +141,66 @@ export class ToolbarStateController {
 
   private setThreadOnlyItemsEnabled(enabled: boolean): void {
     for (const id of THREAD_ONLY_TOOLBAR_ITEMS) {
-      setNativeToolbarItemEnabled(id, enabled);
+      this.port.setItemEnabled(id, enabled);
     }
   }
 
   private setReplyControlsEnabled(present: Record<ReplyControlId, boolean>): void {
     for (const id of REPLY_CONTROLS) {
-      setNativeToolbarItemEnabled(id, present[id]);
+      this.port.setItemEnabled(id, present[id]);
     }
 
     // The group is its own toolbar item, so it needs setting separately from its
     // members: off only when none of them is available.
-    setNativeToolbarItemEnabled(REPLY_GROUP_TOOLBAR_ITEM, replyGroupEnabled(present));
+    this.port.setItemEnabled(REPLY_GROUP_TOOLBAR_ITEM, replyGroupEnabled(present));
+  }
+}
+
+/**
+ * Which of Gmail's reply controls the open thread currently renders.
+ *
+ * Polls briefly rather than concluding from one look, because the controls
+ * appear shortly after the thread body. It settles as soon as any of them is
+ * found, so a thread that offers all three is not delayed by one that offers
+ * none.
+ */
+export async function scanReplyControlsFromView(
+  view: WebContentsView | undefined,
+): Promise<Record<ReplyControlId, boolean>> {
+  const absent: Record<ReplyControlId, boolean> = {
+    reply: false,
+    replyAll: false,
+    forward: false,
+  };
+  if (!viewIsAlive(view)) return absent;
+
+  try {
+    return await view.webContents.executeJavaScript(`
+      ${DOM_DRIVE_PREAMBLE}
+      (async () => {
+        const actions = ${JSON.stringify(
+          Object.fromEntries(REPLY_CONTROLS.map((id) => [id, domAction(id)])),
+        )};
+
+        const scan = () => {
+          const found = {};
+          for (const [id, action] of Object.entries(actions)) {
+            found[id] = findAction(document, action).el !== null;
+          }
+          return found;
+        };
+
+        // The controls arrive after the thread body, so wait for any of them to
+        // appear rather than polling a fixed twelve times and reading "none" off a
+        // slow render.
+        const found = await waitUntil(() => {
+          const result = scan();
+          return result.reply || result.replyAll || result.forward ? result : null;
+        }, { quietMs: 0, timeoutMs: 10000, label: 'reply-controls' });
+        return found || scan();
+      })();
+    `);
+  } catch {
+    return absent;
   }
 }
