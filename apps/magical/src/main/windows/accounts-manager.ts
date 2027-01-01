@@ -6,6 +6,7 @@ import {
   session,
   webFrameMain,
   type WebContents,
+  type IpcMainEvent,
   type WebFrameMain,
 } from 'electron';
 import fs from 'node:fs';
@@ -119,6 +120,16 @@ export class AccountsManager {
   private lastChipTimeframes = new Map<string, string>();
   /** The window's event selection, built by main and handed over once created. */
   private eventSelection?: EventSelectionController;
+
+  /**
+   * The calls that take the window's own channels back off `ipcMain`.
+   *
+   * `ipcMain` outlives every window, so a listener left on it is never dropped: each
+   * rebuild leaves two more for the life of the process, each holding the closed manager
+   * and everything it owns.
+   */
+  private readonly channels: (() => void)[] = [];
+
   /** The account date lock, which coordinates the route through the background-action host. */
   public readonly dateLock: DateLockController;
 
@@ -397,6 +408,8 @@ export class AccountsManager {
 
   /** Hands over the window's event selection once main has built it beside the views. */
   public attachEventSelection(controller: EventSelectionController): void {
+    if (this.eventSelection === controller) return;
+    this.eventSelection?.dispose();
     this.eventSelection = controller;
   }
 
@@ -593,10 +606,25 @@ export class AccountsManager {
     return this.store.list();
   }
 
-  /** Stops following the account store once this window is gone. */
+  /**
+   * Takes the observers, the event selection and every window channel back off, and stops
+   * following the account store.
+   */
   public dispose(): void {
     this.unsubscribeStore();
     this.observation.dispose();
+    this.eventSelection?.dispose();
+    for (const remove of this.channels) remove();
+    this.channels.length = 0;
+  }
+
+  /** Puts one channel on `ipcMain`, keeping the call that takes it off again for `dispose`. */
+  private listen<Payload>(
+    channel: string,
+    listener: (event: IpcMainEvent, payload: Payload) => void,
+  ): void {
+    ipcMain.on(channel, listener);
+    this.channels.push(() => ipcMain.removeListener(channel, listener));
   }
 
   private handleStoreChange(change: AccountChange): void {
@@ -1062,9 +1090,9 @@ export class AccountsManager {
    * move accounts to the same date are read from the same reports.
    */
   private receiveViewReports(): void {
-    ipcMain.on(
+    this.listen<{ timeframe?: string; dateStr?: string; firstWeekday?: number }>(
       GCAL_VIEW_MODE_CHANNEL,
-      (event, payload: { timeframe?: string; dateStr?: string; firstWeekday?: number }) => {
+      (event, payload) => {
         const entry = [...this.pool.entries()].find(
           ([, view]) => viewIsAlive(view) && view.webContents === event.sender,
         );
@@ -1101,34 +1129,28 @@ export class AccountsManager {
       },
     );
 
-    ipcMain.on(
-      GCAL_GRID_SCROLL_CHANNEL,
-      (
-        event,
-        payload: {
-          hour?: number;
-          hourHeight?: number;
-          gridTop?: number;
-          gridHeight?: number;
-          cardTop?: number;
-        },
-      ) => {
-        const entry = [...this.pool.entries()].find(
-          ([, view]) => viewIsAlive(view) && view.webContents === event.sender,
+    this.listen<{
+      hour?: number;
+      hourHeight?: number;
+      gridTop?: number;
+      gridHeight?: number;
+      cardTop?: number;
+    }>(GCAL_GRID_SCROLL_CHANNEL, (event, payload) => {
+      const entry = [...this.pool.entries()].find(
+        ([, view]) => viewIsAlive(view) && view.webContents === event.sender,
+      );
+      if (!entry) return;
+      const [accountId] = entry;
+      if (accountId === this.activeAccountId && typeof payload?.hour === 'number') {
+        this.onGridScroll?.(
+          payload.hour,
+          payload.hourHeight ?? 48,
+          payload.gridTop ?? 148,
+          payload.gridHeight ?? 600,
+          payload.cardTop ?? 64,
         );
-        if (!entry) return;
-        const [accountId] = entry;
-        if (accountId === this.activeAccountId && typeof payload?.hour === 'number') {
-          this.onGridScroll?.(
-            payload.hour,
-            payload.hourHeight ?? 48,
-            payload.gridTop ?? 148,
-            payload.gridHeight ?? 600,
-            payload.cardTop ?? 64,
-          );
-        }
-      },
-    );
+      }
+    });
   }
 
   /** Clears one partition's cookies and storage without touching the others. */
