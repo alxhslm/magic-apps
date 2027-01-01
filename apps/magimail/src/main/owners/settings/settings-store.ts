@@ -54,7 +54,6 @@ export interface AppSettings {
   inactiveAccountSuspendMinutes: number;
   composeAccountPicker: 'ask' | 'active';
   quickComposeHotkey: QuickComposeChord;
-  dismissedApiPrompts: string[];
   /**
    * The account that was on screen when the app last quit.
    *
@@ -128,7 +127,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   inactiveAccountSuspendMinutes: 5,
   composeAccountPicker: 'active',
   quickComposeHotkey: DEFAULT_QUICK_COMPOSE_CHORD,
-  dismissedApiPrompts: [],
   lastActiveAccountId: '',
   notifications: {
     primary: 'loud',

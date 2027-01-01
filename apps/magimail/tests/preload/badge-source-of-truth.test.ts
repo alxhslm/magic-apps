@@ -54,10 +54,9 @@ describe('dock badge source of truth', () => {
     expect(preload).toMatch(/ipcRenderer\.send\(IPC_CHANNELS\.MAILBOX_CHANGE_HINT\)/);
   });
 
-  it('defines the required IPC channels for DOM unread updates and missing categories', () => {
+  it('defines the required IPC channel for DOM unread updates', () => {
     const constants = read('apps/magimail/src/lib/constants.ts');
     expect(constants).toContain('DOM_UNREAD_UPDATE');
-    expect(constants).toContain('UPDATE_MISSING_CATEGORIES');
   });
 
   it('the unread count retains the Gmail Atom feed as background and snippet authority', () => {

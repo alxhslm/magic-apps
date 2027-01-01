@@ -11,11 +11,10 @@ widget extension and the App Intents extension.
 `MutationObserver`, so triage in the sidebar reaches the badge without waiting for a network round
 trip. This is the only conventional Electron IPC in the app.
 
-| Channel                     | Direction       | Payload                                    | Consumer                                              |
-| --------------------------- | --------------- | ------------------------------------------ | ----------------------------------------------------- |
-| `DOM_UNREAD_UPDATE`         | Renderer → Main | `{ timestamp, counts, presentCategories }` | `AccountsManager.handleDomUnreadUpdate`               |
-| `MAILBOX_CHANGE_HINT`       | Renderer → Main | _(none)_                                   | `MailboxSource.requestImmediatePoll` for that account |
-| `UPDATE_MISSING_CATEGORIES` | Main → Renderer | `NotificationCategory[]`                   | The in-page setup banner                              |
+| Channel               | Direction       | Payload                                    | Consumer                                              |
+| --------------------- | --------------- | ------------------------------------------ | ----------------------------------------------------- |
+| `DOM_UNREAD_UPDATE`   | Renderer → Main | `{ timestamp, counts, presentCategories }` | `AccountsManager.handleDomUnreadUpdate`               |
+| `MAILBOX_CHANGE_HINT` | Renderer → Main | _(none)_                                   | `MailboxSource.requestImmediatePoll` for that account |
 
 **The sender is identified, never asserted.** Neither renderer channel carries an account id.
 `event.sender.id` is resolved through `getAccountIdForWebContentsId`, so a view can only report about

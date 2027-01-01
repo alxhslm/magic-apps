@@ -204,7 +204,7 @@ describe('Magimail Diagnostics', () => {
       collectDiagnosticBundle.mockResolvedValueOnce(fakeResult);
       showMessageBox.mockResolvedValueOnce({ response: 3 });
 
-      await handleCollectDiagnostics(undefined);
+      await handleCollectDiagnostics(undefined, undefined, [], 0);
 
       expect(collectDiagnosticBundle).toHaveBeenCalledTimes(1);
       expect(showMessageBox).toHaveBeenCalledTimes(1);
@@ -214,7 +214,7 @@ describe('Magimail Diagnostics', () => {
       collectDiagnosticBundle.mockRejectedValueOnce(new Error('Disk full'));
       showMessageBox.mockResolvedValueOnce({ response: 0 });
 
-      await handleCollectDiagnostics(undefined);
+      await handleCollectDiagnostics(undefined, undefined, [], 0);
 
       expect(showMessageBox).toHaveBeenCalledWith(
         expect.objectContaining({

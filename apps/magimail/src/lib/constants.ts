@@ -30,7 +30,6 @@ export const IPC_CHANNELS = {
   CONTENT_HEIGHT_CHANGED: 'magimail:content-height-changed',
   MAILBOX_CHANGE_HINT: 'magimail:mailbox-change-hint',
   DOM_UNREAD_UPDATE: 'magimail:dom-unread-update',
-  UPDATE_MISSING_CATEGORIES: 'magimail:update-missing-categories',
   NETWORK_STATUS_CHANGED: 'magimail:network-status-changed',
 } as const;
 

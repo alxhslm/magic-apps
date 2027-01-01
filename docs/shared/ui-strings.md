@@ -1,11 +1,10 @@
 # Our own UI strings
 
-Gmail and Google Calendar serve their interface in the user's language. Everything around them —
-our menu labels, dialog text, notification wording, window titles and the HTML pages we render
-ourselves (the offline page, the Find in Page bar) — is ours, and it was
-written as a literal at the point it was used, so neither app can be translated. This document
-defines the catalogue that replaces those literals: a map of named strings, each holding the text to
-render per locale.
+Gmail and Google Calendar serve their interface in the user's language. Everything around them — our
+menu labels, dialog text, notification wording, window titles and the HTML pages we render ourselves
+(the offline page, the Find in Page bar) — is ours, and it was written as a literal at the point it
+was used, so neither app can be translated. This document defines the catalogue that replaces those
+literals: a map of named strings, each holding the text to render per locale.
 
 This is the mirror of [`dom-labels.md`](dom-labels.md). That document resolves a control on
 _Google's_ page from a label the page renders, because the page is in the user's language. This one
@@ -33,8 +32,8 @@ A catalogue is versioned and keys its strings by name.
 ```
 
 A key is a dotted name grouping a surface (`menu.*`, `dialog.*`, `notification.*`, `window.*`,
-`find.*`, `offline.*`, `banner.*`) so a translator can see where a string is used without opening
-the code. Nothing enforces the grouping; it is a naming convention, not a shape.
+`find.*`, `offline.*`) so a translator can see where a string is used without opening the code.
+Nothing enforces the grouping; it is a naming convention, not a shape.
 
 Each string maps a locale key to the text that renders it. `validateUiStringsMap` enforces the shape
 and the rules below. Each app validates its catalogue at load and its unit tests do too, so a bad
