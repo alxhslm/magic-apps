@@ -30,6 +30,10 @@ notification carries no payload worth trusting, and an app that has just started
 to have missed. The file is read at launch for exactly that reason, so a Focus that was already on
 when the app started is still applied.
 
+The manager loop is shared in `packages/core/src/focus-filter-manager.ts`: candidate paths, the
+reload that ignores an unchanged filter, the watcher and listener fan-out. Each app's
+`focus-filter-manager.ts` supplies its stored shape, pruning rule and what the filter silences.
+
 **The filter is read where it is acted on.** It decides whether to post a banner, what the Dock badge
 counts and what the popover lists, so a reader anywhere else is a second copy behind a pipe, and one
 that has not re-read yet hands over a filter that is already stale.

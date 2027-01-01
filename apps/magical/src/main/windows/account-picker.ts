@@ -1,4 +1,5 @@
-import { dialog, type BaseWindow } from 'electron';
+import type { BaseWindow } from 'electron';
+import { chooseAccountFromDialog } from '@magic-apps/core/account-picker';
 import type { CalendarAccount } from '../owners/accounts/accounts.js';
 import type { AccountsManager } from './accounts-manager.js';
 import type { MagicalSettings } from '../owners/settings/settings-store.js';
@@ -63,28 +64,14 @@ export async function chooseEventAccount(
     if (settingsStore.loadSettings().addEventAccountPicker === 'active') return active;
   }
 
-  const parent = parentWindow && !parentWindow.isDestroyed() ? parentWindow : null;
-
-  const buttons = accounts.map((a) => uiString('dialog.accountPicker.button', { name: a.name }));
-  buttons.push(uiString('dialog.cancel'));
-
-  const options = {
-    type: 'question' as const,
-    buttons,
-    defaultId: Math.max(
-      0,
-      accounts.findIndex((a) => a.id === active?.id),
-    ),
-    cancelId: accounts.length,
+  return chooseAccountFromDialog({
+    accounts,
+    activeAccountId,
+    parentWindow,
     title,
     message,
     detail: detail || uiString('dialog.eventAccount.detail'),
-  };
-
-  const { response } = parent
-    ? await dialog.showMessageBox(parent, options)
-    : await dialog.showMessageBox(options);
-
-  if (response < 0 || response >= accounts.length) return null;
-  return accounts[response];
+    cancelLabel: uiString('dialog.cancel'),
+    accountButtonLabel: (name) => uiString('dialog.accountPicker.button', { name }),
+  });
 }

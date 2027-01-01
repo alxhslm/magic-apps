@@ -1,5 +1,6 @@
-import { dialog, type BaseWindow } from 'electron';
+import type { BaseWindow } from 'electron';
 import type { AccountConfig } from '@magic-apps/core';
+import { chooseAccountFromDialog } from '@magic-apps/core/account-picker';
 import { type AccountsManager } from './accounts-manager.js';
 import type { AppSettings } from '../owners/settings/settings-store.js';
 import { uiString } from '../../lib/strings.js';
@@ -45,28 +46,14 @@ export async function chooseComposeAccount(
   if (fromMainWindow && settingsStore.loadSettings().composeAccountPicker === 'active')
     return active;
 
-  const parent = parentWindow && !parentWindow.isDestroyed() ? parentWindow : null;
-
-  const buttons = accounts.map((a) => uiString('dialog.accountPicker.button', { name: a.name }));
-  buttons.push(uiString('dialog.cancel'));
-
-  const options = {
-    type: 'question' as const,
-    buttons,
-    defaultId: Math.max(
-      0,
-      accounts.findIndex((a) => a.id === active?.id),
-    ),
-    cancelId: accounts.length,
+  return chooseAccountFromDialog({
+    accounts,
+    activeAccountId,
+    parentWindow,
     title: title || uiString('dialog.composeAccount.title'),
     message: message || uiString('dialog.composeAccount.message'),
     detail: detail || uiString('dialog.composeAccount.detail'),
-  };
-
-  const { response } = parent
-    ? await dialog.showMessageBox(parent, options)
-    : await dialog.showMessageBox(options);
-
-  if (response < 0 || response >= accounts.length) return null;
-  return accounts[response];
+    cancelLabel: uiString('dialog.cancel'),
+    accountButtonLabel: (name) => uiString('dialog.accountPicker.button', { name }),
+  });
 }

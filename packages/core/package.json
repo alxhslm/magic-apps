@@ -37,6 +37,11 @@
       "import": "./dist/debug-flags.mjs",
       "require": "./dist/debug-flags.js"
     },
+    "./account-picker": {
+      "types": "./dist/account-picker.d.ts",
+      "import": "./dist/account-picker.mjs",
+      "require": "./dist/account-picker.js"
+    },
     "./testing": {
       "types": "./tests/stubs.ts",
       "import": "./tests/stubs.ts"

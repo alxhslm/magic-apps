@@ -296,8 +296,10 @@ dragged to the Bin leaves its Google sessions, caches, preferences and login ite
 good. The cleanup therefore runs from inside the app, before it is gone: **Remove All App Data and
 Quit…** in the app menu, on its own above Quit.
 
-`packages/core/src/app-removal.ts` holds the target list and the script; each app's
-`src/main/platform/remove-all-data.ts` supplies the paths, confirms first, and quits. The item is offered only on a
+`packages/core/src/app-removal.ts` holds the target list and the script, and
+`packages/core/src/app-removal-command.ts` holds the launch gate, confirmation and quit flow;
+each app's `src/main/platform/remove-all-data.ts` supplies its app name, bundle id, catalogue
+strings and platform bindings. The item is offered only on a
 normal installed launch — `app.isPackaged`, default userData, not demo mode — because the files it
 removes belong to the installed app, and a `--profile`, `--user-data-dir`, `<APP>_USER_DATA_DIR` or
 demo run would be deleting the default install's accounts from the menu of a throwaway one.

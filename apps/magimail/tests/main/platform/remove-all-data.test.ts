@@ -18,13 +18,17 @@ vi.mock('electron', async () => {
   return electron;
 });
 
-// The whole of core is replaced: only these three functions are reached, and the
-// real `scheduleRemoval` would spawn a shell that waits for this test process.
-vi.mock('@magic-apps/core', () => ({
-  isDemoMode: vi.fn(() => false),
-  scheduleRemoval: vi.fn(),
-  setOpenAtLogin: vi.fn(),
-}));
+// Core stays real except for the three side-effecting bindings: the real
+// `scheduleRemoval` would spawn a shell that waits for this test process.
+vi.mock('@magic-apps/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@magic-apps/core')>();
+  return {
+    ...actual,
+    isDemoMode: vi.fn(() => false),
+    scheduleRemoval: vi.fn(),
+    setOpenAtLogin: vi.fn(),
+  };
+});
 
 vi.mock('@magic-apps/core/logger', async () => {
   const { makeLoggerStub } = await import('../../native-stubs.js');
