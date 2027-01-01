@@ -128,13 +128,8 @@ describe('CalendarObservation', () => {
   });
 
   afterEach(() => {
-    // Vitest clears calls between tests but keeps implementations, so a fake a test put on
-    // a stub would still be answering in the next one.
-    for (const each of views.values()) {
-      vi.mocked(each.webContents.executeJavaScript).mockReset();
-      vi.mocked(each.webContents.getURL).mockReset();
-      vi.mocked(each.webContents.isDestroyed).mockReset();
-    }
+    // Vitest clears calls between tests but keeps implementations, so the spy shared by
+    // every test goes back to plain after each one.
     openEventEditWindow.mockReset();
     vi.useRealTimers();
   });

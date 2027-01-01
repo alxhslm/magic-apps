@@ -69,8 +69,9 @@ export class CalendarObservation {
   /**
    * The calls that take this owner's channels back off `ipcMain`.
    *
-   * Held because a rebuilt window builds a new observer: a handler left behind answers
-   * every later message too, and writes to a store the window no longer reads.
+   * `ipcMain` outlives every window, so a listener left on it is never dropped: each
+   * rebuild leaves two more for the life of the process, each holding the closed owner and
+   * the account store it captured.
    */
   private readonly channels: (() => void)[] = [];
 

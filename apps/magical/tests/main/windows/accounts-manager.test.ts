@@ -658,9 +658,10 @@ describe('AccountsManager in Magical', () => {
     });
   });
 
-  // The window hands the calendar owner the accounts' views and nothing else, so these pin
-  // the calls it makes across that seam: the observation it registers, the channels it
-  // registers, the store each report lands in and the sidebar read off a finished load.
+  // These build the real window over the stubbed Electron boundary rather than a stub of the
+  // window itself, so they pin what it does across the seam to the calendar owner: the
+  // observation it registers, the channels it registers, the store each report lands in,
+  // and the sidebar read off a finished load.
   describe('the calendar owner the window builds', () => {
     const SYNC_RANGE_FILTER = 'https://calendar.google.com/calendar/u/*/sync.*';
     const PARTITIONS = ['persist:magical_personal', 'persist:magical_work'];
@@ -704,6 +705,8 @@ describe('AccountsManager in Magical', () => {
         expect(rangeRegistrations(partition).at(-1)).toBeNull();
       }
       const removed = vi.mocked(ipcMain.removeListener).mock.calls.map(([channel]) => channel);
+      // Exact rather than a containment check: a later change that takes the window's own
+      // channels off on dispose has to add them to this list.
       expect(removed).toEqual([CALENDAR_LIST_CHANNEL, GCAL_EDIT_WINDOW_CHANNEL]);
     });
 
