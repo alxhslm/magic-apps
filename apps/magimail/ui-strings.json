@@ -164,12 +164,6 @@
     "toolbar.account.noUnread": { "en": "{name} — no unread{shortcut}" },
     "toolbar.account.oneUnread": { "en": "{name} — 1 unread{shortcut}" },
     "toolbar.account.unread": { "en": "{name} — {count} unread{shortcut}" },
-    "toolbar.account.signInRequired": { "en": "{name} — Sign in required{shortcut}" },
-
-    "banner.categories.message": {
-      "en": "For instant badge updates: show {categories} in Settings & drag them above “More” in your sidebar."
-    },
-    "banner.categories.openSettings": { "en": "Open Gmail Settings" },
-    "banner.categories.dismiss": { "en": "Dismiss" }
+    "toolbar.account.signInRequired": { "en": "{name} — Sign in required{shortcut}" }
   }
 }

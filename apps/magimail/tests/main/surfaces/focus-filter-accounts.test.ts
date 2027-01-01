@@ -14,6 +14,9 @@ const dockStore = {
 };
 import {
   filterAccountsByFocus,
+  getActiveFocusFilter,
+  isAccountDisabledByFocus,
+  isAccountExcludedByFocus,
   setFocusFilter,
 } from '../../../src/main/owners/focus-filter/focus-filter-manager.js';
 import {
@@ -159,7 +162,7 @@ describe('AccountsManager Focus Filter Integration', () => {
     const all = accountsManager.getAccounts();
     expect(all.length).toBeGreaterThan(1);
     expect(accountsManager.getVisibleAccounts()).toEqual(all);
-    expect(accountsManager.getFocusFilter()).toBeNull();
+    expect(getActiveFocusFilter()).toBeNull();
 
     accountsManager.setFocusFilter({
       activeAccountIds: [all[0].id],
@@ -217,16 +220,16 @@ describe('AccountsManager Focus Filter Integration', () => {
       activeAccountIds: [included.id],
       disableExcludedAccounts: false,
     });
-    expect(accountsManager.isExcludedByFocus(excluded.id)).toBe(true);
-    expect(accountsManager.isExcludedByFocus(included.id)).toBe(false);
-    expect(accountsManager.isDisabledByFocus(excluded.id)).toBe(false);
+    expect(isAccountExcludedByFocus(excluded.id)).toBe(true);
+    expect(isAccountExcludedByFocus(included.id)).toBe(false);
+    expect(isAccountDisabledByFocus(excluded.id)).toBe(false);
 
     accountsManager.setFocusFilter({
       activeAccountIds: [included.id],
       disableExcludedAccounts: true,
     });
-    expect(accountsManager.isDisabledByFocus(excluded.id)).toBe(true);
-    expect(accountsManager.isDisabledByFocus(included.id)).toBe(false);
+    expect(isAccountDisabledByFocus(excluded.id)).toBe(true);
+    expect(isAccountDisabledByFocus(included.id)).toBe(false);
   });
 
   it('tells the toolbar which accounts to dim and which to disable', () => {
@@ -401,7 +404,7 @@ describe('AccountsManager Focus Filter Integration', () => {
     accountsManager.setFocusFilter(null);
     expect(accountsManager.getFocusedAccounts().length).toBe(all.length);
     expect(accountsManager.getVisibleAccounts().length).toBe(all.length);
-    expect(accountsManager.isExcludedByFocus(all[1].id)).toBe(false);
-    expect(accountsManager.getFocusFilter()).toBeNull();
+    expect(isAccountExcludedByFocus(all[1].id)).toBe(false);
+    expect(getActiveFocusFilter()).toBeNull();
   });
 });

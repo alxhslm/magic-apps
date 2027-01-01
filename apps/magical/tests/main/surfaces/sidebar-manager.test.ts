@@ -82,7 +82,6 @@ describe('SidebarManager', () => {
 
     mockAccountsManager = {
       updateLayout: vi.fn(),
-      navigateToDate: vi.fn().mockResolvedValue(true),
       revealEvent: vi.fn().mockResolvedValue('revealed'),
       editEventInWindow: vi.fn(),
       switchAccount: vi.fn(),
@@ -579,7 +578,7 @@ describe('SidebarManager', () => {
     }
   });
 
-  it('handles sidebar actions: date selection, event open, join call, delete, task, rsvp, and refresh', () => {
+  it('handles sidebar actions: event open, join call, delete, task, rsvp, and refresh', () => {
     const mockCalendarService = {
       openDeepLink: vi.fn(),
       deleteEvent: vi.fn(),
@@ -597,11 +596,7 @@ describe('SidebarManager', () => {
       () => mockCalendarService as unknown as CalendarService,
     );
 
-    // 1. Date select does not force web navigation
-    manager.handleSidebarAction('sidebarSelectDate', '2026-10-14');
-    expect(mockAccountsManager.navigateToDate).not.toHaveBeenCalled();
-
-    // 2. Open event delegates to calendarService.openDeepLink
+    // 1. Open event delegates to calendarService.openDeepLink
     const events = new Map<AccountId, NormalizedCalendarEvent[]>([
       [
         'acc_personal' as AccountId,
@@ -635,7 +630,7 @@ describe('SidebarManager', () => {
     manager.handleSidebarAction('sidebarPopOutEvent', 'acc_personal:evt_special');
     expect(mockAccountsManager.editEventInWindow).toHaveBeenCalledWith('acc_personal', 'special');
 
-    // 3. Join call
+    // 2. Join call
     // Through the service, which owns the native-client check and the browser profile.
     manager.handleSidebarAction(
       'sidebarJoinCall',
@@ -646,11 +641,11 @@ describe('SidebarManager', () => {
       'acc_personal',
     );
 
-    // 4. Delete event
+    // 3. Delete event
     manager.handleSidebarAction('sidebarDeleteEvent', 'acc_personal:evt_special');
     expect(mockCalendarService.deleteEvent).toHaveBeenCalledWith('acc_personal', 'evt_special');
 
-    // 5. Complete task
+    // 4. Complete task
     manager.handleSidebarAction('sidebarCompleteTask', 'acc_personal:evt_special:true');
     expect(mockCalendarService.setTaskCompleted).toHaveBeenCalledWith(
       'acc_personal',
@@ -658,7 +653,7 @@ describe('SidebarManager', () => {
       true,
     );
 
-    // 6. RSVP
+    // 5. RSVP
     manager.handleSidebarAction('sidebarRsvp', 'acc_personal:evt_special:yes');
     expect(mockCalendarService.answerRsvp).toHaveBeenCalledWith(
       'acc_personal',
@@ -666,7 +661,7 @@ describe('SidebarManager', () => {
       'yes',
     );
 
-    // 7. Refresh
+    // 6. Refresh
     manager.handleSidebarAction('sidebarRefresh', '');
     expect(mockCalendarService.pollNow).toHaveBeenCalled();
   });

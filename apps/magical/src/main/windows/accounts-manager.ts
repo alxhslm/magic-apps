@@ -1337,15 +1337,6 @@ export class AccountsManager {
   }
 
   /**
-   * Navigates the active account view to a specific date.
-   */
-  public async navigateToDate(date: Date, mode?: string): Promise<boolean> {
-    const view = this.getActiveView();
-    if (!view || !viewIsAlive(view)) return false;
-    return this.dom.navigateToDate(view, date, mode);
-  }
-
-  /**
    * Opens one event's editor in a window of its own.
    *
    * For the surfaces that name an event directly, the sidebar, the menu bar and the

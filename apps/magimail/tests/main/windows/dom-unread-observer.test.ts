@@ -77,7 +77,6 @@ describe('DOM unread observation and adaptive polling', () => {
       undefined,
       mailboxes,
     );
-    accountsManager.bannerSettleDelayMs = 0;
     accountsManager.initialize();
   });
 
@@ -136,68 +135,17 @@ describe('DOM unread observation and adaptive polling', () => {
     expect(poller.getEffectiveInterval()).toBe(60000);
   });
 
-  it('does not prompt for missing categories or show category banner now that cache supplies category counts', () => {
-    // 1. Initially no banner is shown before any scan
-    expect(accountsManager.isCategoryBannerShowing()).toBe(false);
-
-    // 2. DOM report without updates or social tabs
-    accountsManager.handleDomUnreadUpdate('account_personal' as AccountId, {
-      timestamp: Date.now(),
-      counts: { inbox: 2 },
-      presentCategories: ['inbox'],
-    });
-
-    // Banner is NOT shown because local cache supplies category counts
-    expect(accountsManager.isCategoryBannerShowing()).toBe(false);
-    expect(accountsManager.getMissingCategoriesForAccount('account_personal' as AccountId)).toEqual(
-      [],
-    );
-  });
-
-  it('manages native category banner dismissal methods safely', () => {
-    expect(accountsManager.isCategoryBannerShowing()).toBe(false);
-    accountsManager.dismissCategoryBanner('account_personal' as AccountId);
-    expect(accountsManager.isCategoryBannerDismissed('account_personal' as AccountId)).toBe(true);
-    expect(accountsManager.isCategoryBannerShowing()).toBe(false);
-
-    // Ensure it was NOT written to settings
-    expect(settingsStore.data.dismissedApiPrompts).not.toContain(
-      'account_personal_category_banner',
-    );
-  });
-
   it('prompts for Atom polling when no Inbox source is available', () => {
     const onAbsent = vi.fn();
     accountsManager.onAbsentCategoriesChanged = onAbsent;
 
-    expect(accountsManager.isCategoryBannerShowing()).toBe(false);
-
     accountsManager.handleInboxSourceStatus('account_personal' as AccountId, false);
 
-    expect(accountsManager.isInboxSourceAvailable('account_personal' as AccountId)).toBe(false);
     expect(onAbsent).toHaveBeenCalledWith('account_personal', ['updates', 'social']);
-    // No banner asks for offline mail: the missing-category banner is the only one.
-    expect(accountsManager.isCategoryBannerShowing()).toBe(false);
 
     // When a source answers, the categories no longer need Atom sub-polling.
     accountsManager.handleInboxSourceStatus('account_personal' as AccountId, true);
-    expect(accountsManager.isInboxSourceAvailable('account_personal' as AccountId)).toBe(true);
     expect(onAbsent).toHaveBeenLastCalledWith('account_personal', []);
-  });
-
-  it('cleans up legacy category banner keys from settings on initialize', () => {
-    const legacyStore = makeFakeSettingsStore({
-      dismissedApiPrompts: ['account_personal_category_banner', 'other_prompt'],
-    });
-    const newMgr = new AccountsManager(
-      mainWindow,
-      '/mock/preload.js',
-      legacyStore,
-      makeAccountStore(),
-    );
-    newMgr.initialize();
-
-    expect(legacyStore.data.dismissedApiPrompts).toEqual(['other_prompt']);
   });
 
   it('identifies absent categories for Atom feed polling when category tabs are absent', () => {
@@ -210,12 +158,6 @@ describe('DOM unread observation and adaptive polling', () => {
       counts: { inbox: 2 },
       presentCategories: ['inbox'],
     });
-
-    // Not missing, because the Inbox source supplies the category counts
-    expect(accountsManager.getMissingCategoriesForAccount('account_personal' as AccountId)).toEqual(
-      [],
-    );
-    expect(accountsManager.isCategoryBannerShowing()).toBe(false);
 
     // For Atom feed polling: updates and social are absent from the DOM, so they must be polled!
     const absent = accountsManager.getAbsentCategoriesForAccount('account_personal' as AccountId);
@@ -372,7 +314,6 @@ describe('a sidebar count off screen', () => {
       undefined,
       mailboxes,
     );
-    accountsManager.bannerSettleDelayMs = 0;
     accountsManager.initialize();
   });
 

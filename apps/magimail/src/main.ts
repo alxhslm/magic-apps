@@ -1223,7 +1223,6 @@ function createMainWindow(
     const isWindowActive = Boolean(
       mainWindow && mainWindow.isFocused() && !mainWindow.isMinimized() && mainWindow.isVisible(),
     );
-    accountsManager?.setWindowFocused(isWindowActive);
     const activeId = accountsManager?.getActiveAccountId();
 
     for (const [id, source] of mailboxSources?.getMailboxSources().entries() ?? []) {
@@ -1234,9 +1233,6 @@ function createMainWindow(
   };
 
   accountsManager.onAccountSwitched = () => {
-    syncActiveAccountFocus();
-  };
-  accountsManager.onMissingCategoriesChanged = () => {
     syncActiveAccountFocus();
   };
   accountsManager.onAbsentCategoriesChanged = (accountId, absent) => {

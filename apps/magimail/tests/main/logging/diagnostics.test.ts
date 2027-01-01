@@ -90,15 +90,9 @@ describe('Magimail Diagnostics', () => {
       const fakeAccountsManager = {
         getAccounts: () => [{ id: 'acc_1', name: 'Work' }],
         getActiveAccount: () => ({ id: 'acc_1', name: 'Work' }),
-        getMailboxSources: () => new Map([['acc_1', {}]]),
       } as unknown as Parameters<typeof collectMagimailDiagnostics>[0];
 
-      const result = await collectMagimailDiagnostics(
-        fakeAccountsManager,
-        undefined,
-        undefined,
-        true,
-      );
+      const result = await collectMagimailDiagnostics(fakeAccountsManager, undefined, 1, true);
 
       expect(syncExtensionLogs).toHaveBeenCalledWith('/fake/logs');
       expect(collectDiagnosticBundle).toHaveBeenCalledWith(
@@ -210,7 +204,7 @@ describe('Magimail Diagnostics', () => {
       collectDiagnosticBundle.mockResolvedValueOnce(fakeResult);
       showMessageBox.mockResolvedValueOnce({ response: 3 });
 
-      await handleCollectDiagnostics(undefined);
+      await handleCollectDiagnostics(undefined, undefined, [], 0);
 
       expect(collectDiagnosticBundle).toHaveBeenCalledTimes(1);
       expect(showMessageBox).toHaveBeenCalledTimes(1);
@@ -220,7 +214,7 @@ describe('Magimail Diagnostics', () => {
       collectDiagnosticBundle.mockRejectedValueOnce(new Error('Disk full'));
       showMessageBox.mockResolvedValueOnce({ response: 0 });
 
-      await handleCollectDiagnostics(undefined);
+      await handleCollectDiagnostics(undefined, undefined, [], 0);
 
       expect(showMessageBox).toHaveBeenCalledWith(
         expect.objectContaining({

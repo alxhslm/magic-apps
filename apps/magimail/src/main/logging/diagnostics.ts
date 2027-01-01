@@ -19,10 +19,11 @@ const log = createLogger('Diagnostics');
  * system environment info, and non-sensitive state metrics.
  */
 export async function collectMagimailDiagnostics(
-  accountsManager?: AccountsManager | null,
+  accountsManager: AccountsManager | null | undefined,
   configuredAccounts: readonly AccountConfig[] = accountsManager?.getAccounts() ?? [],
-  pollersCount: number = accountsManager?.getMailboxSources().size ?? 0,
-  trayCreated: boolean = false,
+  // The pollers outlive the window, so only the caller that owns them can count them.
+  pollersCount: number,
+  trayCreated = false,
 ): Promise<DiagnosticBundleResult> {
   const dir = logDirectory();
   syncExtensionLogs(dir);
@@ -87,10 +88,10 @@ export async function presentDiagnosticsDialog(
  * Orchestrates collecting diagnostics and presenting the results dialog to the user.
  */
 export async function handleCollectDiagnostics(
-  parentWindow?: BaseWindow | null,
-  accountsManager?: AccountsManager | null,
-  configuredAccounts?: readonly AccountConfig[],
-  pollersCount?: number,
+  parentWindow: BaseWindow | null | undefined,
+  accountsManager: AccountsManager | null | undefined,
+  configuredAccounts: readonly AccountConfig[] | undefined,
+  pollersCount: number,
   trayCreated?: boolean,
 ): Promise<void> {
   try {

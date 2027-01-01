@@ -21,7 +21,10 @@ import {
   UnreadCountStore,
 } from '../../../src/main/owners/mailbox/unread-count-store.js';
 import { makeFakeSettingsStore } from '../../helpers/fake-settings-store.js';
-import { setFocusFilter } from '../../../src/main/owners/focus-filter/focus-filter-manager.js';
+import {
+  getActiveFocusFilter,
+  setFocusFilter,
+} from '../../../src/main/owners/focus-filter/focus-filter-manager.js';
 import { makeAccountStore } from '../../helpers/fake-accounts.js';
 import { GMAIL_LOGIN_URL, type NotificationCategory } from '../../../src/lib/constants.js';
 import type { ThreadActionDriver } from '../../../src/main/thread-actions/index.js';
@@ -174,7 +177,7 @@ describe('AccountsManager', () => {
   });
 
   it('looks up a newer verification-looking message before an older fast code', async () => {
-    const source = accountsManager.getMailboxSource('account_personal' as AccountId)!;
+    const source = mailboxes.getMailboxSource('account_personal' as AccountId)!;
     vi.spyOn(source, 'getLatestVerificationCode').mockResolvedValue({
       code: '111111',
       service: 'Old',
@@ -196,14 +199,14 @@ describe('AccountsManager', () => {
     });
     const lookup = vi.spyOn(source, 'lookupVerificationCode').mockResolvedValue('222222');
 
-    const result = await accountsManager.getLatestVerificationCode();
+    const result = await mailboxes.getLatestVerificationCode();
 
     expect(result?.code).toBe('222222');
     expect(lookup).toHaveBeenCalledWith('new', 'new');
   });
 
   it('falls back to the older fast code when the newer lookup finds nothing', async () => {
-    const source = accountsManager.getMailboxSource('account_personal' as AccountId)!;
+    const source = mailboxes.getMailboxSource('account_personal' as AccountId)!;
     vi.spyOn(source, 'getLatestVerificationCode').mockResolvedValue({
       code: '111111',
       service: 'Old',
@@ -225,13 +228,13 @@ describe('AccountsManager', () => {
     });
     vi.spyOn(source, 'lookupVerificationCode').mockResolvedValue(null);
 
-    const result = await accountsManager.getLatestVerificationCode();
+    const result = await mailboxes.getLatestVerificationCode();
 
     expect(result?.code).toBe('111111');
   });
 
   it('does not wake Gmail for a candidate older than the newest fast code', async () => {
-    const source = accountsManager.getMailboxSource('account_personal' as AccountId)!;
+    const source = mailboxes.getMailboxSource('account_personal' as AccountId)!;
     vi.spyOn(source, 'getLatestVerificationCode').mockResolvedValue({
       code: '111111',
       service: 'New',
@@ -253,7 +256,7 @@ describe('AccountsManager', () => {
     });
     const lookup = vi.spyOn(source, 'lookupVerificationCode').mockResolvedValue('222222');
 
-    const result = await accountsManager.getLatestVerificationCode();
+    const result = await mailboxes.getLatestVerificationCode();
 
     expect(result?.code).toBe('111111');
     expect(lookup).not.toHaveBeenCalled();
@@ -474,7 +477,7 @@ describe('AccountsManager', () => {
 
     // The filter survives for the accounts that are left; `focus-filter.json` is the App
     // Intents extension's to rewrite, not this app's.
-    expect(accountsManager.getFocusFilter()?.activeAccountIds).toEqual(['account_personal']);
+    expect(getActiveFocusFilter()?.activeAccountIds).toEqual(['account_personal']);
   });
 
   it('switches off a removed active account even while a route hold is open', () => {
@@ -943,7 +946,7 @@ describe('AccountsManager', () => {
   });
 
   it('delegates triage actions directly to the mailbox source without DOM routing', async () => {
-    const source = accountsManager.getMailboxSource('account_personal' as AccountId);
+    const source = mailboxes.getMailboxSource('account_personal' as AccountId);
     expect(source).toBeDefined();
     const triageSpy = vi.spyOn(source!, 'triageThread').mockResolvedValue(true);
 
@@ -1010,7 +1013,7 @@ describe('AccountsManager', () => {
   });
 
   it('delegates markUnread and markRead directly to mailbox source', async () => {
-    const source = accountsManager.getMailboxSource('account_personal' as AccountId);
+    const source = mailboxes.getMailboxSource('account_personal' as AccountId);
     expect(source).toBeDefined();
     const triageSpy = vi.spyOn(source!, 'triageThread').mockResolvedValue(true);
 
@@ -1889,7 +1892,7 @@ describe('holding triage while the view is busy', () => {
 
   it('executes background triage immediately via mailbox source without being blocked by open compose editor', async () => {
     const run = view();
-    const source = manager.getMailboxSource('account_personal' as AccountId);
+    const source = mailboxes.getMailboxSource('account_personal' as AccountId);
     expect(source).toBeDefined();
     const triageSpy = vi.spyOn(source!, 'triageThread').mockResolvedValue(true);
 
