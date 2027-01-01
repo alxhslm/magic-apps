@@ -189,7 +189,7 @@ export class SharePrintController {
         (() => {
           // Ordered, not comma-joined: document order would let the legacy fallback
           // win over the permanent id it is only a fallback for. The minified class
-          // that used to be matched on is deliberately gone — the document title,
+          // that used to be matched on is deliberately gone; the document title,
           // which carries the subject, remains below for a thread that renders
           // neither attribute.
           const subjectEl = resolveOrdered([
