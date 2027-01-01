@@ -32,11 +32,11 @@ export interface BackgroundActionHostPort {
 }
 
 /**
- * Wakes an account's view for a background action and puts it back afterwards.
+ * Wakes an account's view for a background action that arrives while the
+ * account is off screen or its renderer has been released.
  *
- * Every entry point that drives a view an action reached arrives here: wake the
- * renderer through the pool, lay the view out at the window's size while it is
- * hidden, and wait for Gmail to be ready before handing it over. The window
+ * It lays the woken view out at the window's size while it is kept hidden, and
+ * waits for Gmail to be ready before handing the view to the caller. The window
  * owns the pool and the visible layout; this owns the ordering and the waits.
  */
 export class BackgroundActionHost {

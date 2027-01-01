@@ -49,13 +49,14 @@ export interface BackgroundActionHostPort {
 }
 
 /**
- * Wakes an account's view for a calendar background action and puts it back.
+ * Wakes an account's view for an action that arrives while that account is off
+ * screen or its renderer has been released.
  *
- * Every page action runs here: serialise with the account's other actions, put
- * the view on screen when the panel must animate in, wake a suspended account,
- * and wait for the page to finish loading before handing the call to the driver.
- * The window owns the pool and the active account; this owns the ordering, the
- * on-screen dance and the resume URL policy.
+ * It runs one action against the account at a time, serialising the account's
+ * actions so two cannot fight over the same page. For a panel action it puts
+ * the account on screen first, and when the action is done it restores the
+ * window's previous account and visibility. The window owns the pool and the
+ * active account; this owns the ordering, the waits and the resume URL policy.
  */
 export class BackgroundActionHost implements DomActionHost {
   /** Serialisation queues for background actions per account, avoiding overlapping DOM mutations. */
