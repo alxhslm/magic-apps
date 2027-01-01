@@ -1249,140 +1249,6 @@ describe('AccountsManager', () => {
     expect(enabled).toHaveBeenCalledWith('share', true);
   });
 
-  it('prompts user when copying link without an open thread, copies URL when thread is open', async () => {
-    const { dialog, clipboard } = await import('electron');
-    const activeView = accountsManager.getActiveWebContentsView();
-
-    // Case 1: In list view
-    (activeView?.webContents.getURL as unknown as Mock).mockReturnValue(
-      'https://mail.google.com/mail/u/0/#inbox',
-    );
-    (activeView?.webContents.executeJavaScript as unknown as Mock).mockResolvedValue(false);
-    await accountsManager.copyActiveThreadLink();
-    expect(dialog.showMessageBox).toHaveBeenCalled();
-    expect(clipboard.writeText).not.toHaveBeenCalled();
-
-    // Case 2: In thread view
-    vi.clearAllMocks();
-    (activeView?.webContents.getURL as unknown as Mock).mockReturnValue(
-      'https://mail.google.com/mail/u/0/#inbox/FMfcgzGxT123456789',
-    );
-    await accountsManager.copyActiveThreadLink();
-    expect(clipboard.writeText).toHaveBeenCalledWith(
-      'https://mail.google.com/mail/u/0/#inbox/FMfcgzGxT123456789',
-    );
-    expect(dialog.showMessageBox).not.toHaveBeenCalled();
-  });
-
-  it('invokes native sharing picker when thread is open, prompts dialog when on list view', async () => {
-    const { dialog } = await import('electron');
-    const { showNativeSharingPicker } = await import('../../../src/main/native/native-toolbar.js');
-    const activeView = accountsManager.getActiveWebContentsView();
-
-    // Case 1: In list view
-    (activeView?.webContents.getURL as unknown as Mock).mockReturnValue(
-      'https://mail.google.com/mail/u/0/#inbox',
-    );
-    (activeView?.webContents.executeJavaScript as unknown as Mock).mockResolvedValue(false);
-    await accountsManager.shareActiveThreadLink();
-    expect(dialog.showMessageBox).toHaveBeenCalled();
-    expect(showNativeSharingPicker).not.toHaveBeenCalled();
-
-    // Case 2: In thread view
-    vi.clearAllMocks();
-    (activeView?.webContents.getURL as unknown as Mock).mockReturnValue(
-      'https://mail.google.com/mail/u/0/#inbox/FMfcgzGxT123456789',
-    );
-    await accountsManager.shareActiveThreadLink();
-    expect(showNativeSharingPicker).toHaveBeenCalledWith(mockWin, [
-      'https://mail.google.com/mail/u/0/#inbox/FMfcgzGxT123456789',
-    ]);
-    expect(dialog.showMessageBox).not.toHaveBeenCalled();
-  });
-
-  it('exports active thread to PDF using save dialog without opening print dialog', async () => {
-    const { dialog } = await import('electron');
-    const activeView = accountsManager.getActiveWebContentsView();
-
-    // Case 1: In list view -> prompt dialog
-    (activeView?.webContents.getURL as unknown as Mock).mockReturnValue(
-      'https://mail.google.com/mail/u/0/#inbox',
-    );
-    (activeView?.webContents.executeJavaScript as unknown as Mock).mockResolvedValue(false);
-    await accountsManager.exportActiveThreadToPdf();
-    expect(dialog.showMessageBox).toHaveBeenCalled();
-    expect(dialog.showSaveDialog).not.toHaveBeenCalled();
-    expect(activeView?.webContents.printToPDF).not.toHaveBeenCalled();
-
-    // Case 2: In thread view -> showSaveDialog, printToPDF
-    vi.clearAllMocks();
-    (activeView?.webContents.getURL as unknown as Mock).mockReturnValue(
-      'https://mail.google.com/mail/u/0/#inbox/FMfcgzGxT123456789',
-    );
-    (activeView?.webContents.executeJavaScript as unknown as Mock).mockResolvedValue(
-      'Project Update',
-    );
-    await accountsManager.exportActiveThreadToPdf();
-    expect(dialog.showSaveDialog).toHaveBeenCalled();
-    expect(activeView?.webContents.printToPDF).toHaveBeenCalledWith({ printBackground: true });
-    expect(activeView?.webContents.print).not.toHaveBeenCalled();
-  });
-
-  it('shares active thread as PDF via native sharing picker', async () => {
-    const { dialog } = await import('electron');
-    const { showNativeSharingPicker } = await import('../../../src/main/native/native-toolbar.js');
-    const activeView = accountsManager.getActiveWebContentsView();
-
-    // Case 1: In list view -> prompt dialog
-    (activeView?.webContents.getURL as unknown as Mock).mockReturnValue(
-      'https://mail.google.com/mail/u/0/#inbox',
-    );
-    (activeView?.webContents.executeJavaScript as unknown as Mock).mockResolvedValue(false);
-    await accountsManager.shareActiveThreadAsPdf();
-    expect(dialog.showMessageBox).toHaveBeenCalled();
-    expect(showNativeSharingPicker).not.toHaveBeenCalled();
-
-    // Case 2: In thread view -> printToPDF and native sharing
-    vi.clearAllMocks();
-    (activeView?.webContents.getURL as unknown as Mock).mockReturnValue(
-      'https://mail.google.com/mail/u/0/#inbox/FMfcgzGxT123456789',
-    );
-    (activeView?.webContents.executeJavaScript as unknown as Mock).mockResolvedValue('Invoice');
-    await accountsManager.shareActiveThreadAsPdf();
-    expect(activeView?.webContents.printToPDF).toHaveBeenCalledWith({ printBackground: true });
-    expect(showNativeSharingPicker).toHaveBeenCalled();
-    expect(activeView?.webContents.print).not.toHaveBeenCalled();
-  });
-
-  it('prints active view directly using webContents.print when thread is open', async () => {
-    const { dialog } = await import('electron');
-    const activeView = accountsManager.getActiveWebContentsView();
-
-    // Case 1: In list view -> prompt dialog
-    (activeView?.webContents.getURL as unknown as Mock).mockReturnValue(
-      'https://mail.google.com/mail/u/0/#inbox',
-    );
-    (activeView?.webContents.executeJavaScript as unknown as Mock).mockResolvedValue(false);
-    await accountsManager.printActiveView();
-    expect(dialog.showMessageBox).toHaveBeenCalled();
-    expect(activeView?.webContents.print).not.toHaveBeenCalled();
-
-    // Case 2: In thread view -> calls print directly
-    vi.clearAllMocks();
-    (activeView?.webContents.getURL as unknown as Mock).mockReturnValue(
-      'https://mail.google.com/mail/u/0/#inbox/FMfcgzGxT123456789',
-    );
-    await accountsManager.printActiveView();
-    expect(activeView?.webContents.print).toHaveBeenCalledWith(
-      {
-        silent: false,
-        printBackground: true,
-      },
-      expect.any(Function),
-    );
-    expect(dialog.showMessageBox).not.toHaveBeenCalled();
-  });
-
   it('navigates history back and forward for active webContents', () => {
     const activeView = accountsManager.getActiveWebContentsView();
     expect(activeView).toBeDefined();
@@ -2122,15 +1988,19 @@ describe('calendar event source resolution', () => {
   describe('resolveCalendarEventSource', () => {
     it('opens thread immediately when URL contains direct thread ID', async () => {
       const perform = vi.spyOn(manager, 'performThreadAction').mockResolvedValue(true);
-      await manager.resolveCalendarEventSource(
-        'account_personal' as AccountId,
-        'https://mail.google.com/mail/u/0/#inbox/18fa24b91ac051',
-      );
+      await manager
+        .calendarSourceResolver()
+        .resolve(
+          'account_personal' as AccountId,
+          'https://mail.google.com/mail/u/0/#inbox/18fa24b91ac051',
+        );
       expect(perform).toHaveBeenCalledWith('account_personal', '18fa24b91ac051', 'open');
     });
 
     it('intercepts extsrc=cal in openInAccount and triggers resolution', async () => {
-      const resolveSpy = vi.spyOn(manager, 'resolveCalendarEventSource').mockResolvedValue(true);
+      const resolveSpy = vi
+        .spyOn(manager.calendarSourceResolver(), 'resolve')
+        .mockResolvedValue(true);
       manager.openInAccount(
         'account_personal' as AccountId,
         'https://mail.google.com/mail?extsrc=cal&plid=ACUX6DNwTK67PHrtKuZt6DrTTz3oL-Ztw6XYr8A',
@@ -2146,10 +2016,12 @@ describe('calendar event source resolution', () => {
       const { BrowserWindow } = await import('electron');
       const scripts: string[] = [];
 
-      const resolvePromise = manager.resolveCalendarEventSource(
-        'account_personal' as AccountId,
-        'https://mail.google.com/mail?extsrc=cal&plid=ACUX6DNwTK67PHrtKuZt6DrTTz3oL-Ztw6XYr8A',
-      );
+      const resolvePromise = manager
+        .calendarSourceResolver()
+        .resolve(
+          'account_personal' as AccountId,
+          'https://mail.google.com/mail?extsrc=cal&plid=ACUX6DNwTK67PHrtKuZt6DrTTz3oL-Ztw6XYr8A',
+        );
       const resolverWin = (
         BrowserWindow as unknown as {
           __lastCreated?: {

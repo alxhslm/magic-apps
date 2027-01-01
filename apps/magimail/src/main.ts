@@ -560,25 +560,25 @@ function updateApplicationMenu(preloadPath: string, isThreadSelected?: boolean):
       accountsManager?.focusSearchInActiveView();
     },
     onPrint: () => {
-      accountsManager?.printActiveView();
+      accountsManager?.sharePrintController()?.printActiveView();
     },
     onExportPdf: () => {
-      accountsManager?.exportActiveThreadToPdf();
+      accountsManager?.sharePrintController()?.exportActiveThreadToPdf();
     },
     onCopyLink: () => {
-      accountsManager?.copyActiveThreadLink();
+      accountsManager?.sharePrintController()?.copyActiveThreadLink();
     },
     onShareLink: () => {
-      accountsManager?.shareActiveThreadLink();
+      accountsManager?.sharePrintController()?.shareActiveThreadLink();
     },
     onSharePdf: () => {
-      accountsManager?.shareActiveThreadAsPdf();
+      accountsManager?.sharePrintController()?.shareActiveThreadAsPdf();
     },
     onCopyWebLink: () => {
-      accountsManager?.copyActiveThreadWebLink();
+      accountsManager?.sharePrintController()?.copyActiveThreadWebLink();
     },
     onCopyAppLink: () => {
-      void accountsManager?.copyActiveThreadAppLink();
+      void accountsManager?.sharePrintController()?.copyActiveThreadAppLink();
     },
     isMessageSelected: threadOpen,
     currentTheme,
@@ -833,7 +833,7 @@ async function handleCalendarSourceNavigation({
     }
   }
   if (!accountId) return;
-  void accountsManager.resolveCalendarEventSource(accountId, targetUrl);
+  void accountsManager.calendarSourceResolver().resolve(accountId, targetUrl);
 }
 
 export async function dispatchProtocolUrl(
@@ -1272,25 +1272,25 @@ function createMainWindow(
         accountsManager?.goForward();
         break;
       case 'print':
-        accountsManager?.printActiveView();
+        accountsManager?.sharePrintController()?.printActiveView();
         break;
       case 'exportPdf':
-        accountsManager?.exportActiveThreadToPdf();
+        accountsManager?.sharePrintController()?.exportActiveThreadToPdf();
         break;
       case 'copyLink':
-        accountsManager?.copyActiveThreadLink();
+        accountsManager?.sharePrintController()?.copyActiveThreadLink();
         break;
       case 'shareLink':
-        accountsManager?.shareActiveThreadLink();
+        accountsManager?.sharePrintController()?.shareActiveThreadLink();
         break;
       case 'sharePdf':
-        accountsManager?.shareActiveThreadAsPdf();
+        accountsManager?.sharePrintController()?.shareActiveThreadAsPdf();
         break;
       case 'copyWebLink':
-        accountsManager?.copyActiveThreadWebLink();
+        accountsManager?.sharePrintController()?.copyActiveThreadWebLink();
         break;
       case 'copyAppLink':
-        void accountsManager?.copyActiveThreadAppLink();
+        void accountsManager?.sharePrintController()?.copyActiveThreadAppLink();
         break;
       case 'search': {
         const activeView = accountsManager?.getActiveWebContentsView();

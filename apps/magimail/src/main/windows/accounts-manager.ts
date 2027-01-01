@@ -3,14 +3,11 @@ import * as path from 'node:path';
 import {
   app,
   BaseWindow,
-  BrowserWindow,
   WebContentsView,
   webFrameMain,
   type WebContents,
   type WebFrameMain,
   session,
-  dialog,
-  clipboard,
 } from 'electron';
 import {
   type AccountConfig,
@@ -27,8 +24,6 @@ import {
   viewIsAlive,
   unwrapRedirectors,
   type OpenExternalUrlOptions,
-  googleGmailConversationLink,
-  magimailThreadLink,
   type AccountId,
 } from '@magic-apps/core';
 import { openExternalUrl } from '../platform/links.js';
@@ -60,25 +55,14 @@ import {
   attachNativeToolbar,
   updateNativeToolbarAccounts,
   setNativeToolbarItemEnabled,
-  showNativeSharingPicker,
   setNativeToolbarShareUrl,
 } from '../native/native-toolbar.js';
 import { ToolbarStateController, scanReplyControlsFromView } from './toolbar-state.js';
+import { SharePrintController } from './share-print.js';
+import { CalendarSourceResolver } from './calendar-source-resolver.js';
 import { type ComposeFields, populateComposeFields } from './compose-fields.js';
 import { DOM_ACTION_MAP, domAction } from '../../lib/dom-labels.js';
-import {
-  createShareTempDir,
-  removeShareTempDir,
-  writeIntoShareTempDir,
-} from '../platform/share-staging.js';
-import {
-  OPEN_THREAD_ID_PROBE,
-  RESOLVER_THREAD_ID_PROBE,
-  THREAD_ID_PRELUDE,
-  extractThreadIdFromUrl,
-  isThreadReference,
-  isThreadUrl,
-} from '../../lib/thread-url.js';
+import { OPEN_THREAD_ID_PROBE, extractThreadIdFromUrl, isThreadUrl } from '../../lib/thread-url.js';
 import { withdrawDeliveredBannersForThread } from '../owners/delivered-banners/delivered-banners.js';
 import { observeGmailSyncState } from '../owners/mailbox/gmail-sync-state.js';
 import {
@@ -278,6 +262,10 @@ export class AccountsManager {
   private readonly mailboxHost?: MailboxWindowHost;
   /** Draws the toolbar state from the active view and reports it to the native side. */
   private readonly toolbarState: ToolbarStateController;
+  /** The print, PDF and share paths for the open thread. */
+  private readonly sharePrint: SharePrintController;
+  /** Turns a Google Calendar event source link into the thread it names. */
+  private readonly calendarSource: CalendarSourceResolver;
 
   public onThreadStateChanged?: (isThread: boolean) => void;
   public onHistoryChanged?: () => void;
@@ -297,9 +285,26 @@ export class AccountsManager {
     this.activeAccountId = this.accounts[0]?.id;
     this.themeManager = themeManager;
     this.mailboxes = mailboxes;
+    this.sharePrint = new SharePrintController({
+      activeView: () => this.getActiveWebContentsView(),
+      activeAccount: () => this.getActiveAccount(),
+      accounts: () => this.accounts,
+      mainWindow: () => this.mainWindow,
+      preloadPath: () => this.preloadPath,
+      viewForAccount: (accountId) => this.getWebContentsViewForAccount(accountId),
+      resolveActionAccount: (accountId) => this.resolveActionAccountId(accountId),
+    });
+    this.calendarSource = new CalendarSourceResolver({
+      mainWindow: () => this.mainWindow,
+      preloadPath: () => this.preloadPath,
+      accounts: () => this.accounts,
+      activeAccountId: () => this.activeAccountId,
+      performThreadAction: (accountId, messageId) =>
+        this.performThreadAction(accountId, messageId, 'open'),
+    });
     this.toolbarState = new ToolbarStateController({
       activeView: () => this.getActiveWebContentsView(),
-      resolveShareLink: () => this.getShareableThreadLink(),
+      resolveShareLink: () => this.sharePrint.getShareableThreadLink(),
       setItemEnabled: setNativeToolbarItemEnabled,
       setShareUrl: setNativeToolbarShareUrl,
       scanReplyControls: () => scanReplyControlsFromView(this.getActiveWebContentsView()),
@@ -536,6 +541,16 @@ export class AccountsManager {
 
   public getMainWindow(): BaseWindow {
     return this.mainWindow;
+  }
+
+  /** The outbound print, PDF and share paths, wired to this window's accounts. */
+  public sharePrintController(): SharePrintController {
+    return this.sharePrint;
+  }
+
+  /** The Google Calendar event source link resolver for this window's accounts. */
+  public calendarSourceResolver(): CalendarSourceResolver {
+    return this.calendarSource;
   }
 
   /**
@@ -816,7 +831,7 @@ export class AccountsManager {
 
       // Calendar source link (events created from Gmail)
       if (url.includes('extsrc=cal') || url.includes('plid=')) {
-        void this.resolveCalendarEventSource(account.id, url);
+        void this.calendarSource.resolve(account.id, url);
         return { action: 'deny' };
       }
 
@@ -842,7 +857,7 @@ export class AccountsManager {
 
       // Authentic Gmail print view (user clicked print inside Gmail's own UI)
       if (url.includes('view=pt')) {
-        this.printUrl(url, account.id).catch(() => {});
+        this.sharePrint.printUrl(url, account.id).catch(() => {});
         return { action: 'deny' };
       }
 
@@ -1074,7 +1089,7 @@ export class AccountsManager {
     this.pendingInitialThread = undefined;
     this.pendingInitialUrl = undefined;
     if (url.includes('extsrc=cal') || url.includes('plid=')) {
-      void this.resolveCalendarEventSource(accountId, url);
+      void this.calendarSource.resolve(accountId, url);
       return;
     }
     const targetAccount = findAccountByIdOrEmail(this.accounts, accountId);
@@ -2005,7 +2020,7 @@ export class AccountsManager {
     return true;
   }
 
-  // MARK: - Outbound Sharing & Authentic Print / PDF
+  // MARK: - Thread state and history
 
   public isThreadUrl(url: string): boolean {
     return isThreadUrl(url);
@@ -2013,175 +2028,6 @@ export class AccountsManager {
 
   public extractThreadIdFromUrl(url: string): string | null {
     return extractThreadIdFromUrl(url);
-  }
-
-  /**
-   * Resolves a Google Calendar source link (`extsrc=cal&plid=...`) to its originating Gmail
-   * thread and opens it natively in the main window.
-   *
-   * Calendar events created automatically from Gmail (flights, reservations, deliveries) embed
-   * a link back to Gmail using Google's server-side `plid` token. Loading this directly in a browser
-   * opens a stripped-down standalone webview without Gmail chrome.
-   *
-   * Here, we load the link in a background window scoped to the target account's session partition,
-   * extract the real thread identifier from the loaded page's DOM or URL, close the temporary window,
-   * and route the main window directly to `#inbox/<threadId>` via `performThreadAction`.
-   *
-   * If resolution fails or times out, the resolver window is cleanly destroyed without opening
-   * extraneous windows or altering navigation state.
-   */
-  public async resolveCalendarEventSource(
-    accountId: AccountId | undefined,
-    sourceUrl: string,
-  ): Promise<boolean> {
-    const targetAccountId = this.resolveActionAccountId(accountId);
-    if (!targetAccountId) return false;
-    const account = this.accounts.find((a) => a.id === targetAccountId);
-    if (!account) return false;
-    const target = account.id;
-
-    log.info(`Resolving calendar event source for ${target}:`, redactUrl(sourceUrl));
-
-    if (this.mainWindow) {
-      if (typeof this.mainWindow.isMinimized === 'function' && this.mainWindow.isMinimized()) {
-        this.mainWindow.restore();
-      }
-      if (typeof this.mainWindow.show === 'function') {
-        this.mainWindow.show();
-      }
-      if (typeof this.mainWindow.focus === 'function') {
-        this.mainWindow.focus();
-      }
-    }
-
-    const immediateId = this.extractThreadIdFromUrl(sourceUrl);
-    if (immediateId) {
-      log.info(`Immediate thread ID ${immediateId} extracted from URL for ${target}`);
-      return await this.performThreadAction(target, immediateId, 'open');
-    }
-
-    let resolverWin: BrowserWindow | null = null;
-    let resolved = false;
-    let cleanupTimer: NodeJS.Timeout | null = null;
-    const deadline = Date.now() + 5000;
-
-    const cleanup = () => {
-      if (cleanupTimer) {
-        clearTimeout(cleanupTimer);
-        cleanupTimer = null;
-      }
-      if (resolverWin) {
-        if (typeof resolverWin.isDestroyed !== 'function' || !resolverWin.isDestroyed()) {
-          try {
-            resolverWin.destroy();
-          } catch {
-            // Ignore destruction error
-          }
-        }
-        resolverWin = null;
-      }
-    };
-
-    const extractThreadIdProbe = RESOLVER_THREAD_ID_PROBE;
-
-    const extractThreadIdFromPage = async (waitForDom = false): Promise<string | null> => {
-      if (!resolverWin) return null;
-      if (typeof resolverWin.isDestroyed === 'function' && resolverWin.isDestroyed()) return null;
-      try {
-        const liveUrl =
-          typeof resolverWin.webContents?.getURL === 'function'
-            ? resolverWin.webContents.getURL()
-            : '';
-        const urlId = this.extractThreadIdFromUrl(liveUrl);
-        if (urlId) return urlId;
-
-        if (typeof resolverWin.webContents?.executeJavaScript === 'function') {
-          const script = waitForDom
-            ? `${DOM_DRIVE_PREAMBLE}
-               ${THREAD_ID_PRELUDE}
-               (async () => await waitUntil(${extractThreadIdProbe}, {
-                 quietMs: 0,
-                 timeoutMs: ${Math.max(100, deadline - Date.now())},
-                 label: 'cal-source',
-               }))()`
-            : `${THREAD_ID_PRELUDE}
-               ${extractThreadIdProbe}()`;
-          const domId = await resolverWin.webContents.executeJavaScript(script);
-
-          if (domId && typeof domId === 'string' && domId.trim().length >= 10) {
-            return domId.trim();
-          }
-        }
-      } catch {
-        // executeJavaScript may fail during navigations or page unloads
-      }
-      return null;
-    };
-
-    const tryResolve = async (waitForDom = false) => {
-      if (resolved) return;
-      const threadId = await extractThreadIdFromPage(waitForDom);
-      if (threadId && !resolved) {
-        resolved = true;
-        cleanup();
-        log.info(`Resolved calendar event source to thread ${threadId} for ${target}`);
-        await this.performThreadAction(target, threadId, 'open');
-      }
-    };
-
-    try {
-      resolverWin = new BrowserWindow({
-        show: false,
-        width: 1024,
-        height: 768,
-        webPreferences: {
-          preload: this.preloadPath,
-          partition: account.partition,
-          contextIsolation: false,
-          nodeIntegration: false,
-          sandbox: false,
-        },
-      });
-
-      if (resolverWin.webContents && typeof resolverWin.webContents.on === 'function') {
-        resolverWin.webContents.on('did-navigate', () => {
-          void tryResolve();
-        });
-        resolverWin.webContents.on('did-navigate-in-page', () => {
-          void tryResolve();
-        });
-        resolverWin.webContents.on('did-finish-load', () => {
-          void tryResolve(true);
-        });
-      }
-
-      cleanupTimer = setTimeout(() => {
-        if (!resolved) {
-          resolved = true;
-          cleanup();
-          log.warn(
-            `Could not resolve thread ID for calendar event source ${redactUrl(sourceUrl)} on ${target}`,
-          );
-        }
-      }, 5000);
-      cleanupTimer.unref?.();
-
-      if (typeof resolverWin.loadURL === 'function') {
-        await resolverWin.loadURL(sourceUrl);
-      } else if (typeof resolverWin.webContents?.loadURL === 'function') {
-        await resolverWin.webContents.loadURL(sourceUrl);
-      }
-      return true;
-    } catch (err) {
-      if (resolved) return true;
-      log.warn(`Failed to initialize resolver window for ${redactUrl(sourceUrl)}:`, err);
-      cleanup();
-      return false;
-    }
-  }
-
-  public async isThreadOpen(): Promise<boolean> {
-    return this.isThreadOpenSync();
   }
 
   public isThreadOpenSync(url?: string): boolean {
@@ -2193,375 +2039,6 @@ export class AccountsManager {
 
   public updateToolbarActionState(target?: boolean | string): void {
     this.toolbarState.updateToolbarActionState(target);
-  }
-
-  /**
-   * The link a share offers for the open thread: `googlegmail://conversation/?conversationID=…`,
-   * which opens on a phone and here.
-   *
-   * The form needs the thread as a number, and Gmail's hash carries a legacy hex id or an opaque
-   * `FMfcgz…` depending on the route. The page's heading has the canonical reference, so that is
-   * asked first and the URL is the fallback. A thread whose id cannot become one falls back to the
-   * https permalink.
-   */
-  public async getShareableThreadLink(): Promise<string | null> {
-    const view = this.getActiveWebContentsView();
-    if (!viewIsAlive(view)) return null;
-
-    const web = this.webThreadLinkFrom(view);
-    if (!web) return null;
-
-    const ref = await this.sharedThreadRef(view, web);
-    const shared = ref ? googleGmailConversationLink(ref, this.getActiveAccount()?.email) : null;
-    return shared ?? web;
-  }
-
-  /**
-   * The same thread on `magimail://`, which is the local and automation form.
-   *
-   * Not a share: this one is for the person at this Mac, pasting it into a Shortcut, Raycast
-   * or a terminal. It is the only way to obtain the form at all, since a `magimail://` link
-   * carries the thread alone and nothing on screen shows it.
-   *
-   * Placed here rather than beside the shared link because it has the same problem: the
-   * thread's id has to be read from the page, and the page is the async part.
-   */
-  public async getThreadAppLink(): Promise<string | null> {
-    const view = this.getActiveWebContentsView();
-    if (!viewIsAlive(view)) return null;
-
-    const web = this.webThreadLinkFrom(view);
-    if (!web) return null;
-
-    const ref = await this.sharedThreadRef(view, web);
-    return ref ? magimailThreadLink(ref, this.getActiveAccount()?.email) : null;
-  }
-
-  /**
-   * The thread reference both outbound forms describe.
-   *
-   * The page is preferred because its heading carries the canonical `thread-f:<decimal>`
-   * for every thread, while the hash keeps whichever spelling the route that opened it
-   * used. A legacy hex id converts to the number the shared form needs; an opaque
-   * `FMfcgz…` id does not, so without the page read those threads could only be shared as
-   * https. `thread-url.ts` reads the URL, and both forms go through here so they cannot
-   * name different threads.
-   */
-  private async sharedThreadRef(view: WebContentsView, viewUrl: string): Promise<string | null> {
-    const fromPage = await this.threadPermRef(view);
-    const fromUrl = this.extractThreadIdFromUrl(viewUrl);
-    // The page is preferred, but only when its reference is one the shared form can use: a
-    // page reading `thread-a:r-…` names no number, and the URL's id may still carry one.
-    if (fromPage && googleGmailConversationLink(fromPage)) return fromPage;
-    return fromUrl ?? fromPage;
-  }
-
-  /**
-   * The same thread as an https permalink, for a recipient with neither app installed.
-   *
-   * The address the view is showing, which Gmail resolves for every thread however its id
-   * is spelled.
-   */
-  public getWebThreadLink(): string | null {
-    const view = this.getActiveWebContentsView();
-    if (!viewIsAlive(view)) return null;
-    return this.webThreadLinkFrom(view);
-  }
-
-  /** The https permalink for a view's current page, or null when it is not showing a thread. */
-  private webThreadLinkFrom(view: WebContentsView): string | null {
-    const currentUrl = view.webContents.getURL();
-    return this.isThreadUrl(currentUrl) ? currentUrl : null;
-  }
-
-  /**
-   * The canonical `thread-f:<decimal>` reference the open thread's heading carries.
-   *
-   * Read from the page rather than the URL because Gmail draws the permalink heading for
-   * every thread, while the hash keeps whichever id form the route that opened it used.
-   * The legacy attribute is the fallback for a page that has not drawn the permalink
-   * heading yet, and is a hex id this returns as it stands for the caller to convert.
-   *
-   * Returns null rather than throwing when the page cannot be asked, which is the case for
-   * a view mid-teardown; the caller then falls back to the URL.
-   */
-  private async threadPermRef(view: WebContentsView): Promise<string | null> {
-    try {
-      const ref = await view.webContents.executeJavaScript(`
-        ${DOM_DRIVE_PREAMBLE}
-        (() => {
-          const heading = document.querySelector('h2[data-thread-perm-id]');
-          const perm = heading && heading.getAttribute('data-thread-perm-id');
-          if (perm && perm.trim()) return perm.trim();
-          const legacy = document.querySelector('[data-legacy-thread-id]');
-          const hex = legacy && legacy.getAttribute('data-legacy-thread-id');
-          return hex && hex.trim() ? hex.trim() : null;
-        })()
-      `);
-      return typeof ref === 'string' && ref.trim() ? ref.trim() : null;
-    } catch {
-      return null;
-    }
-  }
-
-  public async getThreadSubject(accountId?: AccountId): Promise<string> {
-    const target = accountId ?? this.activeAccountId;
-    const view = target ? this.pool.view(target) : undefined;
-    if (!viewIsAlive(view)) return 'Email';
-
-    try {
-      const title = await view.webContents.executeJavaScript(`
-        ${DOM_DRIVE_PREAMBLE}
-        (() => {
-          // Ordered, not comma-joined: document order would let the legacy fallback
-          // win over the permanent id it is only a fallback for. The minified class
-          // that used to be matched on is deliberately gone — the document title,
-          // which carries the subject, remains below for a thread that renders
-          // neither attribute.
-          const subjectEl = resolveOrdered([
-            'h2[data-thread-perm-id]',
-            '[data-legacy-thread-id] h2',
-          ]);
-          if (subjectEl && subjectEl.textContent && subjectEl.textContent.trim()) {
-            return subjectEl.textContent.trim();
-          }
-          const docTitle = document.title || '';
-          const cleaned = docTitle
-            .replace(/\\s*-\\s*[^\\s@]+@[^\\s@]+\\s*-\\s*Gmail$/i, '')
-            .replace(/\\s*-\\s*Gmail$/i, '')
-            .trim();
-          return cleaned || 'Email';
-        })()
-      `);
-      return title || 'Email';
-    } catch {
-      return 'Email';
-    }
-  }
-
-  public showNoEmailSelectedDialog(): void {
-    dialog.showMessageBox(this.mainWindow as unknown as BrowserWindow, {
-      type: 'info',
-      title: uiString('dialog.noEmailSelected.title'),
-      message: uiString('dialog.noEmailSelected.message'),
-      detail: uiString('dialog.noEmailSelected.detail'),
-      buttons: [uiString('dialog.ok')],
-    });
-  }
-
-  public async getAuthenticPrintUrl(accountId?: AccountId): Promise<string | null> {
-    const targetAccountId = this.resolveActionAccountId(accountId);
-    if (!targetAccountId) return null;
-    const view = this.pool.view(targetAccountId);
-    if (!viewIsAlive(view)) return null;
-
-    const currentUrl = view.webContents.getURL();
-    if (!this.isThreadUrl(currentUrl)) return null;
-
-    // Every account in Magimail runs in its own isolated persist: partition sandbox,
-    // where its single authenticated session is always user index 0 (/u/0/).
-    const uIndex = '0';
-
-    // 1. Resolve authentic thread identifier from the live DOM (e.g. "Print all" link or perm ID)
-    try {
-      const domAffordance = await view.webContents.executeJavaScript(`
-        (() => {
-          // Check for "Print all" link or button in the thread DOM
-          const printLinks = Array.from(
-            document.querySelectorAll('a[href*="view=pt"], [data-href*="view=pt"]'),
-          );
-          for (const el of printLinks) {
-            const href = el.getAttribute('href') || el.getAttribute('data-href') || '';
-            if (href) {
-              try {
-                const parsed = new URL(href, window.location.origin);
-                const permthid = parsed.searchParams.get('permthid');
-                if (permthid) return { permthid };
-                const th = parsed.searchParams.get('th');
-                if (th) return { th };
-                if (parsed.searchParams.get('view') === 'pt') {
-                  return { rawUrl: parsed.href };
-                }
-              } catch {}
-            }
-          }
-
-          // Check for thread perm ID attribute (e.g. h2[data-thread-perm-id])
-          const permIdEl = document.querySelector('[data-thread-perm-id]');
-          if (permIdEl) {
-            const permId = permIdEl.getAttribute('data-thread-perm-id');
-            if (permId && permId.trim()) return { permthid: permId.trim() };
-          }
-
-          // Check for legacy thread ID attribute (e.g. [data-legacy-thread-id])
-          const legacyEl = document.querySelector('[data-legacy-thread-id]');
-          if (legacyEl) {
-            const legacyId = legacyEl.getAttribute('data-legacy-thread-id');
-            if (legacyId && legacyId.trim()) return { th: legacyId.trim() };
-          }
-
-          return null;
-        })()
-      `);
-
-      if (domAffordance) {
-        if (domAffordance.permthid) {
-          return `https://mail.google.com/mail/u/${uIndex}/?view=pt&search=all&permthid=${encodeURIComponent(domAffordance.permthid)}`;
-        }
-        if (domAffordance.th) {
-          return `https://mail.google.com/mail/u/${uIndex}/?view=pt&search=all&th=${encodeURIComponent(domAffordance.th)}`;
-        }
-        if (domAffordance.rawUrl) {
-          return domAffordance.rawUrl.replace(/\/u\/\d+\//, `/u/${uIndex}/`);
-        }
-      }
-    } catch {
-      // DOM execution may fail or be unavailable; fall back to URL analysis
-    }
-
-    // 2. Fall back to URL query parameters or hash if DOM inspection did not yield an identifier
-    try {
-      const urlObj = new URL(currentUrl);
-      if (urlObj.searchParams.has('permthid')) {
-        return `https://mail.google.com/mail/u/${uIndex}/?view=pt&search=all&permthid=${encodeURIComponent(urlObj.searchParams.get('permthid')!)}`;
-      }
-      if (urlObj.searchParams.has('th')) {
-        return `https://mail.google.com/mail/u/${uIndex}/?view=pt&search=all&th=${encodeURIComponent(urlObj.searchParams.get('th')!)}`;
-      }
-
-      const hash = urlObj.hash;
-      const cleanHash = hash.replace(/^#/, '').split('?')[0];
-      const parts = cleanHash.split('/');
-      const lastPart = parts[parts.length - 1];
-
-      // A permalink reference goes back into the print link as `permthid`, which is the
-      // form Gmail's own print affordance carries. Only the legacy hex id can be a `th=`.
-      if (isThreadReference(cleanHash)) {
-        return `https://mail.google.com/mail/u/${uIndex}/?view=pt&search=all&permthid=${encodeURIComponent(cleanHash)}`;
-      }
-      if (isThreadReference(lastPart)) {
-        return `https://mail.google.com/mail/u/${uIndex}/?view=pt&search=all&permthid=${encodeURIComponent(lastPart)}`;
-      }
-
-      // Legacy hex thread ID in route format: #inbox/1800000000000001, #all/1800000000000001
-      // Only hex IDs (>=12 hex characters) can be used as th=. Modern FMfcgz... conversation IDs
-      // require permthid from the DOM and will cause "conversation deleted" if passed to th=.
-      if (lastPart && /^[0-9a-fA-F]{12,}$/.test(lastPart)) {
-        return `https://mail.google.com/mail/u/${uIndex}/?view=pt&search=all&th=${encodeURIComponent(lastPart)}`;
-      }
-    } catch {
-      // Ignore
-    }
-
-    return null;
-  }
-
-  public async createPrintWindow(
-    printUrl: string,
-    accountId?: AccountId,
-  ): Promise<BrowserWindow | null> {
-    const targetAccountId = this.resolveActionAccountId(accountId);
-    if (!targetAccountId) return null;
-    const account = this.accounts.find((a) => a.id === targetAccountId);
-    if (!account) return null;
-
-    const printWin = new BrowserWindow({
-      show: false,
-      width: 1024,
-      height: 768,
-      webPreferences: {
-        preload: this.preloadPath,
-        partition: account.partition,
-        contextIsolation: false,
-        nodeIntegration: false,
-        sandbox: false,
-      },
-    });
-
-    try {
-      await printWin.loadURL(printUrl);
-
-      // Wait for page load and idle signal rather than a blind arbitrary timeout
-      await printWin.webContents.executeJavaScript(`
-        new Promise((resolve) => {
-          const onIdle = () => {
-            if (window.requestIdleCallback) {
-              window.requestIdleCallback(() => resolve(true), { timeout: 1000 });
-            } else {
-              setTimeout(() => resolve(true), 100);
-            }
-          };
-
-          if (document.readyState === 'complete') {
-            onIdle();
-          } else {
-            window.addEventListener('load', () => onIdle(), { once: true });
-            setTimeout(() => resolve(true), 1500);
-          }
-        });
-      `);
-
-      // Validate that the print view landed on authentic thread content
-      const loadedUrl = printWin.webContents.getURL();
-      if (
-        loadedUrl.includes('accounts.google.com') ||
-        loadedUrl.includes('ServiceLogin') ||
-        loadedUrl.includes('InteractiveLogin') ||
-        loadedUrl.includes('signin')
-      ) {
-        printWin.destroy();
-        return null;
-      }
-
-      const title =
-        typeof printWin.webContents.getTitle === 'function' ? printWin.webContents.getTitle() : '';
-      if (
-        /conversation deleted|conversation has been deleted|sign in|google accounts|error/i.test(
-          title,
-        )
-      ) {
-        printWin.destroy();
-        return null;
-      }
-
-      const isInvalid = await printWin.webContents.executeJavaScript(`
-        (() => {
-          const title = document.title || '';
-          if (/conversation deleted|conversation has been deleted/i.test(title)) {
-            return true;
-          }
-          const text = document.body ? (document.body.innerText || document.body.textContent || '') : '';
-          if (/the conversation (?:requested )?has been deleted/i.test(text)) {
-            return true;
-          }
-          if (document.querySelector('form[action*="ServiceLogin"], input[type="password"]')) {
-            return true;
-          }
-          return false;
-        })()
-      `);
-
-      if (isInvalid) {
-        printWin.destroy();
-        return null;
-      }
-
-      return printWin;
-    } catch {
-      printWin.destroy();
-      return null;
-    }
-  }
-
-  public async printUrl(url: string, accountId?: AccountId): Promise<boolean> {
-    const printWin = await this.createPrintWindow(url, accountId);
-    if (printWin) {
-      printWin.webContents.print({ silent: false, printBackground: true }, () => {
-        printWin.destroy();
-      });
-      return true;
-    }
-    return false;
   }
 
   public goBack(): boolean {
@@ -2641,175 +2118,5 @@ export class AccountsManager {
   public canGoForward(): boolean {
     const view = this.getActiveWebContentsView();
     return Boolean(viewIsAlive(view) && view.webContents.navigationHistory.canGoForward());
-  }
-
-  public async printActiveView(): Promise<void> {
-    const view = this.getActiveWebContentsView();
-    if (!viewIsAlive(view)) {
-      this.showNoEmailSelectedDialog();
-      return;
-    }
-
-    const isOpen = await this.isThreadOpen();
-    if (!isOpen) {
-      this.showNoEmailSelectedDialog();
-      return;
-    }
-
-    const printUrl = await this.getAuthenticPrintUrl();
-    if (printUrl) {
-      const printed = await this.printUrl(printUrl);
-      if (printed) return;
-    }
-
-    view.webContents.print({ silent: false, printBackground: true }, () => {});
-  }
-
-  public async exportActiveThreadToPdf(): Promise<void> {
-    const view = this.getActiveWebContentsView();
-    if (!viewIsAlive(view)) {
-      this.showNoEmailSelectedDialog();
-      return;
-    }
-
-    const isOpen = await this.isThreadOpen();
-    if (!isOpen) {
-      this.showNoEmailSelectedDialog();
-      return;
-    }
-
-    const subject = await this.getThreadSubject();
-    const sanitized =
-      subject
-        .replace(/[/\\?%*:|"<>]/g, '-')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .slice(0, 100) || 'Email';
-
-    const { canceled, filePath } = await dialog.showSaveDialog(
-      this.mainWindow as unknown as BrowserWindow,
-      {
-        title: uiString('dialog.exportPdf.title'),
-        defaultPath: `${sanitized}.pdf`,
-        filters: [{ name: uiString('dialog.exportPdf.filterName'), extensions: ['pdf'] }],
-      },
-    );
-    if (canceled || !filePath) return;
-
-    const printUrl = await this.getAuthenticPrintUrl();
-    if (printUrl) {
-      const printWin = await this.createPrintWindow(printUrl);
-      if (printWin) {
-        try {
-          const pdfBuffer = await printWin.webContents.printToPDF({ printBackground: true });
-          await fs.promises.writeFile(filePath, pdfBuffer);
-          return;
-        } finally {
-          printWin.destroy();
-        }
-      }
-    }
-
-    const pdfBuffer = await view.webContents.printToPDF({ printBackground: true });
-    await fs.promises.writeFile(filePath, pdfBuffer);
-  }
-
-  public async shareActiveThreadAsPdf(): Promise<void> {
-    const view = this.getActiveWebContentsView();
-    if (!viewIsAlive(view)) {
-      this.showNoEmailSelectedDialog();
-      return;
-    }
-
-    const isOpen = await this.isThreadOpen();
-    if (!isOpen) {
-      this.showNoEmailSelectedDialog();
-      return;
-    }
-
-    const subject = await this.getThreadSubject();
-    const sanitized =
-      subject
-        .replace(/[/\\?%*:|"<>]/g, '-')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .slice(0, 100) || 'Email';
-
-    let pdfBuffer: Buffer;
-    const printUrl = await this.getAuthenticPrintUrl();
-    if (printUrl) {
-      const printWin = await this.createPrintWindow(printUrl);
-      if (printWin) {
-        try {
-          pdfBuffer = await printWin.webContents.printToPDF({ printBackground: true });
-        } finally {
-          printWin.destroy();
-        }
-      } else {
-        pdfBuffer = await view.webContents.printToPDF({ printBackground: true });
-      }
-    } else {
-      pdfBuffer = await view.webContents.printToPDF({ printBackground: true });
-    }
-
-    // Removed once the sharing service has finished reading it. Deleting any sooner
-    // would pull the file out from under a service still uploading it.
-    const tempDir = createShareTempDir();
-    const tempFilePath = await writeIntoShareTempDir(tempDir, `${sanitized}.pdf`, pdfBuffer);
-    showNativeSharingPicker(this.mainWindow, [tempFilePath], () => removeShareTempDir(tempDir));
-  }
-
-  public async shareActiveThreadLink(): Promise<void> {
-    const view = this.getActiveWebContentsView();
-    if (!viewIsAlive(view)) {
-      this.showNoEmailSelectedDialog();
-      return;
-    }
-
-    const isOpen = await this.isThreadOpen();
-    if (!isOpen) {
-      this.showNoEmailSelectedDialog();
-      return;
-    }
-
-    const url = (await this.getShareableThreadLink()) || view.webContents.getURL();
-    showNativeSharingPicker(this.mainWindow, [url]);
-  }
-
-  public async copyActiveThreadLink(): Promise<void> {
-    const view = this.getActiveWebContentsView();
-    if (!viewIsAlive(view)) {
-      this.showNoEmailSelectedDialog();
-      return;
-    }
-
-    const isOpen = await this.isThreadOpen();
-    if (!isOpen) {
-      this.showNoEmailSelectedDialog();
-      return;
-    }
-
-    const url = (await this.getShareableThreadLink()) || view.webContents.getURL();
-    clipboard.writeText(url);
-  }
-
-  /** Puts the `magimail://` link on the clipboard, for a shortcut, a script or a bookmark. */
-  public async copyActiveThreadAppLink(): Promise<void> {
-    const link = await this.getThreadAppLink();
-    if (!link) {
-      this.showNoEmailSelectedDialog();
-      return;
-    }
-    clipboard.writeText(link);
-  }
-
-  /** Puts the thread's https address on the clipboard, for a recipient without the app. */
-  public copyActiveThreadWebLink(): void {
-    const url = this.getWebThreadLink();
-    if (!url) {
-      this.showNoEmailSelectedDialog();
-      return;
-    }
-    clipboard.writeText(url);
   }
 }
