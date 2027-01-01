@@ -9,17 +9,17 @@ sequenceDiagram
     participant OS as macOS (Finder / Mail)
     participant Handler as ics-handler.ts
     participant Main as main.ts
-    participant Manager as accounts-manager.ts
+    participant ImportPanes as windows/import-panes.ts
     participant GCal as Import pane (hidden view, chosen partition)
 
     OS->>Handler: app.on('open-file', path.ics)
     Handler->>Main: handleIcsFile(path)
     Main->>Main: summariseIcs (title, start, event count)
     Main->>Main: chooseEventAccount (which account?)
-    Main->>Manager: importIcsFile(accountId, path)
-    Manager->>GCal: load the pane, set the file, press Import
-    GCal-->>Manager: "Imported 1 out of 1 event."
-    Manager-->>Main: { kind: 'imported', imported: 1, total: 1 }
+    Main->>ImportPanes: importIcsFile(accountId, path)
+    ImportPanes->>GCal: load the pane, set the file, press Import
+    GCal-->>ImportPanes: "Imported 1 out of 1 event."
+    ImportPanes-->>Main: { kind: 'imported', imported: 1, total: 1 }
     Main->>OS: native banner naming the account
 ```
 
@@ -156,7 +156,7 @@ leaving a modal over it would block everything the user does there next.
 
 ## Hidden view
 
-`AccountsManager.importIcsFile` builds a second `WebContentsView` on the chosen account's partition
+`ImportPanes` in `main/windows/import-panes.ts` builds a second `WebContentsView` on the chosen account's partition
 (the same signed-in session Google sees) and never adds it to the window. Driving the import in the
 account's own view would take the user's week away for the duration; the hidden view costs one
 renderer for about two seconds, and the user's calendar stays on the day they were looking at. The
@@ -165,7 +165,7 @@ view is destroyed either way.
 It is given the same bounds the account views get. Google lays the pane out against the viewport,
 and a zero-sized view leaves the controls unrendered for the selectors to miss.
 
-When the outcome is `unconfirmed`, `revealImportPane` switches to the account and navigates its
+When the outcome is `unconfirmed`, `revealImportPane` (on the same controller) switches to the account and navigates its
 visible view to the same pane with the file already in its input; `preparePane` loads the pane and
 sets the file without pressing Import. A changed page then costs the user one click.
 

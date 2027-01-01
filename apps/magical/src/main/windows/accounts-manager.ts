@@ -28,9 +28,8 @@ import {
   GCAL_GRID_SCROLL_CHANNEL,
   GCAL_VIEW_MODE_CHANNEL,
   CALENDAR_LOGIN_URL,
-  TITLEBAR_HEIGHT,
 } from '../../lib/constants.js';
-import { layoutCalendarView, SIDEBAR_WIDTH } from '../../lib/window-layout.js';
+import { layoutCalendarView } from '../../lib/window-layout.js';
 import { uiString } from '../../lib/strings.js';
 import {
   getCalendarCss,
@@ -40,22 +39,15 @@ import {
 import { decodedEventId } from '../../lib/event-links.js';
 import { isEditableEid, openEventEditWindow } from './event-edit-window.js';
 import { EventSelectionController } from './event-selection.js';
+import { ImportPanes } from './import-panes.js';
+import { WindowAnimationController } from './window-animation.js';
 import { isInternalUrl, openExternalUrl, withoutQuery } from '../platform/links.js';
 import { createAccount, type CalendarAccount } from '../owners/accounts/accounts.js';
 import type { AccountChange, AccountStore } from '../owners/accounts/account-store.js';
 import { CalendarObservation } from '../owners/calendar/calendar-observation.js';
 import { loadSettings, saveSetting } from '../owners/settings/settings-store.js';
-import {
-  preparePane,
-  releaseDebugger,
-  runImport,
-  type IcsImportOutcome,
-} from '../platform/ics-import.js';
-import {
-  prepareWebcalPane,
-  runWebcalSubscription,
-  type WebcalSubscriptionOutcome,
-} from '../platform/webcal-import.js';
+import type { IcsImportOutcome } from '../platform/ics-import.js';
+import type { WebcalSubscriptionOutcome } from '../platform/webcal-import.js';
 import {
   createCalendarActionDriver,
   type CalendarActionDriver,
@@ -229,6 +221,11 @@ export class AccountsManager {
   /** The page itself, for the work the sync API does not do. */
   private readonly dom: DomCalendarActionDriver;
 
+  /** The window and content resize animation, owned so its timers can be cancelled on quit. */
+  private readonly animation: WindowAnimationController;
+  /** The Import and From URL panes, driven in a hidden view and revealed on screen on failure. */
+  private readonly importPanes: ImportPanes;
+
   constructor(
     private mainWindow: BaseWindow,
     private preloadPath: string,
@@ -301,6 +298,26 @@ export class AccountsManager {
       signedInUrlPrefix: 'https://calendar.google.com/',
       injectSubframeCss: (frame) => this.injectSubframeCss(frame),
       log,
+    });
+
+    this.animation = new WindowAnimationController({
+      windowIsGone: () => this.chrome.windowIsGone(),
+      getContentSize: () => this.mainWindow.getContentSize(),
+      sidebarVisible: () => loadSettings().sidebarVisible,
+      applyBounds: (bounds, guardAlive) => {
+        for (const [, view] of this.pool.entries()) {
+          if (guardAlive && !viewIsAlive(view)) continue;
+          view.setBounds(bounds);
+        }
+      },
+    });
+    this.importPanes = new ImportPanes({
+      findAccount: (accountId) => this.accounts.find((a) => a.id === accountId),
+      createWorkerView: (account) => this.createAccountView(account),
+      switchAccount: (accountId) => this.switchAccount(accountId),
+      viewFor: (accountId) => this.pool.view(accountId),
+      getContentSize: () => this.mainWindow.getContentSize(),
+      sidebarVisible: () => loadSettings().sidebarVisible,
     });
 
     // Chosen before the first `switchAccount`, because that call is what builds and
@@ -687,12 +704,7 @@ export class AccountsManager {
   }
 
   public suspendAllAccounts(): void {
-    this.cancelContentAnimation();
-    if (this.windowAnimationTimer) {
-      clearTimeout(this.windowAnimationTimer);
-      this.windowAnimationTimer = null;
-      this.windowAnimationTarget = null;
-    }
+    this.animation.cancelAll();
     this.pool.suspendAllAccounts();
   }
 
@@ -855,119 +867,16 @@ export class AccountsManager {
       .catch((err) => log.error('Could not leave the Tasks route:', err));
   }
 
-  private windowAnimationTarget: { targetWidth: number; sidebarVisible: boolean } | null = null;
-  private windowAnimationTimer: NodeJS.Timeout | null = null;
-  private contentAnimationTimer: NodeJS.Timeout | null = null;
-
-  private cancelContentAnimation(): void {
-    if (this.contentAnimationTimer) {
-      clearInterval(this.contentAnimationTimer);
-      this.contentAnimationTimer = null;
-    }
-  }
-
-  /**
-   * Freezes Calendar bounds during Cocoa window expand/shrink animations so the
-   * WebContentsView stays rock-solid instead of thrashing through intermediate widths.
-   */
   public beginWindowAnimation(targetWidth: number, sidebarVisible: boolean): void {
-    this.cancelContentAnimation();
-    this.windowAnimationTarget = { targetWidth, sidebarVisible };
-
-    if (this.windowAnimationTimer) {
-      clearTimeout(this.windowAnimationTimer);
-    }
-
-    if (!sidebarVisible) {
-      const [, height] = this.mainWindow.getContentSize();
-      const bounds = layoutCalendarView(targetWidth, height, { sidebarVisible: false });
-      for (const [, view] of this.pool.entries()) {
-        view.setBounds(bounds);
-      }
-    }
-
-    this.windowAnimationTimer = setTimeout(() => {
-      this.windowAnimationTarget = null;
-      this.windowAnimationTimer = null;
-      this.updateLayout();
-    }, 280);
+    this.animation.beginWindowAnimation(targetWidth, sidebarVisible);
   }
 
-  /**
-   * Resizes Calendar views smoothly across an in-place sidebar transition.
-   *
-   * When the window is already wide or fullscreen, the Cocoa window frame does
-   * not expand or shrink. Instead, the native sidebar slides in or out over 250 ms.
-   * Interpolating the WebContentsView width over the same duration with the same
-   * cubic curve keeps Google Calendar resizing in lockstep with the sidebar.
-   */
-  public animateContentResize(sidebarVisible: boolean, durationMs: number = 250): void {
-    if (this.chrome.windowIsGone()) return;
-
-    this.cancelContentAnimation();
-    if (this.windowAnimationTimer) {
-      clearTimeout(this.windowAnimationTimer);
-      this.windowAnimationTimer = null;
-      this.windowAnimationTarget = null;
-    }
-
-    const [contentWidth, contentHeight] = this.mainWindow.getContentSize();
-    const availHeight = Math.max(0, contentHeight - TITLEBAR_HEIGHT);
-    const collapsedWidth = Math.max(0, contentWidth - SIDEBAR_WIDTH);
-    const expandedWidth = contentWidth;
-
-    const startWidth = sidebarVisible ? expandedWidth : collapsedWidth;
-    const endWidth = sidebarVisible ? collapsedWidth : expandedWidth;
-
-    const startTime = Date.now();
-    const duration = Math.max(1, durationMs);
-    const frameIntervalMs = 16;
-
-    this.contentAnimationTimer = setInterval(() => {
-      if (this.chrome.windowIsGone()) {
-        this.cancelContentAnimation();
-        return;
-      }
-
-      const elapsed = Date.now() - startTime;
-      const t = Math.min(1, Math.max(0, elapsed / duration));
-      const progress = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-      const currentWidth = Math.round(startWidth + (endWidth - startWidth) * progress);
-
-      const bounds = {
-        x: 0,
-        y: TITLEBAR_HEIGHT,
-        width: currentWidth,
-        height: availHeight,
-      };
-
-      for (const [, view] of this.pool.entries()) {
-        if (viewIsAlive(view)) {
-          view.setBounds(bounds);
-        }
-      }
-
-      if (t >= 1) {
-        this.cancelContentAnimation();
-        this.updateLayout();
-      }
-    }, frameIntervalMs);
+  public animateContentResize(sidebarVisible: boolean, durationMs?: number): void {
+    this.animation.animateContentResize(sidebarVisible, durationMs);
   }
 
   public updateLayout(): void {
-    if (this.chrome.windowIsGone()) return;
-    if (this.windowAnimationTarget) return;
-
-    this.cancelContentAnimation();
-
-    const [width, height] = this.mainWindow.getContentSize();
-    const settings = loadSettings();
-    const bounds = layoutCalendarView(width, height, {
-      sidebarVisible: settings.sidebarVisible,
-    });
-    for (const [, view] of this.pool.entries()) {
-      view.setBounds(bounds);
-    }
+    this.animation.relayout();
   }
 
   /**
@@ -1739,123 +1648,19 @@ export class AccountsManager {
 
   // MARK: - Importing
 
-  /**
-   * Imports an `.ics` file into one account, through Google Calendar's own Import pane.
-   *
-   * The pane is driven in a view of its own rather than in the account's, so the user's
-   * calendar stays on the day they were looking at. That view shares the account's
-   * partition, so it is the same signed-in session Google sees; it is never added to the
-   * window, and it is destroyed either way.
-   *
-   * When the pane cannot be driven to a confirmed result, the same pane is put on screen
-   * in the account's own view with the file already in its input. A changed page then
-   * costs the user a click rather than the feature.
-   */
   public async importIcsFile(accountId: AccountId, filePath: string): Promise<IcsImportOutcome> {
-    const account = this.accounts.find((a) => a.id === accountId);
-    if (!account)
-      return { kind: 'unconfirmed', reason: uiString('dialog.ics.reason.accountMissing') };
-
-    log.info(`Importing an .ics file into account ${accountId}`);
-    const worker = this.createAccountView(account);
-    // Laid out, though never shown: Google renders the pane against the viewport, and a
-    // zero-sized one leaves the controls unrendered for the selectors to miss.
-    const [width, height] = this.mainWindow.getContentSize();
-    const settings = loadSettings();
-    worker.setBounds(
-      layoutCalendarView(width, height, {
-        sidebarVisible: settings.sidebarVisible,
-      }),
-    );
-
-    let outcome: IcsImportOutcome;
-    try {
-      outcome = await runImport(worker, filePath);
-    } catch (error) {
-      log.error('Import failed while driving the pane:', error);
-      outcome = { kind: 'unconfirmed', reason: uiString('dialog.ics.reason.paneUnavailable') };
-    } finally {
-      releaseDebugger(worker);
-      if (viewIsAlive(worker)) worker.webContents.close();
-    }
-
-    if (outcome.kind === 'unconfirmed') await this.revealImportPane(accountId, filePath);
-    return outcome;
+    return this.importPanes.importIcsFile(accountId, filePath);
   }
 
-  /**
-   * Subscribes an account to a webcal / iCal feed using Google's "From URL" pane.
-   */
   public async subscribeWebcal(
     accountId: AccountId,
     feedUrl: string,
   ): Promise<WebcalSubscriptionOutcome> {
-    const account = this.accounts.find((a) => a.id === accountId);
-    if (!account) {
-      return { kind: 'unconfirmed', reason: uiString('dialog.webcal.reason.accountMissing') };
-    }
-
-    log.info(`Subscribing to webcal feed in account ${accountId}: ${redactUrl(feedUrl)}`);
-    const worker = this.createAccountView(account);
-    const [width, height] = this.mainWindow.getContentSize();
-    const settings = loadSettings();
-    worker.setBounds(
-      layoutCalendarView(width, height, {
-        sidebarVisible: settings.sidebarVisible,
-      }),
-    );
-
-    let outcome: WebcalSubscriptionOutcome;
-    try {
-      outcome = await runWebcalSubscription(worker, feedUrl);
-    } catch (error) {
-      log.error('Webcal subscription failed while driving the pane:', error);
-      outcome = { kind: 'unconfirmed', reason: uiString('dialog.webcal.reason.paneUnavailable') };
-    } finally {
-      if (viewIsAlive(worker)) worker.webContents.close();
-    }
-
-    if (outcome.kind === 'unconfirmed') {
-      await this.revealWebcalPane(accountId, feedUrl);
-    }
-    return outcome;
+    return this.importPanes.subscribeWebcal(accountId, feedUrl);
   }
 
-  /**
-   * Shows the From URL pane in the account's own view, optionally with a feed URL already entered.
-   */
-  async revealWebcalPane(accountId: AccountId, feedUrl = ''): Promise<void> {
-    this.switchAccount(accountId);
-    const view = this.pool.view(accountId);
-    if (!viewIsAlive(view)) return;
-
-    log.info(`Falling back to the on-screen From URL pane for account ${accountId}`);
-    try {
-      await prepareWebcalPane(view, feedUrl);
-    } catch (error) {
-      log.error('Could not prepare the on-screen webcal pane:', error);
-    }
-  }
-
-  /**
-   * Shows the Import pane in the account's own view, file already loaded.
-   *
-   * The fallback, and deliberately a full navigation: the user is being handed a page to
-   * finish by hand, so it has to be the page they are looking at.
-   */
-  private async revealImportPane(accountId: AccountId, filePath: string): Promise<void> {
-    this.switchAccount(accountId);
-    const view = this.pool.view(accountId);
-    if (!viewIsAlive(view)) return;
-
-    log.info(`Falling back to the on-screen import pane for account ${accountId}`);
-    try {
-      await preparePane(view, filePath);
-    } catch (error) {
-      log.error('Could not prepare the on-screen import pane:', error);
-    } finally {
-      releaseDebugger(view);
-    }
+  public revealWebcalPane(accountId: AccountId, feedUrl = ''): Promise<void> {
+    return this.importPanes.revealWebcalPane(accountId, feedUrl);
   }
 }
 
