@@ -1732,7 +1732,7 @@ function weekdayName(weekday: number): string {
 
 /** Warns when switching the date lock on cannot make weekly views line up. */
 function maybeWarnDateLockWeekdayMismatch(manager: AccountsManager): void {
-  const mismatch = manager.dateLockWeekdayMismatch();
+  const mismatch = manager.dateLock.dateLockWeekdayMismatch();
   if (!mismatch) return;
   const accounts = [
     `${mismatch.activeAccountName}: ${weekdayName(mismatch.activeFirstWeekday)}`,
@@ -1780,8 +1780,8 @@ function handleToolbarAction(action: string, value: string): void {
       break;
 
     case 'toggleDateLock':
-      setNativeToolbarDateLock(manager.toggleKeepAccountsOnSameDate());
-      if (manager.isKeepingAccountsOnSameDate()) {
+      setNativeToolbarDateLock(manager.dateLock.toggleKeepingAccountsOnSameDate());
+      if (manager.dateLock.isKeepingAccountsOnSameDate()) {
         maybeWarnDateLockWeekdayMismatch(manager);
       }
       break;
@@ -1943,7 +1943,7 @@ function createWindow(
     initialAccountId,
     hideWindow: hideMainWindow,
   });
-  setNativeToolbarDateLock(accounts.isKeepingAccountsOnSameDate());
+  setNativeToolbarDateLock(accounts.dateLock.isKeepingAccountsOnSameDate());
   forgetAccountSettings(new Set(currentAccounts().map((a) => a.id)));
 
   startFocusFilterWatcher(() => currentAccounts().map((a) => a.id));
