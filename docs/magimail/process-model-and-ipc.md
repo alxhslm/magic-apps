@@ -30,7 +30,7 @@ comparison and no IPC.
   tabs (`div[role="main"] div[role="tab"]`). The DOM is a change detector, not a count authority: the
   ledger owns the badge total, and the tab report tells the poller which categories the account has
   enabled (see [`unread-counts.md`](unread-counts.md) and
-  `AccountsManager.getAbsentCategoriesForAccount`). When the view is away from the inbox (such as viewing
+  `MailboxSources.getAbsentCategoriesForAccount`). When the view is away from the inbox (such as viewing
   a thread or draft), previous detected categories are retained so categories are not spuriously marked
   absent.
 - `MAILBOX_CHANGE_HINT` carries nothing. It is a _trigger_, not a value: it only changes _when_ the

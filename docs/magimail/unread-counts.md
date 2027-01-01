@@ -161,7 +161,9 @@ below zero.
 - **Before the first poll.** Counts the tracked unread rows.
 
 Across accounts, the dock badge and menu bar sum their own number over the accounts the Focus Filter
-includes; the toolbar switcher shows every account's own total, which is the unfiltered one. See
+includes; the toolbar switcher shows every account's own total, which is the unfiltered one. That
+sum is taken once, where the attention surfaces are written, so the tray and the widget cache cannot
+disagree over it; the badge is written in the same pass from its own filtered figure. See
 [`focus-filters.md`](focus-filters.md).
 
 ## What survives a restart
@@ -188,6 +190,26 @@ The four paths live in `categoryFeedUrl` in `atom-poller.ts` alone, so
 `tools/canary/checks/gmail-categories.mjs` asks for the same addresses the poller asks for and a
 path that moves cannot keep passing in a copy beside it. That check reads every sub-feed live with
 the production parser and runs `resolveMessageCategory` over what came back.
+
+### Which sub-feeds an account needs
+
+The open page reports which category tabs it really shows, in the same `DOM_UNREAD_UPDATE` message
+as its counts. `MailboxSources` turns that report, the notification settings and whether an Inbox
+source answers into the list of categories whose sub-feeds the poller must ask for. A category
+counts only when the settings name it and do not turn it off. It is absent, so worth a sub-feed,
+when the page does not show it: folded under Categories, collapsed under More, or never rendered. An
+account with no Inbox source has no counts of its own, so every counted category is absent. The
+poller is told the list with whether its account is the one on screen; the focused account polls at
+the fast interval above and is asked to look as soon as it needs a sub-feed, and a background
+account waits for its next poll. A view that is released takes its report with it, so the tabs are not
+pinned to whatever Gmail last showed.
+
+The per-account category state lives in `MailboxSources` rather than with the window. Whether an
+Inbox source answers outlives a rebuilt window, and the count a cache read gave the account sits on
+its record in the store, so the new window polls with what the old one knew; the sidebar report is
+the page's, and goes when the page does. `MailboxSources` does the counting too: the total over the
+counted categories, the choice between the ledger's total and the cached one, and the categories an
+account needs sub-feeds for.
 
 ## Paging and arrivals
 

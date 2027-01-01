@@ -314,6 +314,24 @@ describe('surface-writer boundaries', () => {
     );
   });
 
+  it('keeps the unread total summed in account-surfaces alone', async () => {
+    for (const file of [
+      'apps/magimail/src/main.ts',
+      'apps/magimail/src/main/surfaces/menu.ts',
+      'apps/magimail/src/main/owners/mailbox/mailbox-sources.ts',
+    ]) {
+      await expectRestricted(
+        file,
+        "import { calculateAggregateUnread } from '@magic-apps/core';",
+        'no-restricted-imports',
+      );
+    }
+    await expectAllowed(
+      'apps/magimail/src/main/surfaces/account-surfaces.ts',
+      "import { calculateAggregateUnread } from '@magic-apps/core';",
+    );
+  });
+
   it('keeps Magical surface writers with their owners', async () => {
     await expectRestricted(
       'apps/magical/src/main/surfaces/menu.ts',

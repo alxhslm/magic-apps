@@ -416,9 +416,10 @@ export default tseslint.config(
   },
 
   // Each attention surface has one writer. The tray and the widget cache are published
-  // through account-surfaces.ts, so no other module may import a writer. main.ts may
-  // repaint the dock badge when the badge mode changes, and Magical's main.ts passes the
-  // widget-cache writer into MenuBarManager, which owns the write.
+  // through account-surfaces.ts, so no other module may import a writer, and the unread total
+  // they share is summed there too. main.ts may repaint the dock badge when the badge mode
+  // changes, and Magical's main.ts passes the widget-cache writer into MenuBarManager, which
+  // owns the write.
   ...restrictedBaseImportsConfigs(
     ['apps/magimail/src/**/*.ts'],
     [
@@ -427,6 +428,13 @@ export default tseslint.config(
         group: ['**/dock.js'],
         importNames: ['updateDockBadge'],
         message: 'Only account-surfaces.ts writes the dock badge, so the badge has one writer.',
+      },
+      {
+        name: 'calculateAggregateUnread',
+        group: ['@magic-apps/core'],
+        importNames: ['calculateAggregateUnread'],
+        message:
+          'Only account-surfaces.ts sums the unread total, so the tray and widget cache share one sum.',
       },
       {
         name: 'refreshDockBadge',
@@ -453,7 +461,7 @@ export default tseslint.config(
     [
       {
         files: ['apps/magimail/src/main/surfaces/account-surfaces.ts'],
-        omit: ['updateDockBadge', 'refreshWidgetCacheSnapshot'],
+        omit: ['updateDockBadge', 'refreshWidgetCacheSnapshot', 'calculateAggregateUnread'],
       },
       {
         files: ['apps/magimail/src/main.ts'],
