@@ -9,6 +9,7 @@ import type { CalendarRouteInfo } from '../../src/lib/calendar-routes.js';
 
 const A = 'acc_a' as AccountId;
 const B = 'acc_b' as AccountId;
+const C = 'acc_c' as AccountId;
 
 function urlRoute(timeframe: string, dateStr?: string): CalendarRouteInfo {
   return { timeframe: timeframe as CalendarRouteInfo['timeframe'], dateStr };
@@ -74,5 +75,6 @@ describe('weekdayMismatchOthers', () => {
 describe('otherAccountIds', () => {
   it('keeps every pool account but the source, in pool order', () => {
     expect(otherAccountIds([A, B], A)).toEqual([B]);
+    expect(otherAccountIds([A, B, C], B)).toEqual([A, C]);
   });
 });

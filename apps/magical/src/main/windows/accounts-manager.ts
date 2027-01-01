@@ -304,6 +304,21 @@ export class AccountsManager {
     const initial = this.chrome.resolveInitialAccountId(options.initialAccountId);
     this.activeAccountId = initial.id;
 
+    this.dateLock = new DateLockController({
+      activeAccountId: () => this.activeAccountId,
+      viewUrl: (accountId) => {
+        const view = this.pool.view(accountId);
+        return viewIsAlive(view) ? view.webContents.getURL() : undefined;
+      },
+      poolAccountIds: () => [...this.pool.entries()].map(([id]) => id),
+      loadedAccountIds: () =>
+        [...this.pool.entries()].filter(([id]) => this.pool.isAccountLoaded(id)).map(([id]) => id),
+      accountName: (accountId) => this.accounts.find((a) => a.id === accountId)?.name,
+      storedFirstWeekday: (accountId) => loadSettings().firstWeekdayByAccount?.[accountId],
+      navigateAccount: (accountId, timeframe, dateStr) =>
+        this.actionHost.navigateAccount(accountId, timeframe, dateStr),
+    });
+
     this.actionHost = new BackgroundActionHost({
       hasAccount: (accountId) => this.accounts.some((a) => a.id === accountId),
       activeAccountId: () => this.activeAccountId,
@@ -322,21 +337,6 @@ export class AccountsManager {
         else this.mainWindow.hide();
       },
       loadSettings: () => loadSettings(),
-    });
-
-    this.dateLock = new DateLockController({
-      activeAccountId: () => this.activeAccountId,
-      viewUrl: (accountId) => {
-        const view = this.pool.view(accountId);
-        return viewIsAlive(view) ? view.webContents.getURL() : undefined;
-      },
-      poolAccountIds: () => [...this.pool.entries()].map(([id]) => id),
-      loadedAccountIds: () =>
-        [...this.pool.entries()].filter(([id]) => this.pool.isAccountLoaded(id)).map(([id]) => id),
-      accountName: (accountId) => this.accounts.find((a) => a.id === accountId)?.name,
-      storedFirstWeekday: (accountId) => loadSettings().firstWeekdayByAccount?.[accountId],
-      navigateAccount: (accountId, timeframe, dateStr) =>
-        this.actionHost.navigateAccount(accountId, timeframe, dateStr),
     });
 
     const stack = createCalendarActionDriver(this.actionHost, {
