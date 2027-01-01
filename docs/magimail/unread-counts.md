@@ -189,6 +189,27 @@ The four paths live in `categoryFeedUrl` in `atom-poller.ts` alone, so
 path that moves cannot keep passing in a copy beside it. That check reads every sub-feed live with
 the production parser and runs `resolveMessageCategory` over what came back.
 
+### Which sub-feeds an account needs
+
+The open page reports which category tabs it really shows, in the same `DOM_UNREAD_UPDATE` message
+as its counts. `MailboxSources` turns that report, the notification settings and whether an Inbox
+source answers into the list of categories whose sub-feeds the poller must ask for. A category
+counts only when the settings name it and do not turn it off. It is absent, so worth a sub-feed,
+when the page does not show it: folded under Categories, collapsed under More, or never rendered. An
+account with no Inbox source has no counts of its own, so every counted category is absent. The
+poller is told the list with whether its account is the one on screen; the focused account polls at
+the fast interval above and is asked to look as soon as it needs a sub-feed, and a background
+account waits for its next poll. A view that is released takes its report with it, so the tabs are not
+pinned to whatever Gmail last showed.
+
+The per-account category state lives in `MailboxSources` rather than with the window. The last
+count per category, which of them came from the local cache, the last sidebar report and whether an
+Inbox source answers all outlive a rebuilt window, so the new window polls with what the old one
+knew. The counting itself is in `apps/magimail/src/lib/unread-categories.ts`: the total over the
+counted categories, the choice between the ledger's total and the cached one, the absent-category
+list, and the merge rule. The merge keeps a category the report leaves out, and a count the cache
+gave a category is not overwritten by the sub-feed, which counts archived mail as well.
+
 ## Paging and arrivals
 
 `fullcount` is the whole unread total. The entries are the newest slice, of a size Gmail does not
