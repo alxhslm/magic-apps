@@ -6,7 +6,7 @@
  * and read back by the menu and toolbar. Moving it out lets the pure link rules and these
  * actions be tested without building a view.
  */
-import { clipboard, ipcMain, type IpcMainEvent, type WebContents } from 'electron';
+import { clipboard, type WebContents } from 'electron';
 import {
   buildEventLink,
   eventForSelectedId,
@@ -19,6 +19,7 @@ import type { ViewMode } from '../../lib/calendar-routes.js';
 import type { NormalizedCalendarEvent } from '../../lib/calendar-decoder.js';
 import type { AccountId } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
+import { IpcChannels } from '../ipc-channels.js';
 
 const log = createLogger('EventSelection');
 
@@ -51,27 +52,23 @@ export class EventSelectionController {
 
   private readonly panelEids = new Map<string, string>();
   private readonly editorEids = new Map<string, string>();
-  /** Takes this window's selection listener back off `ipcMain` when the window goes. */
-  private readonly removeChannel: () => void;
+  /** The selection channel this window put on `ipcMain`, so `dispose` can take it off. */
+  private readonly channels = new IpcChannels();
 
   constructor(private readonly deps: EventSelectionDeps) {
-    const listener = (event: IpcMainEvent, payload: { eid?: string | null }) => {
-      const accountId = this.deps.accountForSender(event.sender);
-      if (!accountId) return;
-      this.setPanelEid(accountId, payload?.eid ?? undefined);
-    };
-    ipcMain.on(GCAL_EVENT_SELECTION_CHANNEL, listener);
-    this.removeChannel = () => ipcMain.removeListener(GCAL_EVENT_SELECTION_CHANNEL, listener);
+    this.channels.listen<{ eid?: string | null }>(
+      GCAL_EVENT_SELECTION_CHANNEL,
+      (event, payload) => {
+        const accountId = this.deps.accountForSender(event.sender);
+        if (!accountId) return;
+        this.setPanelEid(accountId, payload?.eid ?? undefined);
+      },
+    );
   }
 
-  /**
-   * Takes the selection channel back off `ipcMain` and drops what each account showed.
-   *
-   * `ipcMain` outlives every window, so a listener left on it keeps the closed controller
-   * and its window deps alive for the life of the process.
-   */
+  /** Takes the selection channel back off `ipcMain` and drops what each account showed. */
   public dispose(): void {
-    this.removeChannel();
+    this.channels.dispose();
     this.panelEids.clear();
     this.editorEids.clear();
   }

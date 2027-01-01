@@ -1,12 +1,10 @@
 import {
   BaseWindow,
   WebContentsView,
-  ipcMain,
   nativeTheme,
   session,
   webFrameMain,
   type WebContents,
-  type IpcMainEvent,
   type WebFrameMain,
 } from 'electron';
 import fs from 'node:fs';
@@ -43,6 +41,7 @@ import { decodedEventId } from '../../lib/event-links.js';
 import { isEditableEid, openEventEditWindow } from './event-edit-window.js';
 import { BackgroundActionHost } from './background-action-host.js';
 import { EventSelectionController } from './event-selection.js';
+import { IpcChannels } from '../ipc-channels.js';
 import { ImportPanes } from './import-panes.js';
 import { WindowAnimationController } from './window-animation.js';
 import { DateLockController } from './date-lock.js';
@@ -121,14 +120,8 @@ export class AccountsManager {
   /** The window's event selection, built by main and handed over once created. */
   private eventSelection?: EventSelectionController;
 
-  /**
-   * The calls that take the window's own channels back off `ipcMain`.
-   *
-   * `ipcMain` outlives every window, so a listener left on it is never dropped: each
-   * rebuild leaves two more for the life of the process, each holding the closed manager
-   * and everything it owns.
-   */
-  private readonly channels: (() => void)[] = [];
+  /** The channels this window put on `ipcMain`, so `dispose` can take them back off. */
+  private readonly channels = new IpcChannels();
 
   /** The account date lock, which coordinates the route through the background-action host. */
   public readonly dateLock: DateLockController;
@@ -614,17 +607,7 @@ export class AccountsManager {
     this.unsubscribeStore();
     this.observation.dispose();
     this.eventSelection?.dispose();
-    for (const remove of this.channels) remove();
-    this.channels.length = 0;
-  }
-
-  /** Puts one channel on `ipcMain`, keeping the call that takes it off again for `dispose`. */
-  private listen<Payload>(
-    channel: string,
-    listener: (event: IpcMainEvent, payload: Payload) => void,
-  ): void {
-    ipcMain.on(channel, listener);
-    this.channels.push(() => ipcMain.removeListener(channel, listener));
+    this.channels.dispose();
   }
 
   private handleStoreChange(change: AccountChange): void {
@@ -1090,7 +1073,7 @@ export class AccountsManager {
    * move accounts to the same date are read from the same reports.
    */
   private receiveViewReports(): void {
-    this.listen<{ timeframe?: string; dateStr?: string; firstWeekday?: number }>(
+    this.channels.listen<{ timeframe?: string; dateStr?: string; firstWeekday?: number }>(
       GCAL_VIEW_MODE_CHANNEL,
       (event, payload) => {
         const entry = [...this.pool.entries()].find(
@@ -1129,7 +1112,7 @@ export class AccountsManager {
       },
     );
 
-    this.listen<{
+    this.channels.listen<{
       hour?: number;
       hourHeight?: number;
       gridTop?: number;

@@ -1,6 +1,7 @@
-import { ipcMain, type IpcMainEvent, type WebContents, type WebContentsView } from 'electron';
+import type { WebContents, WebContentsView } from 'electron';
 import { viewIsAlive, type AccountId } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
+import { IpcChannels } from '../../ipc-channels.js';
 import {
   CALENDAR_BASE_URL,
   CALENDAR_LIST_CHANNEL,
@@ -54,14 +55,8 @@ export class CalendarObservation {
   private readonly observers = new Map<AccountId, () => void>();
   /** Accounts whose sidebar read is already waiting for a paint, so a reload cannot stack them. */
   private readonly metadataSyncsInFlight = new Set<string>();
-  /**
-   * The calls that take this owner's channels back off `ipcMain`.
-   *
-   * `ipcMain` outlives every window, so a listener left on it is never dropped: each
-   * rebuild leaves two more for the life of the process, each holding the closed owner and
-   * the account store it captured.
-   */
-  private readonly channels: (() => void)[] = [];
+  /** The channels this owner put on `ipcMain`, so `dispose` can take them back off. */
+  private readonly channels = new IpcChannels();
 
   constructor(private readonly options: CalendarObservationOptions) {}
 
@@ -69,17 +64,7 @@ export class CalendarObservation {
   public dispose(): void {
     for (const stop of this.observers.values()) stop();
     this.observers.clear();
-    for (const remove of this.channels) remove();
-    this.channels.length = 0;
-  }
-
-  /** Puts one channel on `ipcMain`, keeping the call that takes it off again for `dispose`. */
-  private listen<Payload>(
-    channel: string,
-    listener: (event: IpcMainEvent, payload: Payload) => void,
-  ): void {
-    ipcMain.on(channel, listener);
-    this.channels.push(() => ipcMain.removeListener(channel, listener));
+    this.channels.dispose();
   }
 
   /**
@@ -136,55 +121,54 @@ export class CalendarObservation {
    * response carrying the list; later ones are deltas.
    */
   public receiveCalendarList(): void {
-    this.listen<RawCalendar[] | { calendars?: RawCalendar[]; gaiaId?: string; apiKey?: string }>(
-      CALENDAR_LIST_CHANNEL,
-      (event, payload) => {
-        const raw = Array.isArray(payload) ? payload : (payload?.calendars ?? []);
-        const gaiaId = !Array.isArray(payload) ? payload?.gaiaId : undefined;
-        const apiKey = !Array.isArray(payload) ? payload?.apiKey : undefined;
+    this.channels.listen<
+      RawCalendar[] | { calendars?: RawCalendar[]; gaiaId?: string; apiKey?: string }
+    >(CALENDAR_LIST_CHANNEL, (event, payload) => {
+      const raw = Array.isArray(payload) ? payload : (payload?.calendars ?? []);
+      const gaiaId = !Array.isArray(payload) ? payload?.gaiaId : undefined;
+      const apiKey = !Array.isArray(payload) ? payload?.apiKey : undefined;
 
-        const accountId = this.options.accountForSender(event.sender);
-        if (accountId === undefined) return;
-        const accounts = this.options.store.list();
-        const account = accounts.find((a) => a.id === accountId);
-        if (!account) return;
+      const accountId = this.options.accountForSender(event.sender);
+      if (accountId === undefined) return;
+      const accounts = this.options.store.list();
+      const account = accounts.find((a) => a.id === accountId);
+      if (!account) return;
 
-        let changed = false;
-        const nextGaiaId = gaiaId && account.gaiaId !== gaiaId ? gaiaId : account.gaiaId;
-        const nextApiKey = apiKey && account.apiKey !== apiKey ? apiKey : account.apiKey;
-        let nextCalendars = account.calendars;
-        let nextCalendarIds = account.calendarIds;
+      let changed = false;
+      const nextGaiaId = gaiaId && account.gaiaId !== gaiaId ? gaiaId : account.gaiaId;
+      const nextApiKey = apiKey && account.apiKey !== apiKey ? apiKey : account.apiKey;
+      let nextCalendars = account.calendars;
+      let nextCalendarIds = account.calendarIds;
 
-        if (nextGaiaId !== account.gaiaId) changed = true;
-        if (nextApiKey !== account.apiKey) changed = true;
+      if (nextGaiaId !== account.gaiaId) changed = true;
+      if (nextApiKey !== account.apiKey) changed = true;
 
-        if (Array.isArray(raw) && raw.length > 0) {
-          const calendars = mergeCalendarList(
-            account.calendars ?? [],
-            resolveCalendarList(raw),
-            account.color,
-          );
+      if (Array.isArray(raw) && raw.length > 0) {
+        const calendars = mergeCalendarList(
+          account.calendars ?? [],
+          resolveCalendarList(raw),
+          account.color,
+        );
 
-          if (JSON.stringify(account.calendars ?? []) !== JSON.stringify(calendars)) {
-            nextCalendars = calendars;
-            const knownIds = new Set(account.calendarIds ?? []);
-            for (const cal of calendars) knownIds.add(cal.id);
-            nextCalendarIds = [...knownIds];
-            changed = true;
-          }
+        if (JSON.stringify(account.calendars ?? []) !== JSON.stringify(calendars)) {
+          nextCalendars = calendars;
+          const knownIds = new Set(account.calendarIds ?? []);
+          for (const cal of calendars) knownIds.add(cal.id);
+          nextCalendarIds = [...knownIds];
+          changed = true;
         }
+      }
 
-        if (changed) {
-          this.options.store.update(accountId, (current) => {
-            current.gaiaId = nextGaiaId;
-            current.apiKey = nextApiKey;
-            current.calendars = nextCalendars;
-            current.calendarIds = nextCalendarIds;
-          });
-          log.info(`Account ${accountId} updated calendars/identity from its own view`);
-        }
-      },
-    );
+      if (changed) {
+        this.options.store.update(accountId, (current) => {
+          current.gaiaId = nextGaiaId;
+          current.apiKey = nextApiKey;
+          current.calendars = nextCalendars;
+          current.calendarIds = nextCalendarIds;
+        });
+        log.info(`Account ${accountId} updated calendars/identity from its own view`);
+      }
+    });
   }
 
   /**
@@ -194,7 +178,7 @@ export class CalendarObservation {
    * the account's position in the list, the same convention the pollers use.
    */
   public receivePopoutRequests(): void {
-    this.listen<{ eid?: string }>(GCAL_EDIT_WINDOW_CHANNEL, (event, payload) => {
+    this.channels.listen<{ eid?: string }>(GCAL_EDIT_WINDOW_CHANNEL, (event, payload) => {
       const eid = payload?.eid;
 
       const accountId = this.options.accountForSender(event.sender);
