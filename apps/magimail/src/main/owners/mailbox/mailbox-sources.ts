@@ -9,7 +9,6 @@ import {
   countedCategoryTotal,
   effectiveUnreadForAccount,
   isCategoryCounted,
-  mergeCategoryCounts,
 } from '../../../lib/unread-categories.js';
 import type { ArrivalBadgeState } from '../dock/dock.js';
 import {
@@ -74,12 +73,8 @@ function countedCategories(
   return new Set(ALL_CATEGORIES.filter((category) => isCategoryCounted(category, notifications)));
 }
 
-/** What the sidebar, the local cache and the Atom sub-feeds have said about one account. */
+/** What an account's page and its Inbox source have said about its categories. */
 interface CategoryState {
-  /** The latest count seen for each category, from whichever source reported it last. */
-  known: Map<NotificationCategory, number>;
-  /** Categories whose known count came from the inbox cache. */
-  cacheDerived: Set<NotificationCategory>;
   /** The last sidebar report the account's page produced. */
   report?: DomUnreadReport;
   /** Whether an Inbox source answered for the account; undefined until one is asked. */
@@ -126,10 +121,9 @@ export class MailboxSources {
   /**
    * Per-account category state, held here rather than with the window that supplied the page.
    *
-   * The sidebar report, the counts the cache and the sub-feeds last gave, and whether an
-   * Inbox source answers all outlive the window: a rebuilt window reuses what this owner
-   * already knows about the account's categories instead of polling blind until the page
-   * reports again.
+   * The count a cache read put on the account record and whether an Inbox source answers both
+   * outlive the window, so a rebuilt window starts from what this owner knows. The sidebar
+   * report does not: it goes with the page that produced it.
    */
   private readonly categoryStateByAccount = new Map<AccountId, CategoryState>();
   /** The account on screen and whether its window is active, as the window last reported. */
@@ -246,20 +240,17 @@ export class MailboxSources {
   }
 
   /**
-   * Folds an inbox-scoped category count into what is known for the account.
+   * Counts an inbox-scoped read of the account's categories.
    *
    * Unlike the sidebar links and the Atom sub-feeds, which count archived mail as well, the
-   * local cache counts only unread mail still in the Inbox, so its numbers win over the
-   * sub-feed's once it has reported. The ledger owns the unread count as soon as it has any
-   * state; before that a cache read is the only thing counting, so it moves the account's
-   * count itself.
+   * local cache counts only unread mail still in the Inbox. The ledger owns the unread count as
+   * soon as it has any state; before that a cache read is the only thing counting, so it moves
+   * the account's count itself.
    */
   public handleInboxCategoryCounts(
     accountId: AccountId,
     counts: ReadonlyMap<NotificationCategory, number>,
   ): void {
-    this.recordCategoryCounts(accountId, counts, true);
-
     const unread = this.sources.get(accountId)?.getUnreadCounts();
     if (unread?.hasState) return;
     const account = this.store.get(accountId);
@@ -282,20 +273,6 @@ export class MailboxSources {
     });
     this.host?.handleMailboxChanged?.();
     this.options.onUnreadChanged?.();
-  }
-
-  /**
-   * Records what a poll's category sub-feeds reported.
-   *
-   * The count stays with the ledger, which the poll has already reconciled; this only keeps
-   * the last known counts, so a cache-derived count is not overwritten by the account-wide
-   * sub-feed.
-   */
-  public recordPollCategoryCounts(
-    accountId: AccountId,
-    counts: ReadonlyMap<NotificationCategory, number>,
-  ): void {
-    this.recordCategoryCounts(accountId, counts);
   }
 
   public getMailboxSource(accountId: AccountId): MailboxSource | undefined {
@@ -465,20 +442,10 @@ export class MailboxSources {
   private categoryStateFor(accountId: AccountId): CategoryState {
     let state = this.categoryStateByAccount.get(accountId);
     if (!state) {
-      state = { known: new Map(), cacheDerived: new Set() };
+      state = {};
       this.categoryStateByAccount.set(accountId, state);
     }
     return state;
-  }
-
-  /** Folds a report into the account's known counts, under the merge rule. */
-  private recordCategoryCounts(
-    accountId: AccountId,
-    counts: ReadonlyMap<NotificationCategory, number>,
-    isFromCache = false,
-  ): void {
-    const state = this.categoryStateFor(accountId);
-    mergeCategoryCounts(state.known, state.cacheDerived, counts, isFromCache);
   }
 
   /** Whether this account is the one on screen in an active window. */
@@ -585,9 +552,6 @@ export class MailboxSources {
     if (result.status === 'ok') {
       this.restrictedAccounts.delete(result.accountId);
       this.setAccountAuthRequired(result.accountId, false);
-      if (result.categoryCounts) {
-        this.recordPollCategoryCounts(result.accountId, result.categoryCounts);
-      }
       this.recordArrivalMetadata(
         result.accountId,
         result.newArrivalCount,

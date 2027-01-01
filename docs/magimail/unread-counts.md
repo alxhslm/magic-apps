@@ -162,8 +162,9 @@ below zero.
 
 Across accounts, the dock badge and menu bar sum their own number over the accounts the Focus Filter
 includes; the toolbar switcher shows every account's own total, which is the unfiltered one. That
-sum is taken once, where the attention surfaces are written, so the tray, the widget cache and the
-badge cannot disagree over it. See [`focus-filters.md`](focus-filters.md).
+sum is taken once, where the attention surfaces are written, so the tray and the widget cache cannot
+disagree over it; the badge is written in the same pass from its own filtered figure. See
+[`focus-filters.md`](focus-filters.md).
 
 ## What survives a restart
 
@@ -203,14 +204,12 @@ the fast interval above and is asked to look as soon as it needs a sub-feed, and
 account waits for its next poll. A view that is released takes its report with it, so the tabs are not
 pinned to whatever Gmail last showed.
 
-The per-account category state lives in `MailboxSources` rather than with the window. The last
-count per category, which of them came from the local cache and whether an Inbox source answers all
-outlive a rebuilt window, so the new window polls with what the old one knew; the sidebar report is
+The per-account category state lives in `MailboxSources` rather than with the window. Whether an
+Inbox source answers outlives a rebuilt window, and the count a cache read gave the account sits on
+its record in the store, so the new window polls with what the old one knew; the sidebar report is
 the page's, and goes when the page does. `MailboxSources` does the counting too: the total over the
-counted categories, the choice between the ledger's total and the cached one, the categories an
-account needs sub-feeds for, and the merge rule. The merge keeps a category the report leaves out,
-and a count the cache gave a category is not overwritten by the sub-feed, which counts archived
-mail as well.
+counted categories, the choice between the ledger's total and the cached one, and the categories an
+account needs sub-feeds for.
 
 ## Paging and arrivals
 

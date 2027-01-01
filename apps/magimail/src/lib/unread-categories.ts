@@ -99,27 +99,3 @@ export function absentCategoriesForAccount(
     );
   });
 }
-
-/**
- * Folds one category report into what is already known for the account.
- *
- * Merge, never replace: a round that fetched two sub-feeds must not erase what the other
- * three were last known to be, so a category the report leaves out keeps its count. A
- * count the inbox cache gave a category wins over the Atom sub-feed, which counts archived
- * mail as well, so the account-wide feed cannot raise a category the cache has counted.
- */
-export function mergeCategoryCounts(
-  known: Map<NotificationCategory, number>,
-  cacheDerived: Set<NotificationCategory>,
-  counts: ReadonlyMap<NotificationCategory, number>,
-  isFromCache: boolean,
-): void {
-  for (const [category, count] of counts) {
-    if (isFromCache) {
-      cacheDerived.add(category);
-      known.set(category, count);
-    } else if (!cacheDerived.has(category)) {
-      known.set(category, count);
-    }
-  }
-}

@@ -5,7 +5,6 @@ import {
   countedCategoryTotal,
   effectiveUnreadForAccount,
   isCategoryCounted,
-  mergeCategoryCounts,
 } from '../../src/lib/unread-categories.js';
 
 const QUIET_FORUMS = {
@@ -113,64 +112,5 @@ describe('absentCategoriesForAccount', () => {
         QUIET_FORUMS,
       ),
     ).toEqual(['updates', 'promotions', 'social']);
-  });
-});
-
-describe('mergeCategoryCounts', () => {
-  it('keeps a category the report leaves out', () => {
-    const known = countsOf([
-      ['primary', 2],
-      ['social', 3],
-    ]);
-    const cacheDerived = new Set<NotificationCategory>();
-
-    mergeCategoryCounts(known, cacheDerived, countsOf([['primary', 4]]), false);
-
-    expect(known.get('primary')).toBe(4);
-    expect(known.get('social')).toBe(3);
-  });
-
-  it('refuses to let the sub-feeds raise a category the cache counted', () => {
-    const known = countsOf([
-      ['primary', 0],
-      ['social', 0],
-    ]);
-    const cacheDerived = new Set<NotificationCategory>();
-
-    mergeCategoryCounts(
-      known,
-      cacheDerived,
-      countsOf([
-        ['primary', 0],
-        ['social', 0],
-      ]),
-      true,
-    );
-    // The account-wide social feed counts archived mail, which the cache does not.
-    mergeCategoryCounts(known, cacheDerived, countsOf([['social', 1]]), false);
-
-    expect(known.get('social')).toBe(0);
-    expect(cacheDerived.has('social')).toBe(true);
-  });
-
-  it('lets a later cache read correct a category it counted before', () => {
-    const known = new Map<NotificationCategory, number>();
-    const cacheDerived = new Set<NotificationCategory>();
-
-    mergeCategoryCounts(known, cacheDerived, countsOf([['social', 3]]), true);
-    mergeCategoryCounts(known, cacheDerived, countsOf([['social', 0]]), true);
-
-    expect(known.get('social')).toBe(0);
-  });
-
-  it('lets a cache read set a category only a sub-feed had reported', () => {
-    const known = new Map<NotificationCategory, number>();
-    const cacheDerived = new Set<NotificationCategory>();
-
-    mergeCategoryCounts(known, cacheDerived, countsOf([['social', 1]]), false);
-    mergeCategoryCounts(known, cacheDerived, countsOf([['social', 0]]), true);
-
-    expect(known.get('social')).toBe(0);
-    expect(cacheDerived.has('social')).toBe(true);
   });
 });

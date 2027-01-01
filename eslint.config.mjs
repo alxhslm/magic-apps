@@ -434,7 +434,7 @@ export default tseslint.config(
         group: ['@magic-apps/core'],
         importNames: ['calculateAggregateUnread'],
         message:
-          'Only account-surfaces.ts sums the unread total, so every surface draws the same number.',
+          'Only account-surfaces.ts sums the unread total, so the tray and widget cache share one sum.',
       },
       {
         name: 'refreshDockBadge',

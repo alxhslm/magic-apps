@@ -91,9 +91,9 @@ export function focusedAccounts(
 /**
  * The accounts the Focus Filter includes and their unread total, as a publish needs them.
  *
- * The total is summed here and nowhere else in the app, so the tray, the widget cache and the
- * dock badge are always built from the same number, and every caller asks for a publish rather
- * than working the sum out for itself.
+ * The total is summed here and nowhere else in the app, so the tray and the widget cache are
+ * built from one sum, and every caller asks for a publish rather than working the sum out for
+ * itself. The badge is written in the same pass from its own filtered figure.
  */
 function focusedTotal(
   store: AccountSurfacesStore,

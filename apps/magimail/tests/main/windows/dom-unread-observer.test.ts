@@ -211,20 +211,7 @@ describe('DOM unread observation and adaptive polling', () => {
     });
     expect(accountsManager.getEffectiveUnreadForAccount('account_personal' as AccountId)).toBe(1);
 
-    // 2. A poll lands while the section is open. Nothing is absent from the
-    //    DOM, so the poller fetches only the sub-feeds it must -- the
-    //    silenced ones -- and reports no count for Updates or Social.
-    mailboxes.recordPollCategoryCounts(
-      'account_personal' as AccountId,
-      new Map<NotificationCategory, number>([
-        ['promotions', 0],
-        ['forums', 0],
-        ['primary', 1],
-      ]),
-    );
-    expect(accountsManager.getEffectiveUnreadForAccount('account_personal' as AccountId)).toBe(1);
-
-    // 3. The user folds Categories or navigates away. The message
+    // 2. The user folds Categories or navigates away. The message
     //    is still unread, so the count must not move.
     accountsManager.handleDomUnreadUpdate('account_personal' as AccountId, {
       timestamp: Date.now(),
@@ -234,8 +221,9 @@ describe('DOM unread observation and adaptive polling', () => {
     expect(accountsManager.getEffectiveUnreadForAccount('account_personal' as AccountId)).toBe(1);
   });
 
-  it('prevents account-wide Atom sub-feeds from clobbering inbox cache category counts', () => {
-    // 1. Local cache reports 0 unread for Social (unread email was archived)
+  it('takes the account number from the ledger rather than the sidebar report', () => {
+    // 1. Local cache reports 0 unread for Social (unread email was archived) and none for
+    //    Primary, so the account has no unread mail.
     mailboxes.handleInboxCategoryCounts(
       'account_personal' as AccountId,
       new Map<NotificationCategory, number>([
@@ -243,25 +231,15 @@ describe('DOM unread observation and adaptive polling', () => {
         ['social', 0],
       ]),
     );
+
+    // 2. The page's sidebar reports 1 in the inbox. The DOM is a change detector, not a count
+    //    authority: the account shows the number the ledger holds.
     accountsManager.handleDomUnreadUpdate('account_personal' as AccountId, {
       timestamp: Date.now(),
-      counts: { inbox: 0 },
+      counts: { inbox: 1 },
       presentCategories: ['inbox'],
     });
-    expect(accountsManager.getEffectiveUnreadForAccount('account_personal' as AccountId)).toBe(0);
 
-    // 2. Routine Atom poller sub-feed reports social: 1 (because Google's ^smartlabel_social feed
-    // includes archived mail account-wide). Only the ledger's own count can move the account,
-    // and the merge rule keeps the sub-feed out of the counts the cache has derived.
-    mailboxes.recordPollCategoryCounts(
-      'account_personal' as AccountId,
-      new Map<NotificationCategory, number>([
-        ['primary', 0],
-        ['social', 1],
-      ]),
-    );
-
-    // 3. Effective unread must REMAIN 0, protected by the local cache reading!
     expect(accountsManager.getEffectiveUnreadForAccount('account_personal' as AccountId)).toBe(0);
   });
 });

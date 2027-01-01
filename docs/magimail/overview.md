@@ -83,8 +83,8 @@ state. The configured accounts and their live unread counts live in the process-
 Atom pollers, together with the dock's arrival counts, live in the process-lifetime
 `MailboxSources` owner in `main.ts`; the window's manager supplies the `MailboxWindowHost`
 callbacks (views, wake, held actions and the toolbar redraw) dynamically while it exists. The
-owner also keeps each account's last known category counts, so a rebuilt window polls with what the
-last one knew. See
+owner also keeps whether each account has an Inbox source for its categories, so a rebuilt window
+polls with what the last one knew. See
 [`../shared/window-lifecycle.md`](../shared/window-lifecycle.md#account-configuration-and-mailbox-sources-outlive-the-window). There is no drag `WebContentsView`: the `NSToolbar` sits over the titlebar and consumes those
 events itself, so AppKit drags the window from the toolbar's empty space.
 

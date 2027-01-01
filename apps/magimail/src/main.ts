@@ -426,8 +426,8 @@ function attentionContext(): AttentionContext {
 }
 
 function handleUnreadChanged(): void {
-  // The tray, the widget cache and the dock badge are written together, from one owner,
-  // whichever of the manager or the mailbox sources reported the new total.
+  // The mailbox owner is the only one that reports an unread change, and it carries no count:
+  // the publish sums the total from the store and the open window.
   publishAttention();
   void refreshVerificationCode();
 }

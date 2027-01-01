@@ -13,6 +13,7 @@ import {
   saveUnreadCounts,
 } from '../../../../src/main/owners/mailbox/unread-count-store.js';
 import { setFocusFilter } from '../../../../src/main/owners/focus-filter/focus-filter-manager.js';
+import type { NotificationCategory } from '../../../../src/lib/constants.js';
 import { makeAccountStore } from '../../../helpers/fake-accounts.js';
 import { makeFakeSettingsStore } from '../../../helpers/fake-settings-store.js';
 import type { WindowStub } from '../../../native-stubs.js';
@@ -366,6 +367,33 @@ describe('process-lifetime mailbox sources', () => {
     expect(told).toHaveBeenLastCalledWith(true, ['updates', 'promotions', 'social']);
 
     second.dispose();
+    mailboxes.stopMailboxSources();
+    mailboxes.dispose();
+  });
+
+  it('takes the cache fallback from the cache report alone', () => {
+    const store = makeAccountStore();
+    const settings = makeFakeSettingsStore();
+    const mailboxes = new MailboxSources(store, settings);
+
+    // The first cache read counts Social, a tab the Atom sub-feed counts as well.
+    mailboxes.handleInboxCategoryCounts(
+      ACCOUNT,
+      new Map<NotificationCategory, number>([
+        ['primary', 0],
+        ['social', 5],
+      ]),
+    );
+    expect(mailboxes.getEffectiveUnreadForAccount(ACCOUNT)).toBe(5);
+
+    // The next cache read covers Primary alone, leaving Social out. The account shows what
+    // this report counted: Primary, not Primary plus the Social count an earlier read saw.
+    mailboxes.handleInboxCategoryCounts(
+      ACCOUNT,
+      new Map<NotificationCategory, number>([['primary', 2]]),
+    );
+    expect(mailboxes.getEffectiveUnreadForAccount(ACCOUNT)).toBe(2);
+
     mailboxes.stopMailboxSources();
     mailboxes.dispose();
   });
