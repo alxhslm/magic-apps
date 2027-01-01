@@ -25,21 +25,9 @@ const log = createLogger('CalendarObservation');
 /**
  * calendar-observation.ts
  *
- * Takes what each account's own Google Calendar view reports, and writes what it learns to
- * the account record.
- *
- * Everything here decides which account it is acting for by which view sent the message,
- * never by what the message says: a renderer naming its own account could name another's,
- * and the view already is the account.
- *
- * Four things arrive. The calendar ids the view's first range request names, and the sync
- * state a direct write reuses, are watched on the partition (`calendar-identity.ts`,
- * `calendar-sync-state.ts`). The calendar list and identity come out of the view's own sync
- * response. The rows only the rendered sidebar knows about, Birthdays and Tasks, are read
- * after the page has painted. The fourth asks for an event's editor in a window of its own.
- *
- * The window it belongs to keeps what its own state needs: the timeframe, date and span the
- * view reports, and the date lock built on them, stay with `AccountsManager`.
+ * Observes each account's own view, on its partition and over IPC, for the calendar ids,
+ * the calendar list, the sidebar rows and edit-window requests, and writes what it learns
+ * to the account record.
  */
 
 /** What the observer reads from the window it belongs to. */
