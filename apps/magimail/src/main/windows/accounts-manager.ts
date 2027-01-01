@@ -43,13 +43,14 @@ import { createComposeWindowOptions } from '../../lib/window.js';
 import { getCssOverride } from '../owners/css-override/css-override.js';
 import { uiString } from '../../lib/strings.js';
 import { openDetachedThreadWindow } from './compose.js';
+import { BackgroundActionHost } from './background-action-host.js';
 import {
   createNewAccount,
   type AccountChange,
   type AccountStore,
 } from '../owners/accounts/account-store.js';
 import type { AppSettings } from '../owners/settings/settings-store.js';
-import { pressRefreshControl, viewHoldsWork } from '../thread-actions/sync-driver.js';
+import { pressRefreshControl } from '../thread-actions/sync-driver.js';
 import {
   type MailboxSources,
   type MailboxWindowHost,
@@ -258,6 +259,8 @@ export class AccountsManager {
   private mailActionTimer: ReturnType<typeof setInterval> | null = null;
   /** The shared chrome around each account view. */
   private readonly chrome: AccountChrome<AccountConfig>;
+  /** Wakes account views for background actions, and sizes them while they run. */
+  private readonly actionHost: BackgroundActionHost;
   /**
    * The configured accounts, the active account or the Focus changed.
    *
@@ -365,10 +368,18 @@ export class AccountsManager {
       log,
     });
 
+    this.actionHost = new BackgroundActionHost({
+      mainWindow: () => this.mainWindow,
+      activeAccountId: () => this.activeAccountId,
+      wakeForAction: (accountId, options) => this.pool.wakeForAction(accountId, options),
+      attachedSummary: () => this.pool.attachedSummary(),
+      updateLayout: () => this.updateLayout(),
+    });
+
     if (mailboxes) {
       this.mailboxHost = {
         getView: (accountId) => this.getWebContentsViewForAccount(accountId),
-        wake: (accountId, options) => this.wakeAccountForAction(accountId, true, options),
+        wake: (accountId, options) => this.actionHost.wakeForAction(accountId, true, options),
         holdMailAction: (accountId, threadId, action) => {
           this.queueMailAction({
             accountId,
@@ -1225,7 +1236,7 @@ export class AccountsManager {
     const accountId = this.activeAccountId;
     if (!accountId) return;
     // The reload replaces the resume URL, so there is nothing to wait on.
-    const woken = await this.wakeAccountForAction(accountId, false);
+    const woken = await this.actionHost.wakeForAction(accountId, false);
     if (!woken) return;
     const { view, release } = woken;
     try {
@@ -1268,7 +1279,7 @@ export class AccountsManager {
   private async focusSearchInActiveAccount(): Promise<void> {
     const accountId = this.activeAccountId;
     if (!accountId) return;
-    const woken = await this.wakeAccountForAction(accountId);
+    const woken = await this.actionHost.wakeForAction(accountId);
     if (!woken) return;
     const { view, release } = woken;
     try {
@@ -1330,7 +1341,7 @@ export class AccountsManager {
     const actionEntry = DOM_ACTION_MAP.actions[action];
     if (!actionEntry) return false;
 
-    const woken = await this.wakeAccountForAction(accountId);
+    const woken = await this.actionHost.wakeForAction(accountId);
     if (!woken) return false;
     const { view, release } = woken;
 
@@ -1361,89 +1372,6 @@ export class AccountsManager {
     }
   }
 
-  private waitForViewReady(view: WebContentsView, timeoutMs = 10000): Promise<void> {
-    const wc = view.webContents;
-    if (wc.isDestroyed() || !wc.isLoading()) return Promise.resolve();
-
-    return new Promise((resolve) => {
-      let settled = false;
-      const finish = () => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        wc.off('did-stop-loading', finish);
-        wc.off('destroyed', finish);
-        resolve();
-      };
-      const timer = setTimeout(finish, timeoutMs);
-      timer.unref?.();
-      wc.once('did-stop-loading', finish);
-      wc.once('destroyed', finish);
-    });
-  }
-
-  private async waitForGmail(view: WebContentsView, timeoutMs = 15000): Promise<boolean> {
-    const wc = view.webContents;
-    if (wc.isDestroyed()) return false;
-
-    if (!wc.getURL().includes('mail.google.com')) {
-      const loaded = await new Promise<boolean>((resolve) => {
-        const timer = setTimeout(() => resolve(false), timeoutMs);
-        timer.unref?.();
-        const finish = () => {
-          clearTimeout(timer);
-          wc.off('did-stop-loading', finish);
-          wc.off('destroyed', finish);
-          resolve(!wc.isDestroyed());
-        };
-        wc.once('did-stop-loading', finish);
-        wc.once('destroyed', finish);
-      });
-      if (!loaded) return false;
-    }
-
-    // The wait runs in the page, so readiness is seen as it happens rather than sampled
-    // from here every 100 ms. Gmail still navigates under it — an account resuming
-    // redirects once it has a session — which tears down the context and rejects the
-    // call, so an exception re-enters with whatever budget is left instead of giving up.
-    const deadline = Date.now() + timeoutMs;
-    while (!wc.isDestroyed()) {
-      const remaining = deadline - Date.now();
-      if (remaining <= 0) return false;
-      try {
-        return await wc.executeJavaScript(`
-          ${DOM_DRIVE_PREAMBLE}
-          (async () => Boolean(await waitUntil(
-            () => location.hash.length > 1 && resolveOrdered(['[role="main"]', '[gh="cm"]']) !== null,
-            { timeoutMs: ${remaining}, quietMs: 0, label: 'gmail-ready' },
-          )))()
-        `);
-      } catch {
-        if (wc.isDestroyed()) return false;
-        if (wc.isLoading()) {
-          await this.waitForViewReady(view, Math.max(0, deadline - Date.now()));
-        } else {
-          await new Promise((resolve) => {
-            const timer = setTimeout(resolve, 100);
-            timer.unref?.();
-          });
-        }
-      }
-    }
-    return false;
-  }
-
-  /**
-   * Whether the view holds work a background route change would interrupt.
-   *
-   * Covers open compose windows (docked or pop-out dialogs), inline replies,
-   * active text inputs, settings, and modal alerts.
-   */
-  private async isBusyEditing(view: WebContentsView): Promise<boolean> {
-    // A page that cannot be asked is treated as free: routing to a thread needs no guard.
-    return (await viewHoldsWork(view.webContents)) === true;
-  }
-
   private queueMailAction(item: QueuedMailAction): void {
     const key = `${item.accountId}:${item.messageId}:${item.action}`;
     // Keeps the first timestamp, so a press retried every five seconds still expires
@@ -1467,7 +1395,7 @@ export class AccountsManager {
 
       const view = this.pool.view(item.accountId);
       if (viewIsAlive(view)) {
-        if (await this.isBusyEditing(view)) continue;
+        if (await this.actionHost.isBusyEditing(view)) continue;
       }
 
       this.mailActionQueue.delete(key);
@@ -1478,27 +1406,6 @@ export class AccountsManager {
       clearInterval(this.mailActionTimer);
       this.mailActionTimer = null;
     }
-  }
-
-  /** The renderer an action needs, waking a suspended account behind it. */
-  private wakeAccountForAction(
-    accountId: AccountId,
-    waitForLoad = true,
-    options?: { initialUrl?: string },
-  ): Promise<{ view: WebContentsView; release: () => void } | undefined> {
-    return this.pool.wakeForAction(accountId, {
-      loginUrl: GMAIL_LOGIN_URL,
-      initialUrl: options?.initialUrl,
-      attachForAction: (view) => this.sizeForBackgroundAction(view, accountId),
-      waitForLoad: waitForLoad ? (view) => this.waitForGmail(view) : undefined,
-      waitForReady: (view) => {
-        const currentUrl = view.webContents.getURL();
-        if (currentUrl.includes('mail.google.com') && currentUrl.includes('#')) {
-          return Promise.resolve();
-        }
-        return this.waitForViewReady(view);
-      },
-    });
   }
 
   /**
@@ -1566,7 +1473,7 @@ export class AccountsManager {
     const targetAccount = findAccountByIdOrEmail(this.accounts, accountId);
     if (!targetAccount) return false;
     const resolvedAccountId = targetAccount.id;
-    const woken = await this.wakeAccountForAction(resolvedAccountId);
+    const woken = await this.actionHost.wakeForAction(resolvedAccountId);
     if (!woken) return false;
     const { view, release } = woken;
 
@@ -1579,7 +1486,7 @@ export class AccountsManager {
       if (!alreadyShowing) {
         const currentUrl = wc.getURL();
         if (!currentUrl.includes('mail.google.com') || !currentUrl.includes('#')) {
-          if (!(await this.waitForGmail(view))) return false;
+          if (!(await this.actionHost.waitForGmail(view))) return false;
         }
         if (!(await this.assignThreadHash(view, threadId))) return false;
       }
@@ -1674,7 +1581,7 @@ export class AccountsManager {
     this.routeHoldAccountId = accountId;
     try {
       if (!wasLoaded) {
-        const woken = await this.wakeAccountForAction(accountId, false, {
+        const woken = await this.actionHost.wakeForAction(accountId, false, {
           initialUrl: threadUrl,
         });
         if (!woken) return false;
@@ -1715,7 +1622,7 @@ export class AccountsManager {
       // 10+ seconds during background XHR/sync fetches even while location.hash routing works.
       const currentUrl = view.webContents.getURL();
       if (!currentUrl.includes('mail.google.com') || !currentUrl.includes('#')) {
-        if (!(await this.waitForGmail(view))) {
+        if (!(await this.actionHost.waitForGmail(view))) {
           log.info(`Dropped open on ${accountId}: Gmail was not showing when the route was due`);
           return false;
         }
@@ -1743,76 +1650,6 @@ export class AccountsManager {
     if (!deferred || deferred === this.activeAccountId) return;
     if (!this.accounts.some((a) => a.id === deferred)) return;
     this.switchAccount(deferred);
-  }
-
-  /**
-   * Give a view a real viewport for the length of a background action.
-   *
-   * Returns the undo. The account on screen is left alone: it is already sized, and
-   * moving it would move what the user is looking at.
-   *
-   * Sizing is not enough on its own. `switchAccount` detaches every view but the
-   * active one, and a view with no parent has nothing to lay out in, so it has to be
-   * attached as well. It is inserted at the bottom of the stack, given the same rect
-   * as the account on screen and kept hidden while it is there: it still gets the
-   * full-width layout Gmail needs to render a thread toolbar, but one account's mail
-   * is never drawn across another's, not even while the page above it is still
-   * transparent before its first paint. Placing it beside the window instead does not
-   * work; bounds outside the parent are clipped back to nothing.
-   *
-   * The view stays hidden while the action runs, so the page throttles as a
-   * background tab does; the waits in `packages/core/src/dom.ts` lean on a
-   * MutationObserver and a 50 ms poll, which is the part that slows down.
-   */
-  private sizeForBackgroundAction(view: WebContentsView, accountId: AccountId): () => void {
-    // The account on screen is normally already attached and sized, so there is
-    // nothing to do. It is not attached while the window is hidden, though: the
-    // active account is suspended then too, and a woken one needs the same
-    // treatment as any other background view.
-    if (accountId === this.activeAccountId && this.mainWindow.contentView.children.includes(view)) {
-      return () => {};
-    }
-
-    const [width, height] = this.mainWindow.getContentSize();
-    const wasAttached = this.mainWindow.contentView.children.includes(view);
-    if (!wasAttached) {
-      if (typeof view.setVisible === 'function') {
-        view.setVisible(false);
-      }
-      this.mainWindow.contentView.addChildView(view, 0);
-      log.info(
-        `Attached view for background action on account ${accountId} at index 0 (${this.pool.attachedSummary()})`,
-      );
-    }
-    view.setBounds({
-      x: 0,
-      y: TOOLBAR_HEIGHT,
-      width,
-      height: Math.max(0, height - TOOLBAR_HEIGHT),
-    });
-
-    return () => {
-      if (!viewIsAlive(view)) return;
-      // The user may have switched to this account while the action ran, in which
-      // case it is now the one on screen and the normal layout owns it.
-      if (accountId === this.activeAccountId) {
-        if (typeof view.setVisible === 'function') {
-          view.setVisible(true);
-        }
-        this.updateLayout();
-        return;
-      }
-      if (!wasAttached && this.mainWindow.contentView.children.includes(view)) {
-        this.mainWindow.contentView.removeChildView(view);
-        log.info(
-          `Detached view for background action on account ${accountId} (${this.pool.attachedSummary()})`,
-        );
-      }
-      if (typeof view.setVisible === 'function') {
-        view.setVisible(true);
-      }
-      view.setBounds({ x: 0, y: 0, width: 0, height: 0 });
-    };
   }
 
   /**
@@ -2010,7 +1847,7 @@ export class AccountsManager {
   private async toggleReadStateInActiveAccount(): Promise<void> {
     const accountId = this.activeAccountId;
     if (!accountId) return;
-    const woken = await this.wakeAccountForAction(accountId);
+    const woken = await this.actionHost.wakeForAction(accountId);
     if (!woken) return;
     const { view, release } = woken;
     try {
@@ -2076,7 +1913,7 @@ export class AccountsManager {
 
     const targetAccountId = this.resolveActionAccountId(accountId);
     if (!targetAccountId) return null;
-    const woken = await this.wakeAccountForAction(targetAccountId);
+    const woken = await this.actionHost.wakeForAction(targetAccountId);
     if (!woken) return null;
     const { view, release } = woken;
 
