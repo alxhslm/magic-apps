@@ -695,8 +695,11 @@ export class AccountsManager {
 
     // A failed inject leaves Google Calendar drawing unreadable under vibrancy,
     // which the user reports as washed-out rather than as a failure; the tracker
-    // logs the miss when it happens.
-    void this.styles.inject(view, css).then(() => {
+    // logs the miss when it happens. The companion subframe sheet only goes in
+    // once the top canvas sheet actually did, so a dead insert does not style a
+    // panel the canvas never reached.
+    void this.styles.inject(view, css).then((ok) => {
+      if (!ok) return;
       // A companion panel is a separate document; re-apply its sheet too, so
       // a theme or transparency change reaches it without a reload.
       this.chrome.injectAllSubframes(view);

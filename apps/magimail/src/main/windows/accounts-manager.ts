@@ -630,7 +630,7 @@ export class AccountsManager {
     });
   }
 
-  private injectEarlyCss(view: WebContentsView): Promise<void> {
+  private injectEarlyCss(view: WebContentsView): Promise<boolean> {
     return this.styles.inject(view, this.buildFullCss());
   }
 

@@ -1,6 +1,5 @@
 import { session, WebContentsView } from 'electron';
 import { configureGoogleSession } from './session.js';
-import { viewIsAlive } from './window.js';
 
 /**
  * What an account view shell needs that the app owns.
@@ -54,6 +53,23 @@ export interface InjectedCssLogger {
 }
 
 /**
+ * The part of an account view's `WebContents` the stylesheet tracker touches.
+ *
+ * Kept to these three members so a test can drive the tracker with a fake
+ * instead of a real view: an `insertCSS` key is the whole state it keeps.
+ */
+export interface StylableWebContents {
+  isDestroyed: () => boolean;
+  insertCSS: (css: string, options: { cssOrigin: 'user' }) => Promise<string>;
+  removeInsertedCSS: (key: string) => Promise<void>;
+}
+
+/** An account view as the stylesheet tracker sees it. */
+export interface StylableView {
+  webContents: StylableWebContents;
+}
+
+/**
  * Tracks the `insertCSS` key that styles an account view, so re-injecting
  * replaces the sheet rather than stacking a second copy whose `!important`
  * rules would win, and a released view's sheet goes with it.
@@ -64,7 +80,7 @@ export interface InjectedCssLogger {
  * one ever calls `dispose`.
  */
 export class InjectedCss {
-  private readonly keys = new WeakMap<WebContentsView, string>();
+  private readonly keys = new WeakMap<StylableView, string>();
   private readonly log: InjectedCssLogger;
 
   constructor(options: { log?: InjectedCssLogger } = {}) {
@@ -75,28 +91,37 @@ export class InjectedCss {
    * Styles an account view at navigation commit, replacing any sheet already
    * there. The previous sheet is removed first so a repeated inject does not
    * stack a second style block.
+   *
+   * Returns whether the sheet was inserted. A caller that styles a companion
+   * document only after the top sheet lands reads this to skip that follow-up
+   * when the insert failed.
    */
-  public async inject(view: WebContentsView, css: string): Promise<void> {
-    if (!viewIsAlive(view)) return;
+  public async inject(view: StylableView, css: string): Promise<boolean> {
+    const contents = view.webContents;
+    if (!contents || contents.isDestroyed()) {
+      return false;
+    }
 
     const previous = this.keys.get(view);
     if (previous) {
-      void view.webContents.removeInsertedCSS(previous).catch(() => {});
+      void contents.removeInsertedCSS(previous).catch(() => {});
     }
 
     // Logged here rather than at the call sites, which all discard the result.
-    // A failed inject is the most visible defect the app has — light pages in
-    // dark mode, or the sidebar and ads back — and previously produced no line.
+    // A failed inject is the most visible defect the app has: light Gmail under
+    // a dark filter, or the sidebar and ads back, and it previously left no line.
     try {
-      const key = await view.webContents.insertCSS(css, { cssOrigin: 'user' });
+      const key = await contents.insertCSS(css, { cssOrigin: 'user' });
       this.keys.set(view, key);
+      return true;
     } catch (err) {
       this.log.warn('Could not inject the account stylesheet; the page may render unstyled:', err);
+      return false;
     }
   }
 
   /** Drops what styles an account view, called from `onRelease`. */
-  public dispose(view: WebContentsView): void {
+  public dispose(view: StylableView): void {
     this.keys.delete(view);
   }
 }
