@@ -96,7 +96,9 @@ do it.
 The `NSToolbar` buttons call `triggerMailAction`, so they act on the current selection. Archive,
 Delete and Mark Read stay enabled on a list view because they act on a list selection too, while
 Print and Share are disabled without an open message and the reply group is enabled from what the
-open thread actually renders.
+open thread actually renders. The enablement rules are pure functions in `lib/toolbar-state.ts`;
+`windows/toolbar-state.ts` reads which reply controls the open thread renders and writes the native
+item states.
 
 ### A notification's action buttons
 
