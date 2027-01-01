@@ -42,7 +42,7 @@ import {
 } from '../../lib/calendar-css.js';
 import {
   buildEventLink,
-  decodeEid,
+  decodedEventId,
   eventEid,
   extractEid,
   shareableEid,
@@ -118,11 +118,6 @@ export type RsvpOutcome = 'ok' | 'busy' | 'failed';
  * the user wanted, so it is worth leaving them there rather than loading a URL over it.
  */
 export type RevealOutcome = 'revealed' | 'routed' | 'popped' | 'failed';
-
-/** The event id inside an eid, for a log line: an eid also carries the calendar id. */
-function decodedEventId(eid: string | undefined): string {
-  return (eid && decodeEid(eid)?.eventId) || 'unresolved';
-}
 
 /**
  * Deletes partition directories no configured account uses.

@@ -145,6 +145,16 @@ export function decodeEid(eid: string): { eventId: string; calendarId: string } 
 }
 
 /**
+ * The event id inside an `eid`, for a log line.
+ *
+ * Only the event id is safe to print: an eid also carries the calendar id, which on a
+ * primary calendar is the account's own address.
+ */
+export function decodedEventId(eid: string | undefined): string {
+  return (eid && decodeEid(eid)?.eventId) || 'unresolved';
+}
+
+/**
  * Whether an `eid` is one Google could have produced. Every calendar id Google issues is an
  * address, so a link whose second half is not one names no event.
  *
