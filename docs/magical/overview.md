@@ -76,6 +76,13 @@ while the accounts, menu bar hooks and cached calendars keep their configuration
 the remembered Calendar URL and the calendar surfaces released with a view; see
 [`calendar-sync.md`](calendar-sync.md#suspending-an-inactive-account).
 
+**A view speaks only for its own account.** No renderer channel in Magical carries an account id:
+the account a message acts on is the one whose view sent it, resolved from `event.sender` through
+`getAccountIdForWebContentsId` or the same match against the window's views, never read out of the
+payload. So the calendar list, the editor request, the panel event, the view mode, the span and the
+grid scroll a page reports land on the account whose partition that view runs in, and a renderer
+cannot report for another account.
+
 Only one instance may run, because Chromium requires an exclusive filesystem lock on partition cookie
 jars and LevelDB databases. A second instance that reads an active partition fails with silent `LOCK`
 errors.

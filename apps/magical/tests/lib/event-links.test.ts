@@ -14,6 +14,7 @@ import {
   buildEventLink,
   createPopoutDefault,
   decodeEid,
+  decodedEventId,
   incomingLink,
   isAllowedCalendarNavigationUrl,
   isIncomingLinkArg,
@@ -72,6 +73,22 @@ describe('decodeEid', () => {
 
   it('returns nothing for anything that does not decode to the two halves', () => {
     expect(decodeEid(Buffer.from('nospacehere', 'utf8').toString('base64url'))).toBeUndefined();
+  });
+});
+
+describe('decodedEventId', () => {
+  it('names the event inside the eid, and never the calendar beside it', () => {
+    const eid = Buffer.from('abc123 me@work.com', 'utf8').toString('base64url');
+
+    expect(decodedEventId(eid)).toBe('abc123');
+  });
+
+  it('says unresolved rather than throwing on anything that is not an eid', () => {
+    expect(decodedEventId(undefined)).toBe('unresolved');
+    expect(decodedEventId('')).toBe('unresolved');
+    expect(decodedEventId(Buffer.from('nospacehere', 'utf8').toString('base64url'))).toBe(
+      'unresolved',
+    );
   });
 });
 

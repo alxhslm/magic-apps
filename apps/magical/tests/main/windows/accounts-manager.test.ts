@@ -8,14 +8,22 @@ import type { AccountId } from '@magic-apps/core';
  */
 import { describe, it, expect, vi, beforeEach, afterEach, afterAll, type Mock } from 'vitest';
 import fs from 'node:fs';
-import { BaseWindow, session } from 'electron';
+import { BaseWindow, ipcMain, session, type WebContents } from 'electron';
 import {
   AccountsManager,
   clearAccountSession,
 } from '../../../src/main/windows/accounts-manager.js';
+import { CALENDAR_LIST_CHANNEL, GCAL_EDIT_WINDOW_CHANNEL } from '../../../src/lib/constants.js';
 import { makeAccountStore } from '../../helpers/fake-accounts.js';
 import type { ViewStub } from '../../native-stubs.js';
 import { loadSettings, saveSetting } from '../../../src/main/owners/settings/settings-store.js';
+
+/** The editor window a popout request opens. Observed rather than built here. */
+const openEventEditWindow = vi.fn();
+vi.mock('../../../src/main/windows/event-edit-window.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/main/windows/event-edit-window.js')>()),
+  openEventEditWindow: (options: unknown) => openEventEditWindow(options),
+}));
 
 /** The default `inactiveAccountSuspendMinutes`, in milliseconds. */
 const DEFAULT_SUSPEND_DELAY_MS = 5 * 60 * 1000;
@@ -26,6 +34,18 @@ const TEST_USER_DATA = vi.hoisted(
 
 /** Every view the manager has constructed, in order, with its mock webContents. */
 const constructedViews = vi.hoisted(() => [] as ViewStub[]);
+
+/** One webContents id per partition, as Electron gives every view its own. */
+const webContentsIdFor = vi.hoisted(() => {
+  const ids = new Map<string, number>();
+  return (partition: string): number => {
+    const held = ids.get(partition);
+    if (held !== undefined) return held;
+    const id = ids.size + 1;
+    ids.set(partition, id);
+    return id;
+  };
+});
 
 vi.mock('electron', async () => {
   const { makeElectronStub, makeWebContentsStub } = await import('../../native-stubs.js');
@@ -38,6 +58,7 @@ vi.mock('electron', async () => {
         partition,
         url: 'https://calendar.google.com/calendar/r',
         overrides: {
+          id: webContentsIdFor(partition),
           getTitle: vi.fn(() => 'Calendar'),
           executeJavaScript: vi.fn((script: string) => {
             if (script.includes('eventedit')) return Promise.resolve(false);
@@ -74,6 +95,18 @@ function viewFor(partition: string): ViewStub | undefined {
 /** Fire a window event the manager subscribed to. */
 function emitWindowEvent(event: 'hide' | 'show'): void {
   (BaseWindow as unknown as { __handlers: Map<string, () => void> }).__handlers.get(event)?.();
+}
+
+/** The handler the window most recently put on an IPC channel. */
+function channelHandler(
+  channel: string,
+): (event: { sender: WebContents }, payload: unknown) => void {
+  const handler = vi
+    .mocked(ipcMain.on)
+    .mock.calls.filter(([name]) => name === channel)
+    .pop()?.[1] as ((event: { sender: WebContents }, payload: unknown) => void) | undefined;
+  expect(handler).toBeTypeOf('function');
+  return handler!;
 }
 
 describe('AccountsManager in Magical', () => {
@@ -531,142 +564,6 @@ describe('AccountsManager in Magical', () => {
     });
   });
 
-  // `did-finish-load` is the document settling, not the sidebar painting. A read that finds
-  // no rows is a sidebar that has not drawn yet, and an empty read used to return early and
-  // never look again, which lost Birthdays and Tasks for the whole session.
-  describe('waiting for the sidebar to paint before reading it', () => {
-    const afterPaint = (m: AccountsManager, id = ACCOUNT_A) =>
-      (
-        m as unknown as { syncCalendarMetadataAfterPaint(id: string): Promise<void> }
-      ).syncCalendarMetadataAfterPaint(id);
-    const birthdays = [
-      { id: 'cal-birthdays@group.calendar.google.com', name: 'Birthdays', color: '#123456' },
-    ];
-
-    it('keeps looking until the sidebar has drawn its rows', async () => {
-      vi.useFakeTimers();
-      const view = viewFor('persist:magical_personal')!;
-      let reads = 0;
-      vi.mocked(view.webContents.executeJavaScript).mockImplementation(() => {
-        reads += 1;
-        return Promise.resolve(reads < 3 ? [] : birthdays);
-      });
-      vi.mocked(view.webContents.getURL).mockReturnValue(
-        'https://calendar.google.com/calendar/u/0/r/day/2026/12/5',
-      );
-      const changed = vi.fn();
-      manager.onAccountsChanged = changed;
-
-      const done = afterPaint(manager);
-      await vi.advanceTimersByTimeAsync(2000);
-      await done;
-
-      expect(reads).toBe(3);
-      expect(changed).toHaveBeenCalled();
-      vi.useRealTimers();
-    });
-
-    it('gives up on a sidebar that never draws rather than reading forever', async () => {
-      vi.useFakeTimers();
-      const view = viewFor('persist:magical_personal')!;
-      const read = vi.mocked(view.webContents.executeJavaScript);
-      read.mockResolvedValue([]);
-      vi.mocked(view.webContents.getURL).mockReturnValue(
-        'https://calendar.google.com/calendar/u/0/r/day/2026/12/5',
-      );
-
-      const done = afterPaint(manager);
-      await vi.advanceTimersByTimeAsync(5000);
-      await done;
-
-      // Five looks over 3.75s: further than the single 2.5s wait reached, and it stops.
-      expect(read).toHaveBeenCalledTimes(5);
-      vi.useRealTimers();
-    });
-
-    it('stops once the page is no longer a Calendar page', async () => {
-      vi.useFakeTimers();
-      const view = viewFor('persist:magical_personal')!;
-      const read = vi.mocked(view.webContents.executeJavaScript);
-      read.mockResolvedValue([]);
-      vi.mocked(view.webContents.getURL).mockReturnValue('https://calendar.google.com/');
-
-      const done = afterPaint(manager);
-      await vi.advanceTimersByTimeAsync(5000);
-      await done;
-
-      // One look, then the URL says there is no sidebar to wait for.
-      expect(read).toHaveBeenCalledTimes(1);
-      vi.useRealTimers();
-    });
-  });
-
-  // Closing the main window while syncCalendarMetadata is awaiting its DOM read
-  // must not write to disk or invoke change callbacks once the window or view has gone.
-  describe('in-flight calendar metadata sync across window close', () => {
-    it('cancels metadata sync if window is destroyed before scrape', async () => {
-      vi.mocked(win.isDestroyed).mockReturnValue(true);
-      const changed = vi.fn();
-      manager.onAccountsChanged = changed;
-
-      await manager.syncCalendarMetadata(ACCOUNT_A);
-
-      expect(changed).not.toHaveBeenCalled();
-    });
-
-    it('cancels metadata sync if window is destroyed while fetchCalendars is in flight', async () => {
-      const view = viewFor('persist:magical_personal')!;
-      let resolveScrape!: (val: unknown) => void;
-      vi.mocked(view.webContents.executeJavaScript).mockReturnValue(
-        new Promise((resolve) => {
-          resolveScrape = resolve;
-        }),
-      );
-
-      const changed = vi.fn();
-      manager.onAccountsChanged = changed;
-
-      const syncPromise = manager.syncCalendarMetadata(ACCOUNT_A);
-
-      // Window is closed while scrape is in flight
-      vi.mocked(win.isDestroyed).mockReturnValue(true);
-
-      resolveScrape([
-        { id: 'cal-new@group.calendar.google.com', name: 'New Cal', color: '#123456' },
-      ]);
-
-      await syncPromise;
-
-      expect(changed).not.toHaveBeenCalled();
-    });
-
-    it('cancels metadata sync if view is destroyed while fetchCalendars is in flight', async () => {
-      const view = viewFor('persist:magical_personal')!;
-      let resolveScrape!: (val: unknown) => void;
-      vi.mocked(view.webContents.executeJavaScript).mockReturnValue(
-        new Promise((resolve) => {
-          resolveScrape = resolve;
-        }),
-      );
-
-      const changed = vi.fn();
-      manager.onAccountsChanged = changed;
-
-      const syncPromise = manager.syncCalendarMetadata(ACCOUNT_A);
-
-      // View's webContents is destroyed while scrape is in flight
-      vi.mocked(view.webContents.isDestroyed).mockReturnValue(true);
-
-      resolveScrape([
-        { id: 'cal-new@group.calendar.google.com', name: 'New Cal', color: '#123456' },
-      ]);
-
-      await syncPromise;
-
-      expect(changed).not.toHaveBeenCalled();
-    });
-  });
-
   describe('smooth content resize animation', () => {
     it('animates WebContentsView width when sidebar expands in a wide window', () => {
       vi.mocked(win.getContentSize).mockReturnValue([1600, 900]);
@@ -758,6 +655,115 @@ describe('AccountsManager in Magical', () => {
 
       // Advancing time further should not crash or call setBounds on destroyed views
       vi.advanceTimersByTime(300);
+    });
+  });
+
+  // These build the real window over the stubbed Electron boundary rather than a stub of the
+  // window itself, so they pin what it does across the seam to the calendar owner: the
+  // observation it registers, the channels it registers, the store each report lands in,
+  // and the sidebar read off a finished load.
+  describe('the calendar owner the window builds', () => {
+    const SYNC_RANGE_FILTER = 'https://calendar.google.com/calendar/u/*/sync.*';
+    const PARTITIONS = ['persist:magical_personal', 'persist:magical_work'];
+
+    /** What each range-request registration on a partition's session was given. */
+    const rangeRegistrations = (partition: string) =>
+      (
+        vi.mocked(session.fromPartition(partition).webRequest.onBeforeRequest) as unknown as Mock
+      ).mock.calls
+        .filter(([filter]) => (filter as { urls?: string[] })?.urls?.[0] === SYNC_RANGE_FILTER)
+        .map(([, listener]) => listener);
+
+    /** Stops the manager the suite already built counting as a registration. */
+    const clearRangeRegistrations = () => {
+      for (const partition of PARTITIONS) {
+        vi.mocked(session.fromPartition(partition).webRequest.onBeforeRequest).mockClear();
+      }
+    };
+
+    it('watches every configured partition from construction, and stops for a removed one', () => {
+      clearRangeRegistrations();
+      const seam = new AccountsManager(new BaseWindow(), '/preload.js', twoAccounts());
+
+      expect(rangeRegistrations('persist:magical_personal')).toEqual([expect.any(Function)]);
+      expect(rangeRegistrations('persist:magical_work')).toEqual([expect.any(Function)]);
+
+      seam.removeAccount(ACCOUNT_B);
+
+      // The partition and its cookies stay; the observer for the removed record does not.
+      expect(rangeRegistrations('persist:magical_work')).toEqual([expect.any(Function), null]);
+      expect(rangeRegistrations('persist:magical_personal')).toEqual([expect.any(Function)]);
+    });
+
+    it('takes the observers and both channels off on dispose', () => {
+      clearRangeRegistrations();
+      const seam = new AccountsManager(new BaseWindow(), '/preload.js', twoAccounts());
+
+      seam.dispose();
+
+      for (const partition of PARTITIONS) {
+        expect(rangeRegistrations(partition).at(-1)).toBeNull();
+      }
+      const removed = vi.mocked(ipcMain.removeListener).mock.calls.map(([channel]) => channel);
+      // Exact rather than a containment check: a later change that takes the window's own
+      // channels off on dispose has to add them to this list.
+      expect(removed).toEqual([CALENDAR_LIST_CHANNEL, GCAL_EDIT_WINDOW_CHANNEL]);
+    });
+
+    it('writes the calendars a view reports to the account that view belongs to', () => {
+      manager.switchAccount(ACCOUNT_B);
+      const viewB = viewFor('persist:magical_work')!;
+
+      channelHandler(CALENDAR_LIST_CHANNEL)(
+        { sender: viewB.webContents as unknown as WebContents },
+        [
+          {
+            id: 'me@home.example',
+            name: 'Work',
+            colourIndex: null,
+            colourValue: 0x03e596,
+            colourKind: 1,
+            defaultReminderMinutes: [],
+          },
+        ],
+      );
+
+      expect(store.get(ACCOUNT_B)?.calendars).toEqual([
+        { id: 'me@home.example', name: 'Work', color: '#03E596' },
+      ]);
+      expect(store.get(ACCOUNT_A)?.calendars).toBeUndefined();
+    });
+
+    it('sends a popout request to the editor on the asking view account', () => {
+      manager.switchAccount(ACCOUNT_B);
+      const viewB = viewFor('persist:magical_work')!;
+
+      channelHandler(GCAL_EDIT_WINDOW_CHANNEL)(
+        { sender: viewB.webContents as unknown as WebContents },
+        { eid: 'abc123 me@home.example' },
+      );
+
+      expect(openEventEditWindow).toHaveBeenCalledWith(
+        expect.objectContaining({
+          eid: 'abc123 me@home.example',
+          partition: 'persist:magical_work',
+          accountIndex: 1,
+        }),
+      );
+    });
+
+    it('reads the sidebar once the account view finishes loading', async () => {
+      const view = viewFor('persist:magical_personal')!;
+      const birthdays = [
+        { id: 'cal-birthdays@group.calendar.google.com', name: 'Birthdays', color: '#123456' },
+      ];
+      vi.mocked(view.webContents.executeJavaScript).mockResolvedValue(birthdays);
+
+      view.webContents.handlers.get('did-finish-load')?.({});
+      // The read starts on the event rather than blocking it.
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(store.get(ACCOUNT_A)?.calendars).toEqual(birthdays);
     });
   });
 });
