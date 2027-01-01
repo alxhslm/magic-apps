@@ -272,6 +272,7 @@ export class AccountsManager {
           if (this.pendingInitialUrl?.accountId === accountId) {
             this.pendingInitialUrl = undefined;
           }
+          this.threadActions.releaseView(view);
         },
         rememberUrl: (url) => (url.startsWith('https://mail.google.com') ? url : undefined),
       },
