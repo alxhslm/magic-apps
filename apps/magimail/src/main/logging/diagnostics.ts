@@ -21,7 +21,8 @@ const log = createLogger('Diagnostics');
 export async function collectMagimailDiagnostics(
   accountsManager?: AccountsManager | null,
   configuredAccounts: readonly AccountConfig[] = accountsManager?.getAccounts() ?? [],
-  pollersCount: number = accountsManager?.getMailboxSources().size ?? 0,
+  // The pollers outlive the window, so only the caller that owns them can count them.
+  pollersCount: number = 0,
   trayCreated: boolean = false,
 ): Promise<DiagnosticBundleResult> {
   const dir = logDirectory();

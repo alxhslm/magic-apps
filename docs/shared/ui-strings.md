@@ -2,7 +2,7 @@
 
 Gmail and Google Calendar serve their interface in the user's language. Everything around them —
 our menu labels, dialog text, notification wording, window titles and the HTML pages we render
-ourselves (the offline page, the Find in Page bar, Magimail's category banner) — is ours, and it was
+ourselves (the offline page, the Find in Page bar) — is ours, and it was
 written as a literal at the point it was used, so neither app can be translated. This document
 defines the catalogue that replaces those literals: a map of named strings, each holding the text to
 render per locale.

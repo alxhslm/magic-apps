@@ -59,7 +59,7 @@ The pool owns the views, their timers, the remembered URL and the window's visib
 
 `rememberUrl` is the app's own policy. Magimail remembers a `https://mail.google.com` URL whole, query included. Magical drops the query from a Calendar URL, because its offline cache matches the exact URL and the date and view mode live in the path, and keeps an `accounts.google.com` URL whole, because the query names the service and where to continue to.
 
-`onRelease` is where Magimail drops the injected stylesheet key and the account's unread report; its category banner is per window, not per view, so it is released once when every view goes. Magical holds nothing per view.
+`onRelease` is where Magimail drops the injected stylesheet key and the account's unread report. Magical holds nothing per view.
 
 ## Account chrome and its stores
 

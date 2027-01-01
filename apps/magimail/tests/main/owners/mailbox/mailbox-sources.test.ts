@@ -130,7 +130,6 @@ describe('process-lifetime mailbox sources', () => {
     );
     first.initialize();
     const source = mailboxes.getMailboxSource(ACCOUNT)!;
-    expect(first.getMailboxSource(ACCOUNT)).toBe(source);
     const poller = pollerFor(source)!;
     const stop = vi.spyOn(source, 'stop');
 

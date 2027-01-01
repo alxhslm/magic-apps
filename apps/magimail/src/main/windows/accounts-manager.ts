@@ -52,9 +52,7 @@ import {
 import type { AppSettings } from '../owners/settings/settings-store.js';
 import { pressRefreshControl, viewHoldsWork } from '../thread-actions/sync-driver.js';
 import {
-  type MailboxSource,
   type MailboxSources,
-  type VerificationCodeItem,
   type MailboxWindowHost,
   sweepOrphanedMailboxState,
 } from '../owners/mailbox/index.js';
@@ -118,9 +116,6 @@ function describeFields(fields: ComposeFields): string {
 
 /** Re-exported for this app's callers. */
 export { SUSPEND_NEVER };
-
-/** Height of the native category notification banner placed beneath the toolbar. */
-export const CATEGORY_BANNER_HEIGHT = 34;
 
 /** How long Gmail has to render a thread before its ids are read again. */
 const OPEN_THREAD_BANNER_SETTLE_MS = 400;
@@ -324,18 +319,8 @@ export class AccountsManager {
    * Only the attention surfaces have anything to redraw, so this is the narrower report.
    */
   public onUnreadChanged?: (accounts: AccountConfig[], totalUnread: number) => void;
-  public onMissingCategoriesChanged?: (
-    accountId: AccountId,
-    missing: NotificationCategory[],
-  ) => void;
   public onAbsentCategoriesChanged?: (accountId: AccountId, absent: NotificationCategory[]) => void;
   public onAccountSwitched?: (accountId: AccountId) => void;
-  private categoryBannerView: WebContentsView | null = null;
-  private isCategoryBannerVisible = false;
-  private bannerShowTimer: ReturnType<typeof setTimeout> | null = null;
-  /** Settling delay before displaying banner (0ms now that isLoaded is detected from DOM). */
-  public bannerSettleDelayMs = 0;
-  private dismissedBannersThisSession = new Set<string>();
   private inboxSourceAvailableByAccount: Map<string, boolean> = new Map();
   private domReports: Map<string, DomUnreadReport> = new Map();
   private openThreadBannerTimers: Map<AccountId, ReturnType<typeof setTimeout>> = new Map();
@@ -348,8 +333,6 @@ export class AccountsManager {
    * category missing from both reads as its last count rather than as zero.
    */
   private lastKnownCategoryCounts: Map<string, Map<NotificationCategory, number>> = new Map();
-  private missingCategoriesByAccount: Map<string, NotificationCategory[]> = new Map();
-  private isWindowFocused = true;
   /** Stops an older reply-control scan from overwriting a newer one. */
   private replyControlScan = 0;
   /** Bumped on every share link pushed, so a late page read cannot replace a newer one. */
@@ -505,12 +488,10 @@ export class AccountsManager {
     // for the queued action, is still drained against a view that no longer exists.
     this.signInDetected.delete(accountId);
     this.chrome.forgetAccount(accountId);
-    this.dismissedBannersThisSession.delete(accountId);
     this.inboxSourceAvailableByAccount.delete(accountId);
     this.domReports.delete(accountId);
     this.lastKnownCategoryCounts.delete(accountId);
     this.cacheDerivedCategories.delete(accountId);
-    this.missingCategoriesByAccount.delete(accountId);
     if (this.routeHoldAccountId === accountId) this.routeHoldAccountId = null;
     if (this.deferredSwitchAccountId === accountId) this.deferredSwitchAccountId = null;
     for (const key of [...this.mailActionQueue.keys()]) {
@@ -537,30 +518,6 @@ export class AccountsManager {
     });
   }
 
-  public getMailboxSource(accountId: AccountId): MailboxSource | undefined {
-    return this.mailboxes?.getMailboxSource(accountId);
-  }
-
-  public getMailboxSources(): Map<AccountId, MailboxSource> {
-    return this.mailboxes?.getMailboxSources() ?? new Map();
-  }
-
-  public async getLatestVerificationCode(maxAgeMs?: number): Promise<VerificationCodeItem | null> {
-    return this.mailboxes?.getLatestVerificationCode(maxAgeMs) ?? null;
-  }
-
-  public setPollIntervals(acSeconds: number, batterySeconds: number): void {
-    this.mailboxes?.setPollIntervals(acSeconds, batterySeconds);
-  }
-
-  public requestImmediatePoll(): void {
-    this.mailboxes?.requestImmediatePoll();
-  }
-
-  public updateNotificationSettings(settings: Record<string, string>): void {
-    this.mailboxes?.updateNotificationSettings(settings);
-  }
-
   public getAccounts(): AccountConfig[] {
     return [...this.accounts];
   }
@@ -571,8 +528,8 @@ export class AccountsManager {
    * The switcher and the Accounts menu are how you navigate between mailboxes,
    * so a Focus Filter never removes a row from them — losing the way back to an
    * inbox is a worse failure than seeing one you are currently ignoring. Focus
-   * state reaches those surfaces as emphasis instead, via `isExcludedByFocus`
-   * and `isDisabledByFocus`.
+   * state reaches those surfaces as emphasis instead, via `isAccountExcludedByFocus`
+   * and `isAccountDisabledByFocus`.
    */
   public getVisibleAccounts(): AccountConfig[] {
     return [...this.accounts];
@@ -590,20 +547,6 @@ export class AccountsManager {
     return filterAccountsByFocus(this.accounts, getActiveFocusFilter());
   }
 
-  /** Whether the active Focus Filter excludes this account. */
-  public isExcludedByFocus(accountId: AccountId): boolean {
-    return isAccountExcludedByFocus(accountId);
-  }
-
-  /** Whether this account is excluded *and* the filter disables rather than de-emphasises. */
-  public isDisabledByFocus(accountId: AccountId): boolean {
-    return isAccountDisabledByFocus(accountId);
-  }
-
-  public getFocusFilter(): FocusFilterState | null {
-    return getActiveFocusFilter();
-  }
-
   public setFocusFilter(filter: FocusFilterState | null): void {
     setActiveFocusFilter(filter);
 
@@ -611,8 +554,8 @@ export class AccountsManager {
     // never yank the window out from under someone mid-read, which is what
     // switching on any exclusion used to do.
     const activeAccountId = this.activeAccountId;
-    if (activeAccountId && this.isDisabledByFocus(activeAccountId)) {
-      const reachable = this.accounts.filter((a) => !this.isDisabledByFocus(a.id));
+    if (activeAccountId && isAccountDisabledByFocus(activeAccountId)) {
+      const reachable = this.accounts.filter((a) => !isAccountDisabledByFocus(a.id));
       if (reachable.length > 0) {
         this.switchAccount(reachable[0].id);
         // A completed switch has already notified the toolbar and surfaces; a deferred
@@ -697,16 +640,6 @@ export class AccountsManager {
     sweepOrphanedMailboxState(this.accounts.map((a) => a.id));
     for (const account of this.accounts) {
       configureGoogleSession(session.fromPartition(account.partition));
-    }
-
-    // Clean up any legacy persisted category banner dismissals so that prompts
-    // operate per-session instead of permanently hiding.
-    const settings = this.settingsStore.loadSettings();
-    if (settings.dismissedApiPrompts?.some((p) => p.endsWith('_category_banner'))) {
-      this.settingsStore.saveSetting(
-        'dismissedApiPrompts',
-        settings.dismissedApiPrompts.filter((p) => !p.endsWith('_category_banner')),
-      );
     }
 
     // Only the active account gets a view. The rest are created on first
@@ -995,20 +928,8 @@ export class AccountsManager {
       }
     });
 
-    view.webContents.on('did-start-loading', () => {
-      const url = view.webContents.getURL();
-      if (account.id === this.activeAccountId && url && !url.includes('mail.google.com')) {
-        this.clearBannerTimer();
-        this.hideCategoryBanner();
-      }
-    });
-
     // Detect first successful Gmail sign-in (navigated to authenticated inbox)
     view.webContents.on('did-navigate', (_event, url) => {
-      if (account.id === this.activeAccountId && (!url || !url.includes('mail.google.com'))) {
-        this.clearBannerTimer();
-        this.hideCategoryBanner();
-      }
       this.chrome.clearFailedUrl(account.id, url);
       if (url.startsWith('https://mail.google.com/mail/') && !this.signInDetected.has(account.id)) {
         this.signInDetected.add(account.id);
@@ -1023,9 +944,6 @@ export class AccountsManager {
     });
 
     view.webContents.on('did-stop-loading', () => {
-      if (account.id === this.activeAccountId) {
-        this.syncCategoryBannerForActiveAccount();
-      }
       this.chrome.captureAccountEmail(account.id, view.webContents);
       this.onViewThreadNavigation(account.id, view);
     });
@@ -1098,25 +1016,8 @@ export class AccountsManager {
   }
 
   public suspendAllAccounts(): void {
-    // The banner and the mail-action queue are one per window rather than one per view, so
-    // they are released here, once, whether or not any account view is still open.
-    this.clearBannerTimer();
-    if (this.categoryBannerView) {
-      // The banner's view is a child of a window that may already be gone, by the same
-      // route as an account view: suspend timers outlive the window that armed them.
-      if (
-        !this.chrome.windowIsGone() &&
-        this.mainWindow.contentView.children.includes(this.categoryBannerView)
-      ) {
-        this.mainWindow.contentView.removeChildView(this.categoryBannerView);
-        log.info(`Detached category banner on suspend all (${this.pool.attachedSummary()})`);
-      }
-      if (viewIsAlive(this.categoryBannerView)) {
-        this.categoryBannerView.webContents.close();
-      }
-      this.categoryBannerView = null;
-      this.isCategoryBannerVisible = false;
-    }
+    // The mail-action queue is one per window rather than one per view, so it is released
+    // here, once, whether or not any account view is still open.
     if (this.mailActionTimer) {
       clearInterval(this.mailActionTimer);
       this.mailActionTimer = null;
@@ -1160,9 +1061,6 @@ export class AccountsManager {
     this.activeAccountId = resolvedAccountId;
     const activeView = this.pool.attachOnly(resolvedAccountId);
 
-    this.clearBannerTimer();
-    this.hideCategoryBanner();
-    this.syncCategoryBannerForActiveAccount();
     this.updateLayout();
 
     // Load URL only after view is attached and has full window bounds. A
@@ -1185,10 +1083,6 @@ export class AccountsManager {
     this.updateToolbarActionState();
     const effective = this.getEffectiveUnreadForAccount(resolvedAccountId);
     this.setUnread(resolvedAccountId, effective);
-    this.onMissingCategoriesChanged?.(
-      resolvedAccountId,
-      this.getMissingCategoriesForAccount(resolvedAccountId),
-    );
     // Rebuilds the application menu, which marks the account being viewed, and publishes
     // the attention surfaces from the same focused list. Switching was the one account
     // change that notified nothing; reporting the unread total as well would write those
@@ -1231,14 +1125,6 @@ export class AccountsManager {
     });
   }
 
-  public setWindowFocused(focused: boolean): void {
-    this.isWindowFocused = focused;
-  }
-
-  public getMissingCategoriesForAccount(accountId: AccountId): NotificationCategory[] {
-    return this.missingCategoriesByAccount.get(accountId) || [];
-  }
-
   /**
    * Presses Gmail's toolbar refresh control in any open WebContentsView.
    */
@@ -1255,7 +1141,7 @@ export class AccountsManager {
   }
 
   public getEffectiveUnreadForAccount(accountId: AccountId): number {
-    const source = this.getMailboxSource(accountId);
+    const source = this.mailboxes?.getMailboxSource(accountId);
     if (source) {
       const counts = source.getUnreadCounts();
       if (counts.hasState) return counts.total;
@@ -1314,7 +1200,7 @@ export class AccountsManager {
 
     // The ledger owns the count once it has any state. This method is now only a
     // category-count fallback for a cache read that has not reached the ledger yet.
-    const source = this.getMailboxSource(accountId);
+    const source = this.mailboxes?.getMailboxSource(accountId);
     if (source?.getUnreadCounts().hasState) return;
 
     const notifSettings = this.settingsStore.loadSettings().notifications || {};
@@ -1390,86 +1276,6 @@ export class AccountsManager {
 
     const absent = this.getAbsentCategoriesForAccount(accountId);
     this.onAbsentCategoriesChanged?.(accountId, absent);
-
-    if (accountId === this.activeAccountId) this.syncCategoryBannerForActiveAccount();
-  }
-
-  public isInboxSourceAvailable(accountId: AccountId): boolean | undefined {
-    return this.inboxSourceAvailableByAccount.get(accountId);
-  }
-
-  public isCategoryBannerDismissed(accountId: AccountId): boolean {
-    return this.dismissedBannersThisSession.has(accountId);
-  }
-
-  public dismissCategoryBanner(accountId: AccountId): void {
-    this.dismissedBannersThisSession.add(accountId);
-    this.hideCategoryBanner();
-  }
-
-  public isCategoryBannerShowing(): boolean {
-    return this.isCategoryBannerVisible;
-  }
-
-  public clearBannerTimer(): void {
-    if (this.bannerShowTimer) {
-      clearTimeout(this.bannerShowTimer);
-      this.bannerShowTimer = null;
-    }
-  }
-
-  public syncCategoryBannerForActiveAccount(immediate = false): void {
-    const activeAccountId = this.activeAccountId;
-    if (!activeAccountId) {
-      this.clearBannerTimer();
-      this.hideCategoryBanner();
-      return;
-    }
-    const missing = this.missingCategoriesByAccount.get(activeAccountId) || [];
-    const isDismissed = this.isCategoryBannerDismissed(activeAccountId);
-
-    if (missing.length === 0 || isDismissed) {
-      this.clearBannerTimer();
-      this.hideCategoryBanner();
-      return;
-    }
-
-    if (this.isCategoryBannerVisible) {
-      this.showCategoryBanner(activeAccountId, missing);
-      return;
-    }
-
-    if (immediate || this.bannerSettleDelayMs <= 0) {
-      this.showCategoryBanner(activeAccountId, missing);
-      return;
-    }
-
-    if (this.bannerShowTimer) {
-      return;
-    }
-
-    const targetAccountId = activeAccountId;
-    this.bannerShowTimer = setTimeout(() => {
-      this.bannerShowTimer = null;
-      if (targetAccountId !== this.activeAccountId) return;
-
-      const targetMissing = this.missingCategoriesByAccount.get(targetAccountId) || [];
-      const targetDismissed = this.isCategoryBannerDismissed(targetAccountId);
-
-      if (targetMissing.length === 0 || targetDismissed) {
-        return;
-      }
-
-      const activeView = this.pool.view(targetAccountId);
-      if (activeView && viewIsAlive(activeView) && activeView.webContents.isLoading()) {
-        activeView.webContents.once('did-stop-loading', () => {
-          this.syncCategoryBannerForActiveAccount();
-        });
-        return;
-      }
-
-      this.showCategoryBanner(targetAccountId, targetMissing);
-    }, this.bannerSettleDelayMs);
   }
 
   public recalculateMissingCategories(): void {
@@ -1477,250 +1283,6 @@ export class AccountsManager {
       const absent = this.getAbsentCategoriesForAccount(account.id);
       this.onAbsentCategoriesChanged?.(account.id, absent);
     }
-  }
-
-  private showCategoryBanner(accountId: AccountId, missing: NotificationCategory[]): void {
-    const banner = this.getOrCreateCategoryBannerView();
-    const titles = missing.map((c) => c.charAt(0).toUpperCase() + c.slice(1));
-    // The list separates by the system language's own rules, so no "and"
-    // connector is written here.
-    const formattedCategories = new Intl.ListFormat(undefined, {
-      style: 'long',
-      type: 'conjunction',
-    }).format(titles);
-
-    const html = this.getCategoryBannerHtml(
-      uiString('banner.categories.message', {
-        categories: `<strong>${formattedCategories}</strong>`,
-      }),
-      uiString('banner.categories.openSettings'),
-    );
-    banner.webContents
-      .loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
-      .catch(() => {});
-
-    if (!this.mainWindow.contentView.children.includes(banner)) {
-      this.mainWindow.contentView.addChildView(banner);
-      log.info(`Attached category banner (${this.pool.attachedSummary()})`);
-    }
-    this.isCategoryBannerVisible = true;
-    this.updateLayout();
-  }
-
-  private hideCategoryBanner(): void {
-    this.clearBannerTimer();
-    if (
-      this.categoryBannerView &&
-      this.mainWindow.contentView.children.includes(this.categoryBannerView)
-    ) {
-      this.mainWindow.contentView.removeChildView(this.categoryBannerView);
-      log.info(`Detached category banner (${this.pool.attachedSummary()})`);
-    }
-    if (this.isCategoryBannerVisible) {
-      this.isCategoryBannerVisible = false;
-      this.updateLayout();
-    }
-  }
-
-  private openGmailLabelSettings(): void {
-    const accountId = this.activeAccountId;
-    const activeView = accountId ? this.pool.view(accountId) : undefined;
-    if (!viewIsAlive(activeView)) return;
-    const currentUrl = activeView.webContents.getURL();
-    if (currentUrl && currentUrl.includes('mail.google.com')) {
-      activeView.webContents
-        .executeJavaScript("window.location.hash = '#settings/labels'; true;")
-        .catch(() => {
-          let settingsUrl = 'https://mail.google.com/mail/u/0/#settings/labels';
-          const uMatch = currentUrl.match(/mail\.google\.com\/mail\/u\/(\d+)/);
-          if (uMatch) {
-            settingsUrl = `https://mail.google.com/mail/u/${uMatch[1]}/#settings/labels`;
-          }
-          activeView.webContents.loadURL(settingsUrl).catch(() => {});
-        });
-    } else {
-      activeView.webContents
-        .loadURL('https://mail.google.com/mail/u/0/#settings/labels')
-        .catch(() => {});
-    }
-  }
-
-  private getOrCreateCategoryBannerView(): WebContentsView {
-    if (!this.categoryBannerView) {
-      this.categoryBannerView = new WebContentsView();
-      const handleNavigation = (url: string) => {
-        if (url.includes('settings')) {
-          this.openGmailLabelSettings();
-        } else if (url.includes('dismiss')) {
-          const accountId = this.activeAccountId;
-          if (accountId) this.dismissCategoryBanner(accountId);
-        }
-      };
-      this.categoryBannerView.webContents.on('will-navigate', (event, url) => {
-        event.preventDefault();
-        handleNavigation(url);
-      });
-      this.categoryBannerView.webContents.setWindowOpenHandler(({ url }) => {
-        handleNavigation(url);
-        return { action: 'deny' };
-      });
-    }
-    return this.categoryBannerView;
-  }
-
-  private getCategoryBannerHtml(
-    message: string,
-    openSettingsLabel: string = uiString('banner.categories.openSettings'),
-  ): string {
-    return `<!DOCTYPE html>
-<html>
-<head>
-<meta charset="utf-8">
-<style>
-  :root {
-    --bg: #f5f5f7;
-    --border: rgba(0, 0, 0, 0.12);
-    --text: #1d1d1f;
-    --text-muted: #6e6e73;
-    --btn-bg: #ffffff;
-    --btn-border: rgba(0, 0, 0, 0.16);
-    --btn-hover: #f0f0f2;
-    --btn-text: #1d1d1f;
-    --close-hover: rgba(0, 0, 0, 0.08);
-    --close-color: #86868b;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #28282a;
-      --border: rgba(255, 255, 255, 0.1);
-      --text: #f5f5f7;
-      --text-muted: #a1a1a6;
-      --btn-bg: rgba(255, 255, 255, 0.14);
-      --btn-border: rgba(255, 255, 255, 0.15);
-      --btn-hover: rgba(255, 255, 255, 0.22);
-      --btn-text: #ffffff;
-      --close-hover: rgba(255, 255, 255, 0.12);
-      --close-color: #98989d;
-    }
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body {
-    width: 100%;
-    height: 100%;
-    overflow: hidden;
-  }
-  body {
-    background: var(--bg);
-    border-bottom: 1px solid var(--border);
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
-    font-size: 12px;
-    line-height: 1.4;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0 14px;
-    user-select: none;
-    -webkit-user-select: none;
-    cursor: default;
-    color: var(--text);
-  }
-  .content {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-  }
-  .message {
-    color: var(--text-muted);
-    font-size: 12px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .message strong {
-    color: var(--text);
-    font-weight: 600;
-  }
-  .actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-shrink: 0;
-    margin-left: 12px;
-  }
-  .settings-btn {
-    display: inline-flex;
-    align-items: center;
-    background: var(--btn-bg);
-    border: 1px solid var(--btn-border);
-    color: var(--btn-text);
-    padding: 2px 9px;
-    border-radius: 5px;
-    font-size: 11px;
-    font-weight: 500;
-    cursor: pointer;
-    text-decoration: none;
-    box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04);
-    transition: background 0.12s ease;
-  }
-  .settings-btn:hover {
-    background: var(--btn-hover);
-  }
-  .dismiss-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 20px;
-    height: 20px;
-    border-radius: 4px;
-    color: var(--close-color);
-    cursor: pointer;
-    text-decoration: none;
-    font-size: 13px;
-    font-weight: 500;
-    line-height: 1;
-    transition: background 0.12s ease, color 0.12s ease;
-  }
-  .dismiss-btn:hover {
-    background: var(--close-hover);
-    color: var(--text);
-  }
-</style>
-</head>
-<body>
-  <div class="content">
-    <span class="icon">
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="#eab308">
-        <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
-      </svg>
-    </span>
-    <span class="message">${message}</span>
-  </div>
-  <div class="actions">
-    <a href="magimail-banner://settings" class="settings-btn">${openSettingsLabel}</a>
-    <a href="magimail-banner://dismiss" class="dismiss-btn" title="${uiString('banner.categories.dismiss')}">✕</a>
-  </div>
-  <script>
-    document.querySelector('.settings-btn').addEventListener('click', function(e) {
-      e.preventDefault();
-      window.location.href = 'magimail-banner://settings';
-    });
-    document.querySelector('.dismiss-btn').addEventListener('click', function(e) {
-      e.preventDefault();
-      window.location.href = 'magimail-banner://dismiss';
-    });
-  </script>
-</body>
-</html>`;
   }
 
   /**
@@ -1757,7 +1319,7 @@ export class AccountsManager {
   ): void {
     this.handlePollMetadata(accountId, categoryCounts, newArrivalCount, arrivalsIncomplete);
 
-    const source = this.getMailboxSource(accountId);
+    const source = this.mailboxes?.getMailboxSource(accountId);
     let unreadToApply = this.getEffectiveUnreadForAccount(accountId);
     if (categoryCounts && this.lastKnownCategoryCounts.has(accountId)) {
       const known = this.lastKnownCategoryCounts.get(accountId)!;
@@ -1815,25 +1377,15 @@ export class AccountsManager {
 
   public updateLayout(): void {
     const [width, height] = this.mainWindow.getContentSize();
-    const bannerHeight = this.isCategoryBannerVisible ? CATEGORY_BANNER_HEIGHT : 0;
-
-    if (this.isCategoryBannerVisible && this.categoryBannerView) {
-      this.categoryBannerView.setBounds({
-        x: 0,
-        y: TOOLBAR_HEIGHT,
-        width,
-        height: bannerHeight,
-      });
-    }
 
     const activeAccountId = this.activeAccountId;
     const activeView = activeAccountId ? this.pool.view(activeAccountId) : undefined;
     if (activeView) {
       activeView.setBounds({
         x: 0,
-        y: TOOLBAR_HEIGHT + bannerHeight,
+        y: TOOLBAR_HEIGHT,
         width,
-        height: Math.max(0, height - TOOLBAR_HEIGHT - bannerHeight),
+        height: Math.max(0, height - TOOLBAR_HEIGHT),
       });
     }
   }
@@ -1842,8 +1394,8 @@ export class AccountsManager {
     updateNativeToolbarAccounts(
       this.getVisibleAccounts().map((a) => ({
         ...a,
-        excludedByFocus: this.isExcludedByFocus(a.id),
-        disabledByFocus: this.isDisabledByFocus(a.id),
+        excludedByFocus: isAccountExcludedByFocus(a.id),
+        disabledByFocus: isAccountDisabledByFocus(a.id),
       })),
       this.activeAccountId,
     );
@@ -2216,7 +1768,7 @@ export class AccountsManager {
     }
 
     // Triage does not wake the account: the mailbox source owns the action.
-    const source = this.getMailboxSource(resolvedAccountId);
+    const source = this.mailboxes?.getMailboxSource(resolvedAccountId);
     if (source) {
       return source.triageThread(messageId, action as TriageAction);
     }
@@ -2444,7 +1996,6 @@ export class AccountsManager {
     }
 
     const [width, height] = this.mainWindow.getContentSize();
-    const bannerHeight = this.isCategoryBannerVisible ? CATEGORY_BANNER_HEIGHT : 0;
     const wasAttached = this.mainWindow.contentView.children.includes(view);
     if (!wasAttached) {
       if (typeof view.setVisible === 'function') {
@@ -2457,9 +2008,9 @@ export class AccountsManager {
     }
     view.setBounds({
       x: 0,
-      y: TOOLBAR_HEIGHT + bannerHeight,
+      y: TOOLBAR_HEIGHT,
       width,
-      height: Math.max(0, height - TOOLBAR_HEIGHT - bannerHeight),
+      height: Math.max(0, height - TOOLBAR_HEIGHT),
     });
 
     return () => {
@@ -2674,14 +2225,6 @@ export class AccountsManager {
     wc.once('destroyed', cleanup);
   }
 
-  public triggerArchiveInActiveView(): void {
-    this.triggerMailAction('archive');
-  }
-
-  public triggerDeleteInActiveView(): void {
-    this.triggerMailAction('trash');
-  }
-
   public toggleReadState(): void {
     void this.toggleReadStateInActiveAccount();
   }
@@ -2720,24 +2263,6 @@ export class AccountsManager {
       log.warn(`Read toggle failed on ${accountId}:`, err);
     } finally {
       release();
-    }
-  }
-
-  public sendInputToActiveView(char: string): void {
-    if (char === 'c') {
-      this.triggerMailAction('compose');
-    } else if (char === 'r') {
-      this.triggerMailAction('reply');
-    } else if (char === 'a') {
-      this.triggerMailAction('replyAll');
-    } else if (char === 'f') {
-      this.triggerMailAction('forward');
-    } else {
-      const accountId = this.activeAccountId;
-      const activeView = accountId ? this.pool.view(accountId) : undefined;
-      if (viewIsAlive(activeView)) {
-        activeView.webContents.sendInputEvent({ type: 'char', keyCode: char });
-      }
     }
   }
 

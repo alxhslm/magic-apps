@@ -26,7 +26,7 @@ cannot be selected. It stays listed either way.
 In code that is two lists, not one. `getFocusedAccounts()` holds what the filter includes, and feeds
 the glanceable surfaces. The account store holds every account, always, and feeds the switcher and
 the application menu. Focus state reaches the navigation surfaces as emphasis instead, through
-`isExcludedByFocus` and `isDisabledByFocus`.
+`isAccountExcludedByFocus` and `isAccountDisabledByFocus`.
 
 Why an excluded account is never removed from the switcher, and why the excluded state is a dimmed
 dot rather than grey text, are in [`../shared/focus-filters.md`](../shared/focus-filters.md).
