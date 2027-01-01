@@ -310,6 +310,23 @@ export function shareableEid(
   return (cached ? eventEid(cached) : undefined) ?? chipId;
 }
 
+/**
+ * The cached event behind the id a page drew, for building a link that needs the event's own
+ * fields.
+ *
+ * The panel is named by a chip; an occurrence this app expanded from a series keeps the series
+ * instance's own eid, so the drawn id and the event on screen differ. This is what turns the
+ * drawn id into the event whose start the `magical://` form must carry, and is undefined when
+ * nothing cached accounts for the id, which is the common case for an event outside the polled
+ * window.
+ */
+export function eventForSelectedId(
+  events: readonly NormalizedCalendarEvent[],
+  pageId: string,
+): NormalizedCalendarEvent | undefined {
+  return events.find((event) => eventEid(event) === pageId || extractEid(event) === pageId);
+}
+
 /** The eid a working location's composite chip names, or undefined for any other id. */
 function workingLocationEid(chipId: string): string | undefined {
   if (!chipId.startsWith('_WL_')) return undefined;
