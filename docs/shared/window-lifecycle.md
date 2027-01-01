@@ -26,6 +26,8 @@ The pool builds a view when an account is first switched to. When an account lea
 
 `SUSPEND_NEVER` (`0`, the Settings "Never") arms no timer. `suspendAllAccounts` releases every view; it runs on quit, and when the main window closes, so a closed window leaves no renderer per account behind and no timer to fire against a destroyed window.
 
+Window-scoped `ipcMain` listeners follow the same lifetime as the views: the owner removes them in `dispose()` when the window closes, because `ipcMain` outlives the window and a listener left on it holds the closed manager and its stores. Channels registered once in `main.ts` are application-lifetime and stay registered.
+
 The account on screen is spared the timer only while the window is visible, so a hidden or closed window holds no renderer. A window built hidden fires no `hide`, so the app calls `handleWindowHidden` itself.
 
 Display changes can hide the main window without the app asking. When display events stop for 1 second, both apps show the window again if it was visible before the change. A hide the app requested itself, or hiding the app with Cmd+H, is left alone.

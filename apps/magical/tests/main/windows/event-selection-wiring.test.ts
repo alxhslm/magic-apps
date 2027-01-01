@@ -43,7 +43,13 @@ import { makeAccountStore } from '../../helpers/fake-accounts.js';
 import { saveSetting } from '../../../src/main/owners/settings/settings-store.js';
 import type { NormalizedCalendarEvent } from '../../../src/lib/calendar-decoder.js';
 import type { ViewStub } from '../../native-stubs.js';
-import { GCAL_EVENT_SELECTION_CHANNEL } from '../../../src/lib/constants.js';
+import {
+  CALENDAR_LIST_CHANNEL,
+  GCAL_EDIT_WINDOW_CHANNEL,
+  GCAL_EVENT_SELECTION_CHANNEL,
+  GCAL_GRID_SCROLL_CHANNEL,
+  GCAL_VIEW_MODE_CHANNEL,
+} from '../../../src/lib/constants.js';
 
 const ACCOUNT_A = 'account_a' as AccountId;
 const ACCOUNT_B = 'account_b' as AccountId;
@@ -161,5 +167,53 @@ describe(`AccountsManager's event-selection hand-over`, () => {
     manager.removeAccount(ACCOUNT_A);
 
     expect(manager.getSelectedEventId()).toBeUndefined();
+  });
+
+  it('takes every window channel off ipcMain when the window disposes', () => {
+    const listener = vi
+      .mocked(ipcMain.on)
+      .mock.calls.filter(([channel]) => channel === GCAL_EVENT_SELECTION_CHANNEL)
+      .pop()?.[1];
+    expect(listener).toBeTypeOf('function');
+    vi.mocked(ipcMain.removeListener).mockClear();
+
+    manager.dispose();
+
+    expect(vi.mocked(ipcMain.removeListener).mock.calls).toEqual([
+      [CALENDAR_LIST_CHANNEL, expect.any(Function)],
+      [GCAL_EDIT_WINDOW_CHANNEL, expect.any(Function)],
+      [GCAL_EVENT_SELECTION_CHANNEL, listener],
+      [GCAL_VIEW_MODE_CHANNEL, expect.any(Function)],
+      [GCAL_GRID_SCROLL_CHANNEL, expect.any(Function)],
+    ]);
+  });
+
+  it('disposes the previous selection controller when another is attached', () => {
+    const firstListener = vi
+      .mocked(ipcMain.on)
+      .mock.calls.filter(([channel]) => channel === GCAL_EVENT_SELECTION_CHANNEL)
+      .pop()?.[1];
+    expect(firstListener).toBeTypeOf('function');
+    vi.mocked(ipcMain.removeListener).mockClear();
+
+    const replacement = new EventSelectionController({
+      activeAccountId: () => manager.getActiveAccountId(),
+      viewModeFor: (accountId) => manager.getViewMode(accountId),
+      accountForSender: (sender) => manager.accountIdForWebContents(sender),
+      canShare: () => true,
+      shareLink: vi.fn(),
+      eventsForAccount: () => cached,
+    });
+    manager.attachEventSelection(replacement);
+
+    expect(ipcMain.removeListener).toHaveBeenCalledWith(
+      GCAL_EVENT_SELECTION_CHANNEL,
+      firstListener,
+    );
+    const lastListener = vi
+      .mocked(ipcMain.on)
+      .mock.calls.filter(([channel]) => channel === GCAL_EVENT_SELECTION_CHANNEL)
+      .pop()?.[1];
+    expect(lastListener).not.toBe(firstListener);
   });
 });

@@ -13,7 +13,12 @@ import {
   AccountsManager,
   clearAccountSession,
 } from '../../../src/main/windows/accounts-manager.js';
-import { CALENDAR_LIST_CHANNEL, GCAL_EDIT_WINDOW_CHANNEL } from '../../../src/lib/constants.js';
+import {
+  CALENDAR_LIST_CHANNEL,
+  GCAL_EDIT_WINDOW_CHANNEL,
+  GCAL_GRID_SCROLL_CHANNEL,
+  GCAL_VIEW_MODE_CHANNEL,
+} from '../../../src/lib/constants.js';
 import { makeAccountStore } from '../../helpers/fake-accounts.js';
 import type { ViewStub } from '../../native-stubs.js';
 import { loadSettings, saveSetting } from '../../../src/main/owners/settings/settings-store.js';
@@ -695,19 +700,30 @@ describe('AccountsManager in Magical', () => {
       expect(rangeRegistrations('persist:magical_personal')).toEqual([expect.any(Function)]);
     });
 
-    it('takes the observers and both channels off on dispose', () => {
+    it('takes the observers and every channel off on dispose', () => {
       clearRangeRegistrations();
+      const onCallsBefore = vi.mocked(ipcMain.on).mock.calls.length;
       const seam = new AccountsManager(new BaseWindow(), '/preload.js', twoAccounts());
+      const registered = new Map<string, unknown>();
+      for (const [channel, listener] of vi.mocked(ipcMain.on).mock.calls.slice(onCallsBefore)) {
+        registered.set(channel, listener);
+      }
+      expect(registered.size).toBe(4);
+      vi.mocked(ipcMain.removeListener).mockClear();
 
       seam.dispose();
 
       for (const partition of PARTITIONS) {
         expect(rangeRegistrations(partition).at(-1)).toBeNull();
       }
-      const removed = vi.mocked(ipcMain.removeListener).mock.calls.map(([channel]) => channel);
-      // Exact rather than a containment check: a later change that takes the window's own
-      // channels off on dispose has to add them to this list.
-      expect(removed).toEqual([CALENDAR_LIST_CHANNEL, GCAL_EDIT_WINDOW_CHANNEL]);
+      // Exact and by listener identity: another channel the window owns has to be taken off
+      // on dispose and added to this list, and a removal of the wrong listener would leak.
+      expect(vi.mocked(ipcMain.removeListener).mock.calls).toEqual([
+        [CALENDAR_LIST_CHANNEL, registered.get(CALENDAR_LIST_CHANNEL)],
+        [GCAL_EDIT_WINDOW_CHANNEL, registered.get(GCAL_EDIT_WINDOW_CHANNEL)],
+        [GCAL_VIEW_MODE_CHANNEL, registered.get(GCAL_VIEW_MODE_CHANNEL)],
+        [GCAL_GRID_SCROLL_CHANNEL, registered.get(GCAL_GRID_SCROLL_CHANNEL)],
+      ]);
     });
 
     it('writes the calendars a view reports to the account that view belongs to', () => {

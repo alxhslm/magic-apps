@@ -6,7 +6,7 @@
  * and read back by the menu and toolbar. Moving it out lets the pure link rules and these
  * actions be tested without building a view.
  */
-import { clipboard, ipcMain, type WebContents } from 'electron';
+import { clipboard, type WebContents } from 'electron';
 import {
   buildEventLink,
   eventForSelectedId,
@@ -19,6 +19,7 @@ import type { ViewMode } from '../../lib/calendar-routes.js';
 import type { NormalizedCalendarEvent } from '../../lib/calendar-decoder.js';
 import type { AccountId } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
+import { IpcChannels } from '../ipc-channels.js';
 
 const log = createLogger('EventSelection');
 
@@ -51,13 +52,25 @@ export class EventSelectionController {
 
   private readonly panelEids = new Map<string, string>();
   private readonly editorEids = new Map<string, string>();
+  /** The selection channel this window put on `ipcMain`, so `dispose` can take it off. */
+  private readonly channels = new IpcChannels();
 
   constructor(private readonly deps: EventSelectionDeps) {
-    ipcMain.on(GCAL_EVENT_SELECTION_CHANNEL, (event, payload: { eid?: string | null }) => {
-      const accountId = this.deps.accountForSender(event.sender);
-      if (!accountId) return;
-      this.setPanelEid(accountId, payload?.eid ?? undefined);
-    });
+    this.channels.listen<{ eid?: string | null }>(
+      GCAL_EVENT_SELECTION_CHANNEL,
+      (event, payload) => {
+        const accountId = this.deps.accountForSender(event.sender);
+        if (!accountId) return;
+        this.setPanelEid(accountId, payload?.eid ?? undefined);
+      },
+    );
+  }
+
+  /** Takes the selection channel back off `ipcMain` and drops what each account showed. */
+  public dispose(): void {
+    this.channels.dispose();
+    this.panelEids.clear();
+    this.editorEids.clear();
   }
 
   /** Records the event a full-screen editor's route names. The manager reads the route. */
