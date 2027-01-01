@@ -205,10 +205,10 @@ pinned to whatever Gmail last showed.
 The per-account category state lives in `MailboxSources` rather than with the window. The last
 count per category, which of them came from the local cache, the last sidebar report and whether an
 Inbox source answers all outlive a rebuilt window, so the new window polls with what the old one
-knew. The counting itself is in `apps/magimail/src/lib/unread-categories.ts`: the total over the
-counted categories, the choice between the ledger's total and the cached one, the absent-category
-list, and the merge rule. The merge keeps a category the report leaves out, and a count the cache
-gave a category is not overwritten by the sub-feed, which counts archived mail as well.
+knew. `MailboxSources` does the counting too: the total over the counted categories, the choice
+between the ledger's total and the cached one, the categories an account needs sub-feeds for, and
+the merge rule. The merge keeps a category the report leaves out, and a count the cache gave a
+category is not overwritten by the sub-feed, which counts archived mail as well.
 
 ## Paging and arrivals
 
