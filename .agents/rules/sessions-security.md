@@ -8,6 +8,7 @@ paths:
   - 'apps/magical/src/main/windows/accounts-manager.ts'
   - 'apps/**/src/main/owners/settings/*.ts'
   - 'apps/magical/src/main/owners/calendar/calendar-identity.ts'
+  - 'apps/magical/src/main/owners/calendar/calendar-observation.ts'
 ---
 
 Read [`sessions-and-security.md`](../../docs/shared/sessions-and-security.md) before changing any of
