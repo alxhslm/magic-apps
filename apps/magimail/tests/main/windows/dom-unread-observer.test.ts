@@ -95,9 +95,6 @@ describe('DOM unread observation and adaptive polling', () => {
   });
 
   it('calculates effective unread from local cache with category filtering', () => {
-    const onUnreadChanged = vi.fn();
-    accountsManager.onUnreadChanged = onUnreadChanged;
-
     // Cache reports: primary 1, social 5, updates 2, promotions 10 (off in settings)
     const cacheCounts = new Map<NotificationCategory, number>([
       ['primary', 1],
@@ -106,7 +103,7 @@ describe('DOM unread observation and adaptive polling', () => {
       ['promotions', 10],
       ['forums', 0],
     ]);
-    accountsManager.handleInboxCategoryCounts('account_personal' as AccountId, cacheCounts);
+    mailboxes.handleInboxCategoryCounts('account_personal' as AccountId, cacheCounts);
 
     // Effective: Primary (1) + Social (5) + Updates (2) = 8
     // Promotions (10) is excluded because notifications.promotions is 'off'
@@ -136,21 +133,27 @@ describe('DOM unread observation and adaptive polling', () => {
   });
 
   it('prompts for Atom polling when no Inbox source is available', () => {
-    const onAbsent = vi.fn();
-    accountsManager.onAbsentCategoriesChanged = onAbsent;
+    const source = mailboxes.getMailboxSource('account_personal' as AccountId)!;
+    const told = vi.spyOn(source, 'setFocusAndMissingCategories');
 
-    accountsManager.handleInboxSourceStatus('account_personal' as AccountId, false);
+    mailboxes.handleInboxSourceStatus('account_personal' as AccountId, false);
 
-    expect(onAbsent).toHaveBeenCalledWith('account_personal', ['updates', 'social']);
+    // The poller is told which sub-feeds it must ask for, and the window is on this account.
+    expect(told).toHaveBeenLastCalledWith(true, ['updates', 'social']);
+    expect(mailboxes.getAbsentCategoriesForAccount('account_personal' as AccountId)).toEqual([
+      'updates',
+      'social',
+    ]);
 
     // When a source answers, the categories no longer need Atom sub-polling.
-    accountsManager.handleInboxSourceStatus('account_personal' as AccountId, true);
-    expect(onAbsent).toHaveBeenLastCalledWith('account_personal', []);
+    mailboxes.handleInboxSourceStatus('account_personal' as AccountId, true);
+    expect(told).toHaveBeenLastCalledWith(true, []);
+    expect(mailboxes.getAbsentCategoriesForAccount('account_personal' as AccountId)).toEqual([]);
   });
 
   it('identifies absent categories for Atom feed polling when category tabs are absent', () => {
-    const onAbsent = vi.fn();
-    accountsManager.onAbsentCategoriesChanged = onAbsent;
+    const source = mailboxes.getMailboxSource('account_personal' as AccountId)!;
+    const told = vi.spyOn(source, 'setFocusAndMissingCategories');
 
     // Report arrives for an account with only inbox tab (no category tabs enabled/present)
     accountsManager.handleDomUnreadUpdate('account_personal' as AccountId, {
@@ -162,10 +165,10 @@ describe('DOM unread observation and adaptive polling', () => {
     // For Atom feed polling: updates and social are absent from the DOM, so they must be polled!
     const absent = accountsManager.getAbsentCategoriesForAccount('account_personal' as AccountId);
     expect(absent).toEqual(['updates', 'social']);
-    expect(onAbsent).toHaveBeenCalledWith('account_personal', ['updates', 'social']);
+    expect(told).toHaveBeenLastCalledWith(true, ['updates', 'social']);
   });
 
-  it('accurately blends unread counts from Atom feeds when categories are folded', () => {
+  it('counts folded categories from the category report that does cover them', () => {
     // 1. Account has inbox unread: 2 in DOM, but social is absent
     accountsManager.handleDomUnreadUpdate('account_personal' as AccountId, {
       timestamp: Date.now(),
@@ -173,22 +176,24 @@ describe('DOM unread observation and adaptive polling', () => {
       presentCategories: ['inbox'],
     });
 
-    // 2. Poller fetches category feed for social (via ^smartlabel_social) and reports 1 unread
-    const atomCounts = new Map<NotificationCategory, number>([
-      ['primary', 2],
-      ['social', 1],
-      ['updates', 0],
-    ]);
-    accountsManager.handleExternalUnreadUpdate('account_personal' as AccountId, 3, atomCounts);
+    // 2. A category report covers what the folded sidebar left out: social holds 1 more
+    mailboxes.handleInboxCategoryCounts(
+      'account_personal' as AccountId,
+      new Map<NotificationCategory, number>([
+        ['primary', 2],
+        ['social', 1],
+        ['updates', 0],
+      ]),
+    );
 
-    // 3. Effective unread must be 2 (DOM inbox) + 1 (Atom social) = 3!
+    // 3. Effective unread must be 2 (primary) + 1 (social) = 3!
     const effective = accountsManager.getEffectiveUnreadForAccount('account_personal' as AccountId);
     expect(effective).toBe(3);
   });
 
   it('holds the count steady when the user folds Categories away', () => {
     // 1. Initial state from local cache: Updates holds the account's only unread message.
-    accountsManager.handleInboxCategoryCounts(
+    mailboxes.handleInboxCategoryCounts(
       'account_personal' as AccountId,
       new Map<NotificationCategory, number>([
         ['primary', 0],
@@ -209,9 +214,8 @@ describe('DOM unread observation and adaptive polling', () => {
     // 2. A poll lands while the section is open. Nothing is absent from the
     //    DOM, so the poller fetches only the sub-feeds it must -- the
     //    silenced ones -- and reports no count for Updates or Social.
-    accountsManager.handleExternalUnreadUpdate(
+    mailboxes.recordPollCategoryCounts(
       'account_personal' as AccountId,
-      1,
       new Map<NotificationCategory, number>([
         ['promotions', 0],
         ['forums', 0],
@@ -232,7 +236,7 @@ describe('DOM unread observation and adaptive polling', () => {
 
   it('prevents account-wide Atom sub-feeds from clobbering inbox cache category counts', () => {
     // 1. Local cache reports 0 unread for Social (unread email was archived)
-    accountsManager.handleInboxCategoryCounts(
+    mailboxes.handleInboxCategoryCounts(
       'account_personal' as AccountId,
       new Map<NotificationCategory, number>([
         ['primary', 0],
@@ -247,10 +251,10 @@ describe('DOM unread observation and adaptive polling', () => {
     expect(accountsManager.getEffectiveUnreadForAccount('account_personal' as AccountId)).toBe(0);
 
     // 2. Routine Atom poller sub-feed reports social: 1 (because Google's ^smartlabel_social feed
-    // includes archived mail account-wide).
-    accountsManager.handleExternalUnreadUpdate(
+    // includes archived mail account-wide). Only the ledger's own count can move the account,
+    // and the merge rule keeps the sub-feed out of the counts the cache has derived.
+    mailboxes.recordPollCategoryCounts(
       'account_personal' as AccountId,
-      1,
       new Map<NotificationCategory, number>([
         ['primary', 0],
         ['social', 1],
@@ -324,13 +328,13 @@ describe('a sidebar count off screen', () => {
   });
 
   it('counts a hidden window the same as one on screen', () => {
-    accountsManager.handleInboxCategoryCounts('account_personal' as AccountId, cacheReport(4));
+    mailboxes.handleInboxCategoryCounts('account_personal' as AccountId, cacheReport(4));
     expect(accountsManager.getEffectiveUnreadForAccount('account_personal' as AccountId)).toBe(4);
   });
 
   it('counts an account that is not the one in front', () => {
     accountsManager.switchAccount('account_work' as AccountId);
-    accountsManager.handleInboxCategoryCounts('account_personal' as AccountId, cacheReport(2));
+    mailboxes.handleInboxCategoryCounts('account_personal' as AccountId, cacheReport(2));
     expect(accountsManager.getEffectiveUnreadForAccount('account_personal' as AccountId)).toBe(2);
   });
 

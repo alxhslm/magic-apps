@@ -7,7 +7,15 @@ import {
 } from '@magic-apps/core';
 import type { AccountChange, AccountStore } from '../accounts/account-store.js';
 import type { AppSettings } from '../settings/settings-store.js';
-import type { NotificationCategory } from '../../../lib/constants.js';
+import type { DomUnreadReport, NotificationCategory } from '../../../lib/constants.js';
+import {
+  ALL_CATEGORIES,
+  absentCategoriesForAccount,
+  countedCategoryTotal,
+  effectiveUnreadForAccount,
+  isCategoryCounted,
+  mergeCategoryCounts,
+} from '../../../lib/unread-categories.js';
 import type { ArrivalBadgeState } from '../dock/dock.js';
 import {
   filterAccountsByFocus,
@@ -37,9 +45,6 @@ export interface MailboxWindowHost {
     options?: { initialUrl?: string },
   ): Promise<{ view: WebContentsView; release: () => void } | undefined>;
   holdMailAction?(accountId: AccountId, threadId: string, action: TriageAction): void;
-  handleInboxSourceStatus?(accountId: AccountId, available: boolean): void;
-  handleInboxCategoryCounts?(accountId: AccountId, counts: Map<NotificationCategory, number>): void;
-  recordPollCategoryCounts?(accountId: AccountId, counts: Map<NotificationCategory, number>): void;
   handleMailboxChanged?(): void;
 }
 
@@ -67,8 +72,24 @@ export interface MailboxSourcesOptions {
 function countedCategories(
   notifications: Record<string, string> | undefined,
 ): Set<NotificationCategory> {
-  const all: NotificationCategory[] = ['primary', 'updates', 'promotions', 'social', 'forums'];
-  return new Set(all.filter((cat) => notifications?.[cat] !== 'off'));
+  return new Set(ALL_CATEGORIES.filter((category) => isCategoryCounted(category, notifications)));
+}
+
+/** What the sidebar, the local cache and the Atom sub-feeds have said about one account. */
+interface CategoryState {
+  /**
+   * The latest count for each category, from whichever of them reported it last.
+   *
+   * Neither the sidebar nor the cache covers all five on its own, so a category missing from
+   * both reads as its last count rather than as zero.
+   */
+  known: Map<NotificationCategory, number>;
+  /** Categories whose known count came from the inbox cache. */
+  cacheDerived: Set<NotificationCategory>;
+  /** The last sidebar report the account's page produced. */
+  report?: DomUnreadReport;
+  /** Whether an Inbox source answered for the account; undefined until one is asked. */
+  inboxSourceAvailable?: boolean;
 }
 
 /**
@@ -108,6 +129,18 @@ export class MailboxSources {
   private readonly restrictedAccounts = new Set<AccountId>();
   /** Last applied unread total logged per account, so unchanged polls stay at debug level. */
   private readonly lastLoggedPollApplied = new Map<AccountId, number | undefined>();
+  /**
+   * Per-account category state, held here rather than with the window that supplied the page.
+   *
+   * The sidebar report, the counts the cache and the sub-feeds last gave, and whether an
+   * Inbox source answers all outlive the window: a rebuilt window reuses what this owner
+   * already knows about the account's categories instead of polling blind until the page
+   * reports again.
+   */
+  private readonly categoryStateByAccount = new Map<AccountId, CategoryState>();
+  /** The account on screen and whether its window is active, as the window last reported. */
+  private activeAccountId?: AccountId;
+  private windowActive = false;
   private host: MailboxWindowHost | null = null;
   private readonly unsubscribeStore: () => void;
 
@@ -136,11 +169,141 @@ export class MailboxSources {
   public detachWindowHost(host: MailboxWindowHost): void {
     if (this.host !== host) return;
     this.host = null;
+    this.activeAccountId = undefined;
+    this.windowActive = false;
     // With no window there is no focused account and no page reporting missing tabs,
     // so the pollers return to their background cadence.
     for (const source of this.sources.values()) {
       source.setFocusAndMissingCategories(false, []);
     }
+  }
+
+  /**
+   * Records the account on screen and whether its window is active, and tells every poller.
+   *
+   * Each poller is told the tabs its page leaves out either way; only the cadence follows the
+   * focus, so the focused account polls fast and a background one at its configured interval.
+   */
+  public setActiveAccount(accountId: AccountId | undefined, windowActive: boolean): void {
+    if (this.activeAccountId === accountId && this.windowActive === windowActive) return;
+    this.activeAccountId = accountId;
+    this.windowActive = windowActive;
+    for (const [id, source] of this.sources) {
+      source.setFocusAndMissingCategories(
+        this.isFocusedAccount(id),
+        this.getAbsentCategoriesForAccount(id),
+      );
+    }
+  }
+
+  /** The unread count to show for an account: the ledger's total, or the last one it had. */
+  public getEffectiveUnreadForAccount(accountId: AccountId): number {
+    return effectiveUnreadForAccount(
+      this.sources.get(accountId)?.getUnreadCounts(),
+      this.store.get(accountId)?.unreadCount ?? 0,
+    );
+  }
+
+  /**
+   * Records the sidebar report an account's page produced.
+   *
+   * The report is the only thing that says which category tabs the page really shows, so it
+   * decides whether the account needs the Atom sub-feeds to count the rest.
+   */
+  public handleDomUnreadReport(accountId: AccountId, report: DomUnreadReport): void {
+    this.categoryStateFor(accountId).report = report;
+    this.reportAbsentCategories(accountId);
+  }
+
+  /**
+   * Drops an account's sidebar report once the page that produced it is gone.
+   *
+   * Keeping a report with no page behind it would pin the absent categories to whatever Gmail
+   * last showed, with no renderer left to correct it.
+   */
+  public forgetDomReport(accountId: AccountId): void {
+    const state = this.categoryStateByAccount.get(accountId);
+    if (state) state.report = undefined;
+  }
+
+  /** Categories the account needs the Atom sub-feeds for, because its page does not count them. */
+  public getAbsentCategoriesForAccount(accountId: AccountId): NotificationCategory[] {
+    const state = this.categoryStateByAccount.get(accountId);
+    return absentCategoriesForAccount(
+      state?.report,
+      state?.inboxSourceAvailable,
+      this.settingsStore.loadSettings().notifications,
+    );
+  }
+
+  /** Recomputes the sub-feeds every account needs, after the notification settings changed. */
+  public recalculateMissingCategories(): void {
+    for (const account of this.store.list()) {
+      this.reportAbsentCategories(account.id);
+    }
+  }
+
+  /** Records whether the account's Inbox source can supply category counts. */
+  public handleInboxSourceStatus(accountId: AccountId, available: boolean): void {
+    const state = this.categoryStateFor(accountId);
+    if (state.inboxSourceAvailable === available) return;
+    state.inboxSourceAvailable = available;
+    this.reportAbsentCategories(accountId);
+  }
+
+  /**
+   * Folds an inbox-scoped category count into what is known for the account.
+   *
+   * Unlike the sidebar links and the Atom sub-feeds, which count archived mail as well, the
+   * local cache counts only unread mail still in the Inbox, so its numbers win over the
+   * sub-feed's once it has reported. The ledger owns the unread count as soon as it has any
+   * state; before that a cache read is the only thing counting, so it moves the account's
+   * count itself.
+   */
+  public handleInboxCategoryCounts(
+    accountId: AccountId,
+    counts: ReadonlyMap<NotificationCategory, number>,
+  ): void {
+    const state = this.recordCategoryCounts(accountId, counts, true);
+
+    const unread = this.sources.get(accountId)?.getUnreadCounts();
+    if (unread?.hasState) return;
+    const account = this.store.get(accountId);
+    if (!account) return;
+
+    const cacheTotal = countedCategoryTotal(
+      state.known,
+      this.settingsStore.loadSettings().notifications,
+    );
+    const currentUnread = account.unreadCount ?? 0;
+    const effectiveUnread = effectiveUnreadForAccount(unread, currentUnread, cacheTotal);
+    // Only a changed total is worth announcing. The caller that reads the cache for the
+    // widget snapshot also calls this, and `onUnreadChanged` runs that same snapshot read, so
+    // announcing an unchanged total would re-enter it for as long as a renderer is awake.
+    if (effectiveUnread === currentUnread) return;
+
+    this.store.updateRuntime(accountId, (current) => {
+      current.unreadCount = Math.max(0, effectiveUnread);
+      current.badgeUnreadCount = Math.max(0, effectiveUnread);
+    });
+    const focused = this.getFocusedAccounts();
+    const total = calculateAggregateUnread(focused);
+    this.host?.handleMailboxChanged?.();
+    this.options.onUnreadChanged?.(focused, total);
+  }
+
+  /**
+   * Records what a poll's category sub-feeds reported.
+   *
+   * The count stays with the ledger, which the poll has already reconciled; this only keeps
+   * the last known counts, so a cache-derived count is not overwritten by the account-wide
+   * sub-feed.
+   */
+  public recordPollCategoryCounts(
+    accountId: AccountId,
+    counts: ReadonlyMap<NotificationCategory, number>,
+  ): void {
+    this.recordCategoryCounts(accountId, counts);
   }
 
   public getMailboxSource(accountId: AccountId): MailboxSource | undefined {
@@ -297,11 +460,53 @@ export class MailboxSources {
     this.arrivalsIncompleteByAccount.delete(accountId);
     this.restrictedAccounts.delete(accountId);
     this.lastLoggedPollApplied.delete(accountId);
+    this.categoryStateByAccount.delete(accountId);
     this.reportArrivals();
   }
 
   private getFocusedAccounts(): AccountConfig[] {
     return filterAccountsByFocus(this.store.list(), getActiveFocusFilter());
+  }
+
+  /** The account's category state, created on first use. */
+  private categoryStateFor(accountId: AccountId): CategoryState {
+    let state = this.categoryStateByAccount.get(accountId);
+    if (!state) {
+      state = { known: new Map(), cacheDerived: new Set() };
+      this.categoryStateByAccount.set(accountId, state);
+    }
+    return state;
+  }
+
+  /** Folds a report into the account's known counts, under the merge rule. */
+  private recordCategoryCounts(
+    accountId: AccountId,
+    counts: ReadonlyMap<NotificationCategory, number>,
+    isFromCache = false,
+  ): CategoryState {
+    const state = this.categoryStateFor(accountId);
+    mergeCategoryCounts(state.known, state.cacheDerived, counts, isFromCache);
+    return state;
+  }
+
+  /** Whether this account is the one on screen in an active window. */
+  private isFocusedAccount(accountId: AccountId): boolean {
+    return this.windowActive && accountId === this.activeAccountId;
+  }
+
+  /**
+   * Tells one account's poller which tabs its page leaves out.
+   *
+   * A focused account is asked to look as soon as it needs a sub-feed it has not read, because
+   * the count it shows is the one on screen; a background account waits for its next poll.
+   */
+  private reportAbsentCategories(accountId: AccountId): void {
+    const source = this.sources.get(accountId);
+    if (!source) return;
+    const absent = this.getAbsentCategoriesForAccount(accountId);
+    const focused = this.isFocusedAccount(accountId);
+    source.setFocusAndMissingCategories(focused, absent);
+    if (focused && absent.length > 0) void source.handleMailboxChangeHint();
   }
 
   private handleStoreChange(change: AccountChange): void {
@@ -340,10 +545,8 @@ export class MailboxSources {
       wake: (accountId, options) => this.wake(accountId, options),
       onActionHeld: (accountId, threadId, action) =>
         this.host?.holdMailAction?.(accountId, threadId, action),
-      onSourceStatus: (accountId, available) =>
-        this.host?.handleInboxSourceStatus?.(accountId, available),
-      onCategoryCounts: (accountId, counts) =>
-        this.host?.handleInboxCategoryCounts?.(accountId, counts),
+      onSourceStatus: (accountId, available) => this.handleInboxSourceStatus(accountId, available),
+      onCategoryCounts: (accountId, counts) => this.handleInboxCategoryCounts(accountId, counts),
       onPollResult: (result) => this.handlePollResult(result),
     });
 
@@ -389,7 +592,7 @@ export class MailboxSources {
       this.restrictedAccounts.delete(result.accountId);
       this.setAccountAuthRequired(result.accountId, false);
       if (result.categoryCounts) {
-        this.host?.recordPollCategoryCounts?.(result.accountId, result.categoryCounts);
+        this.recordPollCategoryCounts(result.accountId, result.categoryCounts);
       }
       this.recordArrivalMetadata(
         result.accountId,

@@ -128,6 +128,7 @@ describe('AccountsManager', () => {
   let mockWin: BaseWindow;
   let settingsStore: ReturnType<typeof makeFakeSettingsStore>;
   let store: ReturnType<typeof makeAccountStore>;
+  let onUnreadChanged: Mock;
 
   afterAll(() => {
     fs.rmSync(TEST_USER_DATA, { recursive: true, force: true });
@@ -140,8 +141,9 @@ describe('AccountsManager', () => {
     mockWin = new BaseWindow();
     settingsStore = makeFakeSettingsStore();
     store = makeAccountStore();
+    onUnreadChanged = vi.fn();
     mailboxes = new MailboxSources(store, settingsStore, {
-      onUnreadChanged: (accounts, total) => accountsManager?.onUnreadChanged?.(accounts, total),
+      onUnreadChanged: (accounts, total) => onUnreadChanged(accounts, total),
     });
     accountsManager = new AccountsManager(
       mockWin,
@@ -551,10 +553,21 @@ describe('AccountsManager', () => {
     expect(fromPartition).toHaveBeenCalledWith(added.partition);
   });
 
-  it('updates unread count from an Atom poll result', () => {
+  it("takes an account's unread count from its mailbox source", () => {
     // The Atom poller is the only source of unread counts; there is no
-    // renderer/title-driven path.
-    accountsManager.handleExternalUnreadUpdate('account_personal' as AccountId, 5);
+    // renderer/title-driven path, so the account record follows the source's ledger.
+    const source = mailboxes.getMailboxSource('account_personal' as AccountId)!;
+    vi.spyOn(source, 'getUnreadCounts').mockReturnValue({
+      total: 5,
+      byCategory: new Map(),
+      arrivalsIncomplete: false,
+      rawFullCount: 5,
+      activeCount: 5,
+      hasState: true,
+    });
+
+    accountsManager.switchAccount('account_personal' as AccountId);
+
     expect(accountsManager.getAccounts()[0].unreadCount).toBe(5);
   });
 
@@ -563,9 +576,6 @@ describe('AccountsManager', () => {
     // read calls back into this through `onUnreadChanged`. Announcing an
     // unchanged total re-entered the read, so the two calls span forever and the
     // badge was pinned to whatever the cache last said. Only a real change is news.
-    const onUnreadChanged = vi.fn();
-    accountsManager.onUnreadChanged = onUnreadChanged;
-
     // The sidebar's Inbox row is the inbox-scoped count; categories are the cache's.
     accountsManager.handleDomUnreadUpdate('account_personal' as AccountId, {
       timestamp: Date.now(),
@@ -582,11 +592,11 @@ describe('AccountsManager', () => {
       ['forums', 0],
     ]);
 
-    accountsManager.handleInboxCategoryCounts('account_personal' as AccountId, cached);
+    mailboxes.handleInboxCategoryCounts('account_personal' as AccountId, cached);
     expect(accountsManager.getAccounts()[0].unreadCount).toBe(5);
     expect(onUnreadChanged).toHaveBeenCalledTimes(1);
 
-    accountsManager.handleInboxCategoryCounts('account_personal' as AccountId, new Map(cached));
+    mailboxes.handleInboxCategoryCounts('account_personal' as AccountId, new Map(cached));
     expect(onUnreadChanged).toHaveBeenCalledTimes(1);
   });
 
@@ -1427,9 +1437,7 @@ describe('AccountsManager', () => {
 
   it('updates account auth requirement and notifies listeners', () => {
     const onChanged = vi.fn();
-    const onUnreadChanged = vi.fn();
     accountsManager.onAccountsChanged = onChanged;
-    accountsManager.onUnreadChanged = onUnreadChanged;
 
     // Initial state: needsAuth is undefined or false
     expect(accountsManager.getAccounts()[0].needsAuth).toBeFalsy();

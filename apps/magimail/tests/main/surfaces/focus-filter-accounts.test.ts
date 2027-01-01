@@ -8,6 +8,7 @@ import { makeFakeSettingsStore } from '../../helpers/fake-settings-store.js';
 import { makeAccountStore } from '../../helpers/fake-accounts.js';
 import { updateNativeToolbarAccounts } from '../../../src/main/native/native-toolbar.js';
 import { updateDockBadge } from '../../../src/main/owners/dock/dock.js';
+import type { NotificationCategory } from '../../../src/lib/constants.js';
 
 const dockStore = {
   loadSettings: () => ({ dockBadgeMode: 'allUnread' as const }),
@@ -112,18 +113,6 @@ describe('AccountsManager Focus Filter Integration', () => {
         unreadCount: 0,
       },
     ]);
-    mailboxes = new MailboxSources(store, settings);
-    mockWindow = new BaseWindow();
-    accountsManager = new AccountsManager(
-      mockWindow,
-      '/mock/preload.js',
-      settings,
-      store,
-      undefined,
-      mailboxes,
-    );
-    accountsManager.initialize();
-
     // Assertions below reach the dock badge, tray and widget cache through this context,
     // the way main does, rather than through the manager that used to write them.
     traySpy = makeTraySpy();
@@ -140,6 +129,22 @@ describe('AccountsManager Focus Filter Integration', () => {
       },
       dockSettings: dockStore,
     };
+    // An unread count moves the attention surfaces from the mailbox owner, which is where
+    // main wires it; the window's manager no longer reports one.
+    mailboxes = new MailboxSources(store, settings, {
+      onUnreadChanged: (focused, total) => publishAttentionSurfaces(attention, focused, total),
+    });
+    mockWindow = new BaseWindow();
+    accountsManager = new AccountsManager(
+      mockWindow,
+      '/mock/preload.js',
+      settings,
+      store,
+      undefined,
+      mailboxes,
+    );
+    accountsManager.initialize();
+
     surfaces = {
       store,
       attention,
@@ -148,9 +153,17 @@ describe('AccountsManager Focus Filter Integration', () => {
       },
     };
     accountsManager.onAccountsChanged = () => refreshAccountSurfaces(surfaces, accountsManager);
-    accountsManager.onUnreadChanged = (focused, total) =>
-      publishAttentionSurfaces(attention, focused, total);
   });
+
+  /** A cache read reporting the count, the way the Inbox source reports one. */
+  const cacheCounts = (primary: number) =>
+    new Map<NotificationCategory, number>([
+      ['primary', primary],
+      ['updates', 0],
+      ['promotions', 0],
+      ['social', 0],
+      ['forums', 0],
+    ]);
 
   afterEach(() => {
     mailboxes.stopMailboxSources();
@@ -281,8 +294,8 @@ describe('AccountsManager Focus Filter Integration', () => {
     const all = accountsManager.getAccounts();
     const [acc1, acc2] = all;
 
-    accountsManager.handleExternalUnreadUpdate(acc1.id, 5);
-    accountsManager.handleExternalUnreadUpdate(acc2.id, 10);
+    mailboxes.handleInboxCategoryCounts(acc1.id, cacheCounts(5));
+    mailboxes.handleInboxCategoryCounts(acc2.id, cacheCounts(10));
     expect(updateDockBadge).toHaveBeenLastCalledWith(15, dockStore, {
       count: 0,
       incomplete: false,
@@ -296,7 +309,7 @@ describe('AccountsManager Focus Filter Integration', () => {
     });
     expect(updateDockBadge).toHaveBeenLastCalledWith(5, dockStore, { count: 0, incomplete: false });
 
-    accountsManager.handleExternalUnreadUpdate(acc2.id, 20);
+    mailboxes.handleInboxCategoryCounts(acc2.id, cacheCounts(20));
     expect(updateDockBadge).toHaveBeenLastCalledWith(5, dockStore, { count: 0, incomplete: false });
 
     accountsManager.setFocusFilter(null);
@@ -345,8 +358,10 @@ describe('AccountsManager Focus Filter Integration', () => {
   it('marks the badge a floor when any focused account had its feed cut short', () => {
     const [acc1, acc2] = accountsManager.getAccounts();
 
-    accountsManager.handleExternalUnreadUpdate(acc1.id, 5, undefined, 2, false);
-    accountsManager.handleExternalUnreadUpdate(acc2.id, 400, undefined, 6, true);
+    mailboxes.recordArrivalMetadata(acc1.id, 2, false);
+    mailboxes.handleInboxCategoryCounts(acc1.id, cacheCounts(5));
+    mailboxes.recordArrivalMetadata(acc2.id, 6, true);
+    mailboxes.handleInboxCategoryCounts(acc2.id, cacheCounts(400));
     // One account short of the truth makes the sum short of the truth.
     expect(updateDockBadge).toHaveBeenLastCalledWith(405, dockStore, {
       count: 8,
@@ -362,7 +377,8 @@ describe('AccountsManager Focus Filter Integration', () => {
 
     // And it clears once that account's feed comes back whole.
     accountsManager.setFocusFilter(null);
-    accountsManager.handleExternalUnreadUpdate(acc2.id, 12, undefined, 6, false);
+    mailboxes.recordArrivalMetadata(acc2.id, 6, false);
+    mailboxes.handleInboxCategoryCounts(acc2.id, cacheCounts(12));
     expect(updateDockBadge).toHaveBeenLastCalledWith(17, dockStore, {
       count: 8,
       incomplete: false,
@@ -372,8 +388,10 @@ describe('AccountsManager Focus Filter Integration', () => {
   it('filters new arrivals by focus alongside the unread total', () => {
     const [acc1, acc2] = accountsManager.getAccounts();
 
-    accountsManager.handleExternalUnreadUpdate(acc1.id, 5, undefined, 2, false);
-    accountsManager.handleExternalUnreadUpdate(acc2.id, 10, undefined, 3, false);
+    mailboxes.recordArrivalMetadata(acc1.id, 2, false);
+    mailboxes.handleInboxCategoryCounts(acc1.id, cacheCounts(5));
+    mailboxes.recordArrivalMetadata(acc2.id, 3, false);
+    mailboxes.handleInboxCategoryCounts(acc2.id, cacheCounts(10));
     expect(updateDockBadge).toHaveBeenLastCalledWith(15, dockStore, {
       count: 5,
       incomplete: false,

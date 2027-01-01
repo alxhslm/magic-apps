@@ -1218,46 +1218,6 @@ function createMainWindow(
   accountsManager.onGmailSignIn = (accountId) => {
     void mailboxSources?.getMailboxSource(accountId)?.refresh();
   };
-  accountsManager.onUnreadChanged = handleUnreadChanged;
-  const syncActiveAccountFocus = () => {
-    const isWindowActive = Boolean(
-      mainWindow && mainWindow.isFocused() && !mainWindow.isMinimized() && mainWindow.isVisible(),
-    );
-    const activeId = accountsManager?.getActiveAccountId();
-
-    for (const [id, source] of mailboxSources?.getMailboxSources().entries() ?? []) {
-      const isThisAccountFocused = isWindowActive && id === activeId;
-      const absent = accountsManager?.getAbsentCategoriesForAccount(id) || [];
-      source.setFocusAndMissingCategories(isThisAccountFocused, absent);
-    }
-  };
-
-  accountsManager.onAccountSwitched = () => {
-    syncActiveAccountFocus();
-  };
-  accountsManager.onAbsentCategoriesChanged = (accountId, absent) => {
-    const source = mailboxSources?.getMailboxSource(accountId);
-    if (source) {
-      const isWindowActive = Boolean(
-        mainWindow && mainWindow.isFocused() && !mainWindow.isMinimized() && mainWindow.isVisible(),
-      );
-      const isThisAccountFocused =
-        isWindowActive && accountId === accountsManager?.getActiveAccountId();
-      source.setFocusAndMissingCategories(isThisAccountFocused, absent);
-      if (absent.length > 0 && isThisAccountFocused) {
-        void source.handleMailboxChangeHint();
-      }
-    }
-  };
-
-  if (mainWindow) {
-    mainWindow.on('focus', () => syncActiveAccountFocus());
-    mainWindow.on('blur', () => syncActiveAccountFocus());
-    mainWindow.on('minimize', () => syncActiveAccountFocus());
-    mainWindow.on('restore', () => syncActiveAccountFocus());
-    mainWindow.on('hide', () => syncActiveAccountFocus());
-    mainWindow.on('show', () => syncActiveAccountFocus());
-  }
 
   accountsManager.initialize();
   if (process.env.DEBUG || process.env.NODE_ENV !== 'production') {

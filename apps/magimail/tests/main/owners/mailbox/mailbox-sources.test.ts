@@ -300,6 +300,58 @@ describe('process-lifetime mailbox sources', () => {
     mailboxes.dispose();
   });
 
+  it('keeps the category state with the mailbox owner across a window rebuild', () => {
+    const store = makeAccountStore();
+    const settings = makeFakeSettingsStore();
+    const mailboxes = new MailboxSources(store, settings);
+    const source = mailboxes.getMailboxSource(ACCOUNT)!;
+    const told = vi.spyOn(source, 'setFocusAndMissingCategories');
+
+    // The page shows only the Inbox tab, and no Inbox source answers for the account.
+    mailboxes.handleDomUnreadReport(ACCOUNT, {
+      timestamp: 1,
+      counts: { inbox: 2 },
+      presentCategories: ['inbox'],
+    });
+    mailboxes.handleInboxSourceStatus(ACCOUNT, false);
+    const absent = mailboxes.getAbsentCategoriesForAccount(ACCOUNT);
+    expect(absent).toEqual(['updates', 'promotions', 'social']);
+    expect(told).toHaveBeenLastCalledWith(false, absent);
+
+    const first = new AccountsManager(
+      new BaseWindow(),
+      '/preload.js',
+      settings,
+      store,
+      undefined,
+      mailboxes,
+    );
+    first.initialize();
+    // On screen, the poller runs fast and is told the tabs its page leaves out.
+    expect(told).toHaveBeenLastCalledWith(true, absent);
+
+    first.dispose();
+    // With no window the pollers return to their background cadence, and what the page
+    // reported stays with the owner for the next window.
+    expect(told).toHaveBeenLastCalledWith(false, []);
+    expect(mailboxes.getAbsentCategoriesForAccount(ACCOUNT)).toEqual(absent);
+
+    const second = new AccountsManager(
+      new BaseWindow(),
+      '/preload.js',
+      settings,
+      store,
+      undefined,
+      mailboxes,
+    );
+    second.initialize();
+    expect(told).toHaveBeenLastCalledWith(true, absent);
+
+    second.dispose();
+    mailboxes.stopMailboxSources();
+    mailboxes.dispose();
+  });
+
   it('creates a source when an account is added and seeds its saved arrival count', () => {
     const store = makeAccountStore([]);
     const settings = makeFakeSettingsStore();
