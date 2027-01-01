@@ -29,7 +29,6 @@ import {
   GCAL_VIEW_MODE_CHANNEL,
   CALENDAR_LOGIN_URL,
 } from '../../lib/constants.js';
-import { layoutCalendarView } from '../../lib/window-layout.js';
 import { uiString } from '../../lib/strings.js';
 import {
   getCalendarCss,
