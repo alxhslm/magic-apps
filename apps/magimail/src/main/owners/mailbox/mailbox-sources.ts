@@ -77,12 +77,7 @@ function countedCategories(
 
 /** What the sidebar, the local cache and the Atom sub-feeds have said about one account. */
 interface CategoryState {
-  /**
-   * The latest count for each category, from whichever of them reported it last.
-   *
-   * Neither the sidebar nor the cache covers all five on its own, so a category missing from
-   * both reads as its last count rather than as zero.
-   */
+  /** The latest count seen for each category, from whichever source reported it last. */
   known: Map<NotificationCategory, number>;
   /** Categories whose known count came from the inbox cache. */
   cacheDerived: Set<NotificationCategory>;
@@ -218,8 +213,8 @@ export class MailboxSources {
   /**
    * Drops an account's sidebar report once the page that produced it is gone.
    *
-   * Keeping a report with no page behind it would pin the absent categories to whatever Gmail
-   * last showed, with no renderer left to correct it.
+   * Deliberate: keeping a report with no page behind it would pin the absent categories to
+   * whatever Gmail last showed, with no renderer left to correct it.
    */
   public forgetDomReport(accountId: AccountId): void {
     const state = this.categoryStateByAccount.get(accountId);
@@ -264,7 +259,7 @@ export class MailboxSources {
     accountId: AccountId,
     counts: ReadonlyMap<NotificationCategory, number>,
   ): void {
-    const state = this.recordCategoryCounts(accountId, counts, true);
+    this.recordCategoryCounts(accountId, counts, true);
 
     const unread = this.sources.get(accountId)?.getUnreadCounts();
     if (unread?.hasState) return;
@@ -272,7 +267,7 @@ export class MailboxSources {
     if (!account) return;
 
     const cacheTotal = countedCategoryTotal(
-      state.known,
+      counts,
       this.settingsStore.loadSettings().notifications,
     );
     const currentUnread = account.unreadCount ?? 0;
@@ -436,7 +431,7 @@ export class MailboxSources {
     return true;
   }
 
-  /** Drops account-keyed poll state for accounts that are no longer configured. */
+  /** Drops account-keyed poll and category state for accounts that are no longer configured. */
   public forgetAccountState(liveAccountIds: readonly AccountId[]): void {
     const live = new Set(liveAccountIds);
     for (const id of this.restrictedAccounts) {
@@ -444,6 +439,9 @@ export class MailboxSources {
     }
     for (const id of this.lastLoggedPollApplied.keys()) {
       if (!live.has(id)) this.lastLoggedPollApplied.delete(id);
+    }
+    for (const id of this.categoryStateByAccount.keys()) {
+      if (!live.has(id)) this.categoryStateByAccount.delete(id);
     }
   }
 
@@ -483,10 +481,9 @@ export class MailboxSources {
     accountId: AccountId,
     counts: ReadonlyMap<NotificationCategory, number>,
     isFromCache = false,
-  ): CategoryState {
+  ): void {
     const state = this.categoryStateFor(accountId);
     mergeCategoryCounts(state.known, state.cacheDerived, counts, isFromCache);
-    return state;
   }
 
   /** Whether this account is the one on screen in an active window. */
@@ -513,7 +510,11 @@ export class MailboxSources {
     if (change.type === 'added') {
       // An account added after the launch brings its own saved count, which the badge has
       // not seen yet; the launch's own seeds are reported by main instead.
-      if (this.addSource(change.account)) this.reportArrivals();
+      if (!this.addSource(change.account)) return;
+      this.reportArrivals();
+      // The new source's poller needs its sub-feed list now, so its first poll is not
+      // wasted on an empty one while the window is still on another account.
+      this.reportAbsentCategories(change.account.id);
     } else if (change.type === 'removed') {
       this.forgetAccount(change.account.id);
     }

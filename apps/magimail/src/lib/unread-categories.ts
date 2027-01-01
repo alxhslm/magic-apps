@@ -31,11 +31,10 @@ export function isCategoryCounted(
 }
 
 /**
- * The unread total for the categories the notification settings count.
+ * The sum of the counts given, leaving out the categories the notification settings turned off.
  *
- * The sidebar, the local cache and the Atom sub-feeds each know only some tabs, so the
- * number a surface shows is blended from whichever of them reported last rather than
- * taken from one count on its own.
+ * What the map covers is the caller's business: one report's counts, or the last known count
+ * per category. This adds up what it is handed and does not merge or fall back to anything.
  */
 export function countedCategoryTotal(
   counts: ReadonlyMap<NotificationCategory, number>,

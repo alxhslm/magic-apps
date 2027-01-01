@@ -367,10 +367,9 @@ export class AccountsManager {
             log.info(`Detached view for account ${accountId} (${this.pool.attachedSummary()})`);
           }
         },
-        // The two things Magimail holds per view: the key of the stylesheet injected into
-        // it, and the sidebar report it produced. A report with no page behind it would pin
-        // the absent categories to whatever Gmail last showed, with no renderer left to
-        // correct them.
+        // The key of the stylesheet injected into this view. The sidebar report the page
+        // produced goes with it: a report with no page behind it would pin the absent
+        // categories to whatever Gmail last showed, with no renderer left to correct them.
         onRelease: (accountId, view) => {
           this.earlyCssKeys.delete(view);
           this.mailboxes?.forgetDomReport(accountId);

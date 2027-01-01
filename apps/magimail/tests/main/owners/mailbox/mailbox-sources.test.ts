@@ -5,6 +5,7 @@ import path from 'node:path';
 import { BaseWindow, session } from 'electron';
 import { AccountsManager } from '../../../../src/main/windows/accounts-manager.js';
 import { MailboxSources } from '../../../../src/main/owners/mailbox/mailbox-sources.js';
+import { AtomFeedPoller } from '../../../../src/main/owners/mailbox/atom-poller.js';
 import type { HybridFeedSource } from '../../../../src/main/owners/mailbox/hybrid-feed-source.js';
 import type { MailboxSource } from '../../../../src/main/owners/mailbox/types.js';
 import {
@@ -14,6 +15,7 @@ import {
 import { setFocusFilter } from '../../../../src/main/owners/focus-filter/focus-filter-manager.js';
 import { makeAccountStore } from '../../../helpers/fake-accounts.js';
 import { makeFakeSettingsStore } from '../../../helpers/fake-settings-store.js';
+import type { WindowStub } from '../../../native-stubs.js';
 
 const TEST_USER_DATA = vi.hoisted(() => `/tmp/magimail-sources-test-${process.pid}-${Date.now()}`);
 const deliveredBanners = vi.hoisted(() => ({
@@ -215,9 +217,22 @@ describe('process-lifetime mailbox sources', () => {
     expect(mailboxes.rememberPollApplied(ACCOUNT, 3)).toBe(true);
     expect(mailboxes.rememberPollApplied(ACCOUNT, 3)).toBe(false);
 
+    // A page showing every counted tab needs no sub-feeds until its state is pruned.
+    mailboxes.handleDomUnreadReport(ACCOUNT, {
+      timestamp: 1,
+      counts: {},
+      presentCategories: ['inbox', 'updates', 'promotions', 'social'],
+    });
+    expect(mailboxes.getAbsentCategoriesForAccount(ACCOUNT)).toEqual([]);
+
     mailboxes.forgetAccountState([]);
     expect(mailboxes.hasRestrictedAccounts()).toBe(false);
     expect(mailboxes.rememberPollApplied(ACCOUNT, 3)).toBe(true);
+    expect(mailboxes.getAbsentCategoriesForAccount(ACCOUNT)).toEqual([
+      'updates',
+      'promotions',
+      'social',
+    ]);
 
     handlePoll({ accountId: ACCOUNT, newMessages: [], status: 'restricted' });
     expect(mailboxes.hasRestrictedAccounts()).toBe(true);
@@ -300,23 +315,12 @@ describe('process-lifetime mailbox sources', () => {
     mailboxes.dispose();
   });
 
-  it('keeps the category state with the mailbox owner across a window rebuild', () => {
+  it('keeps the category counts with the mailbox owner, and drops the page report with its view', () => {
     const store = makeAccountStore();
     const settings = makeFakeSettingsStore();
     const mailboxes = new MailboxSources(store, settings);
     const source = mailboxes.getMailboxSource(ACCOUNT)!;
     const told = vi.spyOn(source, 'setFocusAndMissingCategories');
-
-    // The page shows only the Inbox tab, and no Inbox source answers for the account.
-    mailboxes.handleDomUnreadReport(ACCOUNT, {
-      timestamp: 1,
-      counts: { inbox: 2 },
-      presentCategories: ['inbox'],
-    });
-    mailboxes.handleInboxSourceStatus(ACCOUNT, false);
-    const absent = mailboxes.getAbsentCategoriesForAccount(ACCOUNT);
-    expect(absent).toEqual(['updates', 'promotions', 'social']);
-    expect(told).toHaveBeenLastCalledWith(false, absent);
 
     const first = new AccountsManager(
       new BaseWindow(),
@@ -327,15 +331,29 @@ describe('process-lifetime mailbox sources', () => {
       mailboxes,
     );
     first.initialize();
-    // On screen, the poller runs fast and is told the tabs its page leaves out.
-    expect(told).toHaveBeenLastCalledWith(true, absent);
 
+    // The page shows every counted tab, so while it is open no sub-feed is needed.
+    mailboxes.handleDomUnreadReport(ACCOUNT, {
+      timestamp: 1,
+      counts: { inbox: 2 },
+      presentCategories: ['inbox', 'updates', 'promotions', 'social'],
+    });
+    expect(told).toHaveBeenLastCalledWith(true, []);
+    expect(mailboxes.getAbsentCategoriesForAccount(ACCOUNT)).toEqual([]);
+
+    // Closing the window releases its views, which takes the page's report with it, so the
+    // tabs count as absent again until a page reports them.
+    first.suspendAllAccounts();
+    expect(mailboxes.getAbsentCategoriesForAccount(ACCOUNT)).toEqual([
+      'updates',
+      'promotions',
+      'social',
+    ]);
     first.dispose();
-    // With no window the pollers return to their background cadence, and what the page
-    // reported stays with the owner for the next window.
-    expect(told).toHaveBeenLastCalledWith(false, []);
-    expect(mailboxes.getAbsentCategoriesForAccount(ACCOUNT)).toEqual(absent);
 
+    // No Inbox source answers for the account, which is the owner's state and not the
+    // window's, so the next window's poller is told without the account being asked again.
+    mailboxes.handleInboxSourceStatus(ACCOUNT, false);
     const second = new AccountsManager(
       new BaseWindow(),
       '/preload.js',
@@ -345,9 +363,67 @@ describe('process-lifetime mailbox sources', () => {
       mailboxes,
     );
     second.initialize();
-    expect(told).toHaveBeenLastCalledWith(true, absent);
+    expect(told).toHaveBeenLastCalledWith(true, ['updates', 'promotions', 'social']);
 
     second.dispose();
+    mailboxes.stopMailboxSources();
+    mailboxes.dispose();
+  });
+
+  it('tells the poller when the window loses and regains focus', () => {
+    const store = makeAccountStore();
+    const settings = makeFakeSettingsStore();
+    const mailboxes = new MailboxSources(store, settings);
+    const source = mailboxes.getMailboxSource(ACCOUNT)!;
+    const told = vi.spyOn(source, 'setFocusAndMissingCategories');
+    mailboxes.handleInboxSourceStatus(ACCOUNT, false);
+    const absent = ['updates', 'promotions', 'social'];
+
+    const window = new BaseWindow();
+    const manager = new AccountsManager(
+      window,
+      '/preload.js',
+      settings,
+      store,
+      undefined,
+      mailboxes,
+    );
+    manager.initialize();
+    expect(told).toHaveBeenLastCalledWith(true, absent);
+
+    // A window that is not focused polls at its configured interval, so the poller is told it
+    // is no longer the focused account.
+    (window.isFocused as unknown as Mock).mockReturnValue(false);
+    (window as unknown as WindowStub)._trigger('blur');
+    expect(told).toHaveBeenLastCalledWith(false, absent);
+
+    (window.isFocused as unknown as Mock).mockReturnValue(true);
+    (window as unknown as WindowStub)._trigger('focus');
+    expect(told).toHaveBeenLastCalledWith(true, absent);
+
+    manager.dispose();
+    mailboxes.stopMailboxSources();
+    mailboxes.dispose();
+  });
+
+  it("tells a new account's poller which tabs it needs", () => {
+    const store = makeAccountStore([]);
+    const settings = makeFakeSettingsStore();
+    const mailboxes = new MailboxSources(store, settings);
+    const told = vi.spyOn(AtomFeedPoller.prototype, 'setFocusAndMissingCategories');
+
+    store.add({
+      id: ACCOUNT,
+      name: 'Personal',
+      partition: PARTITION,
+      color: '#a855f7',
+      unreadCount: 0,
+    });
+
+    // The new poller is told before the window switches to the account, so its first poll
+    // asks for the sub-feeds the account needs.
+    expect(told).toHaveBeenLastCalledWith(false, ['updates', 'promotions', 'social']);
+
     mailboxes.stopMailboxSources();
     mailboxes.dispose();
   });
