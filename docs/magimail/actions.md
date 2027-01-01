@@ -132,7 +132,7 @@ Triage is routed to the account's `HybridFeedSource` for a notification button, 
 `magimail://thread/` triage link and `tray.threadAction`. Its driver tries the direct `/sync/` write
 first, which needs no view, so a triage that lands costs one POST and nothing appears. A write the
 direct driver cannot do, because the partition has no captured `/sync/` headers or Gmail refused the
-mutation, wakes the account's view through the renderer pool (`wakeAccountForAction`) and drives the
+mutation, wakes the account's view through the background-action host's `wakeForAction` and drives the
 DOM while a window exists, so the page can be driven without being looked at. With no window there
 is no view to wake, so the action fails rather than raising one; a view that never becomes ready
 also fails the action rather than being raised.
@@ -217,7 +217,7 @@ list is still on screen and the toolbar is still laid out, so a visible Archive 
 the right thread is up, and acting on button visibility alone archives or deletes whatever the view
 was showing before.
 
-Before a background route runs `routeToThread` on a woken view, `wakeAccountForAction` waits for
+Before a background route runs `routeToThread` on a woken view, the background-action host's `wakeForAction` waits for
 Gmail's chrome (`[role="main"]` or `[gh="cm"]`). Arrival is a thread route plus a title that has
 moved, checked against the `webContents` in the main process so it reuses `isThreadUrl` rather than
 restating that pattern in injected script. `routeToThread` sets the hash and waits inside the page for
@@ -235,7 +235,7 @@ Hiding the window releases the account on screen too (see
 Without that, a toolbar button or a menu command after `inactiveAccountSuspendMinutes` of a hidden
 window would drive a view that was never attached and never loaded a page.
 
-Every background entry point that drives a view goes through `wakeAccountForAction`. It gives the
+Every background entry point that drives a view goes through the background-action host's `wakeForAction`. It gives the
 pool Magimail's own sign-in page, waits for Gmail's chrome (`[role="main"]` or `[gh="cm"]`), and
 re-arms the inactivity timer when the view is released. A `triggerMailAction`, a read toggle, a search focus, a compose pop-out and the verification-code
 lookup wake that way. `reloadActiveViewOnResume` and a suspended `open`
