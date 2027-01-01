@@ -399,9 +399,9 @@ describe('CalendarObservation', () => {
     });
   });
 
-  // `did-finish-load` is the document settling, not the sidebar painting. A read that finds
-  // no rows is a sidebar that has not drawn yet, and an empty read used to return early and
-  // never look again, which lost Birthdays and Tasks for the whole session.
+  // `did-finish-load` is the document settling, not the sidebar painting, so an empty read
+  // means the sidebar has not drawn yet. Stopping at one would lose Birthdays and Tasks for
+  // the whole session, because nothing looks again until the next load.
   describe('waiting for the sidebar to paint before reading it', () => {
     const birthdays = [
       { id: 'cal-birthdays@group.calendar.google.com', name: 'Birthdays', color: '#123456' },
@@ -441,7 +441,7 @@ describe('CalendarObservation', () => {
       await vi.advanceTimersByTimeAsync(5000);
       await done;
 
-      // Five looks over 3.75s: further than the single 2.5s wait reached, and it stops.
+      // Five looks over 3.75s, then it stops rather than reading forever.
       expect(read).toHaveBeenCalledTimes(5);
     });
 

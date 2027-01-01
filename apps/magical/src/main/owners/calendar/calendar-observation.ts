@@ -109,7 +109,7 @@ export class CalendarObservation {
    * Records the calendars an account's view asks Google for.
    *
    * Set up once per partition, alongside the session configuration, because the
-   * observation has to be in place before the view's first request — that request is
+   * observation has to be in place before the view's first request; that request is
    * often the only one naming the full set. Merges rather than replaces: a single
    * request may name just one subscribed calendar.
    */
@@ -144,7 +144,7 @@ export class CalendarObservation {
    *
    * This is better than what the DOM extraction produces and overwrites it. The extraction
    * stays for the window before a view has been served a full sync, which is the only
-   * response carrying the list -- later ones are deltas.
+   * response carrying the list; later ones are deltas.
    */
   public receiveCalendarList(): void {
     this.listen<RawCalendar[] | { calendars?: RawCalendar[]; gaiaId?: string; apiKey?: string }>(
@@ -239,9 +239,8 @@ export class CalendarObservation {
    * the account's own colour.
    *
    * It adds and never updates. Everything else comes from the page's own data, which
-   * states the name Google shows and the colour it paints; this runs after the paint,
-   * and overwriting from the sidebar put a calendar's colour back to a value measured to
-   * differ from what Google paints.
+   * states the name Google shows and the colour it paints. What the sidebar renders has
+   * been measured to differ on colour, so a calendar the page named keeps the page's value.
    *
    * Returns whether the page had drawn any rows to read. A read that finds none is a
    * sidebar that has not painted yet rather than an account with no calendars, which is
@@ -301,11 +300,11 @@ export class CalendarObservation {
    * Reads the sidebar's calendar rows once it has drawn them.
    *
    * `did-finish-load` is the document settling, not the sidebar painting, and the rows this
-   * needs arrive some time after. A single wait has to guess, and both guesses are wrong:
-   * too short and a slow paint loses Birthdays and Tasks for the whole session, because an
-   * empty read returns early and nothing looks again; too long and every load pays it. So
-   * we look at once and then back off, which reaches further than the fixed wait did while
-   * spending far less of it.
+   * needs arrive some time after. A single fixed wait has to guess, and both guesses are
+   * wrong: too short and a slow paint loses Birthdays and Tasks for the whole session,
+   * because an empty read returns early and nothing looks again; too long and every load
+   * pays it. Looking at once and doubling the wait costs a painted sidebar one read and
+   * still reaches a slow one.
    */
   public async syncCalendarMetadataAfterPaint(accountId: AccountId): Promise<void> {
     if (this.metadataSyncsInFlight.has(accountId)) return;
