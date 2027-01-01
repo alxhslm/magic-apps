@@ -25,10 +25,8 @@ import {
 import { createLogger, redactUrl } from '@magic-apps/core/logger';
 import {
   CALENDAR_BASE_URL,
-  CALENDAR_LIST_CHANNEL,
   GCAL_EVENT_SELECTION_CHANNEL,
   GCAL_GRID_SCROLL_CHANNEL,
-  GCAL_EDIT_WINDOW_CHANNEL,
   GCAL_VIEW_MODE_CHANNEL,
   CALENDAR_LOGIN_URL,
   TITLEBAR_HEIGHT,
@@ -55,14 +53,7 @@ import { isEditableEid, openEventEditWindow } from './event-edit-window.js';
 import { isInternalUrl, openExternalUrl, withoutQuery } from '../platform/links.js';
 import { createAccount, type CalendarAccount } from '../owners/accounts/accounts.js';
 import type { AccountChange, AccountStore } from '../owners/accounts/account-store.js';
-import { DOMCalendarMetadataProvider } from '../owners/calendar/calendar-provider.js';
-import { observeCalendarIds } from '../owners/calendar/calendar-identity.js';
-import { observeSyncState } from '../owners/calendar/calendar-sync-state.js';
-import {
-  mergeCalendarList,
-  resolveCalendarList,
-  type RawCalendar,
-} from '../../lib/calendar-list.js';
+import { CalendarObservation } from '../owners/calendar/calendar-observation.js';
 import { loadSettings, saveSetting } from '../owners/settings/settings-store.js';
 import {
   preparePane,
@@ -178,14 +169,6 @@ export class AccountsManager {
    */
   private onScreenActionQueue: Promise<unknown> = Promise.resolve();
   /**
-   * The disposer for each account's calendar-id observer.
-   *
-   * The listener sits on the partition's session, which outlives the account: without
-   * holding the disposer, a removed account keeps a listener that mutates its dead record
-   * and writes `accounts.json` on every request its partition ever sees again.
-   */
-  private calendarObservers = new Map<string, () => void>();
-  /**
    * Which mode each account's view is in, kept per account so switching away and back
    * returns to the same one. Derived from the route, so a suspension and resume rebuilds
    * it from the URL the view comes back on rather than needing its own persistence.
@@ -214,8 +197,6 @@ export class AccountsManager {
    */
   private panelEids = new Map<string, string>();
   private editorEids = new Map<string, string>();
-  /** Accounts whose sidebar read is already waiting for a paint, so a reload cannot stack them. */
-  private metadataSyncsInFlight = new Set<string>();
 
   /** Fired whenever the list, its order or an account's fields change, so the
    *  menu and the settings window can be rebuilt from one place. */
@@ -266,6 +247,12 @@ export class AccountsManager {
    * Injected because the cache belongs to `CalendarService`, which owns the pollers.
    */
   public eventsForAccount?: (accountId: AccountId) => NormalizedCalendarEvent[];
+
+  /**
+   * Takes what each account's own view reports: the calendars it names, its list and
+   * metadata, and the editor it asks to pop out.
+   */
+  private readonly observation: CalendarObservation;
 
   /** RSVP, delete and task completion: the sync API first, the page as fallback. */
   private readonly actions: CalendarActionDriver;
@@ -386,6 +373,20 @@ export class AccountsManager {
     this.actions = stack.actions;
     this.dom = stack.dom;
 
+    this.observation = new CalendarObservation({
+      store: this.store,
+      viewFor: (accountId) => this.pool.view(accountId),
+      // The view is the account: a renderer naming its own could name another's.
+      accountForSender: (sender) => {
+        const entry = [...this.pool.entries()].find(
+          ([, view]) => viewIsAlive(view) && view.webContents === sender,
+        );
+        return entry?.[0];
+      },
+      windowIsDestroyed: () => Boolean(this.mainWindow.isDestroyed?.()),
+      onSyncMutation: (accountId) => this.onSyncMutation?.(accountId),
+    });
+
     // Every partition is configured up front rather than on first view: the
     // clean User-Agent and header sanitisation have to be installed before any
     // request reaches Google, and a background account's first request can be
@@ -397,11 +398,13 @@ export class AccountsManager {
     pruneOrphanPartitions(this.accounts.map((a) => a.partition));
     for (const account of this.accounts) {
       configureGoogleSession(session.fromPartition(account.partition));
-      this.observeCalendars(account);
+      this.observation.observe(account);
     }
     this.unsubscribeStore = this.store.onChanged((change) => this.handleStoreChange(change));
-    this.receiveCalendarLists();
-    this.receivePopoutRequests();
+    this.receiveViewReports();
+    this.observation.receiveCalendarList();
+    this.observation.receivePopoutRequests();
+    this.receiveEventSelection();
 
     this.mainWindow.on('resize', () => this.updateLayout());
     this.mainWindow.on('hide', () => this.handleWindowHidden());
@@ -633,7 +636,7 @@ export class AccountsManager {
       // Only a Calendar page has the sidebar this reads. An offline page or a failed
       // navigation drew none of it, and there is nothing there to wait for.
       if (!view.webContents.getURL().startsWith(`${CALENDAR_BASE_URL}/calendar/`)) return;
-      void this.syncCalendarMetadataAfterPaint(account.id);
+      void this.observation.syncCalendarMetadataAfterPaint(account.id);
     });
 
     return view;
@@ -647,14 +650,13 @@ export class AccountsManager {
   /** Stops following the account store once this window is gone. */
   public dispose(): void {
     this.unsubscribeStore();
-    for (const dispose of this.calendarObservers.values()) dispose();
-    this.calendarObservers.clear();
+    this.observation.dispose();
   }
 
   private handleStoreChange(change: AccountChange): void {
     if (change.type === 'added') {
       configureGoogleSession(session.fromPartition(change.account.partition));
-      this.observeCalendars(change.account);
+      this.observation.observe(change.account);
     } else if (change.type === 'removed') {
       this.dropAccountView(change.account.id);
     }
@@ -674,11 +676,7 @@ export class AccountsManager {
     this.lastChipTimeframes.delete(accountId);
     this.firstWeekdays.delete(accountId);
     this.pendingDateLockPaths.delete(accountId);
-    this.metadataSyncsInFlight.delete(accountId);
-    // The partition and its cookies stay on disk deliberately, but the observer does not:
-    // it belongs to a record that no longer exists.
-    this.calendarObservers.get(accountId)?.();
-    this.calendarObservers.delete(accountId);
+    this.observation.forgetAccount(accountId);
   }
 
   /** Reloads the active account's failed URL when the network returns. */
@@ -1776,94 +1774,13 @@ export class AccountsManager {
   }
 
   /**
-   * Records the calendars an account's view asks Google for.
-   *
-   * Set up once per partition, alongside the session configuration, because the
-   * observation has to be in place before the view's first request — that request is
-   * often the only one naming the full set. Merges rather than replaces: a single
-   * request may name just one subscribed calendar.
-   */
-  private observeCalendars(account: CalendarAccount): void {
-    this.calendarObservers.get(account.id)?.();
-
-    const stopIds = observeCalendarIds(account.partition, (calendarIds) => {
-      const known = account.calendarIds ?? [];
-      const merged = [...known];
-      for (const id of calendarIds) if (!merged.includes(id)) merged.push(id);
-      if (merged.length === known.length) return;
-
-      this.store.update(account.id, (current) => {
-        current.calendarIds = merged;
-      });
-    });
-
-    // The same view's `sync.sync` traffic carries the sync state a direct write reuses;
-    // see `calendar-sync-state.ts`.
-    const stopSyncState = observeSyncState(account.partition, () => {
-      this.onSyncMutation?.(account.id);
-    });
-
-    this.calendarObservers.set(account.id, () => {
-      stopIds();
-      stopSyncState();
-    });
-  }
-
-  /**
-   * Takes the calendar list a view reports out of its own sync response.
+   * Takes the timeframe, span and grid scroll each account's view reports.
    *
    * The sender decides which account this is, not the message: a renderer naming its own
-   * account could name another's, and the view is already the account.
-   *
-   * This is better than what the DOM extraction produces and overwrites it. The extraction
-   * stays for the window before a view has been served a full sync, which is the only
-   * response carrying the list -- later ones are deltas.
+   * account could name another's, and the view is already the account. The routes that
+   * move accounts to the same date are read from the same reports.
    */
-  /**
-   * Opens an event's editor in a window when a view's panel asks for it.
-   *
-   * The sender decides which account this is, as with every other channel here: the view
-   * is the account, and a renderer naming its own could name somebody else's. The
-   * partition comes from the account so the window is already signed in. The index is the
-   * account's position in the list, the same convention the pollers use.
-   */
-  private receivePopoutRequests(): void {
-    ipcMain.on(GCAL_EDIT_WINDOW_CHANNEL, (event, payload: { eid?: string }) => {
-      const eid = payload?.eid;
-
-      const entry = [...this.pool.entries()].find(
-        ([, view]) => viewIsAlive(view) && view.webContents === event.sender,
-      );
-      if (!entry) return;
-
-      const account = this.accounts.find((a) => a.id === entry[0]);
-      if (!account) return;
-      if (!isEditableEid(eid)) {
-        log.info('Event editor skipped an id Google will not load:', decodedEventId(eid));
-        return;
-      }
-
-      const index = this.accounts.indexOf(account);
-      openEventEditWindow({
-        eid,
-        partition: account.partition,
-        accountIndex: index >= 0 ? index : 0,
-        email: account.email,
-        account,
-        settingsStore: { loadSettings },
-      });
-    });
-
-    ipcMain.on(GCAL_EVENT_SELECTION_CHANNEL, (event, payload: { eid?: string | null }) => {
-      const entry = [...this.pool.entries()].find(
-        ([, view]) => viewIsAlive(view) && view.webContents === event.sender,
-      );
-      if (!entry) return;
-      this.setPanelEid(entry[0], payload?.eid ?? undefined);
-    });
-  }
-
-  private receiveCalendarLists(): void {
+  private receiveViewReports(): void {
     ipcMain.on(
       GCAL_VIEW_MODE_CHANNEL,
       (event, payload: { timeframe?: string; dateStr?: string; firstWeekday?: number }) => {
@@ -1942,161 +1859,17 @@ export class AccountsManager {
         }
       },
     );
-
-    ipcMain.on(
-      CALENDAR_LIST_CHANNEL,
-      (
-        event,
-        payload: RawCalendar[] | { calendars?: RawCalendar[]; gaiaId?: string; apiKey?: string },
-      ) => {
-        const raw = Array.isArray(payload) ? payload : (payload?.calendars ?? []);
-        const gaiaId = !Array.isArray(payload) ? payload?.gaiaId : undefined;
-        const apiKey = !Array.isArray(payload) ? payload?.apiKey : undefined;
-
-        const entry = [...this.pool.entries()].find(
-          ([, view]) => viewIsAlive(view) && view.webContents === event.sender,
-        );
-        if (!entry) return;
-        const [accountId] = entry;
-        const account = this.accounts.find((a) => a.id === accountId);
-        if (!account) return;
-
-        let changed = false;
-        const nextGaiaId = gaiaId && account.gaiaId !== gaiaId ? gaiaId : account.gaiaId;
-        const nextApiKey = apiKey && account.apiKey !== apiKey ? apiKey : account.apiKey;
-        let nextCalendars = account.calendars;
-        let nextCalendarIds = account.calendarIds;
-
-        if (nextGaiaId !== account.gaiaId) changed = true;
-        if (nextApiKey !== account.apiKey) changed = true;
-
-        if (Array.isArray(raw) && raw.length > 0) {
-          const calendars = mergeCalendarList(
-            account.calendars ?? [],
-            resolveCalendarList(raw),
-            account.color,
-          );
-
-          if (JSON.stringify(account.calendars ?? []) !== JSON.stringify(calendars)) {
-            nextCalendars = calendars;
-            const knownIds = new Set(account.calendarIds ?? []);
-            for (const cal of calendars) knownIds.add(cal.id);
-            nextCalendarIds = [...knownIds];
-            changed = true;
-          }
-        }
-
-        if (changed) {
-          this.store.update(accountId, (current) => {
-            current.gaiaId = nextGaiaId;
-            current.apiKey = nextApiKey;
-            current.calendars = nextCalendars;
-            current.calendarIds = nextCalendarIds;
-          });
-          log.info(`Account ${accountId} updated calendars/identity from its own view`);
-        }
-      },
-    );
   }
 
-  /**
-   * Adds the calendars only the rendered sidebar knows about.
-   *
-   * Birthdays and Tasks are shown there and are in no list Google sends, so without this
-   * an account has no name or colour for either, and a contact's birthday falls back to
-   * the account's own colour.
-   *
-   * It adds and never updates. Everything else comes from the page's own data, which
-   * states the name Google shows and the colour it paints; this runs after the paint,
-   * and overwriting from the sidebar put a calendar's colour back to a value measured to
-   * differ from what Google paints.
-   *
-   * Returns whether the page had drawn any rows to read. A read that finds none is a
-   * sidebar that has not painted yet rather than an account with no calendars, which is
-   * what `syncCalendarMetadataAfterPaint` waits on.
-   */
-  public async syncCalendarMetadata(accountId: AccountId): Promise<boolean> {
-    if (this.mainWindow.isDestroyed?.()) return false;
-    const account = this.accounts.find((a) => a.id === accountId);
-    const view = this.pool.view(accountId);
-    if (!account || !viewIsAlive(view)) return false;
-
-    try {
-      const provider = new DOMCalendarMetadataProvider(view);
-      const calendars = await provider.fetchCalendars();
-      if (this.mainWindow.isDestroyed?.() || !viewIsAlive(view)) return false;
-      if (!calendars || calendars.length === 0) return false;
-
-      const current = account.calendars ?? [];
-      const updatedMap = new Map(current.map((c) => [c.id, c]));
-      let hasChanges = false;
-
-      // Only the calendars nothing else reports. `calendar-list.ts` reads the rest off the
-      // page Google served, which states the name it shows and the colour it paints;
-      // this runs later and would otherwise overwrite both with what the sidebar renders,
-      // which has been measured wrong on colour. What it alone can see is Birthdays and
-      // Tasks: Google shows them in the sidebar and serves neither as a calendar.
-      for (const cal of calendars) {
-        if (updatedMap.has(cal.id)) continue;
-        hasChanges = true;
-        updatedMap.set(cal.id, {
-          id: cal.id,
-          name: cal.name || cal.id,
-          color: cal.color || account.color,
-        });
-      }
-
-      if (hasChanges || !account.calendars) {
-        const calendars = Array.from(updatedMap.values());
-        const knownIds = new Set(account.calendarIds ?? []);
-        for (const cal of calendars) {
-          knownIds.add(cal.id);
-        }
-        this.store.update(accountId, (current) => {
-          current.calendars = calendars;
-          current.calendarIds = Array.from(knownIds);
-        });
-      }
-      return true;
-    } catch (e) {
-      // Settings then lists calendars by raw id instead of by name.
-      log.warn(`Could not sync calendar metadata for ${accountId}:`, e);
-      return false;
-    }
-  }
-
-  /**
-   * Reads the sidebar's calendar rows once it has drawn them.
-   *
-   * `did-finish-load` is the document settling, not the sidebar painting, and the rows this
-   * needs arrive some time after. A single wait has to guess, and both guesses are wrong:
-   * too short and a slow paint loses Birthdays and Tasks for the whole session, because an
-   * empty read returns early and nothing looks again; too long and every load pays it. So
-   * we look at once and then back off, which reaches further than the fixed wait did while
-   * spending far less of it.
-   */
-  private async syncCalendarMetadataAfterPaint(accountId: AccountId): Promise<void> {
-    if (this.metadataSyncsInFlight.has(accountId)) return;
-    this.metadataSyncsInFlight.add(accountId);
-    try {
-      let delay = 250;
-      for (;;) {
-        if (await this.syncCalendarMetadata(accountId)) return;
-        if (this.mainWindow.isDestroyed?.()) return;
-        const view = this.pool.view(accountId);
-        // A page that has left Calendar, or gone entirely, has no sidebar to wait for.
-        if (!viewIsAlive(view)) return;
-        if (!view.webContents.getURL().startsWith(`${CALENDAR_BASE_URL}/calendar/`)) return;
-        if (delay > 2000) return;
-        await new Promise<void>((resolve) => {
-          const timer = setTimeout(resolve, delay);
-          timer.unref?.();
-        });
-        delay *= 2;
-      }
-    } finally {
-      this.metadataSyncsInFlight.delete(accountId);
-    }
+  /** Records the event a view's detail panel has open, which its own page reports. */
+  private receiveEventSelection(): void {
+    ipcMain.on(GCAL_EVENT_SELECTION_CHANNEL, (event, payload: { eid?: string | null }) => {
+      const entry = [...this.pool.entries()].find(
+        ([, view]) => viewIsAlive(view) && view.webContents === event.sender,
+      );
+      if (!entry) return;
+      this.setPanelEid(entry[0], payload?.eid ?? undefined);
+    });
   }
 
   /** Clears one partition's cookies and storage without touching the others. */
