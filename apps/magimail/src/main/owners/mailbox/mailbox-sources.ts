@@ -1,10 +1,5 @@
 import { session, type WebContentsView } from 'electron';
-import {
-  calculateAggregateUnread,
-  configureGoogleSession,
-  type AccountConfig,
-  type AccountId,
-} from '@magic-apps/core';
+import { configureGoogleSession, type AccountConfig, type AccountId } from '@magic-apps/core';
 import type { AccountChange, AccountStore } from '../accounts/account-store.js';
 import type { AppSettings } from '../settings/settings-store.js';
 import type { DomUnreadReport, NotificationCategory } from '../../../lib/constants.js';
@@ -52,7 +47,11 @@ export interface MailboxSourcesOptions {
   threadActionDriver?: ThreadActionDriver;
   /** Poll results reach main even when there is no window to show them in. */
   onPollResult?: (event: MailboxPollEvent) => void;
-  onUnreadChanged?: (accounts: AccountConfig[], totalUnread: number) => void;
+  /**
+   * An unread count moved. Carries no numbers: whoever writes the surfaces asks for a publish,
+   * which sums the focused accounts' total from the store, so the total has one author.
+   */
+  onUnreadChanged?: () => void;
   /**
    * Arrival counts changed: seeded from disk, reported by a poll or dropped with a removed
    * account. Only the dock badge reads them, so the sum travels with the report; the seeds
@@ -281,10 +280,8 @@ export class MailboxSources {
       current.unreadCount = Math.max(0, effectiveUnread);
       current.badgeUnreadCount = Math.max(0, effectiveUnread);
     });
-    const focused = this.getFocusedAccounts();
-    const total = calculateAggregateUnread(focused);
     this.host?.handleMailboxChanged?.();
-    this.options.onUnreadChanged?.(focused, total);
+    this.options.onUnreadChanged?.();
   }
 
   /**
@@ -409,9 +406,7 @@ export class MailboxSources {
     this.store.update(accountId, (current) => {
       current.needsAuth = needsAuth;
     });
-    const focused = this.getFocusedAccounts();
-    const total = calculateAggregateUnread(focused);
-    this.options.onUnreadChanged?.(focused, total);
+    this.options.onUnreadChanged?.();
   }
 
   /** Whether any tracked account's Atom feed is refused by a Workspace administrator. */
@@ -577,12 +572,10 @@ export class MailboxSources {
       account.unreadCount = Math.max(0, event.unread.total);
       account.badgeUnreadCount = Math.max(0, badgeTotal);
     });
-    const focused = this.getFocusedAccounts();
-    const total = calculateAggregateUnread(focused);
     // The unread report writes the dock badge as part of the attention surfaces, so the
     // badge is not written here as well.
     this.host?.handleMailboxChanged?.();
-    this.options.onUnreadChanged?.(focused, total);
+    this.options.onUnreadChanged?.();
   }
 
   private handlePollResult(result: MailboxPollEvent): void {

@@ -88,17 +88,43 @@ export function focusedAccounts(
   return filterAccountsByFocus(store.list(), getActiveFocusFilter());
 }
 
-/** Writes the tray alone, without the widget cache read a new snapshot costs. */
-export function publishTray(
+/**
+ * The accounts the Focus Filter includes and their unread total, as a publish needs them.
+ *
+ * The total is summed here and nowhere else in the app, so the tray, the widget cache and the
+ * dock badge are always built from the same number, and every caller asks for a publish rather
+ * than working the sum out for itself.
+ */
+function focusedTotal(
+  store: AccountSurfacesStore,
+  window: FocusedAccountsSource | null,
+): { focused: AccountConfig[]; totalUnread: number } {
+  const focused = focusedAccounts(store, window);
+  return { focused, totalUnread: calculateAggregateUnread(focused) };
+}
+
+/** Writes the tray for a total already summed. */
+function updateTray(
   context: AttentionContext,
   focused: AccountConfig[],
   totalUnread: number,
-  state: TrayState = {},
+  state: TrayState,
 ): void {
   context.menuBar.updateTrayData(focused, totalUnread, {
     ...state,
     isRestricted: context.mailboxSources.hasRestrictedAccounts(),
   });
+}
+
+/** Writes the tray alone, without the widget cache read a new snapshot costs. */
+export function publishTray(
+  context: AttentionContext,
+  store: AccountSurfacesStore,
+  window: FocusedAccountsSource | null,
+  state: TrayState = {},
+): void {
+  const { focused, totalUnread } = focusedTotal(store, window);
+  updateTray(context, focused, totalUnread, state);
 }
 
 /**
@@ -110,11 +136,12 @@ export function publishTray(
  */
 export function publishAttentionSurfaces(
   context: AttentionContext,
-  focused: AccountConfig[],
-  totalUnread: number,
+  store: AccountSurfacesStore,
+  window: FocusedAccountsSource | null,
   state: TrayState = {},
 ): void {
-  publishTray(context, focused, totalUnread, state);
+  const { focused, totalUnread } = focusedTotal(store, window);
+  updateTray(context, focused, totalUnread, state);
   void refreshWidgetCacheSnapshot(focused, totalUnread, context.mailboxSources);
   updateDockBadge(
     calculateAggregateBadge(focused),
@@ -159,10 +186,9 @@ export function refreshAccountSurfaces(
   pushAccountsToSettings(currentAccounts);
 
   // The attention surfaces are written for a window's manager as well as for its
-  // absence: the manager reports the same focused list and total, so publishing from
-  // here keeps one writer of them rather than one per window state.
-  const focused = focusedAccounts(store, window);
-  publishAttentionSurfaces(attention, focused, calculateAggregateUnread(focused));
+  // absence: the manager reports the same focused accounts, so publishing from here keeps
+  // one writer of them rather than one per window state.
+  publishAttentionSurfaces(attention, store, window);
 }
 
 /**

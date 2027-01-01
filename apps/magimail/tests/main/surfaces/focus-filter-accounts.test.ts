@@ -130,9 +130,9 @@ describe('AccountsManager Focus Filter Integration', () => {
       dockSettings: dockStore,
     };
     // An unread count moves the attention surfaces from the mailbox owner, which is where
-    // main wires it; the window's manager no longer reports one.
+    // main wires it; the total is summed from the store and the open window.
     mailboxes = new MailboxSources(store, settings, {
-      onUnreadChanged: (focused, total) => publishAttentionSurfaces(attention, focused, total),
+      onUnreadChanged: () => publishAttentionSurfaces(attention, store, accountsManager),
     });
     mockWindow = new BaseWindow();
     accountsManager = new AccountsManager(

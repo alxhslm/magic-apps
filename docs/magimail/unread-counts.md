@@ -161,8 +161,9 @@ below zero.
 - **Before the first poll.** Counts the tracked unread rows.
 
 Across accounts, the dock badge and menu bar sum their own number over the accounts the Focus Filter
-includes; the toolbar switcher shows every account's own total, which is the unfiltered one. See
-[`focus-filters.md`](focus-filters.md).
+includes; the toolbar switcher shows every account's own total, which is the unfiltered one. That
+sum is taken once, where the attention surfaces are written, so the tray, the widget cache and the
+badge cannot disagree over it. See [`focus-filters.md`](focus-filters.md).
 
 ## What survives a restart
 

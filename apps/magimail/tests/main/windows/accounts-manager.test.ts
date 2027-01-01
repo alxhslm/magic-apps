@@ -143,7 +143,7 @@ describe('AccountsManager', () => {
     store = makeAccountStore();
     onUnreadChanged = vi.fn();
     mailboxes = new MailboxSources(store, settingsStore, {
-      onUnreadChanged: (accounts, total) => onUnreadChanged(accounts, total),
+      onUnreadChanged: () => onUnreadChanged(),
     });
     accountsManager = new AccountsManager(
       mockWin,
