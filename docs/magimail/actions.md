@@ -324,7 +324,9 @@ abandons every restore.
 
 Quick successive clicks from Notification Center could race route changes against one another. An
 action queue (`mailActionQueue`) drains actions in order with an inter-action tick, rather than
-letting overlapping operations collide.
+letting overlapping operations collide. The queue, the thread popout and the route hold that keeps a
+thread open's account on screen all live in `windows/thread-actions.ts`, behind a single port to the
+window that owns the pools.
 
 ## Popover triage feedback
 
