@@ -376,13 +376,7 @@ export class AccountsManager {
     this.observation = new CalendarObservation({
       store: this.store,
       viewFor: (accountId) => this.pool.view(accountId),
-      // The view is the account: a renderer naming its own could name another's.
-      accountForSender: (sender) => {
-        const entry = [...this.pool.entries()].find(
-          ([, view]) => viewIsAlive(view) && view.webContents === sender,
-        );
-        return entry?.[0];
-      },
+      accountForSender: (sender) => this.getAccountIdForWebContentsId(sender.id),
       windowIsDestroyed: () => Boolean(this.mainWindow.isDestroyed?.()),
       onSyncMutation: (accountId) => this.onSyncMutation?.(accountId),
     });
