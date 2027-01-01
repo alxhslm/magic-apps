@@ -345,12 +345,15 @@ describe('process-lifetime mailbox sources', () => {
     // Closing the window releases its views, which takes the page's report with it, so the
     // tabs count as absent again until a page reports them.
     first.suspendAllAccounts();
+    expect(told).toHaveBeenLastCalledWith(true, ['updates', 'promotions', 'social']);
     expect(mailboxes.getAbsentCategoriesForAccount(ACCOUNT)).toEqual([
       'updates',
       'promotions',
       'social',
     ]);
     first.dispose();
+    // The poller keeps the sub-feeds the owner still needs once the window is gone.
+    expect(told).toHaveBeenLastCalledWith(false, ['updates', 'promotions', 'social']);
 
     // No Inbox source answers for the account, which is the owner's state and not the
     // window's, so the next window's poller is told without the account being asked again.
@@ -430,6 +433,19 @@ describe('process-lifetime mailbox sources', () => {
     expect(told).toHaveBeenLastCalledWith(true, absent);
 
     manager.dispose();
+    mailboxes.stopMailboxSources();
+    mailboxes.dispose();
+  });
+
+  it("tells a launch account's poller which tabs it needs", () => {
+    const store = makeAccountStore();
+    const settings = makeFakeSettingsStore();
+    const told = vi.spyOn(AtomFeedPoller.prototype, 'setFocusAndMissingCategories');
+
+    const mailboxes = new MailboxSources(store, settings);
+
+    expect(told).toHaveBeenLastCalledWith(false, ['updates', 'promotions', 'social']);
+
     mailboxes.stopMailboxSources();
     mailboxes.dispose();
   });

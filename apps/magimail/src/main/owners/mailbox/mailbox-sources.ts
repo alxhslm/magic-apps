@@ -159,10 +159,11 @@ export class MailboxSources {
     this.host = null;
     this.activeAccountId = undefined;
     this.windowActive = false;
-    // With no window there is no focused account and no page reporting missing tabs,
-    // so the pollers return to their background cadence.
-    for (const source of this.sources.values()) {
-      source.setFocusAndMissingCategories(false, []);
+    // With no window there is no focused account and no page reporting which tabs it
+    // shows, but the categories the account needs are held here so its poller keeps
+    // asking for the sub-feeds while polling in the background.
+    for (const id of this.sources.keys()) {
+      this.reportAbsentCategories(id);
     }
   }
 
@@ -212,6 +213,7 @@ export class MailboxSources {
   public forgetDomReport(accountId: AccountId): void {
     const state = this.categoryStateByAccount.get(accountId);
     if (state) state.report = undefined;
+    this.reportAbsentCategories(accountId);
   }
 
   /** Categories the account needs the Atom sub-feeds for, because its page does not count them. */
@@ -474,21 +476,21 @@ export class MailboxSources {
       // not seen yet; the launch's own seeds are reported by main instead.
       if (!this.addSource(change.account)) return;
       this.reportArrivals();
-      // The new source's poller needs its sub-feed list now, so its first poll is not
-      // wasted on an empty one while the window is still on another account.
-      this.reportAbsentCategories(change.account.id);
     } else if (change.type === 'removed') {
       this.forgetAccount(change.account.id);
     }
   }
 
-  /** Builds a source for the account, seeding its saved arrival count without reporting it. */
+  /** Builds a source for the account, seeds its saved arrival count and tells its poller its sub-feeds. */
   private addSource(account: AccountConfig): boolean {
     if (this.sources.has(account.id)) return false;
     configureGoogleSession(session.fromPartition(account.partition));
     const source = this.createSource(account);
     this.sources.set(account.id, source);
     this.arrivalsByAccount.set(account.id, source.getArrivalCount?.() ?? 0);
+    // Report before the first poll runs, so neither a launch account nor one added later
+    // wastes a poll on an empty sub-feed list.
+    this.reportAbsentCategories(account.id);
     return true;
   }
 
