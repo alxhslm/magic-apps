@@ -163,10 +163,11 @@ describe('account surfaces in Magimail', () => {
 
   it('publishes tray, widgets and dock together from one entry point', () => {
     const accounts = [account(ACCOUNT_A, 2, 2), account(ACCOUNT_B, 5, 5), account(ACCOUNT_C, 3, 1)];
-    const { attention, mailboxSources } = makeContext(accounts, { restricted: true });
+    const { context, attention, mailboxSources } = makeContext(accounts, { restricted: true });
     const focused = [accounts[0], accounts[2]];
+    focus.active = { activeAccountIds: [ACCOUNT_A, ACCOUNT_C], disableExcludedAccounts: false };
 
-    publishAttentionSurfaces(attention, focused, 5);
+    publishAttentionSurfaces(attention, context.store, null);
 
     expect(attention.menuBar.updateTrayData).toHaveBeenCalledWith(focused, 5, {
       isRestricted: true,
@@ -178,11 +179,23 @@ describe('account surfaces in Magimail', () => {
     });
   });
 
-  it('writes the tray alone for a tray-only publish, with no widget cache read', () => {
+  it('sums the focused accounts the window names', () => {
     const accounts = [account(ACCOUNT_A, 2, 2), account(ACCOUNT_B, 5, 5)];
-    const { attention } = makeContext(accounts, { restricted: true });
+    const { attention } = makeContext(accounts);
+    const manager = { getFocusedAccounts: vi.fn(() => [accounts[1]]) };
 
-    publishTray(attention, accounts, 5, { isOffline: true });
+    publishAttentionSurfaces(attention, { list: () => accounts }, manager);
+
+    expect(attention.menuBar.updateTrayData).toHaveBeenCalledWith([accounts[1]], 5, {
+      isRestricted: false,
+    });
+  });
+
+  it('writes the tray alone for a tray-only publish, with no widget cache read', () => {
+    const accounts = [account(ACCOUNT_A, 2, 2), account(ACCOUNT_B, 3, 4)];
+    const { context, attention } = makeContext(accounts, { restricted: true });
+
+    publishTray(attention, context.store, null, { isOffline: true });
 
     expect(attention.menuBar.updateTrayData).toHaveBeenCalledWith(accounts, 5, {
       isRestricted: true,
@@ -318,7 +331,15 @@ describe('single ownership of the attention surfaces', () => {
     readFileSync(path.resolve(__dirname, '../../../src', relPath), 'utf8');
 
   it('routes an unread change in main through the attention publisher', () => {
-    expect(source('main.ts')).toMatch(/publishAttentionSurfaces\(attentionContext\(\)/);
+    const main = source('main.ts');
+    const handler = main.slice(
+      main.indexOf('function handleUnreadChanged('),
+      main.indexOf('function handleArrivalsChanged('),
+    );
+    // The report carries no count: the handler asks for a publish, which sums the total from
+    // the store and the open window.
+    expect(handler).toMatch(/publishAttention\(\)/);
+    expect(handler).not.toMatch(/calculateAggregateUnread|totalUnread/);
   });
 
   it('keeps the mailbox owner non-null in the attention boundary', () => {
@@ -355,10 +376,10 @@ describe('single ownership of the attention surfaces', () => {
     expect(successStart).toBeGreaterThan(-1);
 
     const failed = poll.slice(0, successStart);
-    expect(failed.match(/publishTray\(/g) ?? []).toHaveLength(3);
-    expect(failed).not.toMatch(/publishAttentionSurfaces\(/);
+    expect(failed.match(/publishTrayOnly\(/g) ?? []).toHaveLength(3);
+    expect(failed).not.toMatch(/publishAttention\(/);
     const succeeded = poll.slice(successStart);
-    expect(succeeded).toMatch(/publishAttentionSurfaces\(/);
-    expect(succeeded).not.toMatch(/publishTray\(/);
+    expect(succeeded).toMatch(/publishAttention\(/);
+    expect(succeeded).not.toMatch(/publishTrayOnly\(/);
   });
 });

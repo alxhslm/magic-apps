@@ -13,7 +13,6 @@ import * as path from 'node:path';
 import * as fs from 'node:fs';
 import {
   prereleaseBuildExpiredMessage,
-  calculateAggregateUnread,
   findAccountByIdOrEmail,
   parseAccountId,
   configureSecretFiles,
@@ -203,6 +202,7 @@ import {
   refreshAccountSurfaces as refreshAccountSurfacesFrom,
   type AccountSurfacesContext,
   type AttentionContext,
+  type TrayState,
 } from './main/surfaces/account-surfaces.js';
 import { accountMenuAccounts, switchToMenuAccount } from './main/surfaces/account-menu.js';
 import { MailboxSources, withStoredUnreadCounts } from './main/owners/mailbox/index.js';
@@ -324,6 +324,21 @@ function focusedAccounts(): AccountConfig[] {
   return selectFocusedAccounts(getAccountStore(), accountsManager);
 }
 
+/**
+ * Writes the tray, the widget cache and the dock badge for the accounts the Focus includes.
+ *
+ * The unread total is summed in `account-surfaces` from the store and the open window, so no
+ * call site here has one to pass.
+ */
+function publishAttention(state?: TrayState): void {
+  publishAttentionSurfaces(attentionContext(), getAccountStore(), accountsManager, state);
+}
+
+/** Writes the tray alone, for a change the widgets and the badge do not follow. */
+function publishTrayOnly(state?: TrayState): void {
+  publishTray(attentionContext(), getAccountStore(), accountsManager, state);
+}
+
 /** Magimail's window handles, for the shared action policy. */
 const windowActionTarget: WindowActionTarget<AccountsManager> = {
   getWindow: () => mainWindow,
@@ -410,10 +425,10 @@ function attentionContext(): AttentionContext {
   };
 }
 
-function handleUnreadChanged(accounts: AccountConfig[], totalUnread: number): void {
-  // The tray, the widget cache and the dock badge are written together, from one owner,
-  // whichever of the manager or the mailbox sources reported the new total.
-  publishAttentionSurfaces(attentionContext(), accounts, totalUnread);
+function handleUnreadChanged(): void {
+  // The mailbox owner is the only one that reports an unread change, and it carries no count:
+  // the publish sums the total from the store and the open window.
+  publishAttention();
   void refreshVerificationCode();
 }
 
@@ -425,25 +440,20 @@ function handleArrivalsChanged(arrivals: ArrivalBadgeState): void {
 function handlePollResult(result: MailboxPollEvent): void {
   if (result.status === 'auth_required') {
     mailboxSources?.setAccountAuthRequired(result.accountId, true);
-    const accounts = focusedAccounts();
-    publishTray(attentionContext(), accounts, calculateAggregateUnread(accounts));
+    publishTrayOnly();
     return;
   }
   // A tenant policy refusal is neither the network nor a sign-in the user can perform,
   // so it gets its own tray state and clears any stale sign-in flag.
   if (result.status === 'restricted') {
     mailboxSources?.setAccountAuthRequired(result.accountId, false);
-    const accounts = focusedAccounts();
-    publishTray(attentionContext(), accounts, calculateAggregateUnread(accounts));
+    publishTrayOnly();
     return;
   }
   // A failed poll is the only offline signal once every view is suspended --
   // the renderer's `offline` event needs a live renderer to fire.
   if (result.status === 'network_error') {
-    const accounts = focusedAccounts();
-    publishTray(attentionContext(), accounts, calculateAggregateUnread(accounts), {
-      isOffline: !net.isOnline(),
-    });
+    publishTrayOnly({ isOffline: !net.isOnline() });
     return;
   }
 
@@ -466,11 +476,7 @@ function handlePollResult(result: MailboxPollEvent): void {
 
   // Menu bar and widgets show only what the Focus Filter includes -- their
   // job is to pull attention, which is the thing a filter is suppressing.
-  const accounts = focusedAccounts();
-  const totalUnread = calculateAggregateUnread(accounts);
-  publishAttentionSurfaces(attentionContext(), accounts, totalUnread, {
-    isOffline: !net.isOnline(),
-  });
+  publishAttention({ isOffline: !net.isOnline() });
 
   // Dispatch native notifications for new messages
   if (result.newMessages.length > 0) {
@@ -1132,8 +1138,7 @@ function addAccount(name: string, color?: string): AccountConfig | undefined {
   if (!accountsManager) openWindowForAction(windowActionTarget, undefined, { show: false });
   const newAcc = accountsManager?.addAccount(name, color);
   if (!newAcc) return undefined;
-  const accounts = focusedAccounts();
-  publishAttentionSurfaces(attentionContext(), accounts, calculateAggregateUnread(accounts));
+  publishAttention();
   return newAcc;
 }
 
@@ -1218,46 +1223,6 @@ function createMainWindow(
   accountsManager.onGmailSignIn = (accountId) => {
     void mailboxSources?.getMailboxSource(accountId)?.refresh();
   };
-  accountsManager.onUnreadChanged = handleUnreadChanged;
-  const syncActiveAccountFocus = () => {
-    const isWindowActive = Boolean(
-      mainWindow && mainWindow.isFocused() && !mainWindow.isMinimized() && mainWindow.isVisible(),
-    );
-    const activeId = accountsManager?.getActiveAccountId();
-
-    for (const [id, source] of mailboxSources?.getMailboxSources().entries() ?? []) {
-      const isThisAccountFocused = isWindowActive && id === activeId;
-      const absent = accountsManager?.getAbsentCategoriesForAccount(id) || [];
-      source.setFocusAndMissingCategories(isThisAccountFocused, absent);
-    }
-  };
-
-  accountsManager.onAccountSwitched = () => {
-    syncActiveAccountFocus();
-  };
-  accountsManager.onAbsentCategoriesChanged = (accountId, absent) => {
-    const source = mailboxSources?.getMailboxSource(accountId);
-    if (source) {
-      const isWindowActive = Boolean(
-        mainWindow && mainWindow.isFocused() && !mainWindow.isMinimized() && mainWindow.isVisible(),
-      );
-      const isThisAccountFocused =
-        isWindowActive && accountId === accountsManager?.getActiveAccountId();
-      source.setFocusAndMissingCategories(isThisAccountFocused, absent);
-      if (absent.length > 0 && isThisAccountFocused) {
-        void source.handleMailboxChangeHint();
-      }
-    }
-  };
-
-  if (mainWindow) {
-    mainWindow.on('focus', () => syncActiveAccountFocus());
-    mainWindow.on('blur', () => syncActiveAccountFocus());
-    mainWindow.on('minimize', () => syncActiveAccountFocus());
-    mainWindow.on('restore', () => syncActiveAccountFocus());
-    mainWindow.on('hide', () => syncActiveAccountFocus());
-    mainWindow.on('show', () => syncActiveAccountFocus());
-  }
 
   accountsManager.initialize();
   if (process.env.DEBUG || process.env.NODE_ENV !== 'production') {
@@ -1562,8 +1527,7 @@ if (!hasLock) {
             const menuBar = getMenuBarManager();
             if (value && !menuBar.isTrayCreated()) {
               menuBar.createTray();
-              const accounts = focusedAccounts();
-              publishTray(attentionContext(), accounts, calculateAggregateUnread(accounts));
+              publishTrayOnly();
             } else if (!value && menuBar.isTrayCreated()) {
               menuBar.destroyTray();
             }
@@ -1572,8 +1536,7 @@ if (!hasLock) {
             refreshDockBadge({ loadSettings });
           }
           if (key === 'menuBarUnreadDisplay' || key === 'menuBarUnreadOnly') {
-            const accounts = focusedAccounts();
-            publishTray(attentionContext(), accounts, calculateAggregateUnread(accounts));
+            publishTrayOnly();
           }
           if (key === 'hidePromotionAds' || key === 'hideSidebar') {
             if (value) {
@@ -1617,8 +1580,7 @@ if (!hasLock) {
           if (accountsManager) accountsManager.removeAccount(accountId);
           else if (getAccountStore().list().length > 1) getAccountStore().remove(accountId);
         }
-        const accounts = focusedAccounts();
-        publishAttentionSurfaces(attentionContext(), accounts, calculateAggregateUnread(accounts));
+        publishAttention();
       } else if (method === 'account.reorder') {
         if (Array.isArray(params.accountIds)) {
           const accountIds = params.accountIds
@@ -1631,8 +1593,7 @@ if (!hasLock) {
             getAccountStore().reorder(accountIds);
           }
         }
-        const accounts = focusedAccounts();
-        publishAttentionSurfaces(attentionContext(), accounts, calculateAggregateUnread(accounts));
+        publishAttention();
       } else if (method === 'account.update') {
         const accountId = parseAccountOrLog(params.accountId, 'account.update');
         if (accountId) {
@@ -1644,8 +1605,7 @@ if (!hasLock) {
             }
           });
         }
-        const accounts = focusedAccounts();
-        publishAttentionSurfaces(attentionContext(), accounts, calculateAggregateUnread(accounts));
+        publishAttention();
       } else if (method === 'account.resetSession') {
         // Settings → Accounts on the account selected in its list, which is not
         // necessarily the one on screen, so the id travels with the event.
@@ -1718,10 +1678,7 @@ if (!hasLock) {
         accountsManager?.handleNetworkStatusChange(true);
         mailboxSources?.requestImmediatePoll();
       }
-      const accounts = focusedAccounts();
-      publishTray(attentionContext(), accounts, calculateAggregateUnread(accounts), {
-        isOffline: !isOnline,
-      });
+      publishTrayOnly({ isOffline: !isOnline });
     });
 
     ipcMain.on(IPC_CHANNELS.SWITCH_ACCOUNT, (_event, accountId: unknown) => {
@@ -1804,8 +1761,7 @@ if (!hasLock) {
           res = Boolean(getAccountStore().remove(parsed));
         }
       }
-      const accounts = focusedAccounts();
-      publishAttentionSurfaces(attentionContext(), accounts, calculateAggregateUnread(accounts));
+      publishAttention();
       return res;
     });
 
@@ -1819,8 +1775,7 @@ if (!hasLock) {
               if (updates.color !== undefined) account.color = updates.color;
             })
           : undefined;
-        const accounts = focusedAccounts();
-        publishAttentionSurfaces(attentionContext(), accounts, calculateAggregateUnread(accounts));
+        publishAttention();
         return res;
       },
     );
@@ -1852,8 +1807,7 @@ if (!hasLock) {
         const menuBar = getMenuBarManager();
         if (value && !menuBar.isTrayCreated()) {
           menuBar.createTray();
-          const accounts = focusedAccounts();
-          publishTray(attentionContext(), accounts, calculateAggregateUnread(accounts));
+          publishTrayOnly();
         } else if (!value && menuBar.isTrayCreated()) {
           menuBar.destroyTray();
         }
@@ -1862,8 +1816,7 @@ if (!hasLock) {
         refreshDockBadge({ loadSettings });
       }
       if (key === 'menuBarUnreadDisplay' || key === 'menuBarUnreadOnly') {
-        const accounts = focusedAccounts();
-        publishTray(attentionContext(), accounts, calculateAggregateUnread(accounts));
+        publishTrayOnly();
       }
       // Appearance settings: hot-apply when turning on, full reload when untoggling
       if (key === 'hidePromotionAds' || key === 'hideSidebar') {
@@ -1934,10 +1887,8 @@ if (!hasLock) {
     // 5. Create menu bar tray if enabled, and populate with initial account data
     {
       const settings = loadSettings();
-      const accounts = focusedAccounts();
-      const totalUnread = calculateAggregateUnread(accounts);
       if (settings.showMenuBarTray) getMenuBarManager().createTray();
-      publishAttentionSurfaces(attentionContext(), accounts, totalUnread);
+      publishAttention();
     }
 
     // 6. Start Gmail Atom feed pollers and notification routing
