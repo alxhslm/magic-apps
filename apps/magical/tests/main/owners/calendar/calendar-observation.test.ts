@@ -42,11 +42,17 @@ vi.mock('electron', async () => {
 });
 
 const ACCOUNT_A = 'account_a' as AccountId;
+const ACCOUNT_B = 'account_b' as AccountId;
 
 /** A view whose page answers only the scripts a test cares about. */
-function makeView(partition: string, url = 'https://calendar.google.com/calendar/r'): ViewStub {
+function makeView(
+  partition: string,
+  id: number,
+  url = 'https://calendar.google.com/calendar/r',
+): ViewStub {
   return {
-    webContents: makeWebContentsStub({ partition, url }),
+    // A real webContents carries an id, and the window resolves a sender's account by it.
+    webContents: makeWebContentsStub({ partition, url, overrides: { id } }),
     setBounds: vi.fn(),
     setBackgroundColor: vi.fn(),
     setVisible: vi.fn(),
@@ -110,7 +116,9 @@ function fireRangeRequest(partition: string, calendarIds: string[]): void {
 
 describe('CalendarObservation', () => {
   let store: ReturnType<typeof makeAccountStore>;
+  let views: Map<AccountId, ViewStub>;
   let view: ViewStub;
+  let workView: ViewStub;
   let windowDestroyed: boolean;
   let onSyncMutation: Mock<(accountId: AccountId) => void>;
   let observation: CalendarObservation;
@@ -119,8 +127,19 @@ describe('CalendarObservation', () => {
     fs.rmSync(TEST_USER_DATA, { recursive: true, force: true });
   });
 
+  afterEach(() => {
+    // Vitest clears calls between tests but keeps implementations, so a fake a test put on
+    // a stub would still be answering in the next one.
+    for (const each of views.values()) {
+      vi.mocked(each.webContents.executeJavaScript).mockReset();
+      vi.mocked(each.webContents.getURL).mockReset();
+      vi.mocked(each.webContents.isDestroyed).mockReset();
+    }
+    openEventEditWindow.mockReset();
+    vi.useRealTimers();
+  });
+
   beforeEach(() => {
-    openEventEditWindow.mockClear();
     windowDestroyed = false;
     store = makeAccountStore([
       {
@@ -130,16 +149,31 @@ describe('CalendarObservation', () => {
         color: '#a855f7',
         email: 'me@work.com',
       },
+      {
+        id: ACCOUNT_B,
+        name: 'Work',
+        partition: 'persist:magical_work',
+        color: '#3b82f6',
+        email: 'me@home.example',
+      },
     ]);
-    view = makeView('persist:magical_personal');
+    view = makeView('persist:magical_personal', 1);
+    workView = makeView('persist:magical_work', 2);
+    views = new Map([
+      [ACCOUNT_A, view],
+      [ACCOUNT_B, workView],
+    ]);
     onSyncMutation = vi.fn();
     observation = new CalendarObservation({
       store,
-      viewFor: (accountId) =>
-        accountId === ACCOUNT_A ? (view as unknown as WebContentsView) : undefined,
+      viewFor: (accountId) => views.get(accountId) as unknown as WebContentsView | undefined,
       // The view is the account, as the window's own lookup has it.
-      accountForSender: (sender) =>
-        sender === (view.webContents as unknown as WebContents) ? ACCOUNT_A : undefined,
+      accountForSender: (sender) => {
+        for (const [accountId, each] of views) {
+          if ((each.webContents as unknown as WebContents).id === sender.id) return accountId;
+        }
+        return undefined;
+      },
       windowIsDestroyed: () => windowDestroyed,
       onSyncMutation,
     });
@@ -261,7 +295,10 @@ describe('CalendarObservation', () => {
     });
 
     it('leaves the account alone for a message from a view it does not know', () => {
-      const stranger = makeWebContentsStub({ partition: 'persist:magical_other' });
+      const stranger = makeWebContentsStub({
+        partition: 'persist:magical_other',
+        overrides: { id: 9 },
+      });
 
       ipcHandler(CALENDAR_LIST_CHANNEL)(
         { sender: stranger as unknown as WebContents },
@@ -288,7 +325,23 @@ describe('CalendarObservation', () => {
       observation.receivePopoutRequests();
     });
 
-    it('opens the editor on the partition of the view that asked', () => {
+    it('opens the editor on the partition and index of the account that asked', () => {
+      ipcHandler(GCAL_EDIT_WINDOW_CHANNEL)(
+        { sender: workView.webContents as unknown as WebContents },
+        { eid: 'abc123 me@home.example' },
+      );
+
+      expect(openEventEditWindow).toHaveBeenCalledWith(
+        expect.objectContaining({
+          eid: 'abc123 me@home.example',
+          partition: 'persist:magical_work',
+          accountIndex: 1,
+          email: 'me@home.example',
+        }),
+      );
+    });
+
+    it('gives the first account in the list index 0', () => {
       ipcHandler(GCAL_EDIT_WINDOW_CHANNEL)(
         { sender: view.webContents as unknown as WebContents },
         { eid: 'abc123 me@work.com' },
@@ -296,10 +349,8 @@ describe('CalendarObservation', () => {
 
       expect(openEventEditWindow).toHaveBeenCalledWith(
         expect.objectContaining({
-          eid: 'abc123 me@work.com',
           partition: 'persist:magical_personal',
           accountIndex: 0,
-          email: 'me@work.com',
         }),
       );
     });
@@ -314,7 +365,10 @@ describe('CalendarObservation', () => {
     });
 
     it('ignores a popout request from a view it does not know', () => {
-      const stranger = makeWebContentsStub({ partition: 'persist:magical_other' });
+      const stranger = makeWebContentsStub({
+        partition: 'persist:magical_other',
+        overrides: { id: 9 },
+      });
 
       ipcHandler(GCAL_EDIT_WINDOW_CHANNEL)(
         { sender: stranger as unknown as WebContents },
@@ -352,10 +406,6 @@ describe('CalendarObservation', () => {
     const birthdays = [
       { id: 'cal-birthdays@group.calendar.google.com', name: 'Birthdays', color: '#123456' },
     ];
-
-    afterEach(() => {
-      vi.useRealTimers();
-    });
 
     it('keeps looking until the sidebar has drawn its rows', async () => {
       vi.useFakeTimers();
@@ -436,11 +486,14 @@ describe('CalendarObservation', () => {
   describe('a metadata read that lands after the window has gone', () => {
     it('writes nothing when the window is already destroyed', async () => {
       windowDestroyed = true;
+      // A row the sidebar would have given, so the destroyed window is what stops the write.
+      vi.mocked(view.webContents.executeJavaScript).mockResolvedValue([
+        { id: 'cal-new@group.calendar.google.com', name: 'New Cal', color: '#123456' },
+      ]);
       const changes = vi.fn();
       store.onChanged(changes);
 
-      await observation.syncCalendarMetadata(ACCOUNT_A);
-
+      expect(await observation.syncCalendarMetadata(ACCOUNT_A)).toBe(false);
       expect(changes).not.toHaveBeenCalled();
     });
 
