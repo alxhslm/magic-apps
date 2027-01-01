@@ -325,6 +325,26 @@ describe('CalendarObservation', () => {
     });
   });
 
+  describe('the channels it registers', () => {
+    it('takes both listeners off ipcMain on dispose', () => {
+      observation.receiveCalendarList();
+      observation.receivePopoutRequests();
+      const registered = new Map<string, unknown>();
+      for (const [channel, listener] of vi.mocked(ipcMain.on).mock.calls) {
+        if (channel === CALENDAR_LIST_CHANNEL || channel === GCAL_EDIT_WINDOW_CHANNEL) {
+          registered.set(channel, listener);
+        }
+      }
+      expect(registered.size).toBe(2);
+
+      observation.dispose();
+
+      for (const channel of [CALENDAR_LIST_CHANNEL, GCAL_EDIT_WINDOW_CHANNEL]) {
+        expect(ipcMain.removeListener).toHaveBeenCalledWith(channel, registered.get(channel));
+      }
+    });
+  });
+
   // `did-finish-load` is the document settling, not the sidebar painting. A read that finds
   // no rows is a sidebar that has not drawn yet, and an empty read used to return early and
   // never look again, which lost Birthdays and Tasks for the whole session.

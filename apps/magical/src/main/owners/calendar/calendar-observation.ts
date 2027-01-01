@@ -1,4 +1,4 @@
-import { ipcMain, type WebContents, type WebContentsView } from 'electron';
+import { ipcMain, type IpcMainEvent, type WebContents, type WebContentsView } from 'electron';
 import { viewIsAlive, type AccountId } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
 import {
@@ -66,13 +66,31 @@ export class CalendarObservation {
   private readonly observers = new Map<AccountId, () => void>();
   /** Accounts whose sidebar read is already waiting for a paint, so a reload cannot stack them. */
   private readonly metadataSyncsInFlight = new Set<string>();
+  /**
+   * The calls that take this owner's channels back off `ipcMain`.
+   *
+   * Held because a rebuilt window builds a new observer: a handler left behind answers
+   * every later message too, and writes to a store the window no longer reads.
+   */
+  private readonly channels: (() => void)[] = [];
 
   constructor(private readonly options: CalendarObservationOptions) {}
 
-  /** Stops following every partition this was watching. */
+  /** Takes every observer and channel this registered back off the session and `ipcMain`. */
   public dispose(): void {
     for (const stop of this.observers.values()) stop();
     this.observers.clear();
+    for (const remove of this.channels) remove();
+    this.channels.length = 0;
+  }
+
+  /** Puts one channel on `ipcMain`, keeping the call that takes it off again for `dispose`. */
+  private listen<Payload>(
+    channel: string,
+    listener: (event: IpcMainEvent, payload: Payload) => void,
+  ): void {
+    ipcMain.on(channel, listener);
+    this.channels.push(() => ipcMain.removeListener(channel, listener));
   }
 
   /**
@@ -129,12 +147,9 @@ export class CalendarObservation {
    * response carrying the list -- later ones are deltas.
    */
   public receiveCalendarList(): void {
-    ipcMain.on(
+    this.listen<RawCalendar[] | { calendars?: RawCalendar[]; gaiaId?: string; apiKey?: string }>(
       CALENDAR_LIST_CHANNEL,
-      (
-        event,
-        payload: RawCalendar[] | { calendars?: RawCalendar[]; gaiaId?: string; apiKey?: string },
-      ) => {
+      (event, payload) => {
         const raw = Array.isArray(payload) ? payload : (payload?.calendars ?? []);
         const gaiaId = !Array.isArray(payload) ? payload?.gaiaId : undefined;
         const apiKey = !Array.isArray(payload) ? payload?.apiKey : undefined;
@@ -190,7 +205,7 @@ export class CalendarObservation {
    * the account's position in the list, the same convention the pollers use.
    */
   public receivePopoutRequests(): void {
-    ipcMain.on(GCAL_EDIT_WINDOW_CHANNEL, (event, payload: { eid?: string }) => {
+    this.listen<{ eid?: string }>(GCAL_EDIT_WINDOW_CHANNEL, (event, payload) => {
       const eid = payload?.eid;
 
       const accountId = this.options.accountForSender(event.sender);
