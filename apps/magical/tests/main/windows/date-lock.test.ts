@@ -138,7 +138,7 @@ describe('keeping accounts on the same date', () => {
   });
 
   it('moves every other loaded account to the reported timeframe and date', async () => {
-    manager.setKeepAccountsOnSameDate(true);
+    manager.dateLock.setKeepingAccountsOnSameDate(true);
     const { viewA, viewB } = loadBoth();
 
     report(viewA, { timeframe: 'week', dateStr: '2026-09-17' });
@@ -154,7 +154,7 @@ describe('keeping accounts on the same date', () => {
     await flush();
     expect(pushedPaths(viewB)).toEqual([]);
 
-    expect(manager.toggleKeepAccountsOnSameDate()).toBe(true);
+    expect(manager.dateLock.toggleKeepingAccountsOnSameDate()).toBe(true);
     await flush();
 
     expect(pushedPaths(viewB)).toEqual(['/calendar/u/0/r/week/2026/9/17']);
@@ -166,7 +166,7 @@ describe('keeping accounts on the same date', () => {
     viewA.webContents.setUrl('https://calendar.google.com/calendar/u/0/r/week/2026/9/24');
     await flush();
 
-    expect(manager.toggleKeepAccountsOnSameDate()).toBe(true);
+    expect(manager.dateLock.toggleKeepingAccountsOnSameDate()).toBe(true);
     await flush();
 
     expect(pushedPaths(viewB)).toEqual(['/calendar/u/0/r/week/2026/9/24']);
@@ -179,7 +179,7 @@ describe('keeping accounts on the same date', () => {
       'https://calendar.google.com/calendar/u/0/r/day/2026/9/1',
     );
 
-    expect(manager.toggleKeepAccountsOnSameDate()).toBe(true);
+    expect(manager.dateLock.toggleKeepingAccountsOnSameDate()).toBe(true);
     await flush();
 
     expect(pushedPaths(viewA)).toEqual(['/calendar/u/0/r/day/2026/9/1']);
@@ -187,7 +187,7 @@ describe('keeping accounts on the same date', () => {
   });
 
   it('syncs other accounts when switching to a loaded account while locked', async () => {
-    manager.setKeepAccountsOnSameDate(true);
+    manager.dateLock.setKeepingAccountsOnSameDate(true);
     const { viewA, viewB } = loadBoth();
 
     manager.switchAccount(ACCOUNT_B);
@@ -200,7 +200,7 @@ describe('keeping accounts on the same date', () => {
   });
 
   it('leaves a background account in Tasks or search alone', async () => {
-    manager.setKeepAccountsOnSameDate(true);
+    manager.dateLock.setKeepingAccountsOnSameDate(true);
     const { viewA, viewB } = loadBoth();
     viewB.webContents.setUrl('https://calendar.google.com/calendar/u/0/r/tasks');
 
@@ -221,7 +221,7 @@ describe('keeping accounts on the same date', () => {
     report(viewB, { timeframe: 'week', dateStr: '2026-09-13', firstWeekday: 1 });
     manager.switchAccount(ACCOUNT_A);
 
-    expect(manager.dateLockWeekdayMismatch()).toEqual({
+    expect(manager.dateLock.dateLockWeekdayMismatch()).toEqual({
       activeAccountName: 'Personal',
       activeFirstWeekday: 2,
       others: [{ accountName: 'Work', firstWeekday: 1 }],
@@ -229,7 +229,7 @@ describe('keeping accounts on the same date', () => {
   });
 
   it('coalesces rapid moves to the latest date while a move is in flight', async () => {
-    manager.setKeepAccountsOnSameDate(true);
+    manager.dateLock.setKeepingAccountsOnSameDate(true);
     const { viewA, viewB } = loadBoth();
     let release!: () => void;
     pushBlockers.set(
@@ -250,7 +250,7 @@ describe('keeping accounts on the same date', () => {
   });
 
   it("lets only the active account's report drive the lock, so a catch-up cannot drag it back", async () => {
-    manager.setKeepAccountsOnSameDate(true);
+    manager.dateLock.setKeepingAccountsOnSameDate(true);
     const { viewA, viewB } = loadBoth();
     report(viewA, { timeframe: 'week', dateStr: '2026-09-17' });
     await flush();
@@ -265,7 +265,7 @@ describe('keeping accounts on the same date', () => {
   });
 
   it('skips an account with an unsaved draft and catches it up on the next move', async () => {
-    manager.setKeepAccountsOnSameDate(true);
+    manager.dateLock.setKeepingAccountsOnSameDate(true);
     const { viewA, viewB } = loadBoth();
     busyByPartition.set('persist:magical_work', true);
 
@@ -281,7 +281,7 @@ describe('keeping accounts on the same date', () => {
   });
 
   it('keeps an unloaded account unloaded and opens it on the locked date when first shown', async () => {
-    manager.setKeepAccountsOnSameDate(true);
+    manager.dateLock.setKeepingAccountsOnSameDate(true);
     const viewA = viewFor('persist:magical_personal')!;
     viewA.webContents.setUrl('https://calendar.google.com/calendar/u/0/r/week/2026/9/17');
 
@@ -299,7 +299,7 @@ describe('keeping accounts on the same date', () => {
   });
 
   it('keeps the target account prefix when routing another loaded account', async () => {
-    manager.setKeepAccountsOnSameDate(true);
+    manager.dateLock.setKeepingAccountsOnSameDate(true);
     const { viewA, viewB } = loadBoth();
     viewB.webContents.setUrl('https://calendar.google.com/calendar/u/1/r/day/2026/9/1');
 

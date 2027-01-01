@@ -41,6 +41,7 @@ import { BackgroundActionHost } from './background-action-host.js';
 import { EventSelectionController } from './event-selection.js';
 import { ImportPanes } from './import-panes.js';
 import { WindowAnimationController } from './window-animation.js';
+import { DateLockController } from './date-lock.js';
 import { isInternalUrl, openExternalUrl, withoutQuery } from '../platform/links.js';
 import { createAccount, type CalendarAccount } from '../owners/accounts/accounts.js';
 import type { AccountChange, AccountStore } from '../owners/accounts/account-store.js';
@@ -144,21 +145,10 @@ export class AccountsManager {
    */
   private viewModes = new Map<string, ViewMode>();
   private lastChipTimeframes = new Map<string, string>();
-  /**
-   * The active account's last reported timeframe and date, for accounts that load later.
-   * The account id keeps a switch to an unloaded account from reusing the previous
-   * account's date before the new one has reported.
-   */
-  private activeViewRoute: { accountId: AccountId; timeframe: string; dateStr: string } | undefined;
-  /** Each account's Start of the week as Apple's weekday number, once it has reported one. */
-  private firstWeekdays = new Map<AccountId, number>();
-  /**
-   * Whether moving the active account moves every other loaded account to the same
-   * timeframe and date. Ephemeral: toggled from the toolbar and off on every launch.
-   */
-  private keepAccountsOnSameDate = false;
   /** The window's event selection, built by main and handed over once created. */
   private eventSelection?: EventSelectionController;
+  /** The account date lock, which coordinates the route through the background-action host. */
+  public readonly dateLock: DateLockController;
 
   /** Fired whenever the list, its order or an account's fields change, so the
    *  menu and the settings window can be rebuilt from one place. */
@@ -323,15 +313,30 @@ export class AccountsManager {
       mainWindow: () => this.mainWindow,
       pool: this.pool,
       switchTo: (accountId) => this.switchAccount(accountId),
-      keepAccountsOnSameDate: () => this.keepAccountsOnSameDate,
+      keepAccountsOnSameDate: () => this.dateLock.isKeepingAccountsOnSameDate(),
       lastChipTimeframeFor: (accountId) => this.lastChipTimeframes.get(accountId),
-      currentActiveRoute: () => this.currentActiveRoute(),
+      currentActiveRoute: () => this.dateLock.currentActiveRoute(),
       navigateIfIdle: (view, path) => this.dom.navigateIfIdle(view, path),
       hideWindow: () => {
         if (options.hideWindow) options.hideWindow('panel-action');
         else this.mainWindow.hide();
       },
       loadSettings: () => loadSettings(),
+    });
+
+    this.dateLock = new DateLockController({
+      activeAccountId: () => this.activeAccountId,
+      viewUrl: (accountId) => {
+        const view = this.pool.view(accountId);
+        return viewIsAlive(view) ? view.webContents.getURL() : undefined;
+      },
+      poolAccountIds: () => [...this.pool.entries()].map(([id]) => id),
+      loadedAccountIds: () =>
+        [...this.pool.entries()].filter(([id]) => this.pool.isAccountLoaded(id)).map(([id]) => id),
+      accountName: (accountId) => this.accounts.find((a) => a.id === accountId)?.name,
+      storedFirstWeekday: (accountId) => loadSettings().firstWeekdayByAccount?.[accountId],
+      navigateAccount: (accountId, timeframe, dateStr) =>
+        this.actionHost.navigateAccount(accountId, timeframe, dateStr),
     });
 
     const stack = createCalendarActionDriver(this.actionHost, {
@@ -550,16 +555,10 @@ export class AccountsManager {
         this.onHistoryChanged?.();
         // Sync straight from the in-page URL rather than waiting for the preload's
         // debounced report; the background account then starts its route sooner.
-        if (this.keepAccountsOnSameDate) {
-          const route = parseCalendarRoute(url);
-          if (route?.dateStr) {
-            this.activeViewRoute = {
-              accountId: account.id,
-              timeframe: route.timeframe,
-              dateStr: route.dateStr,
-            };
-            this.syncAccountsToActiveRoute(account.id, route.timeframe, route.dateStr);
-          }
+        // The lock's own controller drops it when the URL has no dated grid.
+        const route = parseCalendarRoute(url);
+        if (route?.dateStr) {
+          this.dateLock.syncFromActiveNavigation(account.id, route.timeframe, route.dateStr);
         }
       }
     });
@@ -659,7 +658,7 @@ export class AccountsManager {
     this.viewModes.delete(accountId);
     this.eventSelection?.dropAccount(accountId);
     this.lastChipTimeframes.delete(accountId);
-    this.firstWeekdays.delete(accountId);
+    this.dateLock.forgetAccount(accountId);
     this.observation.forgetAccount(accountId);
   }
 
@@ -704,84 +703,6 @@ export class AccountsManager {
   /** Whether an account currently has a live renderer. */
   public isAccountLoaded(accountId: AccountId): boolean {
     return this.pool.isAccountLoaded(accountId);
-  }
-
-  /** Whether loaded accounts follow the active account's date and timeframe. */
-  public isKeepingAccountsOnSameDate(): boolean {
-    return this.keepAccountsOnSameDate;
-  }
-
-  /**
-   * Turns the account date lock on or off for this run.
-   *
-   * Turning it on moves the other loaded accounts straight to the active account's last
-   * reported route, since the user expects the lock to take effect where they are now.
-   */
-  public setKeepAccountsOnSameDate(enabled: boolean): void {
-    if (this.keepAccountsOnSameDate === enabled) return;
-    this.keepAccountsOnSameDate = enabled;
-    log.info(`Account date lock ${enabled ? 'on' : 'off'}`);
-    if (!enabled || !this.activeAccountId) return;
-    const route = this.currentActiveRoute();
-    if (route) {
-      this.syncAccountsToActiveRoute(this.activeAccountId, route.timeframe, route.dateStr);
-    }
-  }
-
-  /** The active view's route, preferring the URL on screen over the last report. */
-  private currentActiveRoute(): { timeframe: string; dateStr: string } | undefined {
-    const activeId = this.activeAccountId;
-    const view = activeId ? this.pool.view(activeId) : undefined;
-    if (viewIsAlive(view)) {
-      const route = parseCalendarRoute(view.webContents.getURL());
-      if (route?.dateStr) return { timeframe: route.timeframe, dateStr: route.dateStr };
-    }
-    const reported = this.activeViewRoute;
-    if (reported && reported.accountId === activeId) {
-      return { timeframe: reported.timeframe, dateStr: reported.dateStr };
-    }
-    return undefined;
-  }
-
-  /** Flips the date lock and returns its new state for the toolbar button. */
-  public toggleKeepAccountsOnSameDate(): boolean {
-    this.setKeepAccountsOnSameDate(!this.keepAccountsOnSameDate);
-    return this.keepAccountsOnSameDate;
-  }
-
-  /**
-   * Loaded accounts whose week starts on a different day from the active account's.
-   *
-   * Weekly views cannot show the same seven dates when their Start of the week settings
-   * differ, so the toolbar warns when switching the lock on in that case.
-   */
-  public dateLockWeekdayMismatch():
-    | {
-        activeAccountName: string;
-        activeFirstWeekday: number;
-        others: { accountName: string; firstWeekday: number }[];
-      }
-    | undefined {
-    const activeId = this.activeAccountId;
-    if (!activeId) return undefined;
-    const stored = loadSettings().firstWeekdayByAccount ?? {};
-    const activeFirstWeekday = this.firstWeekdays.get(activeId) ?? stored[activeId];
-    if (activeFirstWeekday === undefined) return undefined;
-    const others: { accountName: string; firstWeekday: number }[] = [];
-    for (const [accountId] of this.pool.entries()) {
-      if (accountId === activeId || !this.pool.isAccountLoaded(accountId)) continue;
-      const firstWeekday = this.firstWeekdays.get(accountId) ?? stored[accountId];
-      if (firstWeekday === undefined || firstWeekday === activeFirstWeekday) continue;
-      const account = this.accounts.find((a) => a.id === accountId);
-      others.push({ accountName: account?.name ?? accountId, firstWeekday });
-    }
-    if (others.length === 0) return undefined;
-    const active = this.accounts.find((a) => a.id === activeId);
-    return {
-      activeAccountName: active?.name ?? activeId,
-      activeFirstWeekday,
-      others,
-    };
   }
 
   /**
@@ -870,19 +791,6 @@ export class AccountsManager {
 
   public updateLayout(): void {
     this.animation.relayout();
-  }
-
-  /** Applies the active account's report to every other loaded account. */
-  private syncAccountsToActiveRoute(sourceId: AccountId, timeframe: string, dateStr: string): void {
-    let others = 0;
-    for (const [accountId] of this.pool.entries()) {
-      if (accountId === sourceId) continue;
-      others += 1;
-      this.actionHost.navigateAccount(accountId, timeframe, dateStr);
-    }
-    log.info(
-      `Date lock: ${sourceId} reported ${timeframe} ${dateStr}; ${others} other loaded account(s)`,
-    );
   }
 
   public async performRsvp(
@@ -1004,11 +912,7 @@ export class AccountsManager {
       }
       if (accountId === this.activeAccountId) {
         if (rememberActiveRoute && routeInfo.dateStr) {
-          this.activeViewRoute = {
-            accountId,
-            timeframe: routeInfo.timeframe,
-            dateStr: routeInfo.dateStr,
-          };
+          this.dateLock.recordActiveRoute(accountId, routeInfo.timeframe, routeInfo.dateStr);
         }
         this.onTimeframeChanged?.(routeInfo.timeframe, routeInfo.dateStr);
       }
@@ -1120,7 +1024,9 @@ export class AccountsManager {
       return;
     }
 
-    const lockedRoute = this.keepAccountsOnSameDate ? this.currentActiveRoute() : undefined;
+    const lockedRoute = this.dateLock.isKeepingAccountsOnSameDate()
+      ? this.dateLock.currentActiveRoute()
+      : undefined;
     log.info(`Switching active account to ${resolvedAccountId}`);
     this.activeAccountId = resolvedAccountId;
     const activeView = this.pool.attachOnly(resolvedAccountId);
@@ -1137,7 +1043,7 @@ export class AccountsManager {
       this.updateViewMode(resolvedAccountId, currentUrl, !firstLoad);
     }
     if (!firstLoad && currentUrl && !parseCalendarRoute(currentUrl)?.dateStr) {
-      this.activeViewRoute = undefined;
+      this.dateLock.clearActiveRoute();
     }
     if (firstLoad) {
       activeView.webContents.loadURL(
@@ -1148,11 +1054,8 @@ export class AccountsManager {
           lockedRoute,
         ),
       );
-    } else if (this.keepAccountsOnSameDate) {
-      const route = this.currentActiveRoute();
-      if (route) {
-        this.syncAccountsToActiveRoute(resolvedAccountId, route.timeframe, route.dateStr);
-      }
+    } else if (this.dateLock.isKeepingAccountsOnSameDate()) {
+      this.dateLock.syncOtherAccountsToActiveDate(resolvedAccountId);
     }
 
     this.onAccountsChanged?.();
@@ -1218,13 +1121,12 @@ export class AccountsManager {
         );
         if (!entry) return;
         const [accountId] = entry;
-        if (
-          typeof payload?.firstWeekday === 'number' &&
-          payload.firstWeekday >= 1 &&
-          payload.firstWeekday <= 7
-        ) {
-          this.firstWeekdays.set(accountId, payload.firstWeekday);
-        }
+        this.dateLock.reportActiveView(
+          accountId,
+          payload?.timeframe,
+          payload?.dateStr,
+          payload?.firstWeekday,
+        );
         if (isChipTimeframe(payload?.timeframe)) {
           this.lastChipTimeframes.set(accountId, payload.timeframe);
         }
@@ -1246,16 +1148,6 @@ export class AccountsManager {
             `Received GCAL_VIEW_MODE_CHANNEL: ${payload.timeframe} (date: ${payload.dateStr}, first weekday: ${payload.firstWeekday})`,
           );
           this.onTimeframeChanged?.(payload.timeframe, payload.dateStr, payload.firstWeekday);
-          if (payload.dateStr) {
-            this.activeViewRoute = {
-              accountId,
-              timeframe: payload.timeframe,
-              dateStr: payload.dateStr,
-            };
-            if (this.keepAccountsOnSameDate) {
-              this.syncAccountsToActiveRoute(accountId, payload.timeframe, payload.dateStr);
-            }
-          }
         }
       },
     );
