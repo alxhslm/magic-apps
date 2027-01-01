@@ -50,6 +50,7 @@ vi.mock('electron', async () => {
 });
 
 import { AccountsManager } from '../../../src/main/windows/accounts-manager.js';
+import { SharePrintController } from '../../../src/main/windows/share-print.js';
 import { makeFakeSettingsStore } from '../../helpers/fake-settings-store.js';
 import { makeAccountStore } from '../../helpers/fake-accounts.js';
 import {
@@ -60,6 +61,7 @@ import { BaseWindow, dialog, clipboard } from 'electron';
 
 describe('Outbound Sharing & Authentic Print Logic', () => {
   let accountsManager: AccountsManager;
+  let sharePrint: SharePrintController;
   let mockWin: BaseWindow;
 
   beforeEach(() => {
@@ -73,6 +75,15 @@ describe('Outbound Sharing & Authentic Print Logic', () => {
       makeAccountStore(),
     );
     accountsManager.initialize();
+    sharePrint = new SharePrintController({
+      activeView: () => accountsManager.getActiveWebContentsView(),
+      activeAccount: () => accountsManager.getActiveAccount(),
+      accounts: () => accountsManager.getAccounts(),
+      mainWindow: () => mockWin,
+      preloadPath: () => '/mock/preload.js',
+      viewForAccount: (accountId) => accountsManager.getWebContentsViewForAccount(accountId),
+      resolveActionAccount: (accountId) => accountId ?? accountsManager.getActiveAccountId(),
+    });
   });
 
   afterEach(() => {
@@ -181,7 +192,7 @@ describe('Outbound Sharing & Authentic Print Logic', () => {
         'https://mail.google.com/mail/u/0/#inbox',
       );
 
-      expect(await accountsManager.isThreadOpen()).toBe(false);
+      expect(sharePrint.isThreadOpen()).toBe(false);
       expect(activeView?.webContents.executeJavaScript).not.toHaveBeenCalled();
     });
 
@@ -191,7 +202,7 @@ describe('Outbound Sharing & Authentic Print Logic', () => {
         'https://mail.google.com/mail/u/0/#inbox/1800000000000001',
       );
 
-      expect(await accountsManager.isThreadOpen()).toBe(true);
+      expect(sharePrint.isThreadOpen()).toBe(true);
       expect(activeView?.webContents.executeJavaScript).not.toHaveBeenCalled();
     });
 
@@ -213,7 +224,7 @@ describe('Outbound Sharing & Authentic Print Logic', () => {
         'Re: Q3 Budget & Review / Design [FINAL]?',
       );
 
-      const subject = await accountsManager.getThreadSubject();
+      const subject = await sharePrint.getThreadSubject();
       expect(subject).toBe('Re: Q3 Budget & Review / Design [FINAL]?');
     });
 
@@ -227,7 +238,7 @@ describe('Outbound Sharing & Authentic Print Logic', () => {
         },
       );
 
-      await accountsManager.getThreadSubject();
+      await sharePrint.getThreadSubject();
 
       expect(script).toContain('resolveOrdered');
       expect(script).toContain('h2[data-thread-perm-id]');
@@ -238,7 +249,7 @@ describe('Outbound Sharing & Authentic Print Logic', () => {
       const activeView = accountsManager.getActiveWebContentsView();
       (activeView?.webContents.executeJavaScript as unknown as Mock).mockResolvedValue(null);
 
-      const subject = await accountsManager.getThreadSubject();
+      const subject = await sharePrint.getThreadSubject();
       expect(subject).toBe('Email');
     });
   });
@@ -250,7 +261,7 @@ describe('Outbound Sharing & Authentic Print Logic', () => {
         'https://mail.google.com/mail/u/0/#thread-f:182390192301',
       );
 
-      const printUrl = await accountsManager.getAuthenticPrintUrl();
+      const printUrl = await sharePrint.getAuthenticPrintUrl();
       expect(printUrl).toBe(
         'https://mail.google.com/mail/u/0/?view=pt&search=all&permthid=thread-f%3A182390192301',
       );
@@ -263,7 +274,7 @@ describe('Outbound Sharing & Authentic Print Logic', () => {
       );
       (activeView?.webContents.executeJavaScript as unknown as Mock).mockResolvedValueOnce(null);
 
-      const printUrl = await accountsManager.getAuthenticPrintUrl();
+      const printUrl = await sharePrint.getAuthenticPrintUrl();
       expect(printUrl).toBe(
         'https://mail.google.com/mail/u/0/?view=pt&search=all&permthid=thread-f%3A1876779786492597973',
       );
@@ -275,7 +286,7 @@ describe('Outbound Sharing & Authentic Print Logic', () => {
         'https://mail.google.com/mail/u/1/#inbox/1800000000000001',
       );
 
-      const printUrl = await accountsManager.getAuthenticPrintUrl();
+      const printUrl = await sharePrint.getAuthenticPrintUrl();
       expect(printUrl).toBe(
         'https://mail.google.com/mail/u/0/?view=pt&search=all&th=1800000000000001',
       );
@@ -290,7 +301,7 @@ describe('Outbound Sharing & Authentic Print Logic', () => {
         permthid: 'thread-f:182390192301',
       });
 
-      const printUrl = await accountsManager.getAuthenticPrintUrl();
+      const printUrl = await sharePrint.getAuthenticPrintUrl();
       expect(printUrl).toBe(
         'https://mail.google.com/mail/u/0/?view=pt&search=all&permthid=thread-f%3A182390192301',
       );
@@ -305,7 +316,7 @@ describe('Outbound Sharing & Authentic Print Logic', () => {
         th: '1800000000000001',
       });
 
-      const printUrl = await accountsManager.getAuthenticPrintUrl();
+      const printUrl = await sharePrint.getAuthenticPrintUrl();
       expect(printUrl).toBe(
         'https://mail.google.com/mail/u/0/?view=pt&search=all&th=1800000000000001',
       );
@@ -318,7 +329,7 @@ describe('Outbound Sharing & Authentic Print Logic', () => {
       );
       (activeView?.webContents.executeJavaScript as unknown as Mock).mockResolvedValueOnce(null);
 
-      const printUrl = await accountsManager.getAuthenticPrintUrl();
+      const printUrl = await sharePrint.getAuthenticPrintUrl();
       expect(printUrl).toBeNull();
     });
 
@@ -328,7 +339,7 @@ describe('Outbound Sharing & Authentic Print Logic', () => {
         'https://mail.google.com/mail/u/2/#thread-f:182390192301',
       );
 
-      const printUrl = await accountsManager.getAuthenticPrintUrl();
+      const printUrl = await sharePrint.getAuthenticPrintUrl();
       expect(printUrl).toBe(
         'https://mail.google.com/mail/u/0/?view=pt&search=all&permthid=thread-f%3A182390192301',
       );
@@ -340,7 +351,7 @@ describe('Outbound Sharing & Authentic Print Logic', () => {
         'https://mail.google.com/mail/u/0/#inbox',
       );
 
-      const printUrl = await accountsManager.getAuthenticPrintUrl();
+      const printUrl = await sharePrint.getAuthenticPrintUrl();
       expect(printUrl).toBeNull();
     });
   });
@@ -356,7 +367,7 @@ describe('Outbound Sharing & Authentic Print Logic', () => {
         filePath: undefined,
       });
 
-      await accountsManager.exportActiveThreadToPdf();
+      await sharePrint.exportActiveThreadToPdf();
       expect(dialog.showSaveDialog).toHaveBeenCalled();
       expect(activeView?.webContents.printToPDF).not.toHaveBeenCalled();
     });
@@ -378,7 +389,7 @@ describe('Outbound Sharing & Authentic Print Logic', () => {
 
       const writeFileSpy = vi.spyOn(fs.promises, 'writeFile').mockResolvedValueOnce(undefined);
 
-      await accountsManager.exportActiveThreadToPdf();
+      await sharePrint.exportActiveThreadToPdf();
       expect(dialog.showSaveDialog).toHaveBeenCalledWith(
         mockWin,
         expect.objectContaining({
@@ -408,12 +419,12 @@ describe('Outbound Sharing & Authentic Print Logic', () => {
 
       // Spy on createPrintWindow to simulate it detecting deleted conversation and returning null
       const createPrintWinSpy = vi
-        .spyOn(accountsManager, 'createPrintWindow')
+        .spyOn(sharePrint, 'createPrintWindow')
         .mockResolvedValueOnce(null);
       const printToPdfSpy = vi.spyOn(activeView!.webContents, 'printToPDF');
       const writeFileSpy = vi.spyOn(fs.promises, 'writeFile').mockResolvedValueOnce(undefined);
 
-      await accountsManager.exportActiveThreadToPdf();
+      await sharePrint.exportActiveThreadToPdf();
 
       expect(createPrintWinSpy).toHaveBeenCalled();
       expect(printToPdfSpy).toHaveBeenCalledWith({ printBackground: true });
@@ -431,11 +442,11 @@ describe('Outbound Sharing & Authentic Print Logic', () => {
       );
 
       const createPrintWinSpy = vi
-        .spyOn(accountsManager, 'createPrintWindow')
+        .spyOn(sharePrint, 'createPrintWindow')
         .mockResolvedValueOnce(null);
       const printSpy = vi.spyOn(activeView!.webContents, 'print');
 
-      await accountsManager.printActiveView();
+      await sharePrint.printActiveView();
 
       expect(createPrintWinSpy).toHaveBeenCalled();
       expect(printSpy).toHaveBeenCalledWith(
@@ -456,7 +467,7 @@ describe('Outbound Sharing & Authentic Print Logic', () => {
       );
       (activeView?.webContents.executeJavaScript as unknown as Mock).mockResolvedValue(null);
 
-      await accountsManager.copyActiveThreadLink();
+      await sharePrint.copyActiveThreadLink();
       // A decimal hash id is already the number the scheme wants; the account has no
       // captured address in this fixture, so the link names the thread alone.
       expect(clipboard.writeText).toHaveBeenCalledWith(
@@ -473,7 +484,7 @@ describe('Outbound Sharing & Authentic Print Logic', () => {
       (activeView?.webContents.getURL as unknown as Mock).mockReturnValue(permalink);
       (activeView?.webContents.executeJavaScript as unknown as Mock).mockResolvedValue(null);
 
-      await accountsManager.copyActiveThreadLink();
+      await sharePrint.copyActiveThreadLink();
 
       expect(dialog.showMessageBox).not.toHaveBeenCalled();
       expect(clipboard.writeText).toHaveBeenCalledWith(
@@ -488,7 +499,7 @@ describe('Outbound Sharing & Authentic Print Logic', () => {
       );
       (activeView?.webContents.executeJavaScript as unknown as Mock).mockResolvedValue(null);
 
-      await accountsManager.shareActiveThreadLink();
+      await sharePrint.shareActiveThreadLink();
       expect(showNativeSharingPicker).toHaveBeenCalledWith(mockWin, [
         'googlegmail://conversation/?conversationID=thread-f:1800000000000001',
       ]);
@@ -500,7 +511,7 @@ describe('Outbound Sharing & Authentic Print Logic', () => {
         'https://mail.google.com/mail/u/0/#inbox/1800000000000001',
       );
 
-      accountsManager.copyActiveThreadWebLink();
+      sharePrint.copyActiveThreadWebLink();
       expect(clipboard.writeText).toHaveBeenCalledWith(
         'https://mail.google.com/mail/u/0/#inbox/1800000000000001',
       );
@@ -515,7 +526,7 @@ describe('Outbound Sharing & Authentic Print Logic', () => {
         'Important Doc',
       );
 
-      await accountsManager.shareActiveThreadAsPdf();
+      await sharePrint.shareActiveThreadAsPdf();
       expect(showNativeSharingPicker).toHaveBeenCalledWith(
         mockWin,
         expect.arrayContaining([expect.stringMatching(/Important Doc\.pdf$/)]),
@@ -532,7 +543,7 @@ describe('Outbound Sharing & Authentic Print Logic', () => {
         'Important Doc',
       );
 
-      await accountsManager.shareActiveThreadAsPdf();
+      await sharePrint.shareActiveThreadAsPdf();
 
       const [, items, onFinished] = (showNativeSharingPicker as unknown as Mock).mock.calls.at(
         -1,
@@ -550,7 +561,7 @@ describe('Outbound Sharing & Authentic Print Logic', () => {
       );
       (activeView?.webContents.executeJavaScript as unknown as Mock).mockResolvedValue(false);
 
-      await accountsManager.copyActiveThreadLink();
+      await sharePrint.copyActiveThreadLink();
       expect(dialog.showMessageBox).toHaveBeenCalledWith(
         mockWin,
         expect.objectContaining({
@@ -560,10 +571,10 @@ describe('Outbound Sharing & Authentic Print Logic', () => {
       );
       expect(clipboard.writeText).not.toHaveBeenCalled();
 
-      await accountsManager.shareActiveThreadLink();
+      await sharePrint.shareActiveThreadLink();
       expect(showNativeSharingPicker).not.toHaveBeenCalled();
 
-      await accountsManager.shareActiveThreadAsPdf();
+      await sharePrint.shareActiveThreadAsPdf();
       expect(showNativeSharingPicker).not.toHaveBeenCalled();
     });
   });

@@ -118,7 +118,9 @@ magimail://navigate?url=https%3A%2F%2Fmail.google.com%2Fmail%2Fu%2F0%2F%23settin
 When `url` points to a calendar event source link (`extsrc=cal` and `plid=...`), Magimail does not render
 the standalone card webview into the main window. Instead, it resolves the `plid` token in the background,
 extracts the real thread ID, and routes the main window directly to `#inbox/<threadId>`. If resolution fails
-or times out, the resolver window is cleanly destroyed without popping up extra windows.
+or times out, the resolver window is cleanly destroyed without popping up extra windows. The resolution is
+`CalendarSourceResolver` in `main/windows/calendar-source-resolver.ts`, which
+`main/windows/accounts-manager.ts` calls for a link its views hand off.
 
 ## Sharing a thread
 
@@ -134,7 +136,8 @@ File > Share offers four forms for the open thread:
 What each form is for is in
 [`../shared/deep-links.md`](../shared/deep-links.md#what-a-share-hands-out). Which id each one carries
 is [`actions.md`'s Thread parsing](actions.md#thread-parsing), and `getShareableThreadLink`,
-`getWebThreadLink` and `getThreadAppLink` build them.
+`getWebThreadLink` and `getThreadAppLink` build them. Those link readers, and the print, PDF and share
+make-and-take paths, live in `SharePrintController` in `main/windows/share-print.ts`.
 
 ## Outbound links
 
