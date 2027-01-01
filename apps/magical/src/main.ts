@@ -70,9 +70,11 @@ import {
   setNativeToolbarMode,
   setNativeToolbarItemEnabled,
   setNativeToolbarShareUrl,
+  showNativeSharingPicker,
   updateNativeToolbarAccounts,
 } from './main/native/native-toolbar.js';
 import { chooseEventAccount } from './main/windows/account-picker.js';
+import { EventSelectionController } from './main/windows/event-selection.js';
 import { SidebarManager } from './main/surfaces/sidebar-manager.js';
 import { CALENDAR_MIN_HEIGHT, windowMinWidth } from './lib/window-layout.js';
 import { CALENDAR_BASE_URL } from './lib/constants.js';
@@ -2005,13 +2007,26 @@ function createWindow(
     void calendarService?.showRange(rangeStart, rangeEnd);
   };
   // The Share item offers whatever is in view, so it is pushed as the panel opens and
-  // closes rather than resolved on click: the picker reads its items synchronously.
-  accounts.eventsForAccount = (accountId) => [...(calendarService?.getEventsFor(accountId) ?? [])];
-  accounts.onEventSelectionChanged = () => {
+  // closes rather than resolved on click: the picker reads its items synchronously. The
+  // window's event selection lives beside the views, so the selection channel and the link
+  // and copy/share actions are testable without a renderer; only this hand-over touches the
+  // manager.
+  const eventSelection = new EventSelectionController({
+    activeAccountId: () => accounts?.getActiveAccountId() ?? undefined,
+    viewModeFor: (accountId) => accounts?.getViewMode(accountId) ?? 'calendar',
+    accountForSender: (sender) => accounts?.accountIdForWebContents(sender),
+    canShare: () => viewIsAlive(accounts?.getActiveView()),
+    shareLink: (link) => {
+      if (mainWindow) showNativeSharingPicker(mainWindow, [link]);
+    },
+    eventsForAccount: (accountId) => [...(calendarService?.getEventsFor(accountId) ?? [])],
+  });
+  eventSelection.onEventSelectionChanged = () => {
     pushSelectedEventShare();
     // The File > Share entries dim with the same state the toolbar item reads.
     applyMenu();
   };
+  accounts.attachEventSelection(eventSelection);
   accounts.onGridScroll = (hour, hourHeight, gridTop, gridHeight, cardTop) => {
     sidebarManager?.setScrollPosition(hour, hourHeight, gridTop, gridHeight, cardTop);
   };

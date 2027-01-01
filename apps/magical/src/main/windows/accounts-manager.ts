@@ -2,11 +2,11 @@ import {
   app,
   BaseWindow,
   WebContentsView,
-  clipboard,
   ipcMain,
   nativeTheme,
   session,
   webFrameMain,
+  type WebContents,
   type WebFrameMain,
 } from 'electron';
 import fs from 'node:fs';
@@ -25,7 +25,6 @@ import {
 import { createLogger, redactUrl } from '@magic-apps/core/logger';
 import {
   CALENDAR_BASE_URL,
-  GCAL_EVENT_SELECTION_CHANNEL,
   GCAL_GRID_SCROLL_CHANNEL,
   GCAL_VIEW_MODE_CHANNEL,
   CALENDAR_LOGIN_URL,
@@ -38,19 +37,10 @@ import {
   getCalendarSubframeCss,
   isCalendarSubframeUrl,
 } from '../../lib/calendar-css.js';
-import {
-  buildEventLink,
-  decodedEventId,
-  eventEid,
-  extractEid,
-  shareableEid,
-  shareableEventLink,
-  shareableWebEventLink,
-} from '../../lib/event-links.js';
-import type { NormalizedCalendarEvent } from '../../lib/calendar-decoder.js';
-import { showNativeSharingPicker } from '../native/native-toolbar.js';
+import { decodedEventId } from '../../lib/event-links.js';
 import { isEditableEid, openEventEditWindow } from './event-edit-window.js';
 import { BackgroundActionHost } from './background-action-host.js';
+import { EventSelectionController } from './event-selection.js';
 import { isInternalUrl, openExternalUrl, withoutQuery } from '../platform/links.js';
 import { createAccount, type CalendarAccount } from '../owners/accounts/accounts.js';
 import type { AccountChange, AccountStore } from '../owners/accounts/account-store.js';
@@ -176,15 +166,8 @@ export class AccountsManager {
    * timeframe and date. Ephemeral: toggled from the toolbar and off on every launch.
    */
   private keepAccountsOnSameDate = false;
-  /**
-   * The event each account's view is showing, as the page named it.
-   *
-   * Two sources, kept apart because they answer different questions. A detail panel names
-   * its event on the page, and the editor names one in the route; the editor has no panel,
-   * so the page reporting none must not clear the event the route named.
-   */
-  private panelEids = new Map<string, string>();
-  private editorEids = new Map<string, string>();
+  /** The window's event selection, built by main and handed over once created. */
+  private eventSelection?: EventSelectionController;
 
   /** Fired whenever the list, its order or an account's fields change, so the
    *  menu and the settings window can be rebuilt from one place. */
@@ -221,20 +204,6 @@ export class AccountsManager {
   ) => void;
   /** Fired when an account's web view posts a successful calendar or tasks sync mutation. */
   public onSyncMutation?: (accountId: AccountId) => void;
-  /**
-   * Fired when the event on screen changes, and with nothing when it goes away.
-   *
-   * The id is the one the page drew, which is what a link has to be built from. The
-   * surface reading this has to resolve it, because the panel's id names the occurrence
-   * and the cached event it belongs to carries the series' own.
-   */
-  public onEventSelectionChanged?: (eid: string | undefined, accountId: AccountId) => void;
-  /**
-   * The events an account has cached, for resolving a panel's id to its occurrence.
-   *
-   * Injected because the cache belongs to `CalendarService`, which owns the pollers.
-   */
-  public eventsForAccount?: (accountId: AccountId) => NormalizedCalendarEvent[];
 
   /**
    * Takes what each account's own view reports: the calendars it names, its list and
@@ -393,7 +362,6 @@ export class AccountsManager {
     this.receiveViewReports();
     this.observation.receiveCalendarList();
     this.observation.receivePopoutRequests();
-    this.receiveEventSelection();
 
     this.mainWindow.on('resize', () => this.updateLayout());
     this.mainWindow.on('hide', () => this.handleWindowHidden());
@@ -427,6 +395,19 @@ export class AccountsManager {
 
   public getActiveAccountId(): AccountId | undefined {
     return this.activeAccountId;
+  }
+
+  /** Hands over the window's event selection once main has built it beside the views. */
+  public attachEventSelection(controller: EventSelectionController): void {
+    this.eventSelection = controller;
+  }
+
+  /** The account a webContents belongs to, or undefined when no alive view sends it. */
+  public accountIdForWebContents(sender: WebContents): AccountId | undefined {
+    const entry = [...this.pool.entries()].find(
+      ([, view]) => viewIsAlive(view) && view.webContents === sender,
+    );
+    return entry?.[0];
   }
 
   public getActiveAccount(): CalendarAccount | undefined {
@@ -660,8 +641,7 @@ export class AccountsManager {
     // A mode belongs to the account record; an entry left behind would be read back if
     // the same id were ever reused.
     this.viewModes.delete(accountId);
-    this.panelEids.delete(accountId);
-    this.editorEids.delete(accountId);
+    this.eventSelection?.dropAccount(accountId);
     this.lastChipTimeframes.delete(accountId);
     this.firstWeekdays.delete(accountId);
     this.observation.forgetAccount(accountId);
@@ -1128,7 +1108,7 @@ export class AccountsManager {
     // The editor names its event in the path, and the page cannot: it draws no panel to
     // read one off. This writes the editor's own store, so the page reporting no panel
     // when the editor replaces one does not clear what the route named.
-    this.setEditorEid(accountId, eventIdFromRoute(url));
+    this.eventSelection?.setEditorEid(accountId, eventIdFromRoute(url));
     const next = viewModeForPath(pathnameOf(url));
     const previous = this.viewModes.get(accountId) ?? 'calendar';
     this.viewModes.set(accountId, next);
@@ -1137,184 +1117,41 @@ export class AccountsManager {
     if (accountId === this.activeAccountId) this.onModeChanged?.(next);
   }
 
-  /** Records the event a detail panel has open. */
-  private setPanelEid(accountId: AccountId, eid: string | undefined): void {
-    this.setSelectedEid(accountId, eid, this.panelEids);
-  }
-
-  /** Records the event a full-screen editor's route names. */
-  private setEditorEid(accountId: AccountId, eid: string | undefined): void {
-    this.setSelectedEid(accountId, eid, this.editorEids);
-  }
-
   /**
-   * Records one source's event for an account, and announces when the account in the
-   * window ends up showing a different event.
-   *
-   * The comparison is on what the account is showing rather than on the one store, because
-   * a panel closing while the editor is open changes that store and not the view.
-   */
-  private setSelectedEid(
-    accountId: AccountId,
-    eid: string | undefined,
-    store: Map<string, string>,
-  ): void {
-    const previous = this.eventFor(accountId);
-    if (eid) store.set(accountId, eid);
-    else store.delete(accountId);
-    if (accountId !== this.activeAccountId) return;
-    const next = this.eventFor(accountId);
-    if (previous === next) return;
-    this.onEventSelectionChanged?.(next, accountId);
-  }
-
-  /** The editor's event for an account, falling back to a panel's. */
-  private eventFor(accountId: AccountId): string | undefined {
-    return this.editorEids.get(accountId) ?? this.panelEids.get(accountId);
-  }
-
-  /**
-   * The id of the entry in view, or undefined.
-   *
-   * The editor wins over a panel, because a view cannot be showing both: opening the editor from
-   * a panel covers it, and the panel's report would otherwise outlive it.
-   *
-   * Nothing is filtered by kind, because Google's event route opens a task and a working location
-   * as it opens an appointment. The Tasks tab is the one place with nothing to share: it draws
-   * task rows rather than the calendar grid, and a link from there would name an event the user
-   * cannot see.
+   * The event on screen's id, links and copy/share actions now live in the window's
+   * `EventSelectionController`; these forwards keep callers reading them through this
+   * manager working without change.
    */
   public getSelectedEventId(): string | undefined {
-    const accountId = this.activeAccountId;
-    if (!accountId) return undefined;
-    if (this.getViewMode(accountId) === 'tasks') return undefined;
-    return this.eventFor(accountId);
+    return this.eventSelection?.getSelectedEventId();
   }
 
-  /**
-   * The link a share should offer for the event on screen, or undefined when there is none.
-   *
-   * Resolved through the cached events rather than used as the page drew it, because a
-   * panel's id names an occurrence whose event inherited the series instance's own. See
-   * `shareableEid` for what that changes.
-   */
   public getSelectedEventLink(): string | undefined {
-    const eid = this.selectedEventEid();
-    return eid ? shareableEventLink(eid) : undefined;
+    return this.eventSelection?.getSelectedEventLink();
   }
 
-  /**
-   * The same event as an https address, for a recipient who has neither app.
-   *
-   * The second of the two forms a share offers, and never the one the picker is handed: a
-   * link that opens natively on the recipient's phone is the better default. See
-   * `shareableEventLink` for why there are two.
-   */
   public getSelectedEventWebLink(): string | undefined {
-    const eid = this.selectedEventEid();
-    return eid ? shareableWebEventLink(eid) : undefined;
+    return this.eventSelection?.getSelectedEventWebLink();
   }
 
-  /**
-   * The same event on `magical://`, which is the local and automation form.
-   *
-   * Not a share: this one is for the person at this Mac, pasting it into a Shortcut, Raycast
-   * or a terminal. Nothing on screen shows a `magical://` link, so without this item there
-   * is no way to obtain one, and the `eid` these links are built from is not visible
-   * anywhere either.
-   *
-   * Built by `buildEventLink` rather than assembled here, so the reveal a banner sends and
-   * the link this menu hands out are the same string. That carries the account id and the
-   * occurrence's `at`, because an `eid` names an event but not where it sits and a reveal
-   * routes to its day before its chip exists.
-   *
-   * An event outside the polled window has no start time, and a link without `at` is one this
-   * app refuses: `openDeepLink` cannot route to an event it cannot place, so copying one would
-   * hand out a link that fails on arrival. The item dims instead, which is why it reads
-   * `getSelectedEventAppLink` rather than the shared `isEventSelected` the other three use.
-   */
   public getSelectedEventAppLink(): string | undefined {
-    const event = this.selectedEvent();
-    if (!event || !this.activeAccountId) return undefined;
-    return buildEventLink(event, this.activeAccountId);
+    return this.eventSelection?.getSelectedEventAppLink();
   }
 
-  /**
-   * The cached event the panel on screen names.
-   *
-   * The panel is named by a chip id, and an occurrence this app expanded from a series
-   * schedule keeps the series instance's own `eid`, so the cache is what turns the drawn id
-   * into the event on screen. Undefined when nothing cached accounts for the id, which is
-   * the common case for an event outside the polled window.
-   */
-  private selectedEvent(): NormalizedCalendarEvent | undefined {
-    const eid = this.getSelectedEventId();
-    if (!eid) return undefined;
-    return this.eventsForActiveAccount().find(
-      (event) => eventEid(event) === eid || extractEid(event) === eid,
-    );
-  }
-
-  /**
-   * The `eid` of the event on screen, resolved through the cache.
-   *
-   * Shared by both link forms so they cannot answer about different occurrences, which is
-   * the failure `shareableEid` exists to prevent.
-   */
-  private selectedEventEid(): string | undefined {
-    const eid = this.getSelectedEventId();
-    if (!eid) return undefined;
-    // No `?? eid`: `shareableEid` answers undefined both for an id nothing cached accounts for
-    // (handled before this, by `getSelectedEventId`) and for a cached block that is not an
-    // appointment. Falling back would share the block it just refused.
-    return shareableEid(eid, this.eventsForActiveAccount());
-  }
-
-  /**
-   * The events the active account has cached, for resolving a panel's id.
-   *
-   * Supplied by the poller's owner rather than read here: the cache belongs to
-   * `CalendarService`, and this manager has no reference to it.
-   */
-  private eventsForActiveAccount(): NormalizedCalendarEvent[] {
-    const accountId = this.activeAccountId;
-    return (accountId ? this.eventsForAccount?.(accountId) : undefined) ?? [];
-  }
-
-  /** Puts the event on screen's link on the clipboard. Does nothing when nothing is in view. */
   public copySelectedEventLink(): boolean {
-    const link = this.getSelectedEventLink();
-    if (!link) return false;
-    clipboard.writeText(link);
-    log.info('Copied the selected event link');
-    return true;
+    return this.eventSelection?.copySelectedEventLink() ?? false;
   }
 
-  /** Puts the event on screen's `magical://` link on the clipboard, for a shortcut or a script. */
   public copySelectedEventAppLink(): boolean {
-    const link = this.getSelectedEventAppLink();
-    if (!link) return false;
-    clipboard.writeText(link);
-    log.info('Copied the selected event app link');
-    return true;
+    return this.eventSelection?.copySelectedEventAppLink() ?? false;
   }
 
-  /** Puts the event on screen's web address on the clipboard, for a recipient without the app. */
   public copySelectedEventWebLink(): boolean {
-    const link = this.getSelectedEventWebLink();
-    if (!link) return false;
-    clipboard.writeText(link);
-    log.info('Copied the selected event web link');
-    return true;
+    return this.eventSelection?.copySelectedEventWebLink() ?? false;
   }
 
-  /** Opens the macOS share picker on the event on screen's link. */
   public shareSelectedEvent(): boolean {
-    const link = this.getSelectedEventLink();
-    const view = this.getActiveView();
-    if (!link || !viewIsAlive(view)) return false;
-    showNativeSharingPicker(this.mainWindow, [link]);
-    return true;
+    return this.eventSelection?.shareSelectedEvent() ?? false;
   }
 
   /**
@@ -1412,9 +1249,9 @@ export class AccountsManager {
 
     this.onAccountsChanged?.();
     this.onAccountSwitched?.(resolvedAccountId);
-    // The account that just came forward brings its own selection with it, and the one
-    // that went away leaves nothing the surface can act on.
-    this.onEventSelectionChanged?.(this.getSelectedEventId(), resolvedAccountId);
+    // The account that just came forward brings its own selection with it, and the one that
+    // went away leaves nothing the surface can act on.
+    this.eventSelection?.notifySelectedEvent(resolvedAccountId);
   }
 
   // MARK: - Editing
@@ -1543,17 +1380,6 @@ export class AccountsManager {
         }
       },
     );
-  }
-
-  /** Records the event a view's detail panel has open, which its own page reports. */
-  private receiveEventSelection(): void {
-    ipcMain.on(GCAL_EVENT_SELECTION_CHANNEL, (event, payload: { eid?: string | null }) => {
-      const entry = [...this.pool.entries()].find(
-        ([, view]) => viewIsAlive(view) && view.webContents === event.sender,
-      );
-      if (!entry) return;
-      this.setPanelEid(entry[0], payload?.eid ?? undefined);
-    });
   }
 
   /** Clears one partition's cookies and storage without touching the others. */

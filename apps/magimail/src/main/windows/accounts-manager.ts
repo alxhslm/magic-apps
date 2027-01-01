@@ -63,6 +63,7 @@ import {
   showNativeSharingPicker,
   setNativeToolbarShareUrl,
 } from '../native/native-toolbar.js';
+import { ToolbarStateController, scanReplyControlsFromView } from './toolbar-state.js';
 import { type ComposeFields, populateComposeFields } from './compose-fields.js';
 import { DOM_ACTION_MAP, domAction } from '../../lib/dom-labels.js';
 import {
@@ -121,30 +122,6 @@ export { SUSPEND_NEVER };
 const OPEN_THREAD_BANNER_SETTLE_MS = 400;
 
 /**
- * Toolbar items that only make sense with a message open.
- *
- * Reply, Reply All and Forward act on an open message, so they are greyed out
- * on a list view alongside Print and Share. Archive, Delete and Mark Read stay
- * enabled because they act on a list selection too. `replyGroup` is the
- * segmented Reply/Reply All/Forward group, which carries its own identifier.
- */
-const THREAD_ONLY_TOOLBAR_ITEMS = ['print', 'share'] as const;
-
-/**
- * The reply controls, keyed by toolbar item id.
- *
- * These are enabled from what the open thread actually renders rather than from
- * the URL, because presence varies per thread: Gmail omits reply-to-all when a
- * message has a single recipient, and a lit-up button that silently does
- * nothing is worse than a greyed one. Gmail renders the per-message control as
- * `span[role="link"]` with no `aria-label`, no `data-tooltip` and no `act`, so a
- * localised label is the only handle; the map sets `order: 'last'` so the newest
- * message's control is the one resolved (see `docs/shared/dom-labels.md`).
- */
-const REPLY_CONTROLS = ['reply', 'replyAll', 'forward'] as const;
-type ReplyControlId = (typeof REPLY_CONTROLS)[number];
-
-/**
  * Gmail's read/unread toggle in the message list.
  *
  * Gmail renders both `div[act="1"]` (Mark as read) and `div[act="2"]` (Mark as
@@ -154,28 +131,6 @@ type ReplyControlId = (typeof REPLY_CONTROLS)[number];
  * by Gmail and read at runtime, so the map holds them as hooks.
  */
 const READ_TOGGLE_ACTIONS = ['markUnread', 'markRead'] as const;
-
-/** The segmented Reply/Reply to all/Forward group, enabled if any member is. */
-const REPLY_GROUP_TOOLBAR_ITEM = 'replyGroup';
-
-function setThreadOnlyItemsEnabled(enabled: boolean): void {
-  for (const id of THREAD_ONLY_TOOLBAR_ITEMS) {
-    setNativeToolbarItemEnabled(id, enabled);
-  }
-}
-
-function setReplyControlsEnabled(present: Record<ReplyControlId, boolean>): void {
-  for (const id of REPLY_CONTROLS) {
-    setNativeToolbarItemEnabled(id, present[id]);
-  }
-
-  // The group is its own toolbar item, so it needs setting separately from its
-  // members: off only when none of them is available.
-  setNativeToolbarItemEnabled(
-    REPLY_GROUP_TOOLBAR_ITEM,
-    present.reply || present.replyAll || present.forward,
-  );
-}
 
 /** Everything `performThreadAction` can be asked to do with a thread. */
 export type ThreadAction = 'open' | 'archive' | 'trash' | 'markRead' | 'markUnread';
@@ -321,10 +276,8 @@ export class AccountsManager {
   /** The process-lifetime owner of the mailbox sources; this window supplies its views. */
   private readonly mailboxes?: MailboxSources;
   private readonly mailboxHost?: MailboxWindowHost;
-  /** Stops an older reply-control scan from overwriting a newer one. */
-  private replyControlScan = 0;
-  /** Bumped on every share link pushed, so a late page read cannot replace a newer one. */
-  private shareUrlGeneration = 0;
+  /** Draws the toolbar state from the active view and reports it to the native side. */
+  private readonly toolbarState: ToolbarStateController;
 
   public onThreadStateChanged?: (isThread: boolean) => void;
   public onHistoryChanged?: () => void;
@@ -344,6 +297,14 @@ export class AccountsManager {
     this.activeAccountId = this.accounts[0]?.id;
     this.themeManager = themeManager;
     this.mailboxes = mailboxes;
+    this.toolbarState = new ToolbarStateController({
+      activeView: () => this.getActiveWebContentsView(),
+      resolveShareLink: () => this.getShareableThreadLink(),
+      setItemEnabled: setNativeToolbarItemEnabled,
+      setShareUrl: setNativeToolbarShareUrl,
+      scanReplyControls: () => scanReplyControlsFromView(this.getActiveWebContentsView()),
+      onThreadStateChanged: (isThread) => this.onThreadStateChanged?.(isThread),
+    });
 
     this.pool = new RendererPool<AccountConfig, WebContentsView>(
       {
@@ -2231,133 +2192,7 @@ export class AccountsManager {
   }
 
   public updateToolbarActionState(target?: boolean | string): void {
-    if (typeof target === 'boolean') {
-      setThreadOnlyItemsEnabled(target);
-      if (!target) setNativeToolbarShareUrl('');
-      this.refreshReplyControls(target);
-      this.onThreadStateChanged?.(target);
-      return;
-    }
-
-    const view = this.getActiveWebContentsView();
-    if (!viewIsAlive(view)) {
-      setThreadOnlyItemsEnabled(false);
-      setNativeToolbarShareUrl('');
-      this.refreshReplyControls(false);
-      this.onThreadStateChanged?.(false);
-      return;
-    }
-
-    const currentUrl = typeof target === 'string' ? target : view.webContents.getURL();
-    // If the target URL has no thread hash (e.g. from an HTTP navigation commit) but the
-    // view has already moved to an authentic thread, prevent the stale event from disabling actions.
-    const liveUrl = view.webContents.getURL();
-    const effectiveUrl =
-      !this.isThreadUrl(currentUrl) && this.isThreadUrl(liveUrl) ? liveUrl : currentUrl;
-    const isThread = this.isThreadUrl(effectiveUrl);
-    setThreadOnlyItemsEnabled(isThread);
-    this.pushShareUrl(isThread ? effectiveUrl : '');
-    this.refreshReplyControls(isThread);
-    this.onThreadStateChanged?.(isThread);
-  }
-
-  /**
-   * Enable each reply control according to whether the thread renders it.
-   *
-   * One DOM scan reports all three, and one write applies them, so the controls
-   * cannot disagree with each other or with a scan still in flight. The scan
-   * waits briefly because Gmail draws these a beat after the thread body; a
-   * newer scan supersedes an older one, since the selection can move on while
-   * one is waiting.
-   */
-  private refreshReplyControls(isThread: boolean): void {
-    const generation = (this.replyControlScan += 1);
-
-    if (!isThread) {
-      setReplyControlsEnabled({ reply: false, replyAll: false, forward: false });
-      return;
-    }
-
-    void this.scanReplyControls()
-      .then((present) => {
-        if (generation !== this.replyControlScan) return;
-        setReplyControlsEnabled(present);
-      })
-      .catch(() => {
-        setReplyControlsEnabled({ reply: false, replyAll: false, forward: false });
-      });
-  }
-
-  /**
-   * Which of Gmail's reply controls the open thread currently renders.
-   *
-   * Polls briefly rather than concluding from one look, because the controls
-   * appear shortly after the thread body. It settles as soon as any of them is
-   * found, so a thread that offers all three is not delayed by one that offers
-   * none.
-   */
-  private async scanReplyControls(): Promise<Record<'reply' | 'replyAll' | 'forward', boolean>> {
-    const absent = { reply: false, replyAll: false, forward: false };
-    const view = this.getActiveWebContentsView();
-    if (!viewIsAlive(view)) return absent;
-
-    try {
-      return await view.webContents.executeJavaScript(`
-        ${DOM_DRIVE_PREAMBLE}
-        (async () => {
-          const actions = ${JSON.stringify(
-            Object.fromEntries(REPLY_CONTROLS.map((id) => [id, domAction(id)])),
-          )};
-
-          const scan = () => {
-            const found = {};
-            for (const [id, action] of Object.entries(actions)) {
-              found[id] = findAction(document, action).el !== null;
-            }
-            return found;
-          };
-
-          // The controls arrive after the thread body, so wait for any of them to
-          // appear rather than polling a fixed twelve times and reading "none" off a
-          // slow render.
-          const found = await waitUntil(() => {
-            const result = scan();
-            return result.reply || result.replyAll || result.forward ? result : null;
-          }, { quietMs: 0, timeoutMs: 10000, label: 'reply-controls' });
-          return found || scan();
-        })();
-      `);
-    } catch {
-      return absent;
-    }
-  }
-
-  /**
-   * Keep the native share picker's link current.
-   *
-   * The picker reads its items synchronously, so the link is pushed as the selection
-   * changes rather than resolved on click. The view URL goes over immediately so the
-   * picker is never stale, then the shareable link replaces it once the thread's own id
-   * has been read from the page — the same preference order `shareActiveThreadLink` uses.
-   */
-  private pushShareUrl(url: string): void {
-    setNativeToolbarShareUrl(url);
-    // Bumped before the early return as well, so clearing the link for a list view cancels a
-    // read still in flight for the thread the user has left.
-    const generation = (this.shareUrlGeneration += 1);
-    if (!url) return;
-
-    // The page read is a round trip, so a reply can land after the selection has moved. The
-    // generation is compared before writing, the same way the reply-control scan does, so a
-    // late answer for the last thread cannot replace the link for this one.
-    void this.getShareableThreadLink()
-      .then((link) => {
-        if (!link || generation !== this.shareUrlGeneration) return;
-        setNativeToolbarShareUrl(link);
-      })
-      .catch(() => {
-        // Keep the view URL already pushed above.
-      });
+    this.toolbarState.updateToolbarActionState(target);
   }
 
   /**

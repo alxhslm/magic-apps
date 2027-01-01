@@ -24,6 +24,8 @@ import {
   parseImportLink,
   parsePopout,
   parseSubscriptionLink,
+  eventEid,
+  eventForSelectedId,
   extractEid,
   resolveToCalendarUrl,
   resolveToEventEditUrl,
@@ -748,5 +750,29 @@ describe('accountForEid', () => {
     expect(accountForEid(eidFor('colleague@elsewhere.com'), accounts)).toBe(undefined);
     expect(accountForEid(eidFor(''), accounts)).toBe(undefined);
     expect(accountForEid('not-an-eid', accounts)).toBe(undefined);
+  });
+});
+
+describe('eventForSelectedId', () => {
+  it('names the cached event when the page drew its own id', () => {
+    const cached = event();
+    expect(eventForSelectedId([cached], 'ABC123xyz')).toBe(cached);
+  });
+
+  it('names the cached event when the page drew its occurrence eid', () => {
+    const occurrence = event({
+      id: 'evt_20260915T090000Z',
+      webUrl: 'https://www.google.com/calendar/event?eid=series-instance',
+      seriesId: 'series',
+      instanceId: 'series_20260915T090000Z',
+    });
+    // A panel is named by the chip the grid drew, which is the occurrence's own id.
+    expect(eventForSelectedId([occurrence], eventEid(occurrence) as string)).toBe(occurrence);
+  });
+
+  it('gives nothing for an id nothing cached accounts for', () => {
+    const cached = event();
+    expect(eventForSelectedId([cached], 'ttb_unknown')).toBeUndefined();
+    expect(eventForSelectedId([], 'ABC123xyz')).toBeUndefined();
   });
 });

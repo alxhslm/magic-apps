@@ -1,5 +1,6 @@
 /**
- * The `magical://` form of the event on screen, which is Copy App Link.
+ * The `magical://` form of the event on screen, which is Copy App Link, and the other links
+ * and copy/share actions on the selected event.
  *
  * Nothing on screen shows this string, and the `eid` it carries is invisible too, so the
  * item is the only way to obtain one for a Shortcut or a script. It is built by
@@ -7,24 +8,12 @@
  * string rather than only checking that a link appeared.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { BaseWindow, clipboard, ipcMain } from 'electron';
-
-const views = vi.hoisted(() => [] as import('../../native-stubs.js').ViewStub[]);
+import { clipboard, ipcMain } from 'electron';
+import type { ViewMode } from '../../../src/lib/calendar-routes.js';
 
 vi.mock('electron', async () => {
-  const { makeElectronStub, makeWebContentsStub } = await import('../../native-stubs.js');
-  return makeElectronStub({
-    views,
-    makeWebContents: ({ partition }) =>
-      makeWebContentsStub({
-        partition,
-        url: 'https://calendar.google.com/calendar/r',
-        overrides: {
-          getTitle: vi.fn(() => 'Calendar'),
-          executeJavaScript: vi.fn().mockResolvedValue(false),
-        },
-      }),
-  });
+  const { makeElectronStub } = await import('../../native-stubs.js');
+  return makeElectronStub();
 });
 
 vi.mock('@magic-apps/core/logger', async () => {
@@ -32,14 +21,18 @@ vi.mock('@magic-apps/core/logger', async () => {
   return makeLoggerStub({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } });
 });
 
-import { AccountsManager } from '../../../src/main/windows/accounts-manager.js';
-import { makeAccountStore, makeFakeAccounts } from '../../helpers/fake-accounts.js';
+import {
+  EventSelectionController,
+  type EventSelectionDeps,
+} from '../../../src/main/windows/event-selection.js';
 import type { NormalizedCalendarEvent } from '../../../src/lib/calendar-decoder.js';
-import type { ViewStub, WebContentsStub } from '../../native-stubs.js';
 import { GCAL_EVENT_SELECTION_CHANNEL } from '../../../src/lib/constants.js';
 import { eventEid } from '../../../src/lib/event-links.js';
+import type { AccountId } from '@magic-apps/core';
 
-const ACCOUNT = makeFakeAccounts()[0].id;
+const ACCOUNT = 'account_a' as AccountId;
+/** A fake webContents the selection channel's sender maps back to the account. */
+const sender = {} as unknown as Electron.WebContents;
 
 const eid = (eventId: string, calendarId = 'me@work.com'): string =>
   Buffer.from(`${eventId} ${calendarId}`, 'utf8').toString('base64url');
@@ -61,28 +54,23 @@ const event = (overrides: Partial<NormalizedCalendarEvent> = {}): NormalizedCale
   ...overrides,
 });
 
-/**
- * The active view, typed as the stub it is.
- *
- * The manager holds Electron's `WebContentsView`, but a suite gets `ViewStub`, which is
- * what can fire the navigation events the real view would.
- */
-function activeView(manager: AccountsManager): ViewStub {
-  const view = manager.getActiveView();
-  expect(view).toBeDefined();
-  return view as unknown as ViewStub;
-}
-
-/** The stub contents, which carry `_trigger` for the events a real view emits. */
-function contents(manager: AccountsManager): WebContentsStub {
-  return activeView(manager).webContents as unknown as WebContentsStub;
-}
-
-function makeManager(cached: NormalizedCalendarEvent[] = []): AccountsManager {
-  const manager = new AccountsManager(new BaseWindow(), '/mock/preload.js', makeAccountStore());
-  // The cache belongs to CalendarService; this manager only reads it.
-  manager.eventsForAccount = () => cached;
-  return manager;
+/** A controller wired to a fake window host, so the selection source can be swapped per case. */
+function makeController(cached: NormalizedCalendarEvent[] = []): {
+  controller: EventSelectionController;
+  viewMode: { current: ViewMode };
+  shareLink: ReturnType<typeof vi.fn>;
+} {
+  const viewMode = { current: 'calendar' as ViewMode };
+  const shareLink = vi.fn();
+  const deps: EventSelectionDeps = {
+    activeAccountId: () => ACCOUNT,
+    viewModeFor: () => viewMode.current,
+    accountForSender: (candidate) => (candidate === sender ? ACCOUNT : undefined),
+    canShare: () => true,
+    shareLink,
+    eventsForAccount: () => cached,
+  };
+  return { controller: new EventSelectionController(deps), viewMode, shareLink };
 }
 
 /**
@@ -92,14 +80,53 @@ function makeManager(cached: NormalizedCalendarEvent[] = []): AccountsManager {
  * Fired through the channel rather than by calling the private recorder, so the case covers
  * the wiring a panel actually takes.
  */
-function selectPanel(manager: AccountsManager, panelId: string | null): void {
+function selectPanel(controller: EventSelectionController, panelId: string | null): void {
   const handler = vi
     .mocked(ipcMain.on)
     .mock.calls.filter(([channel]) => channel === GCAL_EVENT_SELECTION_CHANNEL)
     .pop()?.[1] as (event: { sender: unknown }, payload: { eid?: string | null }) => void;
   expect(handler).toBeTypeOf('function');
-  handler({ sender: contents(manager) }, { eid: panelId });
+  handler({ sender }, { eid: panelId });
 }
+
+describe('getSelectedEventLink and getSelectedEventWebLink', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('offers the scheme a phone opens for a share, and the https address separately', () => {
+    const { controller } = makeController([event()]);
+    selectPanel(controller, eid('evt'));
+
+    expect(controller.getSelectedEventLink()).toBe('googlecalendar://event?eid=' + eid('evt'));
+    expect(controller.getSelectedEventWebLink()).toBe(
+      'https://www.google.com/calendar/event?eid=' + eid('evt'),
+    );
+  });
+
+  it('gives nothing when no event is in view', () => {
+    const { controller } = makeController();
+    expect(controller.getSelectedEventLink()).toBeUndefined();
+    expect(controller.getSelectedEventWebLink()).toBeUndefined();
+  });
+
+  it('resolves through the cached event so an occurrence names its own slot', () => {
+    const occurrence = event({
+      id: 'series_20260922T090000Z',
+      webUrl: `https://www.google.com/calendar/event?eid=${eid('series-instance')}`,
+      seriesId: 'series',
+      instanceId: 'series_20260922T090000Z',
+      startTime: new Date('2026-09-22T09:00:00Z'),
+      endTime: new Date('2026-09-22T09:30:00Z'),
+    });
+    const { controller } = makeController([occurrence]);
+    selectPanel(controller, eventEid(occurrence) as string);
+
+    expect(controller.getSelectedEventLink()).toBe(
+      'googlecalendar://event?eid=' + eventEid(occurrence),
+    );
+  });
+});
 
 describe('getSelectedEventAppLink', () => {
   beforeEach(() => {
@@ -108,10 +135,10 @@ describe('getSelectedEventAppLink', () => {
 
   it('builds the reveal link a banner would send, from the cached event', () => {
     const cached = event();
-    const manager = makeManager([cached]);
-    selectPanel(manager, eid('evt'));
+    const { controller } = makeController([cached]);
+    selectPanel(controller, eid('evt'));
 
-    const link = manager.getSelectedEventAppLink();
+    const link = controller.getSelectedEventAppLink();
 
     expect(link).toContain('magical://event?');
     expect(link).toContain(`account=${ACCOUNT}`);
@@ -121,8 +148,8 @@ describe('getSelectedEventAppLink', () => {
   });
 
   it('gives nothing when no event is in view', () => {
-    const manager = makeManager();
-    expect(manager.getSelectedEventAppLink()).toBeUndefined();
+    const { controller } = makeController();
+    expect(controller.getSelectedEventAppLink()).toBeUndefined();
   });
 
   it('names the occurrence on screen rather than the series instance it inherited', () => {
@@ -136,11 +163,11 @@ describe('getSelectedEventAppLink', () => {
       startTime: new Date('2026-09-22T09:00:00Z'),
       endTime: new Date('2026-09-22T09:30:00Z'),
     });
-    const manager = makeManager([occurrence]);
+    const { controller } = makeController([occurrence]);
     // The panel is named by the chip the grid drew, which is the occurrence's own eid.
-    selectPanel(manager, eventEid(occurrence) as string);
+    selectPanel(controller, eventEid(occurrence) as string);
 
-    const link = manager.getSelectedEventAppLink();
+    const link = controller.getSelectedEventAppLink();
 
     expect(link).toContain('at=2026-09-22T09%3A00%3A00.000Z');
     // The occurrence's own id, which is what the grid drew for it.
@@ -154,59 +181,92 @@ describe('getSelectedEventAppLink', () => {
     // cannot be placed: it reports the failure and opens nothing. Copying one would hand out
     // a link that does not work, so the item dims instead. That is why Copy App Link reads
     // this method rather than the `isEventSelected` flag the other three share.
-    const manager = makeManager([]);
-    selectPanel(manager, eid('uncached'));
+    const { controller } = makeController([]);
+    selectPanel(controller, eid('uncached'));
 
-    expect(manager.getSelectedEventAppLink()).toBeUndefined();
-    expect(manager.copySelectedEventAppLink()).toBe(false);
+    expect(controller.getSelectedEventAppLink()).toBeUndefined();
+    expect(controller.copySelectedEventAppLink()).toBe(false);
   });
 
   it('shares a task and a working location, which do have a page', () => {
     // Checked against a live account: Google's event route opens both, landing on their panel.
     // Nothing is filtered by kind, so these behave like any event.
-    const manager = makeManager([event()]);
-    selectPanel(manager, 'ttb_abc123');
-    expect(manager.getSelectedEventId()).toBe('ttb_abc123');
+    const { controller } = makeController([event()]);
+    selectPanel(controller, 'ttb_abc123');
+    expect(controller.getSelectedEventId()).toBe('ttb_abc123');
 
-    selectPanel(manager, '_WL_1__2__bWVAd28__abc123');
-    expect(manager.getSelectedEventId()).toBe('_WL_1__2__bWVAd28__abc123');
+    selectPanel(controller, '_WL_1__2__bWVAd28__abc123');
+    expect(controller.getSelectedEventId()).toBe('_WL_1__2__bWVAd28__abc123');
   });
 
   it('shares nothing on the Tasks tab, which draws no calendar grid', () => {
-    const manager = makeManager([event()]);
-    const view = contents(manager);
-    view._trigger('did-navigate-in-page', {}, 'https://calendar.google.com/calendar/u/0/r/day');
-    selectPanel(manager, eid('evt'));
-    expect(manager.getSelectedEventId()).toBeDefined();
+    const { controller, viewMode } = makeController([event()]);
+    selectPanel(controller, eid('evt'));
+    expect(controller.getSelectedEventId()).toBeDefined();
 
-    view._trigger('did-navigate-in-page', {}, 'https://calendar.google.com/calendar/u/0/r/tasks');
+    viewMode.current = 'tasks';
 
-    expect(manager.getSelectedEventId()).toBeUndefined();
+    expect(controller.getSelectedEventId()).toBeUndefined();
   });
 
   it('gives nothing for a task, which no link can open', () => {
-    const manager = makeManager();
-    selectPanel(manager, 'ttb_abc123');
-    expect(manager.getSelectedEventAppLink()).toBeUndefined();
+    const { controller } = makeController();
+    selectPanel(controller, 'ttb_abc123');
+    expect(controller.getSelectedEventAppLink()).toBeUndefined();
   });
 });
 
-describe('copySelectedEventAppLink', () => {
+describe('copy actions', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('puts the local link on the clipboard', () => {
-    const manager = makeManager([event()]);
-    selectPanel(manager, eid('evt'));
+  it('copies the share and web links', () => {
+    const { controller } = makeController([event()]);
+    selectPanel(controller, eid('evt'));
 
-    expect(manager.copySelectedEventAppLink()).toBe(true);
+    expect(controller.copySelectedEventLink()).toBe(true);
+    expect(clipboard.writeText).toHaveBeenCalledWith('googlecalendar://event?eid=' + eid('evt'));
+
+    expect(controller.copySelectedEventWebLink()).toBe(true);
+    expect(clipboard.writeText).toHaveBeenCalledWith(
+      'https://www.google.com/calendar/event?eid=' + eid('evt'),
+    );
+  });
+
+  it('puts the local link on the clipboard', () => {
+    const { controller } = makeController([event()]);
+    selectPanel(controller, eid('evt'));
+
+    expect(controller.copySelectedEventAppLink()).toBe(true);
     expect(clipboard.writeText).toHaveBeenCalledWith(expect.stringContaining('magical://event?'));
   });
 
   it('writes nothing when no event is in view', () => {
-    const manager = makeManager();
-    expect(manager.copySelectedEventAppLink()).toBe(false);
+    const { controller } = makeController();
+    expect(controller.copySelectedEventLink()).toBe(false);
+    expect(controller.copySelectedEventAppLink()).toBe(false);
+    expect(controller.copySelectedEventWebLink()).toBe(false);
     expect(clipboard.writeText).not.toHaveBeenCalled();
+  });
+});
+
+describe('shareSelectedEvent', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('opens the share picker on the event on screen', () => {
+    const { controller, shareLink } = makeController([event()]);
+    selectPanel(controller, eid('evt'));
+
+    expect(controller.shareSelectedEvent()).toBe(true);
+    expect(shareLink).toHaveBeenCalledWith('googlecalendar://event?eid=' + eid('evt'));
+  });
+
+  it('does nothing when no event is in view', () => {
+    const { controller, shareLink } = makeController();
+    expect(controller.shareSelectedEvent()).toBe(false);
+    expect(shareLink).not.toHaveBeenCalled();
   });
 });
