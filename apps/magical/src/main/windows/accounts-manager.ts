@@ -41,7 +41,7 @@ import { decodedEventId } from '../../lib/event-links.js';
 import { isEditableEid, openEventEditWindow } from './event-edit-window.js';
 import { BackgroundActionHost } from './background-action-host.js';
 import { EventSelectionController } from './event-selection.js';
-import { IpcChannels } from '../ipc-channels.js';
+import { IpcChannels } from '../platform/ipc-channels.js';
 import { ImportPanes } from './import-panes.js';
 import { WindowAnimationController } from './window-animation.js';
 import { DateLockController } from './date-lock.js';
@@ -58,7 +58,7 @@ import {
   type DomCalendarActionDriver,
   type RsvpResponse,
   type RsvpTiming,
-} from '../calendar-actions/index.js';
+} from '../actions/index.js';
 import {
   eventIdFromRoute,
   isChipTimeframe,

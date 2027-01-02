@@ -1,17 +1,17 @@
 import { validateDomActionMap, type DomAction, type DomActionMap } from '@magic-apps/core';
-import rawMap from '../../dom-labels.json';
+import rawMap from './dom-labels.json';
 
 /**
  * The locale-aware action map Google Calendar is driven through.
  *
- * The data is `apps/magical/dom-labels.json`; this module only validates it and hands
+ * The data is `apps/magical/src/lib/dom-labels.json`; this module only validates it and hands
  * it out. `docs/shared/dom-labels.md` defines the shape and `validateDomActionMap` is
  * the runtime authority, so a problem in the file is a defect thrown at load rather
  * than a control that quietly stopped matching on a non-English account.
  */
 const problems = validateDomActionMap(rawMap);
 if (problems.length > 0) {
-  throw new Error(`apps/magical/dom-labels.json is invalid:\n${problems.join('\n')}`);
+  throw new Error(`apps/magical/src/lib/dom-labels.json is invalid:\n${problems.join('\n')}`);
 }
 
 export const DOM_ACTION_MAP: DomActionMap = rawMap as DomActionMap;

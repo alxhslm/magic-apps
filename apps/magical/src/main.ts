@@ -129,7 +129,7 @@ import {
   type MenuBarWidgetCache,
 } from './main/owners/menubar/menubar-manager.js';
 import { canRemoveAllAppData, removeAllAppDataAndQuit } from './main/platform/remove-all-data.js';
-import { SyncCalendarActionDriver } from './main/calendar-actions/sync-driver.js';
+import { SyncCalendarActionDriver } from './main/actions/sync-driver.js';
 import { createAccount, type CalendarAccount } from './main/owners/accounts/accounts.js';
 import { AccountStore, type AccountChange } from './main/owners/accounts/account-store.js';
 import {

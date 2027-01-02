@@ -11,7 +11,7 @@ import {
   viewModeForPath,
   type ViewMode,
 } from '../../lib/calendar-routes.js';
-import type { DomActionHost } from '../calendar-actions/dom-driver.js';
+import type { DomActionHost } from '../actions/dom-driver.js';
 import type { CalendarAccount } from '../owners/accounts/accounts.js';
 
 const log = createLogger('Accounts');

@@ -19,7 +19,7 @@ import type { ViewMode } from '../../lib/calendar-routes.js';
 import type { NormalizedCalendarEvent } from '../../lib/calendar-decoder.js';
 import type { AccountId } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
-import { IpcChannels } from '../ipc-channels.js';
+import { IpcChannels } from '../platform/ipc-channels.js';
 
 const log = createLogger('EventSelection');
 

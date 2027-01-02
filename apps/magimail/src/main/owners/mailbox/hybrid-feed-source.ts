@@ -11,14 +11,14 @@ import {
 } from './atom-poller.js';
 import type { CachedInboxSnapshot } from './inbox/gmail-cache-reader.js';
 import { createInboxSource, type InboxSource } from './inbox/inbox-source.js';
-import { DomThreadActionDriver } from '../../thread-actions/dom-driver.js';
-import { FallbackThreadActionDriver } from '../../thread-actions/fallback-driver.js';
+import { DomThreadActionDriver } from '../../actions/dom-driver.js';
+import { FallbackThreadActionDriver } from '../../actions/fallback-driver.js';
 import {
   pressRefreshControl,
   SyncThreadActionDriver,
   toThreadReference,
-} from '../../thread-actions/sync-driver.js';
-import type { ThreadActionDriver } from '../../thread-actions/types.js';
+} from '../../actions/sync-driver.js';
+import type { ThreadActionDriver } from '../../actions/types.js';
 import { extractVerificationCode } from '../../../lib/verification-code.js';
 import {
   GmailVerificationCodeReader,

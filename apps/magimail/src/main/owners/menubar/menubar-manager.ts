@@ -13,7 +13,7 @@ import {
   TRIAGE_ACTIONS,
   type ThreadAction,
 } from '../../windows/accounts-manager.js';
-import type { TriageAction } from '../../thread-actions/types.js';
+import type { TriageAction } from '../../actions/types.js';
 import type { VerificationCodeItem } from '../mailbox/types.js';
 import {
   buildTrayMessagesPayload,

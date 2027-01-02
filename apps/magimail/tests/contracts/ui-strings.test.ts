@@ -95,7 +95,7 @@ function callSites(): Array<{ key: string; params: string[] }> {
   return sites;
 }
 
-describe('apps/magimail/ui-strings.json', () => {
+describe('apps/magimail/src/lib/ui-strings.json', () => {
   it('validates against the shared catalogue rules', () => {
     expect(validateUiStringsMap(UI_STRINGS)).toEqual([]);
   });

@@ -20,7 +20,7 @@ Gmail's toolbar identifies its controls with an `act` attribute, verified agains
 
 Compose carries no `act` number; it is the `gh="cm"` control.
 
-`apps/magimail/dom-labels.json` maps Magimail's actions onto Gmail's controls: Archive (`act="7"`),
+`apps/magimail/src/lib/dom-labels.json` maps Magimail's actions onto Gmail's controls: Archive (`act="7"`),
 Delete (`act="10"`), Mark as read (`act="1"`), Mark as unread (`act="2"`), Compose (`gh="cm"`) and
 the rest. Move to Inbox and Report spam are Gmail controls Magimail does not click.
 

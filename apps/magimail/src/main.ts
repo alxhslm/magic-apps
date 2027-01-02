@@ -71,7 +71,7 @@ import {
   isIncomingLinkArg,
   parsePopout,
 } from './lib/protocol-links.js';
-import { type ThreadActionOutcome, type TriageAction } from './main/thread-actions/index.js';
+import { type ThreadActionOutcome, type TriageAction } from './main/actions/index.js';
 
 // Replaced by tsup at build time with the Unix milliseconds the bundle was
 // compiled at; see `prerelease-build-expiry.ts` in @magic-apps/core.

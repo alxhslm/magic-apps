@@ -6,11 +6,11 @@ import { describe, it, expect, vi } from 'vitest';
 import { ipcMain } from 'electron';
 
 vi.mock('electron', async () => {
-  const { makeElectronStub } = await import('../native-stubs.js');
+  const { makeElectronStub } = await import('../../native-stubs.js');
   return makeElectronStub();
 });
 
-import { IpcChannels } from '../../src/main/ipc-channels.js';
+import { IpcChannels } from '../../../src/main/platform/ipc-channels.js';
 
 describe('IpcChannels', () => {
   it('removes the exact listener registered on each channel when disposed', () => {

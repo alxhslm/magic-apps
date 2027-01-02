@@ -5,7 +5,7 @@ import {
   backgroundActionBounds,
   BACKGROUND_ACTION_RESET_BOUNDS,
 } from '../../lib/background-action.js';
-import { viewHoldsWork } from '../thread-actions/sync-driver.js';
+import { viewHoldsWork } from '../actions/sync-driver.js';
 import { createLogger } from '@magic-apps/core/logger';
 
 const log = createLogger('Accounts');

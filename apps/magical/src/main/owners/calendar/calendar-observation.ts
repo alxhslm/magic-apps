@@ -1,7 +1,7 @@
 import type { WebContents, WebContentsView } from 'electron';
 import { viewIsAlive, type AccountId } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
-import { IpcChannels } from '../../ipc-channels.js';
+import { IpcChannels } from '../../platform/ipc-channels.js';
 import {
   CALENDAR_BASE_URL,
   CALENDAR_LIST_CHANNEL,

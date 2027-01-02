@@ -15,7 +15,7 @@ import {
   filterAccountsByFocus,
   getActiveFocusFilter,
 } from '../focus-filter/focus-filter-manager.js';
-import type { ThreadActionDriver } from '../../thread-actions/types.js';
+import type { ThreadActionDriver } from '../../actions/types.js';
 import { HybridFeedSource, forgetMailboxAccount } from './hybrid-feed-source.js';
 import type {
   MailboxChangeEvent,

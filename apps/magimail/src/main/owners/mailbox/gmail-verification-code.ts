@@ -2,14 +2,10 @@ import type { AccountId } from '@magic-apps/core';
 import { DOM_DRIVE_PREAMBLE } from '@magic-apps/core';
 import { createLogger } from '@magic-apps/core/logger';
 import type { WebContentsView } from 'electron';
-import {
-  isShowingThread,
-  restorePreviousRoute,
-  routeToThread,
-} from '../../thread-actions/navigation.js';
-import { toThreadReference } from '../../thread-actions/sync-driver.js';
+import { isShowingThread, restorePreviousRoute, routeToThread } from '../../actions/navigation.js';
+import { toThreadReference } from '../../actions/sync-driver.js';
 import { normalizeDisplayedVerificationCode } from '../../../lib/verification-code.js';
-import { clickThreadControl } from '../../thread-actions/dom-driver.js';
+import { clickThreadControl } from '../../actions/dom-driver.js';
 
 /** Gmail's own OTP card. The suffix names the card kind, not a localised label. */
 export const GMAIL_OTP_CARD_SELECTOR = '[data-card-id$=":otp"]';

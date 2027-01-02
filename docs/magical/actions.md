@@ -130,7 +130,7 @@ Answering goes through `CalendarActionDriver`, which tries Google's internal `sy
 first and falls back to driving Google's own controls in the account's view. `CalendarService.deliverRsvp`
 resolves the invitation to an `eid` and `AccountsManager.performRsvp` routes it through the driver.
 
-Driving the page is `DomCalendarActionDriver` (`calendar-actions/dom-driver.ts`), which holds every
+Driving the page is `DomCalendarActionDriver` (`actions/dom-driver.ts`), which holds every
 page interaction — the toolbar controls, the event chip, the RSVP, delete and complete controls, the
 recurring-event modal and the reveal. What it cannot own is the lifetime of the view it drives, so
 `BackgroundActionHost` in the window answers the host interface for it: whether the account is signed
@@ -151,7 +151,7 @@ writes the change against the token that read returned.
 
 Each change names one calendar and one event. A delete marks the event deleted; an RSVP sets the
 attendee's response with the occurrence's own times and zone, and is addressed to the occurrence
-rather than to the series, which is what makes it "this event". `tests/main/calendar-actions/calendar-sync-write.test.ts`
+rather than to the series, which is what makes it "this event". `tests/main/actions/calendar-sync-write.test.ts`
 pins both shapes.
 
 Google's eid for the **primary** calendar is a short form (`user@m`); the id the endpoint accepts is

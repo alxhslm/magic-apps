@@ -27,7 +27,7 @@ import {
 } from '../../../src/main/owners/focus-filter/focus-filter-manager.js';
 import { makeAccountStore } from '../../helpers/fake-accounts.js';
 import { GMAIL_LOGIN_URL, type NotificationCategory } from '../../../src/lib/constants.js';
-import type { ThreadActionDriver } from '../../../src/main/thread-actions/index.js';
+import type { ThreadActionDriver } from '../../../src/main/actions/index.js';
 import type { ViewStub } from '../../native-stubs.js';
 
 // Where account-store writes accounts.json: a per-run dir, removed in afterAll.

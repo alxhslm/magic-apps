@@ -120,7 +120,7 @@ own.
 
 ## The rules are a data manifest
 
-The selectors, their declarations and the light resets are `apps/magimail/dark-mode.json`, not code.
+The selectors, their declarations and the light resets are `apps/magimail/src/lib/dark-mode.json`, not code.
 Each entry is one rule: the `selectors` it targets, the `dark` declarations, and the `light` block
 that undoes them. The top frame is the `main` section and the add-on frames are `subframe`.
 
