@@ -63,6 +63,7 @@ them. Use this rule of thumb to choose a home for a module:
   `@magic-apps/core`, and may use only `contextBridge`, `ipcRenderer` and `webFrame` from Electron.
 - **`src/main/surfaces/`** coordinates owners through interfaces and owns no state of its own.
 - **`src/main/windows/`** holds window and webview controllers plus one-off UI operations.
+- **`src/main/actions/`** holds the webview action drivers: direct source writes first, page driving as fallback.
 - **`src/main/native/`** wraps the addon and native surfaces.
 - **`src/main/platform/`** holds stateless OS, protocol and filesystem adapters.
 - **`src/main/logging/`** holds the log file plumbing: extension-log collection and the diagnostics
