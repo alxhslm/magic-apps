@@ -5,19 +5,19 @@ import {
   type UiStringsMap,
   type UiTranslator,
 } from '@magic-apps/core/ui-strings';
-import rawMap from '../../ui-strings.json';
+import rawMap from './ui-strings.json';
 
 /**
  * Magical's own user-visible strings: menus, dialogs and notification text.
  *
- * The data is `apps/magical/ui-strings.json`; this module only validates it and
+ * The data is `apps/magical/src/lib/ui-strings.json`; this module only validates it and
  * hands out the translator. `docs/shared/ui-strings.md` defines the shape and
  * `validateUiStringsMap` is the runtime authority, so a problem in the file is a
  * defect thrown at load rather than a dialog that renders a key.
  */
 const problems = validateUiStringsMap(rawMap);
 if (problems.length > 0) {
-  throw new Error(`apps/magical/ui-strings.json is invalid:\n${problems.join('\n')}`);
+  throw new Error(`apps/magical/src/lib/ui-strings.json is invalid:\n${problems.join('\n')}`);
 }
 
 export const UI_STRINGS: UiStringsMap = rawMap as UiStringsMap;
