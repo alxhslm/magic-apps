@@ -6,7 +6,7 @@ import {
   type CalendarActionDriver,
   type CalendarActionOutcome,
   type DomActionHost,
-} from '../../../src/main/calendar-actions/index.js';
+} from '../../../src/main/actions/index.js';
 
 describe('FallbackCalendarActionDriver', () => {
   const fakeView = {} as WebContentsView;
@@ -197,8 +197,7 @@ describe('DomCalendarActionDriver', () => {
     const withActionLock = vi.fn(<T>(_accountId: string, _label: string, run: () => Promise<T>) =>
       run(),
     );
-    const { DomCalendarActionDriver } =
-      await import('../../../src/main/calendar-actions/dom-driver.js');
+    const { DomCalendarActionDriver } = await import('../../../src/main/actions/dom-driver.js');
     const driver = new DomCalendarActionDriver(
       host({ withActionLock: withActionLock as unknown as DomActionHost['withActionLock'] }),
     );
@@ -211,8 +210,7 @@ describe('DomCalendarActionDriver', () => {
   it('asks the host to put the account on screen for a panel action, but not for a reveal', async () => {
     const release = vi.fn();
     const withAccountOnScreen = vi.fn(async () => release);
-    const { DomCalendarActionDriver } =
-      await import('../../../src/main/calendar-actions/dom-driver.js');
+    const { DomCalendarActionDriver } = await import('../../../src/main/actions/dom-driver.js');
     const driver = new DomCalendarActionDriver(host({ withAccountOnScreen }));
 
     await driver.performRsvp(undefined, 'acc-1' as AccountId, 'eid-1', 'yes', startTime);
@@ -229,8 +227,7 @@ describe('DomCalendarActionDriver', () => {
 
   it('fails without waking a view when the account is gone', async () => {
     const wake = vi.fn();
-    const { DomCalendarActionDriver } =
-      await import('../../../src/main/calendar-actions/dom-driver.js');
+    const { DomCalendarActionDriver } = await import('../../../src/main/actions/dom-driver.js');
     const driver = new DomCalendarActionDriver(host({ hasAccount: () => false, wake }));
 
     expect(
@@ -240,8 +237,7 @@ describe('DomCalendarActionDriver', () => {
   });
 
   it('fails every action when the view cannot be woken', async () => {
-    const { DomCalendarActionDriver } =
-      await import('../../../src/main/calendar-actions/dom-driver.js');
+    const { DomCalendarActionDriver } = await import('../../../src/main/actions/dom-driver.js');
     const driver = new DomCalendarActionDriver(host({ wake: async () => undefined }));
 
     expect(

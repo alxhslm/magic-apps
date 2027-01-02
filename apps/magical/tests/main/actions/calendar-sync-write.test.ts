@@ -7,7 +7,7 @@ import {
   isErrorResponse,
   resolveCalendarId,
   SyncCalendarActionDriver,
-} from '../../../src/main/calendar-actions/sync-driver.js';
+} from '../../../src/main/actions/sync-driver.js';
 
 /** The top level of a `sync.sync` change: sequence, then the delta under slot 2. */
 type Change = [number, null, [[null, unknown[]], string], null, null, number];

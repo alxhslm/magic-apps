@@ -47,7 +47,7 @@ import {
   type AccountStore,
 } from '../owners/accounts/account-store.js';
 import type { AppSettings } from '../owners/settings/settings-store.js';
-import { pressRefreshControl } from '../thread-actions/sync-driver.js';
+import { pressRefreshControl } from '../actions/sync-driver.js';
 import {
   type MailboxSources,
   type MailboxWindowHost,

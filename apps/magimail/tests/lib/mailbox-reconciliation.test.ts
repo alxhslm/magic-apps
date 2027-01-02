@@ -16,10 +16,10 @@ import type {
   AtomFeedPoller,
   AtomPollCallback,
 } from '../../src/main/owners/mailbox/atom-poller.js';
-import type { TriageAction } from '../../src/main/thread-actions/types.js';
+import type { TriageAction } from '../../src/main/actions/types.js';
 import type { GmailVerificationCodeReadResult } from '../../src/main/owners/mailbox/gmail-verification-code.js';
 import { setGmailSyncStateForTest } from '../../src/main/owners/mailbox/gmail-sync-state.js';
-import * as syncDriverModule from '../../src/main/thread-actions/sync-driver.js';
+import * as syncDriverModule from '../../src/main/actions/sync-driver.js';
 
 const { logInfo, logWarn } = vi.hoisted(() => ({ logInfo: vi.fn(), logWarn: vi.fn() }));
 const deliveredBanners = vi.hoisted(() => ({

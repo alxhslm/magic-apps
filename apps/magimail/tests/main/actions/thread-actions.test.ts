@@ -12,7 +12,7 @@ import {
   createDefaultThreadActionDriver,
   refreshGmailView,
   type ThreadActionDriver,
-} from '../../../src/main/thread-actions/index.js';
+} from '../../../src/main/actions/index.js';
 import { setGmailSyncStateForTest } from '../../../src/main/owners/mailbox/gmail-sync-state.js';
 
 const PARTITION = 'persist:magimail_personal';

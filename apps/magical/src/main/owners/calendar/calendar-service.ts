@@ -39,7 +39,7 @@ import {
   type RsvpResponse,
 } from '../../../lib/invite-watcher.js';
 import type { RevealOutcome, RsvpOutcome } from '../../windows/accounts-manager.js';
-import type { RsvpTiming } from '../../calendar-actions/index.js';
+import type { RsvpTiming } from '../../actions/index.js';
 import { isCalendarSilencedByFocus } from '../focus-filter/focus-filter-manager.js';
 import { updateNativeToolbarInvites } from '../../native/native-toolbar.js';
 import { uiString } from '../../../lib/strings.js';

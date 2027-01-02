@@ -18,7 +18,7 @@ import {
 } from '../../lib/thread-action-queue.js';
 import { withdrawDeliveredBannersForThread } from '../owners/delivered-banners/delivered-banners.js';
 import type { TriageAction } from '../../lib/mailbox-types.js';
-import { isShowingThread } from '../thread-actions/navigation.js';
+import { isShowingThread } from '../actions/navigation.js';
 import type { BackgroundActionHost } from './background-action-host.js';
 
 const log = createLogger('Accounts');

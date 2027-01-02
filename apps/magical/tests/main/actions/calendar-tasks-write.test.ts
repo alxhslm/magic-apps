@@ -7,8 +7,8 @@ import {
   buildTaskMutationBody,
   resolveTaskId,
   writeTaskMutation,
-} from '../../../src/main/calendar-actions/tasks-write.js';
-import { SyncCalendarActionDriver } from '../../../src/main/calendar-actions/sync-driver.js';
+} from '../../../src/main/actions/tasks-write.js';
+import { SyncCalendarActionDriver } from '../../../src/main/actions/sync-driver.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

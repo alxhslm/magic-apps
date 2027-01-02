@@ -58,7 +58,7 @@ import {
   type DomCalendarActionDriver,
   type RsvpResponse,
   type RsvpTiming,
-} from '../calendar-actions/index.js';
+} from '../actions/index.js';
 import {
   eventIdFromRoute,
   isChipTimeframe,
