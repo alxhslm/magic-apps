@@ -19,9 +19,9 @@
   /* Ground and surfaces — indigo velvet, lifted from the app icon gradients */
   --ink: #0b0918;
   --ink-raised: #100c26;
-  --velvet: #191447;
-  --velvet-mid: #221d54;
-  --velvet-lit: #362f78;
+  --velvet: #27226a;
+  --velvet-mid: #3c3692;
+  --velvet-lit: #5149b8;
 
   /* Accents. Gilt is the page's one bold voice; each app owns a hue. */
   --gilt: #f5c24c;

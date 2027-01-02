@@ -17,15 +17,23 @@
     </filter>
 
     <linearGradient id="bgGradient" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#1E1B4B" />
-      <stop offset="45%" stop-color="#221D54" />
-      <stop offset="100%" stop-color="#362F78" />
+      <stop offset="0%" stop-color="#2E297C" />
+      <stop offset="45%" stop-color="#3C3692" />
+      <stop offset="100%" stop-color="#5149B8" />
     </linearGradient>
     <radialGradient id="hatBacklight" cx="50%" cy="78%" r="40%">
       <stop offset="0%" stop-color="#6366F1" stop-opacity="0.30" />
       <stop offset="60%" stop-color="#4338CA" stop-opacity="0.12" />
-      <stop offset="100%" stop-color="#1E1B4B" stop-opacity="0" />
+      <stop offset="100%" stop-color="#2E297C" stop-opacity="0" />
     </radialGradient>
+    <!-- Rim glow around the envelope: a blurred copy of its silhouette sits behind it,
+         so only the spill outside the edges shows. -->
+    <filter id="objectGlow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="18" />
+    </filter>
+    <filter id="hatGlow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="12" />
+    </filter>
 
     <linearGradient id="hatBody" x1="0%" y1="0%" x2="100%" y2="0%">
       <stop offset="0%" stop-color="#1E1B32" />
@@ -93,6 +101,101 @@
       <stop offset="100%" stop-color="#E2E4EC" />
     </linearGradient>
 
+    <!-- Dark appearance: the paper drops to slate so the icon reads dark, the
+         outline stays warm enough to separate from it, and the star keeps its
+         light. tools/generate-icon-composer.mjs swaps these in for the dark
+         layer; nothing here changes the light icon. -->
+    <linearGradient id="hatBody-dark" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#2A2846" />
+      <stop offset="35%" stop-color="#1D1B33" />
+      <stop offset="100%" stop-color="#151326" />
+    </linearGradient>
+    <linearGradient id="hatBrim-dark" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#383452" />
+      <stop offset="40%" stop-color="#242140" />
+      <stop offset="100%" stop-color="#151326" />
+    </linearGradient>
+    <linearGradient id="hatBand-dark" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#7E2FD0" />
+      <stop offset="50%" stop-color="#A877E8" />
+      <stop offset="100%" stop-color="#6A1DB0" />
+    </linearGradient>
+    <linearGradient id="crimson-dark" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#B85A50" />
+      <stop offset="100%" stop-color="#8F3F36" />
+    </linearGradient>
+    <linearGradient id="slabEdge-dark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#5A2620" />
+      <stop offset="100%" stop-color="#3E1A16" />
+    </linearGradient>
+    <linearGradient id="paperPocket-dark" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#3C4257" />
+      <stop offset="55%" stop-color="#2F3548" />
+      <stop offset="100%" stop-color="#242938" />
+    </linearGradient>
+    <linearGradient id="flapUnder-dark" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#262B3C" />
+      <stop offset="100%" stop-color="#1C2030" />
+    </linearGradient>
+    <linearGradient id="paperFlap-dark" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#4C546E" />
+      <stop offset="100%" stop-color="#3C4358" />
+    </linearGradient>
+
+    <!-- Mono appearance: one greyscale annotation drives Clear and Tinted in
+         both light and dark. Paper goes white, seams and outlines black and the
+         hat mid-grey, so the tint mapping has the full range to work with.
+         tools/generate-icon-composer.mjs swaps these in for the mono layer;
+         nothing here changes the light icon. -->
+    <linearGradient id="hatBody-mono" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#6E6E6E" />
+      <stop offset="35%" stop-color="#565656" />
+      <stop offset="100%" stop-color="#444444" />
+    </linearGradient>
+    <linearGradient id="hatBrim-mono" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#828282" />
+      <stop offset="40%" stop-color="#646464" />
+      <stop offset="100%" stop-color="#444444" />
+    </linearGradient>
+    <linearGradient id="hatBand-mono" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#C0C0C0" />
+      <stop offset="50%" stop-color="#E0E0E0" />
+      <stop offset="100%" stop-color="#A8A8A8" />
+    </linearGradient>
+    <linearGradient id="crimson-mono" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#000000" />
+      <stop offset="100%" stop-color="#1A1A1A" />
+    </linearGradient>
+    <linearGradient id="slabEdge-mono" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6A6A6A" />
+      <stop offset="100%" stop-color="#505050" />
+    </linearGradient>
+    <linearGradient id="paperPocket-mono" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="55%" stop-color="#F0F0F0" />
+      <stop offset="100%" stop-color="#E0E0E0" />
+    </linearGradient>
+    <linearGradient id="flapUnder-mono" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#C0C0C0" />
+      <stop offset="100%" stop-color="#A4A4A4" />
+    </linearGradient>
+    <linearGradient id="paperFlap-mono" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#EAEAEA" />
+    </linearGradient>
+    <linearGradient id="goldStarGrad-mono" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="35%" stop-color="#F5F5F5" />
+      <stop offset="75%" stop-color="#E0E0E0" />
+      <stop offset="100%" stop-color="#C0C0C0" />
+    </linearGradient>
+    <radialGradient id="starHalo-dark" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFD07A" stop-opacity="0.28" />
+      <stop offset="28%" stop-color="#F0A93C" stop-opacity="0.14" />
+      <stop offset="60%" stop-color="#D98324" stop-opacity="0.05" />
+      <stop offset="100%" stop-color="#B45309" stop-opacity="0" />
+    </radialGradient>
+
     <linearGradient id="goldStarGrad" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#FFFBEB" />
       <stop offset="25%" stop-color="#FDE047" />
@@ -119,23 +222,32 @@
 
   <!-- Outer squircle -->
   <g filter="url(#macShadow)">
-    <rect x="32" y="32" width="448" height="448" rx="100" ry="100" fill="url(#bgGradient)" />
+    <rect data-layer="background" x="32" y="32" width="448" height="448" rx="100" ry="100" fill="url(#bgGradient)" />
   </g>
 
   <g clip-path="url(#macSquircle)">
-    <!-- Ambient stars -->
-    <circle cx="85"  cy="85"  r="2.0" fill="#FFFFFF" opacity="0.35" />
-    <circle cx="430" cy="115" r="2.5" fill="#FFE57F" opacity="0.5" />
-    <circle cx="110" cy="425" r="1.5" fill="#FFFFFF" opacity="0.25" />
-    <circle cx="410" cy="410" r="1.8" fill="#FFFFFF" opacity="0.25" />
-    <circle cx="190" cy="65"  r="1.5" fill="#FFFFFF" opacity="0.2" />
-    <circle cx="390" cy="445" r="1.5" fill="#FFFFFF" opacity="0.2" />
+    <g data-layer="backdrop">
+      <!-- Ambient stars -->
+      <circle cx="85"  cy="85"  r="2.0" fill="#FFFFFF" opacity="0.35" />
+      <circle cx="430" cy="115" r="2.5" fill="#FFE57F" opacity="0.5" />
+      <circle cx="110" cy="425" r="1.5" fill="#FFFFFF" opacity="0.25" />
+      <circle cx="410" cy="410" r="1.8" fill="#FFFFFF" opacity="0.25" />
+      <circle cx="190" cy="65"  r="1.5" fill="#FFFFFF" opacity="0.2" />
+      <circle cx="390" cy="445" r="1.5" fill="#FFFFFF" opacity="0.2" />
 
-    <!-- Ambient Stage Glow -->
-    <ellipse cx="256" cy="425" rx="220" ry="95" fill="url(#hatBacklight)" />
+      <!-- Ambient Stage Glow -->
+      <ellipse cx="256" cy="425" rx="220" ry="95" fill="url(#hatBacklight)" />
+      <!-- Rim glow around the envelope -->
+      <g transform="translate(256, 222) rotate(-3.5) translate(-148, -102)">
+        <rect x="-10" y="-10" width="316" height="224" rx="24" fill="#FFEFC9" fill-opacity="0.75" filter="url(#objectGlow)" />
+      </g>
+      <!-- Rim glow around the top hat -->
+      <path d="M 148 375 L 140 520 L 372 520 L 364 375 Z" fill="#FFEFC9" fill-opacity="0.25" filter="url(#hatGlow)" />
+      <ellipse cx="256" cy="368" rx="196" ry="46" fill="#FFEFC9" fill-opacity="0.25" filter="url(#hatGlow)" />
+    </g>
 
     <!-- Magician's top hat -->
-    <g>
+    <g data-layer="mark">
       <path d="M 148 375 L 140 520 L 372 520 L 364 375" fill="url(#hatBody)" />
       <rect x="155" y="378" width="24" height="135" rx="12" fill="#FFFFFF" opacity="0.03" />
 
@@ -150,12 +262,14 @@
       <ellipse cx="256" cy="368" rx="118" ry="26" fill="none" stroke="#1A1730" stroke-width="1.5" />
     </g>
 
-    <!-- Contact shadow: the envelope reads as hovering out of the hat, not pasted on -->
-    <ellipse cx="256" cy="372" rx="152" ry="30" fill="#04030A" opacity="0.30" filter="url(#softBlur)" />
-    <ellipse cx="256" cy="366" rx="112" ry="21" fill="#000000" opacity="0.45" filter="url(#softBlur)" />
+    <g data-layer="mark">
+      <!-- Contact shadow: the envelope reads as hovering out of the hat, not pasted on -->
+      <ellipse cx="256" cy="372" rx="152" ry="30" fill="#04030A" opacity="0.30" filter="url(#softBlur)" />
+      <ellipse cx="256" cy="366" rx="112" ry="21" fill="#000000" opacity="0.45" filter="url(#softBlur)" />
+    </g>
 
     <!-- ENVELOPE — generic postal fold structure -->
-    <g transform="translate(256, 222) rotate(-3.5) translate(-148, -102)">
+    <g data-layer="mark" transform="translate(256, 222) rotate(-3.5) translate(-148, -102)">
 
       <!-- Extruded slab edge, offset down-left: gives the envelope real thickness -->
       <g filter="url(#envDropShadow)">
@@ -191,7 +305,7 @@
     </g>
 
     <!-- Magic star, outside the envelope's shadow filter so its halo bleeds freely -->
-    <g transform="translate(256, 222) rotate(-3.5) translate(-148, -102)">
+    <g data-layer="mark" transform="translate(256, 222) rotate(-3.5) translate(-148, -102)">
       <circle cx="14" cy="10" r="128" fill="url(#starHalo)" />
       <g transform="translate(14, 10)">
         <path d="M 0 -56 Q 0 0 56 0 Q 0 0 0 56 Q 0 0 -56 0 Q 0 0 0 -56 Z"
@@ -199,13 +313,13 @@
         <path d="M 0 -54 Q 0 0 54 0 Q 0 0 0 54 Q 0 0 -54 0 Q 0 0 0 -54 Z"
               fill="url(#goldStarGrad)" />
         <path d="M 0 -30 Q 0 0 30 0 Q 0 0 0 30 Q 0 0 -30 0 Q 0 0 0 -30 Z"
-              fill="#FFFDF2" opacity="0.6" />
-        <circle cx="0" cy="0" r="6" fill="#FFFFFF" />
+              fill="#FFFDF2" opacity="0.6" data-dark-fill="#2A2A2A" />
+        <circle cx="0" cy="0" r="6" fill="#FFFFFF" data-dark-fill="#000000" />
       </g>
     </g>
 
     <!-- Ambient sparkles -->
-    <g filter="url(#sparkleGlow)">
+    <g data-layer="backdrop" filter="url(#sparkleGlow)">
       <g transform="translate(66, 185)">
         <line x1="0" y1="-10" x2="0" y2="10" stroke="#FBBF24" stroke-width="2.5" stroke-linecap="round" />
         <line x1="-10" y1="0" x2="10" y2="0" stroke="#FBBF24" stroke-width="2.5" stroke-linecap="round" />

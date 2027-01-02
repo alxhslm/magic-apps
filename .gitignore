@@ -12,6 +12,8 @@ website/.astro/
 /bin/
 *.iconset
 apps/*/build/icon.icns
+apps/*/build/Assets.car
+apps/*/build/AppIcon.icon/
 apps/*/build/category-icons/
 
 # macOS system

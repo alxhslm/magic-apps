@@ -16,6 +16,10 @@
   "files": ["dist/**/*", "node_modules/**/*", "package.json"],
   "extraResources": [
     {
+      "from": "build/Assets.car",
+      "to": "Assets.car"
+    },
+    {
       "from": "native/.build/release/libMagicalNative.dylib",
       "to": "libMagicalNative.dylib"
     },
@@ -78,6 +82,7 @@
     "extendInfo": {
       "CFBundleName": "Magical",
       "CFBundleDisplayName": "Magical",
+      "CFBundleIconName": "AppIcon",
       "CFBundleDevelopmentRegion": "en",
       "CFBundleLocalizations": ["en", "en-GB"],
       "NSUserNotificationAlertStyle": "alert",

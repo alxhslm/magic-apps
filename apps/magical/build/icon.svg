@@ -35,21 +35,97 @@
       <stop offset="50%" stop-color="#433B6E"/>
       <stop offset="100%" stop-color="#5E538C"/>
     </linearGradient>
+    <!-- Dark appearance: the page drops to slate, the header deepens, and the
+         date numeral is overridden to light so it stays legible. The burst and
+         wand tip keep their light. tools/generate-icon-composer.mjs swaps these
+         in for the dark layer; nothing here changes the light icon. -->
+    <linearGradient id="calCard-dark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3A4052"/>
+      <stop offset="100%" stop-color="#2C3140"/>
+    </linearGradient>
+    <linearGradient id="calHeaderBlue-dark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2B6BE0"/>
+      <stop offset="40%" stop-color="#1D4FC0"/>
+      <stop offset="100%" stop-color="#163B96"/>
+    </linearGradient>
+    <linearGradient id="ringMetal-dark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#A8A8B0"/>
+      <stop offset="30%" stop-color="#D0D0D6"/>
+      <stop offset="60%" stop-color="#7E7E86"/>
+      <stop offset="100%" stop-color="#5A5A62"/>
+    </linearGradient>
+    <linearGradient id="cardEdge-dark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#5A5448"/>
+      <stop offset="55%" stop-color="#463F34"/>
+      <stop offset="100%" stop-color="#342E26"/>
+    </linearGradient>
+    <linearGradient id="wandBody-dark" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#4A4370"/>
+      <stop offset="50%" stop-color="#332E52"/>
+      <stop offset="100%" stop-color="#4A4370"/>
+    </linearGradient>
+    <!-- Mono appearance: one greyscale annotation drives Clear and Tinted in
+         both light and dark. The page goes white, the date black and the header
+         mid-grey, so the tint mapping has the full range to work with.
+         tools/generate-icon-composer.mjs swaps these in for the mono layer;
+         nothing here changes the light icon. -->
+    <linearGradient id="calCard-mono" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#F2F2F2"/>
+    </linearGradient>
+    <linearGradient id="calHeaderBlue-mono" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1A1A1A"/>
+      <stop offset="40%" stop-color="#141414"/>
+      <stop offset="100%" stop-color="#0E0E0E"/>
+    </linearGradient>
+    <linearGradient id="ringMetal-mono" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#D0D0D0"/>
+      <stop offset="30%" stop-color="#F5F5F5"/>
+      <stop offset="60%" stop-color="#9A9A9A"/>
+      <stop offset="100%" stop-color="#707070"/>
+    </linearGradient>
+    <linearGradient id="cardEdge-mono" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#8A8A8A"/>
+      <stop offset="55%" stop-color="#747474"/>
+      <stop offset="100%" stop-color="#5E5E5E"/>
+    </linearGradient>
+    <linearGradient id="wandBody-mono" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#8A8A8A"/>
+      <stop offset="50%" stop-color="#6E6E6E"/>
+      <stop offset="100%" stop-color="#8A8A8A"/>
+    </linearGradient>
+    <linearGradient id="goldStar-mono" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="35%" stop-color="#F5F5F5"/>
+      <stop offset="75%" stop-color="#E0E0E0"/>
+      <stop offset="100%" stop-color="#C0C0C0"/>
+    </linearGradient>
+    <linearGradient id="violetStar-mono" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="40%" stop-color="#F0F0F0"/>
+      <stop offset="80%" stop-color="#D8D8D8"/>
+      <stop offset="100%" stop-color="#B0B0B0"/>
+    </linearGradient>
     <filter id="shaftSoftAura" x="-40%" y="-40%" width="180%" height="180%">
       <feGaussianBlur stdDeviation="4"/>
     </filter>
     <!-- Shared suite background: identical stops to apps/magimail/build/icon.svg -->
     <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#1E1B4B"/>
-      <stop offset="45%" stop-color="#221D54"/>
-      <stop offset="100%" stop-color="#362F78"/>
+      <stop offset="0%" stop-color="#2E297C"/>
+      <stop offset="45%" stop-color="#3C3692"/>
+      <stop offset="100%" stop-color="#5149B8"/>
     </linearGradient>
     <!-- Shared suite stage glow: identical stops to Magimail's hatBacklight -->
     <radialGradient id="stageGlow" cx="50%" cy="78%" r="40%">
       <stop offset="0%" stop-color="#6366F1" stop-opacity="0.30"/>
       <stop offset="60%" stop-color="#4338CA" stop-opacity="0.12"/>
-      <stop offset="100%" stop-color="#1E1B4B" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#2E297C" stop-opacity="0"/>
     </radialGradient>
+    <!-- Rim glow around the calendar card: a blurred copy of its silhouette sits
+         behind it, so only the spill outside the edges shows. -->
+    <filter id="objectGlow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="18"/>
+    </filter>
     <!-- Shared suite squircle shadow: identical to Magimail -->
     <filter id="macShadow" x="-10%" y="-10%" width="125%" height="125%">
       <feDropShadow dx="0" dy="16" stdDeviation="18" flood-color="#000000" flood-opacity="0.4" />
@@ -111,7 +187,7 @@
 
   <!-- Outer squircle with macOS drop shadow, identical to Magimail -->
   <g filter="url(#macShadow)">
-    <rect x="32" y="32" width="448" height="448" rx="100" ry="100" fill="url(#bgGrad)"/>
+    <rect data-layer="background" x="32" y="32" width="448" height="448" rx="100" ry="100" fill="url(#bgGrad)"/>
   </g>
 
   <g clip-path="url(#macSquircleCal)">
@@ -119,19 +195,21 @@
          448 body, so the composition is untouched by the inset. -->
     <g transform="translate(32,32) scale(0.875)">
     <!-- Background -->
-    <rect width="512" height="512" fill="url(#bgGrad)"/>
+    <rect data-layer="background" width="512" height="512" fill="url(#bgGrad)"/>
 
-    <!-- Ambient stars -->
-    <circle cx="85"  cy="85"  r="2.0" fill="#FFFFFF" opacity="0.35"/>
-    <circle cx="430" cy="115" r="2.5" fill="#FFE57F" opacity="0.5"/>
-    <circle cx="110" cy="425" r="1.5" fill="#FFFFFF" opacity="0.25"/>
-    <circle cx="410" cy="410" r="1.8" fill="#FFFFFF" opacity="0.25"/>
-    <circle cx="190" cy="65"  r="1.5" fill="#FFFFFF" opacity="0.2"/>
-    <circle cx="390" cy="445" r="1.5" fill="#FFFFFF" opacity="0.2"/>
+    <g data-layer="backdrop">
+      <!-- Ambient stars -->
+      <circle cx="85"  cy="85"  r="2.0" fill="#FFFFFF" opacity="0.35"/>
+      <circle cx="430" cy="115" r="2.5" fill="#FFE57F" opacity="0.5"/>
+      <circle cx="110" cy="425" r="1.5" fill="#FFFFFF" opacity="0.25"/>
+      <circle cx="410" cy="410" r="1.8" fill="#FFFFFF" opacity="0.25"/>
+      <circle cx="190" cy="65"  r="1.5" fill="#FFFFFF" opacity="0.2"/>
+      <circle cx="390" cy="445" r="1.5" fill="#FFFFFF" opacity="0.2"/>
+    </g>
 
     <!-- Ambient sparkles. Same glyph, weights and colours as Magimail's, placed to
          clear the card and the wand. Background decoration: the app icon only. -->
-    <g filter="url(#sparkleGlow)">
+    <g data-layer="backdrop" filter="url(#sparkleGlow)">
       <g transform="translate(448, 300)">
         <line x1="0" y1="-8" x2="0" y2="8" stroke="#FBBF24" stroke-width="2.5" stroke-linecap="round"/>
         <line x1="-8" y1="0" x2="8" y2="0" stroke="#FBBF24" stroke-width="2.5" stroke-linecap="round"/>
@@ -151,13 +229,21 @@
     </g>
 
     <!-- Ambient stage glow, pooling under the card -->
-    <ellipse cx="256" cy="425" rx="220" ry="95" fill="url(#stageGlow)"/>
+    <g data-layer="backdrop">
+      <ellipse cx="256" cy="425" rx="220" ry="95" fill="url(#stageGlow)"/>
+      <!-- Rim glow around the calendar card -->
+      <g transform="translate(256, 256) scale(0.96) translate(-256, -256)">
+        <g transform="translate(256, 256) rotate(-2.5) translate(-170, -175)">
+          <rect x="-14" y="-12" width="368" height="376" rx="24" fill="#FFEFC9" fill-opacity="0.75" filter="url(#objectGlow)"/>
+        </g>
+      </g>
+    </g>
 
     <!-- Calendar card — centred -->
     <!-- Card and its burst scale as one unit about the canvas centre, which is the
          card's own centre, so the burst stays pinned to the card's corner. Shrunk to
          leave the wand room to read. -->
-    <g transform="translate(256, 256) scale(0.96) translate(-256, -256)">
+    <g data-layer="mark" transform="translate(256, 256) scale(0.96) translate(-256, -256)">
     <!-- Rotated a touch off-plane about its own centre, as the Magimail envelope is,
          so the card reads as an object in space rather than a flat sticker. -->
     <g transform="translate(256, 256) rotate(-2.5) translate(-170, -175)">
@@ -171,12 +257,12 @@
       </g>
 
       <!-- Card body with folded corner cut out (reveals dark bg) — crisp vector, outside filter -->
-      <rect x="0" y="0" width="340" height="350" rx="16" fill="url(#calCard)" stroke="#dcd4c3" stroke-width="1.5"/>
+      <rect x="0" y="0" width="340" height="350" rx="16" fill="url(#calCard)" stroke="#dcd4c3" stroke-width="1.5" data-dark-stroke="#4A4F62" data-mono-stroke="#7A7A7A"/>
 
 
       <!-- Blue header band — single shape, rounded top corners only -->
       <path d="M 0 16 A 16 16 0 0 1 16 0 L 324 0 A 16 16 0 0 1 340 16 L 340 120 L 0 120 Z" fill="url(#calHeaderBlue)"/>
-      <line x1="0" y1="120" x2="340" y2="120" stroke="#1d4ed8" stroke-width="2"/>
+      <line x1="0" y1="120" x2="340" y2="120" stroke="#1d4ed8" stroke-width="2" data-dark-stroke="#163B96" data-mono-stroke="#000000"/>
 
       <!-- Month text (under rings) -->
       <text id="cal-month-text-back" x="170" y="98" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="68" font-weight="800" fill="#ffffff" text-anchor="middle" letter-spacing="2.0">AUG</text>
@@ -190,10 +276,10 @@
       <path d="M 0 16 A 16 16 0 0 1 16 0 L 324 0 A 16 16 0 0 1 340 16 L 340 120 L 0 120 Z" fill="url(#calHeaderBlue)"/>
 
       <!-- Punch holes where rings enter the page (mid-header) -->
-      <circle cx="100" cy="28" r="7" fill="#1a3f8f" stroke="#1e3a7a" stroke-width="1"/>
-      <circle cx="100" cy="28" r="5" fill="#0c1e4a" opacity="0.5"/>
-      <circle cx="240" cy="28" r="7" fill="#1a3f8f" stroke="#1e3a7a" stroke-width="1"/>
-      <circle cx="240" cy="28" r="5" fill="#0c1e4a" opacity="0.5"/>
+      <circle cx="100" cy="28" r="7" fill="#1a3f8f" stroke="#1e3a7a" stroke-width="1" data-dark-fill="#12306E" data-dark-stroke="#152C5E" data-mono-fill="#1A1A1A" data-mono-stroke="#0E0E0E"/>
+      <circle cx="100" cy="28" r="5" fill="#0c1e4a" opacity="0.5" data-dark-fill="#081434" data-mono-fill="#0A0A0A"/>
+      <circle cx="240" cy="28" r="7" fill="#1a3f8f" stroke="#1e3a7a" stroke-width="1" data-dark-fill="#12306E" data-dark-stroke="#152C5E" data-mono-fill="#1A1A1A" data-mono-stroke="#0E0E0E"/>
+      <circle cx="240" cy="28" r="5" fill="#0c1e4a" opacity="0.5" data-dark-fill="#081434" data-mono-fill="#0A0A0A"/>
 
       <!-- Front portion of rings (above the page) -->
       <g filter="url(#ringShadow)">
@@ -207,33 +293,33 @@
       <text id="cal-month-text" x="170" y="98" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="68" font-weight="800" fill="#ffffff" text-anchor="middle" letter-spacing="2.0">AUG</text>
 
       <!-- Date number -->
-      <text id="cal-date-number" x="170" y="300" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="182" font-weight="800" fill="#0f172a" text-anchor="middle" letter-spacing="-3">31</text>
+      <text id="cal-date-number" x="170" y="300" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="182" font-weight="800" fill="#0f172a" text-anchor="middle" letter-spacing="-3" data-dark-fill="#E8EBF2" data-mono-fill="#000000">31</text>
 
       
     </g>
     </g>
 
     <!-- Delicate rim glow along shaft -->
-    <g transform="translate(-2, 270) rotate(-60)" filter="url(#shaftSoftAura)">
+    <g data-layer="mark" transform="translate(-2, 270) rotate(-60)" filter="url(#shaftSoftAura)">
       <rect x="-213" y="-10" width="362" height="20" rx="10" fill="#818CF8" opacity="0.45"/>
     </g>
 
     <!-- Magic Wand — rising from the bottom-left corner, tip stopping short of the
          calendar bevel so the shaft never crosses the face. -->
-    <g transform="translate(-2, 270) rotate(-60)" filter="url(#wandShadow)">
+    <g data-layer="mark" transform="translate(-2, 270) rotate(-60)" filter="url(#wandShadow)">
       <!-- Wand shaft — long, extends well off left edge -->
       <rect x="-210" y="-7" width="356" height="14" rx="7" fill="url(#wandBody)" stroke="#B4C6FC" stroke-width="1.0"/>
       <!-- Shaft highlight -->
-      <rect x="-210" y="-5" width="356" height="4" rx="2" fill="#ffffff" opacity="0.40"/>
+      <rect x="-210" y="-5" width="356" height="4" rx="2" fill="#ffffff" opacity="0.40" data-dark-fill="#C8CCE0" data-mono-fill="#D8D8D8"/>
       <!-- White tip (right end) -->
-      <rect x="130" y="-9" width="36" height="18" rx="9" fill="#f0f0f0" stroke="#d4d4d4" stroke-width="0.8"/>
-      <rect x="130" y="-6" width="36" height="6" rx="3" fill="#ffffff" opacity="0.4"/>
+      <rect x="130" y="-9" width="36" height="18" rx="9" fill="#f0f0f0" stroke="#d4d4d4" stroke-width="0.8" data-dark-fill="#D8D8E0" data-dark-stroke="#A0A0AA" data-mono-fill="#E8E8E8" data-mono-stroke="#B0B0B0"/>
+      <rect x="130" y="-6" width="36" height="6" rx="3" fill="#ffffff" opacity="0.4" data-dark-fill="#E8E8F0" data-mono-fill="#F5F5F5"/>
     </g>
 
     <!-- The burst is painted after the wand so the stars sit in front of the tip
          rather than behind it. Same scale as the card, so its position relative to
          the card is unchanged. -->
-    <g transform="translate(256, 256) scale(0.96) translate(-256, -256)">
+    <g data-layer="mark" transform="translate(256, 256) scale(0.96) translate(-256, -256)">
       <!-- Wand-tip burst. Magimail's concave four-point star, so the two icons share a
            motif and the burst is distinct from the ambient plus-shaped dust. Part of the
            calendar mark, so it appears in the standalone art too. -->
