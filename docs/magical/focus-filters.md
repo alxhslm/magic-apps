@@ -69,7 +69,7 @@ limitation are all shared and in [`../shared/focus-filters.md`](../shared/focus-
 
 Settings → Notifications shows the filter's current state and opens the macOS Focus settings, as
 Magimail's does. The counts are pushed to the window, and the window formats the wording from
-`apps/magical/swift/Resources/Localizable.xcstrings`, which `SettingsModel.updateFocusFilter`
+`apps/magical/native/ui/Resources/Localizable.xcstrings`, which `SettingsModel.updateFocusFilter`
 resolves.
 
 ### Picker behaviour when a calendar is added

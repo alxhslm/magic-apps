@@ -36,9 +36,9 @@ the dylib and the addon together:
 
 ```bash
 pnpm --filter magimail run build:swift
-# or, for the dylib alone: cd apps/magimail/native && swift build -c release
+# or, for the dylib alone: cd apps/magimail/native/addon && swift build -c release
 ```
 
-`swift/build.sh` is separate and compiles only the String Catalog, because the views resolve their
+`native/ui/build.sh` is separate and compiles only the String Catalog, because the views resolve their
 strings against the app bundle. Widget reloads need an installed bundle, so under `pnpm run dev` they
 are skipped. See [`../magimail/notifications.md`](../magimail/notifications.md).

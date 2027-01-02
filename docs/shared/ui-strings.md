@@ -124,7 +124,7 @@ theirs. The App Intents extensions have no Xcode target and are built by a bare 
 invocation, so their build scripts call `compile_string_catalog` in
 [`tools/localization.sh`](../../tools/localization.sh). SwiftPM is not an alternative: it copies a
 `.xcstrings` resource into the target's bundle uncompiled, so both apps compile theirs the same way.
-The views are a dylib inside the Electron process, so `Bundle.main` is the app; `swift/build.sh`
+The views are a dylib inside the Electron process, so `Bundle.main` is the app; `native/ui/build.sh`
 compiles the catalog and `electron-builder` carries the compiled `*.lproj` (`en.lproj`,
 `en-GB.lproj`) into `Contents/Resources`, which is where the app's own views and the shared
 `AppUI` chrome both resolve their strings. `AppUI` (`packages/swift-ui`) still holds no catalog of its own: the

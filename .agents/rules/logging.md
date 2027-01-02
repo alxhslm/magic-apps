@@ -5,8 +5,8 @@ paths:
   - 'packages/core/src/app-removal-command.ts'
   - 'apps/**/src/main/logging/extension-logs.ts'
   - 'packages/swift-rpc/**'
-  - 'apps/**/swift/**'
-  - 'apps/**/native/src/*.mm'
+  - 'apps/**/native/ui/**'
+  - 'apps/**/native/addon/src/*.mm'
   - 'packages/core/src/native-toolbar.ts'
   - 'packages/core/tests/redact.test.ts'
 ---

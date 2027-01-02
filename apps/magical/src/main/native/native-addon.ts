@@ -74,15 +74,15 @@ export type NativeAddon = MagicalNativeAddon;
 
 export const toolbarManager = new NativeToolbarManager<MagicalNativeAddon>({
   addonPaths: [
-    path.resolve(__dirname, '../native/build/Release/magical_addon.node'),
-    path.resolve(__dirname, '../../native/build/Release/magical_addon.node'),
+    path.resolve(__dirname, '../native/addon/build/Release/magical_addon.node'),
+    path.resolve(__dirname, '../../native/addon/build/Release/magical_addon.node'),
     path.resolve(process.resourcesPath || '', 'magical_addon.node'),
   ],
   dylibPaths: [
-    path.resolve(__dirname, '../native/.build/debug/libMagicalNative.dylib'),
-    path.resolve(__dirname, '../../native/.build/debug/libMagicalNative.dylib'),
-    path.resolve(__dirname, '../native/.build/release/libMagicalNative.dylib'),
-    path.resolve(__dirname, '../../native/.build/release/libMagicalNative.dylib'),
+    path.resolve(__dirname, '../native/addon/.build/debug/libMagicalNative.dylib'),
+    path.resolve(__dirname, '../../native/addon/.build/debug/libMagicalNative.dylib'),
+    path.resolve(__dirname, '../native/addon/.build/release/libMagicalNative.dylib'),
+    path.resolve(__dirname, '../../native/addon/.build/release/libMagicalNative.dylib'),
     path.resolve(process.resourcesPath || '', 'libMagicalNative.dylib'),
   ],
   logPrefix: '[MagicalToolbar]',

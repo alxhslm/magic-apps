@@ -181,7 +181,7 @@ The N-API addon is the one native mechanism, and its mechanics are in
 [`../shared/process-model-and-ipc.md`](../shared/process-model-and-ipc.md). Two rules apply when you
 edit it:
 
-- Keep the Objective-C++ methods in `native/src/magimail_addon.mm` minimal and non-blocking, and
+- Keep the Objective-C++ methods in `native/addon/src/magimail_addon.mm` minimal and non-blocking, and
   dispatch user clicks through `ThreadSafeFunction`. The addon runs in-process on the main thread,
   because it attaches `NSToolbar` to the real `NSWindow*` and draws the Settings window and the
   status item there too.

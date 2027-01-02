@@ -1,8 +1,8 @@
 # Dynamic dock tile
 
 The drawing lives in [`dock.ts`](../../apps/magical/src/main/owners/dock/dock.ts),
-[`DockTileBridge.swift`](../../apps/magical/native/Sources/DockTileBridge.swift) and
-[`magical_addon.mm`](../../apps/magical/native/src/magical_addon.mm).
+[`DockTileBridge.swift`](../../apps/magical/native/addon/Sources/DockTileBridge.swift) and
+[`magical_addon.mm`](../../apps/magical/native/addon/src/magical_addon.mm).
 
 ## What the Dock icon shows
 
@@ -69,7 +69,7 @@ that one file.
 The lookup cannot go through `Bundle.main`, which under `pnpm run dev` is Electron's own bundle and holds
 neither the SVG nor the `.icns`. `DockTileBaseArtwork` asks `dladdr` where the dylib was loaded from
 and reads `icon.svg` beside it, so the packaged app finds `Contents/Resources/icon.svg`, and a
-development build, whose dylib sits in `native/.build/<config>/`, walks up to the app's
+development build, whose dylib sits in `native/addon/.build/<config>/`, walks up to the app's
 `build/icon.svg`. The three `<text>` elements carrying the fixed `AUG 31` are stripped in Swift at
 load rather than at build time, so the tile draws today's date over a card that has none.
 

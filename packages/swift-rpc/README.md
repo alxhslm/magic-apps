@@ -20,10 +20,10 @@ raised without a running addon.
 
 ## Using it
 
-SwiftPM path dependency, from an app's `swift/Package.swift`:
+SwiftPM path dependency, from an app's `native/ui/Package.swift`:
 
 ```swift
-.package(path: "../../../packages/swift-rpc")
+.package(path: "../../../../packages/swift-rpc")
 ```
 
 then `import AppRPC` in any file that names `EventTransport` or `RPCEvent`. There

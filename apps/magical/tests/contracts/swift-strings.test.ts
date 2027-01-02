@@ -4,7 +4,7 @@ import path from 'node:path';
 import { validateStringCatalog, type StringCatalog } from '@magic-apps/core';
 
 const APP_DIR = path.resolve(__dirname, '../..');
-const CATALOG_PATH = 'swift/Resources/Localizable.xcstrings';
+const CATALOG_PATH = 'native/ui/Resources/Localizable.xcstrings';
 
 /** The app's String Catalog, read from the path that ships it. */
 function loadCatalog(): StringCatalog {
@@ -122,7 +122,10 @@ describe('apps/magical String Catalog', () => {
     // The app compiles the widget views, but not the widget gallery or its
     // configuration intents, so only keys drawn from the former belong here.
     const widget: StringCatalog = JSON.parse(
-      fs.readFileSync(path.join(APP_DIR, 'widgets/Resources/Localizable.xcstrings'), 'utf8'),
+      fs.readFileSync(
+        path.join(APP_DIR, 'native/extensions/widgets/Resources/Localizable.xcstrings'),
+        'utf8',
+      ),
     );
     const widgetOnly = [
       "A month grid with today's events.",
@@ -144,7 +147,7 @@ describe('apps/magical String Catalog', () => {
   it('compiles the catalog into the app bundle the views run inside', () => {
     // The views are a dylib in the app process, so Bundle.main is the app; the
     // catalog has to be compiled and copied into Contents/Resources.
-    const build = fs.readFileSync(path.join(APP_DIR, 'swift/build.sh'), 'utf8');
+    const build = fs.readFileSync(path.join(APP_DIR, 'native/ui/build.sh'), 'utf8');
     expect(build).toContain('tools/localization.sh');
     expect(build).toContain('compile_string_catalog');
     expect(build).toContain('build/Compiled');
@@ -153,7 +156,7 @@ describe('apps/magical String Catalog', () => {
       fs.readFileSync(path.join(APP_DIR, 'electron-builder.json'), 'utf8'),
     );
     const sources = (builder.extraResources ?? []).map((entry: { from: string }) => entry.from);
-    expect(sources).toContain('swift/build/Compiled');
+    expect(sources).toContain('native/ui/build/Compiled');
 
     const app = fs.readFileSync(path.join(APP_DIR, 'scripts/build-app.sh'), 'utf8');
     expect(app).toContain('Contents/Resources/en.lproj/Localizable.strings');

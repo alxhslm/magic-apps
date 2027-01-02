@@ -235,31 +235,31 @@ if [ "$FAST" = "1" ]; then
     warn "--fast: reusing the compiled String Catalog, toolbar addon and Share/Widget extensions."
 else
     step "Compiling the String Catalog (release)"
-    (cd "$APP_DIR/swift" && ./build.sh)
+    (cd "$APP_DIR/native/ui" && ./build.sh)
 
     step "Building native toolbar dylib (release)"
     # Release, not debug: electron-builder bundles .build/release/, so a debug
     # build leaves the packaged app with no toolbar.
-    (cd "$APP_DIR/native" && swift build -c release)
+    (cd "$APP_DIR/native/addon" && swift build -c release)
 
     step "Building native N-API addon"
-    (cd "$APP_DIR/native" && npx node-gyp rebuild)
+    (cd "$APP_DIR/native/addon" && npx node-gyp rebuild)
 
     step "Building Share extension (release)"
-    (cd "$APP_DIR/share-extension" && ./build.sh release)
+    (cd "$APP_DIR/native/extensions/share" && ./build.sh release)
 
     # Signed with the same identity as the app: macOS refuses to load an
     # extension whose team differs from its container, so the widget would be
     # missing from the gallery rather than failing loudly.
     step "Building Widget extension (release)"
-    (cd "$APP_DIR/widgets" && ./build.sh release)
+    (cd "$APP_DIR/native/extensions/widgets" && ./build.sh release)
 
     step "Building App Intents extension (release)"
     # Vends the macOS Focus Filter. Must be a separate ExtensionKit bundle: the
     # AppIntents runtime discovers intents from bundles it can enumerate, and
     # neither the Electron executable nor the toolbar dylib is one — they share
     # Magimail.app's identity but are not themselves bundles.
-    (cd "$APP_DIR/app-intents-extension" && ./build.sh release)
+    (cd "$APP_DIR/native/extensions/intents" && ./build.sh release)
 fi
 
 # MARK: - Icon
@@ -282,14 +282,14 @@ REQUIRED=(
     "dist/main.js"
     "dist/preload/preload.js"
     "build/icon.icns"
-    "swift/build/Compiled/en.lproj/Localizable.strings"
-    "swift/build/Compiled/en-GB.lproj/Localizable.strings"
-    "native/.build/release/libMagimailNative.dylib"
-    "native/build/Release/magimail_addon.node"
-    "share-extension/.build/release/MagimailShare.appex"
-    "widgets/.build/release/MagimailWidgets.appex"
-    "app-intents-extension/.build/release/MagimailAppIntents.appex"
-    "app-intents-extension/Resources/Metadata.appintents"
+    "native/ui/build/Compiled/en.lproj/Localizable.strings"
+    "native/ui/build/Compiled/en-GB.lproj/Localizable.strings"
+    "native/addon/.build/release/libMagimailNative.dylib"
+    "native/addon/build/Release/magimail_addon.node"
+    "native/extensions/share/.build/release/MagimailShare.appex"
+    "native/extensions/widgets/.build/release/MagimailWidgets.appex"
+    "native/extensions/intents/.build/release/MagimailAppIntents.appex"
+    "native/extensions/intents/Resources/Metadata.appintents"
 )
 missing=0
 for rel in "${REQUIRED[@]}"; do

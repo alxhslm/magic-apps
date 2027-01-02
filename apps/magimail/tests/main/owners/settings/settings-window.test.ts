@@ -64,7 +64,7 @@ describe('openSettingsWindow', () => {
 
   it('is read under the same key on the Swift side', () => {
     const bridge = readFileSync(
-      path.resolve(__dirname, '../../../../native/Sources/SettingsBridge.swift'),
+      path.resolve(__dirname, '../../../../native/addon/Sources/SettingsBridge.swift'),
       'utf8',
     );
 
@@ -83,7 +83,7 @@ describe('pushDefaultReaderState', () => {
 
   it('is read under the same key on the Swift side', () => {
     const model = readFileSync(
-      path.resolve(__dirname, '../../../../swift/Sources/MagimailSwift/SettingsModel.swift'),
+      path.resolve(__dirname, '../../../../native/ui/Sources/MagimailSwift/SettingsModel.swift'),
       'utf8',
     );
 

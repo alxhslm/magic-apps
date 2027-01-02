@@ -10,7 +10,7 @@ import PackageDescription
 /// `BrandArtwork.swift`.
 ///
 /// Not a node package, so it carries no package.json and pnpm ignores it. It is
-/// consumed by SwiftPM path dependency from apps/*/swift/Package.swift, and by
+/// consumed by SwiftPM path dependency from apps/*/native/ui/Package.swift, and by
 /// each widget extension's Xcode target, which links it as a local package rather
 /// than compiling the artwork files by reference.
 let package = Package(

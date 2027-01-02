@@ -11,15 +11,15 @@ mechanism, no app-specific content:
   template image, so AppKit can invert it for the bar it lands in.
 
 The paths are the one thing that differs between the marks. The box rule, the SVG
-rasterisation and the template flag used to exist twice, in `apps/*/swift/Sources/*Swift`,
+rasterisation and the template flag used to exist twice, in `apps/*/native/ui/Sources/*Swift`,
 and drifted apart a line at a time.
 
 ## Using it
 
-SwiftPM path dependency, from an app's `swift/Package.swift`:
+SwiftPM path dependency, from an app's `native/ui/Package.swift`:
 
 ```swift
-.package(path: "../../../packages/swift-brand")
+.package(path: "../../../../packages/swift-brand")
 ```
 
 Each app then binds its own mark once, in `BrandArtwork.swift`:

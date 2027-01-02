@@ -61,15 +61,15 @@ export type NativeAddon = MagimailNativeAddon;
 
 export const toolbarManager = new NativeToolbarManager<MagimailNativeAddon>({
   addonPaths: [
-    path.resolve(__dirname, '../native/build/Release/magimail_addon.node'),
-    path.resolve(__dirname, '../../native/build/Release/magimail_addon.node'),
+    path.resolve(__dirname, '../native/addon/build/Release/magimail_addon.node'),
+    path.resolve(__dirname, '../../native/addon/build/Release/magimail_addon.node'),
     path.resolve(process.resourcesPath || '', 'magimail_addon.node'),
   ],
   dylibPaths: [
-    path.resolve(__dirname, '../native/.build/debug/libMagimailNative.dylib'),
-    path.resolve(__dirname, '../../native/.build/debug/libMagimailNative.dylib'),
-    path.resolve(__dirname, '../native/.build/release/libMagimailNative.dylib'),
-    path.resolve(__dirname, '../../native/.build/release/libMagimailNative.dylib'),
+    path.resolve(__dirname, '../native/addon/.build/debug/libMagimailNative.dylib'),
+    path.resolve(__dirname, '../../native/addon/.build/debug/libMagimailNative.dylib'),
+    path.resolve(__dirname, '../native/addon/.build/release/libMagimailNative.dylib'),
+    path.resolve(__dirname, '../../native/addon/.build/release/libMagimailNative.dylib'),
     path.resolve(process.resourcesPath || '', 'libMagimailNative.dylib'),
   ],
   logPrefix: '[MagimailToolbar]',

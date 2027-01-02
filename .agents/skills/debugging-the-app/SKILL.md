@@ -14,14 +14,14 @@ called into at all. Magical has the same shape without the extensions.
 
 ## Route the symptom
 
-| Symptom                                                            | Process                       | Where to look                                                 |
-| :----------------------------------------------------------------- | :---------------------------- | :------------------------------------------------------------ |
-| Gmail is the wrong colour, spacing or an icon is invisible         | Renderer, under injected CSS  | Attach and query the page; see below                          |
-| No toolbar, broken drag, account switcher rendered as loose labels | N-API addon, in Electron Main | `apps/magimail/native/src/magimail_addon.mm`, then `main.log` |
-| Settings window or tray does nothing                               | N-API addon, in Electron Main | `main.log`, then the same subsystem in OSLog                  |
-| A notification does nothing                                        | Electron Main                 | `main.log`                                                    |
-| Share sheet, widget or Focus Filter is stale, empty or wrong       | An OS-hosted `.appex`         | **Help → Reveal Logs in Finder**, then the per-extension log  |
-| Window opens with no Gmail view, and no CDP target ever appears    | Missing native artefacts      | The worktree has never built them; see the guidelines         |
+| Symptom                                                            | Process                       | Where to look                                                       |
+| :----------------------------------------------------------------- | :---------------------------- | :------------------------------------------------------------------ |
+| Gmail is the wrong colour, spacing or an icon is invisible         | Renderer, under injected CSS  | Attach and query the page; see below                                |
+| No toolbar, broken drag, account switcher rendered as loose labels | N-API addon, in Electron Main | `apps/magimail/native/addon/src/magimail_addon.mm`, then `main.log` |
+| Settings window or tray does nothing                               | N-API addon, in Electron Main | `main.log`, then the same subsystem in OSLog                        |
+| A notification does nothing                                        | Electron Main                 | `main.log`                                                          |
+| Share sheet, widget or Focus Filter is stale, empty or wrong       | An OS-hosted `.appex`         | **Help → Reveal Logs in Finder**, then the per-extension log        |
+| Window opens with no Gmail view, and no CDP target ever appears    | Missing native artefacts      | The worktree has never built them; see the guidelines               |
 
 That last one wastes a whole cycle if you take it at face value. A worktree that has never
 built the native artefacts aborts account initialisation with an unhandled

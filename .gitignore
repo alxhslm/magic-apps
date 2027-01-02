@@ -45,12 +45,12 @@ coverage/
 
 # Google OAuth credentials (contains client secret)
 google-credentials.json
-apps/magimail/swift/.build/
-apps/magimail/widgets/.build/
-apps/magimail/share-extension/.build/
-# The compiled String Catalog each app's swift/build.sh writes, which electron-builder then
+apps/magimail/native/ui/.build/
+apps/magimail/native/extensions/widgets/.build/
+apps/magimail/native/extensions/share/.build/
+# The compiled String Catalog each app's native/ui/build.sh writes, which electron-builder then
 # carries into Contents/Resources.
-apps/*/swift/build/
+apps/*/native/ui/build/
 **/.build/
 **/DerivedData/
 

@@ -17,7 +17,7 @@ flowchart TD
         ComposeMgr["Compose Manager (triggerComposePopout)"]
     end
 
-    subgraph NativeAddon["Native C++ Addon (native/)"]
+    subgraph NativeAddon["Native C++ Addon (native/addon/)"]
         DragBridge["ToolbarBridge / nativeDropFiles()"]
     end
 

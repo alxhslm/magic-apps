@@ -55,11 +55,7 @@ jobs:
             # extension that reaches main broken, and tools/signing.sh is what
             # each extension's build.sh is built out of.
             magimail_native:
-              - 'apps/magimail/swift/**'
               - 'apps/magimail/native/**'
-              - 'apps/magimail/share-extension/**'
-              - 'apps/magimail/widgets/**'
-              - 'apps/magimail/app-intents-extension/**'
               - 'packages/swift-rpc/**'
               - 'packages/swift-native/**'
               - 'packages/swift-brand/**'
@@ -69,10 +65,7 @@ jobs:
               - 'tools/test-focus-filter-appcontext.mjs'
               - '.github/workflows/ci.yml'
             magical_native:
-              - 'apps/magical/swift/**'
               - 'apps/magical/native/**'
-              - 'apps/magical/widgets/**'
-              - 'apps/magical/app-intents-extension/**'
               - 'packages/swift-rpc/**'
               - 'packages/swift-native/**'
               - 'packages/swift-brand/**'
@@ -180,7 +173,7 @@ jobs:
       # mirrors to OSLog and forwards to main.log through the addon's sink.
       - name: Check surfaces log to stderr, not stdout
         run: |
-          if grep -rn '^[[:space:]]*print(' apps/magimail/swift/Sources apps/magical/swift/Sources packages/swift-rpc/Sources packages/swift-brand/Sources packages/swift-ui/Sources; then
+          if grep -rn '^[[:space:]]*print(' apps/magimail/native/ui/Sources apps/magical/native/ui/Sources packages/swift-rpc/Sources packages/swift-brand/Sources packages/swift-ui/Sources; then
             echo "::error::print() writes to stdout, which nothing collects. Use AppLog."
             exit 1
           fi
@@ -188,10 +181,10 @@ jobs:
       - name: Lint Swift formatting
         run: |
           swiftformat --lint \
-            apps/magimail/swift apps/magimail/native apps/magimail/share-extension \
-            apps/magimail/widgets apps/magimail/app-intents-extension \
-            apps/magical/swift apps/magical/native \
-            apps/magical/widgets apps/magical/app-intents-extension \
+            apps/magimail/native/ui apps/magimail/native/addon apps/magimail/native/extensions/share \
+            apps/magimail/native/extensions/widgets apps/magimail/native/extensions/intents \
+            apps/magical/native/ui apps/magical/native/addon \
+            apps/magical/native/extensions/widgets apps/magical/native/extensions/intents \
             packages/swift-rpc packages/swift-native packages/swift-brand packages/swift-ui
 
       # One cache per SPM package root, because a root package compiles its path
@@ -240,11 +233,11 @@ jobs:
         uses: actions/cache@v6
         with:
           path: |
-            apps/magimail/swift/.build
-            apps/magimail/native/.build
+            apps/magimail/native/ui/.build
+            apps/magimail/native/addon/.build
           key: >-
             swift-magimail-spm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(
-            'apps/magimail/swift/**', 'apps/magimail/native/**', 'packages/swift-*/**') }}
+            'apps/magimail/native/ui/**', 'apps/magimail/native/addon/**', 'packages/swift-*/**') }}
           restore-keys: |
             swift-magimail-spm-${{ runner.os }}-${{ runner.arch }}-
 
@@ -252,24 +245,24 @@ jobs:
         uses: actions/cache@v6
         with:
           path: |
-            apps/magimail/share-extension/.build
-            apps/magimail/widgets/.build
-            apps/magimail/app-intents-extension/.build
+            apps/magimail/native/extensions/share/.build
+            apps/magimail/native/extensions/widgets/.build
+            apps/magimail/native/extensions/intents/.build
           key: >-
             swift-magimail-appex-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(
-            'apps/magimail/share-extension/**', 'apps/magimail/widgets/**',
-            'apps/magimail/app-intents-extension/**', 'packages/swift-*/**') }}
+            'apps/magimail/native/extensions/share/**', 'apps/magimail/native/extensions/widgets/**',
+            'apps/magimail/native/extensions/intents/**', 'packages/swift-*/**') }}
           restore-keys: |
             swift-magimail-appex-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Build Magimail Swift library
-        run: cd apps/magimail/swift && swift build
+        run: cd apps/magimail/native/ui && swift build
 
       - name: Test Magimail Swift library
-        run: cd apps/magimail/swift && swift test
+        run: cd apps/magimail/native/ui && swift test
 
       - name: Build Magimail native toolbar
-        run: cd apps/magimail/native && swift build
+        run: cd apps/magimail/native/addon && swift build
 
       # Each extension goes through its own build.sh, so what CI compiles is
       # what a packaged build compiles. MAGIC_SUITE_COMPILE_ONLY stops each script
@@ -282,17 +275,17 @@ jobs:
       - name: Build Magimail Share extension
         env:
           MAGIC_SUITE_COMPILE_ONLY: '1'
-        run: cd apps/magimail/share-extension && ./build.sh debug
+        run: cd apps/magimail/native/extensions/share && ./build.sh debug
 
       - name: Build Magimail widget extension
         env:
           MAGIC_SUITE_COMPILE_ONLY: '1'
-        run: cd apps/magimail/widgets && ./build.sh debug
+        run: cd apps/magimail/native/extensions/widgets && ./build.sh debug
 
       - name: Build Magimail App Intents extension
         env:
           MAGIC_SUITE_COMPILE_ONLY: '1'
-        run: cd apps/magimail/app-intents-extension && ./build.sh debug
+        run: cd apps/magimail/native/extensions/intents && ./build.sh debug
 
       # The build above only compiles the extension. This actually runs its `appContext`,
       # where a notification predicate traps inside App Intents — a failure no compile,
@@ -314,11 +307,11 @@ jobs:
         uses: actions/cache@v6
         with:
           path: |
-            apps/magical/swift/.build
-            apps/magical/native/.build
+            apps/magical/native/ui/.build
+            apps/magical/native/addon/.build
           key: >-
             swift-magical-spm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(
-            'apps/magical/swift/**', 'apps/magical/native/**', 'packages/swift-*/**') }}
+            'apps/magical/native/ui/**', 'apps/magical/native/addon/**', 'packages/swift-*/**') }}
           restore-keys: |
             swift-magical-spm-${{ runner.os }}-${{ runner.arch }}-
 
@@ -326,36 +319,36 @@ jobs:
         uses: actions/cache@v6
         with:
           path: |
-            apps/magical/widgets/.build
-            apps/magical/app-intents-extension/.build
+            apps/magical/native/extensions/widgets/.build
+            apps/magical/native/extensions/intents/.build
           key: >-
             swift-magical-appex-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(
-            'apps/magical/widgets/**', 'apps/magical/app-intents-extension/**',
+            'apps/magical/native/extensions/widgets/**', 'apps/magical/native/extensions/intents/**',
             'packages/swift-*/**') }}
           restore-keys: |
             swift-magical-appex-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Build Magical Swift library
-        run: cd apps/magical/swift && swift build
+        run: cd apps/magical/native/ui && swift build
 
       - name: Test Magical Swift library
-        run: cd apps/magical/swift && swift test
+        run: cd apps/magical/native/ui && swift test
 
       - name: Build Magical native toolbar
-        run: cd apps/magical/native && swift build
+        run: cd apps/magical/native/addon && swift build
 
       - name: Test Magical native toolbar
-        run: cd apps/magical/native && swift test
+        run: cd apps/magical/native/addon && swift test
 
       - name: Build Magical widget extension
         env:
           MAGIC_SUITE_COMPILE_ONLY: '1'
-        run: cd apps/magical/widgets && ./build.sh debug
+        run: cd apps/magical/native/extensions/widgets && ./build.sh debug
 
       - name: Build Magical App Intents extension
         env:
           MAGIC_SUITE_COMPILE_ONLY: '1'
-        run: cd apps/magical/app-intents-extension && ./build.sh debug
+        run: cd apps/magical/native/extensions/intents && ./build.sh debug
 
       # See the Magimail step above: compiling the extension cannot show a trap inside
       # `appContext`.

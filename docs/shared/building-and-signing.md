@@ -35,7 +35,7 @@ routes URLs, notifications and file opens only to `/Applications/`. Move the rol
 `--fast` reuses the existing native dylib, N-API addon, compiled String Catalog and extensions (the
 Share and Widget extensions in Magimail; App Intents and WidgetKit in Magical), which skips roughly
 two minutes of SwiftPM, node-gyp and xcodebuild work. Use it when only TypeScript changed; drop it whenever
-anything under `swift/`, `native/`, `share-extension/`, `app-intents-extension/` or `widgets/`
+anything under `native/`
 changed.
 
 Even with `--fast` a packaged build takes ~2.5 minutes, because electron-builder re-extracts the
@@ -48,7 +48,7 @@ the real bundle: the native dylib, the Share extension, the signature.
 Both apps build several native subsystems on top of the Electron main (`tsup`):
 
 - **SwiftPM** builds the toolbar dylib, which also hosts the Settings window and the status item.
-  `swift/build.sh` compiles the String Catalog with the same `xcstringstool` step the App Intents
+  `native/ui/build.sh` compiles the String Catalog with the same `xcstringstool` step the App Intents
   extension uses, because the SwiftUI views resolve their strings against `Bundle.main`, which is
   the app.
 - **node-gyp** builds the N-API addon.
@@ -62,7 +62,7 @@ Both apps build several native subsystems on top of the Electron main (`tsup`):
 files is missing electron-builder only warns, then packages anyway:
 
 ```plain text
-• file source doesn't exist  from=.../native/build/Release/magimail_addon.node
+• file source doesn't exist  from=.../native/addon/build/Release/magimail_addon.node
 ```
 
 The result launches with no toolbar, no tray, no settings window and no notifications. A missing
@@ -112,7 +112,7 @@ before compiling anything, rather than producing a bundle that opens only on the
 still escapes, for exercising the packaging path without an Apple account.
 
 [`../../tools/signing.sh`](../../tools/signing.sh) resolves the identity, and every script that
-signs anything calls it: `build-app.sh`, `swift/build.sh` and each extension's `build.sh`. The
+signs anything calls it: `build-app.sh`, `native/ui/build.sh` and each extension's `build.sh`. The
 resolved identity signs the app bundle, the Electron framework, the dylib, the addon and every
 extension, so the app and everything inside it carry one team. macOS validates an extension
 against the host app's signature, so a team mismatch means the extension does not load, with no
@@ -149,7 +149,7 @@ reports only "Could not load Focus Filter"; nothing names the entitlement.
 "signIgnore": ["Contents/Extensions/MagimailAppIntents\\.appex"]
 ```
 
-so the signature applied by `app-intents-extension/build.sh` survives packaging. The outer app
+so the signature applied by `native/extensions/intents/build.sh` survives packaging. The outer app
 signature still seals the appex, so the bundle stays valid. The Share and Widget extensions do not
 need this: they live in `Contents/PlugIns` and keep their own signatures. Magical carries the same
 entry for `MagicalAppIntents.appex`, for the same reason.
@@ -161,10 +161,10 @@ copies its already-readable `InfoPlist.strings`. This extension has no Xcode tar
 `build.sh` runs `xcstringstool` through `compile_string_catalog` in `tools/localization.sh` — the
 one part of the build that still needs full Xcode, and the reason `ensure_xcode` is called there.
 SwiftPM cannot stand in: it copies a `.xcstrings` into the resource bundle uncompiled, so each app's
-`swift/build.sh` compiles its own the same way and `electron-builder` copies the result into
+`native/ui/build.sh` compiles its own the same way and `electron-builder` copies the result into
 `Contents/Resources`.
 
-**It has an explicit entry point.** Both apps' `app-intents-extension/build.sh` compiles with a bare
+**It has an explicit entry point.** Both apps' `native/extensions/intents/build.sh` compiles with a bare
 `swiftc` rather than `xcodebuild`, so nothing sets the extension entry point for it. An `.appex` is
 launched by the system and must hand control to Foundation's extension host loop. Without
 `-e _NSExtensionMain`, `swiftc` emits its own `_main`, which returns immediately: the process exits

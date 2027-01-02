@@ -43,7 +43,7 @@ drafts as well as unread mail.
 
 ## Native addon
 
-The addon compiles from N-API and Objective-C++ (`native/src/magimail_addon.mm`) over a Swift dylib
+The addon compiles from N-API and Objective-C++ (`native/addon/src/magimail_addon.mm`) over a Swift dylib
 (`libMagimailNative.dylib`) into a native `.node` binary; no sockets or pipes are involved. It holds
 everything that must run as the app itself: the toolbar, the share picker, the synthesised file drag
 and WidgetKit timeline reloads.
@@ -92,7 +92,7 @@ toolbar_attach((void*)window, /* ... */);
 detaches the old one first. A main window closed and reopened from the dock is a new `NSWindow`, and
 without the detach the toolbar stays bound to the dead one and the new window is bare.
 
-The toolbar itself is built in `native/Sources/ToolbarBridge.swift`, which inherits from
+The toolbar itself is built in `native/addon/Sources/ToolbarBridge.swift`, which inherits from
 `ToolbarManagerBase` in `packages/swift-native`. The addon only marshals the pointer across. The
 toolbar's mechanism, its AppKit controls and its click dispatch are shared in
 [`../shared/native-ui.md`](../shared/native-ui.md); Magimail's own items and default layout are in

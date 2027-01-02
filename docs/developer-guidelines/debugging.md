@@ -129,5 +129,5 @@ pnpm --filter magimail run build:native  # N-API addon and libMagimailNative.dyl
 ```
 
 `build:native` is the slow one: a cold `node-gyp` plus the Swift package build, several minutes per
-app. It is also what a branch touching `apps/*/native` or `apps/*/swift` needs, because the setup
+app. It is also what a branch touching `apps/*/native/addon` or `apps/*/native/ui` needs, because the setup
 script correctly declines to copy.
