@@ -145,14 +145,14 @@ div[role="tabpanel"]:has(iframe) {
 
 /**
  * Explicit light mode resets — undoes everything dark mode sets.
- * The rules and their resets are `apps/magimail/dark-mode.json`.
+ * The rules and their resets are `apps/magimail/src/lib/dark-mode.json`.
  */
 export function getGmailLightModeCss(): string {
   return getLightModeCss('main');
 }
 
 /**
- * The dark-mode stylesheet, built from `apps/magimail/dark-mode.json`.
+ * The dark-mode stylesheet, built from `apps/magimail/src/lib/dark-mode.json`.
  * The filter chain and every exemption are in that data file.
  */
 export function getGmailDarkModeCss(): string {

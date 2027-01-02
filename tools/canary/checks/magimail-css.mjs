@@ -4,7 +4,7 @@
  * The injected-stylesheet check for Magimail, run against a signed-in Gmail page. Magimail's
  * production sheet is loaded out of `apps/magimail/dist/lib/css.js`, injected into the
  * live page and removed again; each row asserts the computed styles of the elements one rule group
- * in `apps/magimail/src/lib/css.ts` and `apps/magimail/dark-mode.json` owns, or compares a stable crop
+ * in `apps/magimail/src/lib/css.ts` and `apps/magimail/src/lib/dark-mode.json` owns, or compares a stable crop
  * with the baseline kept outside the repo.
  *
  * Nothing leaves the page but counts, computed values and pixels of the cropped regions, and no
@@ -40,7 +40,7 @@ import {
 const require = createRequire(import.meta.url);
 const noop = () => {};
 
-/** Where the light and dark resets are pinned: `apps/magimail/dark-mode.json`, section `main`. */
+/** Where the light and dark resets are pinned: `apps/magimail/src/lib/dark-mode.json`, section `main`. */
 const DARK_PAGE_FILTER =
   'invert(1) hue-rotate(180deg) brightness(1.2) contrast(0.85) saturate(1.1)';
 const DARK_CHROME_TEXT = 'rgb(26, 26, 26)';

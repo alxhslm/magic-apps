@@ -1,13 +1,13 @@
 import { labelSelectors } from '@magic-apps/core';
 import { z } from 'zod';
-import raw from '../../dark-mode.json';
+import raw from './dark-mode.json';
 import { DOM_ACTION_MAP, domAction } from './dom-labels.js';
 
 /**
  * The dark-mode stylesheet as data.
  *
  * Gmail's dark mode is a set of selectors against a page Google changes without
- * notice, so the rules live in `apps/magimail/dark-mode.json` rather than in code:
+ * notice, so the rules live in `apps/magimail/src/lib/dark-mode.json` rather than in code:
  * a selector that stops matching is a data edit, not a rebuild of the stylesheet
  * module. This file defines the shape as a zod schema, infers the types from it,
  * and renders the stylesheets.
@@ -150,7 +150,7 @@ export function validateDarkModeManifest(manifest: unknown, actions: LabelAction
 
 const problems = validateDarkModeManifest(raw, DOM_ACTION_MAP.actions);
 if (problems.length > 0) {
-  throw new Error(`apps/magimail/dark-mode.json is invalid:\n${problems.join('\n')}`);
+  throw new Error(`apps/magimail/src/lib/dark-mode.json is invalid:\n${problems.join('\n')}`);
 }
 
 export const DARK_MODE_MANIFEST: DarkModeManifest = darkModeManifestSchema.parse(raw);

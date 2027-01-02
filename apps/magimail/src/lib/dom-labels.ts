@@ -1,10 +1,10 @@
 import { validateDomActionMap, type DomAction, type DomActionMap } from '@magic-apps/core';
-import rawMap from '../../dom-labels.json';
+import rawMap from './dom-labels.json';
 
 /**
  * The locale-aware action map Gmail is driven through.
  *
- * The data is `apps/magimail/dom-labels.json`; this module only validates it and
+ * The data is `apps/magimail/src/lib/dom-labels.json`; this module only validates it and
  * hands it out. `docs/shared/dom-labels.md` defines the shape and
  * `validateDomActionMap` is the runtime authority, so a problem in the file is a
  * defect thrown at load rather than a control that quietly stopped matching on a
@@ -12,7 +12,7 @@ import rawMap from '../../dom-labels.json';
  */
 const problems = validateDomActionMap(rawMap);
 if (problems.length > 0) {
-  throw new Error(`apps/magimail/dom-labels.json is invalid:\n${problems.join('\n')}`);
+  throw new Error(`apps/magimail/src/lib/dom-labels.json is invalid:\n${problems.join('\n')}`);
 }
 
 export const DOM_ACTION_MAP: DomActionMap = rawMap as DomActionMap;
