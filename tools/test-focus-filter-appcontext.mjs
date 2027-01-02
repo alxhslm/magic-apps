@@ -29,11 +29,11 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 const APPS = {
   magimail: {
     intentType: 'MagimailFocusFilter',
-    extension: 'apps/magimail/app-intents-extension',
+    extension: 'apps/magimail/native/extensions/intents',
   },
   magical: {
     intentType: 'MagicalFocusFilter',
-    extension: 'apps/magical/app-intents-extension',
+    extension: 'apps/magical/native/extensions/intents',
   },
 };
 
@@ -104,7 +104,7 @@ const harnessPath = path.join(build, 'Harness.swift');
 
 try {
   // Copied by basename: the appex's sources have distinct names, and this flattens the
-  // `../swift/Sources/<module>/` hop without reproducing the tree. `main.swift` is renamed:
+  // `../native/ui/Sources/<module>/` hop without reproducing the tree. `main.swift` is renamed:
   // with the harness holding `@main`, a file still called main.swift is top-level code and
   // collides with it.
   const copied = sources.map((source) => {
@@ -120,7 +120,7 @@ try {
   });
   fs.writeFileSync(harnessPath, harness);
 
-  // Same target and frameworks as each `app-intents-extension/build.sh`, minus the appex
+  // Same target and frameworks as each `native/extensions/intents/build.sh`, minus the appex
   // entry point and the bundle.
   const compile = spawnSync(
     'swiftc',

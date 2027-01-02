@@ -9,7 +9,7 @@ import PackageDescription
 /// stay in the app, because they read the app's own settings model.
 ///
 /// Not a node package, so it carries no package.json and pnpm ignores it. It is
-/// consumed by SwiftPM path dependency from apps/*/swift/Package.swift.
+/// consumed by SwiftPM path dependency from apps/*/native/ui/Package.swift.
 let package = Package(
     name: "AppUI",
     platforms: [.macOS(.v14)],

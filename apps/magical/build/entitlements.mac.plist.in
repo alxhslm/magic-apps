@@ -19,7 +19,7 @@
       Without this entitlement containerURL(forSecurityApplicationGroupIdentifier:)
       returns nil, the app falls back to reaching into ~/Library/Group Containers/
       by path as a process entitled for nothing, and macOS asks the user for access
-      to other apps' data. See native/Sources/WidgetBridge.swift.
+      to other apps' data. See native/addon/Sources/WidgetBridge.swift.
 
       <TEAM_ID> is resolved from the signing certificate by scripts/build-app.sh
       into build/.generated/entitlements.mac.plist, which is what the signer reads.

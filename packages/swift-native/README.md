@@ -15,10 +15,10 @@ Both applications host a native dynamic library (`lib<App>Native.dylib`) loaded 
 
 ## What does NOT belong here
 
-App-specific toolbar items, layouts, actions, and business logic. Magimail's email triage, compose, and reply items stay in `apps/magimail/native/`; Magical's calendar navigation, view switcher, and quick add stay in `apps/magical/native/`.
+App-specific toolbar items, layouts, actions, and business logic. Magimail's email triage, compose, and reply items stay in `apps/magimail/native/addon/`; Magical's calendar navigation, view switcher, and quick add stay in `apps/magical/native/addon/`.
 
-Consumed via SwiftPM path dependency from `apps/*/native/Package.swift`:
+Consumed via SwiftPM path dependency from `apps/*/native/addon/Package.swift`:
 
 ```swift
-.package(path: "../../../packages/swift-native")
+.package(path: "../../../../packages/swift-native")
 ```

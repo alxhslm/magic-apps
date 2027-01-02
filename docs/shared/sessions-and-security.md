@@ -200,7 +200,7 @@ why `widget-cache.json`, `accounts.json` and `focus-filter.json` all live in the
 ### Sealed file format
 
 `packages/core/src/secret-file.ts` reads and writes the format in the Electron process, and
-`apps/<app>/swift/Sources/<App>Swift/SecretFile.swift` does the same in Swift. The layout is
+`apps/<app>/native/ui/Sources/<App>Swift/SecretFile.swift` does the same in Swift. The layout is
 pinned, because both sides open the same files:
 
 ```plain text
@@ -253,7 +253,7 @@ counts left in an older copy are stripped on load.
 The key is 32 bytes in a generic password item in the login keychain, created on first use. Magimail
 names its item `com.alexhaslam.magimail.localcache` and Magical `com.alexhaslam.magical.localcache`,
 both under account `v1`. Two files describe the item for each app,
-`native/Sources/KeychainBridge.swift` for Node and `SecretFile.swift` for Swift, and every field has
+`native/addon/Sources/KeychainBridge.swift` for Node and `SecretFile.swift` for Swift, and every field has
 to match across them or each side creates a key of its own and neither opens the other's files.
 
 Node cannot call `SecItem`, so the Electron process reaches the key through a

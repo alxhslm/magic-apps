@@ -4,7 +4,7 @@ import PackageDescription
 /// The event format the in-process Swift surfaces raise their actions with.
 ///
 /// Not a node package, so it carries no package.json and pnpm ignores it. It is
-/// consumed by SwiftPM path dependency from apps/*/swift/Package.swift.
+/// consumed by SwiftPM path dependency from apps/*/native/ui/Package.swift.
 let package = Package(
     name: "AppRPC",
     platforms: [.macOS(.v14)],

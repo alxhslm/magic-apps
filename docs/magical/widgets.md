@@ -191,7 +191,7 @@ because `init()` always seeds one.
 extension can see. A row is identified by its account and its calendar joined by a `|`, as the Focus
 filter's picker identifies one: a Google calendar id does not name a calendar on its own, since
 Birthdays, Tasks and each locale's holidays carry the same id in every account. `CalendarDot` draws
-the colour swatch, and lives in `app-intents-extension/Sources/` because both pickers compile it.
+the colour swatch, and lives in `native/extensions/intents/Sources/` because both pickers compile it.
 
 **A choice is stored as what to show and applied as what to hide.** An account's own view names
 calendars the picker never offered, and a calendar nobody could tick must not disappear for want of a

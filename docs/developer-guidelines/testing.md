@@ -50,8 +50,8 @@ pnpm run typecheck
 (cd packages/swift-rpc && swift test)
 (cd packages/swift-brand && swift test)
 (cd packages/swift-ui && swift test)
-(cd apps/magical/swift && swift test)
-(cd apps/magimail/swift && swift test)
+(cd apps/magical/native/ui && swift test)
+(cd apps/magimail/native/ui && swift test)
 ```
 
 ## Native views

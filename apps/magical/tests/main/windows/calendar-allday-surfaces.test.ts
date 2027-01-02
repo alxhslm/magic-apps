@@ -32,7 +32,7 @@ import {
  * - the loaded-day ledger's coverage: it answers "was this range fetched", so it is judged on
  *   the event's instants, while the UTC date is only how a day is drawn;
  * - Swift's `TrayModel.dateKey`/`groupedScheduleDays`/`densityDotsByDay` and `WidgetCache.byDay`,
- *   pinned in `swift/Tests/MagicalSwiftTests/AllDayDisplayTests.swift`.
+ *   pinned in `native/ui/Tests/MagicalSwiftTests/AllDayDisplayTests.swift`.
  */
 
 const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'magical-allday-surfaces-'));

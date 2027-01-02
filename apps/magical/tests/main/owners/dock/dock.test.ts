@@ -157,7 +157,7 @@ describe('apps/magical: dock date and badge unit tests', () => {
       // The generated embed is gone. Shipping the tracked file is what makes drift
       // impossible, so its reappearance would be a regression of the whole point.
       expect(() =>
-        readFileSync(path.join(appDir, 'native/Sources/DockTileBaseSvg.swift')),
+        readFileSync(path.join(appDir, 'native/addon/Sources/DockTileBaseSvg.swift')),
       ).toThrow();
       expect(readFileSync(path.join(appDir, 'build/generate-icons.swift'), 'utf8')).not.toContain(
         'DockTileBaseSvg',
@@ -165,7 +165,10 @@ describe('apps/magical: dock date and badge unit tests', () => {
     });
 
     it('strips the fixed date from the shipped SVG at load', () => {
-      const bridge = readFileSync(path.join(appDir, 'native/Sources/DockTileBridge.swift'), 'utf8');
+      const bridge = readFileSync(
+        path.join(appDir, 'native/addon/Sources/DockTileBridge.swift'),
+        'utf8',
+      );
       expect(bridge).toContain('icon.svg');
       for (const id of ['month-text-back', 'month-text', 'date-number']) {
         expect(bridge).toContain(id);

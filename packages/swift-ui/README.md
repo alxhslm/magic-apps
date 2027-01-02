@@ -20,10 +20,10 @@ were copies in each app's `SettingsWindow.swift`.
 
 ## Using it
 
-SwiftPM path dependency, from an app's `swift/Package.swift`:
+SwiftPM path dependency, from an app's `native/ui/Package.swift`:
 
 ```swift
-.package(path: "../../../packages/swift-ui")
+.package(path: "../../../../packages/swift-ui")
 ```
 
 then `import AppUI` in any file that names these types. There is no re-export from the

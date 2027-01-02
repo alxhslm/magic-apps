@@ -32,9 +32,9 @@ import * as path from 'node:path';
 const APP = path.resolve(__dirname, '../..');
 const read = (rel: string) => readFileSync(path.join(APP, rel), 'utf8');
 
-const INTENT = 'app-intents-extension/Sources/main.swift';
+const INTENT = 'native/extensions/intents/Sources/main.swift';
 const READER = 'src/main/owners/focus-filter/focus-filter-manager.ts';
-const METADATA = 'app-intents-extension/Resources/Metadata.appintents/extract.actionsdata';
+const METADATA = 'native/extensions/intents/Resources/Metadata.appintents/extract.actionsdata';
 
 /** The keys written into focus-filter.json by the extension's `perform()`. */
 function payloadKeys(src: string): string[] {
@@ -115,7 +115,7 @@ describe('Focus Filter cross-language contract', () => {
   });
 
   it('mangled type names use the module the extension is actually built as', () => {
-    const buildScript = read('app-intents-extension/build.sh');
+    const buildScript = read('native/extensions/intents/build.sh');
     const metadata = JSON.parse(read(METADATA));
     const moduleName = /PRODUCT_NAME="([^"]+)"/.exec(buildScript)?.[1];
 

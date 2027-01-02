@@ -37,7 +37,7 @@ export interface WidgetCache {
    * The menu bar popover's filter, which a widget nobody has configured follows.
    *
    * A widget with its own choice ignores this; see `CalendarSelectionIntent` in
-   * `widgets/Sources/CalendarFilter.swift`.
+   * `native/extensions/widgets/Sources/CalendarFilter.swift`.
    */
   hiddenCalendars: CalendarRef[];
   /**

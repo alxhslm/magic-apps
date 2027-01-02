@@ -22,8 +22,8 @@ function keys(catalog: StringCatalog): string[] {
 describe('apps/magimail extension String Catalogs', () => {
   // Each `.appex` is its own bundle with its own resource namespace, so each
   // carries its own catalog. `docs/shared/ui-strings.md` records why.
-  const widget = catalog('widgets/Resources/Localizable.xcstrings');
-  const focusFilter = catalog('app-intents-extension/Resources/Localizable.xcstrings');
+  const widget = catalog('native/extensions/widgets/Resources/Localizable.xcstrings');
+  const focusFilter = catalog('native/extensions/intents/Resources/Localizable.xcstrings');
 
   it('validates both catalogs against the shared rules', () => {
     expect(validateStringCatalog(widget)).toEqual([]);
@@ -96,7 +96,7 @@ describe('apps/magimail extension String Catalogs', () => {
       fs.readFileSync(
         path.join(
           APP_DIR,
-          'app-intents-extension/Resources/Metadata.appintents/extract.actionsdata',
+          'native/extensions/intents/Resources/Metadata.appintents/extract.actionsdata',
         ),
         'utf8',
       ),
@@ -112,7 +112,7 @@ describe('apps/magimail extension String Catalogs', () => {
     // The widget target compiles its catalog from the Xcode Resources phase; the
     // App Intents extension has no Xcode target, so it calls the shared shell function.
     const widgetProject = fs.readFileSync(
-      path.join(APP_DIR, 'widgets/MagimailWidgets.xcodeproj/project.pbxproj'),
+      path.join(APP_DIR, 'native/extensions/widgets/MagimailWidgets.xcodeproj/project.pbxproj'),
       'utf8',
     );
     expect(widgetProject).toContain('Localizable.xcstrings in Resources');
@@ -121,7 +121,7 @@ describe('apps/magimail extension String Catalogs', () => {
     expect(widgetProject).toContain('path = Resources;');
 
     const intentsBuild = fs.readFileSync(
-      path.join(APP_DIR, 'app-intents-extension/build.sh'),
+      path.join(APP_DIR, 'native/extensions/intents/build.sh'),
       'utf8',
     );
     expect(intentsBuild).toContain('tools/localization.sh');
@@ -130,13 +130,13 @@ describe('apps/magimail extension String Catalogs', () => {
 
   it('localises the Share extension name through InfoPlist.strings', () => {
     const strings = fs.readFileSync(
-      path.join(APP_DIR, 'share-extension/Resources/en.lproj/InfoPlist.strings'),
+      path.join(APP_DIR, 'native/extensions/share/Resources/en.lproj/InfoPlist.strings'),
       'utf8',
     );
     expect(strings).toContain('"CFBundleDisplayName" = "Magimail"');
 
     const shareProject = fs.readFileSync(
-      path.join(APP_DIR, 'share-extension/MagimailShare.xcodeproj/project.pbxproj'),
+      path.join(APP_DIR, 'native/extensions/share/MagimailShare.xcodeproj/project.pbxproj'),
       'utf8',
     );
     expect(shareProject).toContain('InfoPlist.strings in Resources');

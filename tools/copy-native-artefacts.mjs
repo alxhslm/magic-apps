@@ -23,9 +23,9 @@ const APPS = ['magimail', 'magical'];
 
 /** The artefacts to copy, per app. Paths are relative to the app directory. */
 const ARTEFACTS = [
-  'native/build/Release', // the N-API addon: node-gyp, the slowest
-  'native/.build/release', // lib<App>Native.dylib
-  'swift/build/Compiled', // the String Catalog the SwiftUI views read
+  'native/addon/build/Release', // the N-API addon: node-gyp, the slowest
+  'native/addon/.build/release', // lib<App>Native.dylib
+  'native/ui/build/Compiled', // the String Catalog the SwiftUI views read
 ];
 
 /** Source checkouts that are not worth copying from, newest-first by their own mtime. */
@@ -78,7 +78,7 @@ function isTrustworthy(source, worktree) {
   // Native sources are what the copied binaries were built from.
   try {
     const diff = git(
-      ['diff', '--name-only', sourceHead, head, '--', '*/native/*', '*/swift/*'],
+      ['diff', '--name-only', sourceHead, head, '--', '*/native/*'],
       worktree,
     ).trim();
     if (diff) {

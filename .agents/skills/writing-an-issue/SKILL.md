@@ -78,7 +78,7 @@ informs a decision. State the question, and the decision it unblocks.
 
 A line saying where to look saves time for whoever picks up the issue. Refer to another part of the repo that solves a similar problem:
 
-> The share extension shows the expected way: `share-extension/build.sh` stamps the resolved
+> The share extension shows the expected way: `native/extensions/share/build.sh` stamps the resolved
 > group into `Info.plist` and `ShareExtensionLogger.swift` reads it back at runtime.
 
 If there is no precedent, refer to the relevant module, documentation or issue. Say nothing rather than manufacture one.

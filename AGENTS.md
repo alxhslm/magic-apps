@@ -47,7 +47,7 @@ in the same PR. [`docs/README.md`](docs/README.md) carries the full rules.
 - Unit testing: `pnpm run test` (`vitest`)
 - Type checking: `pnpm run typecheck` (`tsc --noEmit`)
 - Swift formatting: `swiftformat` (enforced on all `*.swift` files)
-- Native Swift surfaces: the Settings window, status item and popover are SwiftUI in the dylib the addon links; build it with `pnpm --filter magimail run build:swift`, and `swift/build.sh` separately compiles the String Catalog the views read
+- Native Swift surfaces: the Settings window, status item and popover are SwiftUI in the dylib the addon links; build it with `pnpm --filter magimail run build:swift`, and `native/ui/build.sh` separately compiles the String Catalog the views read
 - Debugging a running build: `pnpm run magimail:debug`. Read [`debugging-the-app`](.agents/skills/debugging-the-app/SKILL.md) before diagnosing any defect in a running app; devtools on their own will mislead you.
 - Full signed app build: `pnpm run magimail:install` (build all six targets, sign, replace `/Applications/Magimail.app`) or `pnpm run magimail` to build only
 

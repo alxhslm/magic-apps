@@ -8,7 +8,7 @@ import PackageDescription
 /// timeline reloads).
 ///
 /// Not a node package, so it carries no package.json and pnpm ignores it. It is
-/// consumed by SwiftPM path dependency from apps/*/native/Package.swift.
+/// consumed by SwiftPM path dependency from apps/*/native/addon/Package.swift.
 let package = Package(
     name: "AppNative",
     platforms: [.macOS(.v14)],

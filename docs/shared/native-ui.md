@@ -29,15 +29,15 @@ flowchart TD
     NativeOS --- WebViews
 ```
 
-| Surface                 | Drawn by                       | Where     |
-| :---------------------- | :----------------------------- | :-------- |
-| Toolbar                 | Native N-API addon, in-process | `native/` |
-| Dock tile               | Native N-API addon, in-process | `native/` |
-| Settings window         | Native N-API addon, in-process | `swift/`  |
-| Menu bar item & popover | Native N-API addon, in-process | `native/` |
-| Notifications           | Electron main                  | `src/`    |
-| Widgets                 | WidgetKit extension            | `.appex`  |
-| Focus filters           | App Intents extension          | `.appex`  |
+| Surface                 | Drawn by                       | Where           |
+| :---------------------- | :----------------------------- | :-------------- |
+| Toolbar                 | Native N-API addon, in-process | `native/addon/` |
+| Dock tile               | Native N-API addon, in-process | `native/addon/` |
+| Settings window         | Native N-API addon, in-process | `native/ui/`    |
+| Menu bar item & popover | Native N-API addon, in-process | `native/addon/` |
+| Notifications           | Electron main                  | `src/`          |
+| Widgets                 | WidgetKit extension            | `.appex`        |
+| Focus filters           | App Intents extension          | `.appex`        |
 
 Everything above runs in the one Electron process except the extensions, which are OS-hosted bundles
 nothing can call into. [`process-model-and-ipc.md`](process-model-and-ipc.md) covers how each is reached. The
@@ -47,7 +47,7 @@ track whichever macOS release is running; the principle is in [`design.md`](desi
 ## Toolbar
 
 Both apps host an in-process native AppKit `NSToolbar` (`.unified` style), built in the app's
-`native/` package and reached through the N-API addon. It draws over the window's titlebar rather
+`native/addon/` package and reached through the N-API addon. It draws over the window's titlebar rather
 than inside a web view.
 
 - **`NSSegmentedControl`** is the multi-account switcher, set as an `NSToolbarItem`'s view. It is a

@@ -192,25 +192,25 @@ if [ "$FAST" = "1" ]; then
     warn "--fast: reusing the compiled String Catalog, toolbar addon, App Intents and WidgetKit extensions."
 else
     step "Compiling the String Catalog (release)"
-    (cd "$APP_DIR/swift" && ./build.sh)
+    (cd "$APP_DIR/native/ui" && ./build.sh)
 
     step "Building native toolbar dylib (release)"
-    (cd "$APP_DIR/native" && swift build -c release)
+    (cd "$APP_DIR/native/addon" && swift build -c release)
 
     step "Building native N-API addon"
-    (cd "$APP_DIR/native" && npx node-gyp rebuild)
+    (cd "$APP_DIR/native/addon" && npx node-gyp rebuild)
 
     step "Building App Intents extension (release)"
     # Vends the macOS Focus filter. Must be a separate ExtensionKit bundle: the
     # AppIntents runtime discovers intents from bundles it can enumerate, and
     # neither the Electron executable nor the toolbar dylib is one — they share
     # Magical.app's identity but are not themselves bundles.
-    (cd "$APP_DIR/app-intents-extension" && ./build.sh release)
+    (cd "$APP_DIR/native/extensions/intents" && ./build.sh release)
 
     step "Building WidgetKit extension (release)"
     # Release, not debug: electron-builder bundles .build/release, and an app
     # installed without the .appex shows no widgets in the gallery at all.
-    (cd "$APP_DIR/widgets" && ./build.sh release)
+    (cd "$APP_DIR/native/extensions/widgets" && ./build.sh release)
 fi
 
 # MARK: - Icon
@@ -229,13 +229,13 @@ REQUIRED=(
     "dist/main.js"
     "dist/preload/calendar-preload.js"
     "build/icon.icns"
-    "swift/build/Compiled/en.lproj/Localizable.strings"
-    "swift/build/Compiled/en-GB.lproj/Localizable.strings"
-    "native/.build/release/libMagicalNative.dylib"
-    "native/build/Release/magical_addon.node"
-    "app-intents-extension/.build/release/MagicalAppIntents.appex"
-    "app-intents-extension/Resources/Metadata.appintents"
-    "widgets/.build/release/MagicalWidgets.appex"
+    "native/ui/build/Compiled/en.lproj/Localizable.strings"
+    "native/ui/build/Compiled/en-GB.lproj/Localizable.strings"
+    "native/addon/.build/release/libMagicalNative.dylib"
+    "native/addon/build/Release/magical_addon.node"
+    "native/extensions/intents/.build/release/MagicalAppIntents.appex"
+    "native/extensions/intents/Resources/Metadata.appintents"
+    "native/extensions/widgets/.build/release/MagicalWidgets.appex"
 )
 missing=0
 for rel in "${REQUIRED[@]}"; do

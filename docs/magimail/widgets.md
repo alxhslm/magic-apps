@@ -112,7 +112,7 @@ An extension is built standalone and then bundled into `Contents/PlugIns/`; the 
 [`../shared/widgets.md`](../shared/widgets.md).
 
 ```bash
-cd apps/magimail/widgets
+cd apps/magimail/native/extensions/widgets
 ./build.sh release
 pnpm --filter magimail run build:widgets
 ```

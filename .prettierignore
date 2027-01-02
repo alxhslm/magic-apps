@@ -3,9 +3,9 @@ dist
 release
 .system_generated
 apps/magimail/resources/extensions
-apps/magimail/swift
-apps/magimail/native/.build
-apps/magimail/share-extension/.build
+apps/magimail/native/ui
+apps/magimail/native/addon/.build
+apps/magimail/native/extensions/share/.build
 website/_site
 website/.astro
 **/fixtures/**

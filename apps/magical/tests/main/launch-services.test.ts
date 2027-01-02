@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-const addonPath = path.resolve(__dirname, '../../native/build/Release/magical_addon.node');
+const addonPath = path.resolve(__dirname, '../../native/addon/build/Release/magical_addon.node');
 
 // The addon is built by `pnpm --filter magical build:native`, which a test run does not do.
 // Skipping keeps a fresh clone green; the answers below are asserted wherever it has been

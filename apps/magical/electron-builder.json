@@ -16,7 +16,7 @@
   "files": ["dist/**/*", "node_modules/**/*", "package.json"],
   "extraResources": [
     {
-      "from": "native/.build/release/libMagicalNative.dylib",
+      "from": "native/addon/.build/release/libMagicalNative.dylib",
       "to": "libMagicalNative.dylib"
     },
     {
@@ -24,22 +24,22 @@
       "to": "icon.svg"
     },
     {
-      "from": "native/build/Release/magical_addon.node",
+      "from": "native/addon/build/Release/magical_addon.node",
       "to": "magical_addon.node"
     },
     {
-      "from": "swift/build/Compiled",
+      "from": "native/ui/build/Compiled",
       "to": ".",
       "filter": ["*.lproj/**/*"]
     }
   ],
   "extraFiles": [
     {
-      "from": "app-intents-extension/.build/release/MagicalAppIntents.appex",
+      "from": "native/extensions/intents/.build/release/MagicalAppIntents.appex",
       "to": "Extensions/MagicalAppIntents.appex"
     },
     {
-      "from": "widgets/.build/release/MagicalWidgets.appex",
+      "from": "native/extensions/widgets/.build/release/MagicalWidgets.appex",
       "to": "PlugIns/MagicalWidgets.appex"
     }
   ],

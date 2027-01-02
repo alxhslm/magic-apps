@@ -82,7 +82,7 @@ after installing, or it keeps running the old one.
 
 ## Brand mark and the shared tokens
 
-Each extension compiles the brand mark in by relative path from the app's `swift/Sources/…Lib/`, so the
+Each extension compiles the brand mark in by relative path from the app's `native/ui/Sources/…Lib/`, so the
 widget, the popover and the menu bar cannot draw different marks. The mark, its box and the rule that
 keeps it sharp across the extension boundary are in [`brand-and-icons.md`](brand-and-icons.md).
 

@@ -45,7 +45,7 @@ The native SwiftUI Settings window, the menu bar item (`NSStatusItem`) and the p
 pnpm --filter magimail run build:swift
 ```
 
-> **Note**: `apps/magimail/swift/build.sh` compiles only the String Catalog the views read their wording from. The views themselves build with the dylib in `native/`.
+> **Note**: `apps/magimail/native/ui/build.sh` compiles only the String Catalog the views read their wording from. The views themselves build with the dylib in `native/addon/`.
 
 ### 4. Launch in Development Mode
 
